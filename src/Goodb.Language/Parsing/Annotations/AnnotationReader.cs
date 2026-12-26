@@ -142,7 +142,7 @@ internal static class AnnotationReader
             return unprefixed;
         }
 
-        if (!definition.TakesDatabase)
+        if (definition.Databases.Count == 0)
         {
             tokens.Report(
                 DiagnosticDescriptors.AnnotationTakesNoDatabase,
@@ -153,9 +153,22 @@ internal static class AnnotationReader
             return unprefixed;
         }
 
+        var takes = definition.Databases.Contains(named.Value);
+
+        if (!takes)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidPolicy,
+                annotation.Location,
+                $"'@{named.Value.Value}::{annotation.Name}' is refused: {definition.WhyNoOther}"
+            );
+        }
+
+        // What is refused says nothing: without its prefix it would be another annotation.
         return annotation with
         {
             Database = named,
+            IsMalformed = annotation.IsMalformed || !takes,
         };
     }
 
@@ -217,16 +230,18 @@ internal static class AnnotationReader
         var endsInComma = false;
         var isMalformed = false;
 
-        if (!hasParentheses && name.Text == "check")
+        var hasCondition = name.Text is "check" or AnnotationCatalog.Policy;
+
+        if (!hasParentheses && hasCondition)
         {
-            tokens.Error("expected '(' after '@check'");
+            tokens.Error($"expected '(' after '@{name.Text}'");
             isMalformed = true;
         }
 
         if (hasParentheses)
         {
             var isRead =
-                (name.Text != "check" || TryReadCheck(tokens, out check))
+                (!hasCondition || TryReadCheck(tokens, name.Text, out check))
                 && ReadArguments(
                     tokens,
                     arguments,
@@ -259,7 +274,7 @@ internal static class AnnotationReader
 
     // False when there is an expression that cannot be read, which is then reported. `name:` at the start is the named
     // argument of a check that has no expression.
-    private static bool TryReadCheck(TokenStream tokens, out Expression? check)
+    private static bool TryReadCheck(TokenStream tokens, string name, out Expression? check)
     {
         check = null;
 
@@ -271,7 +286,7 @@ internal static class AnnotationReader
             return true;
         }
 
-        check = tokens.ReadCheck();
+        check = tokens.ReadCheck($"'@{name}'");
 
         if (check is null)
         {
@@ -289,7 +304,7 @@ internal static class AnnotationReader
 
         if (!isFollowed)
         {
-            tokens.Error("expected ')' to close '@check('");
+            tokens.Error($"expected ')' to close '@{name}('");
         }
 
         return isFollowed;
@@ -307,7 +322,10 @@ internal static class AnnotationReader
             var name = ReadArgumentName(tokens);
             var location = tokens.LocationOf(tokens.Current);
 
-            var read = StartsCall(tokens) ? ReadCall(tokens, name) : ReadValue(tokens, name);
+            var read =
+                StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
+                : StartsCall(tokens) ? ReadCall(tokens, name)
+                : ReadValue(tokens, name);
 
             if (read is not { } argument)
             {
@@ -338,6 +356,18 @@ internal static class AnnotationReader
         return true;
     }
 
+    // 'session::name' (041), which has no parentheses.
+    private static AnnotationArgument ReadSessionValue(TokenStream tokens, string? name)
+    {
+        tokens.Advance(); // 'session'
+        tokens.Advance(); // '::'
+        var value = tokens.Advance();
+        var written = SessionExpression.Prefix + value.Text;
+        tokens.Said?.Word(value, NameKind.SessionValue);
+
+        return new AnnotationArgument(name, written, TokenKind.DoubleColon);
+    }
+
     public static bool StartsCall(TokenStream tokens) =>
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen;
@@ -347,6 +377,13 @@ internal static class AnnotationReader
         tokens.Peek.Kind == TokenKind.DoubleColon
         && tokens.Current is { Kind: TokenKind.Identifier, Text: var library }
         && library == NativeFunction.Now.Library;
+
+    // Without a '(' it is a value of the session, and 'session::name()' is a call of no library.
+    private static bool StartsSessionValue(TokenStream tokens) =>
+        tokens.IsKeyword(SessionExpression.Library)
+        && tokens.Peek.Kind == TokenKind.DoubleColon
+        && tokens.PeekAt(2).Kind == TokenKind.Identifier
+        && tokens.PeekAt(3).Kind != TokenKind.LeftParen;
 
     // 'library::name()'.
     public static AnnotationArgument? ReadCall(TokenStream tokens, string? name)

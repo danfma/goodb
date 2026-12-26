@@ -41,6 +41,14 @@ public interface IEntityBinding
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The query, or empty when not applicable.</returns>
     string TableExistsSql(DialectId dialect);
+
+    /// <summary>
+    /// The DDL that turns on the row level security of a new table and creates its policy (041); empty without a
+    /// policy, or for a dialect that has none.
+    /// </summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The DDL, or empty when not applicable.</returns>
+    string AddPolicySql(DialectId dialect) => "";
 }
 
 /// <summary>

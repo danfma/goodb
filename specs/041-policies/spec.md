@@ -1,0 +1,184 @@
+# Feature 041: session values and policies
+
+A program that serves several tenants has to filter every read and every write by the tenant, and one forgotten `where`
+gives another tenant's rows. A policy puts that rule on the table, where PostgreSQL holds it for every statement.
+
+```goql
+module school;
+
+session tenant_id: Uuid;
+
+@postgres::policy(tenant_id == session::tenant_id)
+trait TenantOwned {
+    tenant_id: Uuid @default(session::tenant_id);
+}
+
+entity Student extending TenantOwned {
+    id: Uuid @primary;
+    name: String;
+}
+```
+
+```csharp
+await using var session = await sessions.OpenSessionAsync(new SchoolSessionValues { TenantId = tenant });
+```
+
+This is a security feature. When in doubt, it refuses. Nothing gives the rows of another tenant, and nothing gives no
+rows in silence where the program forgot something.
+
+## The language
+
+### Session values
+
+`session name: Type;` at the level of a module declares a value that a session holds.
+
+- The setting of the database is `module.name`. `@setting("app.tenant_id")` after the type names another one. The name
+  is two or more words of letters, digits, `_` and `$`, joined by `.`.
+- The types are `String Char Byte Short Int Long Float Double Decimal Bool Uuid DateTime LocalDateTime Date Time`, an
+  `alias` of one, or a `scalar` over one (whose constraints are not held on the session value). No `?`, no `Json`, no
+  `JsonText`, no collection.
+- Two session values may not name one setting, whatever the case of its letters, since PostgreSQL does not tell
+  settings apart by case. Two values of one module may not give one C# property.
+- The declarations of a module stand in files of one folder, since the generated record has one namespace.
+- `session::name` is a value of that type. It is allowed in `@policy`, `@default` and units, and refused in `@check`.
+
+### Policies
+
+`@policy(condition)` stands in front of an `entity`, an `abstract entity` or a `trait`. `name:` pins the name of the
+policy in the database.
+
+- The condition is what `@check` takes, over members of the entity, plus `session::name` of the same module.
+- A condition reads at least one session value. One that reads none has nothing that a session has to give, so rule 5
+  below could not hold it.
+- `@postgres::policy` holds on PostgreSQL only. `@policy` has to hold on every database. `@sqlite::policy` is refused:
+  SQLite has no policy.
+- PostgreSQL joins permissive policies with `OR`. All the policies that an entity declares or inherits are therefore
+  **one** policy in the database, joined with `AND`. A second policy narrows.
+- The policy is for reads and writes: `USING` and `WITH CHECK` hold the same condition.
+- Its name is `{table}_policy`, or the pinned one. Two pinned names on one entity are refused.
+- An entity with a policy of both kinds is as strict as `@policy`.
+
+The value is read as `(SELECT NULLIF(current_setting('school.tenant_id', true), '')::uuid)`. A setting that is not set
+reads as `NULL`, which matches no row and passes no `WITH CHECK`. The `(SELECT …)` makes PostgreSQL read it once for
+the statement. Measured on PostgreSQL 17 over 400 000 rows of 1 000 tenants:
+
+| Plan | without `SELECT` | with `SELECT` |
+| --- | --- | --- |
+| index on `tenant_id`, `count(n)` | bitmap index scan, 0.52 ms | bitmap index scan, 0.43 ms |
+| read by primary key | index scan, 0.05 ms | index scan, 0.07 ms |
+| no index on `tenant_id` | parallel seq scan, 70.9 ms | parallel seq scan, 15.1 ms |
+
+### `@default(session::name)`
+
+An insert that leaves the member out writes the value of the session, bound as a parameter. On PostgreSQL the column
+also has the default `NULLIF(current_setting(…), '')::type`, for what inserts without Goodb; on SQLite it has none. A
+row that exists gets no value from such a default: a migration that adds a required member with one asks for a fill.
+
+A key given to a reference that shares the member (040) has to have the value of the session: one of another tenant throws
+`SharedPartMismatchException` before anything is sent.
+
+## C#
+
+For each module with a session value the generator writes `{Module}SessionValues`, a sealed record whose properties are
+all `required`. `ISessionFactory.OpenSessionAsync(values)` (or a list, for several modules) fixes them for the life of
+the session. An empty text or `null` is refused: the database would read it as no value. So are two records that give one setting two
+values.
+
+- A session with values sends them with `set_config(name, value, true)` in front of **every** statement, in one batch
+  with it, so in the same round trip and the same transaction. Outside an explicit transaction the batch is its own
+  implicit transaction, which lasts while an `await foreach` runs. Sending them with every statement, and not once for
+  a transaction, leaves no state that a cancelled or failed first call could get wrong. Never `set_config(…, false)`.
+- A unit that touches an entity with a policy, or uses `session::`, and `GetAsync` of such an entity, on a session
+  without the values of that module **throws** before sending anything.
+
+## The role (PostgreSQL)
+
+A superuser, a role with `BYPASSRLS` and the owner of a table are not held by a policy. Tables get
+`ENABLE ROW LEVEL SECURITY` without `FORCE`, so that migrations see every row. The first use of an entity with a policy
+in a data source asks the database, and **throws** when
+
+- `row_security_active` is false for the role (unless the option
+  `DangerouslyAllowRoleThatBypassesPolicies` is set), saying which role it is and how to make one;
+- the table has no policy of the expected name, which would read as no rows;
+- the policy of that name is not the one of the schema: not permissive, not for all commands, not for the role, or
+  without the comment that Goodb writes on its own policies (`goodb: <condition>`). A table that existed keeps the
+  policy it had, which may be wider than that of the schema;
+- another permissive policy of the table applies to the role, which would widen it.
+
+The answer is kept for the data source once it is good.
+
+## SQLite
+
+SQLite has no row level security.
+
+- `@policy`: applying the schema, a migration, or running a unit over such an entity is refused, with an error that
+  names `@postgres::policy`.
+- `@postgres::policy`: everything runs, **without the isolation**.
+- `session::name` works in units and `@default`: the value is bound as a parameter. A session without values throws.
+
+## Warnings
+
+- A reference from an entity with a policy to another with one, whose foreign key does not pair the members that both
+  compare with a session value (`Student(tenant_id: tenant_id)`): PostgreSQL checks foreign keys without policies.
+- A `@unique` of an entity with a policy that lacks a member its policy compares: a refused insert tells that the value
+  exists in another tenant.
+
+Only `member == session::name`, alone or joined by `&&`, counts as comparing a member. A `@unique` of an entity whose
+policy compares no member this way is warned of too: nothing in it tells tenants apart.
+
+## Schema and migrations
+
+- `EnsureCreatedAsync` enables row level security and creates the policy of each table it creates, in the transaction
+  that creates the table. A table that exists is left as it is; the check of the role refuses it if it has no policy.
+
+In the engine of the Goodb Migration Language (031):
+
+- The language has `create session name: Type [@setting("…")];`, `alter session` (the value restated whole) and
+  `drop session name;`, in the module of the scope; `@policy` between `create` and `entity`, and `add @policy(…);` and
+  `remove @policy(…);` in `alter entity`. A policy is removed by its database prefix, its condition and its `name:`, each as it was declared.
+- Replay holds at every statement that what a policy or a default reads is there: a member or a value that one reads is
+  not kept, dropped or retyped before it, and the value of `session::` keeps its type while something reads it.
+- `apply` turns row security on and creates the policy in the transaction of its migration. A table that changes has
+  its policy dropped and created again around the change, in that transaction, which holds the table locked.
+- A table whose last policy is removed has row security turned off, unless a policy that Goodb did not write is left.
+  A `remove @policy` has to be allowed as a `drop` is (`allowDestructive`).
+- `declare` is refused when it changes the policy or the session defaults of a table, or makes a table with one: its
+  SQL is that of a person, and Goodb writes neither there. A policy counts whole (its name, where it holds, its
+  condition), and so does the column of a session default: a policed table, or such a column, is not renamed there.
+- `create` writes what narrows: a new table with its policy, a policy added to an entity. It never removes or changes a
+  policy by itself: it writes that as a comment to be decided, as it does with a `drop`. The same holds for a session
+  value that goes, or changes while something reads it, and for a member that a policy that stays reads. Drift is what
+  `create` would write, those comments included.
+- `status` compares the schema with the migrations, not with the database: a policy
+  that somebody drops in the database is found by the check of the role, at the first use of the entity.
+
+Migrations apply to PostgreSQL and SQLite, and SQLite refuses there a table whose policy has to hold everywhere. `baseline`
+and `mark` record migrations without running them, so they say nothing of what the database holds: the check of the role
+does, at the first use.
+
+## Diagnostics
+
+| Code | Severity | What |
+| --- | --- | --- |
+| ORM355 | error | invalid `session` declaration or `@setting` |
+| ORM356 | error | `session::name` that no declaration gives |
+| ORM357 | error | `session::` where it is not allowed |
+| ORM358 | error | invalid policy |
+| ORM359 | error | two names for one policy |
+| ORM360 | warning | reference without the members of both policies |
+| ORM361 | warning | `@unique` without the members of the policy |
+
+## Not protected
+
+The owner of the tables and roles that bypass row level security; a policy altered by hand that keeps the comment of
+Goodb; foreign key checks; unique and primary key values;
+SQL that a program sends itself; views and functions that run as their owner; and timing. See
+`docs/guides/multi-tenancy.md`.
+
+## Parts
+
+1. The language: declarations, expressions, policies, diagnostics.
+2. SQL and generated C#.
+3. Runtime: sessions, providers, the role check, conformance on PostgreSQL and SQLite.
+4. Snapshot and migrations.
+5. Grammars and the guide.

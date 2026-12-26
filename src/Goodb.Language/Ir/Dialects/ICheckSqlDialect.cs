@@ -24,4 +24,7 @@ internal interface ICheckSqlDialect
     string Date(DateTime date);
 
     string Time(long ticks);
+
+    /// <summary>The session value of a policy; a database without settings has no policy to write.</summary>
+    string Session(SessionExpr value);
 }

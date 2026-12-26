@@ -93,7 +93,8 @@ and neither is reserved. Migrations write `postgres::sql { … }` ([031](../031-
   in migrations.
 - **FR-017**: **Only what changes the database without changing the C# or the meaning of the model may take a prefix.**
   So `@primary`, `@generated`, `@default`, `@concurrency` and `@unique` never do. The catalogue of annotations says, for
-  each one, whether it takes one. None does yet.
+  each one, which databases it takes. `@policy` (041) is the first to take one, `postgres::`: the C# is the same with
+  it, and a call without the values of the session is refused on every database; only what the database holds differs.
 - **FR-018**: A prefix on an annotation that takes none is `ORM381`, which says that it concerns the model and not one
   database. An unknown database is `ORM380`, which lists the databases; an unknown annotation behind a prefix is `ORM382`,
   which lists the annotations. A known annotation is then read as if it had no prefix, so that nothing else follows.

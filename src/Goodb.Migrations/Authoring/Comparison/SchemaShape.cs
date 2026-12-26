@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Comparison;
@@ -36,6 +37,9 @@ internal sealed record ModuleShape(
     /// <summary>Whether the schema says what the module is: an entity of it, or its database schema.</summary>
     public bool IsDeclared => Entities.Count > 0 || Annotated is not null;
 
+    /// <summary>Its session values (041).</summary>
+    public IReadOnlyList<SessionValueModel> Sessions { get; init; } = [];
+
     public static ModuleShape Of(SchemaModel module, NamingConvention convention)
     {
         var schema = EntityTables.SchemaOf(module, convention);
@@ -49,9 +53,19 @@ internal sealed record ModuleShape(
                 .. module
                     .Entities.Where(x => !x.IsTemplate)
                     .Select(x =>
-                        EntityShapes.Of(x, module.ModuleName, schema, targets, convention)
+                        EntityShapes.Of(
+                            x,
+                            module.ModuleName,
+                            schema,
+                            targets,
+                            convention,
+                            module.Sessions
+                        )
                     ),
             ]
-        );
+        )
+        {
+            Sessions = module.Sessions,
+        };
     }
 }

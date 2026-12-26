@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Units;
 
 namespace Goodb.SourceGeneration.Query;
@@ -10,7 +12,11 @@ internal static class CallQueryEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
-    public static string Method(QueryModel query, PlannedCallQuery plan)
+    public static string Method(
+        QueryModel query,
+        PlannedCallQuery plan,
+        IReadOnlyList<PolicedEntity> policed
+    )
     {
         var resultType = UnitSignature.ResultType(query, plan);
 
@@ -22,12 +28,20 @@ internal static class CallQueryEmitter
 
         UnitWriter.WriteUnavailable(writer, plan.Unavailable);
 
+        SessionRequirements.Write(
+            writer,
+            [(plan.Statement, plan.Binds)],
+            policed,
+            UnitWriter.SessionName
+        );
+
         PreparedStatementWriter.Write(
             writer,
             MethodScope.Statement,
             plan.Statement,
             plan.Binds,
-            UnitWriter.SessionName
+            UnitWriter.SessionName,
+            policed
         );
 
         writer

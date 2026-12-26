@@ -149,7 +149,7 @@ internal sealed class MigrationTranslation
             migration.Refuse(unit, problem);
         }
 
-        migration.Add(unit.Statement, changes, _tables, after);
+        migration.Add(unit.Statement, [.. changes, .. PoliciesRemovedBy(unit)], _tables, after);
         _tables = after;
     }
 
@@ -189,6 +189,14 @@ internal sealed class MigrationTranslation
 
         var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
 
+        if (DeclaredGuards.ChangesGuards(_tables, after))
+        {
+            migration.Refuse(
+                unit,
+                "'declare' writes no policy and no session default: make that change outside 'declare'"
+            );
+        }
+
         var drops = DropsOf(declare, _tables, after, MemberOrigins.Of(unit))
             .Select(x => new DropStated(x))
             .ToList();
@@ -202,6 +210,16 @@ internal sealed class MigrationTranslation
     // What the database put off, as the foreign keys that the statements since the last SQL of a person brought.
     private void PutOff(Translating migration) =>
         migration.AddPutOff(_evolution.PutOff(_tables), _tables);
+
+    // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
+    // Every statement of the unit counts, since one of those taken together may remove it.
+    private static IEnumerable<DropStated> PoliciesRemovedBy(ReplayUnit unit) =>
+        unit
+            .Steps.Select(x => x.Statement)
+            .Distinct(ReferenceEqualityComparer.Instance)
+            .OfType<AlterEntity>()
+            .Where(x => x.Changes.Any(y => y is RemovePolicy))
+            .Select(x => new DropStated($"a policy of entity {x.Entity.Module}.{x.Entity.Name}"));
 
     // What a 'declare' takes away: a person wrote the SQL that does it.
     private static IEnumerable<string> DropsOf(

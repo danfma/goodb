@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Goodb.Providers.ConformanceTests;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -34,6 +35,28 @@ internal static class SchemaTables
         );
     }
 
+    // The session values, and the policy of each table that has one (041).
+    private static IEnumerable<string> Isolated(
+        IReadOnlyList<SchemaModel> modules,
+        DatabaseTables database
+    ) =>
+        modules
+            .SelectMany(module =>
+                module.Sessions.Select(x =>
+                    $"session {module.ModuleName}.{x.Name}: {x.DslType} {x.Setting}"
+                )
+            )
+            .Distinct()
+            .Concat(
+                database
+                    .Tables.Where(x => x.Policy is not null)
+                    .Select(x =>
+                        PostgreSqlRenderer.Instance.Render(
+                            new AddPolicyStatement(x.Table, x.Policy!)
+                        )
+                    )
+            );
+
     // What both databases are told to make, and which columns count the writes of their rows.
     private static List<string> Told(IReadOnlyList<SchemaModel> modules)
     {
@@ -54,6 +77,7 @@ internal static class SchemaTables
             .. RepositorySchemas.Statements(database, PostgreSqlRenderer.Instance),
             .. RepositorySchemas.Statements(database, SqliteRenderer.Instance),
             .. counted,
+            .. Isolated(modules, database),
         ];
     }
 }

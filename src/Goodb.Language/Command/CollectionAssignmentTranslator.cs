@@ -193,7 +193,7 @@ internal sealed class CollectionAssignmentTranslator(
             case CommandValueKind.WithRef
                 when scope.Unit.Bindings.TryGetValue(value.Text, out var binding)
                     && binding is { IsNullable: false }
-                    && AssignedValueValidator.Holds(expected, binding.Type.Name):
+                    && ValueFit.Holds(expected, binding.Type.Name):
                 return new BindingInput(value.Text);
 
             default:
@@ -215,7 +215,7 @@ internal sealed class CollectionAssignmentTranslator(
         if (
             !parameter.IsList
             && !parameter.IsOptional
-            && AssignedValueValidator.Holds(expected, parameter.DslType)
+            && ValueFit.Holds(expected, parameter.DslType)
         )
         {
             return new ParameterInput(parameter.Name, ReadsValue: false);

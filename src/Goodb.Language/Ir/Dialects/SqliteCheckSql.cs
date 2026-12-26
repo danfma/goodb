@@ -39,6 +39,9 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
             _ => base.Converted(sql, to),
         };
 
+    public override string Session(SessionExpr value) =>
+        throw new NotSupportedException("SQLite has no settings of a session.");
+
     public override string Instant(long utcTicks) =>
         SqliteRenderer.BareLiterals(base.Instant(utcTicks));
 

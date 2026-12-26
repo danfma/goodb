@@ -18,6 +18,9 @@ internal enum DeclarationKind
 
     /// <summary>An extension of the database (043).</summary>
     Extension,
+
+    /// <summary>A <c>session</c> value (041).</summary>
+    SessionValue,
 }
 
 /// <summary>The declaration that annotations are of.</summary>

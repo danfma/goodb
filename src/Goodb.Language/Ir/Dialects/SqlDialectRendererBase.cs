@@ -171,6 +171,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             TableExistsStatement exists => RenderTableExists(exists),
             RowlessSelectStatement select => "SELECT "
                 + string.Join(", ", select.Values.Select(x => RenderExpr(x))),
+            AddPolicyStatement add => RenderAddPolicy(add),
             _ => throw new System.NotSupportedException(
                 $"Unknown statement: {statement.GetType().Name}"
             ),
@@ -307,10 +308,24 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ? RenderGenerated(column, tableKey)
             : (column.PrimaryKey ? " PRIMARY KEY" : string.Empty);
 
+        if (column.SessionDefault is { } session)
+        {
+            return definition + SessionDefault(session);
+        }
+
         return string.IsNullOrEmpty(column.Default)
             ? definition
             : definition + " DEFAULT " + DefaultExpression(column.Default!);
     }
+
+    /// <summary>
+    /// The default of a column that takes a session value. Empty for a database without settings, where the insert
+    /// binds the value.
+    /// </summary>
+    protected virtual string SessionDefault(SessionExpr value) => string.Empty;
+
+    /// <summary>Empty for a database without policies.</summary>
+    protected virtual string RenderAddPolicy(AddPolicyStatement add) => string.Empty;
 
     public string DefaultExpression(string literal) => RenderColumnDefault(literal);
 

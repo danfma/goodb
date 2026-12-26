@@ -7,6 +7,7 @@ internal enum ChangePhase
 {
     NewSchemas,
     RenamedSchemas,
+    DroppedPolicies,
     DroppedForeignKeys,
     DroppedConstraints,
     DroppedColumns,
@@ -19,6 +20,7 @@ internal enum ChangePhase
     RenamedConstraints,
     NewTables,
     AddedConstraints,
+    AddedPolicies,
     DroppedSchemas,
 }
 

@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema.Policies;
+
+namespace Goodb.SourceGeneration.Emit;
+
+/// <summary>What a unit asks of its session before it sends anything (041).</summary>
+internal static class SessionRequirements
+{
+    /// <summary>
+    /// The bindings of the policed entities whose table a statement names, in any of its pieces. A table is looked
+    /// for in the text, so that no way of reaching one (a join, a subquery, a computed position) can be left out.
+    /// </summary>
+    public static IReadOnlyList<string> PolicedBy(
+        SqlStatement statement,
+        IReadOnlyList<PolicedEntity> policed
+    )
+    {
+        if (policed.Count == 0)
+        {
+            return [];
+        }
+
+        var text = string.Join(
+            "\n",
+            PostgreSqlRenderer
+                .Instance.Compose(statement, placeholders: true)
+                .SelectMany(x => new[] { x.Text, x.Otherwise })
+        );
+
+        return
+        [
+            .. policed
+                .Where(x => text.IndexOf(x.Table, StringComparison.Ordinal) >= 0)
+                .Select(x => x.Binding)
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>The local of a method that holds the values of a module.</summary>
+    public static string ValuesLocal(string recordType)
+    {
+        var name = recordType.Substring(recordType.LastIndexOf('.') + 1);
+
+        return "__" + char.ToLowerInvariant(name[0]) + name.Substring(1);
+    }
+
+    /// <summary>The initializer of the policed tables of a statement; empty without any.</summary>
+    public static string Initializer(IReadOnlyList<string> bindings) =>
+        bindings.Count == 0 ? string.Empty : $" {{ PolicedTables = {List(bindings)} }}";
+
+    /// <summary>
+    /// Writes the refusals that have to come before the first statement, and the values that the statements bind.
+    /// </summary>
+    public static void Write(
+        SourceWriter writer,
+        IReadOnlyList<(SqlStatement Statement, IReadOnlyList<SqlBind> Binds)> steps,
+        IReadOnlyList<PolicedEntity> policed,
+        string session
+    )
+    {
+        var tables = steps
+            .SelectMany(x => PolicedBy(x.Statement, policed))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (tables.Count > 0)
+        {
+            writer.Line($"{session}.RequirePolicies({List(tables)});");
+        }
+
+        var records = steps
+            .SelectMany(x => x.Binds)
+            .Select(x => x.Input)
+            .OfType<SessionInput>()
+            .Select(x => x.RecordType)
+            .Distinct(StringComparer.Ordinal);
+
+        foreach (var record in records)
+        {
+            writer.Line($"var {ValuesLocal(record)} = {session}.SessionValues<{record}>();");
+        }
+    }
+
+    private static string List(IReadOnlyList<string> bindings) =>
+        "[" + string.Join(", ", bindings.Select(x => x + ".Policed")) + "]";
+}

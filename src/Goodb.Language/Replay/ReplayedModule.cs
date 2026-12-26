@@ -4,13 +4,19 @@ using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 
 namespace Goodb.SourceGeneration.Replay;
 
-/// <summary>A module of a <see cref="ReplayedDatabase"/>, which alone changes it.</summary>
+/// <summary>
+/// A module of a <see cref="ReplayedDatabase"/>, which alone changes its entities and its name; its session values are
+/// put by the statements about them.
+/// </summary>
 internal sealed class ReplayedModule
 {
     private ModuleVersion? _version;
+    private ImmutableSortedDictionary<string, ReplayedSession> _sessions =
+        ImmutableSortedDictionary.Create<string, ReplayedSession>(StringComparer.Ordinal);
 
     public ReplayedModule(int order, string name, string? schema, string path)
     {
@@ -40,6 +46,28 @@ internal sealed class ReplayedModule
     public ImmutableSortedDictionary<int, EntityModel> Live { get; private set; } =
         ImmutableSortedDictionary<int, EntityModel>.Empty;
 
+    /// <summary>Its session values (041), by name.</summary>
+    public IEnumerable<ReplayedSession> Sessions => _sessions.Values;
+
+    /// <summary>Its session values as they are under the name it has now.</summary>
+    public IReadOnlyList<SessionValueModel> SessionValues =>
+        [.. _sessions.Values.Select(x => x.In(Name, Path))];
+
+    public ReplayedSession? Session(string name) =>
+        _sessions.TryGetValue(name, out var session) ? session : null;
+
+    public void Put(ReplayedSession session)
+    {
+        _sessions = _sessions.SetItem(session.Name, session);
+        _version = null;
+    }
+
+    public void Forget(string session)
+    {
+        _sessions = _sessions.Remove(session);
+        _version = null;
+    }
+
     public void Put(int order, EntityModel entity)
     {
         Live = Live.SetItem(order, entity);
@@ -61,7 +89,8 @@ internal sealed class ReplayedModule
     }
 
     /// <summary>The module as it is now, which later changes leave as it is.</summary>
-    public ModuleVersion Version() => _version ??= new ModuleVersion(Name, Path, Schema, Live);
+    public ModuleVersion Version() =>
+        _version ??= new ModuleVersion(Name, Path, Schema, Live, SessionValues);
 }
 
 /// <summary>A module at one point, whose <see cref="SchemaModel"/> is built once it is asked for.</summary>
@@ -75,7 +104,8 @@ internal sealed class ModuleVersion
         string name,
         string path,
         string? schema,
-        ImmutableSortedDictionary<int, EntityModel> entities
+        ImmutableSortedDictionary<int, EntityModel> entities,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
         _name = name;
@@ -88,6 +118,9 @@ internal sealed class ModuleVersion
                 new EquatableArray<DiagnosticInfo>([]),
                 schema
             )
+            {
+                Sessions = new EquatableArray<SessionValueModel>([.. sessions]),
+            }
         );
     }
 

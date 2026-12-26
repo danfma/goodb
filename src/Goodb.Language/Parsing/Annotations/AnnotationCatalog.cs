@@ -8,16 +8,20 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="IsArgumentRequired">
 /// Whether one that declares no constraint needs its positional argument.
 /// </param>
-/// <param name="TakesDatabase">
-/// Whether it may be written <c>@database::name</c> (spec 028): only what changes the database without changing the C#
-/// or the meaning of the model may. None does yet.
+/// <param name="Databases">
+/// The databases it may be written for, as <c>@database::name</c> (spec 028); none for one that concerns the model.
 /// </param>
+/// <param name="WhyNoOther">What is said of a prefix of another database, when it takes some.</param>
 internal sealed record AnnotationDefinition(
     string Name,
     ConstraintKind? Constraint,
     bool IsArgumentRequired = false,
-    bool TakesDatabase = false
-);
+    IReadOnlyList<DatabaseName>? Databases = null,
+    string? WhyNoOther = null
+)
+{
+    public IReadOnlyList<DatabaseName> Databases { get; } = Databases ?? [];
+}
 
 /// <summary>The annotations of GoodbQL.</summary>
 internal static class AnnotationCatalog
@@ -27,6 +31,8 @@ internal static class AnnotationCatalog
     public const string Schema = "schema";
     public const string Generated = "generated";
     public const string Default = "default";
+    public const string Policy = "policy";
+    public const string Setting = "setting";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -49,6 +55,13 @@ internal static class AnnotationCatalog
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
         new(Default, null, IsArgumentRequired: true),
+        new(
+            Policy,
+            null,
+            Databases: [DatabaseName.PostgreSql],
+            WhyNoOther: "SQLite has no policy; write '@postgres::policy' to run on SQLite without the isolation"
+        ),
+        new(Setting, null, IsArgumentRequired: true),
     ];
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>

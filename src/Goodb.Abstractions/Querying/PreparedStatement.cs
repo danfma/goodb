@@ -28,4 +28,10 @@ public sealed class PreparedStatement
     /// limits no statement, as that of SQLite, has nothing to do for it.
     /// </summary>
     public bool MayTakeLong { get; init; }
+
+    /// <summary>
+    /// The tables with a policy that the statement reads or writes (041). A session refuses the statement before it
+    /// is sent when it cannot hold those policies.
+    /// </summary>
+    public IReadOnlyList<PolicedTable> PolicedTables { get; init; } = [];
 }

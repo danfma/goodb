@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -59,13 +60,22 @@ internal static class SchemaReader
         NamingConvention convention
     ) =>
         schema.IsValid
-            ? schema.Diagnostics.Concat(
-                ColumnNameRules.Problems(
-                    schema.Entities,
-                    ReferenceTargets.Of(schema.Entities),
-                    convention
+            ? schema
+                .Diagnostics.Concat(
+                    ColumnNameRules.Problems(
+                        schema.Entities,
+                        ReferenceTargets.Of(schema.Entities),
+                        convention
+                    )
                 )
-            )
+                // Warnings, which are not among those of the model: any of them would leave it unread.
+                .Concat(
+                    PolicyWarnings.Problems(
+                        schema.Entities,
+                        ReferenceTargets.Of(schema.Reachable),
+                        convention
+                    )
+                )
             : schema.Diagnostics;
 
     /// <summary>
@@ -101,7 +111,12 @@ internal static class SchemaReader
         if (!parse.LeavesMembersOut)
         {
             diagnostics.AddRange(
-                SchemaValidator.Validate(parse.Entities, convention, names.Module.Traits)
+                SchemaValidator.Validate(
+                    parse.Entities,
+                    convention,
+                    names.Module.Traits,
+                    [.. names.Module.Sessions]
+                )
             );
         }
 
@@ -124,6 +139,7 @@ internal static class SchemaReader
             parse.ModuleSchema
         )
         {
+            Sessions = names.Module.Sessions,
             LeavesMembersOut = parse.LeavesMembersOut,
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),

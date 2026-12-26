@@ -14,6 +14,8 @@ internal sealed class EntityMembers
 
     public List<ConstraintModel> Constraints { get; } = [];
 
+    public List<PolicyModel> Policies { get; } = [];
+
     /// <summary>The reports of its old forms, which wait for the entity to be whole.</summary>
     public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
 
@@ -26,6 +28,7 @@ internal sealed class EntityMembers
         Mark(Properties, x => x with { Trait = trait });
         Mark(References, x => x with { Trait = trait });
         Mark(Constraints, x => x with { Trait = trait });
+        Mark(Policies, x => x with { Trait = trait });
     }
 
     private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
@@ -42,6 +45,7 @@ internal sealed class EntityMembers
         members.Properties.AddRange(entity.Properties);
         members.References.AddRange(entity.References);
         members.Constraints.AddRange(entity.Constraints);
+        members.Policies.AddRange(entity.Policies);
 
         return members;
     }

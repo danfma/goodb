@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -53,6 +55,10 @@ internal sealed class ProjectEntities
     private readonly Dictionary<(string Module, string Name), List<ListPosition>> _positions =
         new();
 
+    private readonly Dictionary<(string Module, string Name), SessionValueAccess> _sessions = new();
+
+    private readonly List<PolicedEntity> _policed = [];
+
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
     public ProjectEntities(IEnumerable<SchemaModel> schemas, ProjectSettings settings)
@@ -77,9 +83,30 @@ internal sealed class ProjectEntities
                     homonyms.Contains(entity.Name)
                 );
 
+            foreach (var value in schema.Sessions)
+            {
+                _sessions[(schema.ModuleName, value.Name)] = SessionValueAccess.Of(
+                    settings,
+                    schema.ModuleName,
+                    value
+                );
+            }
+
             foreach (var entity in schema.Entities)
             {
                 Add(Declared(entity));
+
+                if (entity.Policies.Count > 0 && !entity.IsTemplate)
+                {
+                    var table = EntityTables.Of(entity, defaultSchema, settings.Naming);
+
+                    _policed.Add(
+                        new PolicedEntity(
+                            PostgreSqlRenderer.Instance.QualifyTable(table),
+                            $"global::{@namespace}.{entity.Name}Binding"
+                        )
+                    );
+                }
             }
 
             foreach (var entity in schema.Repeated)
@@ -99,6 +126,12 @@ internal sealed class ProjectEntities
 
     /// <summary>The functions of the database that the modules declare (042).</summary>
     public ProjectFunctions Functions { get; }
+
+    /// <summary>The entities of every module whose tables have a policy.</summary>
+    public IReadOnlyList<PolicedEntity> Policed => _policed;
+
+    public SessionValueAccess? SessionValue(string module, string name) =>
+        _sessions.TryGetValue((module, name), out var value) ? value : null;
 
     /// <summary>The entities with a table that have the name, by their module; null when there is none.</summary>
     public IReadOnlyDictionary<string, ProjectEntity>? Named(string name) =>

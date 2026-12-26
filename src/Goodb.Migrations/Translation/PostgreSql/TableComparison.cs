@@ -62,6 +62,11 @@ internal static class TableComparison
 
         Move(tables, indexNames, changes);
 
+        foreach (var (from, to) in matched)
+        {
+            PolicyComparison.Write(from, to, changes);
+        }
+
         var problem = WriteEach(freed, columns, origins, changes, renames);
 
         foreach (var change in DerivedNames.InOrder(renames))
@@ -72,6 +77,11 @@ internal static class TableComparison
         foreach (var table in after.Where(x => !was.ContainsKey(x.Id)))
         {
             changes.Add(ChangePhase.NewTables, new CreateTable(table.Declared));
+
+            if (table.Declared.Policy is { } policy)
+            {
+                changes.Add(ChangePhase.AddedPolicies, new AddPolicy(table.Table, policy));
+            }
         }
 
         return problem;

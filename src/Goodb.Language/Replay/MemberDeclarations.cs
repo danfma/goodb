@@ -228,6 +228,14 @@ internal static class MemberDeclarations
                 ),
             ]),
             Constraints = Renaming(entity.Constraints, from, to),
+            Policies = new EquatableArray<PolicyModel>([
+                .. entity.Policies.Select(x =>
+                    x with
+                    {
+                        Condition = Renaming(x.Condition, from, to),
+                    }
+                ),
+            ]),
         };
 
     /// <summary>

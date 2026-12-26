@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -21,11 +22,12 @@ internal static class DeclarationRules
     public static List<DiagnosticInfo> ProblemsOf(
         EntityModel entity,
         IReadOnlyList<EntityModel> targets,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
     ) =>
         SchemaValidator
-            .Validate([entity, .. targets], convention, [])
-            .Except(SchemaValidator.Validate([.. targets], convention, []))
+            .Validate([entity, .. targets], convention, [], sessions)
+            .Except(SchemaValidator.Validate([.. targets], convention, [], sessions))
             .Concat(
                 ColumnNameRules.Problems(
                     [entity],
@@ -54,7 +56,7 @@ internal static class DeclarationRules
 
         return
         [
-            .. ProblemsOf(entity.Model, targets, database.Convention)
+            .. ProblemsOf(entity.Model, targets, database.Convention, entity.Module.SessionValues)
                 .Where(x => !IsOfSharedParts(x.Descriptor)),
         ];
     }
@@ -76,7 +78,8 @@ internal static class DeclarationRules
     public static List<DiagnosticInfo> ProblemsOfKept(
         EntityModel entity,
         PropertyModel member,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
         var staying = member with
@@ -93,9 +96,10 @@ internal static class DeclarationRules
             Properties = new EquatableArray<PropertyModel>([PlainKey(UnwrittenKey), staying]),
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
+            Policies = new EquatableArray<PolicyModel>([]),
         };
 
-        return ProblemsOf(alone, [], convention);
+        return ProblemsOf(alone, [], convention, sessions);
     }
 
     /// <summary>
@@ -151,6 +155,7 @@ internal static class DeclarationRules
                     || x.Kind == ConstraintKind.Unique && x.Targets.All(key.Contains)
                 ),
             ]),
+            Policies = new EquatableArray<PolicyModel>([]),
         };
     }
 
@@ -180,6 +185,7 @@ internal static class DeclarationRules
             Properties = new EquatableArray<PropertyModel>([PlainKey("id")]),
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
+            Policies = new EquatableArray<PolicyModel>([]),
         };
 
     private static PropertyModel PlainKey(string name) =>

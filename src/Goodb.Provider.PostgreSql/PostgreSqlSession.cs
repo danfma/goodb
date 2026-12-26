@@ -11,8 +11,12 @@ using Npgsql;
 namespace Goodb.Provider.PostgreSql;
 
 /// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and its active transaction, if any.</summary>
-internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesTimeLimit)
-    : IDbSession
+internal sealed class PostgreSqlSession(
+    NpgsqlConnection connection,
+    bool namesTimeLimit,
+    IReadOnlyList<SessionSetting> settings,
+    PolicyCheck policies
+) : IDbSession
 {
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(" + SchemaLockKey.Value + ")";
 
@@ -21,6 +25,8 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
     private NpgsqlTransaction? _transaction;
 
     public DialectId Dialect => DialectId.PostgreSql;
+
+    public bool HoldsPolicies => true;
 
     private bool ConnectionFell => connection.State != ConnectionState.Open;
 
@@ -136,9 +142,20 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
 
         try
         {
-            await using var command = CreateCommand(statement);
+            await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (settings.Count == 0)
+            {
+                await using var command = CreateCommand(statement);
+
+                return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using var batch = CreateBatch(statement);
+            await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+            // The rows of the statement alone: the settings before it read one.
+            return (int)batch.BatchCommands[1].RecordsAffected;
         }
         catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
@@ -162,14 +179,43 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
 
         try
         {
-            await using var command = CreateCommand(statement);
-            var reader = await ExecuteReaderAsync(command, cancellationToken).ConfigureAwait(false);
+            await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+
+            // One of the two: a batch when settings have to go with the statement.
+            await using var command = settings.Count == 0 ? CreateCommand(statement) : null;
+            await using var batch = settings.Count == 0 ? null : CreateBatch(statement);
+
+            var reader = await NamingMismatchAsync(
+                    (command, batch),
+                    static (x, token) =>
+                        x.command?.ExecuteReaderAsync(token) ?? x.batch!.ExecuteReaderAsync(token),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
 
             try
             {
+                if (batch is not null)
+                {
+                    // Past what set_config returns.
+                    await NamingMismatchAsync(
+                            reader,
+                            static (x, token) => x.NextResultAsync(token),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
                 var fieldReader = new PostgreSqlFieldReader(reader);
 
-                while (await ReadAsync(reader, cancellationToken).ConfigureAwait(false))
+                while (
+                    await NamingMismatchAsync(
+                            reader,
+                            static (x, token) => x.ReadAsync(token),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false)
+                )
                 {
                     var row = materialize(fieldReader);
                     await LeaveAsync(owns).ConfigureAwait(false);
@@ -305,7 +351,7 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         command.Transaction = _transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
 
-        if (statement.MayTakeLong && !namesTimeLimit)
+        if (WaitsWithoutLimit(statement))
         {
             command.CommandTimeout = 0;
         }
@@ -313,14 +359,17 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         return command;
     }
 
-    private static async Task<NpgsqlDataReader> ExecuteReaderAsync(
-        NpgsqlCommand command,
+    // A statement that returns rows may fail when it is sent, when its result is reached after that of the settings, or
+    // at a later row.
+    private static async ValueTask<TAnswer> NamingMismatchAsync<TSource, TAnswer>(
+        TSource source,
+        Func<TSource, CancellationToken, Task<TAnswer>> ask,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            return await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            return await ask(source, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
@@ -328,20 +377,72 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         }
     }
 
-    // A statement that returns rows may fail at a later one.
-    private static async ValueTask<bool> ReadAsync(
-        NpgsqlDataReader reader,
+    // The settings and the statement go in one round trip, and in one transaction: the explicit one, or that which the
+    // batch is by itself, which lasts until its rows have been read. So the values end with it, on a pooled connection
+    // too, and no state is left that a cancelled or failed call could get wrong.
+    private NpgsqlBatch CreateBatch(PreparedStatement statement)
+    {
+        var batch = connection.CreateBatch();
+        batch.Transaction = _transaction;
+
+        var values = new NpgsqlBatchCommand(SettingsSql());
+
+        foreach (var setting in settings)
+        {
+            values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Name });
+            values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Value });
+        }
+
+        var command = new NpgsqlBatchCommand(statement.Sql);
+        statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
+
+        batch.BatchCommands.Add(values);
+        batch.BatchCommands.Add(command);
+
+        if (WaitsWithoutLimit(statement))
+        {
+            batch.Timeout = 0;
+        }
+
+        return batch;
+    }
+
+    private bool WaitsWithoutLimit(PreparedStatement statement) =>
+        statement.MayTakeLong && !namesTimeLimit;
+
+    private string SettingsSql() =>
+        "SELECT "
+        + string.Join(
+            ", ",
+            Enumerable
+                .Range(0, settings.Count)
+                .Select(x => $"set_config(${(2 * x) + 1}, ${(2 * x) + 2}, true)")
+        );
+
+    private ValueTask CheckPoliciesAsync(
+        PreparedStatement statement,
         CancellationToken cancellationToken
     )
     {
-        try
+        if (statement.PolicedTables.Count == 0)
         {
-            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            return ValueTask.CompletedTask;
         }
-        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+
+        if (settings.Count == 0)
         {
-            throw mismatch;
+            throw new InvalidOperationException(
+                $"'{statement.PolicedTables[0].Entity}' has a policy, and the session holds no values: open it "
+                    + "with OpenSessionAsync(values)."
+            );
         }
+
+        return policies.EnsureHeldAsync(
+            connection,
+            _transaction,
+            statement.PolicedTables,
+            cancellationToken
+        );
     }
 
     // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,

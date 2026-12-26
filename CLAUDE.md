@@ -28,6 +28,9 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
+session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
+
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 

@@ -28,6 +28,10 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
             _ => throw new NotSupportedException($"A check cannot compare as {to}."),
         };
 
+    // In a subquery PostgreSQL reads the setting once for a statement, and not once for every row.
+    public virtual string Session(SessionExpr value) =>
+        "(SELECT " + PostgreSqlSetting.Read(value) + ")";
+
     public virtual string Instant(long utcTicks) => InstantLiteral.Sql(utcTicks);
 
     public virtual string WallClock(long ticks) => LocalDateTimeLiteral.Sql(ticks);

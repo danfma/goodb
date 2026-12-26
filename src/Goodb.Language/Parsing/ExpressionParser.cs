@@ -29,7 +29,8 @@ internal sealed class ExpressionParser(
     System.Func<int, int, (QueryBlockModel? Query, int Position)>? parseSubquery = null,
     NamesInScope? names = null,
     int nesting = 0,
-    ParserNames? said = null
+    ParserNames? said = null,
+    string checkedBy = "'@check'"
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -873,7 +874,7 @@ internal sealed class ExpressionParser(
 
     // A check writes no call of a function of the database.
     private Expression? RefuseCall() =>
-        Report(DiagnosticDescriptors.FunctionNotCalledHere, Current, Current.Text, "'@check'");
+        Report(DiagnosticDescriptors.FunctionNotCalledHere, Current, Current.Text, checkedBy);
 
     private bool NamesUnknownFunction()
     {
@@ -897,7 +898,7 @@ internal sealed class ExpressionParser(
                 DiagnosticDescriptors.FunctionNotCalledHere,
                 Current,
                 Current.Text + "::" + name.Text,
-                "'@check'"
+                checkedBy
             );
         }
 
@@ -915,9 +916,30 @@ internal sealed class ExpressionParser(
         return null;
     }
 
+    // Without a '(' it is a value of the session, and no call.
+    private bool StartsSessionValue() =>
+        IsWord(SessionExpression.Library)
+        && Next.Kind == TokenKind.DoubleColon
+        && Position + 2 < tokens.Count
+        && tokens[Position + 2].Kind == TokenKind.Identifier
+        && (Position + 3 >= tokens.Count || tokens[Position + 3].Kind != TokenKind.LeftParen);
+
     private Expression? ParseWordOrName()
     {
         var first = Current;
+
+        if (StartsSessionValue())
+        {
+            var library = Current;
+            Position += 2; // 'session' and '::'
+            var name = Current;
+            Position++;
+
+            var location = TokenLocation.Between(filePath, library, name);
+            said?.Word(name, NameKind.SessionValue);
+
+            return new SessionExpression(name.Text, location);
+        }
 
         if (Next.Kind == TokenKind.DoubleColon)
         {

@@ -1,0 +1,159 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Schema.Policies;
+
+/// <summary>
+/// What a database checks without the policies (041): foreign keys and unique values. Each warning says where a policed
+/// entity leaves one of them open. An entity is warned of, not refused: the program may mean it.
+/// </summary>
+internal static class PolicyWarnings
+{
+    public static IEnumerable<DiagnosticInfo> Problems(
+        IReadOnlyList<EntityModel> entities,
+        ReferenceTargets targets,
+        NamingConvention convention
+    ) =>
+        entities
+            .Where(x => !x.IsTemplate && x.Policies.Count > 0)
+            .SelectMany(x => ReferencesOf(x, targets, convention).Concat(UniqueValuesOf(x)));
+
+    private static IEnumerable<DiagnosticInfo> ReferencesOf(
+        EntityModel entity,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
+    {
+        var own = ComparedBy(entity);
+
+        foreach (var reference in EntityColumns.ToOne(entity))
+        {
+            if (targets.Target(reference) is not { Policies.Count: > 0 } target)
+            {
+                continue;
+            }
+
+            var columns = targets.ColumnsOf(entity, reference, convention);
+            var theirs = ComparedBy(target);
+
+            // For each session value that both compare, the member of one has to be held by the member of the other.
+            var shared = (
+                from mine in own
+                from other in theirs
+                where mine.Session == other.Session
+                select (Mine: mine.Member, Other: other.Member)
+            ).ToList();
+
+            var missing = shared
+                .Where(pair =>
+                    !columns.Any(x =>
+                        x.Holder == pair.Mine
+                        && x.Referenced == ColumnOf(target, pair.Other, convention)
+                    )
+                )
+                .Select(pair => $"'{pair.Other}: {pair.Mine}'")
+                .ToList();
+
+            if (shared.Count > 0 && missing.Count == 0)
+            {
+                continue;
+            }
+
+            var message =
+                shared.Count == 0
+                    ? $"the policies of '{entity.Name}' and '{target.Name}' compare no session value in common, "
+                        + "and the database checks a foreign key without policies"
+                    : $"the database checks a foreign key without policies; share {string.Join(", ", missing)} "
+                        + $"so that a row cannot refer to a '{target.Name}' of another value";
+
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.ReferenceOutsidePolicy,
+                reference.TargetLocation,
+                new EquatableArray<string>([reference.Name, entity.Name, message])
+            );
+        }
+    }
+
+    private static IEnumerable<DiagnosticInfo> UniqueValuesOf(EntityModel entity)
+    {
+        var compared = ComparedBy(entity).Select(x => x.Member).Distinct().ToList();
+
+        var declared = entity
+            .Properties.SelectMany(member =>
+                member
+                    .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                    .Select(x => (Members: (IReadOnlyList<string>)[member.Name], x.Location))
+            )
+            .Concat(
+                entity
+                    .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                    .Select(x => (Members: (IReadOnlyList<string>)[.. x.Targets], x.Location))
+            );
+
+        foreach (var (members, location) in declared)
+        {
+            var lacking = compared.Except(members).ToList();
+
+            if (compared.Count > 0 && lacking.Count == 0)
+            {
+                continue;
+            }
+
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.UniqueOutsidePolicy,
+                location,
+                new EquatableArray<string>([
+                    entity.Name,
+                    Listed(members),
+                    compared.Count == 0
+                        ? "every member that would tell tenants apart"
+                        : Listed(lacking),
+                ])
+            );
+        }
+    }
+
+    private static string Listed(IEnumerable<string> members) =>
+        string.Join(", ", members.Select(x => $"'{x}'"));
+
+    // The members that a policy holds to a value of the session: 'member == session::name', alone or under '&&'. What
+    // stands under '||' or '!' holds a row to nothing by itself.
+    private static List<(string Member, string Session)> ComparedBy(EntityModel entity) =>
+        [.. entity.Policies.SelectMany(x => Equalities(x.Condition))];
+
+    private static IEnumerable<(string Member, string Session)> Equalities(Expression condition) =>
+        condition switch
+        {
+            GroupedExpression x => Equalities(x.Inner),
+            LogicalExpression { Operator: LogicalOperator.And } x => Equalities(x.Left)
+                .Concat(Equalities(x.Right)),
+            ComparisonExpression { Operator: ComparisonOperator.Equal } x => Equality(
+                    x.Left,
+                    x.Right
+                )
+                .Concat(Equality(x.Right, x.Left)),
+            _ => [],
+        };
+
+    private static IEnumerable<(string Member, string Session)> Equality(
+        Expression member,
+        Expression session
+    ) =>
+        member is NameExpression { Segments.Count: 1 } name && session is SessionExpression value
+            ? [(name.Segments[0].Text, value.Name)]
+            : [];
+
+    // The column of a member of the target, as the key of a reference names it.
+    private static string? ColumnOf(
+        EntityModel target,
+        string member,
+        NamingConvention convention
+    ) =>
+        target.Properties.FirstOrDefault(x => x.Name == member) is { } property
+            ? EntityColumns.ValueColumn(property, convention)
+            : null;
+}

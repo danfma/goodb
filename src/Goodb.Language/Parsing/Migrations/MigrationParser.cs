@@ -1,7 +1,9 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -253,7 +255,13 @@ internal sealed partial class MigrationParser
         }
 
         RefuseDangling(annotations);
-        Expected("'module' or 'entity' after 'create'");
+
+        if (_tokens.IsKeyword("session"))
+        {
+            return ReadSession() is { } session ? new CreateSession(session, location) : null;
+        }
+
+        Expected("'module', 'entity' or 'session' after 'create'");
         SkipRestOfBlock();
 
         return null;
@@ -288,7 +296,25 @@ internal sealed partial class MigrationParser
             new EquatableArray<ConstraintModel>([.. declared.Constraints]),
             new EquatableArray<MigrationMember>([.. members]),
             location
-        );
+        )
+        {
+            Policies = new EquatableArray<PolicyModel>([.. declared.Policies]),
+        };
+    }
+
+    // "session" name ":" Type annotations ";", as a schema writes it.
+    private SessionDeclaration? ReadSession()
+    {
+        if (SessionSyntax.Read(_tokens) is not { } session)
+        {
+            return null;
+        }
+
+        var target = new AnnotationTarget(DeclarationKind.SessionValue, session.Name.Text);
+        DeclarationAnnotations.Read(_tokens, session.Annotations, target);
+        RefuseDangling(session.FollowingAnnotations);
+
+        return SessionDeclaration.Of(session, _tokens);
     }
 
     private List<MigrationMember> ReadCreatedMembers(string entity)
@@ -342,7 +368,13 @@ internal sealed partial class MigrationParser
         }
 
         RefuseDangling(annotations);
-        Expected("'module' or 'entity' after 'alter'");
+
+        if (_tokens.IsKeyword("session"))
+        {
+            return ReadSession() is { } session ? new AlterSession(session, location) : null;
+        }
+
+        Expected("'module', 'entity' or 'session' after 'alter'");
         SkipRestOfBlock();
 
         return null;
@@ -443,6 +475,15 @@ internal sealed partial class MigrationParser
             );
         }
 
+        foreach (var policy in declared.Policies)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                policy.Location,
+                "only '@table' goes before 'alter entity'; a policy is changed by 'add' and 'remove'"
+            );
+        }
+
         if (ReadEntityChanges(entity.Name) is not { } changes)
         {
             return null;
@@ -527,6 +568,11 @@ internal sealed partial class MigrationParser
             return ReadExtensionDisposal(keyword.Text, location);
         }
 
+        if (keyword.Text == "drop" && _tokens.IsKeyword("session"))
+        {
+            return ReadDroppedSession(location);
+        }
+
         if (ReadKind(keyword.Text) is not { } kind || ReadDeclarationName(kind) is not { } name)
         {
             return null;
@@ -540,6 +586,20 @@ internal sealed partial class MigrationParser
             "restore" => new RestoreDeclaration(kind, name, location),
             _ => new DropDeclaration(kind, name, location),
         };
+    }
+
+    private DropSession? ReadDroppedSession(LocationInfo location)
+    {
+        _tokens.Advance(); // 'session'
+
+        if (ReadMemberName() is not { } name)
+        {
+            return null;
+        }
+
+        ExpectEnd();
+
+        return new DropSession(name.Name, location);
     }
 
     private Declare? ReadDeclare()

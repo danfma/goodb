@@ -46,6 +46,8 @@ internal static class TokenLegend
             NameKind.ValueType => Of("type", DefaultLibrary),
             NameKind.Parameter => Of("parameter"),
             NameKind.Let or NameKind.Binding or NameKind.LambdaValue => Of("variable", ReadOnly),
+            NameKind.SessionValue when name.Location == name.Declaration => Of("variable"),
+            NameKind.SessionValue => Of("variable", ReadOnly),
             NameKind.RowAlias or NameKind.LambdaParameter => Of("variable"),
             NameKind.Member
             or NameKind.BuiltinMember

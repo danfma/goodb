@@ -18,7 +18,12 @@ internal static class GoodbqlText
     public static string Literal(string text, bool isString) => isString ? Quoted(text) : text;
 
     public static string Of(MemberDefault value) =>
-        value.IsNow ? "std::now()" : Literal(value.Text, value.IsString);
+        value switch
+        {
+            { Session: { } session } => SessionExpression.Prefix + session,
+            { IsNow: true } => "std::now()",
+            _ => Literal(value.Text, value.IsString),
+        };
 
     /// <summary>The expression of a <c>check</c>, with the parentheses that it was written with.</summary>
     public static string Of(Expression expression) =>
@@ -46,6 +51,7 @@ internal static class GoodbqlText
                 + string.Join(", ", x.Items.Select(Of))
                 + "]",
             NameExpression x => x.Path,
+            SessionExpression x => SessionExpression.Prefix + x.Name,
             LiteralExpression x => Literal(x.Text, x.Kind == LiteralKind.Text),
             _ => throw new System.NotSupportedException(
                 $"A check holds no {expression.GetType().Name}."

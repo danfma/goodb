@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -250,6 +251,10 @@ internal sealed class SchemaParser
         {
             return ParseExtension(annotations);
         }
+        else if (_tokens.IsKeyword("session"))
+        {
+            return ParseSession(annotations);
+        }
         else if (_tokens.IsKeyword("struct"))
         {
             RefuseStruct();
@@ -378,6 +383,39 @@ internal sealed class SchemaParser
         return [.. alias?.FollowingAnnotations ?? []];
     }
 
+    // What the value is is judged over every file (041); here only its syntax and annotations are.
+    private List<Annotation> ParseSession(IReadOnlyList<Annotation> annotations)
+    {
+        var session = SessionSyntax.Read(_tokens);
+
+        if (session is not null)
+        {
+            _tokens.Said?.Declare(session.Name, NameKind.SessionValue);
+
+            if (session.Type is { } type)
+            {
+                _tokens.Said?.Type(type);
+            }
+
+            _tokens.Covered(session.Name, _declarationStart);
+        }
+
+        var target = new AnnotationTarget(DeclarationKind.SessionValue, session?.Name.Text ?? "…");
+
+        foreach (var annotation in annotations)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                $"'@{annotation.Name}' goes after the type of the session value"
+            );
+        }
+
+        DeclarationAnnotations.Read(_tokens, session?.Annotations ?? [], target);
+
+        return [.. session?.FollowingAnnotations ?? []];
+    }
+
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' member* '}'
     private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, EntityKind kind)
     {
@@ -430,6 +468,7 @@ internal sealed class SchemaParser
 
         var members = new EntityMembers { Declaration = $"{word} {name}" };
         members.Constraints.AddRange(declared.Constraints);
+        members.Policies.AddRange(declared.Policies);
         ParseEntityBody(name, members);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
         _tokens.Covered(nameToken, _declarationStart);
@@ -454,6 +493,7 @@ internal sealed class SchemaParser
         )
         {
             LacksMembers = _brokenTypes.Count > brokenBefore || composed.LacksInheritedMembers,
+            Policies = new EquatableArray<PolicyModel>([.. composed.Policies]),
         };
 
         var isDeclared = _composition.Declare(model);

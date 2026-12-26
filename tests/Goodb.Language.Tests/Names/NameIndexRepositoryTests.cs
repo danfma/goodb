@@ -55,6 +55,7 @@ public sealed class NameIndexRepositoryTests
         "like",
         "true",
         "false",
+        "session",
     ];
 
     [Test]

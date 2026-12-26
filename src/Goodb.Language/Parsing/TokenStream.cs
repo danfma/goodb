@@ -66,7 +66,7 @@ internal sealed class TokenStream
 
     public Token Peek => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
 
-    /// <summary>The token that many after the current one.</summary>
+    /// <summary>The token <paramref name="offset"/> ahead, or the last one.</summary>
     public Token PeekAt(int offset) => _tokens[System.Math.Min(_pos + offset, _tokens.Count - 1)];
 
     public Token Previous => _tokens[System.Math.Max(_pos - 1, 0)];
@@ -159,6 +159,7 @@ internal sealed class TokenStream
                     or "trait"
                     or "alias"
                     or "function"
+                    or "session"
                     or "query"
                     or "mutation"
                     or "group"
@@ -182,7 +183,8 @@ internal sealed class TokenStream
     }
 
     /// <summary>The expression of a check, or <see langword="null"/> after reporting why there is none.</summary>
-    public Expression? ReadCheck()
+    /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
+    public Expression? ReadCheck(string checkedBy = "'@check'")
     {
         var parser = new ExpressionParser(
             _filePath,
@@ -192,7 +194,8 @@ internal sealed class TokenStream
             TextLiteral.DecodeSchema,
             [],
             inCheck: true,
-            said: Said
+            said: Said,
+            checkedBy: checkedBy
         );
 
         var expression = parser.Parse();

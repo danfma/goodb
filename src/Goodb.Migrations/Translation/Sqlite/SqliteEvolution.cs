@@ -30,6 +30,11 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         IReadOnlyList<PhysicalTable> after
     )
     {
+        if (UnheldPolicyOf(after) is { } unheld)
+        {
+            return new UnitChanges([], unheld);
+        }
+
         var origins = MemberOrigins.Of(unit);
         var will = after.ToDictionary(x => x.Id);
         var dropped = _tables.Keys.Where(x => !will.ContainsKey(x)).Order().ToList();
@@ -85,6 +90,17 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         {
             _tables[table.Id] = SqliteShape.Of(table);
         }
+    }
+
+    // SQLite has no row level security: a table whose policy has to hold everywhere would be open to every row.
+    private static string? UnheldPolicyOf(IReadOnlyList<PhysicalTable> tables)
+    {
+        var guarded = tables.FirstOrDefault(x => x.Declared.Policy is { HoldsEverywhere: true });
+
+        return guarded is null
+            ? null
+            : $"\"{guarded.Table.Name}\" has a '@policy', which SQLite cannot hold; write "
+                + "'@postgres::policy' if SQLite may keep its rows without it";
     }
 
     private DropSqliteTable Drop(int table)

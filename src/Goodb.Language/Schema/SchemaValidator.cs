@@ -5,6 +5,8 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -17,7 +19,8 @@ internal static class SchemaValidator
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
         NamingConvention convention,
-        IReadOnlyList<string> traits
+        IReadOnlyList<string> traits,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
         var defined = new HashSet<string>(System.StringComparer.Ordinal);
@@ -35,7 +38,17 @@ internal static class SchemaValidator
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred))
         );
 
-        diagnostics.AddRange(InheritedProblems.ToldOnce(entities, FilledMemberRules.Problems));
+        diagnostics.AddRange(
+            InheritedProblems.ToldOnce(entities, x => FilledMemberRules.Problems(x, sessions))
+        );
+
+        diagnostics.AddRange(
+            InheritedProblems.ToldOnce(
+                entities,
+                x => PolicyRules.Problems(x, referred, convention, sessions)
+            )
+        );
+
         diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(
@@ -323,7 +336,7 @@ internal static class SchemaValidator
         ReferenceTargets referred
     ) =>
         ConstraintProblems(entity, referred)
-            .Concat(FilledMemberRules.Problems(entity))
+            .Concat(FilledMemberRules.Problems(entity, sessions: null))
             .Concat(TableShapeRules.Problems(entity));
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.

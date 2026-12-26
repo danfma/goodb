@@ -1,0 +1,416 @@
+# Feature 041: tenants kept apart by PostgreSQL. SQLite runs the same units without the isolation.
+module isolation;
+
+session tenant_id: Uuid;
+session clearance: Int;
+
+@postgres::policy(tenant_id == session::tenant_id)
+trait TenantOwned {
+  tenant_id: Uuid @default(session::tenant_id);
+}
+
+@unique(tenant_id, id)
+entity Lesson extending TenantOwned {
+  id: Int @primary;
+  title: String;
+  marks: Set<Mark>(owner: lesson);
+}
+
+@unique(tenant_id, id)
+entity Pupil extending TenantOwned {
+  id: Int @primary;
+  name: String;
+  credits: Int;
+  marks: Set<Mark>(owner: pupil);
+}
+
+entity Mark extending TenantOwned {
+  id: Int @primary;
+  pupil: Pupil(tenant_id: tenant_id);
+  lesson: Lesson(tenant_id: tenant_id);
+  grade: Int;
+}
+
+# A second policy narrows the one of the trait.
+@postgres::policy(level <= session::clearance)
+entity Secret extending TenantOwned {
+  id: Int @primary;
+  level: Int;
+  text: String;
+}
+
+query isolated_pupils() {
+  from p in Pupil
+  order by p.id
+  select p
+}
+
+query isolated_pupils_of_session() {
+  from p in Pupil
+  where p.tenant_id == session::tenant_id
+  order by p.id
+  select p
+}
+
+function same(value: Uuid): Uuid = postgres::"public.goodb_same", sqlite::"goodb_same";
+
+# A query without 'from' reads no table, and may take a value of the session.
+query isolated_who() {
+  select { tenant = same(session::tenant_id) }
+}
+
+query isolated_report() {
+  from p in Pupil
+  order by p.id
+  select p { name, marks: { id, grade, lesson: { title } } }
+}
+
+query isolated_marks() {
+  from m in Mark
+  order by m.id
+  select m { id, pupil: { name }, lesson: { title } }
+}
+
+query isolated_joined() {
+  from m in Mark
+  join p in Pupil on p.id == m.pupil.id
+  order by m.id
+  select { mark = m.id, name = p.name }
+}
+
+query isolated_totals() {
+  from l in Lesson
+  order by l.id
+  select {
+    id = l.id,
+    marks = l.marks.Count(),
+    pupils = (from p in Pupil where p.id > 0 select p.id).Count(),
+    credits = (from p in Pupil where p.id > 0 select p.credits).Sum()
+  }
+}
+
+query isolated_graded(grade: Int) {
+  from p in Pupil
+  where (from m in Mark where m.grade >= grade && m.pupil.id == p.id select m).Any()
+  order by p.id
+  select p
+}
+
+query isolated_secrets() {
+  from s in Secret
+  order by s.id
+  select s
+}
+
+mutation isolated_add_lesson(id: Int, title: String) {
+  insert Lesson l {
+    l.id = id
+    l.title = title
+  }
+}
+
+mutation isolated_add_pupil(id: Int, name: String, credits: Int) {
+  insert Pupil p {
+    p.id = id
+    p.name = name
+    p.credits = credits
+  }
+}
+
+mutation isolated_add_pupil_of(id: Int, tenant: Uuid, name: String) {
+  insert Pupil p {
+    p.id = id
+    p.tenant_id = tenant
+    p.name = name
+    p.credits = 0
+  }
+}
+
+mutation isolated_add_mark(id: Int, pupil: Int, lesson: Int, grade: Int) {
+  insert Mark m {
+    m.id = id
+    m.pupil = pupil
+    m.lesson = lesson
+    m.grade = grade
+  }
+}
+
+mutation isolated_add_secret(id: Int, level: Int, text: String) {
+  insert Secret s {
+    s.id = id
+    s.level = level
+    s.text = text
+  }
+}
+
+mutation isolated_rename(id: Int, name: String) {
+  update Pupil p
+  where p.id == id
+  set { p.name = name }
+}
+
+mutation isolated_rename_returning(id: Int, name: String) {
+  update Pupil p
+  where p.id == id
+  set { p.name = name }
+  returning p.name
+}
+
+mutation isolated_give_away(id: Int, tenant: Uuid) {
+  update Pupil p
+  where p.id == id
+  set { p.tenant_id = tenant }
+}
+
+mutation isolated_remove(id: Int) {
+  delete Pupil p
+  where p.id == id
+}
+
+mutation isolated_put(id: Int, name: String, credits: Int) {
+  insert Pupil p {
+    p.id = id
+    p.name = name
+    p.credits = credits
+  }
+  on conflict (p.id) update {
+    p.name = name
+    p.credits += credits
+  }
+  returning p
+}
+
+# Feature 041 over what came after it: composite keys, shared parts, functions of the database, value collections, let,
+# joins, subqueries, aggregates, 'with', upsert, 'returning' and collections in a shape. The crates of the two tenants
+# have the same aisles and levels, so that a statement that leaves the tenant out reads or writes the other one.
+function shout(value: String): String = postgres::"public.goodb_shout", sqlite::"goodb_shout";
+
+# Raises on a value of the south, so that a statement that reaches one of its rows with it fails.
+function peek(value: String): String = postgres::"public.goodb_peek", sqlite::"goodb_peek";
+
+# A member of a key has no default, so the tenant of a crate is written by its inserts.
+@postgres::policy(tenant_id == session::tenant_id)
+@primary(tenant_id, aisle, level)
+entity Crate {
+  tenant_id: Uuid;
+  aisle: Int;
+  level: Int;
+  label: String;
+  stock: Int;
+  tags: Set<String>;
+  prices: Map<String, Decimal>;
+  parcels: Set<Parcel>;
+}
+
+# Shares the tenant and the aisle of its crate.
+entity Parcel extending TenantOwned {
+  id: Int @primary;
+  aisle: Int;
+  crate: Crate(tenant_id: tenant_id, aisle: aisle);
+  note: String;
+}
+
+mutation reach_add_crate(tenant: Uuid, aisle: Int, level: Int, label: String, stock: Int, tags: Set<String>, prices: Map<String, Decimal>) {
+  insert Crate c {
+    c.tenant_id = tenant, c.aisle = aisle, c.level = level, c.label = label, c.stock = stock, c.tags = tags, c.prices = prices
+  }
+}
+
+mutation reach_add_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
+  insert Parcel p {
+    p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
+  }
+}
+
+query reach_crates() {
+  from c in Crate
+  order by c.aisle, c.level
+  select c
+}
+
+query reach_crate(tenant: Uuid, aisle: Int, level: Int) {
+  from c in Crate
+  where c.tenant_id == tenant && c.aisle == aisle && c.level == level
+  select c
+}
+
+query reach_crates_with_parcels() {
+  from c in Crate
+  order by c.aisle, c.level
+  select c { aisle, level, label, tags, prices, parcels: { id, note } }
+}
+
+query reach_parcels_through_crate(tag: String) {
+  from p in Parcel
+  where p.crate.tags.Contains(tag)
+  order by p.id
+  select { id = p.id, label = p.crate.label, prices = p.crate.prices }
+}
+
+query reach_tagged(tag: String, name: String) {
+  from c in Crate
+  where c.tags.Contains(tag) && c.prices.ContainsKey(name)
+  order by c.aisle, c.level
+  select c { label }
+}
+
+query reach_let(least: Int) {
+  from c in Crate
+  let stock = c.stock
+  let parcels = c.parcels
+  where stock >= least
+  order by c.aisle, c.level
+  select { label = c.label, stock = stock, parcels = parcels.Count() }
+}
+
+query reach_joined() {
+  from p in Parcel
+  join c in Crate on c.aisle == p.aisle
+  order by p.id
+  select { id = p.id, label = c.label }
+}
+
+query reach_left_joined() {
+  from c in Crate
+  left join p in Parcel on p.aisle == c.aisle
+  order by c.label, p?.id
+  select { label = c.label, note = p?.note }
+}
+
+query reach_aggregates() {
+  from c in Crate
+  where c.level == 1
+  select {
+    crates = (from x in Crate select x).Count(),
+    stock = (from x in Crate select x.stock).Sum(),
+    average = (from x in Crate select x.stock).Average(),
+    least = (from x in Crate select x.stock).Min(),
+    most = (from x in Crate select x.stock).Max(),
+    all_small = (from x in Crate select x).All(x => x.stock < 100),
+    parcels = (from x in Parcel select x).Count(),
+    any_south = (from x in Parcel where x.note == "parcel 101" select x).Any()
+  }
+}
+
+query reach_noted(notes: List<String>) {
+  from c in Crate
+  where (from p in Parcel where p.note in notes && p.aisle == c.aisle select p).Any()
+  order by c.aisle, c.level
+  select c { label }
+}
+
+query reach_shouted(label: String) {
+  from c in Crate
+  where shout(c.label) == shout(label)
+  let loud = shout(c.label)
+  select { label = loud }
+}
+
+query reach_peeked() {
+  from c in Crate
+  where peek(c.label) != ""
+  order by c.aisle, c.level
+  select { label = peek(c.label) }
+}
+
+mutation reach_change(tenant: Uuid, aisle: Int, level: Int, tag: String, name: String, price: Decimal) {
+  update Crate c
+  where c.tenant_id == tenant && c.aisle == aisle && c.level == level
+  set { c.tags += tag, c.prices[name] = price, c.stock += 1 }
+}
+
+mutation reach_change_all(tag: String) {
+  update Crate c
+  where c.level > 0
+  set { c.tags += tag, c.label = shout(c.label) }
+  returning c
+}
+
+mutation reach_shrink(tenant: Uuid, aisle: Int, level: Int, tag: String, name: String) {
+  update Crate c
+  where c.tenant_id == tenant && c.aisle == aisle && c.level == level
+  set { c.tags -= tag, c.prices -= name }
+  returning c
+}
+
+mutation reach_empty_labelled(label: String) {
+  update Crate c
+  where c.label == label
+  set { c.stock = 0 }
+}
+
+mutation reach_move_parcel(id: Int, crate: Crate) {
+  update Parcel p
+  where p.id == id
+  set { p.crate = crate }
+  returning p
+}
+
+mutation reach_move_parcel_silently(id: Int, crate: Crate) {
+  update Parcel p
+  where p.id == id
+  set { p.crate = crate }
+}
+
+mutation reach_remove_parcels(crate: Crate) {
+  delete Parcel p
+  where p.crate == crate
+}
+
+mutation reach_remove_all_parcels() {
+  delete Parcel p
+  where p.id > 0
+  returning p
+}
+
+mutation reach_put(tenant: Uuid, aisle: Int, level: Int, label: String, stock: Int, tags: Set<String>, prices: Map<String, Decimal>) {
+  insert Crate c {
+    c.tenant_id = tenant, c.aisle = aisle, c.level = level, c.label = label, c.stock = stock, c.tags = tags, c.prices = prices
+  }
+  on conflict (c.tenant_id, c.aisle, c.level) update {
+    c.stock += stock
+  }
+  returning c
+}
+
+mutation reach_put_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
+  insert Parcel p {
+    p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
+  }
+  on conflict (p.id) update {
+    p.note = note
+  }
+}
+
+mutation reach_put_parcel_once(id: Int, aisle: Int, crate: Crate, note: String) {
+  insert Parcel p {
+    p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
+  }
+  on conflict (p.id) ignore
+}
+
+# 'with' over an insert: the key of the new crate goes on to its parcel.
+mutation reach_add_both(tenant: Uuid, aisle: Int, level: Int, id: Int, tags: Set<String>, prices: Map<String, Decimal>) {
+  with c = (insert Crate x {
+    x.tenant_id = tenant, x.aisle = aisle, x.level = level, x.label = "both", x.stock = 1, x.tags = tags, x.prices = prices
+  })
+  insert Parcel p {
+    p.id = id, p.aisle = aisle, p.crate = c, p.note = "both"
+  }
+}
+
+# 'with' over an update that returns what the next write takes.
+mutation reach_move_stock(tenant: Uuid, aisle: Int, from: Int, to: Int) {
+  with taken = (update Crate a where a.tenant_id == tenant && a.aisle == aisle && a.level == from set { a.stock -= 1 } returning a.stock)
+  update Crate b
+  where b.tenant_id == tenant && b.aisle == aisle && b.level == to
+  set { b.stock += taken }
+  returning b.stock
+}
+
+# 'with' over an update whose value nothing reads.
+mutation reach_drop(tenant: Uuid, id: Int) {
+  with emptied = (update Crate c where c.tenant_id == tenant set { c.stock = 0 })
+  delete Parcel p
+  where p.id == id
+}

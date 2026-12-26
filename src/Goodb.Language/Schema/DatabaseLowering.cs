@@ -64,7 +64,13 @@ internal static class DatabaseLowering
             .Entities.Where(x => !x.IsTemplate)
             .Select(entity => new EntityTable(
                 entity,
-                TableLowering.BuildCreateTable(entity, schema, convention, targets) with
+                TableLowering.BuildCreateTable(
+                    entity,
+                    schema,
+                    convention,
+                    targets,
+                    module.Sessions
+                ) with
                 {
                     Entity = $"{module.ModuleName}.{entity.Name}",
                 }

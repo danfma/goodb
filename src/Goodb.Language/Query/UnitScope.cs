@@ -191,6 +191,43 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ? let.Value?.Key is not null
             : unit.Bindings.TryGetValue(name, out var binding) && binding?.Entity is not null;
 
+    public override Operand? Session(SessionExpression value)
+    {
+        if (unit.Entities.SessionValue(unit.Module, value.Name) is not { } access)
+        {
+            Report(
+                DiagnosticDescriptors.UnknownSessionValue,
+                value.Location,
+                value.Name,
+                unit.Module
+            );
+
+            return null;
+        }
+
+        return Bind(
+            new SessionInput(access.RecordType, access.Property),
+            GoodbType.From(access.Declared.DslType)
+        );
+    }
+
+    /// <summary>The session value that a member of an entity of <paramref name="module"/> takes by default.</summary>
+    public ParamValue SessionDefault(string module, string name)
+    {
+        var access =
+            unit.Entities.SessionValue(module, name)
+            ?? throw new System.InvalidOperationException(
+                $"'{SessionExpression.Prefix}{name}' reached the emitters without its declaration."
+            );
+
+        var type = GoodbType.From(access.Declared.DslType);
+
+        return new ParamValue(
+            Add(new SessionInput(access.RecordType, access.Property), type),
+            type
+        );
+    }
+
     public override Operand? Name(NameExpression name)
     {
         var first = name.Segments[0];
@@ -528,10 +565,16 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return new ColumnExpr(qualifier, own.Column, GoodbType.From(own.DslType));
     }
 
-    // The parts of a key that a parameter or a binding holds, each bound by itself.
-    private Operand Held(CatalogEntity entity, System.Func<ReferenceKeyPart, SqlInput> input)
+    // The parts of a key that a parameter or a binding holds, each bound by itself. None for a key without a column,
+    // which names no member of the entity: the schema has that error.
+    private Operand? Held(CatalogEntity entity, System.Func<ReferenceKeyPart, SqlInput> input)
     {
         var columns = unit.Entities.KeyOf(entity, unit.Convention).Columns;
+
+        if (columns.Count == 0)
+        {
+            return null;
+        }
 
         var parts = columns
             .Select(x =>
@@ -966,14 +1009,17 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
 
     // The name was found when the parameters of the unit were typed.
-    private Operand KeyOf(QueryParameter declared) =>
+    private Operand? KeyOf(QueryParameter declared) =>
         Held(
             KeyEntityOf(declared.Name)!,
             part => new ParameterInput(declared.Name, ReadsValue: declared.IsOptional, part)
-        ) with
-        {
-            Input = declared.Name,
-        };
+        )
+            is { } held
+            ? held with
+            {
+                Input = declared.Name,
+            }
+            : null;
 
     private static string NotAList(QueryParameter declared) =>
         ValueCollectionType.Of(declared.DslType) is { } collection
@@ -1185,10 +1231,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
             if (binding is { Entity: { } keyed })
             {
-                return Held(keyed, part => new BindingInput(segment.Text, part)) with
-                {
-                    Input = segment.Text,
-                };
+                return Held(keyed, part => new BindingInput(segment.Text, part)) is { } parts
+                    ? parts with
+                    {
+                        Input = segment.Text,
+                    }
+                    : null;
             }
 
             if (binding is { } held)
@@ -1336,7 +1384,7 @@ internal sealed record KeyPart(
 /// <param name="Parameters">The declared parameters.</param>
 /// <param name="Entities">The entities of every module.</param>
 /// <param name="Convention">The naming convention.</param>
-/// <param name="Module">The module of the unit, whose functions a name alone calls (042).</param>
+/// <param name="Module">The module of the unit, whose session values it reads and whose functions a name alone calls.</param>
 /// <param name="Called">Where what the functions that the unit calls say of it is gathered.</param>
 internal sealed record UnitContext(
     string Name,

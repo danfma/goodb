@@ -15,6 +15,7 @@ namespace Goodb.SourceGeneration.Command;
 /// <param name="Positions">The positions that an insert computes, which its assignments do not give.</param>
 /// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 /// <param name="Checks">The shared parts that C# compares, before the statement that writes them.</param>
+/// <param name="FromSession">What an insert writes from the session for the members that it leaves out.</param>
 internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlAssignment> OnConflict,
@@ -22,7 +23,8 @@ internal sealed record TranslatedCommand(
     IReadOnlyList<SqlBind> Binds,
     IReadOnlyList<SqlAssignment> Positions,
     InsertOmissions Omitted,
-    IReadOnlyList<SharedPartCheck> Checks
+    IReadOnlyList<SharedPartCheck> Checks,
+    IReadOnlyList<SqlAssignment> FromSession
 );
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
@@ -46,6 +48,7 @@ internal static class CommandStatements
         {
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(translated.Omitted, convention))
+                .Concat(translated.FromSession)
                 .Concat(translated.Positions)
                 .ToList();
 

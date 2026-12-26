@@ -90,7 +90,7 @@ public static class SchemaInitializer
 
         // Like every constraint, a foreign key comes with its table: one that exists is left as it is, and changing
         // it belongs to a migration. So what is missing has to be known before the tables are created.
-        var missing = await MissingTablesWithForeignKeysAsync(db, bindings, cancellationToken)
+        var missing = await MissingTablesAsync(db, bindings, cancellationToken)
             .ConfigureAwait(false);
 
         foreach (var binding in bindings)
@@ -104,16 +104,29 @@ public static class SchemaInitializer
 
         foreach (var binding in missing)
         {
-            await db.ExecuteAsync(
-                    new PreparedStatement(binding.AddForeignKeysSql(db.Dialect)),
-                    cancellationToken
-                )
+            await ExecuteAsync(db, binding.AddForeignKeysSql(db.Dialect), cancellationToken)
+                .ConfigureAwait(false);
+            await ExecuteAsync(db, binding.AddPolicySql(db.Dialect), cancellationToken)
                 .ConfigureAwait(false);
         }
     }
 
-    // None on a dialect that declares foreign keys in CREATE TABLE.
-    private static async ValueTask<List<IEntityBinding>> MissingTablesWithForeignKeysAsync(
+    private static async ValueTask ExecuteAsync(
+        IDbSession db,
+        string sql,
+        CancellationToken cancellationToken
+    )
+    {
+        if (string.IsNullOrEmpty(sql))
+        {
+            return;
+        }
+
+        await db.ExecuteAsync(new PreparedStatement(sql), cancellationToken).ConfigureAwait(false);
+    }
+
+    // The tables that are not there yet and get something after they are created.
+    private static async ValueTask<List<IEntityBinding>> MissingTablesAsync(
         IDbSession db,
         IReadOnlyCollection<IEntityBinding> bindings,
         CancellationToken cancellationToken
@@ -123,7 +136,10 @@ public static class SchemaInitializer
 
         foreach (var binding in bindings)
         {
-            if (string.IsNullOrEmpty(binding.AddForeignKeysSql(db.Dialect)))
+            if (
+                string.IsNullOrEmpty(binding.AddForeignKeysSql(db.Dialect))
+                && string.IsNullOrEmpty(binding.AddPolicySql(db.Dialect))
+            )
             {
                 continue;
             }

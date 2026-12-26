@@ -28,6 +28,28 @@ public static class GoodbPostgres
         new SessionFactory(CreateDataSource(dataSource));
 
     /// <summary>
+    /// Creates a session factory over a data source of the driver, with what it asks of the policies of the database (041).
+    /// </summary>
+    /// <param name="dataSource">
+    /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
+    /// </param>
+    /// <param name="policies">What is asked of the role and the policies.</param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(
+        NpgsqlDataSource dataSource,
+        PostgreSqlPolicyOptions policies
+    ) => new SessionFactory(CreateDataSource(dataSource, policies));
+
+    /// <summary>Creates a session factory with what it asks of the policies of the database (041).</summary>
+    /// <param name="connectionString">The PostgreSQL connection string.</param>
+    /// <param name="policies">What is asked of the role and the policies.</param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(
+        string connectionString,
+        PostgreSqlPolicyOptions policies
+    ) => new SessionFactory(CreateDataSource(connectionString, policies));
+
+    /// <summary>
     /// Creates an AOT-safe PostgreSQL <see cref="IDataSource"/> over the Npgsql slim builder
     /// (<see cref="NpgsqlSlimDataSourceBuilder"/>) — no dynamic JSON, no reflection-based mapping
     /// (research §2). <c>SSL Mode</c> means what it means to Npgsql: without one, the connection is encrypted
@@ -35,8 +57,20 @@ public static class GoodbPostgres
     /// </summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
     /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(string connectionString)
+    public static IDataSource CreateDataSource(string connectionString) =>
+        CreateDataSource(connectionString, new PostgreSqlPolicyOptions());
+
+    /// <summary>Creates a data source with what it asks of the policies of the database (041).</summary>
+    /// <param name="connectionString">The PostgreSQL connection string.</param>
+    /// <param name="policies">What is asked of the role and the policies.</param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(
+        string connectionString,
+        PostgreSqlPolicyOptions policies
+    )
     {
+        ArgumentNullException.ThrowIfNull(policies);
+
         var builder = new NpgsqlSlimDataSourceBuilder(connectionString);
         builder.EnableArrays(); // collections travel as one array per column
         builder.EnableTransportSecurity(); // without it, "prefer" connects in clear text and says nothing
@@ -44,7 +78,8 @@ public static class GoodbPostgres
         return new PostgreSqlDataSource(
             builder.Build(),
             NamesTimeLimit(connectionString),
-            ownsDataSource: true
+            ownsDataSource: true,
+            policies
         );
     }
 
@@ -58,14 +93,30 @@ public static class GoodbPostgres
     /// <see cref="NpgsqlSlimDataSourceBuilder.EnableTransportSecurity"/> to encrypt.
     /// </param>
     /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(NpgsqlDataSource dataSource)
+    public static IDataSource CreateDataSource(NpgsqlDataSource dataSource) =>
+        CreateDataSource(dataSource, new PostgreSqlPolicyOptions());
+
+    /// <summary>
+    /// Creates a data source over one of the driver, with what it asks of the policies of the database (041).
+    /// </summary>
+    /// <param name="dataSource">
+    /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
+    /// </param>
+    /// <param name="policies">What is asked of the role and the policies.</param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(
+        NpgsqlDataSource dataSource,
+        PostgreSqlPolicyOptions policies
+    )
     {
         ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(policies);
 
         return new PostgreSqlDataSource(
             dataSource,
             NamesTimeLimit(dataSource.ConnectionString),
-            ownsDataSource: false
+            ownsDataSource: false,
+            policies
         );
     }
 

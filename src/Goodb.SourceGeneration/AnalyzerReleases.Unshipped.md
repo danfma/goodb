@@ -168,6 +168,13 @@ ORM372  | GoodbQL | Error    | Unknown function
 ORM373  | GoodbQL | Error    | Arguments that do not fit the function
 ORM374  | GoodbQL | Error    | Function not called here
 ORM375  | GoodbQL | Error    | Query without from
+ORM355  | GoodbQL | Error    | Invalid session value
+ORM356  | GoodbQL | Error    | Session value that no declaration gives
+ORM357  | GoodbQL | Error    | Session value where it is not read
+ORM358  | GoodbQL | Error    | Invalid policy
+ORM359  | GoodbQL | Error    | Two names for one policy
+ORM360  | GoodbQL | Warning  | Reference that a policy does not reach
+ORM361  | GoodbQL | Warning  | Unique value across tenants
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database
