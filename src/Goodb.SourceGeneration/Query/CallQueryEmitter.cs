@@ -20,7 +20,7 @@ internal static class CallQueryEmitter
         );
 
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
-        var cancellationToken = MethodScope.CancellationToken(query.Parameters.Select(x => x.Name));
+        var cancellationToken = UnitSignature.CancellationToken(query.Parameters.Select(x => x.Name));
 
         var writer = new SourceWriter().Open(
             $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken {cancellationToken} = default)"

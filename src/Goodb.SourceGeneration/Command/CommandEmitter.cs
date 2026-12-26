@@ -85,8 +85,8 @@ internal static class CommandEmitter
         projection = null;
 
         return step.Result is { } shape
-            ? EmitShapedMethod(step, shape, mutation.Unavailable, out projection)
-            : EmitWriteMethod(step, mutation.Unavailable);
+            ? EmitShapedMethod(mutation, shape, out projection)
+            : EmitWriteMethod(mutation);
     }
 
     // What a step gives: its shape, or the number of rows without one.
@@ -105,7 +105,7 @@ internal static class CommandEmitter
         PlannedCommand step
     )
     {
-        var type = EntityKeyProperties.TypeName(step.Root.ClrName);
+        var type = UnitSignature.KeyType(step.Root);
         var parts = step.Key!.Select((x, i) => ColumnRead.FromRow(x.DslType, x.ClrType, i));
 
         return (type, $"static reader => new {type}({string.Join(", ", parts)})", null);
@@ -120,11 +120,11 @@ internal static class CommandEmitter
     )
     {
         var entity = root.Model;
+        var clr = UnitSignature.ResultType(shape, root, projectionName);
 
         if (shape.Kind == ReturningKind.Scalar)
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
-            var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
             var value = ColumnRead.FromRow(prop.DslType, prop.ClrType, 0);
             var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
             return (clr, $"static reader => {read}", null);
@@ -132,13 +132,12 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = projectionName;
             var members = shape.Members.Select(x => x.Name).ToArray();
             var fields = members.Select(m =>
             {
                 var prop = entity.Properties.First(x => x.Name == m);
-                var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-                return $"{clr} {Naming.ToPascalCase(m)}";
+                var type = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
+                return $"{type} {Naming.ToPascalCase(m)}";
             });
             var args = members.Select(
                 (m, i) =>
@@ -151,13 +150,13 @@ internal static class CommandEmitter
                 }
             );
             return (
-                resultType,
-                $"static reader => new {resultType}({string.Join(", ", args)})",
-                $"public sealed record {resultType}({string.Join(", ", fields)});"
+                clr,
+                $"static reader => new {clr}({string.Join(", ", args)})",
+                $"public sealed record {clr}({string.Join(", ", fields)});"
             );
         }
 
-        return (root.ClrName, $"static reader => new {root.ClrName}(reader)", null);
+        return (clr, $"static reader => new {clr}(reader)", null);
     }
 
     // Emits, inside an already-open method, one command as a uniquely-named PreparedStatement + its execution,
@@ -222,13 +221,9 @@ internal static class CommandEmitter
 
         projection = result.Projection;
 
-        var optional = terminal.MayReturnNoRow ? "?" : string.Empty;
-        var cancellationToken = CancellationTokenName(terminal);
+        var cancellationToken = UnitSignature.CancellationToken(terminal);
 
-        var w = OpenMethod(
-            terminal,
-            $"global::System.Threading.Tasks.ValueTask<{result.Clr}{optional}>"
-        );
+        var w = OpenMethod(mutation);
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitDateTimeGuards(w, mutation);
@@ -284,21 +279,20 @@ internal static class CommandEmitter
     // Emits a method whose statement RETURNs rows, materialized per the result shape (entity / projection /
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).
     private static string EmitShapedMethod(
-        PlannedCommand step,
+        PlannedMutation mutation,
         ReturningShape shape,
-        IReadOnlyList<UnavailableOn> unavailable,
         out string? projection
     )
     {
+        var step = mutation.Terminal;
         var command = step.Command;
         var (clr, materializer, record) = ShapeResult(shape, step.Root, command.ResultTypeName);
         projection = record;
 
         var mayReturnNoRow = command.MayReturnNoRow;
-        var optional = mayReturnNoRow ? "?" : string.Empty;
 
-        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
-        UnitWriter.WriteUnavailable(w, unavailable);
+        var w = OpenMethod(mutation);
+        UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitStatement(w, step.Statement, step.Binds);
 
         if (mayReturnNoRow)
@@ -306,7 +300,7 @@ internal static class CommandEmitter
             w.Line(
                     $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}?>({MethodScope.Statement}, {materializer});"
                 )
-                .Line($"return {FirstRow(MethodScope.Query, CancellationTokenName(command))};")
+                .Line($"return {FirstRow(MethodScope.Query, UnitSignature.CancellationToken(command))};")
                 .Close();
         }
         else
@@ -315,7 +309,7 @@ internal static class CommandEmitter
                     $"var {MethodScope.Command} = new {Abs}.Querying.CompiledCommand<{clr}>({MethodScope.Statement}, {materializer});"
                 )
                 .Line(
-                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync({MethodScope.Command}, {CancellationTokenName(command)}).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync({MethodScope.Command}, {UnitSignature.CancellationToken(command)}).ConfigureAwait(false);"
                 )
                 .Close();
         }
@@ -389,29 +383,8 @@ internal static class CommandEmitter
         }
     }
 
-    private static string CancellationTokenName(CommandModel command) =>
-        MethodScope.CancellationToken(
-            command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
-        );
-
-    private static SourceWriter OpenMethod(CommandModel command, string returnType)
-    {
-        // 003: the authored snake_case unit name becomes a PascalCase C# method.
-        var methodName = Naming.ToPascalCase(command.Name);
-
-        var declared = string.Join(
-            ", ",
-            command.Parameters.Select(x => $"{x.ClrType} {MethodScope.Identifier(x.Name)}")
-        );
-
-        var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
-
-        var writer = new SourceWriter().Open(
-            $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken {CancellationTokenName(command)} = default)"
-        );
-
-        return writer;
-    }
+    private static SourceWriter OpenMethod(PlannedMutation mutation) =>
+        new SourceWriter().Open(UnitSignature.Of(mutation));
 
     private static void EmitStatement(
         SourceWriter w,
@@ -427,18 +400,16 @@ internal static class CommandEmitter
         );
 
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
-    private static string EmitWriteMethod(
-        PlannedCommand step,
-        IReadOnlyList<UnavailableOn> unavailable
-    )
+    private static string EmitWriteMethod(PlannedMutation mutation)
     {
+        var step = mutation.Terminal;
         var command = step.Command;
-        var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
-        UnitWriter.WriteUnavailable(w, unavailable);
+        var w = OpenMethod(mutation);
+        UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitStatement(w, step.Statement, step.Binds);
 
         w.Line(
-                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {CancellationTokenName(command)}).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {UnitSignature.CancellationToken(command)}).ConfigureAwait(false);"
             )
             .Close();
 
