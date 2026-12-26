@@ -1,0 +1,68 @@
+using System.Collections.Generic;
+using System.Data.Common;
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// The sessions of a real database, whose connection <paramref name="end"/> ends when a commit is asked for, with a
+/// statement that meets it first: the commit then comes to a connection that already fell.
+/// </summary>
+internal sealed class FallingBeforeCommitDataSource(
+    AppliedDatabase database,
+    Func<AppliedDatabase, IDbSession, Task> end
+) : IDataSource
+{
+    public async ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
+        new FallingSession(
+            await database.DataSource.OpenAsync(cancellationToken),
+            x => end(database, x)
+        );
+
+    // The database owns the sessions and their source.
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private sealed class FallingSession(IDbSession session, Func<IDbSession, Task> end) : IDbSession
+    {
+        public DialectId Dialect => session.Dialect;
+
+        public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
+            session.BeginAsync(cancellationToken);
+
+        public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
+            session.LockSchemaAsync(cancellationToken);
+
+        public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
+        {
+            await end(session);
+
+            try
+            {
+                await session.ExecuteAsync(new PreparedStatement("SELECT 1"), cancellationToken);
+            }
+            catch (DbException)
+            {
+                // The connection is known to have fallen from here on.
+            }
+
+            await session.CommitAsync(cancellationToken);
+        }
+
+        public ValueTask RollbackAsync(CancellationToken cancellationToken = default) =>
+            session.RollbackAsync(cancellationToken);
+
+        public ValueTask<int> ExecuteAsync(
+            PreparedStatement statement,
+            CancellationToken cancellationToken = default
+        ) => session.ExecuteAsync(statement, cancellationToken);
+
+        public IAsyncEnumerable<TRow> QueryAsync<TRow>(
+            PreparedStatement statement,
+            RowMaterializer<TRow> materialize,
+            CancellationToken cancellationToken = default
+        ) => session.QueryAsync(statement, materialize, cancellationToken);
+
+        public ValueTask DisposeAsync() => session.DisposeAsync();
+    }
+}

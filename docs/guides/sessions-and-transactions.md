@@ -147,8 +147,12 @@ abandoned call still runs. The transaction of an `ISession` refuses both as alre
   what they wrote goes away with the rollback. When the error is one that makes SQLite undo the whole transaction, the next
   call throws `InvalidOperationException` instead.
 - Outside a transaction the session stays usable.
-- A PostgreSQL session whose connection broke stays broken: dispose it and open another. A commit that fails because the
-  connection broke does not tell whether it happened.
+- A PostgreSQL session whose connection broke stays broken: dispose it and open another. A commit that was sent and failed
+  because the connection broke does not tell whether it happened.
+- When the driver already knows that the connection broke, a commit is not sent, and nothing was committed. `CommitAsync` throws
+  `LostTransactionException`, a `DbException` with `IsTransient`. On the transaction of an `ISession` it throws
+  `InvalidOperationException` instead when a call had failed before, as after any failed call. When the commit is the first to meet the break, it is sent, and what became of
+  it is not known: any other `DbException`.
 
 ## Locks And Waiting On SQLite
 

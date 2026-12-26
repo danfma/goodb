@@ -3,6 +3,7 @@ using System.Data;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 using Goodb.PostgreSql;
 using Goodb.Provider.PostgreSql.Io;
 using Npgsql;
@@ -20,6 +21,8 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
     private NpgsqlTransaction? _transaction;
 
     public DialectId Dialect => DialectId.PostgreSql;
+
+    private bool ConnectionFell => connection.State != ConnectionState.Open;
 
     // BEGIN travels with the next statement, so this call has ended before anyone could dispose the session. The one
     // that still runs on a disposed session is another, and nothing must begin beside it.
@@ -64,18 +67,21 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
 
         try
         {
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
+            // Thrown with the transaction kept, so that the next commit says the same until a rollback ends it.
+            ThrowIfConnectionFell();
+
             try
             {
-                await DiscardTransactionAsync(owns).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
             finally
             {
-                await LeaveAsync(owns).ConfigureAwait(false);
+                await DiscardTransactionAsync(owns).ConfigureAwait(false);
             }
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
         }
     }
 
@@ -96,7 +102,7 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         {
             // A connection that fell under an earlier call has been rolled back by the server, and its transaction
             // disposed by the driver: asked to roll it back, it would answer with that in place of the first failure.
-            if (!commitIsWaiting && connection.State != ConnectionState.Open)
+            if (!commitIsWaiting && ConnectionFell)
             {
                 await DiscardTransactionAsync(owns).ConfigureAwait(false);
 
@@ -236,8 +242,8 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         }
     }
 
-    // A commit or a rollback ends the transaction, also when the driver refused it because another call runs. Then
-    // that call ends it, for the driver cannot until it has ended.
+    // A commit that was sent, or a rollback, ends the transaction, also when the driver refused it because another
+    // call runs. Then that call ends it, for the driver cannot until it has ended.
     private async ValueTask DiscardTransactionAsync(bool owns)
     {
         if (owns)
@@ -254,6 +260,16 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
             {
                 await LeaveAsync(owns: true).ConfigureAwait(false);
             }
+        }
+    }
+
+    // The server rolls back what a fallen connection had open, and the driver disposes the transaction: asked to commit
+    // it, the driver would answer with that, which no one who catches a DbException sees.
+    private void ThrowIfConnectionFell()
+    {
+        if (ConnectionFell)
+        {
+            throw new LostTransactionException();
         }
     }
 

@@ -29,6 +29,12 @@ public interface ISessionTransaction : IAsyncDisposable
     /// The transaction has already completed, a call inside it failed, or a rollback gave up the commit while it waited.
     /// Or another commit of it still waits: the transaction has not ended then, and that commit ends it.
     /// </exception>
+    /// <exception cref="System.Data.Common.DbException">
+    /// The database refused the commit, or did not answer it. The transaction has completed.
+    /// </exception>
+    /// <exception cref="LostTransactionException">
+    /// The connection had fallen before the commit was sent, and nothing was committed. The transaction has completed.
+    /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Rolls back the transaction. Later calls on the session commit on their own again.</summary>

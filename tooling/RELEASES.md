@@ -9,6 +9,7 @@
 - `GoodbPostgres.CreateSessionFactory` and `CreateDataSource` take an `NpgsqlDataSource` that the application configured, and
   leave it to the application to dispose.
 - The `goodb` tool runs on the newest .NET of the machine and takes projects for .NET 11.
+- A commit asked after the connection had fallen throws `LostTransactionException`: it was not sent, and nothing was kept.
 
 ### Language — extensions of PostgreSQL (043)
 

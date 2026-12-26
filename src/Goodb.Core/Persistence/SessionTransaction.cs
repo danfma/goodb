@@ -20,7 +20,8 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         ThrowIfNotCommittable();
 
         // Refused here: the finally of a second commit would end the transaction of the first. It is never taken back,
-        // for the commit ends the transaction whatever comes of it.
+        // for the commit ends this transaction whatever comes of it. A port whose connection fell keeps its own, which
+        // nothing can use any more.
         if (Interlocked.CompareExchange(ref _commitBegun, 1, 0) != 0)
         {
             throw new InvalidOperationException("The transaction is already being committed.");

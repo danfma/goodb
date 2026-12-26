@@ -45,6 +45,14 @@ public interface IDbSession : IAsyncDisposable
     /// Another commit of this transaction still waits; the transaction stays with that one. Or a rollback gave this
     /// commit up while it waited.
     /// </exception>
+    /// <exception cref="System.Data.Common.DbException">
+    /// The database refused the commit, or did not answer it; the transaction has ended then, and committing again says
+    /// nothing about it.
+    /// </exception>
+    /// <exception cref="Sessions.LostTransactionException">
+    /// The connection was already known to have fallen, so the commit was not sent and nothing was committed. Committing
+    /// again throws this again, until <see cref="RollbackAsync"/> ends the transaction.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// The session was disposed, and this call committed nothing. The transaction was rolled back, unless a commit called
     /// before the disposal had ended or still runs: the result of that one says what was kept.
