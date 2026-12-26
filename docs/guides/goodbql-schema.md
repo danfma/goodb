@@ -419,9 +419,33 @@ SQLite has no such types: it keeps the column of the GoodbQL type, and `@sqlite:
 of a `Uuid`; and for a `String`, to `text`, to `varchar`, or to a `varchar(n)` at least as long as the `varchar` or `char`
 it was. Any other is written with `declare`, and an `alter` of it is `ORM255`. The migration runs
 `ALTER COLUMN … TYPE … USING …`, and drops and adds again the foreign keys over the column, the policies that read it and
-its default. In a table with a policy or a session default, `declare` cannot stand alone (`ORM243`): one file removes
-the policy, changes the column with `declare` and adds the policy again. Removing the annotation from a
-`Uuid` is what moves an existing table from text to `uuid`.
+its default. Removing the annotation from a `Uuid` is what moves an existing table from text to `uuid`.
+
+What `declare` runs is your SQL, so a default, a foreign key and an index in the way are yours to take off and put back.
+A `declare` cannot change a column that a policy reads (`ORM243`): the same file takes the policy off and puts it back.
+The tenant of this table goes from `text` to `inet`, whose old default PostgreSQL would not convert:
+
+```goml
+module app;
+
+alter entity Note { remove @postgres::policy(tenant == session::tenant); }
+
+declare {
+  alter entity Note { alter tenant: String @postgres::column_type("inet") @default(session::tenant); }
+}
+run {
+  postgres::sql {
+    ALTER TABLE app.note ALTER COLUMN tenant DROP DEFAULT;
+    ALTER TABLE app.note ALTER COLUMN tenant TYPE inet USING tenant::inet;
+    ALTER TABLE app.note ALTER COLUMN tenant
+      SET DEFAULT (NULLIF(current_setting('app.tenant', true), '')::text)::inet;
+  }
+}
+
+alter entity Note { add @postgres::policy(tenant == session::tenant); }
+```
+
+Taking the policy off needs `--allow-destructive`. Goodb does not notice a default that was not put back.
 
 Errors: `ORM390` no database before it, `ORM391` `@sqlite::column_type`, `ORM392` a text that is no type, `ORM393` a type
 that does not keep the values of the member (a collection of values of such a `scalar` too), `ORM394` a member that says

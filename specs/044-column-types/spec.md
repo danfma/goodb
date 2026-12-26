@@ -107,9 +107,11 @@ cannot name the one and forget the other.
   value that is not a `Uuid` stops the migration, which runs in a transaction.
 - PostgreSQL retypes no column that a policy reads, and no default follows its column to another type: the policy and the
   default, of the schema or of the session, are dropped before and set again after, of the new type.
-- A policy and a session default are written by Goodb alone, so a table that has one takes no `declare` that touches them
-  (`ORM243`). Where the change of type is also `ORM255`, one file does it in three steps: `remove @postgres::policy(…)`,
-  the change with `declare`, and `add @postgres::policy(…)`.
+- A policy and the value of a session default are written by Goodb alone, so a `declare` that changes one is `ORM243`:
+  another type of a column that the policy reads is such a change, and one of any other column is not. Where the change
+  of type is also `ORM255`, one file does it in three steps: `remove @postgres::policy(…)`, the change with `declare`,
+  and `add @postgres::policy(…)`. The SQL of the `run` is the user's: it drops a default that does not follow the column
+  and sets it again of the new type, which Goodb does not check.
 - SQLite runs nothing for such a change.
 - `baseline` compares names only (027), as before.
 

@@ -180,6 +180,45 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(await SeenAsync(database, "app.note", "app", South)).IsEqualTo("3,4");
     }
 
+    // The way that the guide gives: a type that Goodb does not convert to, on the column that keeps the tenants apart.
+    [Test]
+    public async Task A_declared_change_of_the_column_of_the_tenant_keeps_the_tenants_apart()
+    {
+        const string North = "10.0.0.1";
+        const string South = "10.0.0.2";
+        const string Policy = "@postgres::policy(tenant_id == session::tenant_id)";
+
+        await using var database = await AppliedAsync(
+            allowDestructive: true,
+            $"create module app; create session tenant_id: String; create {Policy} entity Note {{ id: Int @primary; tenant_id: String @default(session::tenant_id); }}",
+            $"sql {{ INSERT INTO app.note (id, tenant_id) VALUES (1, '{North}'), (2, '{South}'); }}",
+            $$"""
+            module app;
+            alter entity Note { remove {{Policy}}; }
+            declare {
+              alter entity Note { alter tenant_id: String @postgres::column_type("inet") @default(session::tenant_id); }
+            }
+            run {
+              postgres::sql {
+                ALTER TABLE app.note ALTER COLUMN tenant_id DROP DEFAULT;
+                ALTER TABLE app.note ALTER COLUMN tenant_id TYPE inet USING tenant_id::inet;
+                ALTER TABLE app.note ALTER COLUMN tenant_id
+                  SET DEFAULT (NULLIF(current_setting('app.tenant_id', true), '')::text)::inet;
+              }
+            }
+            alter entity Note { add {{Policy}}; }
+            """
+        );
+
+        await database.ExecuteAsync(
+            $"BEGIN; SELECT set_config('app.tenant_id', '{South}', true); INSERT INTO app.note (id) VALUES (3); COMMIT;"
+        );
+
+        await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1");
+        await Assert.That(await SeenAsync(database, "app.note", "app", South)).IsEqualTo("2,3");
+    }
+
     // The default that the column had is of the session, and does not follow the column to its new type.
     [Test]
     [Arguments("", "")]
