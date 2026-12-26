@@ -108,6 +108,27 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(recording.Error).Contains("names no");
     }
 
+    // As empty variables leave it. What is opened by such a text would be a default that nobody named.
+    [Test]
+    [Arguments("apply", ";")]
+    [Arguments("apply", "Host=")]
+    [Arguments("mark 1 --applied", "Data Source=")]
+    [Arguments("baseline", ";")]
+    [Arguments("status", ";")]
+    [Arguments("status", "Host=")]
+    public async Task A_connection_string_without_keys_is_refused(string command, string connection)
+    {
+        using var solution = new UserSolution();
+
+        var run = await GoodbOverAMigrationAsync(
+            solution,
+            [.. command.Split(' '), "-c", connection]
+        );
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("The connection string names no database.");
+    }
+
     // Which file these name is not known to the tool, so it does not say that there is none.
     [Test]
     [Arguments("file:", "")]

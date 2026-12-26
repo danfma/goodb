@@ -59,6 +59,8 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
     /// </summary>
     public static (DatabaseTarget Target, string? Missing) ForReading(string connection)
     {
+        RequireKeys(connection);
+
         if (!IsSqlite(connection))
         {
             return (Of(connection), null);
@@ -76,35 +78,49 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             ? new(SqliteMigrationDatabase.Instance, GoodbSqlite.CreateDataSource(connection))
             : new(PostgreSqlMigrationDatabase.Instance, GoodbPostgres.CreateDataSource(connection));
 
-    private static string RequiredConnection(string? option) =>
-        ConnectionOf(option) is { Length: > 0 } connection
-            ? connection
-            : throw new CommandFailedException(
+    private static string RequiredConnection(string? option)
+    {
+        if (ConnectionOf(option) is not { Length: > 0 } connection)
+        {
+            throw new CommandFailedException(
                 $"No database connection. Pass --connection or set {Variable}."
             );
+        }
+
+        RequireKeys(connection);
+
+        return connection;
+    }
+
+    // A key without a value is left out, as of an empty variable.
+    private static void RequireKeys(string connection)
+    {
+        if (!IsPostgreSqlUri(connection) && KeysOf(connection).Count == 0)
+        {
+            throw new CommandFailedException("The connection string names no database.");
+        }
+    }
 
     // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
     private static bool IsSqlite(string connection)
     {
-        // A PostgreSQL URI has no keys to read.
-        if (
-            connection.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
-            || connection.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
-        )
+        if (IsPostgreSqlUri(connection))
         {
             return false;
         }
 
-        var keys = new DbConnectionStringBuilder { ConnectionString = connection };
-
-        // A key without a value is left out, as of an empty variable.
-        if (keys.Count == 0)
-        {
-            throw new CommandFailedException("The connection string names no database.");
-        }
+        var keys = KeysOf(connection);
 
         return keys.ContainsKey("Data Source")
             || keys.ContainsKey("DataSource")
             || keys.ContainsKey("Filename");
     }
+
+    // It has no keys to read.
+    private static bool IsPostgreSqlUri(string connection) =>
+        connection.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+        || connection.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase);
+
+    private static DbConnectionStringBuilder KeysOf(string connection) =>
+        new() { ConnectionString = connection };
 }
