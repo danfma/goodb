@@ -5,3 +5,4 @@
 41-semantic-tokens.a45439913a0183e7ed9721868498f5848d1f72cd
 42-ports-for-sqlite.5d9e5de3e68dc8e2db036c385df174374094fd94
 43-definition-and-hover.f497cc42561727c1b3e4dd7f984db954a15a0f8f
+44-composite-references.0af22903021f4c2830b61b88595ff86743b756b1

@@ -2,12 +2,13 @@
 
 ## State
 
-- `integration/night` is at `3a963244`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`. `night/ports-integrated` is there too: SQLite can begin.
-- Draft pull request to `main`: #7. Its CI at `3a963244` is green.
+- `integration/night` is at `7098e9a9`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`, `20-sqlite-migrations`.
+- Draft pull request to `main`: #7. Its CI at `3a963244` was green; that of `7098e9a9` is to be looked at by the next run.
+- The two parked branches stand on `3a963244`: neither is a fast-forward any more, so each needs a rebase over `7098e9a9`.
 - **Parked**: `43-definition-and-hover`, as `night/parked-43-definition-and-hover` (`95331a59`). It works and its checks are green; `backend-reviewer` refused it four times, the last three for style alone, and the limit is three rounds. **For the owner**: bring it in, or not (see its section).
 - **Parked**: `44-composite-references`, as `night/parked-44-composite-references` (`b5c21b4e`). Its checks are green; `backend-reviewer` refused its fourth run for a gap in the replay, which is corrected in a last commit that no reviewer read. **`45` and `46` stand on it. For the owner**: bring it in, or not (see its section).
 - Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
-- Before `031-i-sqlite` and `031-h-commands` come in: the points for each under `42-ports-for-sqlite`.
+- Before `031-h-commands` comes in: the points for it under `42-ports-for-sqlite` and `20-sqlite-migrations`.
 - In the own queue: `CommitAsync` on a connection that already fell.
 
 ## Check that the night can work
@@ -511,3 +512,76 @@ At `95331a59` (one `foreach` of the server and three blank lines) only these ran
 3. For SQLite: the pairing of parts lives in `Translation/PostgreSql/ColumnComparison.cs` and has to move up; the query of orphans is written twice (`OrphanQuery`, `OrphanedRows`).
 4. `KeylessTargetRule` asks `HasIdentity` for a target of the project, and the whole key for one of the replay.
 5. `UnitScope` has some 1,280 lines: what follows a path into a key can leave it. `MemberShape.Parts` is empty for a member of one column.
+
+## 20-sqlite-migrations: the migrations of spec 031 on SQLite (piece I)
+
+**What came in**: the 12 commits of `031-i-sqlite`, which already stood on `3a963244` (no rebase, no conflict), and five of the integration. Last commit: `7098e9a9`.
+
+SQL of each change, `apply`, `status`, `script`, `baseline` and `mark` on SQLite, as a library. In place where an `ALTER TABLE` gives the table, and a guarded rebuild where none does. `SqliteMigrationDdl` stays beside it until H. No command uses the new engine yet.
+
+**Defects found in the integration, all corrected with a test**
+
+- `keep` of a reference whose key was made by hand with `ON DELETE CASCADE` was recorded as applied, and the key stayed: a later delete would still have taken the rows. It is refused now (`ORM249`), as `remove constraint` is.
+- A script dropped the first constraint of a name. A reference that was renamed keeps the name of its key, so with a new one of the old name the script could drop the key of the other. A `NOT NULL` with the name of a check was the same. The script looks before and after each drop now, and stops.
+- Rows without a parent were compared by a count, so one that was mended hid another that was orphaned, in `apply` and in the script. Each row is told apart now.
+- A `sql` block with a temporary table that counts up made a rebuild forget the highest number of a `@generated` key, so a number that had been used was given again.
+- A table with columns named `rowid`, `_rowid_` and `oid` lost the number of its rows without a word. It is refused.
+- A script failed at the removal of a `@regex`, which SQLite never had. Names with letters that are not ASCII passed the guard for views of the script.
+
+Also: the refusals that are of the language are written once for both databases (`UnwritableChange`), and the spec and the plan say what SQLite refuses and what the ports still leave.
+
+**Verification** of `7098e9a9`, everything green in one run:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 808 |
+| `Goodb.Migrations.Tests` | 317 |
+| `Goodb.LanguageServer.Tests` | 101 |
+| `Goodb.Parity.Tests` | 217 |
+| `Goodb.SourceGeneration.Tests` | 3353 |
+| `Goodb.Providers.ConformanceTests` | 1500 (+115) |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+An earlier run, on the head of the worker, failed four tests of `Goodb.Parity.Tests`: directories that the build of the parked `44` had left in the output of the tests, not the code. They were removed, and that run was stopped.
+
+**The rebuild attacked with rows**, in 23 cases outside the suite (run at `61054216`, before the last commit): values of the wrong type, blobs, texts with a zero byte, the ends of `Long`, negative row numbers, exchanged and reused names, triggers, a taken name for the new table. No row or value was lost; a type that widens to `Decimal` is stored as text, as it should. Seven cancellations at different moments of a rebuild of 59,903 rows left the database as it was. Two cases, entities that exchange names and `remove constraint` of the key of a reference, were refused by the language and tried nothing.
+
+**Claims tried by undoing the core**: with four guards of the worker off (views and triggers, what a dropped constraint took, foreign keys off, the refusal when they are on), 34 of 114 tests fail. With those of the integration off, 10 of 114 fail; the refusal for the names of the row number, `@regex` and the ASCII names were not tried so.
+
+**Not run**: a script in the `sqlite3` shell (this machine has none; the tests run scripts through the library, up to the first failure); the benchmarks; a comparison of the SQL for PostgreSQL before and after, which `architecture-reviewer` found unchanged by reading.
+
+**Reviewers**
+
+- `backend-reviewer`: refused twice (the guards above and blank lines; then the `NOT NULL` of a script and tables `WITHOUT ROWID`), approved `7098e9a9` in the third round.
+- `architecture-reviewer`: approved with remarks twice, at `d1d14bdd` and `61054216`. It did not read the last commit, which takes up its remarks.
+
+**Decisions**
+
+- A foreign key to a table that is not there refuses every migration in a transaction, also when it was there before. In doubt, refuse; the spec says so.
+- An old row without a parent counts as new when its table, column or parent is renamed, and always in a table `WITHOUT ROWID`.
+- A lock file that is deleted during a run is not noticed. Written in the spec, not solved.
+
+**For the owner**
+
+1. The first two decisions make it harder to take over a SQLite database that already has broken references: they have to be mended first.
+2. A migration whose transaction cannot begin is a refusal (`ORM251`) with the list of what was applied before it, where it was an exception. On PostgreSQL too. No test of its own.
+
+**For `031-h-commands`**
+
+1. `MigrationApplier` and `MigrationScript` still take the database apart from the migrations that were prepared for one. The commands have to give both from the same place.
+2. A run leaves a file `<database>.goodb-lock` beside the database: the guides should say so.
+
+**Follow-ups**
+
+1. The guard for views of a script looks for the name as text: a table `user` is refused for a view that says `user_id`. It is the safe side.
+2. The guard for checks of a script counts text, comments among it. The reviewer is not sure that one written by hand could pass it.
+3. With a composite key the rebuild takes the old name of the referred column from the primary key, and refuses without need: to be looked at with `44`. `ColumnPair` is in `Translation` now, which is what `44` asks for in its follow-up 3.
+4. `SqliteRebuild` and `SqliteTableDefinition` have some 400 lines, `SqliteChain` and `SqliteChainWriter` of the tests some 550. Names of tables and columns of SQLite are `string`: a `SqliteName` would hold how they are compared.
+5. `RowsThatRefuse` asks for a SQLSTATE, which SQLite does not have; what a `declare` drops is named as PostgreSQL names it; `TranslatedUnit` holds tables that only tests read.
+6. The worker saw `SqliteLockTests.Write_waits_for_a_session_that_is_reading` fail on a loaded machine. It passed here.
