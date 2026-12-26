@@ -26,7 +26,10 @@ loaded, and its problems shown, after its last document is closed; it goes with 
 Not read: MSBuild conditions (a property in a conditional group is left out), imports, `EnableDefaultGoodbItems=false`
 and `EnableDefaultItems=false`, a `DefaultItemExcludes` of the project, files listed as `AdditionalFiles` and `Link`s,
 and what changes the severity of a diagnostic or silences it (`NoWarn`, `TreatWarningsAsErrors`, `.editorconfig`). In
-such a project the server may say something else than the build. At most 20,000 folders of a project are read.
+such a project the server may say something else than the build. At most 20,000 folders of a project are read. A project
+that sets `EnableDefaultGoodbItems` to `false` and lists its files is read as if it did not, and of several project
+files in one folder the first by name counts. The rules are those of the version of the server, which it does not
+compare with the version of `Goodb.SourceGeneration` in the project: keep both the same.
 
 ## Threads, and what each owns
 
@@ -40,11 +43,12 @@ The writer of messages is shared, and locks.
 
 ## Invariants
 
-- **Never less than the build.** The server says every diagnostic of the generator, with the same code, message and
-  place. It says more only where the generator writes a file as a whole and stays silent: the units of a file with a
-  syntax error, and of a file where a unit reaches an entity that lacks members.
-  `tests/Goodb.SourceGeneration.Tests/Agreement` holds this over the schemas of the repository, broken with a fixed
-  seed. Places differ only where the protocol cannot say them: past the end of a file, and inside a surrogate pair.
+- **Never less than the build**, in the projects whose settings it reads (above). The server says every diagnostic of
+  the generator, with the same code, message and place. It says more only where the generator writes a file as a whole
+  and stays silent: the units of a file with a syntax error, and of a file where a unit reaches an entity that lacks
+  members. `tests/Goodb.SourceGeneration.Tests/Agreement` holds this over the schemas of the repository, broken with a
+  fixed seed. Places differ only where the protocol cannot say them: past the end of a file, and inside a surrogate
+  pair.
 - **The library orders the rules.** Each diagnosis calls it with all the texts of the project.
 - **The last state wins.** A newer one cancels the diagnosis that runs, and nothing older is published after it. One
   that follows a cancelled one is left to end, or one who types faster than a diagnosis takes would get no answer.

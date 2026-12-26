@@ -124,7 +124,7 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         return null;
     }
 
-    private static string[] ProjectFilesOf(string folder)
+    private string[] ProjectFilesOf(string folder)
     {
         try
         {
@@ -132,11 +132,13 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         }
         catch (Exception exception) when (IsAbsence(exception))
         {
+            TellOfUnreadable(folder, exception);
+
             return [];
         }
     }
 
-    private static List<FileSystemInfo> EntriesOf(string folder)
+    private List<FileSystemInfo> EntriesOf(string folder)
     {
         try
         {
@@ -144,6 +146,8 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         }
         catch (Exception exception) when (IsAbsence(exception))
         {
+            TellOfUnreadable(folder, exception);
+
             return [];
         }
     }
@@ -170,6 +174,15 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         catch (Exception exception) when (IsAbsence(exception))
         {
             return null;
+        }
+    }
+
+    // Without its files the others may be told of names that they do declare, and nothing else would say why.
+    private void TellOfUnreadable(string folder, Exception exception)
+    {
+        if (exception is not (DirectoryNotFoundException or ArgumentException))
+        {
+            log.Write($"The files of {folder} cannot be read: {exception.Message}");
         }
     }
 

@@ -143,6 +143,34 @@ public sealed class DiskTests
     }
 
     [Test]
+    public async Task A_client_that_refuses_to_watch_has_the_disk_read_when_a_file_is_opened()
+    {
+        var project = new SampleProject();
+        project.Save("schema.goql", Samples.Schema);
+        await using var session = await EditorSession.Open(project);
+
+        var request = await session.Client.Next(x =>
+            x["method"]?.ToString() == "client/registerCapability"
+        );
+
+        session.Client.Send(
+            new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = request["id"]!.DeepClone(),
+                ["error"] = new JsonObject { ["code"] = -32603, ["message"] = "too many files" },
+            }
+        );
+
+        await session.OpenDocument("units.goql", Samples.Unit);
+        await session.Told();
+        project.Save("schema.goql", Samples.Schema.Replace("name", "title"));
+        await session.OpenDocument("more.goql", "module other;\n");
+
+        await Assert.That((await session.Told())["units.goql"]).IsEqualTo("ORM011");
+    }
+
+    [Test]
     public async Task A_client_that_cannot_watch_has_the_disk_read_when_a_file_is_opened()
     {
         var project = new SampleProject();

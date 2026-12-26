@@ -10,6 +10,9 @@ namespace Goodb.LanguageServer.Sessions;
 /// <summary>The files whose changes on the disk the server asks the client to tell of.</summary>
 internal static class WatchedFiles
 {
+    /// <summary>The id of the request of <see cref="Ask"/>.</summary>
+    public const string RequestName = "watched-files";
+
     // The kinds of LSP are bits: 1 is created, 2 changed and 4 deleted.
     private const int CreatedOrDeleted = 1 | 4;
 
@@ -34,14 +37,14 @@ internal static class WatchedFiles
     /// <summary>Asks for them; the client has no other way to know which they are.</summary>
     public static void Ask(MessageWriter client) =>
         client.Request(
-            "watched-files",
+            RequestName,
             "client/registerCapability",
             json =>
             {
                 json.WriteStartObject();
                 json.WriteStartArray("registrations"u8);
                 json.WriteStartObject();
-                json.WriteString("id"u8, "watched-files"u8);
+                json.WriteString("id"u8, RequestName);
                 json.WriteString("method"u8, "workspace/didChangeWatchedFiles"u8);
                 json.WriteStartObject("registerOptions"u8);
                 WritePatterns(json);

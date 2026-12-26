@@ -53,6 +53,8 @@ internal sealed class WorkspaceDiagnosis(
             .Select(DocumentDiagnosis.Union)
             .ToList();
 
+        // What was found is of an older text when an edit came meanwhile.
+        cancellationToken.ThrowIfCancellationRequested();
         _shown.Show(found);
     }
 

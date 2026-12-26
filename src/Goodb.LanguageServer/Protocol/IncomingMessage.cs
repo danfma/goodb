@@ -19,8 +19,10 @@ internal readonly ref struct IncomingMessage
 
     public bool IsRequest => _whole.Property("id"u8).Exists;
 
-    public bool IsResponse =>
-        _whole.Property("result"u8).Exists || _whole.Property("error"u8).Exists;
+    public bool IsResponse => _whole.Property("result"u8).Exists || IsRefusal;
+
+    /// <summary>Whether it is a response that refuses what the server asked for.</summary>
+    public bool IsRefusal => _whole.Property("error"u8).Exists;
 
     /// <exception cref="JsonException">The body is not JSON.</exception>
     public static IncomingMessage Parse(ReadOnlySpan<byte> body) => new(JsonValue.Parse(body));

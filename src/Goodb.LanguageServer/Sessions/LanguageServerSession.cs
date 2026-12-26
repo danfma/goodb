@@ -53,7 +53,7 @@ internal sealed class LanguageServerSession(
 
             if (message.Method is not { } method)
             {
-                RefuseWithoutMethod(message);
+                TakeWithoutMethod(message);
             }
             else if (message.IsRequest)
             {
@@ -77,11 +77,18 @@ internal sealed class LanguageServerSession(
         return true;
     }
 
-    private void RefuseWithoutMethod(IncomingMessage message)
+    private void TakeWithoutMethod(IncomingMessage message)
     {
         if (!message.IsResponse)
         {
             client.Refuse(message.Id, ErrorCode.InvalidRequest, "the message has no method");
+        }
+        else if (message.IsRefusal && message.Id.Is(WatchedFiles.RequestName))
+        {
+            log.Write(
+                "The editor does not watch the files: they are read when one is opened or closed"
+            );
+            _documents?.LoseSightOfDisk();
         }
     }
 

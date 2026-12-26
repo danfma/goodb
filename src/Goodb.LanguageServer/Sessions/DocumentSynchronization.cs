@@ -14,6 +14,7 @@ internal sealed class DocumentSynchronization(
     bool isDiskWatched
 )
 {
+    private bool _isDiskWatched = isDiskWatched;
     private WorkspaceState _state = WorkspaceState.Empty;
     private WorkspaceState _diagnosed = WorkspaceState.Empty;
 
@@ -40,6 +41,13 @@ internal sealed class DocumentSynchronization(
 
                 break;
         }
+    }
+
+    /// <summary>The client does not tell of the disk after all.</summary>
+    public void LoseSightOfDisk()
+    {
+        _isDiskWatched = false;
+        _state = _state.WithChangedDisk();
     }
 
     /// <summary>Has what changed diagnosed.</summary>
@@ -95,5 +103,5 @@ internal sealed class DocumentSynchronization(
 
     // A client that does not tell of the disk is about to look at a file, or just left one: a good time to look too.
     private WorkspaceState Unwatched(WorkspaceState state) =>
-        isDiskWatched ? state : state.WithChangedDisk();
+        _isDiskWatched ? state : state.WithChangedDisk();
 }
