@@ -297,11 +297,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             );
 
             return new Operand(
-                new ColumnExpr(row.SqlAlias, foreignKey, GoodbType.From(path.Member.DslType))
-                {
-                    ColumnType = path.Member.ColumnType,
-                    Key = unit.Entities.KeyStandingOf(row.Entity, foreignKey, unit.Convention),
-                },
+                unit.Entities.ColumnOf(
+                    row.Entity,
+                    foreignKey,
+                    path.Member.Stored,
+                    row.SqlAlias,
+                    unit.Convention
+                ),
                 GoodbType.From(path.Member.DslType),
                 path.Member
             )
@@ -313,21 +315,14 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         SayMembers(name.Segments, path);
         var alias = JoinPath.Add(path.Hops, row, Joins, unit.Convention);
 
-        var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
-
-        var type = GoodbType.From(path.Member.DslType);
-
         return new Operand(
-            new ColumnExpr(
+            unit.Entities.ColumnOf(
+                path.Owner,
+                path.Member,
                 QualifiesRoot || !row.IsRoot || path.Hops.Count > 0 ? alias : null,
-                column,
-                type
-            )
-            {
-                ColumnType = path.Member.ColumnType,
-                Key = unit.Entities.KeyStandingOf(path.Owner, column, unit.Convention),
-            },
-            type,
+                unit.Convention
+            ),
+            GoodbType.From(path.Member.DslType),
             path.Member
         )
         {
@@ -541,18 +536,18 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         var parts = held
             .Columns.Select(x =>
             {
-                var type = GoodbType.From(x.DslType);
-
                 var column = (SqlExpr)
-                    new ColumnExpr(qualifier, x.Column, type)
-                    {
-                        ColumnType = x.ColumnType,
-                        Key = unit.Entities.KeyStandingOf(held.Owner, x.Column, unit.Convention),
-                    };
+                    unit.Entities.ColumnOf(
+                        held.Owner,
+                        x.Column,
+                        x.Stored,
+                        qualifier,
+                        unit.Convention
+                    );
 
                 return new Operand(
                     x.IsShared && guard is not null ? new GuardedExpr(guard, column) : column,
-                    type,
+                    x.Stored.Value,
                     held.Member
                 )
                 {
@@ -600,10 +595,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         var own = unit.Entities.ColumnsOf(held.Owner, held.Reference, unit.Convention).Own()[0];
 
-        return new ColumnExpr(qualifier, own.Column, GoodbType.From(own.DslType))
-        {
-            ColumnType = own.ColumnType,
-        };
+        return new ColumnExpr(qualifier, own.Column, own.Stored);
     }
 
     // The parts of a key that a parameter or a binding holds, each bound by itself. None for a key without a column,
@@ -701,7 +693,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         Say(name.Segments[0], row);
 
-        if (PresenceColumn(row.Entity) is not var (column, type))
+        if (PresenceColumn(row.Entity) is not var (column, stored))
         {
             Report(
                 DiagnosticDescriptors.InvalidCollectionUse,
@@ -712,16 +704,14 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        var presence = GoodbType.From(type);
-
-        return new Operand(new ColumnExpr(row.SqlAlias, column, presence), presence)
+        return new Operand(new ColumnExpr(row.SqlAlias, column, stored), stored.Value)
         {
             CanBeNull = true,
         };
     }
 
     // A column that every row of the entity has a value in: its key, else any required member.
-    public (string Column, string Type)? PresenceColumn(CatalogEntity entity)
+    public (string Column, StoredType Stored)? PresenceColumn(CatalogEntity entity)
     {
         var property =
             EntityColumns.SingleKey(entity.Model)
@@ -729,7 +719,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         if (property is not null)
         {
-            return (EntityColumns.ValueColumn(property, unit.Convention), property.DslType);
+            return (EntityColumns.ValueColumn(property, unit.Convention), property.Stored);
         }
 
         foreach (var reference in entity.Model.References)
@@ -742,7 +732,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             {
                 var first = unit.Entities.ColumnsOf(entity, reference, unit.Convention).Own()[0];
 
-                return (first.Column, first.DslType);
+                return (first.Column, first.Stored);
             }
         }
 
@@ -1031,10 +1021,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         var values = (EntityMemberStorage)ReferenceOf(item.Receiver)!.Storage!;
         var member = row.Entity.Model.Properties.First(x => x.Name == values.Member);
-        var type = GoodbType.From(member.DslType);
-        var column = EntityColumns.ValueColumn(member, unit.Convention);
+        var read = unit.Entities.ColumnOf(row.Entity, member, row.SqlAlias, unit.Convention);
 
-        return new Operand(new ColumnExpr(row.SqlAlias, column, type), type) { CanBeNull = true };
+        return new Operand(read, read.Type) { CanBeNull = true };
     }
 
     public override Operand? Aggregate(CallExpression call) =>

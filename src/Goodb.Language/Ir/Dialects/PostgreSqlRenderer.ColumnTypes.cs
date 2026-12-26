@@ -8,12 +8,12 @@ internal sealed partial class PostgreSqlRenderer
     public override string ColumnTypeName(ColumnDef column) =>
         column.ColumnType?.Sql ?? base.ColumnTypeName(column);
 
-    public override string ColumnDefaultOf(ColumnDef column) =>
-        PostgreSqlColumnCasts.LiteralFor(
-            column.ColumnType,
-            column.DslType,
-            base.ColumnDefaultOf(column)
-        );
+    public override string? ColumnDefaultOf(ColumnDef column) =>
+        column.SessionDefault is { } session
+            ? PostgreSqlSetting.Default(session, ColumnCast.Of(column.Stored))
+        : base.ColumnDefaultOf(column) is { } literal
+            ? PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.DslType, literal)
+        : null;
 
     protected override (string Left, string Right) RenderSides(
         SqlExpr left,

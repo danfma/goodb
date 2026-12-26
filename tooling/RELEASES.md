@@ -83,6 +83,7 @@
 - `@postgres::column_type("…")` on a member or a `scalar` gives the column another PostgreSQL type, such as a `Uuid` in
   `varchar(36)` or a `String` in `citext`. The C# type does not change; the SQL casts.
 - Migrations record it and change it. A change that may refuse or lose values is written with `declare` (`ORM255`).
+- It holds for a tenant that a policy and a session value keep apart (041), and for the items of a map (047).
 - New errors: `ORM390` to `ORM394`. SQL of a schema without the annotation does not change.
 - The grammars read it already, as any `@database::name`.
 

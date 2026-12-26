@@ -387,3 +387,63 @@ query accounts_typed() {
     notes: { id, label, account: { id, email } into Goodb.Providers.ConformanceTests.AccountCard } into Goodb.Providers.ConformanceTests.NoteCard
   } into Goodb.Providers.ConformanceTests.AccountSheet
 }
+
+# One item of a map is found by the column of its key, which is read and compared as any other (047).
+@table("column_catalogs")
+entity Catalog {
+  id: Int @primary;
+  prices: Map<Uuid, Price>(key: code);
+  mails: Map<String, Mail>(key: address);
+  replacements: Map<Uuid, Uuid>(from: Price, key: code, value: replacement);
+}
+
+@table("column_prices")
+@unique(catalog, code)
+entity Price {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  catalog: Catalog;
+  code: Uuid @postgres::column_type("varchar(36)");
+  replacement: Uuid @postgres::column_type("text");
+  maker: Account?;
+}
+
+@table("column_mails")
+@unique(catalog, address)
+entity Mail {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  catalog: Catalog;
+  address: Email;
+}
+
+mutation add_catalog(id: Int) { insert Catalog c { c.id = id } }
+
+mutation add_price(id: Uuid, catalog: Int, code: Uuid, replacement: Uuid, maker: Uuid) {
+  insert Price p { p.id = id, p.catalog = catalog, p.code = code, p.replacement = replacement, p.maker = maker }
+}
+
+mutation add_mail(id: Uuid, catalog: Int, address: String) {
+  insert Mail m { m.id = id, m.catalog = catalog, m.address = address }
+}
+
+query price_of(id: Int, code: Uuid, address: String) {
+  from c in Catalog
+  where c.id == id
+  select {
+    whole = c.prices[code],
+    shaped = c.prices[code] { id, maker: { id, email } },
+    replacement = c.replacements[code],
+    mail = c.mails[address]?.id,
+  }
+}
+
+query catalogs_with_price(code: Uuid, replacement: Uuid) {
+  from c in Catalog
+  where c.replacements[code] == replacement && c.prices[code] is not null
+  select { id = c.id }
+}
+
+query catalogs_with_items(code: Uuid) {
+  from c in Catalog
+  order by c.id
+  select c { id, price = c.prices[code] { id, code } }
+}

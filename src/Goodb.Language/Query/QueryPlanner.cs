@@ -265,23 +265,11 @@ internal sealed class QueryPlanner(PlanningContext context)
             root.Model,
             x => context.Entities.ColumnsOf(root, x, context.Convention),
             property => RootColumn(alias, property),
-            (_, column) =>
-                new ColumnExpr(alias, column.Column, GoodbType.From(column.DslType))
-                {
-                    ColumnType = column.ColumnType,
-                }
+            (_, column) => new ColumnExpr(alias, column.Column, column.Stored)
         );
 
-    private ColumnExpr RootColumn(string? alias, PropertyModel property)
-    {
-        var column = EntityColumns.ValueColumn(property, context.Convention);
-
-        return new(alias, column, GoodbType.From(property.DslType))
-        {
-            ColumnType = property.ColumnType,
-            Key = context.Entities.KeyStandingOf(root, column, context.Convention),
-        };
-    }
+    private ColumnExpr RootColumn(string? alias, PropertyModel property) =>
+        context.Entities.ColumnOf(root, property, alias, context.Convention);
 
     // Each column of a value says its type, which distinct rows are told apart as.
     private IReadOnlyList<SqlSelectItem> Items(IEnumerable<ColumnExpr> columns)

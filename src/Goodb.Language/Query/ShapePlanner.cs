@@ -269,11 +269,9 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             .Own()
             .Select(x =>
             {
-                var type = GoodbType.From(x.DslType);
-
                 var read = columns.ReadValue(
-                    new ColumnExpr(element.Alias, x.Column, type),
-                    type,
+                    new ColumnExpr(element.Alias, x.Column, x.Stored),
+                    x.Stored.Value,
                     EntityKeyProperties.ClrType(x.DslType),
                     PresenceIn(element, !reference.IsRequired)
                 );
@@ -283,7 +281,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
     private ResultValue? PresenceOf(RowSymbol row, LocationInfo location, IShapeColumns columns)
     {
-        if (scope.PresenceColumn(row.Entity) is not var (column, type))
+        if (scope.PresenceColumn(row.Entity) is not var (column, stored))
         {
             scope.Report(
                 DiagnosticDescriptors.InvalidItemRead,
@@ -295,8 +293,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         }
 
         return columns.IsAbsent(
-            new ColumnExpr(row.SqlAlias, column, GoodbType.From(type)),
-            EntityKeyProperties.ClrType(type)
+            new ColumnExpr(row.SqlAlias, column, stored),
+            EntityKeyProperties.ClrType(stored.Value.Name)
         );
     }
 
@@ -714,10 +712,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var key = Entities.KeyOf(target, Convention).Columns[0];
 
         var isAbsent = columns.IsAbsent(
-            new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType))
-            {
-                ColumnType = key.ColumnType,
-            },
+            new ColumnExpr(child.Alias, key.Column, key.Stored),
             EntityKeyProperties.ClrType(key.DslType)
         );
 
@@ -887,11 +882,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var column = new ColumnExpr(
             element.Alias,
             EntityColumns.ForeignKeyColumn(reference, Convention),
-            GoodbType.From(key.DslType)
-        )
-        {
-            ColumnType = key.ColumnType,
-        };
+            key.Stored
+        );
 
         return (
             new NamedResultType(key.ClrType, key.IsNullable),
@@ -903,16 +895,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
-    private ColumnExpr ColumnOf(Owner owner, PropertyModel property)
-    {
-        var column = EntityColumns.ValueColumn(property, Convention);
-
-        return new(owner.Alias, column, GoodbType.From(property.DslType))
-        {
-            ColumnType = property.ColumnType,
-            Key = Entities.KeyStandingOf(owner.Entity, column, Convention),
-        };
-    }
+    private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
+        Entities.ColumnOf(owner.Entity, property, owner.Alias, Convention);
 
     /// <summary>What a node builds: the record named after its place, or the type of its <c>into</c>.</summary>
     private sealed record BuiltType(string RecordName, string? UserType)

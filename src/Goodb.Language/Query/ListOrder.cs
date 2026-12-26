@@ -49,13 +49,10 @@ internal sealed class ListOrder(
                     new ColumnExpr(
                         alias,
                         EntityColumns.ValueColumn(property, convention),
-                        GoodbType.From(property.DslType)
-                    )
-                    {
-                        ColumnType = property.ColumnType,
-                    },
+                        property.Stored
+                    ),
                     descending,
-                    GoodbType.From(property.DslType),
+                    property.Stored.Value,
                     property.IsNullable
                 ),
             ];
@@ -70,23 +67,14 @@ internal sealed class ListOrder(
 
         return columns.Select(x =>
         {
-            var type = GoodbType.From(x.DslType);
-
-            var column = (SqlExpr)
-                new ColumnExpr(alias, x.Column, type) { ColumnType = x.ColumnType };
+            var column = (SqlExpr)new ColumnExpr(alias, x.Column, x.Stored);
 
             return new SqlOrderExpr(
                 x.IsShared && guard is not null
-                    ? new GuardedExpr(
-                        new ColumnExpr(alias, guard.Column, GoodbType.From(guard.DslType))
-                        {
-                            ColumnType = guard.ColumnType,
-                        },
-                        column
-                    )
+                    ? new GuardedExpr(new ColumnExpr(alias, guard.Column, guard.Stored), column)
                     : column,
                 descending,
-                type,
+                x.Stored.Value,
                 !reference.IsRequired
             );
         });

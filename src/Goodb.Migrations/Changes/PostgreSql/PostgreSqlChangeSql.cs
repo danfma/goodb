@@ -136,15 +136,7 @@ internal static class PostgreSqlChangeSql
                     source
                 ),
             ],
-            ChangeSessionDefault x =>
-            [
-                One(
-                    x.Value is null
-                        ? $"{alterColumn} DROP DEFAULT"
-                        : $"{alterColumn} SET DEFAULT {DefaultOf(x.Definition, x.Value)}",
-                    source
-                ),
-            ],
+            ChangeSessionDefault x => [One(StandingDefault(alterColumn, x.Definition), source)],
             RequireColumn x => Require(x, source),
             FillColumn x => [Fill(change, x.ExistingRows, source)],
             MakeColumnOptional => [One($"{alterColumn} DROP NOT NULL", source)],
@@ -187,22 +179,11 @@ internal static class PostgreSqlChangeSql
         }
     }
 
-    // What the column has once the rows that were there took their value.
+    // The default that the column is left with.
     private static string StandingDefault(string alterColumn, ColumnDef definition) =>
-        definition switch
-        {
-            { SessionDefault: { } session } =>
-                $"{alterColumn} SET DEFAULT {DefaultOf(definition, session)}",
-            { Default: not null } =>
-                $"{alterColumn} SET DEFAULT {Renderer.ColumnDefaultOf(definition)}",
-            _ => $"{alterColumn} DROP DEFAULT",
-        };
-
-    private static string DefaultOf(ColumnDef definition, SessionExpr session) =>
-        PostgreSqlSetting.Default(
-            session,
-            ColumnCast.Of(definition.ColumnType, definition.DslType)
-        );
+        Renderer.ColumnDefaultOf(definition) is { } value
+            ? $"{alterColumn} SET DEFAULT {value}"
+            : $"{alterColumn} DROP DEFAULT";
 
     // Two types may be one of PostgreSQL, as 'Byte' and 'Short', and then nothing runs.
     private static IEnumerable<ChangeSql> Retype(
@@ -227,7 +208,7 @@ internal static class PostgreSqlChangeSql
 
         // PostgreSQL does not convert a default with its column, and is told how to convert the values. The cast has no
         // length, so that a longer value is refused rather than cut.
-        if (before.Default is not null)
+        if (before.HasDefault)
         {
             yield return One($"{alterColumn} DROP DEFAULT", source);
         }

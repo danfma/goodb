@@ -293,8 +293,7 @@ internal static class EntityBindingEmitter
         writer.Close();
     }
 
-    private static ColumnExpr ReadOf(ColumnDef column) =>
-        new(null, column.Name, column.DslType) { ColumnType = column.ColumnType };
+    private static ColumnExpr ReadOf(ColumnDef column) => new(null, column.Name, column.Stored);
 
     private static string Quote(string text) =>
         "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

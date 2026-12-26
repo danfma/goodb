@@ -157,13 +157,13 @@ internal static class CommandStatements
                 root.Model,
                 x => entities.ColumnsOf(root, x, convention),
                 property => Returned(property, convention),
-                (_, column) => Returned(column.Column, column.DslType, column.ColumnType)
+                (_, column) => new ColumnExpr(Alias: null, column.Column, column.Stored)
             ),
             ReturningKind.Key =>
             [
                 .. entities
                     .KeyOf(root, convention)
-                    .Columns.Select(x => Returned(x.Column, x.DslType, x.ColumnType)),
+                    .Columns.Select(x => new ColumnExpr(Alias: null, x.Column, x.Stored)),
             ],
             _ => shape
                 .Members.Select(m =>
@@ -173,15 +173,5 @@ internal static class CommandStatements
         };
 
     private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>
-        Returned(
-            EntityColumns.ValueColumn(property, convention),
-            property.DslType,
-            property.ColumnType
-        );
-
-    private static ColumnExpr Returned(
-        string column,
-        string dslType,
-        DatabaseColumnType? columnType
-    ) => new(Alias: null, column, GoodbType.From(dslType)) { ColumnType = columnType };
+        new(Alias: null, EntityColumns.ValueColumn(property, convention), property.Stored);
 }

@@ -325,22 +325,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ? RenderGenerated(column, tableKey)
             : (column.PrimaryKey ? " PRIMARY KEY" : string.Empty);
 
-        if (column.SessionDefault is { } session)
-        {
-            return definition
-                + SessionDefault(session, ColumnCast.Of(column.ColumnType, column.DslType));
-        }
-
-        return string.IsNullOrEmpty(column.Default)
-            ? definition
-            : definition + " DEFAULT " + ColumnDefaultOf(column);
+        return ColumnDefaultOf(column) is { } value ? definition + " DEFAULT " + value : definition;
     }
-
-    /// <summary>
-    /// The default of a column that takes a session value. Empty for a database without settings, where the insert
-    /// binds the value.
-    /// </summary>
-    protected virtual string SessionDefault(SessionExpr value, ColumnCast? cast) => string.Empty;
 
     /// <summary>Empty for a database without policies.</summary>
     protected virtual string RenderAddPolicy(AddPolicyStatement add) => string.Empty;
@@ -348,8 +334,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>The type a column is created with.</summary>
     public virtual string ColumnTypeName(ColumnDef column) => TypeName(column.DslType);
 
-    /// <summary>The default that a column is created with.</summary>
-    public virtual string ColumnDefaultOf(ColumnDef column) => DefaultExpression(column.Default!);
+    /// <summary>
+    /// The default of a column, or null for none. A value of the session is one where a database has settings; the
+    /// insert binds it on every other.
+    /// </summary>
+    public virtual string? ColumnDefaultOf(ColumnDef column) =>
+        string.IsNullOrEmpty(column.Default) ? null : DefaultExpression(column.Default!);
 
     public string DefaultExpression(string literal) => RenderColumnDefault(literal);
 
@@ -773,7 +763,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             items.Add(new ExpressionItem(new RowNumberExpr(block.OrderBy), PositionColumn));
 
-            var position = new ColumnExpr(null, PositionColumn, GoodbType.Long);
+            var position = new ColumnExpr(null, PositionColumn, StoredType.Plain(GoodbType.Long));
+
             order.Add(
                 new SqlOrderExpr(position, Descending: false, GoodbType.Long, CanBeNull: false)
             );
@@ -783,7 +774,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     private static ColumnExpr ElementColumn(int index, GoodbType type) =>
-        new(null, ElementName(index), type);
+        new(null, ElementName(index), StoredType.Plain(type));
 
     private static SqlOrderExpr ElementOrder(int index, GoodbType type) =>
         new(ElementColumn(index, type), Descending: false, type, CanBeNull: true);

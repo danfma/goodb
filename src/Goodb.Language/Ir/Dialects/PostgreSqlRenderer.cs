@@ -133,10 +133,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + "; "
         + CommentOnPolicy(add.Table, add.Policy);
 
-    // A default takes no subquery.
-    protected override string SessionDefault(SessionExpr value, ColumnCast? cast) =>
-        " DEFAULT " + PostgreSqlSetting.Default(value, cast);
-
     // PostgreSQL has a native regex match operator, so a `regex` constraint becomes a CHECK.
     protected override string RenderPattern(string column, PatternCondition pattern) =>
         PostgreSqlColumnCasts.ReadAsText(Quote(column), pattern.ColumnType)

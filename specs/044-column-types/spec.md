@@ -83,6 +83,15 @@ SQLite, and every schema without the annotation, keep their SQL byte for byte.
    types, which casts the column.
 7. `inet::text` writes the netmask (`10.0.0.1/32`); `char(n)::text` drops the padding.
 8. A `Uuid` in `text` or `varchar` is compared as text: a value stored in upper case is not found.
+9. An item of a map (047) is a column like any other: the key in brackets is cast to the type of the column of the key,
+   and what is read of the item, its key, its foreign keys and a `value:` of a collection `from:` an entity, is cast to
+   the type of the member.
+10. A value of the session (041) is of the GoodbQL type it was declared with. It is cast to the type of the column where
+    an `insert` writes it, where a policy compares it, and in the default of the column
+    (`(NULLIF(current_setting('…', true), '')::uuid)::varchar(36)`).
+
+Every column that is read carries its GoodbQL type and its column type as one value (`StoredType`), so that a new reader
+cannot name the one and forget the other.
 
 ## Migrations
 
@@ -96,6 +105,11 @@ SQLite, and every schema without the annotation, keep their SQL byte for byte.
   spec 031 refuses any change of type that is not a widening: `ORM255`, write it with `declare`.
 - A `Uuid` column of an existing table goes from `text` to `uuid` by removing the annotation: `create` writes it, and a
   value that is not a `Uuid` stops the migration, which runs in a transaction.
+- PostgreSQL retypes no column that a policy reads, and no default follows its column to another type: the policy and the
+  default, of the schema or of the session, are dropped before and set again after, of the new type.
+- A policy and a session default are written by Goodb alone, so a table that has one takes no `declare` that touches them
+  (`ORM243`). Where the change of type is also `ORM255`, one file does it in three steps: `remove @postgres::policy(…)`,
+  the change with `declare`, and `add @postgres::policy(…)`.
 - SQLite runs nothing for such a change.
 - `baseline` compares names only (027), as before.
 

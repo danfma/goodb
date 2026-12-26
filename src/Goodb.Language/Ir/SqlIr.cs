@@ -42,6 +42,11 @@ internal sealed record ColumnDef(
 
     /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
+
+    public StoredType Stored => new(DslType, ColumnType);
+
+    /// <summary>Whether the database has a value for a row that gives none, of the schema or of the session.</summary>
+    public bool HasDefault => Default is not null || SessionDefault is not null;
 }
 
 /// <summary>
@@ -269,10 +274,12 @@ internal enum JoinKind
 internal abstract record SqlExpr;
 
 /// <summary>A column, qualified by the alias of its source when there is one.</summary>
-internal sealed record ColumnExpr(string? Alias, string Column, Schema.GoodbType Type) : SqlExpr
+internal sealed record ColumnExpr(string? Alias, string Column, StoredType Stored) : SqlExpr
 {
+    public GoodbType Type => Stored.Value;
+
     /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
-    public DatabaseColumnType? ColumnType { get; init; }
+    public DatabaseColumnType? ColumnType => Stored.Column;
 
     /// <summary>What it is in the key of its table, whose index a comparison keeps (044).</summary>
     public KeyStanding Key { get; init; }

@@ -21,6 +21,8 @@ internal sealed record KeyColumn(
     /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    public StoredType Stored => StoredType.Of(DslType, ColumnType);
+
     /// <summary>The property of the key type that holds the column, as <c>Row</c>.</summary>
     public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
 
@@ -53,6 +55,8 @@ internal sealed record ReferenceColumn(
 {
     /// <summary>The PostgreSQL type of the column, which is that of the key it holds (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
+
+    public StoredType Stored => StoredType.Of(DslType, ColumnType);
 
     /// <summary>
     /// The member of the owner that holds the column, when the reference shares it (040); null for a column of the

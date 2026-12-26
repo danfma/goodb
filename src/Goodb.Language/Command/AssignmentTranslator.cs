@@ -152,11 +152,10 @@ internal sealed class AssignmentTranslator(
                     shared.Holder!
                 ),
                 shared.Column,
-                GoodbType.From(shared.DslType),
+                shared.Stored,
                 own[0].Column
             )
             {
-                ColumnType = shared.ColumnType,
                 Input = input,
                 Copied = copied,
             }
@@ -177,7 +176,7 @@ internal sealed class AssignmentTranslator(
                     null
                 )
                 {
-                    Cast = ColumnCast.Of(x.ColumnType, GoodbType.From(x.DslType)),
+                    Cast = ColumnCast.Of(x.Stored),
                 }
             )),
         ];
@@ -246,7 +245,7 @@ internal sealed class AssignmentTranslator(
                 x.Column,
                 new ComputedValue(operand.Key!.Part(x.Referenced)!.Sql)
                 {
-                    Cast = ColumnCast.Of(x.ColumnType, GoodbType.From(x.DslType)),
+                    Cast = ColumnCast.Of(x.Stored),
                 }
             )),
         ];
@@ -352,19 +351,14 @@ internal sealed class AssignmentTranslator(
 
         if (property is not null)
         {
-            var type = GoodbType.From(property.DslType);
-
             return new Target(
                 EntityColumns.ValueColumn(property, convention),
                 property.TypeName,
-                type,
-                type,
+                property.Stored,
+                property.Stored.Value,
                 property.IsNullable,
                 IsReference: false
-            )
-            {
-                ColumnType = property.ColumnType,
-            };
+            );
         }
 
         // `alias.author = value` writes the `author_id` column with the key of the target.
@@ -377,21 +371,18 @@ internal sealed class AssignmentTranslator(
         return new Target(
             EntityColumns.ForeignKeyColumn(reference, convention),
             keyType.Name,
-            keyType,
+            new StoredType(keyType, entities.ColumnsOf(root, reference, convention)[0].ColumnType),
             CastType: null,
             !reference.IsRequired,
             IsReference: true
-        )
-        {
-            ColumnType = entities.ColumnsOf(root, reference, convention)[0].ColumnType,
-        };
+        );
     }
 
     // A parameter, a literal or a binding is bound as a positional parameter, as the type of the member.
     private ParamValue Bound(CommandValue value, Target target) =>
         new(scope.Add(Input(value, target.Type), target.Type), target.CastType)
         {
-            Cast = ColumnCast.Of(target.ColumnType, target.Type),
+            Cast = ColumnCast.Of(target.Stored),
         };
 
     private static SqlInput Input(CommandValue value, GoodbType type) =>
@@ -440,7 +431,7 @@ internal sealed class AssignmentTranslator(
 
         var stored = new ComputedValue(Stored(operand, target))
         {
-            Cast = ColumnCast.Of(target.ColumnType, target.Type),
+            Cast = ColumnCast.Of(target.Stored),
         };
 
         return new SqlAssignment(target.Column, stored);
@@ -593,20 +584,19 @@ internal sealed class AssignmentTranslator(
     /// <summary>The column an assignment writes, and what its values have to be.</summary>
     /// <param name="Column">The database name.</param>
     /// <param name="TypeName">The type as a message names it.</param>
-    /// <param name="Type">The type of its values.</param>
+    /// <param name="Stored">What it is kept as.</param>
     /// <param name="CastType">The type a bound parameter is cast to; a reference's key never needs one.</param>
     /// <param name="IsNullable">Whether it takes NULL.</param>
     /// <param name="IsReference">Whether it holds the key of a reference.</param>
     private sealed record Target(
         string Column,
         string TypeName,
-        GoodbType Type,
+        StoredType Stored,
         GoodbType? CastType,
         bool IsNullable,
         bool IsReference
     )
     {
-        /// <summary>The type that <c>@postgres::column_type</c> gave the column (044).</summary>
-        public DatabaseColumnType? ColumnType { get; init; }
+        public GoodbType Type => Stored.Value;
     }
 }

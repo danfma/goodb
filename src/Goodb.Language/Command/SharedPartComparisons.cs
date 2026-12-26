@@ -16,20 +16,19 @@ internal sealed record SharedMemberName(string Entity, string Reference, string 
 /// <summary>What a key that is assigned to a reference says of a column that the reference shares (040).</summary>
 /// <param name="Name">The member.</param>
 /// <param name="Column">The column of the row that holds it.</param>
-/// <param name="Type">The type of the column.</param>
+/// <param name="Stored">What the column is kept as.</param>
 /// <param name="Carrier">A column of the reference itself that the same assignment writes.</param>
 internal sealed record SharedPartClaim(
     SharedMemberName Name,
     string Column,
-    GoodbType Type,
+    StoredType Stored,
     string Carrier
 )
 {
+    public GoodbType Type => Stored.Value;
+
     /// <summary>The part of a key that a parameter or a binding holds; null for a copied one.</summary>
     public SqlInput? Input { get; init; }
-
-    /// <summary>The type of the column in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
-    public DatabaseColumnType? ColumnType { get; init; }
 
     /// <summary>The part of a key that the row holds; null for one that the caller gives.</summary>
     public SqlExpr? Copied { get; init; }
@@ -156,10 +155,7 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     private static SqlExpr HeldBy(SharedPartClaim claim, SqlValue? given, StoredRow? stored) =>
         given is not null
             ? SchemaFill.Expression(given, claim.Type)
-            : new ColumnExpr(stored!.Alias, claim.Column, claim.Type)
-            {
-                ColumnType = claim.ColumnType,
-            };
+            : new ColumnExpr(stored!.Alias, claim.Column, claim.Stored);
 
     private static bool Reads(SqlExpr expression, string column) =>
         expression switch

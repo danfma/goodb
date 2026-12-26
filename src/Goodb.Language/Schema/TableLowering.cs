@@ -118,10 +118,7 @@ internal static class TableLowering
 
             var col = EntityColumns.ValueColumn(property, convention);
 
-            var column = new ColumnExpr(null, col, GoodbType.From(property.DslType))
-            {
-                ColumnType = property.ColumnType,
-            };
+            var column = new ColumnExpr(null, col, property.Stored);
 
             foreach (var c in property.Constraints)
             {
@@ -373,7 +370,7 @@ internal static class TableLowering
             columns,
             new AllOrNoneCondition(
                 new EquatableArray<ColumnExpr>([
-                    .. columns.Select(x => new ColumnExpr(null, x, type)),
+                    .. columns.Select(x => new ColumnExpr(null, x, StoredType.Plain(type))),
                 ])
             ),
             ConstraintNames.Of($"{table}_{string.Join("_", columns)}", "check")

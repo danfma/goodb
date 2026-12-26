@@ -137,24 +137,13 @@ internal static class AnnotationReader
 
         var unprefixed = annotation with { Text = "@" + tokens.TextFrom(name) };
 
-        if (definition.Name == AnnotationCatalog.ColumnType && named != DatabaseName.PostgreSql)
-        {
-            // Dropped, so that nothing else is said of it.
-            if (named is not null)
-            {
-                tokens.Report(DiagnosticDescriptors.SqliteColumnType, annotation.Location);
-            }
-
-            return null;
-        }
-
-        if (named is null)
-        {
-            return unprefixed;
-        }
-
         if (definition.Databases.Count == 0)
         {
+            if (named is null)
+            {
+                return unprefixed;
+            }
+
             tokens.Report(
                 DiagnosticDescriptors.AnnotationTakesNoDatabase,
                 annotation.Location,
@@ -164,23 +153,18 @@ internal static class AnnotationReader
             return unprefixed;
         }
 
-        var takes = definition.Databases.Contains(named.Value);
-
-        if (!takes)
+        if (named is { } taken && definition.Databases.Contains(taken))
         {
-            tokens.Report(
-                DiagnosticDescriptors.InvalidPolicy,
-                annotation.Location,
-                $"'@{named.Value.Value}::{annotation.Name}' is refused: {definition.WhyNoOther}"
-            );
+            return annotation with { Database = named };
         }
 
-        // What is refused says nothing: without its prefix it would be another annotation.
-        return annotation with
+        if (named is not null && definition.Refusal is { } refusal)
         {
-            Database = named,
-            IsMalformed = annotation.IsMalformed || !takes,
-        };
+            tokens.Report(refusal.Descriptor, annotation.Location, refusal.Arguments);
+        }
+
+        // Dropped, so that nothing else is said of it: without its prefix it would be another annotation.
+        return null;
     }
 
     /// <summary>A string, a number or an identifier; <see langword="null"/> and an error for anything else.</summary>

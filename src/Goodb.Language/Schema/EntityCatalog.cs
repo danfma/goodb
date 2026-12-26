@@ -130,6 +130,30 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         return key.Count == 1 ? KeyStanding.Whole : KeyStanding.Part;
     }
 
+    /// <summary>The column that holds a member of a row of <paramref name="entity"/>, read under an alias.</summary>
+    public ColumnExpr ColumnOf(
+        CatalogEntity entity,
+        PropertyModel member,
+        string? alias,
+        NamingConvention convention
+    ) =>
+        ColumnOf(
+            entity,
+            EntityColumns.ValueColumn(member, convention),
+            member.Stored,
+            alias,
+            convention
+        );
+
+    /// <summary>A column of the table of <paramref name="entity"/>, read under an alias.</summary>
+    public ColumnExpr ColumnOf(
+        CatalogEntity entity,
+        string column,
+        StoredType stored,
+        string? alias,
+        NamingConvention convention
+    ) => new(alias, column, stored) { Key = KeyStandingOf(entity, column, convention) };
+
     /// <summary>The columns of a to-one reference of <paramref name="owner"/>, each with what it holds.</summary>
     public IReadOnlyList<ReferenceColumn> ColumnsOf(
         CatalogEntity owner,

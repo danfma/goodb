@@ -180,6 +180,31 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(await SeenAsync(database, "app.note", "app", South)).IsEqualTo("3,4");
     }
 
+    // The default that the column had is of the session, and does not follow the column to its new type.
+    [Test]
+    [Arguments("", "")]
+    [Arguments(
+        "@default(\"0a000000-0000-4000-8000-00000000000a\")",
+        "0a000000-0000-4000-8000-00000000000a"
+    )]
+    public async Task A_column_leaves_its_session_default_and_its_type_at_once(
+        string standing,
+        string filled
+    )
+    {
+        await using var database = await AppliedAsync(
+            allowDestructive: false,
+            "create module app; create session tenant_id: Uuid; create entity Note { id: Int @primary; owner: Uuid? @postgres::column_type(\"text\") @default(session::tenant_id); }",
+            $"module app; alter entity Note {{ alter owner: Uuid? {standing}; }}"
+        );
+
+        await database.ExecuteAsync("INSERT INTO app.note (id) VALUES (1);");
+
+        await Assert
+            .That(await database.RowsAsync("SELECT coalesce(owner::text, '') FROM app.note"))
+            .IsEquivalentTo(Lines(filled));
+    }
+
     [Test]
     public async Task A_session_default_is_given_to_a_column_and_taken_away()
     {

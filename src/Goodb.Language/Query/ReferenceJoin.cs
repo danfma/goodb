@@ -30,20 +30,12 @@ internal static class ReferenceJoin
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
             KeyMatch.Equal(
                 columns.Select(x =>
-                {
-                    var type = GoodbType.From(x.DslType);
-
-                    return (
-                        (SqlExpr)
-                            new ColumnExpr(ownerAlias, x.Column, type)
-                            {
-                                ColumnType = x.ColumnType,
-                            },
-                        (SqlExpr)
-                            new ColumnExpr(alias, x.Referenced, type) { ColumnType = x.ColumnType },
-                        type
-                    );
-                })
+                    (
+                        (SqlExpr)new ColumnExpr(ownerAlias, x.Column, x.Stored),
+                        (SqlExpr)new ColumnExpr(alias, x.Referenced, x.Stored),
+                        x.Stored.Value
+                    )
+                )
             )
         );
 }

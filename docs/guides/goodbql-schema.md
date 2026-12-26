@@ -202,8 +202,8 @@ with nothing after it, `ORM109` wrong arguments.
 `database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
 `sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
 database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency` and
-`@unique` never may. [`@postgres::column_type`](#column-types) is the one annotation that takes a database: a prefix on
-any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
+`@unique` never may. Two annotations take a database: [`@postgres::column_type`](#column-types) and
+[`@postgres::policy`](multi-tenancy.md), which SQLite refuses (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
 database ([migrations](migrations.md#sql-blocks)).
 
 ### Texts In An Annotation
@@ -418,7 +418,9 @@ SQLite has no such types: it keeps the column of the GoodbQL type, and `@sqlite:
 **Migrations.** `migration create` writes `alter` for a change that can neither refuse nor lose a value: between the types
 of a `Uuid`; and for a `String`, to `text`, to `varchar`, or to a `varchar(n)` at least as long as the `varchar` or `char`
 it was. Any other is written with `declare`, and an `alter` of it is `ORM255`. The migration runs
-`ALTER COLUMN … TYPE … USING …`, and drops and adds again the foreign keys over the column. Removing the annotation from a
+`ALTER COLUMN … TYPE … USING …`, and drops and adds again the foreign keys over the column, the policies that read it and
+its default. In a table with a policy or a session default, `declare` cannot stand alone (`ORM243`): one file removes
+the policy, changes the column with `declare` and adds the policy again. Removing the annotation from a
 `Uuid` is what moves an existing table from text to `uuid`.
 
 Errors: `ORM390` no database before it, `ORM391` `@sqlite::column_type`, `ORM392` a text that is no type, `ORM393` a type

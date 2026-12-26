@@ -14,6 +14,6 @@ internal sealed record ColumnCast(DatabaseColumnType Type, GoodbType ValueType)
     public string Sql => ValueType == GoodbType.String ? Type.Unlimited : Type.Sql;
 
     /// <summary>Null for a column of the type of its value type.</summary>
-    public static ColumnCast? Of(DatabaseColumnType? type, GoodbType valueType) =>
-        type is { } named ? new ColumnCast(named, valueType) : null;
+    public static ColumnCast? Of(StoredType stored) =>
+        stored.Column is { } named ? new ColumnCast(named, stored.Value) : null;
 }

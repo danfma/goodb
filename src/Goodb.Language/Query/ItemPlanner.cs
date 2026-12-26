@@ -141,7 +141,7 @@ internal sealed class ItemPlanner(
         );
 
         var column = new Operand(
-            new ColumnExpr(alias, EntityColumns.ValueColumn(member, context.Convention), type),
+            context.Entities.ColumnOf(owned.Entity, member, alias, context.Convention),
             type,
             member
         );

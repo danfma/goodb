@@ -63,6 +63,10 @@ A session without values **throws**, before anything is sent, on a unit that tou
 The values are sent as `set_config(name, value, true)` in front of every statement, in the same batch. They last for that
 transaction only, so nothing stays on a pooled connection, behind PgBouncer in transaction mode as well.
 
+A tenant may be kept in a column of [another type](goodbql-schema.md#column-types), such as
+`tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);`: the session value stays a `Uuid`,
+and Goodb casts it where it meets the column.
+
 An `insert` that leaves out a member with `@default(session::name)` writes the value of the session. A key of another tenant,
 given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent.
 

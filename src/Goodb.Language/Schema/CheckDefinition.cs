@@ -122,7 +122,7 @@ internal static class CheckDefinition
             var column = EntityColumns.ValueColumn(member, convention);
             var type = GoodbType.From(member.DslType);
 
-            var read = new ColumnExpr(null, column, type) { ColumnType = member.ColumnType };
+            var read = new ColumnExpr(null, column, member.Stored);
 
             return new Operand(read, type, member);
         }

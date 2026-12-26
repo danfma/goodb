@@ -33,6 +33,10 @@ internal sealed record StoredColumn(
             _ => null,
         };
 
+    /// <summary>What a column that takes the value of an expression is kept as.</summary>
+    public static StoredType TypeOf(SqlExpr expression, GoodbType type) =>
+        new(type, Of(expression)?.ColumnType);
+
     private static StoredColumn? FirstTyped(StoredColumn? one, StoredColumn? other) =>
         one?.ColumnType is not null ? one
         : other?.ColumnType is not null ? other

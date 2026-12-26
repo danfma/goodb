@@ -1079,3 +1079,21 @@ entity Vote {
   id: Int @primary;
   ballot: Ballot;
 }
+create @table("column_catalogs")
+entity Catalog { id: Int @primary; }
+create @table("column_prices")
+@unique(catalog, code)
+entity Price {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  catalog: Catalog;
+  code: Uuid @postgres::column_type("varchar(36)");
+  replacement: Uuid @postgres::column_type("text");
+  maker: Account?;
+}
+create @table("column_mails")
+@unique(catalog, address)
+entity Mail {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  catalog: Catalog;
+  address: String @postgres::column_type("public.citext");
+}

@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -11,17 +12,20 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Databases">
 /// The databases it may be written for, as <c>@database::name</c> (spec 028); none for one that concerns the model.
 /// </param>
-/// <param name="WhyNoOther">What is said of a prefix of another database, when it takes some.</param>
+/// <param name="Refusal">What is said of a prefix of another database, when it takes some.</param>
 internal sealed record AnnotationDefinition(
     string Name,
     ConstraintKind? Constraint,
     bool IsArgumentRequired = false,
     IReadOnlyList<DatabaseName>? Databases = null,
-    string? WhyNoOther = null
+    DatabaseRefusal? Refusal = null
 )
 {
     public IReadOnlyList<DatabaseName> Databases { get; } = Databases ?? [];
 }
+
+/// <summary>The error of an annotation that is written for a database which has no such thing.</summary>
+internal sealed record DatabaseRefusal(DiagnosticDescriptor Descriptor, params string[] Arguments);
 
 /// <summary>The annotations of GoodbQL.</summary>
 internal static class AnnotationCatalog
@@ -60,10 +64,19 @@ internal static class AnnotationCatalog
             Policy,
             null,
             Databases: [DatabaseName.PostgreSql],
-            WhyNoOther: "SQLite has no policy; write '@postgres::policy' to run on SQLite without the isolation"
+            Refusal: new(
+                DiagnosticDescriptors.InvalidPolicy,
+                "'@sqlite::policy' is refused: SQLite has no policy; write '@postgres::policy' to run on SQLite without the isolation"
+            )
         ),
         new(Setting, null, IsArgumentRequired: true),
-        new(ColumnType, null, IsArgumentRequired: true, Databases: [DatabaseName.PostgreSql]),
+        new(
+            ColumnType,
+            null,
+            IsArgumentRequired: true,
+            Databases: [DatabaseName.PostgreSql],
+            Refusal: new(DiagnosticDescriptors.SqliteColumnType)
+        ),
     ];
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>

@@ -71,7 +71,8 @@ the statement. Measured on PostgreSQL 17 over 400 000 rows of 1 000 tenants:
 ### `@default(session::name)`
 
 An insert that leaves the member out writes the value of the session, bound as a parameter. On PostgreSQL the column
-also has the default `NULLIF(current_setting(…), '')::type`, for what inserts without Goodb; on SQLite it has none. A
+also has the default `NULLIF(current_setting(…), '')::type`, for what inserts without Goodb, cast once more to the type
+that `@postgres::column_type` gives the column (044); on SQLite it has none. A
 row that exists gets no value from such a default: a migration that adds a required member with one asks for a fill.
 
 A key given to a reference that shares the member (040) has to have the value of the session: one of another tenant throws

@@ -68,6 +68,60 @@ public sealed class ColumnTypeConformanceTests
     }
 
     [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_item_of_a_map_is_found_and_read_by_columns_of_another_type(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAdaAsync(session);
+        await session.AddCatalog(1);
+        await session.AddCatalog(2);
+        await session.AddPrice(Note, 1, External, Legacy, Ada);
+        await session.AddMail(Grace, 1, "Shop@example.org");
+
+        var row = await session.PriceOf(1, External, "Shop@example.org").SingleAsync();
+
+        await Assert.That(row.Whole!.Id).IsEqualTo(Note);
+        await Assert.That(row.Whole.Code).IsEqualTo(External);
+        await Assert.That(row.Whole.Replacement).IsEqualTo(Legacy);
+        await Assert.That(row.Whole.MakerId).IsEqualTo(Ada);
+        await Assert.That(row.Shaped!.Id).IsEqualTo(Note);
+        await Assert.That(row.Shaped.Maker!.Id).IsEqualTo(Ada);
+        await Assert.That(row.Replacement).IsEqualTo(Legacy);
+        await Assert.That(row.Mail).IsEqualTo(Grace);
+
+        var none = await session.PriceOf(2, External, "Shop@example.org").SingleAsync();
+
+        await Assert.That(none.Whole).IsNull();
+        await Assert.That(none.Shaped).IsNull();
+        await Assert.That(none.Replacement).IsNull();
+        await Assert.That(none.Mail).IsNull();
+
+        var found = await session.CatalogsWithPrice(External, Legacy).ToListAsync();
+        var items = await session.CatalogsWithItems(External).ToListAsync();
+
+        await Assert.That(found.Select(x => x.Id)).IsEquivalentTo([1]);
+        await Assert
+            .That(items.Select(x => x.Price?.Code))
+            .IsEquivalentTo(new Guid?[] { External, null });
+    }
+
+    // As 'citext' compares, and not as the text of the parameter.
+    [Test]
+    public async Task The_key_of_an_item_is_compared_as_its_column_compares()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddCatalog(1);
+        await session.AddMail(Grace, 1, "Shop@example.org");
+
+        var row = await session.PriceOf(1, External, "SHOP@EXAMPLE.ORG").SingleAsync();
+
+        await Assert.That(row.Mail).IsEqualTo(Grace);
+    }
+
+    [Test]
     public async Task The_parameter_is_compared_as_the_column_compares()
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");

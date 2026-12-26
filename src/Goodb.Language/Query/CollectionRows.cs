@@ -51,18 +51,11 @@ internal sealed record OwnedCollection(
     public SqlExpr Correlation(string alias) =>
         KeyMatch.Equal(
             Columns.Select(x =>
-            {
-                var type = GoodbType.From(x.DslType);
-
-                return (
-                    (SqlExpr)new ColumnExpr(alias, x.Column, type) { ColumnType = x.ColumnType },
-                    (SqlExpr)
-                        new ColumnExpr(OwnerAlias, x.Referenced, type)
-                        {
-                            ColumnType = x.ColumnType,
-                        },
-                    type
-                );
-            })
+                (
+                    (SqlExpr)new ColumnExpr(alias, x.Column, x.Stored),
+                    (SqlExpr)new ColumnExpr(OwnerAlias, x.Referenced, x.Stored),
+                    x.Stored.Value
+                )
+            )
         );
 }

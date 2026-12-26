@@ -197,6 +197,8 @@ internal sealed record PropertyModel(
     /// <summary>The PostgreSQL type of the column, or null for that of the value type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    public StoredType Stored => StoredType.Of(DslType, ColumnType);
+
     /// <summary>Who writes the member when a command does not.</summary>
     public MemberFill Fill =>
         IsGenerated ? MemberFill.Database

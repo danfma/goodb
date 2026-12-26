@@ -227,10 +227,7 @@ internal sealed class ClausePlanner(
 
         return value with
         {
-            Sql = new ColumnExpr(alias, clause.Name, value.Type)
-            {
-                ColumnType = StoredColumn.Of(value.Sql)?.ColumnType,
-            },
+            Sql = new ColumnExpr(alias, clause.Name, StoredColumn.TypeOf(value.Sql, value.Type)),
             Member = null,
             Input = null,
         };

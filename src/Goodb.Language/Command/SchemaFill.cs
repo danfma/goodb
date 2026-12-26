@@ -22,10 +22,7 @@ internal static class SchemaFill
         where value is not null
         select new SqlAssignment(
             EntityColumns.ValueColumn(member, convention),
-            new FilledValue(value)
-            {
-                Cast = ColumnCast.Of(member.ColumnType, GoodbType.From(member.DslType)),
-            }
+            new FilledValue(value) { Cast = ColumnCast.Of(member.Stored) }
         );
 
     /// <summary>
@@ -45,7 +42,7 @@ internal static class SchemaFill
                     EntityColumns.ValueColumn(member, convention),
                     scope.SessionDefault(root.Module, member.Default!.Session!) with
                     {
-                        Cast = ColumnCast.Of(member.ColumnType, GoodbType.From(member.DslType)),
+                        Cast = ColumnCast.Of(member.Stored),
                     }
                 )),
         ];
@@ -136,10 +133,7 @@ internal static class SchemaFill
     }
 
     private static ColumnExpr ColumnOf(ReferenceColumn part) =>
-        new(Alias: null, part.Column, GoodbType.From(part.DslType))
-        {
-            ColumnType = part.ColumnType,
-        };
+        new(Alias: null, part.Column, part.Stored);
 
     private static SqlExpr Of(
         ReferenceColumn part,
@@ -229,7 +223,7 @@ internal static class SchemaFill
         var type = GoodbType.From(member.DslType);
 
         var sum = new ArithmeticExpr(
-            new ColumnExpr(rowAlias, column, type),
+            new ColumnExpr(rowAlias, column, member.Stored),
             ArithmeticOperator.Add,
             new OneExpr(type),
             type
