@@ -167,3 +167,5 @@ ORM375  | GoodbQL | Error    | Query without from
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database
+ORM400  | GoodbQL | Error    | 'into' after one member
+ORM401  | GoodbQL | Error    | 'into' that builds nothing

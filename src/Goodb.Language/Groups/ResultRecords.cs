@@ -23,9 +23,13 @@ internal static class ResultRecords
         var result = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
         var lets = Lets(query.Body);
 
+        // With 'into', the result has no record. What it nests is named after it all the same, as is what is written
+        // to read a nested collection, whatever that node builds.
         if (query.IsShaped)
         {
-            return new[] { result }.Concat(Nested(result, query.Shape!.Nodes, lets));
+            var records = Nested(result, query.Shape!.Nodes, lets);
+
+            return query.IntoType is null ? new[] { result }.Concat(records) : records;
         }
 
         if (query.IsComposed)

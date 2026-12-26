@@ -1,0 +1,116 @@
+# 046: a shape whose root and nested objects build types of the user, beside the same shape without them.
+module dispatch;
+
+entity Addressee {
+  id: Int @primary;
+  name: String;
+  aliases: Set<String>;
+}
+
+entity Crate { id: Int @primary; }
+
+entity Dispatch {
+  id: Int @primary;
+  code: String;
+  addressee: Addressee;
+  referrer: Addressee?;
+  lines: Set<DispatchLine>;
+  stops: List<DispatchStop>(order: [position]);
+  remarks: Bag<DispatchRemark>;
+  marks: Map<String, DispatchMark>(key: name);
+  slots: Set<DispatchSlot>;
+}
+
+entity DispatchLine { id: Int @primary; quantity: Int; dispatch: Dispatch; }
+
+entity DispatchStop { id: Int @primary; position: Int; dispatch: Dispatch; }
+
+entity DispatchRemark { id: Int @primary; text: String; dispatch: Dispatch; }
+
+@unique(dispatch, name)
+entity DispatchMark { id: Int @primary; name: String; dispatch: Dispatch; }
+
+@primary(crate, number)
+entity DispatchSlot { number: Int; crate: Crate; dispatch: Dispatch; }
+
+mutation add_addressee(id: Int, name: String, aliases: Set<String>) {
+  insert Addressee a { a.id = id a.name = name a.aliases = aliases }
+}
+
+mutation add_crate(id: Int) { insert Crate c { c.id = id } }
+
+mutation add_dispatch(id: Int, code: String, addressee: Int) {
+  insert Dispatch d { d.id = id d.code = code d.addressee = addressee }
+}
+
+mutation refer_dispatch(id: Int, referrer: Int) {
+  update Dispatch d where d.id == id set { d.referrer = referrer }
+}
+
+mutation add_dispatch_line(id: Int, dispatch: Int, quantity: Int) {
+  insert DispatchLine l { l.id = id l.dispatch = dispatch l.quantity = quantity }
+}
+
+mutation add_dispatch_stop(id: Int, dispatch: Int, position: Int) {
+  insert DispatchStop s { s.id = id s.dispatch = dispatch s.position = position }
+}
+
+mutation add_dispatch_remark(id: Int, dispatch: Int, text: String) {
+  insert DispatchRemark r { r.id = id r.dispatch = dispatch r.text = text }
+}
+
+mutation add_dispatch_mark(id: Int, dispatch: Int, name: String) {
+  insert DispatchMark m { m.id = id m.dispatch = dispatch m.name = name }
+}
+
+mutation add_dispatch_slot(dispatch: Int, crate: Int, number: Int) {
+  insert DispatchSlot s { s.dispatch = dispatch s.crate = crate s.number = number }
+}
+
+query dispatch_plain(id: Int) {
+  from d in Dispatch
+  where d.id == id
+  select d {
+    code,
+    addressee: { id, name, aliases },
+    referrer: { id, name, aliases },
+    lines: { id, quantity },
+    stops: { id, position },
+    remarks: { text },
+    marks: { name },
+    slots: { number, crate: { id } }
+  }
+}
+
+query dispatch_typed(id: Int) {
+  from d in Dispatch
+  where d.id == id
+  select d {
+    code,
+    addressee: { id, name, aliases } into Goodb.Providers.ConformanceTests.Recipient,
+    referrer: { id, name, aliases } into Goodb.Providers.ConformanceTests.Referrer,
+    lines: { id, quantity } into Goodb.Providers.ConformanceTests.ParcelLine,
+    stops: { id, position } into Goodb.Providers.ConformanceTests.ParcelStop,
+    remarks: { text } into Goodb.Providers.ConformanceTests.ParcelRemark,
+    marks: { name } into Goodb.Providers.ConformanceTests.ParcelMark,
+    slots: { number, crate: { id } into Goodb.Providers.ConformanceTests.ParcelCrate } into Goodb.Providers.ConformanceTests.ParcelSlot
+  } into Goodb.Providers.ConformanceTests.Parcel
+}
+
+query dispatch_summary(id: Int) {
+  from d in Dispatch
+  where d.id == id
+  select {
+    code = d.code,
+    lines = (from l in d.lines order by l.id select l { id, quantity } into Goodb.Providers.ConformanceTests.ParcelLine),
+    stops = (from s in d.stops select { id = s.id, position = s.position } into Goodb.Providers.ConformanceTests.ParcelStop)
+  } into Goodb.Providers.ConformanceTests.ParcelSummary
+}
+
+group dispatch_catalog {
+  query by_code(code: String) {
+    from d in Dispatch
+    where d.code == code
+    select d { addressee: { id, name, aliases } into Goodb.Providers.ConformanceTests.Recipient }
+  }
+}

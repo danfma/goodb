@@ -48,6 +48,15 @@ internal sealed class ShapeValidator(
         {
             Say(node, entity);
 
+            if (node.IsSingleMember && node.IntoType is not null)
+            {
+                isValid = Report(
+                    node.IntoLocation!,
+                    DiagnosticDescriptors.IntoAfterOneMember,
+                    node.Name
+                );
+            }
+
             // A computed member is checked where it is translated.
             if (node.Value is not null)
             {
@@ -251,12 +260,19 @@ internal sealed class ShapeValidator(
     private bool ReportMissingKey(ShapeNode node, EntityModel entity) =>
         Report(node, DiagnosticDescriptors.JoinWithoutSingleKey, node.Name, entity.Name);
 
-    private bool Report(ShapeNode node, DiagnosticDescriptor descriptor, params string[] details)
+    private bool Report(ShapeNode node, DiagnosticDescriptor descriptor, params string[] details) =>
+        Report(node.Location, descriptor, details);
+
+    private bool Report(
+        LocationInfo location,
+        DiagnosticDescriptor descriptor,
+        params string[] details
+    )
     {
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
-                node.Location,
+                location,
                 new EquatableArray<string>([queryName, .. details])
             )
         );

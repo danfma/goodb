@@ -187,6 +187,9 @@ internal sealed record SelectModel(
     bool Distinct = false
 )
 {
+    /// <summary>Where <c>into</c> is written; null without it.</summary>
+    public LocationInfo? IntoLocation { get; init; }
+
     public IEnumerable<Expression> Expressions =>
         (Composition?.Members.Select(x => x.Value) ?? [])
             .Concat(Shape is null ? [] : ComputedMembers(Shape.Nodes))
@@ -250,6 +253,12 @@ internal sealed record ShapeNode(
 
     /// <summary>Where each name of <see cref="Member"/> is written.</summary>
     public EquatableArray<LocationInfo> MemberLocations { get; init; }
+
+    /// <summary>The type of the user that the shape of a reference or of a collection builds (046), or null.</summary>
+    public string? IntoType { get; init; }
+
+    /// <summary>Where the <c>into</c> of the node is written; null without it.</summary>
+    public LocationInfo? IntoLocation { get; init; }
 
     /// <summary>Whether <see cref="Member"/> stands for the elements.</summary>
     public bool IsSingleMember => Member.Count > 0;

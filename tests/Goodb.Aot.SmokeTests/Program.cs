@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Sessions;
+using Goodb.Aot.SmokeTests;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -103,6 +104,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
         )
         && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
+        && Matches(provider, "into", await IntoTargets(session), "typed/1/True b,a/9.5 7/back -")
         && Matches(provider, "seats", await Seats(session), "2/10:00Utc 1:1,2 1/1,2 none")
         && Matches(provider, "loans", await Loans(session), "mine none")
         && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
@@ -389,6 +391,50 @@ static async Task<string> Loans(ISession session)
     await foreach (var loan in session.LoanById(reserved))
     {
         read.Append(loan.Locker?.Label ?? "none");
+    }
+
+    return read.ToString();
+}
+
+// Types of the user filled by a shape: a class, structs, a Set compared by its key, a list, a map and an optional object.
+static async Task<string> IntoTargets(ISession session)
+{
+    var note = Guid.NewGuid();
+    var basket = Random.Shared.Next();
+    var line = Random.Shared.Next(int.MaxValue - 2);
+    var tenant = Random.Shared.Next();
+    var loan = Random.Shared.Next(int.MaxValue - 2);
+    var day = new DateOnly(2024, 1, 1);
+    var read = new StringBuilder();
+
+    await session.CreateItemWithNote(Guid.NewGuid(), "typed", note, "noted");
+    await session.CreateBasket(basket);
+    await session.CreateBasketLine(line, basket, "a", 1, day, 9.5m);
+    await session.CreateBasketLine(line + 1, basket, "b", 2, day.AddDays(1), 100m);
+    await session.AddLocker(tenant, 7, "back");
+    await session.Lend(loan, tenant, new LockerKey(tenant, 7));
+    await session.Reserve(loan + 1, tenant);
+
+    await foreach (var item in session.TypedItem("typed"))
+    {
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $"{item.Name}/{item.Notes.Count}/{item.Notes.Contains(new TypedNote(note, "other"))} "
+        );
+    }
+
+    await foreach (var row in session.TypedBasket(basket))
+    {
+        var codes = string.Join(',', row.Lines.Select(x => x.Code));
+        read.Append(CultureInfo.InvariantCulture, $"{codes}/{row.ByCode["a"].Price:G29} ");
+    }
+
+    foreach (var id in new[] { loan, loan + 1 })
+    {
+        await foreach (var row in session.TypedLoan(id))
+        {
+            read.Append(row.Locker is { } locker ? $"7/{locker.Label} " : "-");
+        }
     }
 
     return read.ToString();

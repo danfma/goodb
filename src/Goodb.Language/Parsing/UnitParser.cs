@@ -1187,13 +1187,22 @@ internal sealed partial class UnitParser
 
         select = select with { Distinct = isDistinct };
 
-        // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
-        if (isNested || !ConsumeKeyword("into"))
+        // 009 US3: optional `into <Type>` binds what is selected to a user-owned type; 046: also in parentheses.
+        if (!IsKeyword("into"))
         {
             return select;
         }
 
-        return ParseTypeName() is { } type ? select with { IntoType = type } : null;
+        var location = LocationOf(Current);
+        _pos++;
+
+        return ParseTypeName() is { } type
+            ? select with
+            {
+                IntoType = type,
+                IntoLocation = location,
+            }
+            : null;
     }
 
     // source := alias 'in' Entity (FR-024); in parentheses, also a collection, as 'c.orders'
@@ -2816,7 +2825,12 @@ internal sealed partial class UnitParser
                         return null;
                     }
 
-                    nodes.Add(alone);
+                    if (ParseShapeTarget(alone) is not { } built)
+                    {
+                        return null;
+                    }
+
+                    nodes.Add(built);
                     SkipComma();
 
                     continue;
@@ -2829,7 +2843,13 @@ internal sealed partial class UnitParser
                 }
 
                 var nested = new EquatableArray<ShapeNode>([.. children]);
-                nodes.Add(new ShapeNode(name, true, nested, location));
+
+                if (ParseShapeTarget(new ShapeNode(name, true, nested, location)) is not { } node)
+                {
+                    return null;
+                }
+
+                nodes.Add(node);
             }
             else
             {
@@ -2876,6 +2896,26 @@ internal sealed partial class UnitParser
             Member = new EquatableArray<string>([.. path]),
             MemberLocations = new EquatableArray<LocationInfo>([.. places]),
         };
+    }
+
+    // The 'into Type' of a node (046). Without a name after it, 'into' is the next member, as it was before.
+    private ShapeNode? ParseShapeTarget(ShapeNode node)
+    {
+        if (!IsKeyword("into") || Peek().Kind != TokenKind.Identifier)
+        {
+            return node;
+        }
+
+        var location = LocationOf(Current);
+        _pos++;
+
+        return ParseTypeName() is { } type
+            ? node with
+            {
+                IntoType = type,
+                IntoLocation = location,
+            }
+            : null;
     }
 
     private bool SkipDot()

@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Goodb.FunctionalTests.Sales\Goodb.FunctionalTests.Sales.csproj" />
     <ProjectReference Include="..\Goodb.Testing.PostgreSql\Goodb.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
     <ProjectReference

@@ -83,6 +83,12 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         planner.Read(clauses.Skip(last + 1));
 
+        // What could not be planned says nothing of what it would have built.
+        if (context.Errors == errorsBefore && !context.IsUnreadable)
+        {
+            ReportTargetsThatBuildNothing();
+        }
+
         // A shape over a refused declaration is not readable, and that is reported with the schema.
         if (context.Errors > errorsBefore || context.IsUnreadable)
         {
@@ -130,9 +136,9 @@ internal sealed class QueryPlanner(PlanningContext context)
             }
         }
 
-        if (query.IntoType is not null && !query.IsComposed)
+        if (query.IntoType is not null && !query.IsComposed && !query.IsShaped)
         {
-            context.Report(DiagnosticDescriptors.IntoWithoutComposition);
+            context.Report(DiagnosticDescriptors.IntoWithoutObject);
         }
 
         var isReadable =
@@ -147,6 +153,22 @@ internal sealed class QueryPlanner(PlanningContext context)
         context.Diagnostics.AddRange(ResultMemberProblems());
 
         return isReadable;
+    }
+
+    // A query in parentheses that no member of the result was planned from has nothing to give to the type of its 'into'.
+    private void ReportTargetsThatBuildNothing()
+    {
+        var unbuilt = query
+            .Body.Expressions.OfType<SubqueryExpression>()
+            .Select(x => x.Query.Select.IntoLocation)
+            .OfType<LocationInfo>()
+            .Where(x => !context.PlannedTargets.Contains(x))
+            .Distinct();
+
+        foreach (var location in unbuilt)
+        {
+            context.Report(DiagnosticDescriptors.IntoThatBuildsNothing, location);
+        }
     }
 
     private string ResultType() =>
