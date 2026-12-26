@@ -15,7 +15,22 @@ internal static class CollectionOptionsReader
     /// </summary>
     /// <param name="tokens">The tokens, at the <c>(</c>.</param>
     /// <param name="element">The entity whose members the values name, if the collection has one.</param>
-    public static IReadOnlyList<WrittenOption>? Read(TokenStream tokens, string? element = null)
+    public static IReadOnlyList<WrittenOption>? Read(TokenStream tokens, string? element = null) =>
+        ReadParentheses(tokens, null, element);
+
+    /// <summary>
+    /// As <see cref="Read"/>, for what a reference shares with its owner (040): each pair is a member of the target and
+    /// one of the owner.
+    /// </summary>
+    public static IReadOnlyList<WrittenOption>? ReadShared(TokenStream tokens, SharedNames names) =>
+        ReadParentheses(tokens, names.Target, names.Owner);
+
+    // The name of a pair is a member of 'named', or the word of an option without it.
+    private static List<WrittenOption>? ReadParentheses(
+        TokenStream tokens,
+        string? named,
+        string? element
+    )
     {
         tokens.Advance(); // '('
 
@@ -27,7 +42,7 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightParen,
                 "')' to close the options",
-                () => TryReadOption(tokens, options, element)
+                () => TryReadOption(tokens, options, named, element)
             )
         )
         {
@@ -66,6 +81,7 @@ internal static class CollectionOptionsReader
     private static bool TryReadOption(
         TokenStream tokens,
         List<WrittenOption> options,
+        string? named,
         string? element
     )
     {
@@ -77,7 +93,15 @@ internal static class CollectionOptionsReader
         }
 
         var name = tokens.Advance();
-        tokens.Said?.Word(name, NameKind.CollectionOption);
+
+        if (named is null)
+        {
+            tokens.Said?.Word(name, NameKind.CollectionOption);
+        }
+        else
+        {
+            tokens.Said?.MemberOf(named, tokens.LocationOf(name), name.Text);
+        }
 
         if (!tokens.Expect(TokenKind.Colon, $"':' after '{name.Text}'"))
         {
@@ -141,3 +165,8 @@ internal static class CollectionOptionsReader
         return true;
     }
 }
+
+/// <summary>The entities whose members the shared parts of a reference name (040).</summary>
+/// <param name="Target">The one that the reference refers to, which has the first of each pair.</param>
+/// <param name="Owner">The one that has the reference, and the second.</param>
+internal sealed record SharedNames(string Target, string Owner);

@@ -106,7 +106,9 @@ internal sealed class MemberParser
     /// The type that follows the name, or <see langword="null"/> once the want of one is reported. The caller skips what
     /// is left.
     /// </summary>
-    public MemberSignature? ReadType(Token name)
+    /// <param name="name">The name of the member.</param>
+    /// <param name="owner">The entity that has it.</param>
+    public MemberSignature? ReadType(Token name, string owner)
     {
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
@@ -117,36 +119,34 @@ internal sealed class MemberParser
 
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
-        var sharesParts = StartsSharedParts(type);
-        var shared = sharesParts ? ReadSharedParts(name, type, isNullable) : default;
-        // The '?' of a reference that shares parts follows its parentheses.
-        var isOptional = isNullable || (sharesParts && _tokens.Accept(TokenKind.Question));
+
         // A broken alias and one of a collection are for who calls to tell apart, before the type is read.
-        var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
-
-        var scalar = _scalars.TryGetValue(alias?.Type ?? type.Text, out var found) ? found : null;
-
-        return new MemberSignature(name, type, isOptional, scalar, alias) { Shared = shared };
-    }
-
-    // What stands in parentheses after a reference says which members of the owner it shares; after a value, it is
-    // what a collection takes, which the caller refuses.
-    private bool StartsSharedParts(Token type)
-    {
-        if (_tokens.Current.Kind != TokenKind.LeftParen)
-        {
-            return false;
-        }
-
         var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
         var resolved = alias?.Type ?? type.Text;
         var scalar = _scalars.TryGetValue(resolved, out var found) ? found : null;
 
-        return MemberSignature.Refers(resolved, scalar);
+        // What stands in parentheses after a reference says which members of the owner it shares; after a value, it is
+        // what a collection takes, which the caller refuses.
+        var sharesParts =
+            _tokens.Current.Kind == TokenKind.LeftParen && MemberSignature.Refers(resolved, scalar);
+
+        var shared = sharesParts
+            ? ReadSharedParts(name, type, isNullable, new SharedNames(resolved, owner))
+            : default;
+
+        // The '?' of a reference that shares parts follows its parentheses.
+        var isOptional = isNullable || (sharesParts && _tokens.Accept(TokenKind.Question));
+
+        return new MemberSignature(name, type, isOptional, scalar, alias) { Shared = shared };
     }
 
     // '(' member ':' member { ',' member ':' member } ')', the first of the target and the second of the owner.
-    private EquatableArray<SharedPart> ReadSharedParts(Token name, Token type, bool isNullable)
+    private EquatableArray<SharedPart> ReadSharedParts(
+        Token name,
+        Token type,
+        bool isNullable,
+        SharedNames names
+    )
     {
         var location = _tokens.LocationOf(_tokens.Current);
 
@@ -155,7 +155,7 @@ internal sealed class MemberParser
             Unreadable(location, "'?' follows the parentheses");
         }
 
-        if (CollectionOptionsReader.Read(_tokens) is not { } written)
+        if (CollectionOptionsReader.ReadShared(_tokens, names) is not { } written)
         {
             return default;
         }
