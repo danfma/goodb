@@ -7,215 +7,158 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary>One column cannot hold a key of several members, so a reference to such an entity is a build error.</summary>
+/// <summary>
+/// A reference to an entity with a composite key is held by one column for each part (040): what still cannot be held,
+/// or is written where one value is expected, is a build error.
+/// </summary>
 public sealed class CompositeKeyReferenceTests
 {
-    private const string Key = "@primary(a, b) entity K { a: Int; b: String; }";
+    private const string Key = "@primary(a, b) entity K { a: Int; b: String; us: Set<U>(owner: k); }";
+
+    private const string Referring = "entity U { id: Int @primary; k: K; other: K?; n: Int; }";
 
     [Test]
     [Arguments("", "k: K;")]
     [Arguments("", "k: K?;")]
     [Arguments("@unique(k)", "k: K;")]
     [Arguments("@unique(n, k)", "k: K; n: Int;")]
-    [Arguments("@check(k != other)", "k: K; other: K;")]
-    public async Task A_reference_to_a_composite_key_is_a_build_error(
-        string annotations,
-        string members
-    )
+    [Arguments("@primary(k, n)", "k: K; n: Int;")]
+    public async Task A_reference_to_a_composite_key_is_accepted(string annotations, string members)
     {
-        var result = Run($"{Key}\n{annotations} entity U {{ id: Int @primary; {members} }}");
+        var key = annotations.StartsWith("@primary", StringComparison.Ordinal) ? "" : "id: Int @primary; ";
+
+        var result = Run(
+            $"@primary(a, b) entity K {{ a: Int; b: String; }}\n{annotations} entity U {{ {key}{members} }}"
+        );
 
         await Assert.That(result.Results[0].Exception).IsNull();
-
-        await Assert
-            .That(result.Diagnostics.Select(x => x.Id).Distinct())
-            .IsEquivalentTo(["ORM165"]);
+        await Assert.That(result.Diagnostics).IsEmpty();
     }
 
     [Test]
-    public async Task The_error_is_at_the_reference_and_says_what_to_declare_instead()
+    [Arguments("query q() { from u in U select u { id, k: { a, b } } }")]
+    [Arguments("query q(n: Int) { from u in U where u.k.a == n select u }")]
+    [Arguments("query q(k: K) { from u in U where u.k == k order by u.k select u }")]
+    [Arguments("query q(k: optional K) { from u in U where u.k == k when k select u }")]
+    [Arguments("query q() { from u in U where u.other is null || u.k != u.other select u }")]
+    [Arguments("query q() { from k in K select k { a, us: { id } } }")]
+    [Arguments("mutation m(k: K) { insert U u { u.id = 1, u.k = k, u.n = 1 } returning u }")]
+    [Arguments("mutation m(k: K) { update U u where u.id == 1 set { u.k = k, u.other = u.k } }")]
+    [Arguments(
+        "mutation m() { with k = (insert K x { x.a = 1, x.b = \"x\" }) insert U u { u.id = 1, u.k = k, u.n = 1 } }"
+    )]
+    public async Task A_unit_over_a_composite_reference_is_accepted(string unit)
     {
-        var source = $"{Key}\nentity U {{ id: Int @primary; owner: K?; }}";
+        var result = Run($"{Key}\n{Referring}\n{unit}");
 
-        var diagnostic = Run(source).Diagnostics.Single();
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
 
-        var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
-        await Assert.That(message).Contains("'K'");
-        await Assert.That(message).Contains("'owner_a: Int?; owner_b: String?;'");
-        await Assert.That(message).Contains("navigation");
+    [Test]
+    [Arguments("query q() { from u in U select { x = u.k } }")]
+    [Arguments("query q(n: Int) { from u in U where u.k == n select u }")]
+    [Arguments("query q(k: K) { from u in U where u.k < k select u }")]
+    [Arguments("query q(k: K) { from u in U where u.n == k select u }")]
+    [Arguments("query q() { from u in U where u.k == u.k.a select u }")]
+    [Arguments("query q() { from u in U where u.k + 1 == 2 select u }")]
+    public async Task A_key_where_one_value_is_expected_is_a_build_error(string unit)
+    {
+        var result = Run($"{Key}\n{Referring}\n{unit}");
 
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM342");
+    }
+
+    [Test]
+    public async Task A_key_of_another_entity_is_not_taken()
+    {
+        var result = Run(
+            $"{Key}\n{Referring}\n@primary(a, b) entity Other {{ a: Int; b: String; }}\n"
+                + "mutation m(k: Other) { update U u where u.id == 1 set { u.k = k } }"
+        );
+
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task A_parameter_is_typed_by_an_entity_with_a_composite_key_only()
+    {
+        var result = Run(
+            "entity A { id: Int @primary; }\nquery q(a: A) { from x in A where x.id == 1 select x }"
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
+    }
+
+    [Test]
+    public async Task A_check_does_not_take_a_composite_reference()
+    {
+        var result = Run(
+            $"{Key}\n@check(k != other) entity U {{ id: Int @primary; k: K; other: K; }}"
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM342"]);
+    }
+
+    [Test]
+    public async Task A_column_name_does_not_stand_for_several_columns()
+    {
+        var result = Run($"{Key}\nentity U {{ id: Int @primary; k: K @column(\"x\"); }}");
+
+        var diagnostic = result.Diagnostics.Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM341");
+        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).Contains("2 columns");
         // Line 3 of the file, at the name of the target.
         await Assert.That(diagnostic.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(2);
     }
 
-    // The key of a junction table is made of references, each held by a value of the type of the key it refers to.
+    // By its column, or by the property of its column in C#.
     [Test]
-    [Arguments("@primary(a, b) entity J { a: A; b: A; }", "'j_a: Int; j_b: Int;'")]
-    [Arguments("@primary(a, n) entity J { a: A; n: String; }", "'j_a: Int; j_n: String;'")]
-    public async Task The_advice_for_a_key_of_references_names_every_part(
-        string junction,
-        string advice
-    )
+    [Arguments("x: Int @column(\"k_a\");", "ORM013")]
+    [Arguments("k_a: Int;", "ORM028")]
+    public async Task Two_columns_of_one_name_collide(string member, string expected)
     {
-        var result = Run(
-            $"entity A {{ id: Int @primary; }}\n{junction}\nentity U {{ id: Int @primary; j: J; }}"
-        );
+        var result = Run($"{Key}\nentity U {{ id: Int @primary; k: K; {member} }}");
 
-        var diagnostic = result.Diagnostics.Single();
-
-        await Assert.That(diagnostic.Id).IsEqualTo("ORM165");
-
-        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).Contains(advice);
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains(expected);
     }
 
     [Test]
-    public async Task A_reference_that_is_inherited_is_reported_once()
+    [Arguments("@primary(a, n) entity K { a: K; n: Int; }")]
+    [Arguments("@primary(a, n) entity K { a: L; n: Int; }\n@primary(k, n) entity L { k: K; n: Int; }")]
+    public async Task A_key_that_leads_back_to_itself_is_a_build_error(string entities)
     {
-        var result = Run(
-            $$"""
-            {{Key}}
-            abstract entity Owned { k: K; }
-            entity U extending Owned { id: Int @primary; }
-            entity V extending Owned { id: Int @primary; }
-            """
-        );
-
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM165"]);
-    }
-
-    [Test]
-    public async Task A_key_that_is_inherited_is_composite_too()
-    {
-        var result = Run(
-            """
-            @primary(a, b)
-            abstract entity Keyed { a: Int; b: Int; }
-            entity K extending Keyed { c: Int; }
-            entity U { id: Int @primary; k: K; }
-            """
-        );
-
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM165"]);
-    }
-
-    // The collection is over the references of its elements, so the one that points to a composite key is the error.
-    [Test]
-    public async Task A_collection_of_an_entity_with_a_composite_key_reports_its_backlink()
-    {
-        var result = Run(
-            """
-            @primary(a, b)
-            entity K { a: Int; b: Int; us: Set<U>; }
-            entity U { id: Int @primary; k: K; }
-            """
-        );
-
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM165"]);
-    }
-
-    [Test]
-    [Arguments("query q() { from U u select u { id, k: { a } } }")]
-    [Arguments("query q(n: Int) { from U u where u.k.a == n select u }")]
-    [Arguments("query q() { from U u select { x = u.k.a } }")]
-    [Arguments("query q() { from K k select k { a, us: { id } } }")]
-    [Arguments("query q(n: Uuid) { from U u where u.k == n order by u.k select u }")]
-    [Arguments("mutation m(n: Uuid) { insert U u { u.id = 1, u.k = n } returning u }")]
-    [Arguments("mutation m(n: Uuid) { update U u where u.id == 1 set { u.k = n } }")]
-    [Arguments(
-        "mutation m() { with k = (insert K k { k.a = 1, k.b = \"x\" }) insert U u { u.id = 1, u.k = k } }"
-    )]
-    public async Task A_unit_over_such_a_reference_does_not_take_the_generator_down(string unit)
-    {
-        var result = Run(
-            $$"""
-            @primary(a, b)
-            entity K { a: Int; b: String; us: Set<U>; }
-            entity U { id: Int @primary; k: K; }
-            {{unit}}
-            """
-        );
+        var result = Run($"{entities}\nentity U {{ id: Int @primary; k: K; }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM165");
-    }
-
-    // What the advice leads to: the members of the key as values, and elements that have a composite key themselves.
-    [Test]
-    [Arguments("@unique(k_a, k_b) entity U { id: Int @primary; k_a: Int; k_b: String; }")]
-    [Arguments(
-        "@primary(a, b) entity U { a: Int; b: Int; owner: K2; } entity K2 { id: Int @primary; us: Set<U>; }"
-    )]
-    public async Task What_needs_no_column_for_a_composite_key_is_accepted(string entities)
-    {
-        var result = Run($"{Key}\n{entities}");
-
-        await Assert.That(result.Diagnostics).IsEmpty();
-    }
-
-    // A part that refers to an entity with a composite key is held by the members of that key.
-    [Test]
-    [Arguments(
-        "@primary(o, n) entity K { o: Inner; n: Int; } @primary(a, b) entity Inner { a: Uuid; b: String; }",
-        "k: K;",
-        "'k_o_a: Uuid; k_o_b: String; k_n: Int;'"
-    )]
-    [Arguments(
-        "@primary(o, n) entity K { o: Middle; n: Int; } entity Middle { id: Int @primary; } "
-            + "@primary(m, n) entity Far { m: K; n: Int; }",
-        "k: Far?;",
-        "'k_m_o: Int?; k_m_n: Int?; k_n: Int?;'"
-    )]
-    public async Task The_advice_names_the_members_of_an_inner_key(
-        string entities,
-        string reference,
-        string advice
-    )
-    {
-        var message = MessageOfTheReference(entities, reference);
-
-        await Assert.That(message).Contains(advice);
+        await Assert.That(result.Diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM340"]);
     }
 
     [Test]
-    [Arguments("entity Inner { x: Int; }", "'Inner' has no primary key")]
-    [Arguments("abstract entity Inner { id: Int @primary; }", "'Inner' is no entity with a table")]
-    [Arguments("", "'Inner' is no entity with a table")]
-    [Arguments(
-        "@primary(back, x) entity Inner { back: K; x: Int; }",
-        "the key of 'K' leads back to itself"
-    )]
-    public async Task A_part_with_nothing_right_to_declare_says_why(string inner, string why)
+    [Arguments("entity Inner { x: Int; }", "without a primary key")]
+    [Arguments("", "without a primary key")]
+    public async Task A_key_with_a_part_that_leads_to_no_key_cannot_be_held(string inner, string why)
     {
-        var message = MessageOfTheReference(
-            $"@primary(o, n) entity K {{ o: Inner; n: Int; }} {inner}",
-            "k: K;"
+        var result = Run(
+            $"@primary(o, n) entity K {{ o: Inner; n: Int; }} {inner}\nentity U {{ id: Int @primary; k: K; }}"
         );
 
-        await Assert.That(message).Contains("k_n: Int;");
-        await Assert.That(message).Contains("no declaration for 'k_o");
+        var message = result
+            .Diagnostics.Single(x => x.Id == "ORM165")
+            .GetMessage(CultureInfo.InvariantCulture);
+
         await Assert.That(message).Contains(why);
-        await Assert.That(message).DoesNotContain("Uuid");
     }
 
+    // Each entity of the chain doubles the values of the key, so a long one has too many columns, which is found without
+    // walking all of them.
     [Test]
-    public async Task A_key_with_nothing_right_to_declare_suggests_no_member()
-    {
-        var message = MessageOfTheReference(
-            "@primary(o, p) entity K { o: Inner; p: Inner; } entity Inner { x: Int; }",
-            "k: K;"
-        );
-
-        await Assert.That(message).Contains("no value member can be suggested");
-        await Assert.That(message).Contains("'k_o'");
-        await Assert.That(message).Contains("'k_p'");
-        await Assert.That(message).DoesNotContain("Uuid");
-    }
-
-    // Each entity of the chain doubles the values of the key, so a long one has too many to write down.
-    [Test]
+    [Timeout(30_000)]
     [Arguments(6)]
     [Arguments(40)]
-    public async Task A_key_of_too_many_values_is_not_written_out(int length)
+    public async Task A_key_of_too_many_columns_cannot_be_held(int length, CancellationToken token)
     {
         var chain = string.Join(
             " ",
@@ -224,189 +167,20 @@ public sealed class CompositeKeyReferenceTests
                 .Select(x => $"@primary(a, b) entity C{x} {{ a: C{x + 1}; b: C{x + 1}; }}")
         );
 
-        var message = MessageOfTheReference(
-            $"{chain} entity C{length} {{ id: Int @primary; }}",
-            "k: C0;"
-        );
-
-        await Assert.That(message).Contains("more than 32 parts");
-        await Assert.That(message).DoesNotContain("k_a");
-    }
-
-    // A chain of keys adds a value at each entity, and is not followed to its end.
-    [Test]
-    public async Task A_key_at_the_end_of_a_long_chain_is_reported()
-    {
-        var chain = string.Join(
-            " ",
-            Enumerable
-                .Range(0, 100)
-                .Select(x => $"@primary(a, n) entity C{x} {{ a: C{x + 1}; n: Int; }}")
-        );
-
-        var message = MessageOfTheReference(
-            $"{chain} entity C100 {{ id: Int @primary; }}",
-            "k: C0;"
-        );
-
-        await Assert.That(message).Contains("more than 32 parts");
-    }
-
-    // A key of one reference is refused for that, and adds no part, so only the depth bounds a chain of them.
-    [Test]
-    public async Task A_path_through_too_many_entities_is_not_followed()
-    {
-        var chain = string.Join(
-            " ",
-            Enumerable.Range(0, 40).Select(x => $"@primary(a) entity C{x} {{ a: C{x + 1}; }}")
-        );
-
-        var message = MessageOfTheReference(
-            $"@primary(o, n) entity K {{ o: C0; n: Int; }} {chain} entity C40 {{ id: Int @primary; }}",
-            "k: K;"
-        );
-
-        await Assert.That(message).Contains("goes through more than 32 entities");
-        await Assert.That(message).Contains("'k_n: Int;'");
-    }
-
-    // ORM031 reports the name; the advice must not pass over it in silence.
-    [Test]
-    [Arguments("@primary(y, z) entity K { n: Int; }", "no value member can be suggested")]
-    [Arguments("@primary(n, z) entity K { n: Int; }", "'k_n: Int;'")]
-    public async Task A_part_that_is_no_member_says_why(string entity, string advice)
-    {
-        var message = MessageOfTheReference(entity, "k: K;");
-
-        await Assert.That(message).Contains(advice);
-        await Assert.That(message).Contains("'K' has no value or reference 'z'");
-        await Assert.That(message).DoesNotContain("''");
-    }
-
-    // Every branch of the chain ends in nothing, so that only a count of the gaps can stop the walk.
-    [Test]
-    [Timeout(30_000)]
-    public async Task A_chain_that_ends_in_no_member_is_not_walked_to_its_end(
-        CancellationToken cancellation
-    )
-    {
-        var chain = string.Join(
-            " ",
-            Enumerable
-                .Range(0, 30)
-                .Select(x => $"@primary(a, b) entity C{x} {{ a: C{x + 1}; b: C{x + 1}; }}")
-        );
-
-        var message = await Task.Run(
-                () =>
-                    MessageOfTheReference(
-                        $"{chain} @primary(y, z) entity C30 {{ n: Int; }}",
-                        "k: C0;"
-                    ),
-                cancellation
+        var result = await Task.Run(
+                () => Run($"{chain} entity C{length} {{ id: Int @primary; }} entity U {{ id: Int @primary; k: C0; }}"),
+                token
             )
-            .WaitAsync(cancellation);
+            .WaitAsync(token);
 
-        await Assert.That(message).Contains("more than 32 parts");
-    }
-
-    // A sentence about the members to declare has no place when there are none.
-    [Test]
-    public async Task Nothing_is_said_of_navigation_without_a_member_to_declare()
-    {
-        var message = MessageOfTheReference(
-            "@primary(o, p) entity K { o: Inner; p: Inner; } entity Inner { x: Int; }",
-            "k: K;"
-        );
-
-        await Assert.That(message).DoesNotContain("navigation");
-    }
-
-    // A name that the entity uses already, as a member, in C# or as a column, is not suggested for another.
-    [Test]
-    [Arguments("k_a: Int;")]
-    [Arguments("kA: Int;")]
-    [Arguments("z: Int @column(\"k_a\");")]
-    [Arguments("z: Int @column(\"K_A\");")]
-    [Arguments("k_a: Set<U>;")]
-    public async Task A_name_that_is_taken_is_not_suggested(string member)
-    {
-        var message = MessageOfTheReference(
-            "@primary(a, b) entity K { a: Int; b: Int; }",
-            $"k: K; {member}"
-        );
-
-        await Assert.That(message).Contains("such as 'k_b: Int;'");
-        await Assert.That(message).DoesNotContain("k_a: Int");
-        await Assert.That(message).Contains("for 'k_a', since 'U' already uses that name");
-    }
-
-    // The member 'id' of the key would take the column of the reference, which is removed to declare it.
-    [Test]
-    public async Task The_column_of_the_reference_itself_is_free()
-    {
-        var message = MessageOfTheReference(
-            "@primary(id, b) entity K { id: Int; b: Int; }",
-            "k: K;"
-        );
-
-        await Assert.That(message).Contains("such as 'k_id: Int; k_b: Int;'");
-    }
-
-    // What is declared instead of an inherited reference is inherited too.
-    [Test]
-    public async Task A_name_of_an_entity_that_inherits_the_reference_is_not_suggested()
-    {
-        var result = Run(
-            "@primary(a, b) entity K { a: Int; b: Int; } abstract entity H { k: K; } "
-                + "entity E extending H { id: Int @primary; } "
-                + "entity U extending H { id: Int @primary; k_a: Int; }"
-        );
-
-        var message = result
-            .Diagnostics.Single(x => x.Id == "ORM165")
-            .GetMessage(CultureInfo.InvariantCulture);
-
-        await Assert.That(message).Contains("for 'k_a', since 'U' already uses that name");
-    }
-
-    [Test]
-    public async Task A_name_that_no_generated_type_takes_is_not_suggested()
-    {
-        var result = Run(
-            "@primary(type, b) entity K { type: Int; b: Int; } entity U { id: Int @primary; get: K; }"
-        );
-
-        var message = result
-            .Diagnostics.Single(x => x.Id == "ORM165")
-            .GetMessage(CultureInfo.InvariantCulture);
-
-        await Assert.That(message).Contains("such as 'get_b: Int;'");
-        await Assert.That(message).Contains("for 'get_type', since no generated type can have");
-    }
-
-    [Test]
-    public async Task Two_parts_of_a_key_that_come_to_one_name_are_not_suggested_twice()
-    {
-        var message = MessageOfTheReference(
-            "@primary(a_b, a) entity K { a_b: Int; a: Inner; } "
-                + "@primary(b, c) entity Inner { b: Int; c: Int; }",
-            "k: K;"
-        );
-
-        await Assert.That(message).Contains("such as 'k_a_b: Int; k_a_c: Int;'");
-        await Assert.That(message).Contains("since another part of the key comes to that name");
-    }
-
-    // The diagnostic of the reference 'k' of 'U'; the entities of the key have diagnostics of their own.
-    private static string MessageOfTheReference(string entities, string reference)
-    {
-        var result = Run($"{entities}\nentity U {{ id: Int @primary; {reference} }}");
-
-        return result
-            .Diagnostics.Where(x => x.Id == "ORM165")
-            .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
-            .Single(x => x.StartsWith("Reference 'k'", StringComparison.Ordinal));
+        await Assert
+            .That(
+                result
+                    .Diagnostics.Where(x => x.Id == "ORM165")
+                    .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+                    .Any(x => x.Contains("more than 32 columns", StringComparison.Ordinal))
+            )
+            .IsTrue();
     }
 
     private static GeneratorDriverRunResult Run(string declarations) =>

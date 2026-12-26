@@ -112,7 +112,7 @@ public enum ConstraintSnapshotKind
     /// <summary>A CHECK constraint carrying a dialect-neutral boolean expression.</summary>
     Check,
 
-    /// <summary>A foreign key over one column (024).</summary>
+    /// <summary>A foreign key over one column (024), or over those of a composite key (040).</summary>
     ForeignKey,
 
     /// <summary>
@@ -153,13 +153,36 @@ public sealed record ConstraintSnapshot(
     public string? SqliteCheckSql { get; init; }
 }
 
-/// <summary>The column a foreign key refers to.</summary>
+/// <summary>The columns a foreign key refers to.</summary>
 /// <param name="Schema">The schema of the referenced table, or <see langword="null"/> when there is none.</param>
 /// <param name="Table">The referenced table.</param>
-/// <param name="Column">The referenced column.</param>
+/// <param name="Column">The referenced column, the first one of a composite key.</param>
 public sealed record ForeignKeyTarget(string? Schema, string Table, string Column)
 {
+    /// <summary>
+    /// The other referenced columns of a composite key, in the order of the key; <see langword="null"/> for a key of
+    /// one column, and then left out of migration artifacts, so those written before 040 keep their content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? MoreColumns { get; init; }
+
+    /// <summary>Every referenced column, in the order of the key.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Columns =>
+        MoreColumns is null ? [Column] : [Column, .. MoreColumns];
+
     /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
+
+    /// <summary>Whether it is the same target, column by column.</summary>
+    public bool Equals(ForeignKeyTarget? other) =>
+        other is not null
+        && Schema == other.Schema
+        && Table == other.Table
+        && IsNameExplicit == other.IsNameExplicit
+        && Columns.SequenceEqual(other.Columns, StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Schema, Table, Column, IsNameExplicit);
 }

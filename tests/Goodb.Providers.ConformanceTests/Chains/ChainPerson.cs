@@ -276,7 +276,7 @@ internal static partial class ChainPerson
                 );
 
                 var key = table.ForeignKeys.FirstOrDefault(x =>
-                    x.Definition.Column == column.Definition.Name
+                    x.Definition.Columns[0].Column == column.Definition.Name
                 );
 
                 if (key is null)
@@ -296,7 +296,7 @@ internal static partial class ChainPerson
                             name,
                             old.Definition.Name,
                             renderer.QualifyTable(key.Definition.References),
-                            key.Definition.ReferencedColumn,
+                            key.Definition.Columns[0].Referenced,
                             isUnique
                         )
                 );

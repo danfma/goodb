@@ -44,7 +44,7 @@ internal sealed class ForeignKeysInDatabase
                 || member is null
                 || (wanted is not null && wanted.TargetId != inDatabase.TargetId)
                 || Retypes(columns, key.Entity, member)
-                || Retypes(columns, inDatabase.TargetId, inDatabase.TargetMember)
+                || inDatabase.TargetMembers.Any(x => Retypes(columns, inDatabase.TargetId, x))
             )
             {
                 changes.Add(

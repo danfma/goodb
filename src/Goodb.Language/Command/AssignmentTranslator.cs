@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -23,10 +24,141 @@ internal sealed class AssignmentTranslator(
 )
 {
     /// <summary>
-    /// Returns the assignment, or <see langword="null"/> after reporting through the scope why there is none. Expects
-    /// the target to be a member or a single reference of the entity.
+    /// Returns the columns that the assignment writes, with their values: one, or those of a composite reference. Empty
+    /// after reporting through the scope why there are none. Expects the target to be a member or a single reference of
+    /// the entity.
     /// </summary>
-    public SqlAssignment? Translate(Assignment assignment)
+    public IReadOnlyList<SqlAssignment> Translate(Assignment assignment)
+    {
+        var composite = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref
+            && x.Name == assignment.Column
+            && entities.Target(root, x) is { HasCompositeKey: true }
+        );
+
+        if (composite is not null)
+        {
+            return Keys(assignment, composite);
+        }
+
+        return One(assignment) is { } written ? [written] : [];
+    }
+
+    // A composite reference takes a whole key: of a parameter, of a binding, or of another reference of the row.
+    private IReadOnlyList<SqlAssignment> Keys(Assignment assignment, ReferenceModel reference)
+    {
+        if (assignment.Key is not null || assignment.Operator != AssignmentOperator.Replace)
+        {
+            scope.Invalid(
+                assignment.Location,
+                $"'{assignment.Column}' is a reference; it can only be replaced, with '='"
+            );
+
+            return [];
+        }
+
+        var columns = entities.ColumnsOf(root, reference, convention);
+
+        return assignment.Value.Kind switch
+        {
+            CommandValueKind.Parameter => Bound(
+                columns,
+                part => new ParameterInput(
+                    assignment.Value.Text,
+                    ReadsValue: false,
+                    part with
+                    {
+                        IsNullConditional = IsOptional(assignment.Value.Text),
+                    }
+                )
+            ),
+            CommandValueKind.WithRef => Bound(
+                columns,
+                part => new BindingInput(assignment.Value.Text, part)
+            ),
+            _ => Copied(assignment, reference, columns),
+        };
+    }
+
+    private bool IsOptional(string parameter) =>
+        scope.Unit.Parameters.Any(x => x.Name == parameter && x.IsOptional);
+
+    private IReadOnlyList<SqlAssignment> Bound(
+        IReadOnlyList<ReferenceColumn> columns,
+        System.Func<ReferenceKeyPart, SqlInput> input
+    ) =>
+        [
+            .. columns.Select(x => new SqlAssignment(
+                x.Column,
+                new ParamValue(
+                    scope.Add(input(new ReferenceKeyPart(KeyPartOf(x))), GoodbType.From(x.DslType)),
+                    null
+                )
+            )),
+        ];
+
+    // The property of the key type that holds the column: the property of the reference without its own name.
+    private static string KeyPartOf(ReferenceColumn column) =>
+        string.Concat(column.Names.Skip(1).Select(Emit.Naming.ToPascalCase));
+
+    private IReadOnlyList<SqlAssignment> Copied(
+        Assignment assignment,
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var target = entities.Target(root, reference)!;
+
+        if (assignment.Value.Tree?.Unwrapped is not { } value || !scope.IsKey(value))
+        {
+            scope.Report(
+                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                assignment.Location,
+                $"'{assignment.Column}' is held by several columns, and takes a key of '{target.Model.Name}'"
+            );
+
+            return [];
+        }
+
+        if (!scope.ReadsRow && !CanBeInserted(assignment))
+        {
+            return [];
+        }
+
+        var joinsBefore = scope.Joins.Count;
+        var operand = new PredicateTranslator(scope).ReadWhole(value);
+
+        if (operand is null)
+        {
+            return [];
+        }
+
+        var problem =
+            scope.Joins.Count > joinsBefore
+                ? "a computed value reads members of the row being changed, not through a reference"
+            : operand.Key is not { } key || key.Entity != target
+                ? $"'{assignment.Column}' takes a key of '{target.Model.Name}'"
+            : operand.CanBeNull && reference.IsRequired
+                ? $"'{assignment.Column}' is required and this value can be null"
+            : null;
+
+        if (problem is not null)
+        {
+            scope.Invalid(assignment.Location, problem);
+
+            return [];
+        }
+
+        return
+        [
+            .. columns.Zip(
+                operand.Key!.Parts,
+                (column, part) => new SqlAssignment(column.Column, new ComputedValue(part.Sql))
+            ),
+        ];
+    }
+
+    private SqlAssignment? One(Assignment assignment)
     {
         var target = TargetOf(assignment.Column);
 

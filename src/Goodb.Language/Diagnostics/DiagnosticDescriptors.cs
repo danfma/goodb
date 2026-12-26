@@ -1197,11 +1197,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A reference targets an entity whose primary key has several members.</summary>
+    /// <summary>A reference targets an entity whose composite primary key no columns can hold (040).</summary>
     public static readonly DiagnosticDescriptor CompositeKeyReference = new(
         id: "ORM165",
-        title: "Reference to an entity with a composite key",
-        messageFormat: "Reference '{0}' targets '{1}', whose primary key has several members ({2}), which the one column of a reference cannot hold; {3}",
+        title: "Reference to a key that cannot be held",
+        messageFormat: "Reference '{0}' targets '{1}', whose primary key ({2}) no columns can hold: {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1212,6 +1212,36 @@ internal static class DiagnosticDescriptors
         id: "ORM166",
         title: "Reference to an entity without a key",
         messageFormat: "Reference '{0}' targets '{1}', which has no primary key for the reference to hold; mark a member of '{1}' with @primary, or declare a value member here instead of the reference",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A composite key that leads back to its own entity (040).</summary>
+    public static readonly DiagnosticDescriptor ReferenceToCircularKey = new(
+        id: "ORM340",
+        title: "Key that leads back to itself",
+        messageFormat: "Reference '{0}' targets '{1}', whose primary key leads back to itself, so no columns could hold it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>@column</c> on a reference that is held by several columns (040).</summary>
+    public static readonly DiagnosticDescriptor ColumnOfSeveralColumns = new(
+        id: "ORM341",
+        title: "One column name for several columns",
+        messageFormat: "Reference '{0}' is held by {1} columns, one for each part of the key of '{2}', which @column cannot name; remove it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Several columns where one value is expected (040).</summary>
+    public static readonly DiagnosticDescriptor SeveralColumnsForOneValue = new(
+        id: "ORM342",
+        title: "Several columns where one value is expected",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

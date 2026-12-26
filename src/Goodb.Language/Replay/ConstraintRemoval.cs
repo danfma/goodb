@@ -205,7 +205,14 @@ internal sealed class ConstraintRemoval
 
     private string? ForeignKeyNamed(string name) =>
         ForeignKeys
-            .Named(Model, Database.Convention)
+            .Named(
+                Model,
+                ReferenceTargets.Of([
+                    Model,
+                    .. Database.References.Reached(_entity).Select(x => x.Model),
+                ]),
+                Database.Convention
+            )
             .FirstOrDefault(x => MemberDeclarations.IsSameName(x.Name, name))
             .Member;
 

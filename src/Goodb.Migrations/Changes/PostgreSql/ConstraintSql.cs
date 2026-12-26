@@ -148,7 +148,7 @@ internal static class ConstraintSql
         + $"found := coalesce(found, {Literal(from)}); ";
 
     private static string IsForeignKey(ForeignKeyDef key) =>
-        $"(k.conname = {Literal(key.Name)}::name OR ({IsOver([key.Column])} "
+        $"(k.conname = {Literal(key.Name)}::name OR ({IsOver([.. key.Columns.Select(x => x.Column)])} "
         // The table referred to may be gone, and with it the key: then only the name is left to look for.
         + $"AND k.confrelid = to_regclass({Literal(Renderer.QualifyTable(key.References))})))";
 
@@ -177,15 +177,17 @@ internal static class ConstraintSql
 
     private static RowsThatRefuse Orphans(string table, ForeignKeyDef foreignKey)
     {
-        var column = $"child.{Renderer.Quote(foreignKey.Column)}";
-        var key = $"parent.{Renderer.Quote(foreignKey.ReferencedColumn)}";
+        var columns = foreignKey
+            .Columns.Select(x => (Renderer.Quote(x.Column), Renderer.Quote(x.Referenced)))
+            .ToList();
+
         var referenced = Renderer.QualifyTable(foreignKey.References);
+        var named = string.Join(", ", columns.Select(x => x.Item1));
 
         return new RowsThatRefuse(
             "23503",
-            $"{table} has rows whose {Renderer.Quote(foreignKey.Column)} matches no row of {referenced}.",
-            $"SELECT child.* FROM {table} AS child LEFT JOIN {referenced} AS parent ON {key} = {column} "
-                + $"WHERE {column} IS NOT NULL AND {key} IS NULL;"
+            $"{table} has rows whose {named} matches no row of {referenced}.",
+            OrphanedRows.Query(table, columns, referenced)
         );
     }
 }

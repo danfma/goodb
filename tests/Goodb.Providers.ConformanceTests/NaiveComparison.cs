@@ -35,11 +35,11 @@ internal static class NaiveComparison
             changes.Add(new RenameTable(before.Table, table.Name));
         }
 
-        var stays = (after.ForeignKeys ?? []).Select(x => x.Column).ToHashSet();
+        var stays = (after.ForeignKeys ?? []).Select(x => x.Columns[0].Column).ToHashSet();
 
         changes.AddRange(
             (before.ForeignKeys ?? [])
-                .Where(x => !stays.Contains(Renamed(x.Column)))
+                .Where(x => !stays.Contains(Renamed(x.Columns[0].Column)))
                 .Select(x => new DropForeignKey(table, x))
         );
 
@@ -107,11 +107,11 @@ internal static class NaiveComparison
                 .Select(x => new AddConstraint(table, x))
         );
 
-        var there = (before.ForeignKeys ?? []).Select(x => Renamed(x.Column)).ToHashSet();
+        var there = (before.ForeignKeys ?? []).Select(x => Renamed(x.Columns[0].Column)).ToHashSet();
 
         changes.AddRange(
             (after.ForeignKeys ?? [])
-                .Where(x => !there.Contains(x.Column))
+                .Where(x => !there.Contains(x.Columns[0].Column))
                 .Select(x => new AddForeignKey(table, x))
         );
 

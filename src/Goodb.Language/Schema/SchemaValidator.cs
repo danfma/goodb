@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
@@ -26,12 +27,12 @@ internal static class SchemaValidator
         }
 
         var diagnostics = new List<DiagnosticInfo>();
-        var keyTypes = EntityColumns.KeyTypes(entities);
+        var referred = ReferenceTargets.Of(entities);
 
         diagnostics.AddRange(UndefinedTargets(entities, defined, traits));
 
         diagnostics.AddRange(
-            InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, keyTypes))
+            InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred))
         );
         diagnostics.AddRange(InheritedProblems.ToldOnce(entities, FilledMemberRules.Problems));
         diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
@@ -42,11 +43,15 @@ internal static class SchemaValidator
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
-            EntityMemberNames.Problems(entities.Where(x => !x.IsTemplate), convention)
+            EntityMemberNames.Problems(
+                entities.Where(x => !x.IsTemplate),
+                referred,
+                convention
+            )
         );
         diagnostics.AddRange(ReferencesToTemplates(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
-        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities, convention));
+        diagnostics.AddRange(ReferencesWithoutHeldKey(referred, convention));
 
         return diagnostics;
     }
@@ -114,66 +119,91 @@ internal static class SchemaValidator
             .Distinct();
     }
 
-    // A reference is one column, which holds a key of one member: it cannot hold several, and there is nothing to hold
-    // without any. One that is inherited is reported once, where it is declared.
-    private static IEnumerable<DiagnosticInfo> ReferencesWithoutOneColumnKey(
-        IReadOnlyList<EntityModel> entities,
+    // A reference holds the key of its target, in one column for each part: there is nothing to hold without a key,
+    // and some keys lead to no columns. One that is inherited is reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesWithoutHeldKey(
+        ReferenceTargets referred,
         NamingConvention convention
     ) =>
-        entities
-            .SelectMany(EntityColumns.ToOne)
-            .SelectMany(x => Unholdable(x, entities, convention))
+        referred
+            .Entities.SelectMany(EntityColumns.ToOne)
+            .SelectMany(x => Unholdable(x, referred, convention))
             .Distinct();
 
     // An abstract target is refused for that (ORM096), and a missing one for that (ORM002).
     private static IEnumerable<DiagnosticInfo> Unholdable(
         ReferenceModel reference,
-        IReadOnlyList<EntityModel> entities,
+        ReferenceTargets referred,
         NamingConvention convention
     )
     {
-        var target = entities.FirstOrDefault(x =>
-            !x.IsTemplate && x.Name == reference.TargetEntity
-        );
-
-        if (target is null)
+        if (referred.Target(reference) is not { } target)
         {
             yield break;
         }
 
         var key = EntityColumns.KeyMemberNames(target);
 
-        if (key.Count > 1)
+        if (key.Count == 0)
         {
-            yield return HeldByNoColumn(reference, target, key, entities, convention);
-        }
-        else if (key.Count == 0)
-        {
-            yield return new DiagnosticInfo(
+            yield return Refused(
                 DiagnosticDescriptors.KeylessReference,
-                reference.TargetLocation,
-                new EquatableArray<string>([reference.Name, reference.TargetAsWritten])
+                reference,
+                reference.Name,
+                reference.TargetAsWritten
             );
+        }
+        else if (key.Count > 1)
+        {
+            var held = referred.KeyOf(target, convention);
+            var named = string.Join(", ", key);
+
+            if (held.Problem == KeyProblem.Cycle)
+            {
+                yield return Refused(
+                    DiagnosticDescriptors.ReferenceToCircularKey,
+                    reference,
+                    reference.Name,
+                    reference.TypeName
+                );
+            }
+            else if (held.Problem != KeyProblem.None)
+            {
+                yield return Refused(
+                    DiagnosticDescriptors.CompositeKeyReference,
+                    reference,
+                    reference.Name,
+                    reference.TypeName,
+                    named,
+                    WhyNotHeld(held.Problem)
+                );
+            }
+            else if (reference.NameOverride is not null)
+            {
+                yield return Refused(
+                    DiagnosticDescriptors.ColumnOfSeveralColumns,
+                    reference,
+                    reference.Name,
+                    held.Columns.Count.ToString(CultureInfo.InvariantCulture),
+                    reference.TypeName
+                );
+            }
         }
     }
 
-    private static DiagnosticInfo HeldByNoColumn(
+    private static string WhyNotHeld(KeyProblem problem) =>
+        problem switch
+        {
+            KeyProblem.TooWide => $"it comes to more than {KeyColumns.MaxColumns} columns",
+            KeyProblem.Unreachable => "a part of it leads to an entity without a primary key",
+            _ => "a part of it is no value and no reference of the entity",
+        };
+
+    private static DiagnosticInfo Refused(
+        DiagnosticDescriptor descriptor,
         ReferenceModel reference,
-        EntityModel target,
-        IReadOnlyList<string> key,
-        IReadOnlyList<EntityModel> entities,
-        NamingConvention convention
-    ) =>
-        new(
-            DiagnosticDescriptors.CompositeKeyReference,
-            reference.TargetLocation,
-            new EquatableArray<string>([
-                reference.Name,
-                reference.TypeName,
-                string.Join(", ", key),
-                ReferenceKeyAdvice.For(reference, target, entities, convention),
-            ])
-        );
+        params string[] said
+    ) => new(descriptor, reference.TargetLocation, new EquatableArray<string>(said));
 
     /// <summary>Whether a member takes a constraint: its kind, and the values written in it.</summary>
     public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
@@ -191,7 +221,7 @@ internal static class SchemaValidator
         IReadOnlyList<EntityModel> entities
     )
     {
-        var keyTypes = EntityColumns.KeyTypes(entities);
+        var referred = ReferenceTargets.Of(entities);
 
         var upToIt = entity with
         {
@@ -234,7 +264,7 @@ internal static class SchemaValidator
                     ]),
                 };
 
-        return !OfEntity(withIt, keyTypes).Except(OfEntity(without, keyTypes)).Any();
+        return !OfEntity(withIt, referred).Except(OfEntity(without, referred)).Any();
     }
 
     private static bool HasKey(EntityModel entity) =>
@@ -248,9 +278,9 @@ internal static class SchemaValidator
 
     private static IEnumerable<DiagnosticInfo> OfEntity(
         EntityModel entity,
-        IReadOnlyDictionary<string, string> keyTypes
+        ReferenceTargets referred
     ) =>
-        ConstraintProblems(entity, keyTypes)
+        ConstraintProblems(entity, referred)
             .Concat(FilledMemberRules.Problems(entity))
             .Concat(TableShapeRules.Problems(entity));
 
@@ -272,13 +302,13 @@ internal static class SchemaValidator
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static List<DiagnosticInfo> ConstraintProblems(
         EntityModel entity,
-        IReadOnlyDictionary<string, string> keyTypes
+        ReferenceTargets referred
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
 
         // Only the types of the members count here, so the convention of the column names does not.
-        var members = EntityColumns.ConstraintMembers(entity, keyTypes, NamingConvention.Verbatim);
+        var members = EntityColumns.ConstraintMembers(entity, referred, NamingConvention.Verbatim);
 
         // Member-level: type compatibility (ORM030) + member-check member refs (ORM031).
         foreach (var p in entity.Properties)

@@ -11,7 +11,7 @@ internal sealed record PhysicalForeignKey(
     string Member,
     ForeignKeyDef Definition,
     int TargetId,
-    string TargetMember
+    IReadOnlyList<string> TargetMembers
 );
 
 /// <summary>

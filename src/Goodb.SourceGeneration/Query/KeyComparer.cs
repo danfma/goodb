@@ -21,7 +21,7 @@ internal static class KeyComparer
     {
         var name = MethodScope.KeyComparerPrefix + recordType;
 
-        var paths = key.Select(PropertyOf).ToList();
+        var paths = key.SelectMany(PropertiesOf).ToList();
 
         var equal = string.Join(" && ", paths.Select(x => $"x.{x}.Equals(y.{x})"));
 
@@ -43,10 +43,12 @@ internal static class KeyComparer
     }
 
     // A reference of the key is compared by the key of its target, which the shape of a Set selects with it.
-    private static string PropertyOf(ElementKeyPath path) =>
-        path.TargetId is null
-            ? Naming.ToPascalCase(path.Member)
-            : $"{Naming.ToPascalCase(path.Member)}.{Naming.ToPascalCase(path.TargetId)}";
+    private static IEnumerable<string> PropertiesOf(ElementKeyPath path) =>
+        path.TargetPaths.Count == 0
+            ? [Naming.ToPascalCase(path.Member)]
+            : path.TargetPaths.Select(x =>
+                string.Join(".", x.Prepend(path.Member).Select(Naming.ToPascalCase))
+            );
 
     private static string HashOf(IReadOnlyList<string> values)
     {

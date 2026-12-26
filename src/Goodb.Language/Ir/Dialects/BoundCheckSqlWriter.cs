@@ -5,7 +5,7 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
-/// <summary>Writes the checks of bounds, of a list of values and of a length.</summary>
+/// <summary>Writes the checks of bounds, of a list of values, of a length and of columns that go together.</summary>
 internal static class BoundCheckSqlWriter
 {
     public static string Write(CheckCondition condition, ICheckSqlDialect dialect) =>
@@ -31,6 +31,11 @@ internal static class BoundCheckSqlWriter
                 + SqlOperator.Of(x.Operator)
                 + " "
                 + x.Length,
+            AllOrNoneCondition x => "("
+                + string.Join(" AND ", x.Columns.Select(c => Quoted(c) + " IS NULL"))
+                + ") OR ("
+                + string.Join(" AND ", x.Columns.Select(c => Quoted(c) + " IS NOT NULL"))
+                + ")",
             _ => throw new NotSupportedException($"No bounds in {condition.GetType().Name}."),
         };
 

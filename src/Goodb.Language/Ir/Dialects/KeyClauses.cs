@@ -17,13 +17,13 @@ internal static class KeyClauses
     public static string ForeignKey(
         IEnumerable<string> columns,
         string table,
-        string referencedColumn
+        IEnumerable<string> referencedColumns
     ) =>
         "FOREIGN KEY ("
         + string.Join(", ", columns)
         + ") REFERENCES "
         + table
         + " ("
-        + referencedColumn
+        + string.Join(", ", referencedColumns)
         + ")";
 }
