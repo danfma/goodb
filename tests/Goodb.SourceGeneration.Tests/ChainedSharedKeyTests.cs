@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -60,6 +61,41 @@ public sealed class ChainedSharedKeyTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM351");
+    }
+
+    // Following the shared part of 'r' comes back to the key of A, which is still being resolved.
+    [Test]
+    public async Task A_key_reached_again_through_the_reference_that_it_holds_ends()
+    {
+        var result = await Run(
+                """
+                module app;
+                @primary(r, x) entity A { x: Int; m: A; r: B(p: m); }
+                @unique(p, id) entity B { id: Int @primary; p: A; }
+                """
+            )
+            .WaitAsync(Limit);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
+    // Each reference shares its part through the next one, around a circle of them.
+    [Test]
+    public async Task A_long_circle_of_references_is_refused_in_time()
+    {
+        var members = string.Join(
+            " ",
+            Enumerable
+                .Range(0, Levels)
+                .Select(x => $"r{x}: E(r{(x + 1) % Levels}: r{(x + 2) % Levels});")
+        );
+
+        var result = await Run($"module app;\nentity E {{ id: Int @primary; {members} }}\n")
+            .WaitAsync(Limit);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsNotEmpty();
     }
 
     private static Task<GeneratorDriverRunResult> Run(string schema) =>

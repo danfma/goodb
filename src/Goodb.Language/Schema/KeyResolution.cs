@@ -56,7 +56,8 @@ internal sealed record ResolvedReference(
 /// The columns of keys and of references, as one walk over the entities: what is followed is held, so that a key or a
 /// reference that leads back to itself ends. What is resolved is kept for the walk: there are many ways to each level of
 /// a chain of shared keys, and resolving it for each doubles the work at each level. What was cut where it came back to
-/// something that was followed before it is not kept, since it depends on the way that led there.
+/// something that was followed before it depends on the way that led there, and is kept only until the walk is back where
+/// it started: a circle of references would be followed along every way through it otherwise.
 /// </summary>
 internal sealed class KeyResolution<TEntity>(
     Func<TEntity, EntityModel> model,
@@ -76,6 +77,10 @@ internal sealed class KeyResolution<TEntity>(
         ResolvedReference
     > _resolvedReferences = new();
 
+    // What of the above is kept only until the walk is back where it started.
+    private readonly HashSet<TEntity> _passingKeys = [];
+    private readonly HashSet<(TEntity Owner, string Member)> _passingReferences = [];
+
     // The least deep of what the walk came back to, since it entered what is being resolved.
     private int _shallowestCut = int.MaxValue;
 
@@ -85,15 +90,24 @@ internal sealed class KeyResolution<TEntity>(
     {
         if (_resolvedKeys.TryGetValue(entity, out var resolved))
         {
+            if (_passingKeys.Contains(entity))
+            {
+                Cut(0);
+            }
+
             return resolved;
         }
 
         var (key, isOwn) = Followed(() => WalkKey(entity));
 
-        if (isOwn)
+        _resolvedKeys[entity] = key;
+
+        if (!isOwn)
         {
-            _resolvedKeys[entity] = key;
+            _passingKeys.Add(entity);
         }
+
+        ForgetPassing();
 
         return key;
     }
@@ -127,6 +141,11 @@ internal sealed class KeyResolution<TEntity>(
 
         if (_resolvedReferences.TryGetValue(named, out var resolved))
         {
+            if (_passingReferences.Contains(named))
+            {
+                Cut(0);
+            }
+
             return resolved;
         }
 
@@ -152,10 +171,14 @@ internal sealed class KeyResolution<TEntity>(
 
         var (columns, isOwn) = Followed(() => Shared(owner, reference, referred, key));
 
-        if (isOwn)
+        _resolvedReferences[named] = columns;
+
+        if (!isOwn)
         {
-            _resolvedReferences[named] = columns;
+            _passingReferences.Add(named);
         }
+
+        ForgetPassing();
 
         return columns;
     }
@@ -186,6 +209,27 @@ internal sealed class KeyResolution<TEntity>(
     }
 
     private void Cut(int entered) => _shallowestCut = Math.Min(_shallowestCut, entered);
+
+    private void ForgetPassing()
+    {
+        if (Depth > 0)
+        {
+            return;
+        }
+
+        foreach (var entity in _passingKeys)
+        {
+            _resolvedKeys.Remove(entity);
+        }
+
+        foreach (var reference in _passingReferences)
+        {
+            _resolvedReferences.Remove(reference);
+        }
+
+        _passingKeys.Clear();
+        _passingReferences.Clear();
+    }
 
     // What 'resolve' gives, and whether it is the same however it is reached: nothing it came back to was entered before
     // it.
