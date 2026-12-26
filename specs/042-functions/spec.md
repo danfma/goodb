@@ -60,8 +60,9 @@ the caller as it is.
 - **FR-011**: An argument is an expression, converted to the type of its parameter as C# converts without a cast. An
   argument that can be null goes only to a parameter with `?`. The wrong number, type or nullness is `ORM373`. A value of
   the caller is **bound**; it is never written into the text.
-- **FR-012**: PostgreSQL is told the declared type of every argument that is not a column or a parameter
-  (`CAST(… AS smallint)`), so that it finds the function that was declared.
+- **FR-012**: PostgreSQL is told the declared type of every argument that is not a parameter
+  (`CAST(… AS smallint)`), so that it finds the function that was declared. A column is cast too: that of a derived table
+  may hold what another function or an aggregate gave, in a wider type.
 - **FR-013**: A call is refused in `@check` and `@default` (`ORM374`): the database asks there for what the declaration
   does not say (that the function is immutable). A call is not for `@policy` either.
 
@@ -75,7 +76,7 @@ query clock(seq: String) { select { number = next_number_of(seq), name = unaccen
 - **FR-014**: A query whose body is one `select`, without `from`, selects calls and gives one row. `select f(…)` gives the
   value of the call (`IAsyncEnumerable<T>`, or `<T?>`); `select { name = f(…), … }` gives a record `{Unit}Result`. Each
   selected value is a call; its arguments are parameters, literals and expressions over them. Anything else
-  (`where`, `order by`, `distinct`, `into`, a row) is `ORM375`.
+  (`where`, `order by`, `distinct`, `into`, a row, a collection, an empty `select`) is `ORM375`.
 
 ## SQLite
 

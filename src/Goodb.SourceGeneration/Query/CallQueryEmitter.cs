@@ -86,5 +86,7 @@ internal static class CallQueryEmitter
         value.CanBeNull ? TypeOf(value.DslType) + "?" : TypeOf(value.DslType);
 
     private static string TypeOf(string dslType) =>
-        TypeMap.TryMap(dslType, out var clrType) ? clrType : "string";
+        TypeMap.TryMap(dslType, out var clrType)
+            ? clrType
+            : throw new System.InvalidOperationException($"No CLR type for '{dslType}'.");
 }

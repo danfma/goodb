@@ -44,7 +44,12 @@ catch (Exception ex) when (requiredDatabase is null)
 // SQLite (in-memory, no Docker): runs for real under Native AOT, so the SQLite provider's connection,
 // schema apply, command/query, and materialization paths are exercised — not merely rooted (005 FR-006).
 const string sqliteConnectionString = "Data Source=smoke_aot;Mode=Memory;Cache=Shared";
-await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnectionString))
+await using (
+    var sqliteFactory = GoodbSqlite.CreateSessionFactory(
+        sqliteConnectionString,
+        connection => connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value))
+    )
+)
 {
     await GoodbSqlite.EnsureCreatedAsync(sqliteConnectionString);
 
@@ -82,6 +87,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
+        && Matches(provider, "functions", await Absolutes(session), "3/13")
         && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
             provider,
@@ -411,6 +417,19 @@ static async Task<string> Totals(ISession session)
             CultureInfo.InvariantCulture,
             $"{row.Count}/{row.Total:G29}/{row.Largest:G29}/{row.Mean:0.00}/{scaled}/{row.Agenda?.ToString(CultureInfo.InvariantCulture) ?? "-"}"
         );
+    }
+
+    return read.ToString();
+}
+
+// Calls of a function of the database in a query without 'from', read as a record.
+static async Task<string> Absolutes(ISession session)
+{
+    var read = new StringBuilder();
+
+    await foreach (var row in session.Absolutes(-3))
+    {
+        read.Append(CultureInfo.InvariantCulture, $"{row.Own}/{row.Shifted}");
     }
 
     return read.ToString();

@@ -38,7 +38,7 @@ internal static class MutationPlanner
 
         return planned with
         {
-            Terminal = planned.Terminal with { Unavailable = unavailable.Databases },
+            Unavailable = unavailable.Databases,
         };
     }
 
@@ -138,13 +138,13 @@ internal static class MutationPlanner
                     root,
                     terminal.Parameters,
                     entities,
-                    convention
+                    convention,
+                    module,
+                    unavailable
                 )
                 {
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
-                    Module = module,
-                    Unavailable = unavailable,
                 },
                 diagnostics
             );

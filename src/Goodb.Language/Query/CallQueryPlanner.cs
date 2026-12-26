@@ -44,6 +44,11 @@ internal sealed class CallQueryPlanner(
         CheckParameters();
         CheckMemberNames(members);
 
+        if (members.Count == 0)
+        {
+            Refuse(query.NameLocation!, "it selects no call");
+        }
+
         var unavailable = new UnavailableFunctions();
         var scope = Scope(unavailable);
         var translator = new PredicateTranslator(scope);
@@ -52,7 +57,7 @@ internal sealed class CallQueryPlanner(
 
         foreach (var member in members)
         {
-            if (member.Value.Unwrapped is not FunctionExpression { Library: not "std" })
+            if (member.Value.Unwrapped is not FunctionExpression { IsOfTheDatabase: true })
             {
                 Refuse(
                     member.Location,
@@ -94,12 +99,16 @@ internal sealed class CallQueryPlanner(
             new CatalogEntity(nothing, module, string.Empty, string.Empty),
             query.Parameters,
             entities,
-            convention
+            convention,
+            module,
+            unavailable
         )
         {
-            Module = module,
-            Unavailable = unavailable,
             ReadsRow = false,
+            NoCollections = new CollectionRefusal(
+                DiagnosticDescriptors.SelectWithoutFrom,
+                [query.Name, "it reads no collection"]
+            ),
         };
 
         return new UnitScope(context, diagnostics);

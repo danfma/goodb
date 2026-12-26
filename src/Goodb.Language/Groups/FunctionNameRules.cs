@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Schema;
+namespace Goodb.SourceGeneration.Groups;
 
 /// <summary>
 /// ORM371 for the names of functions that only the files of a project together show to be taken: by another function,
@@ -20,14 +20,17 @@ internal static class FunctionNameRules
     )
     {
         var unitNames = new HashSet<(string Module, string Name)>(
-            units.SelectMany(file => file.Units.Select(x => (file.ModuleName, x.Name)))
+            // The generator holds no unit of a file with a syntax error, so a name is not taken by one.
+            units
+                .Where(file => !file.IsOfABrokenFile)
+                .SelectMany(file => file.Units.Select(x => (file.ModuleName, x.Name)))
         );
 
         var declared = new HashSet<(string Module, string Name)>();
 
         // The second declaration of a name, in the order of the files, is the one reported.
-        var functions = schemas
-            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+        var functions = ProjectFunctions
+            .InOrder(schemas)
             .SelectMany(x => x.Functions.Select(f => (Module: x.ModuleName, Function: f)));
 
         foreach (var (module, function) in functions)

@@ -257,7 +257,6 @@ internal sealed partial class UnitParser
         }
     }
 
-    // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
     // What a function is, the SchemaParser reads; no unit is in it.
     private void SkipFunction()
     {
@@ -277,6 +276,7 @@ internal sealed partial class UnitParser
         }
     }
 
+    // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
     private void SkipAlias()
     {
         _pos++; // 'alias'
