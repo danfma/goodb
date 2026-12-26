@@ -2,7 +2,7 @@ schema_version = 1
 
 id = "goodbql"
 name = "GoodbQL"
-version = "0.2.0"
+version = "0.2.1"
 description = "Language support for GoodbQL: schemas and queries (.goql) and migrations (.goml)"
 authors = ["Goodb Team"]
 repository = "https://github.com/danfma/goodb"
