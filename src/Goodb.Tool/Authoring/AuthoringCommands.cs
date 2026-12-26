@@ -26,6 +26,7 @@ internal static class AuthoringCommands
     /// <param name="noBuild">Read the assembly that is there instead of building the project.</param>
     /// <param name="configuration">Build configuration of the project.</param>
     /// <param name="framework">Target framework, for a project that has several.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> CreateAsync(
         string? name = null,
         bool empty = false,
@@ -33,14 +34,16 @@ internal static class AuthoringCommands
         string? project = null,
         bool noBuild = false,
         string? configuration = null,
-        string? framework = null
+        string? framework = null,
+        CancellationToken cancellationToken = default
     )
     {
         var request = new ProjectRequest(project, noBuild, configuration, framework);
-        var sources = ProjectSchema.Read(await ProjectBuild.OfAsync(request));
+        var sources = ProjectSchema.Read(await ProjectBuild.OfAsync(request, cancellationToken));
         var folder = MigrationsFolder.At(migrationsDir);
         folder.WarnOfEarlierMigrations();
         var author = new MigrationAuthor(folder.ForWriting());
+        cancellationToken.ThrowIfCancellationRequested();
         var result = author.Create(new MigrationRequest(sources, name, empty));
 
         ProblemPresenter.Show(result.Diagnostics);
