@@ -20,7 +20,6 @@ public sealed class UnsupportedClauseTests
     [Test]
     [Arguments("select p into Does.Not.Exist")]
     [Arguments("select { p.first } into Person")]
-    [Arguments("select p { first } into Person")]
     public async Task Into_outside_a_composition_is_refused(string select)
     {
         var diagnostics = Diagnostics($"query q() {{ from p in P {select} }}");

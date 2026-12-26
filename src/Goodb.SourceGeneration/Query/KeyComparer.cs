@@ -12,6 +12,34 @@ internal static class KeyComparer
     // What 'HashCode.Combine' takes at once.
     private const int MostCombined = 8;
 
+    private const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
+
+    /// <summary>The field that holds the comparer of a type of the user, named after the record it stands for.</summary>
+    public static string FieldOf(string recordType) => MethodScope.KeyComparerPrefix + recordType;
+
+    /// <summary>
+    /// The comparer of two elements of a type of the user (046), which may be a class or a struct: only lambdas take
+    /// either without saying which. An element is never null; the patterns let a class be asked about null.
+    /// </summary>
+    public static string OfUserType(
+        string recordType,
+        string userType,
+        IReadOnlyList<ElementKeyPath> key
+    )
+    {
+        var paths = key.SelectMany(PropertiesOf).ToList();
+        var equal = string.Join(" && ", paths.Select(x => $"a.{x}.Equals(b.{x})"));
+        var hash = HashOf([.. paths.Select(x => "element." + x)]);
+
+        var writer = new SourceWriter()
+            .Line($"private static readonly {EqualityComparer}<{userType}> {FieldOf(recordType)} =")
+            .Line($"    {EqualityComparer}<{userType}>.Create(")
+            .Line($"        static (x, y) => x is {{ }} a && y is {{ }} b && {equal},")
+            .Line($"        static element => {hash});");
+
+        return writer.ToString().TrimEnd('\n');
+    }
+
     /// <summary>The expression of the one instance of the class that compares records of a type.</summary>
     public static string InstanceOf(string recordType) =>
         MethodScope.KeyComparerPrefix + recordType + ".Instance";

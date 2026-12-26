@@ -80,7 +80,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
 | --- | --- |
 | `ORM059` | `into` follows a `select` that builds no object out of named members: an entity, a list of members (`{ a.x, a.y }`) or a value, of a query or of a query in parentheses. |
 | `ORM400` | `into` follows one member of a collection (`titles: text into T`), whose elements are values. |
-| `ORM401` | `into` is written in a query in parentheses whose rows are no member of the result: the source of an aggregate or of `Contains`, or a `let` that no member reads. |
+| `ORM401` | `into` is written in a query in parentheses whose rows are no member of the result: the source of an aggregate, or a `let` that no member reads. |
 
 `ORM402` to `ORM404` are not used.
 

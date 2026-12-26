@@ -173,3 +173,5 @@ ORM382  | GoodbQL | Error    | Unknown annotation of a database
 ORM385  | GoodbQL | Error    | Extension without its database
 ORM386  | GoodbQL | Error    | Invalid extension declaration
 ORM387  | GoodbQL | Error    | One extension with two schemas
+ORM400  | GoodbQL | Error    | 'into' after one member
+ORM401  | GoodbQL | Error    | 'into' that builds nothing

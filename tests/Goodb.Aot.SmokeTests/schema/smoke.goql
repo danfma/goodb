@@ -456,3 +456,25 @@ query loan_by_id(id: Int) {
   where l.id == id
   select l { id, locker: { tenant, number, label } }
 }
+
+# 046: types of the user, a class and structs, filled by a shape and its collections; a Set compares by its key.
+query typed_item(name: String) {
+  from i in Item
+  where i.name == name
+  select i { name, notes: { id, text } into Goodb.Aot.SmokeTests.TypedNote } into Goodb.Aot.SmokeTests.TypedItem
+}
+
+query typed_basket(id: Int) {
+  from b in Basket
+  where b.id == id
+  select b {
+    lines: { id, code } into Goodb.Aot.SmokeTests.TypedLine,
+    by_code: { price } into Goodb.Aot.SmokeTests.TypedPrice
+  } into Goodb.Aot.SmokeTests.TypedBasket
+}
+
+query typed_loan(id: Int) {
+  from l in Loan
+  where l.id == id
+  select l { id, locker: { label } into Goodb.Aot.SmokeTests.TypedLocker } into Goodb.Aot.SmokeTests.TypedLoan
+}

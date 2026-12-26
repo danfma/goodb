@@ -34,7 +34,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             query.Shape!.Nodes,
             new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false),
             columns,
-            joins
+            joins,
+            query.IntoType
         );
 
         return Result(columns, joins, construct);
@@ -150,6 +151,14 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
+    // The type of what a node builds: its record, or that of its 'into'.
+    private static string TypeName(string recordType, string? into) =>
+        into is null ? recordType : "global::" + into;
+
+    // The members of a generated record are declared in the order of the arguments; a user's type may not declare them so.
+    private static ConstructionArgument Argument(string member, ResultValue value, string? into) =>
+        new(into is null ? null : member, value);
+
     private static string? ClrType(Operand operand) =>
         operand.Member?.ClrType ?? (TypeMap.TryMap(operand.Type, out var clrType) ? clrType : null);
 
@@ -171,13 +180,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         try
         {
-            if (rows.Query is not { Select: { IntoType: null } select })
+            if (rows.Query is not { Select: { } select })
             {
                 scope.Invalid(
                     value.Location,
-                    rows.Query is null
-                        ? $"'{name}' names a collection; select its values with a query in parentheses"
-                        : "'into' is only written on the outer query"
+                    $"'{name}' names a collection; select its values with a query in parentheses"
                 );
 
                 return null;
@@ -237,6 +244,18 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         List<SqlJoin> joins
     )
     {
+        if (select.IntoLocation is { } target)
+        {
+            context.PlannedTargets.Add(target);
+
+            if (select.Shape is null && select.Composition is null)
+            {
+                context.Report(DiagnosticDescriptors.IntoWithoutObject, target);
+
+                return null;
+            }
+        }
+
         if (select.Value is { } value)
         {
             return Member(recordType, name, value, columns, joins) is { } single
@@ -264,8 +283,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             }
 
             return (
-                new NamedResultType(recordType),
-                Construct(recordType, shape.Nodes, owner, columns, joins)
+                new NamedResultType(TypeName(recordType, select.IntoType)),
+                Construct(recordType, shape.Nodes, owner, columns, joins, select.IntoType)
             );
         }
 
@@ -283,7 +302,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return null;
         }
 
-        return Record(recordType, members, columns, joins);
+        return Record(recordType, members, columns, joins, select.IntoType);
     }
 
     internal static NameExpression RowMember(CollectionRows rows, SelectedMember member)
@@ -303,7 +322,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         string recordType,
         IReadOnlyList<(string Name, Expression Value)> members,
         ElementColumns columns,
-        List<SqlJoin> joins
+        List<SqlJoin> joins,
+        string? into
     )
     {
         var declarations = new List<RecordMember>();
@@ -314,13 +334,19 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             if (Member(recordType, name, value, columns, joins) is { } member)
             {
                 declarations.Add(new RecordMember(name, member.Type));
-                arguments.Add(new ConstructionArgument(null, member.Read));
+                arguments.Add(Argument(name, member.Read, into));
             }
         }
 
-        _records.Add(new RecordPlan(recordType, declarations));
+        if (into is null)
+        {
+            _records.Add(new RecordPlan(recordType, declarations));
+        }
 
-        return (new NamedResultType(recordType), new Construction(recordType, false, arguments));
+        return (
+            new NamedResultType(TypeName(recordType, into)),
+            new Construction(into ?? recordType, into is not null, arguments)
+        );
     }
 
     private Construction Construct(
@@ -328,13 +354,18 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         EquatableArray<ShapeNode> nodes,
         Owner owner,
         IShapeColumns columns,
-        List<SqlJoin> joins
+        List<SqlJoin> joins,
+        string? into
     )
     {
         var members = new List<RecordMember>();
         var arguments = new List<ConstructionArgument>();
         var position = _records.Count;
-        _records.Add(null); // an outer record is declared before the ones it nests
+
+        if (into is null)
+        {
+            _records.Add(null); // an outer record is declared before the ones it nests
+        }
 
         foreach (var node in nodes)
         {
@@ -349,12 +380,15 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             }
 
             members.Add(new RecordMember(node.Name, type));
-            arguments.Add(new ConstructionArgument(null, read));
+            arguments.Add(Argument(node.Name, read, into));
         }
 
-        _records[position] = new RecordPlan(recordType, members);
+        if (into is null)
+        {
+            _records[position] = new RecordPlan(recordType, members);
+        }
 
-        return new Construction(recordType, false, arguments);
+        return new Construction(into ?? recordType, into is not null, arguments);
     }
 
     private (ResultType Type, ResultValue Read) PlanScalar(
@@ -441,11 +475,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             )
         );
 
+        var typeName = TypeName(type, node.IntoType);
+
         if (reference.IsRequired)
         {
             return (
-                new NamedResultType(type),
-                Construct(type, node.Children, child, columns, joins)
+                new NamedResultType(typeName),
+                Construct(type, node.Children, child, columns, joins, node.IntoType)
             );
         }
 
@@ -457,9 +493,12 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             EntityKeyProperties.ClrType(key.DslType)
         );
 
-        var construct = Construct(type, node.Children, child, columns, joins);
+        var construct = Construct(type, node.Children, child, columns, joins, node.IntoType);
 
-        return (new NamedResultType(type, IsNullable: true), new PresentValue(isAbsent, construct));
+        return (
+            new NamedResultType(typeName, IsNullable: true),
+            new PresentValue(isAbsent, construct)
+        );
     }
 
     private (ResultType Type, ResultValue Read) PlanCollection(
@@ -480,8 +519,15 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var (elementType, construct) = node.IsSingleMember
             ? PlanMember(node.Member, element, elementColumns)
             : (
-                new NamedResultType(type),
-                (ResultValue)Construct(type, node.Children, element, elementColumns, elementJoins)
+                new NamedResultType(TypeName(type, node.IntoType)),
+                (ResultValue)Construct(
+                    type,
+                    node.Children,
+                    element,
+                    elementColumns,
+                    elementJoins,
+                    node.IntoType
+                )
             );
 
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
@@ -503,7 +549,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         {
             // The validator plans no Set whose key cannot be read.
             var members = ElementKeyPath.Of(reference, target, Entities)!;
-            _collectionDeclarations.Add(new KeyComparerPlan(TypeNameOf(elementType), members));
+
+            _collectionDeclarations.Add(
+                new KeyComparerPlan(type, members)
+                {
+                    UserType = node.IntoType is null ? null : TypeNameOf(elementType),
+                }
+            );
         }
 
         var result = ResultTypeOf(reference.Kind, elementType, key?.ClrType);
@@ -566,7 +618,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return (member.ClrType, columns.ReadKey(ColumnOf(element, member), member));
     }
 
-    // The records of a Set are compared, whose types are names.
+    // The elements of a Set are compared, whose types are names.
     private static string TypeNameOf(ResultType type) => ((NamedResultType)type).Name;
 
     // A value member of the element, or the key that a reference of it holds.

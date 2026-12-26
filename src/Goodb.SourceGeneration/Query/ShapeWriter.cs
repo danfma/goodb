@@ -111,6 +111,11 @@ internal static class ShapeWriter
     private static string Declaration(CollectionDeclaration declaration) =>
         declaration switch
         {
+            KeyComparerPlan { UserType: { } type } x => KeyComparer.OfUserType(
+                x.Record,
+                type,
+                x.Key
+            ),
             KeyComparerPlan x => KeyComparer.Of(x.Record, x.Key),
             CollectionReaderPlan x => Reader(x),
             _ => throw new System.NotSupportedException($"Unknown declaration: {declaration}"),
@@ -174,11 +179,15 @@ internal static class ShapeWriter
         );
     }
 
+    // A record has its comparer in a class, and a type of the user in a field.
+    private static string Instance(string record, string element) =>
+        element == record ? KeyComparer.InstanceOf(record) : KeyComparer.FieldOf(record);
+
     // A member that stands alone is the key, and compares as its type does. The class that compares records is written
     // beside the reader that gives it to the set.
     private static string Comparer(CollectionReaderPlan reader, string element) =>
         reader.ComparesByKey
-            ? KeyComparer.InstanceOf(element)
+            ? Instance(reader.Record, element)
             : $"{EqualityComparer}<{element}>.Default";
 
     // The length of an array of arrays goes into the first brackets.

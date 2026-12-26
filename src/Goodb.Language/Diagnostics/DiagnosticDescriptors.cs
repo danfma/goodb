@@ -596,11 +596,31 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary><c>into</c> follows a <c>select</c> that is not a composition.</summary>
-    public static readonly DiagnosticDescriptor IntoWithoutComposition = new(
+    /// <summary><c>into</c> follows a <c>select</c> that builds no object out of named members.</summary>
+    public static readonly DiagnosticDescriptor IntoWithoutObject = new(
         id: "ORM059",
         title: "Clause the unit cannot use",
-        messageFormat: "Query '{0}' has 'into', which only a composition can use: write 'select {{ name = alias.member, … }} into Type'",
+        messageFormat: "Query '{0}' has 'into', which only a shape or a composition can use: write 'select alias {{ member, … }} into Type' or 'select {{ name = alias.member, … }} into Type'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>into</c> follows the one member that stands for the elements of a collection (046).</summary>
+    public static readonly DiagnosticDescriptor IntoAfterOneMember = new(
+        id: "ORM400",
+        title: "'into' after one member",
+        messageFormat: "Query '{0}': 'into' names the type of an object, and one member of the elements of '{1}' is a value; write '{1}: {{ … }} into Type'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>into</c> in a query in parentheses whose rows are no member of the result (046).</summary>
+    public static readonly DiagnosticDescriptor IntoThatBuildsNothing = new(
+        id: "ORM401",
+        title: "'into' that builds nothing",
+        messageFormat: "Query '{0}' has 'into' in a query in parentheses whose rows are no member of the result; remove it",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

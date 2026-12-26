@@ -117,11 +117,17 @@ internal sealed record CollectionReaderPlan(
     public ResultValue? Key { get; init; }
 
     /// <summary>
-    /// Whether the elements of a <c>Set</c> are compared by the comparer of their record, and not as their type compares.
+    /// Whether the elements of a <c>Set</c> are compared by the comparer of their key, and not as their type compares.
     /// </summary>
     public bool ComparesByKey { get; init; }
 }
 
-/// <summary>Compares the records of the elements of a <c>Set</c> by their key.</summary>
+/// <summary>Compares the elements of a <c>Set</c> by their key.</summary>
+/// <param name="Record">The record it is named after.</param>
+/// <param name="Key">Where an element holds its key.</param>
 internal sealed record KeyComparerPlan(string Record, IReadOnlyList<ElementKeyPath> Key)
-    : CollectionDeclaration;
+    : CollectionDeclaration
+{
+    /// <summary>The type of an element where it is that of <c>into</c> (046); null where it is the record.</summary>
+    public string? UserType { get; init; }
+}
