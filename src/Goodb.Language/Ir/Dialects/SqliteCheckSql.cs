@@ -55,7 +55,7 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     /// Whether the check converts to a <c>Decimal</c> or a <c>Float</c> something that is not directly a column or a
     /// literal; a column in parentheses counts.
     /// </summary>
-    public static bool ConvertsComputed(SqlExpr condition)
+    private static bool ConvertsComputed(SqlExpr condition)
     {
         var probe = new Probe();
         CheckSqlWriter.Write(condition, probe);

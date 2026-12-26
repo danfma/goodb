@@ -12,7 +12,7 @@ Goodb is pre-release software.
 - `Goodb.Abstractions` with `Goodb.SourceGeneration`: enough for a library that only has a schema, without a database
   driver.
 - `Goodb.Tool`: the `goodb` command, for migrations (`dotnet tool install Goodb.Tool --prerelease`).
-- `Goodb.Migrations`: the migration engine, for an application that applies its migrations itself.
+- `Goodb.Migrations`: the engine of migrations that `goodb` runs on. It has no API of its own.
 - `Goodb.Language`: the front end of GoodbQL, which comes with the migration engine. It has no API of its own.
 - `Goodb.LanguageServer`: the `goodb-language-server` command, which shows the diagnostics of the build in an editor
   (`dotnet tool install Goodb.LanguageServer --prerelease`).

@@ -29,8 +29,7 @@ internal sealed class MigrationRebase
     /// <summary>
     /// Puts what <paramref name="other"/> does not list after what it does. A branch without a lock to read refuses.
     /// </summary>
-    public RebaseResult Onto(BranchLock other) =>
-        other.Text is null ? RebaseResult.Refused(other.Problem) : Make(PlanOnto(other));
+    public RebaseResult Onto(BranchLock other) => Make(PlanOnto(other));
 
     /// <summary>The same, with the lock of that branch, or of the default one when none is named.</summary>
     public async ValueTask<RebaseResult> OntoAsync(

@@ -70,10 +70,9 @@ internal sealed record MigrationProposal(
 
         var plan = PlanOf(request, project, replayed, convention);
 
-        IReadOnlyList<string> unwritten =
-        [
-            .. (plan?.Unwritten.Select(x => x.ToString()) ?? []).Order(StringComparer.Ordinal),
-        ];
+        var unwritten = (plan?.Unwritten.Select(x => x.ToString()) ?? [])
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
         if (TextOf(request, plan, replayed) is not { } text)
         {

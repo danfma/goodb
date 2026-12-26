@@ -22,6 +22,10 @@ public sealed class MigrationTakeoverConformanceTests
         "SELECT conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint "
         + "WHERE connamespace = 'app'::regnamespace ORDER BY 1";
 
+    private const string One = "create module app; create entity A { id: Int @primary; }";
+    private const string Alone =
+        "CREATE SCHEMA app; CREATE TABLE app.a (id integer CONSTRAINT a_pkey PRIMARY KEY)";
+
     private const string Rows = "SELECT id, a_id, code FROM app.b ORDER BY id";
 
     [Test]
@@ -65,8 +69,10 @@ public sealed class MigrationTakeoverConformanceTests
     public async Task A_constraint_with_a_name_over_63_bytes_is_found()
     {
         var name = new string('k', 70);
+
         var text =
             $"create module app; create entity A {{ id: Int @primary; x: Int @unique(name: \"{name}\"); }}";
+
         await using var database = await AppliedDatabase.CreateAsync();
 
         await database.ExecuteAsync(
@@ -108,50 +114,62 @@ public sealed class MigrationTakeoverConformanceTests
         await Assert.That(reports.Count(x => x.Refusal?.Code == "ORM250")).IsEqualTo(7);
     }
 
-    // Whichever takes the lock first, the first migration is recorded once: the baseline records it and the apply has
-    // nothing to run, or the apply runs it and the baseline is refused.
+    // The two take the same lock and read the history under it, so together they are one after the other.
     [Test]
-    public async Task A_baseline_and_an_apply_that_start_together_record_the_migration_once()
+    public async Task A_baseline_waits_for_who_holds_the_lock()
     {
         await using var database = await AppliedDatabase.CreateAsync();
+        await database.ExecuteAsync(Alone);
 
         var held = await PostgreSqlMigrationDatabase.Instance.LockAsync(
             database.DataSource,
             CancellationToken.None
         );
 
-        var baseline = Task.Run(async () =>
-            await RecorderOf(
-                    database,
-                    ("base", "create module app; create entity A { id: Int @primary; }")
-                )
-                .BaselineAsync()
-        );
-
-        var apply = Task.Run(async () =>
-            await new MigrationApplier(
-                PostgreSqlMigrationDatabase.Instance,
-                database.DataSource,
-                "1"
-            ).ApplyAsync(
-                Directory(("base", "create module app; create entity A { id: Int @primary; }"))
-            )
-        );
-
+        var baseline = Task.Run(() => BaselineAsync(database));
         await Task.Delay(TimeSpan.FromSeconds(1));
-        await Assert.That(baseline.IsCompleted || apply.IsCompleted).IsFalse();
+        await Assert.That(baseline.IsCompleted).IsFalse();
         await held.DisposeAsync();
 
-        var recorded = await baseline;
-        var applied = await apply;
-
-        await Assert.That(applied.Refusal?.Message).IsNull();
-        await Assert.That(applied.Applied.Count + recorded.Migrations.Count).IsLessThanOrEqualTo(1);
-
-        await Assert
-            .That(await database.RowsAsync("SELECT name FROM goodb.migration_history"))
-            .IsEquivalentTo(["base"]);
+        await Assert.That((await baseline).Migrations).IsEquivalentTo(["0001_base"]);
     }
+
+    [Test]
+    public async Task After_a_baseline_an_apply_has_nothing_to_run()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await database.ExecuteAsync(Alone);
+
+        var recorded = await BaselineAsync(database);
+        var applied = await ApplyAsync(database);
+
+        await Assert.That(recorded.Migrations).IsEquivalentTo(["0001_base"]);
+        await Assert.That(applied.Refusal?.Message).IsNull();
+        await Assert.That(applied.Applied).IsEmpty();
+    }
+
+    [Test]
+    public async Task After_an_apply_a_baseline_is_refused()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var applied = await ApplyAsync(database);
+        var recorded = await BaselineAsync(database);
+
+        await Assert.That(applied.Applied).IsEquivalentTo(["0001_base"]);
+        await Assert.That(recorded.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(recorded.Refusal!.Message).Contains("already recorded");
+    }
+
+    private static async Task<RecordingReport> BaselineAsync(AppliedDatabase database) =>
+        await RecorderOf(database, ("base", One)).BaselineAsync();
+
+    private static async Task<ApplyReport> ApplyAsync(AppliedDatabase database) =>
+        await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(Directory(("base", One)));
 
     // The foreign key has another name than the files derive.
     private static async Task CreateByHandAsync(AppliedDatabase database) =>

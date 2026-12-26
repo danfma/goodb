@@ -11,7 +11,7 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
 
     public static PostgreSqlMigrationDatabase Instance { get; } = new();
 
-    public string ScriptProvider => "postgres";
+    public string Name => "postgres";
 
     public IStatementExecution ExecutionOfAMigration() => new PostgreSqlStatementExecution();
 

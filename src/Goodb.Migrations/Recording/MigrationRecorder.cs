@@ -278,7 +278,7 @@ internal sealed class MigrationRecorder(
                 ? string.Empty
                 : $" --history-schema {_historySchema.Name}";
 
-        return $"'goodb migration script --provider {database.ScriptProvider} --from {run[0].FileName.Number} "
+        return $"'goodb migration script --provider {database.Name} --from {run[0].FileName.Number} "
             + $"--to {run[^1].FileName.Number}{destructive}{history}'";
     }
 
