@@ -8,6 +8,8 @@ namespace Goodb.Providers.ConformanceTests.Chains;
 /// Chains of <c>create</c> and <c>apply</c> over tables with rows: whatever applies loses no row and no value that no
 /// <c>drop</c> names, and ends in the catalogue of a database made from the schema.
 /// </summary>
+// Hundreds of databases at once: beside the rest of the suite, the tests that read the log of their server timed out.
+[NotInParallel]
 public sealed class CreateChainConformanceTests
 {
     private const int Chains = 400;
