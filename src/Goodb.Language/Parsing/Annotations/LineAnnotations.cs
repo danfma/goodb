@@ -50,34 +50,29 @@ internal sealed record LineAnnotations(
     /// Reads those that follow a declaration which ends in <c>;</c>. Where the <c>;</c> is missing, the line of what
     /// stands before them is where they are cut, and where another declaration follows, those on the lines after are its.
     /// </summary>
-    public static FollowingAnnotations ReadFollowing(TokenStream tokens)
+    public static AnnotationsAfterDeclaration ReadFollowing(TokenStream tokens)
     {
         var line = tokens.Previous.Line;
-        var read = new List<Annotation>();
-        int? laterLine = null;
+        var start = tokens.Position;
+        var read = AnnotationReader.Read(tokens);
 
-        while (AnnotationReader.StartsAnnotation(tokens.Current))
-        {
-            // '@' alone names nothing, and the line is not cut at it.
-            if (tokens.Current.Kind == TokenKind.Parameter && tokens.Current.Line != line)
-            {
-                laterLine ??= tokens.Position;
-            }
-
-            AnnotationReader.ReadNext(tokens, read);
-        }
+        // Any '@name' of a later line, one inside of parentheses that are skipped as well; '@' alone names nothing.
+        var laterLine = tokens.FirstReadSince(
+            start,
+            x => x.Kind == TokenKind.Parameter && x.Line != line
+        );
 
         var isEnded = tokens.Current.Kind == TokenKind.Semicolon;
-        var missingSemicolonAt = isEnded ? tokens.Position : laterLine ?? tokens.Position;
+        var semicolonExpectedAt = isEnded ? tokens.Position : laterLine ?? tokens.Position;
 
         if (isEnded || !tokens.StartsDeclaration())
         {
-            return new FollowingAnnotations(read, [], missingSemicolonAt);
+            return new AnnotationsAfterDeclaration(read, [], semicolonExpectedAt);
         }
 
         var own = read.TakeWhile(x => LineOf(x.Location) == line).ToList();
 
-        return new FollowingAnnotations(own, [.. read.Skip(own.Count)], missingSemicolonAt);
+        return new AnnotationsAfterDeclaration(own, [.. read.Skip(own.Count)], semicolonExpectedAt);
     }
 
     private static int LineOf(LocationInfo location) => location.LineSpan.Start.Line;
@@ -86,14 +81,14 @@ internal sealed record LineAnnotations(
 /// <summary>Those read after a declaration.</summary>
 /// <param name="Own">Those of the declaration.</param>
 /// <param name="Next">Those of the one that follows it, which are read too.</param>
-/// <param name="MissingSemicolonAt">
-/// The place where the <c>;</c> is looked for: at the first annotation of a later line where there is none after them,
+/// <param name="SemicolonExpectedAt">
+/// Where the <c>;</c> is, or is looked for where there is none: at the first annotation of a later line where there is none after them,
 /// and else after them all.
 /// </param>
-internal readonly record struct FollowingAnnotations(
+internal readonly record struct AnnotationsAfterDeclaration(
     List<Annotation> Own,
     List<Annotation> Next,
-    int MissingSemicolonAt
+    int SemicolonExpectedAt
 )
 {
     public void Deconstruct(out List<Annotation> own, out List<Annotation> next) =>
