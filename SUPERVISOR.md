@@ -2,14 +2,14 @@
 
 ## State
 
-- `integration/night` is at `7098e9a9`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`, `20-sqlite-migrations`.
-- Draft pull request to `main`: #7. Its CI at `3a963244` was green; that of `7098e9a9` is to be looked at by the next run.
-- The two parked branches stand on `3a963244`: neither is a fast-forward any more, so each needs a rebase over `7098e9a9`.
-- **Parked**: `43-definition-and-hover`, as `night/parked-43-definition-and-hover` (`95331a59`). It works and its checks are green; `backend-reviewer` refused it four times, the last three for style alone, and the limit is three rounds. **For the owner**: bring it in, or not (see its section).
-- **Parked**: `44-composite-references`, as `night/parked-44-composite-references` (`b5c21b4e`). Its checks are green; `backend-reviewer` refused its fourth run for a gap in the replay, which is corrected in a last commit that no reviewer read. **`45` and `46` stand on it. For the owner**: bring it in, or not (see its section).
+- `integration/night` is at `06a5e18b`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`, `20-sqlite-migrations`, `44-composite-references`, `45-shared-key-parts`.
+- **To bring `main` up, use `integration/night-on-main` (`20a1f503`), not `integration/night`.** `main` was brought up to `102d3a2c` while 44 was being verified, and `integration/night` was gone with the pull request #7. I pushed 44 without noticing, over `7098e9a9`, so `integration/night` has the content of `102d3a2c` as another commit (`bb3a2891`) and is **no fast-forward of `main`**. The other branch has the same commits over `102d3a2c`, and is one. The two trees differ in one line: the hash that pins the grammar of Zed. See "The branch that was gone" under `45-shared-key-parts`.
+- Draft pull request to `main`: #8, in the place of #7, which is merged. The CI of `7098e9a9` was green; that of `06a5e18b` is to be looked at by the next run.
+- **Parked**: `43-definition-and-hover`, as `night/parked-43-definition-and-hover` (`95331a59`). The owner decided that it comes in; it has its brief in the own queue.
+- `night/parked-44-composite-references` is in, and can be deleted.
 - Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
 - Before `031-h-commands` comes in: the points for it under `42-ports-for-sqlite` and `20-sqlite-migrations`.
-- In the own queue: `CommitAsync` on a connection that already fell.
+- In the own queue: `CommitAsync` on a connection that already fell; a key whose shared part is not that of the row is an error (it waited for 45, which is in).
 
 ## Check that the night can work
 
@@ -585,3 +585,85 @@ An earlier run, on the head of the worker, failed four tests of `Goodb.Parity.Te
 4. `SqliteRebuild` and `SqliteTableDefinition` have some 400 lines, `SqliteChain` and `SqliteChainWriter` of the tests some 550. Names of tables and columns of SQLite are `string`: a `SqliteName` would hold how they are compared.
 5. `RowsThatRefuse` asks for a SQLSTATE, which SQLite does not have; what a `declare` drops is named as PostgreSQL names it; `TranslatedUnit` holds tables that only tests read.
 6. The worker saw `SqliteLockTests.Write_waits_for_a_session_that_is_reading` fail on a loaded machine. It passed here.
+
+## 44-composite-references, brought in
+
+**What came in**: the parked branch, rebased over `7098e9a9` (18 commits), and two of the integration. Last commit: `33fe0db6`. The section above, of the parked branch, stays for what it says of the work itself.
+
+**New here**
+
+- The SQLite migrations came in between, and took a foreign key for one column. They take references to composite keys now (`47099c9e`): in place, in a rebuild, in the script, and in the search of rows without a parent.
+- What `backend-reviewer` found in that: when the target exchanged or passed on the names of its columns in the same change in which a table was rebuilt, the pairs of the key were crossed. Corrected in `33fe0db6`.
+
+**Verification** of `33fe0db6`, everything green in one run: build 0 warnings; Core 20, Language 835, Migrations 321, LanguageServer 101, Parity 221, SourceGeneration 3349, Conformance 1546, Functional 21, Migrations.Functional 53, Provider.PostgreSql 15; format, CSharpier, grammars, packages; three Native AOT publications with 0 warnings and their smoke tests.
+
+**Claims tried**, by undoing the core: the names of the moment in the keys of SQLite, 2 tests fail; the key told by all its columns, 2 fail. With the guard `UnwritableChange.OfTheMembers` off, **no test of Migrations or of composite references fails**: the replay refuses those cases before it. No test holds that guard alone.
+
+**Reviewers**: `architecture-reviewer` approved with remarks; `backend-reviewer` refused once (the crossed pairs) and approved `33fe0db6`. The commit that no reviewer had read is read.
+
+**Follow-up**: the loop of `SqliteEvolution.KeysOf` that keeps a key without a target in the schema can be switched off and all 230 tests of SQLite pass. It is either dead or has no test.
+
+## 45-shared-key-parts: a reference that shares members of its owner (040)
+
+**What came in**: the commits of `040-shared-parts`, rebased, and the corrections of the integration. Last commit: `06a5e18b`, which pins the migration grammar to `1ed9e6ae`.
+
+`student: Student(tenant_id: tenant_id)` gives `FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)`, on both databases, in schemas, queries, writes, migrations and grammars. The branch only had migrations for PostgreSQL; SQLite has them now.
+
+**Defects found in the integration, all corrected with a test**
+
+- **`keep entity` lost the values** of a reference that shares every part of a composite key but one: the column was dropped and another made. The same with `restore entity` over a part of the key that was renamed meanwhile.
+- **A foreign key could lose the tenant in silence**: when the shared part is a reference, and the target made it optional or pointed it at another entity, the reference was not judged again.
+- `keep entity` made a `@unique` over the reference smaller, so that rows that were right could be refused.
+- `create` wrote migrations that were refused: the `@unique` of the target taken away before what refers to it is kept; and an entity restored before the `declare` that gives its target the right key (this one was in 44 already).
+- To share a part of the primary key, or no longer, outside `declare` was only refused by `apply`. The build refuses it now.
+- The names inside the parentheses were not in the index of names.
+
+**Verification** of `06a5e18b`, everything green in one run:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 845 |
+| `Goodb.Migrations.Tests` | 321 |
+| `Goodb.LanguageServer.Tests` | 101 |
+| `Goodb.Parity.Tests` | 226 |
+| `Goodb.SourceGeneration.Tests` | 3396 |
+| `Goodb.Providers.ConformanceTests` | 1596 |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+**Claims tried**, by undoing the core, of 46 tests: shared parts ignored, 27 fail; the shared column of an absent reference read without its guard, 2 fail; the rules of shared parts asked of an entity that is being kept, 3 fail.
+
+**Random migrations**, with a probe that is not in the repository: sequences of `keep`, `restore`, renames on both sides, `@unique` removed and added, types widened, and sharing changed, over four shapes of shared references with rows. 1698 applied on SQLite and 174 on PostgreSQL: no value lost, and no difference from a schema created anew where nothing was left kept. The same probe over the code before the last correction found 3 losses in 554. It does not cover shared parts that are references.
+
+**Reviewers**: `architecture-reviewer` refused twice and approved `aec16445`; `backend-reviewer` refused twice and approved it too. Every refusal was for behaviour, and each was real. Neither read the last commit, which is the pin.
+
+**The branch that was gone**
+
+`git fetch` without `--prune` kept `origin/integration/night` at `7098e9a9` after it was deleted, so I took the push of 44 for a fast-forward, and it made the branch again without `102d3a2c`. To put that right would have needed a forced push or a deletion, which are not mine to do. So:
+
+1. `102d3a2c` was copied to `integration/night` (`bb3a2891`), which now lacks nothing of `main`.
+2. `integration/night-on-main` has the same commits in one line over `102d3a2c`. The full verification ran on `06a5e18b`; this branch was compared with it, and not verified by itself.
+3. A run has to begin with `git fetch --prune`.
+
+**For the owner**
+
+1. `main` is to be brought up from `integration/night-on-main`. After that, `integration/night` is better started anew from `main`.
+2. Of the decisions of the worker, those to look at: the shared columns of an absent optional reference are read as null through it; an optional part of the target is not shared; the member of the owner may be neither optional, `@generated` nor `@concurrency`; what is outside the primary key needs a `@unique` over exactly the key and it (`ORM352` says which).
+3. `e.student = key` still ignores the shared parts of `key`. Your decision on it is in the own queue.
+
+**Not run**: the benchmarks; the Zed extension in an editor; the CI on x64 of what came in now.
+
+**Follow-ups**
+
+1. The cost of keys chained through shared references grows exponentially: 0.35 s at 8 levels, 4.5 s at 12, 54 s at 16 (measured by the worker's reviewer).
+2. A shared part that is a reference and part of the primary key, changed on both sides in one file, is accepted by the replay. The architecture reviewer expects `apply` to refuse it, without loss; nobody tried.
+3. A statement that names a shared part which is no longer there, followed by `keep entity` in the same file, is refused by `apply` only.
+4. No test holds `UnwritableChange.OfTheMembers` alone, nor the line of `ForeignKeysInDatabase` that makes the key again when a shared member changes its type (`SharedMembers`).
+5. `LanguageMigrations.KeptThings` of the tests reads the first column of a kept reference only.
+6. When a member of the target is dropped, `ORM350` points at the migration that created the reference.
+7. Style: `SharedReference.Resolve` and `HoldReference` are long; `KeptColumn.Held` is a list where the other collections are `EquatableArray`; a comment about `.Own()` stayed in `KeptColumns.OfReference`; the parentheses of a reference are read by `CollectionOptionsReader`.
