@@ -137,6 +137,7 @@ public sealed class MigrationSafetyConformanceTests
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
         await Assert.That(report.Refusal.Message).Contains("0002_after was not applied");
         await Assert.That(report.Refusal.Message).Contains("lock");
+        await Assert.That(report.Refusal.Message).Contains("connection pooler in transaction mode");
         await Assert
             .That(await database.RowsAsync("SELECT count(*) FROM public.log"))
             .IsEquivalentTo(["0"]);

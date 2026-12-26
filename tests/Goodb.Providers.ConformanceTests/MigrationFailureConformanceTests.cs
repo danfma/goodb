@@ -406,6 +406,7 @@ public sealed class MigrationFailureConformanceTests
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
         await Assert.That(report.Refusal.Message).Contains("lock of the database");
+        await Assert.That(report.Refusal.Message).Contains("connection pooler in transaction mode");
         await Assert.That(report.Refusal.Message).Contains("Take that out of the file");
         await Assert
             .That(report.Refusal.Message)
