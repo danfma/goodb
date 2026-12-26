@@ -23,7 +23,19 @@ internal sealed class PostgreSqlRunLock : IRunLock
 
     private PostgreSqlRunLock(IDbSession session) => Session = session;
 
+    /// <summary>
+    /// A pooler in transaction mode gives each transaction what session it has free, and a lock of a session stays
+    /// with that one.
+    /// </summary>
+    public const string Pooler = "a connection pooler in transaction mode";
+
     public IDbSession Session { get; }
+
+    public string GivenUpBy => "pg_advisory_unlock_all()";
+
+    public string LostWithout =>
+        $"Through {Pooler} between the tool and the database the same happens, for the statements reach another "
+        + "session than the one that holds the lock: connect to the database itself.";
 
     /// <summary>Whether the session that runs it holds the lock, as a condition of SQL.</summary>
     public static string IsHeldHere { get; } =

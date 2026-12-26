@@ -11,6 +11,12 @@ internal interface IRunLock : IAsyncDisposable
     /// <summary>The session that holds the lock, which runs the migrations.</summary>
     IDbSession Session { get; }
 
+    /// <summary>A statement that a migration gives the lock up with, as a person reads it.</summary>
+    string GivenUpBy { get; }
+
+    /// <summary>What else loses the lock, with the same symptom, and what to do then.</summary>
+    string LostWithout { get; }
+
     /// <summary>Whether the session still holds it: what ran on the session may have given it up.</summary>
     ValueTask<bool> IsHeldAsync(CancellationToken cancellationToken);
 

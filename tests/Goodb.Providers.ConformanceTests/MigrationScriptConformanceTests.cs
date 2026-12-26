@@ -28,6 +28,12 @@ public sealed class MigrationScriptConformanceTests
             .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
             .Script!;
 
+        await Assert
+            .That(script)
+            .Contains(
+                "the lock of the database is not held (a connection pooler in transaction mode"
+            );
+
         await Assert.That(await scripted.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
         await applied.ApplyAsync([.. sequence.Migrations]);
         await SameAsync(scripted, applied);

@@ -87,6 +87,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
     /// <summary>A file without a transaction, one of whose statements gave up the lock of the database.</summary>
     public static MigrationRefusal GaveUpTheLock(
         PreparedMigration migration,
+        string lostWithout,
         IReadOnlyList<ChangeSql> ran,
         IReadOnlyList<string> applied
     ) =>
@@ -94,7 +95,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
             migration,
             "A statement of it gave up the lock of the database, without which it cannot go on. Take that out of "
                 + "the file, which may be edited while it is not applied. The next apply runs the file from the top, "
-                + $"so what stays in it has to bear running twice. {Stayed(ran)}",
+                + $"so what stays in it has to bear running twice. {Stayed(ran)}\n{lostWithout}",
             applied
         ) with
         {
