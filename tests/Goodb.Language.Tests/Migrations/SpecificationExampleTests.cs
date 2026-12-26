@@ -11,9 +11,8 @@ namespace Goodb.Language.Tests.Migrations;
 // are read apart.
 public sealed class SpecificationExampleTests
 {
-    // The one data statement of the summary is of the second phase, and ORM230.
     [Test]
-    public async Task Reads_the_summary_save_its_data_statement()
+    public async Task Reads_the_summary()
     {
         var file = Parse(
             """
@@ -34,8 +33,10 @@ public sealed class SpecificationExampleTests
             """
         );
 
-        await Assert.That(Places(file)).IsEqualTo("ORM230(11,1)");
-        await Assert.That(Kinds(file)).IsEqualTo("ModuleScope,AlterEntity,SqlBlock,SqlBlock");
+        await Assert.That(Places(file)).IsEqualTo(string.Empty);
+        await Assert
+            .That(Kinds(file))
+            .IsEqualTo("ModuleScope,AlterEntity,DataStatement,SqlBlock,SqlBlock");
     }
 
     [Test]

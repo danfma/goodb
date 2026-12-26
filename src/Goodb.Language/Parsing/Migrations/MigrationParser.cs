@@ -167,28 +167,17 @@ internal sealed partial class MigrationParser
             "declare" => ReadDeclare(),
             SqlBlockHeader.Keyword => ReadSql(),
             "todo" => ReadTodo(),
-            "insert" or "update" or "delete" => RefuseDataStatement(),
+            "insert" or "update" or "delete" => ReadData(),
             _ => RefuseStatement(),
         };
 
     private ChangeStatement? RefuseStatement()
     {
         Expected(
-            "'module', 'create', 'alter', 'rename', 'keep', 'restore', 'drop', 'declare', 'sql' or 'todo'"
+            "'module', 'create', 'alter', 'rename', 'keep', 'restore', 'drop', 'declare', 'sql', 'insert', "
+                + "'update', 'delete' or 'todo'"
         );
 
-        SkipRestOfBlock();
-
-        return null;
-    }
-
-    private ChangeStatement? RefuseDataStatement()
-    {
-        _tokens.Error(
-            $"'{_tokens.Current.Text}' is not part of the Goodb Migration Language yet; write it in a 'sql {{ … }}' block"
-        );
-
-        _tokens.Advance();
         SkipRestOfBlock();
 
         return null;

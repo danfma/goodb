@@ -1,0 +1,140 @@
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Language.Tests.Replay;
+
+// 031, "Data statements": judged against the schema as it is at its line, by the rules of a mutation (ORM239).
+public sealed class DataStatementReplayTests
+{
+    private const string Shop = """
+        create module shop;
+        create entity Customer {
+          id: Int @primary;
+          phone: String?;
+          mail: String;
+          version: Int @concurrency;
+        }
+        """;
+
+    [Test]
+    public async Task A_statement_that_fits_says_nothing()
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            insert Customer c { c.id = 1 c.mail = "a@b" }
+            update Customer c where c.phone is null set { c.phone = "" c.mail += "!" }
+            delete Customer c where c.id == 2;
+            """
+        );
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_statement_is_held_to_the_schema_at_its_line_not_to_that_of_today()
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            update Customer c where c.id == 1 set { c.mail = "x" }
+            alter entity Customer { rename mail to email; }
+            update Customer c where c.id == 1 set { c.email = "y" }
+            """,
+            "module shop; rename entity Customer to Client;"
+        );
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_member_that_an_earlier_line_dropped_is_ORM239_with_its_place()
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            alter entity Customer { drop phone; }
+            update Customer c where c.id == 1 set { c.phone = "1" }
+            """
+        );
+
+        await Assert.That(said).StartsWith("ORM239 0002(3,");
+        await Assert.That(said).Contains("phone");
+        await Assert.That(said).Contains("0002_m2 dropped it at line 2");
+    }
+
+    [Test]
+    public async Task A_member_that_comes_later_is_not_there_yet()
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            delete Customer c where c.fax == "1";
+            alter entity Customer { add fax: String?; }
+            """
+        );
+
+        await Assert.That(said).StartsWith("ORM239 0002(2,");
+        await Assert.That(said).Contains("fax");
+    }
+
+    [Test]
+    [Arguments("delete Order o where o.id == 1;", "Order")]
+    [Arguments("delete Customer c where c.id == id;", "id")]
+    [Arguments("insert Customer c { c.id = 1 }", "mail")]
+    [Arguments("insert Customer c { c.id = \"a\" c.mail = \"b\" }", "a")]
+    [Arguments("insert Customer c { c.id = 1 c.mail = \"b\" c.version = 1 }", "version")]
+    [Arguments("delete Customer c where c.phone == std::nothing();", "nothing")]
+    [Arguments(
+        "delete Customer c where lower(c.mail) == \"a\" && reverse(c.mail) == \"a\";",
+        "reverse"
+    )]
+    [Arguments("insert Customer c { c.id = 1 c.mail = \"a\0b\" }", "U+0000")]
+    public async Task What_a_mutation_refuses_is_refused(string statement, string words)
+    {
+        var said = Replayed.Said(Shop, "module shop;\n" + statement);
+
+        await Assert.That(said).StartsWith("ORM239 0002(2,");
+        await Assert.That(said).Contains(words);
+    }
+
+    [Test]
+    public async Task An_entity_that_reaches_one_that_is_not_there_yet_is_ORM236()
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            create entity Note { id: Int @primary; owner: Account; }
+            delete Note n where n.id == 1;
+            create entity Account { id: Int @primary; }
+            """
+        );
+
+        await Assert.That(said).StartsWith("ORM236 0002(");
+        await Assert.That(said).Contains("Account");
+    }
+
+    [Test]
+    public async Task Two_entities_of_one_name_need_the_module()
+    {
+        var said = Replayed.Said(
+            """
+            create module a;
+            create entity X { id: Int @primary; }
+            create module b;
+            create entity X { id: Int @primary; }
+            create module c;
+            delete X x where x.id == 1;
+            """
+        );
+
+        await Assert.That(said).StartsWith("ORM239 0001(6,");
+    }
+}

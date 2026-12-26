@@ -8,6 +8,7 @@ using Goodb.Providers.ConformanceTests;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -22,7 +23,8 @@ public sealed class ExampleTests
     private const string Folder = "tooling/grammar/examples";
 
     // 'todo' stands for what a person has yet to decide: a file that has it is refused.
-    private static readonly HashSet<Type> NotShown = [typeof(Todo)];
+    // A replay makes PlannedData of a data statement; no file writes it.
+    private static readonly HashSet<Type> NotShown = [typeof(Todo), typeof(PlannedData)];
 
     [Test]
     public async Task The_parsers_take_every_schema_and_unit()

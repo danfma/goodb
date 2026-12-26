@@ -1644,6 +1644,14 @@ internal sealed partial class UnitParser
         ReturningShape? returning = null;
         if (IsKeyword("returning"))
         {
+            if (_isOfAMigration)
+            {
+                Unsupported(
+                    "'returning' is not written in a migration: a data statement gives no rows"
+                );
+                return null;
+            }
+
             _pos++;
 
             if (conflict is not null && RefusePreviousRowReturned(alias))

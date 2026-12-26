@@ -197,7 +197,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             return exact;
         }
 
-        var list = numbered ? Placeholder(membership.List.Index) : Marked(membership.List.Index);
+        var list = numbered ? Bound(membership.List.Index) : Marked(membership.List.Index);
         var wholes = " IN (SELECT " + AsWhole("value") + " FROM json_each(" + list + "))";
 
         return Narrowed(column, wholes, exact);

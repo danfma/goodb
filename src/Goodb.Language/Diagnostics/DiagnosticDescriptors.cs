@@ -1417,6 +1417,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A data statement of a migration does not pass the rules of a mutation (031).</summary>
+    public static readonly DiagnosticDescriptor DataStatementDoesNotCompile = new(
+        id: "ORM239",
+        title: "Data statement that does not compile",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration that a database has was changed since (031).</summary>
     public static readonly DiagnosticDescriptor AppliedMigrationChanged = new(
         id: "ORM240",

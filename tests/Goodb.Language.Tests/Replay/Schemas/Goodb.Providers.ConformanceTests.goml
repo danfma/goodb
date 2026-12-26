@@ -915,3 +915,48 @@ create entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_
 create entity Tenant { id: Int @primary; }
 create @unique(holder, id) entity Club { id: Int @primary; holder: Tenant; name: String; }
 create entity Membership { id: Int @primary; holder: Tenant; club: Club(holder: holder); }
+
+create module seeded;
+
+create entity Sample {
+  id: Int @primary;
+  text: String;
+  letter: Char;
+  tiny: Byte;
+  small: Short;
+  number: Int;
+  big: Long;
+  single: Float;
+  wide: Double;
+  exact: Decimal;
+  flag: Bool;
+  key: Uuid;
+  at: DateTime;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  document: Json;
+  raw: JsonText;
+  badge: String @max_length(40);
+  missing: String?;
+  words: List<String>;
+  counts: Set<Int>;
+  prices: Bag<Decimal>;
+  instants: Set<DateTime>;
+  walls: List<LocalDateTime>;
+  days: List<Date>;
+  hours: List<Time>;
+  keys: Set<Uuid>;
+  marks: Map<String, DateTime>;
+  totals: Map<Int, Decimal>;
+}
+
+create entity Stamp {
+  id: Long @primary @generated;
+  sample: Sample;
+  state: String @default("new");
+  made: DateTime @default(std::now());
+  said: DateTime;
+  version: Int @concurrency;
+  label: String @unique;
+}

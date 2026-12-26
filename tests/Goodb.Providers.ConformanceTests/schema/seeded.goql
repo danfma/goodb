@@ -1,0 +1,117 @@
+module seeded;
+
+# Rows that data statements of a migration write, read by the generated code (031).
+scalar Badge extending String @max_length(40);
+
+entity Sample {
+  id: Int @primary;
+  text: String;
+  letter: Char;
+  tiny: Byte;
+  small: Short;
+  number: Int;
+  big: Long;
+  single: Float;
+  wide: Double;
+  exact: Decimal;
+  flag: Bool;
+  key: Uuid;
+  at: DateTime;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  document: Json;
+  raw: JsonText;
+  badge: Badge;
+  missing: String?;
+  words: List<String>;
+  counts: Set<Int>;
+  prices: Bag<Decimal>;
+  instants: Set<DateTime>;
+  walls: List<LocalDateTime>;
+  days: List<Date>;
+  hours: List<Time>;
+  keys: Set<Uuid>;
+  marks: Map<String, DateTime>;
+  totals: Map<Int, Decimal>;
+}
+
+entity Stamp {
+  id: Long @primary @generated;
+  sample: Sample;
+  state: String @default("new");
+  made: DateTime @default(std::now());
+  said: DateTime;
+  version: Int @concurrency;
+  label: String @unique;
+}
+
+mutation write_sample() {
+  insert Sample s {
+    s.id = 1
+    s.text = "it's a \\ \"row\" -- $1 ?; @p1
+of two lines"
+    s.letter = "'"
+    s.tiny = 255
+    s.small = -32768
+    s.number = -2147483648
+    s.big = -9223372036854775808
+    s.single = -0.1
+    s.wide = 2
+    s.exact = -12345.600
+    s.flag = true
+    s.key = "abcdef01-2345-6789-abcd-ef0123456789"
+    s.at = "2024-02-29T23:59:59.999999-03:00"
+    s.wall = "2024-02-29T23:59:59.5"
+    s.day = "2024-02-29"
+    s.hour = "10:00:00.500001"
+    s.document = "{\"a\": [1, \"it's\"]}"
+    s.raw = "{ \"b\" :  2 }"
+    s.badge = "gold"
+  }
+}
+
+mutation fill_sample_first() {
+  update Sample s where s.id == 1 set {
+    s.words += "it's \"one\""
+    s.counts += -5
+    s.prices += 1.50
+    s.instants += "2024-03-01T05:30:00.5+05:30"
+    s.walls += "2024-03-01 00:00"
+    s.days += "2024-12-31"
+    s.hours += "23:59:59.999999"
+    s.keys += "FEDCBA98-7654-3210-FEDC-BA9876543210"
+    s.marks["it's"] = "2024-03-01T00:00:00Z"
+    s.totals[-1] = 0.10
+  }
+}
+
+mutation write_stamp() {
+  insert Stamp s { s.sample = 1 s.said = std::now() s.label = "by hand" }
+}
+
+query sample_matching(
+  text: String, letter: Char, tiny: Byte, small: Short, number: Int, big: Long, single: Float, wide: Double,
+  exact: Decimal, flag: Bool, key: Uuid, at: DateTime, wall: LocalDateTime, day: Date, hour: Time, document: Json,
+  badge: String
+) {
+  from s in Sample
+  where s.text == text && s.letter == letter && s.tiny == tiny && s.small == small && s.number == number
+    && s.big == big && s.single == single && s.wide == wide && s.exact == exact && s.flag == flag && s.key == key
+    && s.at == at && s.wall == wall && s.day == day && s.hour == hour && s.document == document && s.badge == badge
+  order by s.id
+  select s
+}
+
+query samples_holding(word: String, count: Int, price: Decimal, instant: DateTime, wall: LocalDateTime, day: Date, hour: Time, key: Uuid, mark: String, total: Int) {
+  from s in Sample
+  where s.words.Contains(word) && s.counts.Contains(count) && s.prices.Contains(price) && s.instants.Contains(instant)
+    && s.walls.Contains(wall) && s.days.Contains(day) && s.hours.Contains(hour) && s.keys.Contains(key)
+    && s.marks.ContainsKey(mark) && s.totals.ContainsKey(total)
+  order by s.id
+  select s
+}
+
+query samples() { from s in Sample order by s.id select s }
+
+query stamps() { from s in Stamp order by s.label select s }

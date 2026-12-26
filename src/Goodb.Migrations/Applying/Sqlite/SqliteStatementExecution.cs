@@ -42,7 +42,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
         }
     }
 
-    public async ValueTask<string?> ExecuteAsync(
+    public async ValueTask<Execution> ExecuteAsync(
         IDbSession session,
         ChangeSql statement,
         CancellationToken cancellationToken
@@ -59,8 +59,17 @@ internal sealed class SqliteStatementExecution : IStatementExecution
         switch (statement)
         {
             case SqliteAlterationStatement alteration:
-                return await AlterAsync(catalog, alteration.Alteration, cancellationToken)
+                var rewritten = await AlterAsync(catalog, alteration.Alteration, cancellationToken)
                     .ConfigureAwait(false);
+
+                return new Execution(rewritten);
+
+            case DataSql:
+                var rows = await catalog
+                    .WriteAsync(statement.Sql, cancellationToken)
+                    .ConfigureAwait(false);
+
+                return new Execution(Rows: rows);
 
             case SqliteDropTableStatement drop:
                 await RefuseALossAsync(catalog, drop, cancellationToken).ConfigureAwait(false);
@@ -69,7 +78,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
 
         await RunAsync(catalog, statement, cancellationToken).ConfigureAwait(false);
 
-        return null;
+        return new Execution();
     }
 
     public ValueTask BeforeCommitAsync(IDbSession session, CancellationToken cancellationToken) =>

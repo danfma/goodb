@@ -117,19 +117,20 @@ internal static class DatabaseOrder
     private static IReadOnlySet<string> Outline(PreparedDirectory directory, ReplayResult replay) =>
         SchemaOutline.Of(replay.Final, directory.Directory.Convention, directory.Translation);
 
-    // The replay does not see what a 'sql' block does, so it cannot say that the order makes no difference to it.
+    // The replay does not see what a 'sql' block or a data statement does to the rows, so it cannot say that the order makes no difference to it.
     private static IReadOnlyList<string> WarningsOf(
         PreparedDirectory directory,
         IReadOnlyList<ReadMigration> order
     ) =>
         [
             .. order
-                .Where((x, i) => x != directory.Directory.Files[i] && RunsSql(x.File))
+                .Where((x, i) => x != directory.Directory.Files[i] && SeesRows(x.File))
                 .Select(x =>
-                    $"{x.FileName.Label} has 'sql' that runs on this database in another order than in the files."
+                    $"{x.FileName.Label} has 'sql' or data statements that run on this database in another order than "
+                    + "in the files."
                 ),
         ];
 
-    private static bool RunsSql(MigrationFile file) =>
-        file.Statements.Any(x => x is SqlBlock or Declare);
+    private static bool SeesRows(MigrationFile file) =>
+        file.Statements.Any(x => x is SqlBlock or Declare or DataStatement);
 }

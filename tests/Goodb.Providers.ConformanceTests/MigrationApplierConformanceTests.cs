@@ -35,7 +35,7 @@ public sealed class MigrationApplierConformanceTests
 
         var report = await new MigrationApplier(database.DataSource, ToolVersion).ApplyAsync(
             HandMadeMigrations.Of([first, second]),
-            onApplied: applied.Add
+            onApplied: (x, _) => applied.Add(x)
         );
 
         await Assert.That(report.Refusal).IsNull();

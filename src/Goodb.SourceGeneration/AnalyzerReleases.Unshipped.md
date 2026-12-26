@@ -112,6 +112,7 @@ ORM235  | GoodbQL | Warning  | Stale hash in the lock of migrations
 ORM236  | GoodbQL | Error    | Statement that does not fit the schema
 ORM237  | GoodbQL | Error    | Todo left in a migration
 ORM238  | GoodbQL | Error    | Invalid sql block
+ORM239  | GoodbQL | Error    | Data statement that does not compile
 ORM240  | GoodbQL | Error    | Applied migration changed
 ORM241  | GoodbQL | Error    | Applied migration without a file
 ORM242  | GoodbQL | Error    | The order of this database does not replay

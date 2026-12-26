@@ -242,6 +242,27 @@ dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or direct
 
 The hash of a migration is that of its text, so run `goodb migration lock` after it.
 
+## Data Statements
+
+A migration writes rows with the `insert`, `update` and `delete` of a
+[mutation](queries-and-mutations.md), with literals and `std::now()`:
+
+```goodbql
+insert Plan p { p.id = 1 p.name = "free" }
+update Customer c where c.plan is null set { c.plan = 1 }
+delete Coupon c where c.code == "expired";
+```
+
+A statement is read against the schema **as it is at its line**, so it stays right when a later migration renames or
+drops what it names; a name that an earlier line dropped is `ORM239`. It takes no parameters, `with`, `returning`,
+`when` or function of the database, and `insert` writes one row.
+
+`apply` runs the statements in the transaction of their migration, in the order written, and says how many rows each
+affected (not those of a cascade or a trigger). A migration `without transaction` holds none. When the database refuses
+one (`ORM251`), nothing of the migration is kept. SQLite checks the references of the rows before the commit, where
+PostgreSQL checks them at each statement. `script` writes the same statements with their values in them; for SQLite, one
+that changes a collection needs the functions of the Goodb provider, which the `sqlite3` shell does not have.
+
 ## Applying
 
 `apply` takes a lock of the database for its whole run, so that processes that start together take turns, and runs each

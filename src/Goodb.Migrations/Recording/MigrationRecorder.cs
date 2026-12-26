@@ -109,7 +109,12 @@ internal sealed class MigrationRecorder(
 
         var notRun = recorded
             .Where(x => x.File.Statements.Any(s => s is SqlBlock or Declare))
-            .Select(x => $"The 'sql' of {x.FileName.Label} did not run.");
+            .Select(x => $"The 'sql' of {x.FileName.Label} did not run.")
+            .Concat(
+                recorded
+                    .Where(x => x.File.Statements.Any(s => s is DataStatement))
+                    .Select(x => $"The data statements of {x.FileName.Label} did not run.")
+            );
 
         return new RecordingReport([.. recorded.Select(x => x.FileName.Label)], null)
         {

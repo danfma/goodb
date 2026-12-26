@@ -757,7 +757,40 @@ delete Role r where r.name == "guest";
 - The literals are written into the SQL, in the form each database stores (an upper-case `Uuid` on SQLite, the fixed
   `DateTime` text). A test must show that a row written by a migration is found by a query that binds the same value.
 
-This is the **second phase** (Q12). Until it exists, `sql` does the job, and these words are error `ORM230` with that advice.
+This is the **second phase** (Q12), piece L.
+
+**One translation.** A data statement is read by the parser of mutations, judged by the rules of mutations and planned by
+the planner of mutations, against the replayed schema at its line; its SQL is written by the renderers of the generated
+code. The one difference is that a value which a mutation binds as a parameter is written into the statement. There is no
+second translation of statements to SQL.
+
+What follows from it, and what this text did not say (each the narrower reading):
+
+- **Refused**: parameters, `with`, `returning`, and so `when`; a statement of the form that inserts many rows. `on conflict`
+  is part of an `insert` of a mutation, and is taken.
+- **Names** are resolved as in a mutation of the module in force: the entity of that module, else the only one of the name.
+  Without a `module x;` and with several modules, a name that two have is ambiguous.
+- **Functions**: `std::` functions as in a mutation. A migration declares no function of the database, so a call of one is
+  refused.
+- **Positions of a `List`**: the replayed schema has no collections of entities, so an `insert` computes no position, and the
+  member is written.
+- **Collections of values** ([037](../037-value-collections/spec.md)): what a mutation does with literals, `+=`, `-=` and
+  `[key] =`. A whole collection is assigned from a parameter alone, so it is refused.
+- A text with the character `U+0000`, or with half of a surrogate pair, cannot stand in a statement: `ORM239`.
+- **Complete model** (`ORM236`): the entity written, and every entity that it reaches by references, has its references and
+  passes the rules of a schema at that line.
+- **Errors**: what the parser of a mutation cannot read is `ORM230`; every other error that a mutation would have is
+  `ORM239`, at its place, with the words of that error. A warning keeps its own code. Where the statement names a member or
+  an entity that an earlier line dropped or renamed, the message says which line.
+- **Running**: in the transaction of their migration, in the order written. A migration `without transaction` holds none
+  (`ORM247`). `apply` says, after the migration is committed, how many rows each statement changed: those of the statement
+  itself, not of cascades or triggers. A statement that the database refuses is `ORM251`, and nothing of the migration
+  stays. `script` writes the statements with the rest, and is what `dry-run` was.
+- **SQLite checks foreign keys at the commit** ([SQLite](#sqlite)), PostgreSQL at the statement: a row that a later
+  statement of the file gives its parent is taken by SQLite and refused by PostgreSQL. For the same reason a delete does
+  not run the `ON DELETE` of a key made by hand on SQLite, and the check before the commit refuses what is left.
+- **Generated keys**: `overwrite` writes the key and, on PostgreSQL, leaves the numbering where it was, as in a mutation.
+
 
 ### Order
 

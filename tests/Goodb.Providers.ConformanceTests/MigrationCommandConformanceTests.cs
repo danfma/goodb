@@ -65,7 +65,11 @@ public sealed class MigrationCommandConformanceTests
     }
 
     [Test]
-    public async Task Sql_that_runs_in_another_order_than_the_files_is_warned_about()
+    [Arguments(Run)]
+    [Arguments("insert C c { c.id = 1 }")]
+    public async Task What_writes_rows_in_another_order_than_the_files_is_warned_about(
+        string writes
+    )
     {
         await using var database = await AppliedDatabase.CreateAsync();
 
@@ -73,7 +77,7 @@ public sealed class MigrationCommandConformanceTests
 
         await applier.ApplyAsync(Directory(("base", Base), ("add_b", AddB)));
 
-        var rebased = Directory(("base", Base), ("add_a", $"{AddA}\n{Run}"), ("add_b", AddB));
+        var rebased = Directory(("base", Base), ("add_a", $"{AddA}\n{writes}"), ("add_b", AddB));
 
         var warnings = new List<string>();
         var report = await applier.ApplyAsync(rebased, onWarning: warnings.Add);
@@ -81,7 +85,7 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0002_add_a"]);
         await Assert.That(warnings).Count().IsEqualTo(1);
-        await Assert.That(warnings[0]).Contains("0002_add_a has 'sql'");
+        await Assert.That(warnings[0]).Contains("0002_add_a has 'sql' or data statements");
     }
 
     [Test]
@@ -137,7 +141,7 @@ public sealed class MigrationCommandConformanceTests
             .That(async () =>
                 await new MigrationApplier(database.DataSource, "1").ApplyAsync(
                     directory,
-                    onApplied: x =>
+                    onApplied: (x, _) =>
                     {
                         told.Add(x);
                         cancellation.Cancel();

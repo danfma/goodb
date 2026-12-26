@@ -40,6 +40,16 @@ internal static class PostgreSqlChangeSql
             DropForeignKey x => [ConstraintSql.Drop(x, source)],
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
             RunSql x => AsWritten(x, source),
+            WriteRows x =>
+            [
+                new DataSql(
+                    Renderer.RenderWritten(
+                        x.Statement,
+                        y => PostgreSqlBoundLiteral.Of(x.Binds[y - 1])
+                    ),
+                    source
+                ),
+            ],
             DropStated => [],
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),

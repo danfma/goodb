@@ -18,7 +18,11 @@ internal sealed record RunOutcome
         Lost = lost;
     }
 
-    public static RunOutcome Applied { get; } = new(null, null);
+    /// <summary>The rows of its data statements, in their order.</summary>
+    public IReadOnlyList<AffectedRows> Rows { get; private init; } = [];
+
+    public static RunOutcome Applied(IReadOnlyList<AffectedRows> rows) =>
+        new(null, null) { Rows = rows };
 
     /// <summary>Why it was not applied, or null.</summary>
     public MigrationRefusal? Refusal { get; }
@@ -28,8 +32,11 @@ internal sealed record RunOutcome
 
     public static RunOutcome Refused(MigrationRefusal refusal) => new(refusal, null);
 
-    public static RunOutcome NotAnswered(DbException failure, IReadOnlyList<ChangeSql> ran) =>
-        new(null, new Unanswered(failure, ran));
+    public static RunOutcome NotAnswered(
+        DbException failure,
+        IReadOnlyList<ChangeSql> ran,
+        IReadOnlyList<AffectedRows> rows
+    ) => new(null, new Unanswered(failure, ran)) { Rows = rows };
 }
 
 /// <summary>Runs one migration on the session that holds the lock of the database, and records it.</summary>
@@ -119,6 +126,7 @@ internal sealed class MigrationRun(
     {
         var running = default(ChangeSql);
         var ran = new List<string>();
+        var rows = new List<AffectedRows>();
         var isRewritten = false;
         await Session.BeginAsync(cancellationToken).ConfigureAwait(false);
 
@@ -135,16 +143,22 @@ internal sealed class MigrationRun(
             {
                 running = statement;
 
-                var said = await statements
+                var execution = await statements
                     .ExecuteAsync(Session, statement, cancellationToken)
                     .ConfigureAwait(false);
 
+                var said = execution.Rewritten;
                 isRewritten |= said is not null;
 
                 // Nothing ran for a constraint that is removed if it is there, and is not.
                 if (said != string.Empty)
                 {
                     ran.Add(said is null ? statement.Terminated : said + ";");
+                }
+
+                if (execution.Rows is { } count)
+                {
+                    rows.Add(new AffectedRows(statement.Source, count));
                 }
             }
 
@@ -186,21 +200,21 @@ internal sealed class MigrationRun(
             throw;
         }
 
-        return await CommitAsync().ConfigureAwait(false);
+        return await CommitAsync(rows).ConfigureAwait(false);
     }
 
     // A commit that has begun is not cancelled: nobody could say what became of it.
-    private async ValueTask<RunOutcome> CommitAsync()
+    private async ValueTask<RunOutcome> CommitAsync(IReadOnlyList<AffectedRows> rows)
     {
         try
         {
             await Session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
 
-            return RunOutcome.Applied;
+            return RunOutcome.Applied(rows);
         }
         catch (DbException failure) when (statements.IsUnanswered(failure))
         {
-            return RunOutcome.NotAnswered(failure, []);
+            return RunOutcome.NotAnswered(failure, [], rows);
         }
         catch (DbException failure)
         {
@@ -279,11 +293,12 @@ internal sealed class MigrationRun(
         {
             await RecordAsync(CancellationToken.None).ConfigureAwait(false);
 
-            return RunOutcome.Applied;
+            // It has no data statement, which needs a transaction (ORM247).
+            return RunOutcome.Applied([]);
         }
         catch (DbException failure) when (statements.IsUnanswered(failure))
         {
-            return RunOutcome.NotAnswered(failure, ran);
+            return RunOutcome.NotAnswered(failure, ran, []);
         }
         catch (DbException failure)
         {

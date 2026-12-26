@@ -58,7 +58,15 @@ internal static class DeploymentCommands
         var report = await applier.ApplyAsync(
             PreparedDirectory.Of(directory, target.Database),
             allowDestructive,
-            onApplied: x => Console.WriteLine($"Applied: {x}"),
+            onApplied: (migration, rows) =>
+            {
+                Console.WriteLine($"Applied: {migration}");
+
+                foreach (var written in rows)
+                {
+                    Console.WriteLine($"  {written.Source}: {written.Count} row(s)");
+                }
+            },
             onWarning: x => ProblemPresenter.Warn([x]),
             cancellationToken
         );

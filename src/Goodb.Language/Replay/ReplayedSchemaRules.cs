@@ -59,6 +59,54 @@ internal sealed class ReplayedSchemaRules
         Register(migration, changed, live);
     }
 
+    /// <summary>
+    /// The rules that a data statement asks of the schema as it is at its line: the entity it writes, and every one that
+    /// it reaches by references, is complete (ORM236). False after reporting why one is not.
+    /// </summary>
+    public bool CheckReached(ReplayedMigration migration, ReplayedEntity root)
+    {
+        var reached = ReachedFrom(root);
+        var before = migration.Diagnostics.Count(x => x.IsError);
+        bool Fits() => migration.Diagnostics.Count(x => x.IsError) == before;
+
+        CheckReferences(migration, reached);
+
+        if (!Fits())
+        {
+            return false;
+        }
+
+        foreach (var entity in reached)
+        {
+            CheckDeclaration(migration, entity);
+        }
+
+        return Fits();
+    }
+
+    // A reference that means no entity yet is left to CheckReferences.
+    private List<ReplayedEntity> ReachedFrom(ReplayedEntity root)
+    {
+        var reached = new List<ReplayedEntity> { root };
+        var seen = new HashSet<ReplayedEntity>(reached);
+
+        for (var i = 0; i < reached.Count; i++)
+        {
+            foreach (var reference in EntityColumns.ToOne(reached[i].Model))
+            {
+                if (
+                    _database.References.TargetOf(reached[i], reference.Name) is { } target
+                    && seen.Add(target)
+                )
+                {
+                    reached.Add(target);
+                }
+            }
+        }
+
+        return reached;
+    }
+
     // What changed, and those that refer to what became something else to them.
     private List<ReplayedEntity> TakeAffected()
     {

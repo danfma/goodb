@@ -141,6 +141,12 @@ internal sealed record SqlBlock(
 /// <summary><c>todo;</c>.</summary>
 internal sealed record Todo(LocationInfo Location) : RunStatement(Location);
 
+/// <summary>
+/// An <c>insert</c>, <c>update</c> or <c>delete</c>, as a mutation writes it: it changes rows and no part of the schema.
+/// </summary>
+internal sealed record DataStatement(CommandModel Command, LocationInfo Location)
+    : ChangeStatement(Location);
+
 /// <summary>One change inside <c>alter entity</c>.</summary>
 /// <param name="Location">Its first word.</param>
 internal abstract record MemberChange(LocationInfo Location);

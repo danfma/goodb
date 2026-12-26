@@ -26,17 +26,17 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
             .ConfigureAwait(false);
     }
 
-    public async ValueTask<string?> ExecuteAsync(
+    public async ValueTask<Execution> ExecuteAsync(
         IDbSession session,
         ChangeSql statement,
         CancellationToken cancellationToken
     )
     {
-        await session
+        var rows = await session
             .ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql), cancellationToken)
             .ConfigureAwait(false);
 
-        return null;
+        return statement is DataSql ? new Execution(Rows: rows) : new Execution();
     }
 
     /// <summary>

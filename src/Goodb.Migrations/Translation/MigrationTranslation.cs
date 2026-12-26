@@ -163,6 +163,14 @@ internal sealed class MigrationTranslation
             case Declare declare:
                 Declared(migration, unit, declare);
                 break;
+            case PlannedData data:
+                migration.Add(
+                    data,
+                    [new WriteRows(data.Plan.Statement, data.Plan.Binds)],
+                    _tables,
+                    _tables
+                );
+                break;
         }
     }
 

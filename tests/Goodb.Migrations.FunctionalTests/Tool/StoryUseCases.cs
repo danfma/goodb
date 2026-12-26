@@ -72,6 +72,35 @@ public sealed class StoryUseCases
         }
         """;
 
+    [Test]
+    [Arguments(ToolDatabase.PostgreSql)]
+    [Arguments(ToolDatabase.Sqlite)]
+    public async Task Apply_says_the_rows_of_each_data_statement(string provider)
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(provider);
+        var ana = new ProjectRun(solution, database);
+        await ana.RunAsync("create", "--name", "create_shop");
+
+        var created = ana.Migration("0001_create_shop.goml").TrimEnd().Split('\n').Length;
+
+        ana.Write(
+            "0001_create_shop.goml",
+            ana.Migration("0001_create_shop.goml").TrimEnd()
+                + "\ninsert Customer c { c.id = 1 c.mail = \"a@shop\" }"
+                + "\ndelete Customer c where c.id == 2;\n"
+        );
+
+        await ana.RunAsync("lock");
+        var applied = await ana.ApplyAsync();
+
+        await Assert
+            .That(applied.Output)
+            .Contains($"0001_create_shop.goml({created + 1}): 1 row(s)")
+            .And.Contains($"0001_create_shop.goml({created + 2}): 0 row(s)");
+    }
+
     // Story 1, "A first migration, and a second", and story 2, "A rename with data moved", which goes on from it.
     [Test]
     [Arguments(ToolDatabase.PostgreSql)]

@@ -19,6 +19,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 {
     private const string PositionColumn = "__n";
 
+    // Set on the copy of the renderer that writes one statement with its values.
+    private Func<int, string>? _written;
+
     /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
     public const char Marker = '\u0001';
 
@@ -47,6 +50,23 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>The positional placeholder for a one-based parameter index (e.g. <c>$1</c> or <c>?</c>).</summary>
     protected abstract string Placeholder(int index);
+
+    // What stands for a bound value: its placeholder, or the text that was given for it.
+    protected string Bound(int index) => _written is null ? Placeholder(index) : _written(index);
+
+    /// <summary>
+    /// Writes a statement with each value in the place of its placeholder, for what binds nothing, as a data statement
+    /// of a migration (031). It is otherwise the text that <see cref="Render"/> gives.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="written">The text of the value of a one-based parameter index.</param>
+    public string RenderWritten(SqlStatement statement, Func<int, string> written)
+    {
+        var writer = (SqlDialectRendererBase)MemberwiseClone();
+        writer._written = written;
+
+        return writer.Render(statement);
+    }
 
     public abstract string ParameterCast(string dslType);
 
@@ -84,7 +104,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected virtual string RenderMembership(InListExpr membership, bool numbered) =>
         RenderInList(
             RenderCompared(membership.Operand, membership.Type, numbered),
-            numbered ? Placeholder(membership.List.Index) : Marked(membership.List.Index),
+            numbered ? Bound(membership.List.Index) : Marked(membership.List.Index),
             membership.Negated,
             membership.List.Type,
             membership.Type
@@ -159,7 +179,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected string RenderValue(SqlValue value) =>
         value switch
         {
-            ParamValue p => Placeholder(p.Index)
+            ParamValue p => Bound(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
             FilledValue f => RenderFilled(f.Literal),
             ComputedValue c => RenderExpr(c.Expr),
@@ -480,7 +500,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             return limit.Literal.ToString(CultureInfo.InvariantCulture);
         }
 
-        return numbered ? Placeholder(limit.ParameterIndex) : Marked(limit.ParameterIndex);
+        return numbered ? Bound(limit.ParameterIndex) : Marked(limit.ParameterIndex);
     }
 
     // Unconditional conditions come first, so that what follows them knows its keyword.
@@ -785,8 +805,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ColumnExpr { Alias: null } c => Quote(c.Column),
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
             OneExpr o => RenderOne(o.Type),
-            ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
-                + ParameterCast(p.Type),
+            ParamExpr p => (numbered ? Bound(p.Index) : Marked(p.Index)) + ParameterCast(p.Type),
             ComparisonExpr c => RenderComparison(c, numbered),
             ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),
             LogicalExpr l => RenderLogical(l, x => RenderExpr(x, numbered)),

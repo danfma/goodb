@@ -55,9 +55,6 @@ public sealed class MigrationDiagnosticTests
     [Arguments("rename table A to B;", "ORM230(1,8)")]
     [Arguments("drop A;", "ORM230(1,6)")]
     [Arguments("drop entity;", "ORM230(1,12)")]
-    [Arguments("insert Role r { r.id = 1 }", "ORM230(1,1)")]
-    [Arguments("update C c where c.phone is null set { c.phone = \"\" }", "ORM230(1,1)")]
-    [Arguments("delete Role r where r.name == \"guest\";", "ORM230(1,1)")]
     [Arguments("declare { sql { } } run { }", "ORM230(1,11)")]
     [Arguments("declare { declare { } run { } } run { }", "ORM230(1,11)")]
     [Arguments("declare { } run { drop entity A; }", "ORM230(1,19)")]
@@ -128,14 +125,6 @@ public sealed class MigrationDiagnosticTests
         await Assert.That(file.Diagnostics[0].Location!.FilePath).IsEqualTo(ParsedMigrations.Path);
     }
 
-    [Test]
-    public async Task Gives_the_advice_of_sql_for_data_statements()
-    {
-        var file = Parse("delete Role r where r.name == \"guest\";");
-
-        await Assert.That(Messages(file)).Contains("sql {");
-    }
-
     // What the parser of expressions says about a '@check' is ORM230 here too.
     [Test]
     public async Task Numbers_a_syntax_error_of_a_shared_parser_as_one_of_a_migration()
@@ -163,8 +152,8 @@ public sealed class MigrationDiagnosticTests
         1
     )]
     [Arguments(
-        "delete R r where r.x == 1;\ninsert R r { r.x = 1 }\ntodo;",
-        "ORM230(1,1) ORM230(2,1)",
+        "delete R r;\ninsert R r { r.x = 1 } returning r;\ntodo;",
+        "ORM230(1,11) ORM239(2,24)",
         1
     )]
     [Arguments("sql { SELECT $$ } $$; }\ndrop;", "ORM238(1,1) ORM230(2,5)", 1)]

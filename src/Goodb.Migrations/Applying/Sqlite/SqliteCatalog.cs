@@ -81,6 +81,11 @@ internal sealed class SqliteCatalog(IDbSession session)
         params string[] values
     ) => RowsAsync(query, static x => x.GetValue<string>(0), cancellationToken, values);
 
+    /// <summary>Runs one statement that writes rows.</summary>
+    /// <returns>How many rows it affected.</returns>
+    public ValueTask<int> WriteAsync(string sql, CancellationToken cancellationToken) =>
+        session.ExecuteAsync(new PreparedStatement(sql), cancellationToken);
+
     public async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken) =>
         await session
             .ExecuteAsync(new PreparedStatement(sql), cancellationToken)

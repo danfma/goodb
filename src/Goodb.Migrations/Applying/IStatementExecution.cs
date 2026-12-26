@@ -30,12 +30,9 @@ internal interface IStatementExecution
     ValueTask AfterTransactionAsync(IDbSession session) => ValueTask.CompletedTask;
 
     /// <summary>Runs a statement.</summary>
-    /// <returns>
-    /// The SQL that ran, when it is not the text of the statement; empty when the database asked for none, and null when
-    /// it is that text.
-    /// </returns>
+    /// <returns>What running it told.</returns>
     /// <exception cref="StatementRefusedException">The database holds what the statement must not meet.</exception>
-    ValueTask<string?> ExecuteAsync(
+    ValueTask<Execution> ExecuteAsync(
         IDbSession session,
         ChangeSql statement,
         CancellationToken cancellationToken
@@ -52,3 +49,14 @@ internal interface IStatementExecution
     /// </summary>
     MigrationRefusal? RefusalOf(ChangeSql statement, DbException failure) => null;
 }
+
+/// <summary>What running a statement told.</summary>
+/// <param name="Rewritten">
+/// The SQL that ran, when it is not the text of the statement; empty when the database asked for none, and null when it
+/// is that text.
+/// </param>
+/// <param name="Rows">How many rows a data statement affected; null for any other statement.</param>
+internal readonly record struct Execution(string? Rewritten = null, int? Rows = null);
+
+/// <summary>The rows that a data statement of a migration affected.</summary>
+internal sealed record AffectedRows(StatementSource Source, int Count);

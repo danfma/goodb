@@ -56,6 +56,12 @@ internal sealed class TokenStream
 
     public int Position => _pos;
 
+    /// <summary>The tokens, for a parser that reads a part of them by rules of its own.</summary>
+    public IReadOnlyList<Token> Tokens => _tokens;
+
+    /// <summary>Goes on from where such a parser stopped.</summary>
+    public void MoveTo(int position) => _pos = System.Math.Min(position, _tokens.Count - 1);
+
     public Token Current => _tokens[_pos];
 
     public Token Peek => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
