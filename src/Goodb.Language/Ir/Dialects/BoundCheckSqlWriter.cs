@@ -33,9 +33,8 @@ internal static class BoundCheckSqlWriter
                     )
                 )
                 + ")",
-            LengthCondition x => "length("
-                + dialect.AsText(x.Column, Quoted(x.Column))
-                + ") "
+            LengthCondition x => Length(x.Column, dialect)
+                + " "
                 + SqlOperator.Of(x.Operator)
                 + " "
                 + x.Length,
@@ -48,6 +47,12 @@ internal static class BoundCheckSqlWriter
         };
 
     private static string Quoted(ColumnExpr column) => "\"" + column.Column + "\"";
+
+    // Characters of a text, bytes of a Bytes.
+    private static string Length(ColumnExpr column, ICheckSqlDialect dialect) =>
+        column.Type.IsBinary
+            ? dialect.ByteLength(Quoted(column))
+            : "length(" + dialect.AsText(column, Quoted(column)) + ")";
 
     // A bound of a whole number that no double holds is compared as a Decimal, which SQLite would otherwise not do.
     private static string Bounded(

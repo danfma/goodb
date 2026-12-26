@@ -108,6 +108,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
         )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
+        && Matches(provider, "bytes", await Files(session), "00FF00/- /- found:1 00FF00")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
         && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
@@ -648,6 +649,23 @@ static async Task<string> Absolutes(ISession session)
     }
 
     return read.ToString();
+}
+
+static async Task<string> Files(ISession session)
+{
+    byte[] content = [0x00, 0xFF, 0x00];
+    await session.CreateFolder(1);
+    await session.CreateFile(1, content, 1);
+    await session.CreateFile(2, [], 1);
+
+    var stored = await session.GetAsync<Goodb.Aot.SmokeTests.Schema.Smoke.File>(1);
+    var found = await session.FilesOfContent([content]).ToListAsync();
+    var folder = (await session.FolderFiles(1).ToListAsync()).Single();
+    var files = folder.Files.OrderBy(x => x.Id).Select(x => $"{Hex(x.Content)}/{Hex(x.Preview)}");
+
+    return $"{string.Join(' ', files)} found:{found.Count} {Hex(stored!.Content)}";
+
+    static string Hex(byte[]? value) => value is null ? "-" : Convert.ToHexString(value);
 }
 
 // A wall-clock time, read directly and through a collection, has no kind on either side.

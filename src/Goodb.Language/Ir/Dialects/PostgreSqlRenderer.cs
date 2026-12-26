@@ -321,6 +321,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 + "), reverse("
                 + argument
                 + "))",
+            TextFunction.ByteLength => "octet_length(" + text + ")",
             TextFunction.ToLower => "lower(" + text + ")",
             TextFunction.ToUpper => "upper(" + text + ")",
             TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
@@ -474,6 +475,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         ["String"] = "text",
         ["Char"] = "text",
         ["Byte"] = "smallint",
+        ["Bytes"] = "bytea",
         ["Short"] = "smallint",
         ["Int"] = "integer",
         ["Long"] = "bigint",

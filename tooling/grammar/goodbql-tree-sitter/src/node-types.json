@@ -1801,6 +1801,10 @@
     "named": false
   },
   {
+    "type": "Bytes",
+    "named": false
+  },
+  {
     "type": "Char",
     "named": false
   },

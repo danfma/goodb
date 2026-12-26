@@ -302,6 +302,18 @@ public sealed class HoverTests
             places.Select(x => $"{x.Owner} {x.Schema}.{x.Table}.{string.Join('+', x.Columns)}")
         );
 
+    [Test]
+    public async Task A_member_of_Bytes_names_its_type_and_column()
+    {
+        var hover = HoverOn(
+            "module shop;\n\nentity File {\n    id: Uuid @primary;\n    content: Bytes?;\n}\n",
+            "content:"
+        );
+
+        await Assert.That(hover.Declaration).IsEqualTo("content: Bytes?;");
+        await Assert.That(Told(hover.Places)).IsEqualTo("File shop.file.content");
+    }
+
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
         Ask(text, marker, skip, inside)
         ?? throw new InvalidOperationException($"Nothing at {marker}");

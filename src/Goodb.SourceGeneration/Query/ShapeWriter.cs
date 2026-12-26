@@ -95,7 +95,7 @@ internal static class ShapeWriter
         {
             ColumnPresence.Always => ValueConversion.Read(element.Type, value),
             ColumnPresence.Optional => ValueConversion.Read(element.Type, value, isNullable: true),
-            _ => element.ClrType == "string"
+            _ => element.Type.IsHeldByReference
                 ? value + "!"
                 : ValueConversion.Read(element.Type, value + "!.Value"),
         };
@@ -237,7 +237,8 @@ internal static class ShapeWriter
     {
         var bracket = element.IndexOf('[');
 
-        return bracket < 0
+        // The '?' of an array that may be missing stands before the brackets of the array that holds it.
+        return bracket < 0 || element.EndsWith("?", System.StringComparison.Ordinal)
             ? $"{element}[{length}]"
             : $"{element.Substring(0, bracket)}[{length}]{element.Substring(bracket)}";
     }

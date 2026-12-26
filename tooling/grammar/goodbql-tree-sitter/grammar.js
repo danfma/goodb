@@ -195,6 +195,7 @@ module.exports = grammar({
     primitive_type: $ => choice(
       'String', 'Char', 'Byte', 'Short', 'Int', 'Long', 'Float', 'Double',
       'Decimal', 'Bool', 'Uuid', 'DateTime', 'LocalDateTime', 'Date', 'Time', 'Json', 'JsonText',
+      'Bytes',
     ),
 
     generic_arguments: $ => seq(

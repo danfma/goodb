@@ -360,6 +360,7 @@ A member is required unless `?` follows its type. A required value is `required`
 | `String` | `string` |
 | `Char` | `char` |
 | `Byte`, `Short`, `Int`, `Long` | `byte`, `short`, `int`, `long` |
+| `Bytes` | `byte[]` |
 | `Float`, `Double` | `float`, `double` |
 | `Decimal` | `decimal` |
 | `Bool` | `bool` |
@@ -532,6 +533,33 @@ result is a `long`, not a `Level`.
 
 The build does not look the types up, and neither does the language server: it says nothing of a type that does not exist.
 The C# compiler does.
+
+## Bytes
+
+`Bytes` is binary content, such as a file, a digest or a key of a cipher: `bytea` on PostgreSQL and `BLOB` on SQLite.
+
+```goql
+entity Attachment {
+  id: Uuid @primary;
+  content: Bytes @max_length(1048576);
+  digest: Bytes @unique;
+  preview: Bytes?;
+}
+```
+
+- `==` and `!=` compare the content in the database, and `x in list` takes a `List<Bytes>` parameter. `Length` counts bytes,
+  written `a.content.Length` or `a.content.Length()`; a `@check` has no `Length`, so bound it with `@max_length`,
+  `@min_length` or `@length`, which count bytes too.
+- An empty value is not a missing one.
+- There is no literal, so no `@default`: pass a parameter. A required `Bytes` column that a migration adds to a table with
+  rows has no value to fill them with; add it as optional, or fill it from another member.
+- Nothing orders it (`order by`, `<`, `Min`, `Max`), and it is no `@primary` or `@concurrency`, no `key:` of a collection and
+  no element of a [collection of values](#collections-of-values). C# compares a `byte[]` by reference, so a lookup by it in
+  memory would miss. `@unique` works.
+- **The generated records compare references.** Two results with the same bytes are not `Equals`; compare them with
+  `SequenceEqual`.
+- In a collection of a shape, SQLite sends the rows as JSON, which holds no bytes: each value travels as twice its size in
+  hexadecimal text and is decoded as it is read. PostgreSQL sends an array of `bytea`.
 
 ## JSON
 
@@ -1317,6 +1345,9 @@ identifier**: nothing of it is SQL.
   database of its session throws `NotSupportedException` before any statement runs.
 - A function cannot take the name of another function, `alias` or unit of its module (`ORM371`), and no row, `let`, lambda
   or parameter of the module's units can take its name.
+
+`nullif`, `coalesce` and `greatest` (like `least`) are syntax of PostgreSQL and no functions of it: a name is written quoted,
+so a declaration of one of them builds and fails when a unit that calls it runs there. GoodbQL writes `coalesce` as `??`.
 
 ### Creating The Function
 

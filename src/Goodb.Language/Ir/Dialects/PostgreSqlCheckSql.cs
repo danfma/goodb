@@ -53,6 +53,8 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
 
     public virtual string Time(long ticks) => TimeLiteral.Sql(ticks);
 
+    public virtual string ByteLength(string column) => "octet_length(" + column + ")";
+
     private static string? Named(GoodbType? type) =>
         type is { } stated ? PostgreSqlRenderer.Instance.TypeName(stated.Name) : null;
 }

@@ -926,6 +926,10 @@
         {
           "type": "STRING",
           "value": "JsonText"
+        },
+        {
+          "type": "STRING",
+          "value": "Bytes"
         }
       ]
     },

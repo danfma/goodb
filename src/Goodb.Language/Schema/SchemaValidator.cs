@@ -514,10 +514,11 @@ internal static class SchemaValidator
     private static bool AppliesTo(ConstraintKind kind, GoodbType type) =>
         kind switch
         {
-            ConstraintKind.MaxLength
-            or ConstraintKind.MinLength
-            or ConstraintKind.Length
-            or ConstraintKind.Regex => type.IsText,
+            ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length =>
+                type.IsText || type.IsBinary,
+            ConstraintKind.Regex => type.IsText,
+            // A list of values is written as literals, which bytes have none of.
+            ConstraintKind.OneOf => type.IsComparable && !type.IsBinary,
             ConstraintKind.Max
             or ConstraintKind.Min
             or ConstraintKind.MaxExclusive
@@ -528,7 +529,7 @@ internal static class SchemaValidator
             ConstraintKind.Concurrency => type.IsNumeric,
             // CheckDefinition types the operands.
             ConstraintKind.Check => true,
-            // unique/one_of compare the member's value.
+            // unique compares the member's value.
             _ => type.IsComparable,
         };
 

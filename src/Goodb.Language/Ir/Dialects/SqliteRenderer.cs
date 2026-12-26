@@ -191,7 +191,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             NegateExpr negation => IsFlat(negation.Operand),
             ArithmeticExpr sum => IsFlat(sum.Left) && IsFlat(sum.Right),
             CoalesceExpr coalesce => IsFlat(coalesce.Value) && IsFlat(coalesce.Fallback),
-            TextFunctionExpr { Function: TextFunction.Length } length => IsFlat(length.Text),
+            TextFunctionExpr { Function: TextFunction.Length or TextFunction.ByteLength } length =>
+                IsFlat(length.Text),
             _ => false,
         };
 
@@ -278,6 +279,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                     + " AS \"v\", "
                     + argument
                     + " AS \"s\") AS \"__end\")",
+            TextFunction.ByteLength => "length(" + text + ")",
             TextFunction.ToLower => "lower(" + text + ")",
             TextFunction.ToUpper => "upper(" + text + ")",
             TextFunction.Trim => "trim(" + text + ", " + WhiteSpace + ")",
@@ -347,9 +349,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // A list has no affinity to convert its values, so they are made what the comparison is in here.
     private string Element(GoodbType elementType, GoodbType type) =>
-        elementType.NeedsConversionToCompareAs(type)
-            ? RenderCast("value", elementType, type)
-            : "value";
+        elementType.IsBinary ? "unhex(value)"
+        : elementType.NeedsConversionToCompareAs(type) ? RenderCast("value", elementType, type)
+        : "value";
 
     protected override ICheckSqlDialect CheckDialect(SqlExpr? expression) =>
         expression is null ? SqliteCheckSql.ForOperands : SqliteCheckSql.For(expression);
@@ -411,7 +413,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         var columns = collection.Columns.Select(
             (x, i) =>
                 "json_group_array("
-                + (elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)))
+                + Transported(
+                    elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)),
+                    ((ExpressionItem)collection.Rows.Items[i]).DistinctAs
+                )
                 + order
                 + ")"
         );
@@ -434,6 +439,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         return [sb.ToString(), .. Enumerable.Repeat("NULL", collection.Columns.Count - 1)];
     }
+
+    // JSON holds no bytes, so they travel as their hexadecimal text (054). 'hex' of a NULL is the text of no bytes,
+    // which would make an absent value an empty one.
+    private static string Transported(string value, GoodbType? type) =>
+        type is { IsBinary: true }
+            ? "CASE WHEN " + value + " IS NOT NULL THEN hex(" + value + ") END"
+            : value;
 
     // SQLite has no lateral subquery, so the rows with the values computed for them are a step of their own, which is
     // materialized so that each value is computed once. What needs no value is applied in that step, which keeps
@@ -565,6 +577,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["String"] = "TEXT",
         ["Char"] = "TEXT",
         ["Byte"] = "INTEGER",
+        ["Bytes"] = "BLOB",
         ["Short"] = "INTEGER",
         ["Int"] = "INTEGER",
         ["Long"] = "INTEGER",

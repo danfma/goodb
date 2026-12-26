@@ -34,6 +34,14 @@ internal static class JsonColumnValues
         {
             [typeof(string)] =
                 (JsonColumnValueReader<string?>)(static (ref reader) => reader.GetString()),
+            // Its hexadecimal text (054), decoded from the UTF-8 of the JSON without a text in between.
+            [typeof(byte[])] =
+                (JsonColumnValueReader<byte[]?>)(
+                    static (ref reader) =>
+                        reader.TokenType == JsonTokenType.Null
+                            ? null
+                            : Convert.FromHexString(reader.ValueSpan)
+                ),
         };
 
         Add(readers, static (ref reader) => reader.GetString()![0]);

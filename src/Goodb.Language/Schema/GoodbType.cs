@@ -31,8 +31,11 @@ internal readonly record struct GoodbType
 
     public bool IsJson => Name is "Json" or "JsonText";
 
+    /// <summary>Whether values are a run of bytes, which C# holds as a <c>byte[]</c> (054).</summary>
+    public bool IsBinary => Name == "Bytes";
+
     /// <summary>Whether C# holds a value of the type by reference, so that an optional one has no <c>Value</c>.</summary>
-    public bool IsHeldByReference => Name == "String" || IsJson;
+    public bool IsHeldByReference => Name == "String" || IsJson || IsBinary;
 
     public bool IsTemporal => Name is "DateTime" or "LocalDateTime" or "Date" or "Time";
 
@@ -43,15 +46,16 @@ internal readonly record struct GoodbType
     public bool IsComparable => Name != "JsonText" && !IsCollection;
 
     /// <summary>
-    /// Whether values of the type can identify a row or its version. A whole document or collection cannot.
+    /// Whether values of the type can identify a row or its version. A whole document or collection cannot, nor can
+    /// bytes, which C# compares by reference.
     /// </summary>
-    public bool CanIdentify => !IsJson && !IsCollection;
+    public bool CanIdentify => !IsJson && !IsCollection && !IsBinary;
 
     /// <summary>
     /// Whether values of the type have an order. PostgreSQL has one for <c>Json</c>, but it means nothing to a reader
     /// and differs from the text SQLite sorts by.
     /// </summary>
-    public bool IsSortable => !IsJson && !IsCollection;
+    public bool IsSortable => !IsJson && !IsCollection && !IsBinary;
 
     /// <summary>
     /// Whether a member of the type can order a <c>List</c> (030 FR-002): a query sorts by a <c>Bool</c>, but two
@@ -60,6 +64,8 @@ internal readonly record struct GoodbType
     public bool CanOrderList => IsSortable && Name != "Bool";
 
     public static GoodbType Byte { get; } = new("Byte");
+
+    public static GoodbType Bytes { get; } = new("Bytes");
 
     public static GoodbType Char { get; } = new("Char");
 

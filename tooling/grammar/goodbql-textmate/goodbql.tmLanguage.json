@@ -85,7 +85,7 @@
       "name": "constant.numeric.goodbql"
     },
     "type": {
-      "match": "\\b(String|Char|Byte|Short|Int|Long|Float|Double|Decimal|Bool|Uuid|DateTime|LocalDateTime|Date|Time|JsonText|Json)\\b",
+      "match": "\\b(String|Char|Byte|Bytes|Short|Int|Long|Float|Double|Decimal|Bool|Uuid|DateTime|LocalDateTime|Date|Time|JsonText|Json)\\b",
       "name": "storage.type.goodbql"
     },
     "constant": {

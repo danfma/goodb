@@ -779,11 +779,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         // The value is the key of a set of values, which the database then gives once.
         var isDistinct = reference is { Kind: ReferenceKind.Set, Storage: not null };
-        List<SqlSelectItem> items = isDistinct
-            ? [.. elementColumns.Items]
-            : [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))];
 
-        var rows = new SelectBlock(source, new([.. items]))
+        var rows = new SelectBlock(source, [.. elementColumns.Items])
         {
             Joins = [.. elementJoins],
             Where = [belongsToOwner],

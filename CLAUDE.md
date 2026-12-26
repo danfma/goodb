@@ -37,6 +37,9 @@ data source and its sessions (`Persistence/Logging`); providers know nothing of 
 **Feature 047 – Map Items** (`specs/047-map-items/spec.md`): `map[key]` reads one optional item (a join for a `Map` of entities),
 and `Set<V>(from: Entity, value: member)` is a collection of values that only reads (`ValueStorage` says where values are kept).
 
+**Feature 054 – Bytes** (`specs/054-bytes/spec.md`): `Bytes` is `byte[]` (`bytea`, `BLOB`), compared by content in the database
+only, so it identifies nothing (`GoodbType.CanIdentify`); in a collection of a shape SQLite sends it as `hex`, NULL kept apart.
+
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 

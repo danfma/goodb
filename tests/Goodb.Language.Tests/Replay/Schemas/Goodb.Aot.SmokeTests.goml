@@ -50,3 +50,5 @@ create entity Booking { id: Int @primary; seat: Seat; }
 create @primary(tenant, number) entity Locker { number: Int; tenant: Int; label: String; }
 create entity Loan { id: Int @primary; tenant: Int; locker: Locker(tenant: tenant)?; }
 create entity Parcel { id: Int @primary; tracking: String @unique; speed: String?; }
+create entity Folder { id: Int @primary; }
+create entity File { id: Int @primary; content: Bytes; preview: Bytes?; folder: Folder; }

@@ -493,6 +493,9 @@ internal enum TextFunction
     ToUpper,
     Trim,
     Length,
+
+    /// <summary>The bytes of a <c>Bytes</c> (054), which is no number of characters.</summary>
+    ByteLength,
 }
 
 /// <summary>A function of <paramref name="Text"/>, with the text it looks for if it looks for one.</summary>
@@ -547,7 +550,10 @@ internal abstract record SqlSelectItem;
 /// <summary>One ordinal: an expression with an optional output alias.</summary>
 internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem
 {
-    /// <summary>The type of the value, where rows are told apart by it.</summary>
+    /// <summary>
+    /// The type of the value, where rows are told apart by it, and of each column of a collection, which SQLite needs to
+    /// send a <c>Bytes</c> in JSON (054). Null where neither asks.
+    /// </summary>
     public GoodbType? DistinctAs { get; init; }
 }
 

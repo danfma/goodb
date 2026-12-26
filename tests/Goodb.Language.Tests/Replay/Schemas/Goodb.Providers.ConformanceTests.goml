@@ -32,6 +32,20 @@ create module bins;
 create @primary(aisle, level) entity Bin { aisle: Int; level: Int; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
 create @unique(aisle, id) entity Picker { id: Int @primary; aisle: Int; }
 create entity Parcel { id: Int @primary; aisle: Int; bin: Bin(aisle: aisle); picker: Picker(aisle: aisle)?; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
+create module attachments;
+create entity Folder { id: Int @primary; seal: Bytes?; }
+create entity Attachment {
+  id: Int @primary;
+  folder: Folder;
+  content: Bytes @max_length(6000000);
+  digest: Bytes @max_length(64) @unique;
+  preview: Bytes?;
+  code: Bytes? @length(2);
+  tag: Bytes? @min_length(1) @max_length(3);
+  note: Bytes?;
+}
+create entity Page { id: Int @primary; folder: Folder; number: Int; image: Bytes; thumbnail: Bytes?; }
+
 create module authoring;
 
 create entity User { id: Int @primary; name: String; }

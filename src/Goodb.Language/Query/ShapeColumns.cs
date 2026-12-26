@@ -106,8 +106,6 @@ internal sealed class ElementColumns : IShapeColumns
     private readonly List<GoodbType?> _types = [];
     private readonly List<ColumnType> _readAs = [];
 
-    public IReadOnlyList<SqlExpr> Expressions => _expressions;
-
     /// <summary>The type each column is read as, in the order they were selected.</summary>
     public IReadOnlyList<ColumnType> Types => _readAs;
 

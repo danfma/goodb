@@ -18,6 +18,7 @@ internal static class TypeMap
         ["String"] = "string",
         ["Char"] = "char",
         ["Byte"] = "byte",
+        ["Bytes"] = "byte[]",
         ["Short"] = "short",
         ["Int"] = "int",
         ["Long"] = "long",

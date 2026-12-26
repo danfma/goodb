@@ -1094,6 +1094,82 @@ An entity member, or a reference to one entity, keeps its column when it is rena
 For such a rename `migration create` writes a `todo` with the `rename` in a comment: take the comment out, and the column
 stays as it is ([migrations](migrations.md#the-files)).
 
+## SQL Of Your Own
+
+For what GoodbQL does not say yet, such as `FOR UPDATE SKIP LOCKED` or a session variable, a session runs SQL that you write,
+with a typed result and in the same transaction as the units. **The build does not check this SQL**: a mistake in it, or a
+column read as another type, is an error when it runs. It is the SQL of one database, so keep it beside the code that knows
+which one it has.
+
+- `session.QueryAsync(new CompiledQuery<T>(statement, row => …))` gives the rows. `row.GetValue<T>(i)` reads the column at
+  position `i`, from 0, and `row.IsNull(i)` says whether it is NULL; read an optional column only after asking.
+- `session.ExecuteWriteAsync(statement)` runs a statement that changes rows and gives how many it changed.
+- `new PreparedStatement(sql, parameters => parameters.Write(1, value))` carries the values, which are never written into the
+  SQL. The first parameter is 1. PostgreSQL writes it `$1`, `$2`, …; on SQLite write `@p1`, `@p2`, …, which are the names
+  that its provider binds.
+
+This takes jobs of a queue on PostgreSQL, and two sessions that run it at once get jobs of their own:
+
+```csharp
+using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
+
+public sealed record Job(int Id, string? Payload);
+
+public static class JobQueue
+{
+    private const string Take = """
+        SELECT id, payload FROM jobs
+        WHERE taken_by IS NULL
+        ORDER BY id
+        LIMIT $1
+        FOR UPDATE SKIP LOCKED
+        """;
+
+    extension(ISession session)
+    {
+        public IAsyncEnumerable<Job> TakeJobs(int count) =>
+            session.QueryAsync(new CompiledQuery<Job>(
+                new PreparedStatement(Take, parameters => parameters.Write(1, count)),
+                static row => new Job(row.GetValue<int>(0), row.IsNull(1) ? null : row.GetValue<string>(1))));
+
+        public ValueTask<int> MarkJob(int id, string worker) =>
+            session.ExecuteWriteAsync(new PreparedStatement(
+                "UPDATE jobs SET taken_by = $2 WHERE id = $1",
+                parameters =>
+                {
+                    parameters.Write(1, id);
+                    parameters.Write(2, worker);
+                }));
+    }
+}
+```
+
+The lock of a row lasts as long as its transaction, so take and mark inside one:
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync();
+
+foreach (var job in await session.TakeJobs(10).ToListAsync())
+{
+    await session.MarkJob(job.Id, "worker-1");
+}
+
+await transaction.CommitAsync();
+```
+
+A query runs only when it is read, and one call of a session ends before the next begins: here `ToListAsync` reads all the rows
+before the first `MarkJob`.
+
+## One Row, A List Or None
+
+A unit that reads gives an `IAsyncEnumerable<T>`, as does `QueryAsync`. From .NET 10 on, `System.Linq` has
+`SingleOrDefaultAsync()`, `FirstOrDefaultAsync()`, `AnyAsync()` and `ToListAsync()` for it, with no package:
+
+```csharp
+var user = await session.UserByEmail("ada@example.com").SingleOrDefaultAsync();
+```
+
 ## Parameters Compared With Values
 
 A parameter has a type that compares with what it meets, in `where` and everywhere else an expression is written, or the

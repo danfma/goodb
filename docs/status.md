@@ -44,6 +44,8 @@ Goodb is early project code. This page says what exists in the repository today 
 | Applications for .NET 11 | **Implemented** | With the same packages, built for `net10.0`; CI publishes one with Native AOT and creates its migration. |
 | PostgreSQL provider | **Implemented** | |
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
+| The `Bytes` value type | **Implemented** | On PostgreSQL and SQLite; no literals, order or streaming. See [the schema guide](guides/goodbql-schema.md#bytes). |
+| SQL of your own | **Implemented** | A session runs it with a typed result; the build does not check it. See [the guide](guides/queries-and-mutations.md#sql-of-your-own). |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
 | Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `@postgres::policy` without isolation. See [multi-tenancy](guides/multi-tenancy.md). |
 | Logging the SQL through `Microsoft.Extensions.Logging` | **Implemented** | Category `Goodb.Sql`; values of parameters only when asked for. See [logging the SQL](guides/sessions-and-transactions.md#logging-the-sql). |

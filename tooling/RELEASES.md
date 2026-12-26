@@ -51,6 +51,17 @@
   New errors: `ORM395` to `ORM398`.
 - The generated result records are `partial`, as the entities are.
 
+### Language — `Bytes` (054)
+
+- `Bytes` is a value type: `byte[]` in C#, `bytea` on PostgreSQL, `BLOB` on SQLite. `==`, `!=`, `in` with a list parameter,
+  `Length` (bytes), `@unique`, `@max_length`, `@min_length` and `@length`.
+- A schema that already uses the name has to change: an `alias Bytes` is `ORM323`, and a member of type `Bytes` is now the
+  value type even where the module has an `entity Bytes`. A `scalar Bytes` keeps its meaning.
+
+### Grammar — `Bytes` (054)
+
+- Tree-sitter and TextMate highlight `Bytes` as a type. The Zed extension pins them, as version 0.7.0.
+
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
 - A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.

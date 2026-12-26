@@ -510,3 +510,40 @@ query parcels(ids: List<ParcelId>, speed: optional Speed) {
     last = (from other in Parcel select other.id).Max()
   }
 }
+
+# Bytes (054): bound alone and in a list, read directly, absent, empty and through a collection.
+entity Folder {
+  id: Int @primary;
+  files: Set<File>;
+}
+
+entity File {
+  id: Int @primary;
+  content: Bytes;
+  preview: Bytes?;
+  folder: Folder;
+}
+
+mutation create_folder(id: Int) {
+  insert Folder f { f.id = id }
+}
+
+mutation create_file(id: Int, content: Bytes, folder: Int) {
+  insert File f {
+    f.id = id
+    f.content = content
+    f.folder = folder
+  }
+}
+
+query files_of_content(content: List<Bytes>) {
+  from f in File
+  where f.content in content
+  select f
+}
+
+query folder_files(id: Int) {
+  from f in Folder
+  where f.id == id
+  select f { files: { id, content, preview } }
+}

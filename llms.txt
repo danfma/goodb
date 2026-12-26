@@ -26,7 +26,7 @@ Comments are `#`, `//`, and `/* ... */` (non-nesting); `--` is two minus signs. 
 
 ### Schema
 
-- **Value types** (case-sensitive): `String`, `Char`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `Decimal`, `Bool`, `Uuid`, `DateTime` (UTC instant), `LocalDateTime` (wall-clock, no zone), `Date` (`DateOnly`), `Time` (`TimeOnly`), `Json` (`jsonb`), `JsonText` (`json`). Required by default; append `?` for nullable. **No `enum` type in GoodbQL** — use `String` or `Int` with `@one_of(...)`; a C# `enum` is mapped with `@csharp` (below).
+- **Value types** (case-sensitive): `String`, `Char`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `Decimal`, `Bool`, `Uuid`, `DateTime` (UTC instant), `LocalDateTime` (wall-clock, no zone), `Date` (`DateOnly`), `Time` (`TimeOnly`), `Json` (`jsonb`), `JsonText` (`json`), `Bytes` (`byte[]`; `bytea`/`BLOB`: only `==`, `!=`, `in` with a `List<Bytes>`, `.Length` in bytes, `@unique`, `@max_length`/`@min_length`/`@length`; no literal, `@default`, order, `@primary` or value collection of it; records compare the array by reference). Required by default; append `?` for nullable. **No `enum` type in GoodbQL** — use `String` or `Int` with `@one_of(...)`; a C# `enum` is mapped with `@csharp` (below).
 - **Annotation placement**:
   - Single-line declarations (`module`, `scalar`, member): annotations go **after** the name/type, before `;` (`module bookshop @schema("bookshop");`, `id: Uuid @primary;`).
   - Block declarations (`entity`, `abstract entity`, `trait`): annotations go **in front** (`@table("authors")`, `@primary(book, number)`, `@unique(author, title)`, `@check(pages > 0, name: "book_has_pages")`).
@@ -36,7 +36,7 @@ Comments are `#`, `//`, and `/* ... */` (non-nesting); `--` is two minus signs. 
 - **C# types of your own**: `scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");` (without `converter:` the type converts itself). The database keeps the base; generated C# uses your type, and a unit declares the parameter, and `session` its value, with the scalar name (`email: Email`). The converter is a public `sealed class` (not `static`) implementing `Goodb.Abstractions.Mapping.IDatabaseConverter<TValue, TDatabase>` with `public static FromDatabase` and `public static ToDatabase` (not explicit implementations), both pure: one value may be converted more than once. A type used as a key needs value equality. Not allowed in value collections or `skip`/`take`.
 - **References**: `author: Author;` (required) or `translator: Author?;` (optional), stored as `<ref>_id` (or `@column("...")`, or `<ref>_<part>` for composite keys). A reference can share columns with owner members: `student: Student(tenant_id: tenant_id)` (optional `?` goes after `)`).
 - **Relationship collections** (no column; read via shapes): `Set<T>` (`IReadOnlySet<T>`, compared by key), `List<T>(order: ...)` or `List<T>(index: pos, start: 1)` (`IReadOnlyList<T>`, `index` auto-fills next position on `insert`), `Bag<T>` (`IReadOnlyList<T>`, unordered), `Map<K, V>(key: member)` (`IReadOnlyDictionary<K, ...>`). Add `owner: ref` when the element has multiple references back.
-- **Value collections** (`Set<V>`, `List<V>`, `Bag<V>`, `Map<K, V>`): stored in one non-null column (default empty; arrays/`jsonb` on PostgreSQL, JSON on SQLite). No `Float`/`Double`/`Json`/`JsonText`, no `Decimal` map key, no `?`, no constraints except `@column`.
+- **Value collections** (`Set<V>`, `List<V>`, `Bag<V>`, `Map<K, V>`): stored in one non-null column (default empty; arrays/`jsonb` on PostgreSQL, JSON on SQLite). No `Float`/`Double`/`Json`/`JsonText`/`Bytes`, no `Decimal` map key, no `?`, no constraints except `@column`.
 - **Values read from an entity** (read only, no column, no migration; `ORM408` on a write): `emails: Set<String>(from: Contact, value: address);`, `titles: Map<String, String>(from: ProductTitle, key: locale, value: text);`. Selected bare, without a shape (`ORM409`).
 - **Database functions & PostgreSQL extensions**: declared at module level with `function name(a: Type): ReturnType = "schema.fn";` (or `postgres::"...", sqlite::"..."`) and `postgres::extension unaccent @schema("public");`.
 
@@ -274,7 +274,7 @@ await foreach (var c in session.Customers.ByEmail("reader@example.com")) { /* ..
 
 ### Your Own SQL
 
-For what GoodbQL does not say yet, such as `FOR UPDATE SKIP LOCKED`, `bytea` or a session variable. The SQL is of one database, parameters are `$1`, `$2`, …, columns are read by position, and it takes part in the transaction of the session:
+For what GoodbQL does not say yet, such as `FOR UPDATE SKIP LOCKED` or a session variable. The SQL is of one database and is not checked by the build, parameters are `$1`, `$2`, … on PostgreSQL and `@p1`, `@p2`, … on SQLite, columns are read by position, and it takes part in the transaction of the session:
 
 ```csharp
 using Goodb.Abstractions.Querying;

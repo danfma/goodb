@@ -149,6 +149,8 @@ internal static class ConstraintArguments
                 && RealLiteral.IsInRange(argument.Value, dslType),
             "String" or "Char" => argument.IsString,
             "Bool" => !argument.IsString && argument.Value is "true" or "false",
+            // No literal is bytes.
+            "Bytes" => false,
             "Json" or "JsonText" => argument.IsString
                 && JsonDocumentText.IsValid(argument.Value, dslType),
             _ => true,
@@ -160,6 +162,7 @@ internal static class ConstraintArguments
             "String" => "write it in quotes",
             "Char" => "write one character in quotes",
             "Bool" => "write true or false",
+            "Bytes" => "Bytes has no literal; pass it as a parameter",
             "Json" or "JsonText" => JsonDocumentText.HowToWrite(dslType),
             "Uuid" => "write a Uuid in quotes",
             "Date" => "write \"yyyy-MM-dd\"",

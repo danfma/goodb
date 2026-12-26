@@ -92,7 +92,8 @@ generator and each provider. Changing it is a breaking change of both.
 | PostgreSQL | *n* one-dimensional arrays of the column's own type | *n* times `NULL` |
 | SQLite | One JSON text `[[column 0], [column 1], …]`, then *n* - 1 times `NULL` | `[[],[]]` |
 
-Values inside the SQLite text are what the column stores: text, integer, real or null. Two limits follow:
+Values inside the SQLite text are what the column stores: text, integer, real or null. A `Bytes` is the exception, since
+JSON holds no blob: it travels as its hexadecimal text (054 FR-004). Two limits follow:
 
 - SQLite writes a real with 17 significant digits, enough to read the same `double` back, only in recent versions; older ones write 15.
   The library that `SQLitePCLRaw.bundle_e_sqlite3` ships does it, and a conformance test guards that. An application that replaces

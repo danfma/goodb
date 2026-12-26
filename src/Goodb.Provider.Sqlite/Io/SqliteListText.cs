@@ -11,7 +11,7 @@ namespace Goodb.Provider.Sqlite.Io;
 
 /// <summary>
 /// A list as the JSON text <c>json_each</c> reads. Every value has the form Microsoft.Data.Sqlite gives it when it is
-/// bound alone, so that it matches what was stored.
+/// bound alone, so that it matches what was stored; bytes, which JSON does not hold, are their hexadecimal text.
 /// </summary>
 internal static class SqliteListText
 {
@@ -73,6 +73,9 @@ internal static class SqliteListText
             case decimal number:
                 json.WriteStringValue(SqliteColumnText.Decimal(number));
                 break;
+            case byte[] bytes:
+                WriteHex(json, bytes);
+                break;
             case Guid id:
                 json.WriteStringValue(StoredText.Uuid(id));
                 break;
@@ -94,6 +97,26 @@ internal static class SqliteListText
                 throw new NotSupportedException(
                     $"Goodb: a list of {typeof(T)} cannot be sent to SQLite."
                 );
+        }
+    }
+
+    // Read back with 'unhex'. The digits are written as UTF-8 into a rented buffer, without a text of them in between.
+    private static void WriteHex(Utf8JsonWriter json, byte[] bytes)
+    {
+        var digits = ArrayPool<byte>.Shared.Rent(checked(bytes.Length * 2));
+
+        try
+        {
+            if (!Convert.TryToHexString(bytes, digits, out var written))
+            {
+                throw new InvalidOperationException("Goodb: no room for the hexadecimal digits.");
+            }
+
+            json.WriteStringValue(digits.AsSpan(0, written));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(digits);
         }
     }
 

@@ -73,6 +73,11 @@ internal static class ValueComparison
             return "a collection is searched with 'Contains', 'ContainsKey' and 'Count'";
         }
 
+        if (type.IsBinary)
+        {
+            return "Bytes supports '==', '!=', 'in' and 'Length'";
+        }
+
         return type.Name == "Json"
             ? "Json supports only '==' and '!='"
             : "declare it as Json if '==' and '!=' are enough";

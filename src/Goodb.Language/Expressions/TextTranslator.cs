@@ -31,17 +31,19 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
     public Operand? Length(Operand receiver, LocationInfo location)
     {
-        if (receiver.Type != GoodbType.String)
+        if (receiver.Type != GoodbType.String && !receiver.Type.IsBinary)
         {
             scope.Invalid(
                 location,
-                $"'Length' is a property of a String, not of a {receiver.TypeName}"
+                $"'Length' is a property of a String or a Bytes, not of a {receiver.TypeName}"
             );
 
             return null;
         }
 
-        return new Operand(new TextFunctionExpr(TextFunction.Length, receiver.Sql), GoodbType.Int)
+        var function = receiver.Type.IsBinary ? TextFunction.ByteLength : TextFunction.Length;
+
+        return new Operand(new TextFunctionExpr(function, receiver.Sql), GoodbType.Int)
         {
             CanBeNull = receiver.CanBeNull,
         };
@@ -49,6 +51,11 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
     public Operand? Call(CallExpression call)
     {
+        if (call.Method == "Length")
+        {
+            return LengthCall(call);
+        }
+
         var function = call.Method switch
         {
             "Contains" => TextFunction.Contains,
@@ -116,6 +123,36 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         }
 
         return looks ? Search(call, known, receiver) : Transformed(call, known, receiver);
+    }
+
+    // Written as a call only for a Bytes (054): a String has 'Length' as a property, as in C#.
+    private Operand? LengthCall(CallExpression call)
+    {
+        if (call.Arguments.Count > 0)
+        {
+            scope.Invalid(call.Location, "'Length' takes no argument");
+
+            return null;
+        }
+
+        var receiver = expressions.Translate(call.Receiver, expected: null);
+
+        if (receiver is null)
+        {
+            return null;
+        }
+
+        if (!receiver.Type.IsBinary)
+        {
+            scope.Invalid(
+                call.Location,
+                $"'Length()' is of a Bytes, not of a {receiver.TypeName}; a String has 'Length'"
+            );
+
+            return null;
+        }
+
+        return Length(receiver, call.Location);
     }
 
     private Operand? Search(CallExpression call, TextFunction function, Operand receiver)
