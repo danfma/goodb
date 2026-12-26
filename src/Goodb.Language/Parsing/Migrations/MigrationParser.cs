@@ -53,12 +53,14 @@ internal sealed partial class MigrationParser
         // A migration declares no scalar and has no alias.
         var scalars = new Dictionary<string, ScalarTypeModel>();
         _members = new MemberParser(_tokens, scalars, ModuleNames.None);
+
         _collections = new CollectionMemberReader(
             _tokens,
             ModuleNames.None,
             scalars,
             new BrokenTypeUses()
         );
+
         _values = new ValueCollectionDeclaration(_tokens, scalars);
     }
 

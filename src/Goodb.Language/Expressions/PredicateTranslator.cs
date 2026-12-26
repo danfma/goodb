@@ -64,6 +64,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 scope,
                 this
             ).Call(x),
+            CallExpression { IsMembership: true } x => NotSearched(x),
             CallExpression x => Texts.Call(x),
             SubqueryExpression x => scope.Subquery(x),
             LambdaExpression x => Misplaced(x),
@@ -83,6 +84,27 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private bool IsAggregate(CallExpression call) =>
         CollectionMethods.Contains(call.Method) && scope.IsCollection(call.Receiver);
+
+    // 'x in member', where the member is no collection of values.
+    private Operand? NotSearched(CallExpression membership)
+    {
+        var receiver = membership.Receiver;
+
+        var held =
+            scope.IsCollection(receiver) ? "a collection of entities"
+            : Translate(receiver, expected: null) is { } member ? $"a {member.TypeName}"
+            : null;
+
+        if (held is not null)
+        {
+            scope.Invalid(
+                receiver.Location,
+                $"'in' takes a list, or a member that is a collection of values, not {held}"
+            );
+        }
+
+        return null;
+    }
 
     private Operand? Misplaced(LambdaExpression lambda)
     {
@@ -375,7 +397,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 "Contains",
                 new EquatableArray<Expression>([membership.Operand]),
                 membership.Location
-            );
+            )
+            {
+                IsMembership = true,
+            };
 
             return Translate(
                 membership.Negated ? new NotExpression(contains, membership.Location) : contains,

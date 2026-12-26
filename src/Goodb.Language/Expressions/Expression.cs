@@ -269,6 +269,15 @@ internal sealed record CallExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    /// <summary>
+    /// Whether it was written <c>x in receiver</c>, which asks a collection what <c>Contains</c> does and asks a text
+    /// nothing.
+    /// </summary>
+    public bool IsMembership { get; init; }
+
+    /// <summary>The word that a message names it by.</summary>
+    public string Written => IsMembership ? "in" : Method;
+
     protected override string Detail => Method;
 
     public override IEnumerable<Expression> Children => [Receiver, .. Arguments];

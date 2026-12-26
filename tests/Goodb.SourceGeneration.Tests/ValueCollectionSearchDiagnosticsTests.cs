@@ -16,7 +16,9 @@ public sealed class ValueCollectionSearchDiagnosticsTests
           tags: Set<String>;
           images: List<String>;
           titles: Map<String, String>;
+          sizes: Set<Size>;
         }
+        entity Size { @primary id: Long; product: Product; }
         """;
 
     [Test]
@@ -63,6 +65,27 @@ public sealed class ValueCollectionSearchDiagnosticsTests
         var diagnostics = Filled.Diagnostics(Schema, $"query q() {{ {body} }}");
 
         await Assert.That(string.Join('\n', diagnostics)).Contains(said);
+    }
+
+    // 'in' asks whether a list has an item; the text of a member is searched with the method that says so.
+    [Test]
+    [Arguments("\"a\" in p.name", "not a String")]
+    [Arguments("\"a\" not in p.name", "not a String")]
+    [Arguments("p.name in p.nick", "not a String")]
+    [Arguments("1 in p.id", "not a Long")]
+    [Arguments("\"a\" in p.sizes", "not a collection of entities")]
+    [Arguments("\"a\" in p.colour", "colour")]
+    [Arguments("1 in p.tags", "not a value of type String")]
+    [Arguments("p.nick in p.tags", "'in' looks for a value")]
+    public async Task In_takes_no_member_but_a_collection_of_values(string condition, string said)
+    {
+        var diagnostics = Filled.Diagnostics(
+            Schema,
+            $"query q() {{ from p in Product where {condition} select p }}"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains(said).And.DoesNotContain("'Contains'");
     }
 
     // The operators a GIN index serves; the conformance tests show that it does.

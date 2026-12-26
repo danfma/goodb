@@ -18,12 +18,27 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 {
     public void Write<T>(int index, T value) => parameters.Add(ParameterOf(value));
 
-    public void WriteList<T>(int index, IReadOnlyList<T> values) => WriteArray(index, values);
+    public void WriteList<T>(int index, IReadOnlyList<T> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        AddArray(index, values);
+    }
 
     public void WriteArray<T>(int index, IReadOnlyCollection<T> values)
     {
         ArgumentNullException.ThrowIfNull(values);
 
+        if (values is IReadOnlyCollection<string> texts && texts.Contains(null!))
+        {
+            throw new ArgumentException("A collection of values holds no null.", nameof(values));
+        }
+
+        AddArray(index, values);
+    }
+
+    // A null among the values of a list equals no row; only a stored collection refuses it.
+    private void AddArray<T>(int index, IReadOnlyCollection<T> values)
+    {
         switch (values)
         {
             // Npgsql sends a byte[] as bytea, and the column of a Byte is a smallint.
@@ -33,11 +48,6 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
             case IReadOnlyCollection<char> characters:
                 Write(index, characters.Select(x => x.ToString()).ToArray());
                 break;
-            case IReadOnlyCollection<string> texts when texts.Contains(null!):
-                throw new ArgumentException(
-                    "A collection of values holds no null.",
-                    nameof(values)
-                );
             case IReadOnlyCollection<DateTime> instants:
                 Write(index, instants.Select(x => UtcInstant.From(x).Value).ToArray());
                 break;

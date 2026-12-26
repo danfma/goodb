@@ -260,7 +260,10 @@ internal sealed class ExpressionParser(
             "Contains",
             new EquatableArray<Expression>([sought]),
             location
-        );
+        )
+        {
+            IsMembership = true,
+        };
 
         return ReportAfterMembership(negated ? new NotExpression(contains, location) : contains);
     }

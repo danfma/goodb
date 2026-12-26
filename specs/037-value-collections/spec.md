@@ -64,11 +64,14 @@ Each on PostgreSQL and SQLite.
   that stands for one of them. An alias of a whole collection (035) works as written out.
 - **FR-002**: The key of a `Map` MAY be any of these but `Decimal`: `1.5` and `1.50` are one key in C# and two in JSON.
 - **FR-003**: `Float` and `Double` are refused: SQLite holds a collection as JSON, which has no NaN and no infinity. `Json` and
-  `JsonText` are refused. Each is `ORM330`, which lists the accepted types.
+  `JsonText` are refused. Each is `ORM330`, which lists the accepted types. A name that starts in lowercase is a mistyped value
+  type (`ORM003`), as in a member of one value: entities are PascalCase.
 - **FR-004**: A scalar with constraints as element, key or value is `ORM331`: neither database checks the items of a column.
 - **FR-005**: A value collection MUST NOT have `@primary`, `@unique`, `@concurrency`, `@generated`, `@default` or a constraint
   annotation, and no constraint of its entity names it (`ORM332`). `@column` works.
 - **FR-006**: An element or a collection with `?` is `ORM333`.
+- **FR-006a**: A refused collection is told once, at the type that is wrong (the key of a `Map` apart from its value): its entity
+  lacks a member, so the units that use it say nothing. A parameter of a refused type is left out of its unit in the same way.
 - **FR-007**: `key:`, `order:`, `index:` and `owner:` are `ORM300`: they say nothing about values, and a collection of values takes
   no option. A `List` needs neither `order:` nor `index:`; its order is that of the array.
 - **FR-008**: `table:` and `from:` on a value collection, a `struct` declaration, and reading one item (`p.titles[locale]`) do not
@@ -111,7 +114,7 @@ Each on PostgreSQL and SQLite.
 ### Searching
 
 - **FR-022**: `p.tags.Contains(x)` and `x in p.tags` mean the same on a `Set`, a `List` and a `Bag`; `not in` is its negation.
-  `p.titles.ContainsKey(k)` asks a `Map`. `Count()` counts the items or the entries, as it does a collection of entities.
+  `in` takes no other member: `x in p.name` does not search the text. `p.titles.ContainsKey(k)` asks a `Map`. `Count()` counts the items or the entries, as it does a collection of entities.
 - **FR-023**: On PostgreSQL they are `@>` and `?`, which a GIN index serves. SQLite reads the whole column.
 - **FR-024**: The key of `ContainsKey` is a parameter or a constant, or a member when the key is a `String`, a `Char` or a whole
   number.

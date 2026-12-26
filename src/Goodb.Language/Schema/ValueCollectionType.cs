@@ -65,8 +65,17 @@ internal sealed record ValueCollectionType(ReferenceKind Kind, string Element, s
             _ => $"{ReadOnly}List<{ElementClrType}>",
         };
 
-    /// <summary>The collection that <paramref name="dslType"/> names, or null when it is the type of one value.</summary>
-    public static ValueCollectionType? Of(string dslType)
+    /// <summary>
+    /// The collection that <paramref name="dslType"/> names, or null when it is the type of one value or a collection of
+    /// what none can hold.
+    /// </summary>
+    public static ValueCollectionType? Of(string dslType) =>
+        Read(dslType) is { } type && type.HoldsWhatItCan() ? type : null;
+
+    private bool HoldsWhatItCan() =>
+        ElementTypes.Contains(Element) && (Key is null || KeyTypes.Contains(Key));
+
+    private static ValueCollectionType? Read(string dslType)
     {
         var open = dslType.IndexOf('<');
 

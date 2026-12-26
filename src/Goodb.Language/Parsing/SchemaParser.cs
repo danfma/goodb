@@ -792,10 +792,14 @@ internal sealed class SchemaParser
         var property = _values.Declare(member, annotations, entity);
         _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
 
-        if (property is not null)
+        if (property is null)
         {
-            members.Properties.Add(property);
+            _brokenTypes.RecordRefusedCollection();
+
+            return;
         }
+
+        members.Properties.Add(property);
     }
 
     private RemovedBlock ReadRemovedBlock()

@@ -51,11 +51,21 @@ internal sealed class ValueCollectionDeclaration(
         );
 
         var isMap = collection.Kind == ReferenceKind.Map;
-        var key = isMap ? TypeOf(collection, member.DeclaredKey!, CollectionPart.Key) : null;
+
+        var key = isMap
+            ? TypeOf(
+                name,
+                member.DeclaredKey!,
+                CollectionPart.Key,
+                member.KeyLocation ?? collection.TargetLocation
+            )
+            : null;
+
         var element = TypeOf(
-            collection,
+            name,
             collection.TargetEntity,
-            isMap ? CollectionPart.Value : CollectionPart.Element
+            isMap ? CollectionPart.Value : CollectionPart.Element,
+            collection.TargetLocation
         );
 
         if (isOptional)
@@ -90,7 +100,12 @@ internal sealed class ValueCollectionDeclaration(
     }
 
     // The value type that 'written' names, or null after reporting why the collection cannot hold it.
-    private string? TypeOf(ReferenceModel collection, string written, CollectionPart part)
+    private string? TypeOf(
+        string collection,
+        string written,
+        CollectionPart part,
+        LocationInfo location
+    )
     {
         var type = scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
 
@@ -98,9 +113,9 @@ internal sealed class ValueCollectionDeclaration(
         {
             tokens.Report(
                 DiagnosticDescriptors.ConstrainedScalarInCollection,
-                collection.TargetLocation,
+                location,
                 written,
-                collection.Name
+                collection
             );
 
             return null;
@@ -108,12 +123,7 @@ internal sealed class ValueCollectionDeclaration(
 
         if (!TypeMap.TryMap(type, out _) && type.Length > 0 && char.IsLower(type[0]))
         {
-            tokens.Report(
-                DiagnosticDescriptors.UnknownPropertyType,
-                collection.TargetLocation,
-                collection.Name,
-                type
-            );
+            tokens.Report(DiagnosticDescriptors.UnknownPropertyType, location, collection, type);
 
             return null;
         }
@@ -130,10 +140,10 @@ internal sealed class ValueCollectionDeclaration(
 
         tokens.Report(
             DiagnosticDescriptors.UnusableCollectionValueType,
-            collection.TargetLocation,
+            location,
             written,
             Named(part),
-            collection.Name,
+            collection,
             written == type ? string.Empty : $" (a '{type}')",
             string.Join(", ", accepted)
         );

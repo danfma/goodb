@@ -1,8 +1,8 @@
 namespace Goodb.SourceGeneration.Parsing.Types;
 
 /// <summary>
-/// What one file names that a broken alias leaves without a type (035): each use is recorded, so that what lacks it is
-/// known to.
+/// What one file leaves without a type, by naming a broken alias (035) or by asking for a collection of values that
+/// cannot be (037): each use is recorded, so that what lacks it is known to.
 /// </summary>
 internal sealed class BrokenTypeUses
 {
@@ -34,6 +34,9 @@ internal sealed class BrokenTypeUses
             Record();
         }
     }
+
+    /// <summary>Records a member that was left out because its collection of values was refused.</summary>
+    public void RecordRefusedCollection() => Record();
 
     private void Record() => Count++;
 }

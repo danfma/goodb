@@ -1697,11 +1697,9 @@ internal sealed partial class UnitParser
 
             return CollectionParameter(
                 name,
-                aliased.Kind,
-                aliased.Name,
-                aliased.KeyType,
+                aliased,
                 isOptional,
-                location
+                new CollectionPlaces(location, location, location)
             );
         }
 
@@ -1759,31 +1757,42 @@ internal sealed partial class UnitParser
         var location = LocationOf(Current);
         _pos += 2;
         var key = kind == ReferenceKind.Map ? ParseKeyType() : null;
+        var element = Current;
 
-        if (Current.Kind != TokenKind.Identifier || (kind == ReferenceKind.Map && key is null))
+        if (element.Kind != TokenKind.Identifier || (kind == ReferenceKind.Map && key is null))
         {
             Error("expected the type of the values of the collection");
 
             return null;
         }
 
-        var element = Current.Text;
         _pos++;
 
+        var places = new CollectionPlaces(
+            location,
+            LocationOf(key ?? element),
+            LocationOf(element)
+        );
+
         return Expect(TokenKind.RightAngle, "'>' to close the collection type")
-            ? CollectionParameter(name, kind, element, key, isOptional, location)
+            ? CollectionParameter(
+                name,
+                new TypeReference(element.Text, kind, key?.Text),
+                isOptional,
+                places
+            )
             : null;
     }
 
     // The 'K,' of 'Map<K, V>', or null without it.
-    private string? ParseKeyType()
+    private Token? ParseKeyType()
     {
         if (Current.Kind != TokenKind.Identifier || Peek().Kind != TokenKind.Comma)
         {
             return null;
         }
 
-        var key = Current.Text;
+        var key = Current;
         _pos += 2;
 
         return key;
@@ -1792,31 +1801,29 @@ internal sealed partial class UnitParser
     // A parameter that is a whole collection (037); it takes the types that a collection of values holds.
     private QueryParameter CollectionParameter(
         string name,
-        ReferenceKind kind,
-        string element,
-        string? key,
+        TypeReference written,
         bool isOptional,
-        LocationInfo location
+        CollectionPlaces places
     )
     {
         var type = new ValueCollectionType(
-            kind,
-            TypeNamed(element),
-            key is null ? null : TypeNamed(key)
+            written.Kind,
+            TypeNamed(written.Name),
+            written.KeyType is { } key ? TypeNamed(key) : null
         );
 
         if (type.Key is { } keyType && !ValueCollectionType.KeyTypes.Contains(keyType))
         {
-            Unusable(keyType, "a key", name, ValueCollectionType.KeyTypes, location);
+            Unusable(keyType, "a key", name, ValueCollectionType.KeyTypes, places.Key);
         }
         else if (!ValueCollectionType.ElementTypes.Contains(type.Element))
         {
             var role = type.IsMap ? "a value" : "an element";
-            Unusable(type.Element, role, name, ValueCollectionType.ElementTypes, location);
+            Unusable(type.Element, role, name, ValueCollectionType.ElementTypes, places.Element);
         }
         else if (isOptional)
         {
-            Report(location, DiagnosticDescriptors.OptionalValueCollection, name);
+            Report(places.Whole, DiagnosticDescriptors.OptionalValueCollection, name);
         }
         else
         {
@@ -3079,4 +3086,11 @@ internal sealed partial class UnitParser
 
         public bool HasTake { get; set; }
     }
+
+    // Where each part of the collection type of a parameter is written, which is one place for an alias of it all.
+    private readonly record struct CollectionPlaces(
+        LocationInfo Whole,
+        LocationInfo Key,
+        LocationInfo Element
+    );
 }

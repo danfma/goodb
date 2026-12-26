@@ -109,7 +109,7 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
         {
             Refuse(
                 written.Location,
-                $"'{call.Method}' looks for a {type.Name}, not for a {sought.TypeName}"
+                $"'{call.Written}' looks for a {type.Name}, not for a {sought.TypeName}"
             );
 
             return null;
@@ -120,7 +120,7 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
         {
             Refuse(
                 written.Location,
-                $"'{call.Method}' looks for a value, and this one can be null"
+                $"'{call.Written}' looks for a value, and this one can be null"
             );
 
             return null;

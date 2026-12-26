@@ -18,6 +18,9 @@ internal readonly record struct CollectionMember(ReferenceModel Reference, Token
     /// </summary>
     public string? DeclaredKey { get; init; }
 
+    /// <summary>Where the key of a map is written, or null when an alias of the whole type says it.</summary>
+    public LocationInfo? KeyLocation { get; init; }
+
     /// <summary>The alias of the whole collection type, or null when it is written out.</summary>
     public string? WholeAlias { get; init; }
 }
@@ -72,6 +75,7 @@ internal sealed class CollectionMemberReader(
         {
             IsOptional = collection.IsOptional,
             DeclaredKey = keyType,
+            KeyLocation = collection.Key is { } keyToken ? tokens.LocationOf(keyToken) : null,
         };
     }
 
