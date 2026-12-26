@@ -199,6 +199,16 @@ mutation log_crate(id: Long, at: DateTime, shown: LocalDateTime) {
   update Crate c where c.id == id set { c.log[at] = shown }
 }
 
+mutation tag_and_log(id: Long, tag: String, at: DateTime, shown: LocalDateTime) {
+  with tagged = (update Crate c where c.id == id set { c.tags += tag } returning c.id)
+  update Crate c where c.id == tagged set { c.log[at] = shown }
+}
+
+mutation tag_and_time(id: Long, tag: String, instant: DateTime, clock: LocalDateTime) {
+  with tagged = (update Crate c where c.id == id set { c.tags += tag } returning c.id)
+  update Crate c where c.id == tagged set { c.instants += instant c.clocks += clock }
+}
+
 mutation stock_crate(id: Long, shelf: Long, tags: Set<String>, tag: String) {
   insert Crate c { c.id = id c.shelf = shelf c.tags = tags }
   on conflict (c.id) update { c.tags += tag }

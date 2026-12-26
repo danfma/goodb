@@ -11,9 +11,13 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="TargetPaths">
 /// For a member that is a reference, the members from its target to each value of the target's key; empty for a value.
 /// </param>
+/// <param name="Types">
+/// The C# type of the user of each value (045), or null: one for a value, and one for each target path of a reference.
+/// </param>
 internal sealed record ElementKeyPath(
     string Member,
-    IReadOnlyList<IReadOnlyList<string>> TargetPaths
+    IReadOnlyList<IReadOnlyList<string>> TargetPaths,
+    IReadOnlyList<CSharpType?> Types
 )
 {
     /// <summary>
@@ -34,7 +38,8 @@ internal sealed record ElementKeyPath(
 
             if (reference is null)
             {
-                paths.Add(new ElementKeyPath(name, []));
+                var value = element.Model.Properties.FirstOrDefault(x => x.Name == name);
+                paths.Add(new ElementKeyPath(name, [], [value?.CSharp]));
 
                 continue;
             }
@@ -48,14 +53,13 @@ internal sealed record ElementKeyPath(
                 return null;
             }
 
+            var columns = entities.ColumnsOf(element, reference, NamingConvention.Verbatim);
+
             paths.Add(
                 new ElementKeyPath(
                     name,
-                    [
-                        .. entities
-                            .ColumnsOf(element, reference, NamingConvention.Verbatim)
-                            .Select(x => x.Path.ToList()),
-                    ]
+                    [.. columns.Select(x => x.Path.ToList())],
+                    [.. columns.Select(x => x.CSharp)]
                 )
             );
         }

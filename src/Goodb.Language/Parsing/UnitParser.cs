@@ -2212,6 +2212,9 @@ internal sealed partial class UnitParser
         dslType = converted?.Base ?? dslType;
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
 
+        // A scalar whose '@csharp' is refused gives up the unit, as a broken alias does, whatever else has its name.
+        _isAbandoned |= _moduleNames.RefusedCSharpScalars.Contains(dslType);
+
         // The name of an entity, which the rules of the unit look for.
         if (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType))
         {
@@ -2220,9 +2223,6 @@ internal sealed partial class UnitParser
                 EntityTypeLocation = LocationOf(Current),
             };
         }
-
-        // A scalar whose '@csharp' is refused gives up the unit, as a broken alias does.
-        _isAbandoned |= _moduleNames.RefusedCSharpScalars.Contains(dslType);
 
         if (clrType.Length == 0)
         {

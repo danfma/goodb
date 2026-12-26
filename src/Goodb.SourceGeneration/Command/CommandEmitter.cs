@@ -384,7 +384,7 @@ internal static class CommandEmitter
                 .Bindings.Select(x => x.Step)
                 .Append(mutation.Terminal)
                 .SelectMany(x => x.Binds)
-                .Select(x => x.Input)
+                .Select(x => ParameterOf(x.Input))
                 .OfType<ParameterInput>()
                 .Select(x => x.Name),
             System.StringComparer.Ordinal
@@ -400,7 +400,15 @@ internal static class CommandEmitter
 
             if (parameter.CSharp is { } type)
             {
-                EmitConvertedGuard(w, parameter, type);
+                if (parameter.IsList)
+                {
+                    EmitConvertedListGuard(w, parameter, type);
+                }
+                else
+                {
+                    EmitConvertedGuard(w, parameter, type);
+                }
+
                 continue;
             }
 
@@ -422,46 +430,72 @@ internal static class CommandEmitter
         }
     }
 
-    // The kind is that of what the converter makes of the value, which is what is bound (045). A list of any type is
-    // looked at: its statement would refuse a null only after those before it ran.
+    // The parameter that is bound, by itself or as the one value that goes into a collection.
+    private static ParameterInput? ParameterOf(SqlInput input) =>
+        input switch
+        {
+            ParameterInput parameter => parameter,
+            ElementInput element => ParameterOf(element.Value),
+            MapKeyInput key => ParameterOf(key.Value),
+            MapValueInput value => ParameterOf(value.Value),
+            _ => null,
+        };
+
+    // The kind is that of what the converter makes of the value, which is what is bound (045).
     private static void EmitConvertedGuard(
         SourceWriter w,
         QueryParameter parameter,
         CSharpType type
     )
     {
-        var name = MethodScope.Identifier(parameter.Name);
-        var element = parameter.IsList ? "__element" : "__guard_" + parameter.Name;
+        var present = "__guard_" + parameter.Name;
 
-        var guard = ValueConversion.Guard(
-            parameter.DslType,
-            ValueConversion.ToDatabase(type, element)
-        );
-
-        if (parameter.IsList)
+        if (ConvertedGuard(parameter, type, present) is not { } guard)
         {
-            w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
-            w.Open($"foreach (var __value in {name})");
-            w.Open($"if (__value is {{ }} {element})");
-
-            if (guard is not null)
-            {
-                w.Line($"{guard};");
-            }
-
-            w.Close();
-            w.Open("else");
-            w.Line($"{ValueConversion.RefusedNull};");
-            w.Close();
-            w.Close();
+            return;
         }
-        else if (guard is not null)
-        {
-            w.Open($"if ({name} is {{ }} {element})");
-            w.Line($"{guard};");
-            w.Close();
-        }
+
+        w.Open($"if ({MethodScope.Identifier(parameter.Name)} is {{ }} {present})");
+        w.Line($"{guard};");
+        w.Close();
     }
+
+    // A list of any type is looked at: its statement would refuse a null only after those before it ran. An element that
+    // is there goes on, since C# compares no struct with null.
+    private static void EmitConvertedListGuard(
+        SourceWriter w,
+        QueryParameter parameter,
+        CSharpType type
+    )
+    {
+        const string element = "__element";
+        var name = MethodScope.Identifier(parameter.Name);
+        var guard = ConvertedGuard(parameter, type, element);
+
+        w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
+        w.Open($"foreach (var __value in {name})");
+
+        if (guard is null)
+        {
+            w.Open("if (__value is { })");
+        }
+        else
+        {
+            w.Open($"if (__value is {{ }} {element})");
+            w.Line($"{guard};");
+        }
+
+        w.Line("continue;");
+        w.Close();
+        w.Line($"{ValueConversion.RefusedNull};");
+        w.Close();
+    }
+
+    private static string? ConvertedGuard(
+        QueryParameter parameter,
+        CSharpType type,
+        string value
+    ) => ValueConversion.Guard(parameter.DslType, ValueConversion.ToDatabase(type, value));
 
     // The values of a key are bound one by one, each with the type of its column.
     private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)

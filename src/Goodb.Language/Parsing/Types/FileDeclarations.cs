@@ -67,7 +67,7 @@ internal sealed record FileDeclarations(
     public static FileDeclarations Read(string filePath, string text)
     {
         var tokens = new TokenStream(filePath, text, []);
-        var moduleName = ReadModule(tokens);
+        var (moduleName, first) = ReadModule(tokens);
         var aliases = new List<AliasDeclaration>();
         var named = new List<NamedDeclaration>();
         var sessions = new List<SessionDeclaration>();
@@ -75,7 +75,7 @@ internal sealed record FileDeclarations(
         var depth = 0;
 
         // Those in front of the declaration that comes, which only a scalar is asked for.
-        IReadOnlyList<Annotation> inFront = [];
+        IReadOnlyList<Annotation> inFront = first;
 
         while (!tokens.IsAtEnd)
         {
@@ -146,19 +146,20 @@ internal sealed record FileDeclarations(
         };
     }
 
-    // As the parsers do, only the declaration that a file begins with names its module.
-    private static string ReadModule(TokenStream tokens)
+    // As the parsers do, only the declaration that a file begins with names its module; without one, the annotations at
+    // the top are of the first declaration.
+    private static (string Name, List<Annotation> InFront) ReadModule(TokenStream tokens)
     {
-        AnnotationReader.Read(tokens);
+        var annotations = AnnotationReader.Read(tokens);
 
         if (!tokens.IsKeyword("module") || tokens.Peek.Kind != TokenKind.Identifier)
         {
-            return ModuleNames.UnnamedModule;
+            return (ModuleNames.UnnamedModule, annotations);
         }
 
         tokens.Advance();
 
-        return tokens.Advance().Text;
+        return (tokens.Advance().Text, []);
     }
 
     private static void ReadAlias(TokenStream tokens, List<AliasDeclaration> aliases)

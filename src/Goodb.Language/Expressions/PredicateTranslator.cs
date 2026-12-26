@@ -397,6 +397,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             CanBeNull = then.CanBeNull || otherwise.CanBeNull,
             Converted = Operand.CSharpOfEither(then, otherwise, type),
+            IsLiteral = then.IsLiteral && otherwise.IsLiteral,
         };
     }
 
@@ -433,6 +434,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             CanBeNull = value.CanBeNull && fallback.CanBeNull,
             Converted = Operand.CSharpOfEither(value, fallback, type),
+            IsLiteral = value.IsLiteral && fallback.IsLiteral,
         };
     }
 

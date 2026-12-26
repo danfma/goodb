@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -8,6 +9,8 @@ namespace Goodb.SourceGeneration.Query;
 internal static class KeyComparer
 {
     private const string Comparer = "global::System.Collections.Generic.IEqualityComparer";
+
+    private const string TupleOfOne = "global::System.ValueTuple.Create";
 
     // What 'HashCode.Combine' takes at once.
     private const int MostCombined = 8;
@@ -25,23 +28,23 @@ internal static class KeyComparer
         IReadOnlyList<ElementKeyPath> key
     )
     {
-        var paths = key.SelectMany(PropertiesOf).ToList();
+        var values = key.SelectMany(ValuesOf).ToList();
 
         // A pattern takes each value out of what may be null without boxing it, and asks for no nullable warning.
         var equal = string.Join(
             " && ",
-            paths.Select(
+            values.Select(
                 (x, i) =>
-                    $"x is {Holding(x, "a" + i)} && y is {Holding(x, "b" + i)} && a{i}.Equals(b{i})"
+                    $"x is {Holding(x.Path, "a" + i)} && y is {Holding(x.Path, "b" + i)} && {SameHeld(x, i)}"
             )
         );
 
         var isWhole = string.Join(
             " && ",
-            paths.Select((x, i) => $"element is {Holding(x, "h" + i)}")
+            values.Select((x, i) => $"element is {Holding(x.Path, "h" + i)}")
         );
 
-        var hash = $"{isWhole} ? {HashOf([.. paths.Select((_, i) => "h" + i)])} : 0";
+        var hash = $"{isWhole} ? {HashOf([.. values.Select((_, i) => "h" + i)])} : 0";
 
         var writer = new SourceWriter()
             .Line(
@@ -67,9 +70,9 @@ internal static class KeyComparer
     {
         var name = MethodScope.KeyComparerPrefix + recordType;
 
-        var paths = key.SelectMany(PropertiesOf).ToList();
+        var values = key.SelectMany(ValuesOf).ToList();
 
-        var equal = string.Join(" && ", paths.Select(x => $"x.{x}.Equals(y.{x})"));
+        var equal = string.Join(" && ", values.Select(Same));
 
         var writer = new SourceWriter()
             .Open($"private sealed class {name} : {Comparer}<{recordType}>")
@@ -81,7 +84,7 @@ internal static class KeyComparer
             )
             .Line()
             .Line(
-                $"public int GetHashCode({recordType} element) => {HashOf([.. paths.Select(x => "element." + x)])};"
+                $"public int GetHashCode({recordType} element) => {HashOf([.. values.Select(x => "element." + x.Path)])};"
             )
             .Close();
 
@@ -89,12 +92,31 @@ internal static class KeyComparer
     }
 
     // A reference of the key is compared by the key of its target, which the shape of a Set selects with it.
-    private static IEnumerable<string> PropertiesOf(ElementKeyPath path) =>
+    private static IEnumerable<KeyValue> ValuesOf(ElementKeyPath path) =>
         path.TargetPaths.Count == 0
-            ? [Naming.ToPascalCase(path.Member)]
-            : path.TargetPaths.Select(x =>
-                string.Join(".", x.Prepend(path.Member).Select(Naming.ToPascalCase))
+            ? [new KeyValue(Naming.ToPascalCase(path.Member), path.Types[0])]
+            : path.TargetPaths.Zip(
+                path.Types,
+                (x, type) =>
+                    new KeyValue(
+                        string.Join(".", x.Prepend(path.Member).Select(Naming.ToPascalCase)),
+                        type
+                    )
             );
+
+    // The 'Equals' of an enum, and of a struct whose 'IEquatable' is explicit, would box the other value (045). A struct
+    // without the interface is boxed whatever compares it.
+    private static string Same(KeyValue value) =>
+        value.Type is { } type
+            ? $"{EqualityComparer}<{type.TypeName}>.Default.Equals(x.{value.Path}, y.{value.Path})"
+            : $"x.{value.Path}.Equals(y.{value.Path})";
+
+    // As above, but the property of a type of 'into' may be of a type that the value converts to, which only C# knows: a
+    // tuple of one compares what it holds with the comparer of that type, and takes the type from it.
+    private static string SameHeld(KeyValue value, int index) =>
+        value.Type is null
+            ? $"a{index}.Equals(b{index})"
+            : $"{TupleOfOne}(a{index}).Equals({TupleOfOne}(b{index}))";
 
     // The pattern that names what is at the end of a path, as '{ Owner: { Id: { } a0 } }'.
     private static string Holding(string path, string name)
@@ -124,4 +146,7 @@ internal static class KeyComparer
 
         return $"global::System.HashCode.Combine({string.Join(", ", combined)})";
     }
+
+    // One value of a key: where an element holds it, and its C# type where that is one of the user.
+    private readonly record struct KeyValue(string Path, CSharpType? Type);
 }

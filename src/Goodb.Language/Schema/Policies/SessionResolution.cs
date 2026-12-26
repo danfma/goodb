@@ -104,7 +104,8 @@ internal static class SessionResolution
         // In the order of the paths, so that which of two is told does not depend on the order given.
         var ordered = files
             .Select((File, Index) => (File, Index))
-            .OrderBy(x => x.File.FilePath, System.StringComparer.Ordinal);
+            .OrderBy(x => x.File.FilePath, System.StringComparer.Ordinal)
+            .ToList();
 
         foreach (var (file, index) in ordered)
         {
@@ -112,7 +113,7 @@ internal static class SessionResolution
             {
                 var names = namesOf(index);
                 var named = NameOf(declared.Type, names);
-                var type = TypeOf(named, names, files, file.Module);
+                var type = TypeOf(named, names, ordered.Select(x => x.File), file.Module);
                 var setting = declared.Setting ?? file.Module + "." + declared.Name;
 
                 var refused =
@@ -174,7 +175,7 @@ internal static class SessionResolution
     private static string? TypeOf(
         string? named,
         ModuleNames names,
-        IReadOnlyList<SessionFile> files,
+        IEnumerable<SessionFile> files,
         string module
     )
     {

@@ -372,6 +372,31 @@ public sealed class ValueCollectionWriteConformanceTests
             .IsEqualTo(1);
     }
 
+    // The transaction of the caller goes on, so what the first statement did would be kept.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_date_of_the_wrong_kind_is_refused_before_the_first_statement(
+        string provider
+    )
+    {
+        await using var harness = await WithShelf(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddCrate(1, 1);
+        var instant = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var clock = DateTime.SpecifyKind(instant, DateTimeKind.Unspecified);
+        await using var transaction = await session.BeginTransactionAsync();
+
+        await Refused(async () => await session.TagAndLog(1, "a", clock, clock));
+        await Refused(async () => await session.TagAndLog(1, "b", instant, instant));
+        await Refused(async () => await session.TagAndTime(1, "c", clock, clock));
+        await Refused(async () => await session.TagAndTime(1, "d", instant, instant));
+
+        var crate = (await session.Crate(1).ToListAsync()).Single();
+
+        await Assert.That(crate.Tags.Count).IsEqualTo(0);
+    }
+
     private static async Task Refused(Func<Task> write) =>
         await Assert.That(write).Throws<ArgumentException>();
 

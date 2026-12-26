@@ -19,7 +19,9 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The C# type of the user that the value has, or null for that of the type.</summary>
     public CSharpType? CSharp => Converted ?? Member?.CSharp;
 
-    /// <summary>Whether it is written in the unit, and so is of any C# type over its base.</summary>
+    /// <summary>
+    /// Whether it is written in the unit, or is one or the other of two that are, and so is of any C# type over its base.
+    /// </summary>
     public bool IsLiteral { get; init; }
 
     /// <summary>The type as a message names it: as the member that it reads does, or the type itself.</summary>
