@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -27,7 +28,13 @@ internal sealed record JudgedQueries(
 )
 {
     public static JudgedQueries Nothing { get; } = new([], [], ReachesLackingEntity: false);
+
+    /// <summary>The queries without <c>from</c> that passed (042).</summary>
+    public IReadOnlyList<JudgedCallQuery> Calls { get; init; } = [];
 }
+
+/// <summary>A query without <c>from</c> that passed its rules.</summary>
+internal sealed record JudgedCallQuery(QueryModel Query, PlannedCallQuery Plan);
 
 /// <summary>Holds each query of a file to its rules, against the entities of the whole project.</summary>
 internal static class QueryJudge
@@ -49,7 +56,7 @@ internal static class QueryJudge
         );
 
         var verdicts = UnitJudging.Judge(
-            file.Queries,
+            file.Queries.Where(x => !x.SelectsCalls),
             file.ModuleName,
             entities,
             x => new UnitSubject(
@@ -64,11 +71,54 @@ internal static class QueryJudge
             cancellationToken
         );
 
-        return new JudgedQueries(
-            verdicts.Passed,
-            verdicts.Diagnostics,
-            verdicts.ReachesLackingEntity
-        );
+        var diagnostics = new List<DiagnosticInfo>(verdicts.Diagnostics);
+        var calls = JudgeCalls(file, entities, settings.Naming, diagnostics, cancellationToken);
+
+        return new JudgedQueries(verdicts.Passed, diagnostics, verdicts.ReachesLackingEntity)
+        {
+            Calls = calls,
+        };
+    }
+
+    // Those have no entity, so nothing of one is held against them.
+    private static List<JudgedCallQuery> JudgeCalls(
+        QueryFile file,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics,
+        CancellationToken cancellationToken
+    )
+    {
+        var passed = new List<JudgedCallQuery>();
+
+        foreach (var query in file.Queries.Where(x => x.SelectsCalls))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(query.Name)))
+            {
+                continue;
+            }
+
+            var found = new List<DiagnosticInfo>();
+
+            var plan = new CallQueryPlanner(
+                query,
+                file.ModuleName,
+                entities,
+                convention,
+                found
+            ).Plan();
+
+            diagnostics.AddRange(found.Where(x => !query.Unfinished.Explains(x)));
+
+            if (plan is not null && query.Unfinished.IsNothing)
+            {
+                passed.Add(new JudgedCallQuery(query, plan));
+            }
+        }
+
+        return passed;
     }
 
     // The query with its plan, or null after reporting why there is none.

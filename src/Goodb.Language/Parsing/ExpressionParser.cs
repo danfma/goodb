@@ -596,40 +596,18 @@ internal sealed class ExpressionParser(
             ]),
         };
 
-    private Expression? ParseCall(Expression receiver, NameSegment method)
+    private CallExpression? ParseCall(Expression receiver, NameSegment method)
     {
         Position++; // '('
-        var arguments = new List<Expression>();
 
-        while (Current.Kind != TokenKind.RightParen)
-        {
-            var argument = Nested(StartsLambda() ? ParseLambda : ParseChoice);
-
-            if (argument is null)
-            {
-                return null;
-            }
-
-            arguments.Add(argument);
-
-            if (Current.Kind == TokenKind.Comma)
-            {
-                Position++;
-            }
-            else if (Current.Kind != TokenKind.RightParen)
-            {
-                return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
-            }
-        }
-
-        Position++;
-
-        return new CallExpression(
-            receiver,
-            method.Text,
-            new EquatableArray<Expression>([.. arguments]),
-            method.Location
-        );
+        return ParseArguments() is { } arguments
+            ? new CallExpression(
+                receiver,
+                method.Text,
+                new EquatableArray<Expression>([.. arguments]),
+                method.Location
+            )
+            : null;
     }
 
     private bool StartsLambda() =>
@@ -772,7 +750,7 @@ internal sealed class ExpressionParser(
         return new SubqueryExpression(query, TokenLocation.Between(filePath, open, close));
     }
 
-    // 'std::now()', which has no argument.
+    // 'std::now()', which has no argument, or 'module::name(arguments)'.
     private Expression? ParseFunction()
     {
         var library = Current;
@@ -780,7 +758,12 @@ internal sealed class ExpressionParser(
 
         if (Current.Kind != TokenKind.Identifier)
         {
-            return Fail(Current, "expected a native function name after '::'");
+            return Fail(Current, "expected a function name after '::'");
+        }
+
+        if (library.Text != NativeFunction.Now.Library)
+        {
+            return ParseDatabaseCall(library.Text, library);
         }
 
         var name = Current.Text;
@@ -804,9 +787,74 @@ internal sealed class ExpressionParser(
         return new FunctionExpression(
             library.Text,
             name,
+            default,
             TokenLocation.Between(filePath, library, close)
         );
     }
+
+    // 'name(arguments)' from its name on; 'first' is where the call starts.
+    private Expression? ParseDatabaseCall(string? library, Token first)
+    {
+        var name = Current.Text;
+        Position++;
+
+        if (Current.Kind != TokenKind.LeftParen)
+        {
+            return Fail(Current, "expected '(' after the function name");
+        }
+
+        Position++;
+
+        if (ParseArguments() is not { } arguments)
+        {
+            return null;
+        }
+
+        var close = tokens[Position - 1];
+
+        return new FunctionExpression(
+            library,
+            name,
+            new EquatableArray<Expression>([.. arguments]),
+            TokenLocation.Between(filePath, first, close)
+        );
+    }
+
+    // What stands between '(' and ')', past the latter; null after reporting why it cannot be read.
+    private List<Expression>? ParseArguments()
+    {
+        var arguments = new List<Expression>();
+
+        while (Current.Kind != TokenKind.RightParen)
+        {
+            var argument = Nested(StartsLambda() ? ParseLambda : ParseChoice);
+
+            if (argument is null)
+            {
+                return null;
+            }
+
+            arguments.Add(argument);
+
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Position++;
+            }
+            else if (Current.Kind != TokenKind.RightParen)
+            {
+                Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+                return null;
+            }
+        }
+
+        Position++;
+
+        return arguments;
+    }
+
+    // A check writes no call of a function of the database.
+    private Expression? RefuseCall() =>
+        Report(DiagnosticDescriptors.FunctionNotCalledHere, Current, Current.Text, "'@check'");
 
     private bool NamesUnknownFunction()
     {
@@ -822,13 +870,25 @@ internal sealed class ExpressionParser(
     // A check writes no call, so a function that there is not is refused where it is read.
     private Expression? RefuseFunction()
     {
+        if (Next.Kind == TokenKind.DoubleColon && Current.Text != NativeFunction.Now.Library)
+        {
+            var name = tokens[System.Math.Min(Position + 2, tokens.Count - 1)];
+
+            return Report(
+                DiagnosticDescriptors.FunctionNotCalledHere,
+                Current,
+                Current.Text + "::" + name.Text,
+                "'@check'"
+            );
+        }
+
         if (ParseFunction() is FunctionExpression call)
         {
             diagnostics.Add(
                 new DiagnosticInfo(
                     DiagnosticDescriptors.InvalidOperand,
                     call.Location,
-                    new EquatableArray<string>([NativeFunction.Unknown(call.Library, call.Name)])
+                    new EquatableArray<string>([NativeFunction.Unknown(call.Library!, call.Name)])
                 )
             );
         }
@@ -864,6 +924,11 @@ internal sealed class ExpressionParser(
                 case "not" when Next.Kind is TokenKind.Identifier or TokenKind.LeftParen:
                     return Removed("'not' is not a logical operator; use '!'");
             }
+        }
+
+        if (Next.Kind == TokenKind.LeftParen)
+        {
+            return inCheck ? RefuseCall() : ParseDatabaseCall(library: null, first);
         }
 
         // What follows the name of a parameter is read as what follows any value.

@@ -582,7 +582,7 @@ mutation archive_posts_of(email: String) {
 A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
-twice (`ORM028`), a function other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
+twice (`ORM028`), a function of the standard library other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
 reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
 declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
 
@@ -676,6 +676,37 @@ On an `update` or a `delete`, the row may not be there:
   chosen one.
 
 An `insert`, with or without `on conflict … update`, always gives a row, so its result is not nullable.
+
+## Functions Of The Database
+
+A [declared function](goodbql-schema.md#functions-of-the-database) is called by its name in its module, and as
+`module::name` from another. A call is an expression of the declared type, anywhere an expression is: `where`, `select`,
+`order by`, `let`, `join … on`, aggregates, shapes, the values of an `insert` or an `update`, and as an argument of another
+call.
+
+```goql
+query by_name(name: String) {
+  from u in User
+  where unaccent(u.name) == unaccent(name)
+  order by unaccent(u.name)
+  select { u.id, plain = unaccent(u.name) }
+}
+```
+
+An argument is converted to the type of its parameter as C# converts without a cast, and one that can be null goes only to a
+parameter with `?` (`ORM373`). Values of the caller are bound, never written into the SQL.
+
+A query can select calls without `from`, and gives one row: `select f(…)` gives the value, and `select { a = f(…), … }` a
+record `{Unit}Result`. Each selected value is a call (`ORM375`).
+
+```goql
+query next_number(seq: String) {
+  select next_number_of(seq)
+}
+```
+
+A `@check` or a `@default` does not call a function (`ORM374`): the database asks there that it give the same result every
+time, which the declaration does not say.
 
 ## Collections Of Values
 

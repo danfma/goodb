@@ -75,6 +75,10 @@ internal static class ProjectCheck
                 return SchemaReader.ProblemsOf(x, settings.Naming);
             }),
             .. ProblemsOfNames(files, declared, settings),
+            .. FunctionNameRules.Problems(
+                schemas,
+                files.Select(x => UnitDeclarations.Of(x.Path, x.Units))
+            ),
             .. files.SelectMany(x => ProblemsOfUnits(x, entities, cancellationToken)),
         ];
 

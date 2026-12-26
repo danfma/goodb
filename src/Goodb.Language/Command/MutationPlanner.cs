@@ -25,11 +25,21 @@ internal static class MutationPlanner
         List<DiagnosticInfo> diagnostics
     )
     {
-        var statements = Translate(command, module, entities, convention, diagnostics);
+        var unavailable = new UnavailableFunctions();
 
-        return statements is null
-            ? null
-            : Planned(command, module, entities, convention, statements);
+        var statements = Translate(command, module, entities, convention, diagnostics, unavailable);
+
+        if (statements is null)
+        {
+            return null;
+        }
+
+        var planned = Planned(command, module, entities, convention, statements);
+
+        return planned with
+        {
+            Terminal = planned.Terminal with { Unavailable = unavailable.Databases },
+        };
     }
 
     private static PlannedMutation Planned(
@@ -106,7 +116,8 @@ internal static class MutationPlanner
         string module,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        UnavailableFunctions unavailable
     )
     {
         var statements = new Dictionary<CommandModel, TranslatedCommand>(
@@ -132,6 +143,8 @@ internal static class MutationPlanner
                 {
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
+                    Module = module,
+                    Unavailable = unavailable,
                 },
                 diagnostics
             );

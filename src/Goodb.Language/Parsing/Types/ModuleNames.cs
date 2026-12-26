@@ -25,6 +25,9 @@ internal sealed record ModuleNames(
     /// <summary>The module of a file that names none.</summary>
     public const string UnnamedModule = "Goodb.Generated";
 
+    /// <summary>The functions of the database that the module declares (042).</summary>
+    public EquatableArray<string> Functions { get; init; } = new([]);
+
     public static ModuleNames None { get; } =
         new(
             new EquatableArray<ModuleAlias>([]),

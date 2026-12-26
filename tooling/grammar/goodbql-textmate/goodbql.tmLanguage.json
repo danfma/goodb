@@ -20,6 +20,9 @@
       "include": "#entity"
     },
     {
+      "include": "#function"
+    },
+    {
       "include": "#group"
     },
     {
@@ -212,7 +215,7 @@
     "alias": {
       "comment": "A word only where it declares (035).",
       "begin": "\\b(alias)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(=)(?!=)",
-      "end": ";|(?=\\b(?:entity|query|mutation|group|scalar)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "end": ";|(?=\\b(?:entity|query|mutation|group|scalar|function)\\s+[A-Za-z_][A-Za-z0-9_]*)",
       "patterns": [
         {
           "include": "#comment"
@@ -562,6 +565,9 @@
           "include": "#constant"
         },
         {
+          "include": "#call"
+        },
+        {
           "include": "#member-access"
         },
         {
@@ -839,6 +845,9 @@
           "include": "#constant"
         },
         {
+          "include": "#call"
+        },
+        {
           "match": "\\boverwrite(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\.|=(?!=)))",
           "name": "keyword.control.goodbql"
         },
@@ -909,6 +918,78 @@
     "identifier": {
       "match": "[A-Za-z_][A-Za-z0-9_]*",
       "name": "variable.other.goodbql"
+    },
+    "call": {
+      "comment": "A function of the database (042): 'name(…)' or 'module::name(…)'.",
+      "patterns": [
+        {
+          "match": "(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)(::)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.goodbql"
+            },
+            "2": {
+              "name": "punctuation.separator.goodbql"
+            },
+            "3": {
+              "name": "entity.name.function.goodbql"
+            }
+          }
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.:])(?!(?:from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|conflict|ignore|let|like|optional)\\b)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
+          "name": "entity.name.function.goodbql"
+        },
+        {
+          "match": "(?<=::)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
+          "name": "entity.name.function.goodbql"
+        }
+      ]
+    },
+    "function": {
+      "comment": "The declaration of a function of the database (042).",
+      "begin": "\\b(function)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "entity.name.function.goodbql"
+        }
+      },
+      "end": ";|(?=\\b(?:entity|query|mutation|group|scalar|alias|trait|function)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "match": "([A-Za-z_][A-Za-z0-9_]*)(\\s*)(::)",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.goodbql"
+            },
+            "3": {
+              "name": "punctuation.separator.goodbql"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
+          "name": "variable.parameter.goodbql"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
     }
   }
 }

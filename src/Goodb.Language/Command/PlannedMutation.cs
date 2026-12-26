@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -21,7 +22,13 @@ internal sealed record PlannedCommand(
     SqlStatement Statement,
     IReadOnlyList<SqlBind> Binds,
     InsertOmissions Omitted
-);
+)
+{
+    /// <summary>
+    /// The databases that have no name for a function a command of the mutation calls (042), on the last command.
+    /// </summary>
+    public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
+}
 
 /// <summary>The result of an earlier statement, under its name.</summary>
 internal sealed record PlannedBinding(string Name, PlannedCommand Step);

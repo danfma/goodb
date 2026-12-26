@@ -58,7 +58,8 @@ internal sealed class AssignedValueValidator(
             CommandValueKind.Parameter => ParameterProblem(assignment, assigned),
             // Any other computed value is for the translator to type.
             CommandValueKind.Computed
-                when assignment.Value.Tree?.Unwrapped is FunctionExpression call => CallProblem(
+                when assignment.Value.Tree?.Unwrapped
+                    is FunctionExpression { Library: "std" } call => CallProblem(
                 call,
                 assignment,
                 assigned
@@ -156,7 +157,7 @@ internal sealed class AssignedValueValidator(
             (null, _) => Report(
                 DiagnosticDescriptors.InvalidOperand,
                 call.Location,
-                NativeFunction.Unknown(call.Library, call.Name)
+                NativeFunction.Unknown(call.Library!, call.Name)
             ),
             // The function is std::now(), an instant, which each of these refusals says.
             (_, "LocalDateTime") => Report(

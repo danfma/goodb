@@ -17,9 +17,13 @@ internal enum NameOrigin
 internal sealed class NamesInScope
 {
     private readonly List<(string Name, NameOrigin Origin)> _names = [];
+    private readonly HashSet<string> _functions = new(System.StringComparer.Ordinal);
 
     /// <summary>Where the scope is now, to forget later what was introduced after it.</summary>
     public int Mark => _names.Count;
+
+    /// <summary>The names that the functions of the module have (042), which stay taken in every unit.</summary>
+    public void Reserve(IEnumerable<string> functions) => _functions.UnionWith(functions);
 
     public void Introduce(string name, NameOrigin origin) => _names.Add((name, origin));
 
@@ -49,6 +53,6 @@ internal sealed class NamesInScope
             };
         }
 
-        return null;
+        return _functions.Contains(name) ? "a function of the module has it" : null;
     }
 }

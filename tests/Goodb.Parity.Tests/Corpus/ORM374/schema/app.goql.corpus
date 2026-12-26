@@ -1,0 +1,2 @@
+module app; function fold(value: String): String = "fold";
+entity E { id: Int @primary; name: String @default(fold("a")); }

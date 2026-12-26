@@ -1,0 +1,3 @@
+module app; entity E { id: Int @primary; name: String; note: String?; }
+function fold(value: String): String = "fold";
+query q() { from e in E select { f = fold(e.note) } }

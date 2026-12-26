@@ -81,6 +81,9 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         return Seen(declared);
     }
 
+    /// <summary>The functions of every module (042).</summary>
+    public ProjectFunctions Functions => project.Functions;
+
     /// <summary>The members of <paramref name="entity"/> that a list keeps the position of its elements in.</summary>
     public IReadOnlyList<ListPosition> PositionsOf(CatalogEntity entity) =>
         project.PositionsOf(entity.Module, entity.Model.Name);

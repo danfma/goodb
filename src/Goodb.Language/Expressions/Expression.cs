@@ -489,11 +489,33 @@ internal sealed record ParameterExpression(string Name, LocationInfo Location)
     protected override string Detail => Name;
 }
 
-/// <summary>A call of a function of a library, as <c>std::now()</c>; a <c>check</c> writes none.</summary>
-internal sealed record FunctionExpression(string Library, string Name, LocationInfo Location)
-    : Expression(Location)
+/// <summary>
+/// A call of a function: of the library, as <c>std::now()</c>, or of the database (042), as <c>unaccent(x)</c> and
+/// <c>module::unaccent(x)</c>; a <c>check</c> writes none.
+/// </summary>
+/// <param name="Library">What stands before <c>::</c>, the library or the module; null for a name alone.</param>
+/// <param name="Name">The name of the function.</param>
+/// <param name="Arguments">The arguments, in the order written.</param>
+/// <param name="Location">The whole call.</param>
+internal sealed record FunctionExpression(
+    string? Library,
+    string Name,
+    EquatableArray<Expression> Arguments,
+    LocationInfo Location
+) : Expression(Location)
 {
-    protected override string Detail => Library + "::" + Name;
+    /// <summary>The name as it is written.</summary>
+    public string Written => Library is null ? Name : Library + "::" + Name;
+
+    public override IEnumerable<Expression> Children => Arguments;
+
+    protected override string Detail => Written;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Arguments = new EquatableArray<Expression>([.. Arguments.Select(map)]),
+        };
 }
 
 /// <summary>A literal; <paramref name="Text"/> is its value, without quotes and with escapes decoded.</summary>

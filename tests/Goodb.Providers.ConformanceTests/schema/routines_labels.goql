@@ -1,0 +1,6 @@
+# Feature 042: a function that another module calls.
+module routines_labels;
+
+function twice(value: String): String = "goodb_twice";
+
+entity Sticker { id: Long @primary; }

@@ -216,6 +216,7 @@ internal static class CommandEmitter
             $"global::System.Threading.Tasks.ValueTask<{result.Clr}{optional}>"
         );
 
+        UnitWriter.WriteUnavailable(w, mutation.Terminal.Unavailable);
         EmitDateTimeGuards(w, mutation);
 
         w.Line(
@@ -282,6 +283,7 @@ internal static class CommandEmitter
         var optional = mayReturnNoRow ? "?" : string.Empty;
 
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
+        UnitWriter.WriteUnavailable(w, step.Unavailable);
         EmitStatement(w, step.Statement, step.Binds);
 
         if (mayReturnNoRow)
@@ -391,6 +393,7 @@ internal static class CommandEmitter
     {
         var command = step.Command;
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
+        UnitWriter.WriteUnavailable(w, step.Unavailable);
         EmitStatement(w, step.Statement, step.Binds);
 
         w.Line(

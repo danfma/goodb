@@ -1566,6 +1566,66 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A declaration of a function that cannot be used (042).</summary>
+    public static readonly DiagnosticDescriptor InvalidFunctionDeclaration = new(
+        id: "ORM370",
+        title: "Invalid function declaration",
+        messageFormat: "Function '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A name that a function cannot have (042).</summary>
+    public static readonly DiagnosticDescriptor FunctionNameTaken = new(
+        id: "ORM371",
+        title: "Function name taken",
+        messageFormat: "'{0}' cannot be the name of a function: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A call of a function that is not declared (042).</summary>
+    public static readonly DiagnosticDescriptor UnknownFunction = new(
+        id: "ORM372",
+        title: "Unknown function",
+        messageFormat: "Unit '{0}' calls '{1}', which is not declared{2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Arguments that do not fit a function (042).</summary>
+    public static readonly DiagnosticDescriptor FunctionArguments = new(
+        id: "ORM373",
+        title: "Arguments that do not fit the function",
+        messageFormat: "Unit '{0}' cannot call '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A call where none is allowed (042).</summary>
+    public static readonly DiagnosticDescriptor FunctionNotCalledHere = new(
+        id: "ORM374",
+        title: "Function not called here",
+        messageFormat: "'{0}' is not called in {1}: the database asks there for what the declaration of a function does not say, that it gives the same result every time",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A query without from that does more than select calls (042).</summary>
+    public static readonly DiagnosticDescriptor SelectWithoutFrom = new(
+        id: "ORM375",
+        title: "Query without from",
+        messageFormat: "Query '{0}' has no 'from', so it selects calls of functions: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

@@ -1028,6 +1028,58 @@ refused (`ORM330`).
 **Texts.** PostgreSQL refuses a text with `\u0000`, here as in a column of its own. Writing a text with half of
 a surrogate pair fails on both databases, as in a column of its own.
 
+## Functions Of The Database
+
+A schema declares a function that the database has, at the level of a module, and every file of the module can
+[call it](queries-and-mutations.md#functions-of-the-database):
+
+```goql
+module app;
+
+function unaccent(value: String): String = "public.unaccent";
+function similarity(left: String, right: String?): Double? = postgres::"public.similarity", sqlite::"similarity";
+```
+
+The text is the name in the database, `name` or `schema.name`, with its case. Each part is written **quoted, as an
+identifier**: nothing of it is SQL.
+
+- A parameter is a value type, with `?` where it takes null, or a `Set`, `List`, `Bag` or `Map` of values. The result is a
+  value type, with `?` when it may be null. **The build believes the declaration**: it cannot ask the database. A result
+  declared without `?` that is null fails when the row is read.
+- One name without a database serves both. SQLite has no schemas, so `"schema.name"` is a name for PostgreSQL alone.
+- `postgres::"…", sqlite::"…"` gives a name for each database named. A unit that calls a function with no name for the
+  database of its session throws `NotSupportedException` before any statement runs.
+- A function cannot take the name of another function, `alias` or unit of its module (`ORM371`), and no row, `let`, lambda
+  or parameter of the module's units can take its name.
+
+### Creating The Function
+
+Goodb does not create the function and does not compare it: a migration creates it, in a `sql` block of
+[`migration create`](migrations.md)'s file or of one written by hand.
+
+```
+sql(postgres) {
+  CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
+}
+```
+
+A function that is not there is an error of the database, and the exception of the provider reaches the caller as it is.
+
+### On SQLite
+
+SQLite has no stored functions: the program registers each one on every connection that Goodb opens.
+
+```csharp
+var sessions = GoodbSqlite.CreateSessionFactory(
+    connectionString,
+    connection => connection.CreateFunction("unaccent", (string value) => Unaccent(value), isDeterministic: true));
+```
+
+The name is the one declared for SQLite, without quotes. The function receives and returns values as SQLite stores them:
+whole numbers and `Bool` as integers (0 or 1), `Float` and `Double` as reals, and `Decimal`, `Uuid`, dates, times and JSON
+as texts. A collection parameter arrives as the text of a JSON array, or of a JSON object for a `Map`. Give the C#
+parameter a nullable type where the declaration has `?`.
+
 ## Current Sample
 
 ```goql

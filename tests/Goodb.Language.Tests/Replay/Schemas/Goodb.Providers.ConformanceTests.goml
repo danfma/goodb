@@ -852,3 +852,17 @@ create entity Crate {
 }
 create entity Note { id: Long @primary; crate: Crate?; }
 create entity Counter { id: Long @primary; version: Int @concurrency; tags: Set<String>; }
+
+create module routines;
+
+create entity Person {
+  id: Long @primary;
+  name: String;
+  nickname: String?;
+  rank: Short;
+  tags: List<String>;
+}
+
+create module routines_labels;
+
+create entity Sticker { id: Long @primary; }

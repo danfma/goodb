@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -59,6 +60,21 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>
         (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
+
+    public override string Database => DatabaseNames.PostgreSql;
+
+    // PostgreSQL picks a function by the types of its arguments, and what it computes may be of another type than
+    // the declared one: arithmetic over 'smallint' and literals is 'integer'. A column and a parameter have theirs.
+    protected override string RenderArgument(string sql, SqlExpr argument, string dslType) =>
+        IsTyped(argument) ? sql : "CAST(" + sql + " AS " + TypeName(dslType) + ")";
+
+    private static bool IsTyped(SqlExpr argument) =>
+        argument switch
+        {
+            GroupExpr group => IsTyped(group.Inner),
+            ColumnExpr or ParamExpr => true,
+            _ => false,
+        };
 
     public override string Quote(string identifier) =>
         "\"" + identifier.Replace("\"", "\"\"") + "\"";

@@ -59,6 +59,7 @@ internal sealed class ProjectEntities
     {
         Settings = settings;
         var files = schemas.ToList();
+        Functions = new ProjectFunctions(files);
         var homonyms = HomonymsOf(files);
 
         // File by file, so that nothing is looked up by a schema, whose hash is that of all it declares.
@@ -95,6 +96,9 @@ internal sealed class ProjectEntities
     }
 
     public ProjectSettings Settings { get; }
+
+    /// <summary>The functions of the database that the modules declare (042).</summary>
+    public ProjectFunctions Functions { get; }
 
     /// <summary>The entities with a table that have the name, by their module; null when there is none.</summary>
     public IReadOnlyDictionary<string, DeclaredEntity>? Named(string name) =>

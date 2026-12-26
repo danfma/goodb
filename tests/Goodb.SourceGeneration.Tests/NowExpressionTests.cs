@@ -54,7 +54,7 @@ public sealed class NowExpressionTests
     [Arguments("m.title == std::now()", "ORM065", "DateTime")]
     [Arguments("m.wall < std::now()", "ORM048", "std::now()")]
     [Arguments("m.at < std::today()", "ORM065", "the only function is std::now()")]
-    [Arguments("m.at < app::now()", "ORM065", "the only function is std::now()")]
+    [Arguments("m.at < app::now()", "ORM372", "the clock is std::now()")]
     [Arguments("m.at < std::now() + 1", "ORM065", "two numbers")]
     [Arguments("std::now() > \"2024-01-01T00:00:00Z\"", "ORM071", "reads no member")]
     [Arguments("m.at in [std::now()]", "ORM001", "holds literals")]
@@ -71,8 +71,8 @@ public sealed class NowExpressionTests
 
     // An assignment holds a function to the same name as a condition does.
     [Test]
-    [Arguments("m.at = app::now()", "ORM065", "'app::now()' does not exist")]
-    [Arguments("m.seen = app::today()", "ORM065", "'app::today()' does not exist")]
+    [Arguments("m.at = app::now()", "ORM372", "'app::now', which is not declared")]
+    [Arguments("m.seen = app::today()", "ORM372", "'app::today', which is not declared")]
     [Arguments("m.at = std::today()", "ORM065", "'std::today()' does not exist")]
     public async Task An_assignment_takes_no_function_of_another_library(
         string assignment,
@@ -134,7 +134,7 @@ public sealed class NowExpressionTests
 
     [Test]
     [Arguments("m.at = ", "std::today()", "ORM065")]
-    [Arguments("m.at = ", "app::now()", "ORM065")]
+    [Arguments("m.at = ", "app::now()", "ORM372")]
     [Arguments("m.title = ", "std::today()", "ORM065")]
     [Arguments("m.wall = ", "std::now()", "ORM049")]
     [Arguments("m.day = ", "std::now()", "ORM058")]
@@ -154,9 +154,7 @@ public sealed class NowExpressionTests
 
     [Test]
     [Arguments("at: DateTime @default(std::today());", "std::today()")]
-    [Arguments("at: DateTime @default(app::now());", "app::now()")]
     [Arguments("at: DateTime @min(std::today());", "std::today()")]
-    [Arguments("at: DateTime @check(value < app::now());", "app::now()")]
     public async Task An_annotation_names_the_unknown_function_and_points_at_it(
         string member,
         string call
@@ -175,6 +173,26 @@ public sealed class NowExpressionTests
             .IsEqualTo($"'{call}' does not exist; the only function is std::now()");
 
         await Assert.That(source[start..end]).IsEqualTo(call);
+    }
+
+    // With a module in front it is a function of the database (042), which a definition does not call.
+    [Test]
+    [Arguments("at: DateTime @default(app::now());")]
+    [Arguments("at: DateTime @check(value < app::now());")]
+    public async Task An_annotation_refuses_a_function_of_a_module_and_points_at_it(string member)
+    {
+        var source = $"module app; entity E {{ id: Int @primary; {member} }}";
+
+        var diagnostic = Results(source).Single();
+        var start = diagnostic.Location.GetLineSpan().StartLinePosition.Character;
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM374");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .StartsWith("'app::now' is not called in");
+
+        await Assert.That(source[start..]).StartsWith("app::now()");
     }
 
     [Test]

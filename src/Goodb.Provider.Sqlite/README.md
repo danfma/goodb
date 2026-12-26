@@ -41,6 +41,17 @@ await using var factory = GoodbSqlite.CreateSessionFactory(connectionString); //
 await GoodbSqlite.EnsureCreatedAsync(connectionString);                       // schema persists via the keep-alive
 ```
 
+## Functions
+
+A [function that the schema declares](../../docs/guides/goodbql-schema.md#functions-of-the-database) is one the program
+registers on each connection:
+
+```csharp
+var sessions = GoodbSqlite.CreateSessionFactory(
+    connectionString,
+    connection => connection.CreateFunction("unaccent", (string value) => Unaccent(value)));
+```
+
 ## Foreign keys
 
 A reference is a foreign key, and the provider turns `foreign_keys` on for every connection it opens. A connection string with

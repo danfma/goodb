@@ -126,6 +126,7 @@ internal sealed class TokenStream
                     or "scalar"
                     or "trait"
                     or "alias"
+                    or "function"
                     or "query"
                     or "mutation"
                     or "group"

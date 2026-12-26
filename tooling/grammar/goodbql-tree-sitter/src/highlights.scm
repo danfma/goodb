@@ -83,6 +83,8 @@
   ; 035: a name for a type, and members that entities reuse
   "alias"
   "trait"
+  ; 042: a function of the database
+  "function"
   ; 023: upsert
   "conflict"
   "ignore"
@@ -116,6 +118,13 @@
 
 ; Text methods
 (call_expression function: (member_expression (identifier) @function .))
+
+; Functions of the database (042): the declaration, and a call with the module it names
+(function_definition name: (identifier) @function)
+(function_parameter name: (identifier) @variable.parameter @variable.special)
+(function_target database: (identifier) @property)
+(function_call function: (identifier) @function)
+(function_call module: (identifier) @property)
 
 ; The standard library
 (builtin_call "std::now" @function.builtin)
@@ -168,6 +177,7 @@
 [
   ";"
   ":"
+  "::"
   "."
   ","
 ] @punctuation.delimiter

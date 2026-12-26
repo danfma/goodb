@@ -1,0 +1,130 @@
+# Feature 042: functions of the database, which the tests create on PostgreSQL and register on SQLite.
+module routines;
+
+alias Label = String;
+
+function fold(value: String): String = postgres::"public.goodb_fold", sqlite::"goodb_fold";
+function small(value: Short): Short = "goodb_small";
+# PostgreSQL answers it with an 'integer', which 'small' does not take without the cast that goodb writes.
+function length_of(value: String): Short = "goodb_length";
+function initials(value: Label?): String? = "goodb_initials";
+function joined(values: List<String>): String = "goodb_joined";
+function word_count(value: String): Int = "goodb_words";
+function next_number(seq: String): Long = "goodb_next";
+function missing(value: String): String = "goodb_missing";
+function postgres_only(value: String): String = "public.goodb_fold";
+function hostile(value: String): String = "goodb\"(x); DROP SCHEMA routines CASCADE; --";
+
+entity Person {
+  id: Long @primary;
+  name: String;
+  nickname: String?;
+  rank: Short;
+  tags: List<String>;
+}
+
+mutation add_person(id: Long, given: String, called: String, level: Short, labels: List<String>) {
+  insert Person p {
+    p.id = id
+    p.name = fold(given)
+    p.nickname = initials(called)
+    p.rank = small(level)
+    p.tags = labels
+  }
+}
+
+mutation add_without_nickname(id: Long, given: String, level: Short, labels: List<String>) {
+  insert Person p {
+    p.id = id
+    p.name = given
+    p.rank = level
+    p.tags = labels
+  }
+}
+
+mutation refold(id: Long, suffix: String) {
+  update Person p
+  where p.id == id && fold(p.name) != fold(suffix)
+  set {
+    p.name = fold(p.name + suffix)
+    p.rank = small(length_of(p.name))
+  }
+}
+
+mutation remove_folded(name: String) {
+  delete Person p where fold(p.name) == fold(name)
+}
+
+query by_folded_name(name: String) {
+  from p in Person
+  where fold(p.name) == fold(name)
+  order by fold(p.name), p.id
+  select {
+    id = p.id,
+    folded = fold(p.name),
+    initials = initials(p.nickname),
+    both = fold(fold(p.name)),
+    tags = joined(p.tags),
+    literal = small(2),
+    doubled = small(length_of(p.name))
+  }
+}
+
+query shaped() {
+  from p in Person
+  order by p.id
+  select p { id, words = word_count(p.name) }
+}
+
+query let_and_join(minimum: Int) {
+  from p in Person
+  let words = word_count(p.name)
+  join q in Person on fold(q.name) == fold(p.name) && q.id == p.id
+  where words >= minimum && words >= word_count(q.name)
+  order by words descending, p.id
+  select { id = p.id, words = words, again = words + 1 }
+}
+
+query words_up_to(id: Long) {
+  from p in Person
+  where p.id == id
+  select {
+    total = (from q in Person where q.id <= p.id select q).Sum(x => word_count(x.name)),
+    most = (from q in Person select q).Max(x => fold(x.name))
+  }
+}
+
+query without_initials() {
+  from p in Person
+  where initials(p.nickname) is null
+  order by p.id
+  select { id = p.id, label = initials(p.nickname) ?? "-" }
+}
+
+query joined_given(values: List<String>) {
+  from p in Person
+  where joined(values) == joined(p.tags)
+  order by p.id
+  select { id = p.id }
+}
+
+query next_of(seq: String) { select next_number(seq) }
+
+query next_and_folded(seq: String) {
+  select { number = next_number(seq), name = fold(seq), words = word_count(fold(seq)) }
+}
+
+query ask_missing(name: String) { select missing(name) }
+
+query ask_hostile(name: String) { select hostile(name) }
+
+query ask_postgres_only(name: String) { select postgres_only(name) }
+
+query hostile_in_where(name: String) {
+  from p in Person
+  where hostile(p.name) == hostile(name)
+  order by p.id
+  select { id = p.id }
+}
+
+query from_another_module(name: String) { select routines_labels::twice(fold(name)) }

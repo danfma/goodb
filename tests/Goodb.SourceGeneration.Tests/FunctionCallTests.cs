@@ -1,0 +1,159 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>What is wrong with a declaration or a call of a function of the database (042).</summary>
+public sealed class FunctionCallTests
+{
+    private const string Schema = """
+        module app;
+
+        entity E { id: Int @primary; name: String; note: String?; size: Long; }
+
+        function fold(value: String): String = "public.fold";
+        function loose(value: String?): String? = "loose";
+        """;
+
+    [Test]
+    [Arguments("\"\"")]
+    [Arguments("\"a.b.c\"")]
+    [Arguments("\".b\"")]
+    [Arguments("\"a.\"")]
+    [Arguments("\"a\tb\"")]
+    [Arguments("\"a\u0001b\"")]
+    [Arguments("\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
+    [Arguments("sqlite::\"a.b\"")]
+    [Arguments("mysql::\"a\"")]
+    [Arguments("postgres::\"a\", \"b\"")]
+    [Arguments("postgres::\"a\", postgres::\"b\"")]
+    public async Task A_name_in_the_database_that_cannot_be_used_is_reported(string target)
+    {
+        var result = Run($"function f(x: String): String = {target};");
+
+        await Assert.That(Ids(result)).Contains("ORM370");
+    }
+
+    [Test]
+    [Arguments("function std(): Int = \"a\";")]
+    [Arguments("function select(): Int = \"a\";")]
+    [Arguments("alias Word = String; function Word(): Int = \"a\";")]
+    public async Task A_name_that_something_else_has_is_reported(string declaration)
+    {
+        var result = Run(declaration);
+
+        await Assert.That(Ids(result)).Contains("ORM371");
+    }
+
+    [Test]
+    [Arguments("query q() { from fold in E select fold }")]
+    [Arguments("query q() { from e in E let fold = e.id select { fold } }")]
+    [Arguments("query q(fold: Int) { from e in E where e.id == fold select e }")]
+    public async Task A_name_of_a_unit_that_a_function_has_is_reported(string unit)
+    {
+        var result = Run(unit);
+
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+        await Assert.That(Messages(result)).Contains("fold");
+    }
+
+    [Test]
+    [Arguments("missing(e.name)", "'missing'")]
+    [Arguments("other::fold(e.name)", "'other::fold'")]
+    [Arguments("now()", "std::now")]
+    public async Task A_call_of_a_function_that_is_not_declared_is_reported(
+        string call,
+        string named
+    )
+    {
+        var result = Run($"query q() {{ from e in E select {{ f = {call} }} }}");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM372"]);
+        await Assert.That(Messages(result)).Contains(named);
+    }
+
+    [Test]
+    [Arguments("fold()")]
+    [Arguments("fold(e.name, e.name)")]
+    [Arguments("fold(e.id)")]
+    [Arguments("fold(e.note)")]
+    [Arguments("fold(loose(e.name))")]
+    public async Task An_argument_that_the_function_does_not_take_is_reported(string call)
+    {
+        var result = Run($"query q() {{ from e in E select {{ f = {call} }} }}");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM373"]);
+    }
+
+    [Test]
+    [Arguments("entity F { id: Int @primary; name: String @default(fold(\"a\")); }")]
+    [Arguments("@check(fold(name) != \"\") entity F { id: Int @primary; name: String; }")]
+    public async Task A_call_in_a_definition_is_reported_with_its_reason(string entity)
+    {
+        var result = Run(entity);
+
+        await Assert.That(Ids(result)).Contains("ORM374");
+        await Assert.That(Messages(result)).Contains("the same result every time");
+    }
+
+    [Test]
+    [Arguments("query q(x: Int) { select x }")]
+    [Arguments("query q() { select std::now() }")]
+    [Arguments("query q(x: optional String) { select loose(x) }")]
+    [Arguments("query q() { select fold(\"a\") where true }")]
+    [Arguments("query q() { select distinct fold(\"a\") }")]
+    public async Task A_query_without_from_that_does_more_than_select_calls_is_reported(string unit)
+    {
+        var result = Run(unit);
+
+        await Assert.That(Ids(result)).Contains("ORM375");
+    }
+
+    [Test]
+    [Arguments("query q(x: String) { from e in E where fold(e.name) == fold(x) select e }")]
+    [Arguments("query q() { from e in E order by fold(e.name) select { f = fold(e.name) } }")]
+    [Arguments("query q() { from e in E select { f = loose(e.note) } }")]
+    [Arguments("query q() { from e in E where loose(e.note) is null select e }")]
+    [Arguments("query q(x: String) { select fold(x) }")]
+    [Arguments("query q(x: String) { select { a = fold(x), b = loose(x) } }")]
+    public async Task A_call_that_the_declaration_allows_builds(string unit)
+    {
+        var result = Run(unit);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_declaration_that_is_not_finished_leaves_the_function_after_it()
+    {
+        var result = Run(
+            """
+            function a(x: String) String = "a"
+            function b(): String = "b";
+            query q() { select b() }
+            """
+        );
+
+        await Assert.That(Ids(result)).DoesNotContain("ORM372");
+        await Assert.That(Ids(result)).IsNotEmpty();
+    }
+
+    private static IEnumerable<string> Ids(GeneratorDriverRunResult result) =>
+        result.Diagnostics.Select(x => x.Id);
+
+    private static string Messages(GeneratorDriverRunResult result) =>
+        string.Join(
+            '\n',
+            result.Diagnostics.Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+        );
+
+    private static GeneratorDriverRunResult Run(string rest) =>
+        GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", $"{Schema}\n{rest}"))
+            .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
+            .GetRunResult();
+}

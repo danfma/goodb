@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -72,6 +75,30 @@ internal static class UnitWriter
         if (group is not null && isReadByLocalFunction)
         {
             writer.Line($"var {SessionName} = this.Session;");
+        }
+    }
+
+    /// <summary>
+    /// Refuses, before any statement runs, a session of a database that has no name for a function of the unit (042).
+    /// </summary>
+    public static void WriteUnavailable(
+        SourceWriter writer,
+        IReadOnlyList<UnavailableOn> unavailable
+    )
+    {
+        foreach (var (database, function) in unavailable)
+        {
+            var dialect = DialectRenderers.All.First(x => x.Database == database).EnumMember;
+            var message = $"Goodb: function '{function}' has no name for {database}.";
+
+            writer
+                .Open(
+                    $"if ({SessionName}.Dialect == global::Goodb.Abstractions.Providers.DialectId.{dialect})"
+                )
+                .Line(
+                    $"throw new global::System.NotSupportedException({SymbolDisplay.FormatLiteral(message, quote: true)});"
+                )
+                .Close();
         }
     }
 
