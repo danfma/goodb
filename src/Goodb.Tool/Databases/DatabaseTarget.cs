@@ -86,10 +86,33 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
     }
 
     // Only SQLite and its provider know which file a URI or |DataDirectory| names, so of those nothing is proven.
-    private static bool IsAbsentPath(string dataSource) =>
-        !IsUri(dataSource)
-        && !dataSource.Contains("|DataDirectory|", StringComparison.OrdinalIgnoreCase)
-        && !File.Exists(dataSource);
+    private static bool IsAbsentPath(string dataSource)
+    {
+        if (
+            IsUri(dataSource)
+            || dataSource.Contains("|DataDirectory|", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        // File.Exists is false also of a file in a directory that may not be read.
+        try
+        {
+            File.GetAttributes(dataSource);
+        }
+        catch (Exception failure)
+            when (failure is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return false;
+    }
 
     private static bool IsUri(string dataSource) =>
         dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
