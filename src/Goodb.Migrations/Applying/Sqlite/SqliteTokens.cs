@@ -80,6 +80,7 @@ internal readonly record struct SqliteToken(SqliteTokenKind Kind, string Value)
             '\'' => Quoted(sql, at, '\'', SqliteTokenKind.Text, tokens),
             '"' or '`' => Quoted(sql, at, first, SqliteTokenKind.Name, tokens),
             '[' => Quoted(sql, at, ']', SqliteTokenKind.Name, tokens),
+            _ when IsOfANumber(sql, at) => Number(sql, at, tokens),
             _ when IsOfAWord(first) => Word(sql, at, tokens),
             _ => Symbol(sql, at, tokens),
         };
@@ -130,6 +131,34 @@ internal readonly record struct SqliteToken(SqliteTokenKind Kind, string Value)
 
         return end;
     }
+
+    // A number is one token, with its point and the sign of its exponent.
+    private static int Number(string sql, int at, List<SqliteToken> tokens)
+    {
+        var end = at + 1;
+
+        while (
+            end < sql.Length
+            && (IsOfAWord(sql[end]) || sql[end] == '.' || IsSignOfExponent(sql, at, end))
+        )
+        {
+            end++;
+        }
+
+        tokens.Add(new SqliteToken(SqliteTokenKind.Word, sql[at..end]));
+
+        return end;
+    }
+
+    private static bool IsOfANumber(string sql, int at) =>
+        char.IsAsciiDigit(sql[at])
+        || (sql[at] == '.' && at + 1 < sql.Length && char.IsAsciiDigit(sql[at + 1]));
+
+    // Not of a number in base 16, where an 'e' is a digit.
+    private static bool IsSignOfExponent(string sql, int from, int at) =>
+        sql[at] is '+' or '-'
+        && sql[at - 1] is 'e' or 'E'
+        && !sql.AsSpan(from).StartsWith("0x", StringComparison.OrdinalIgnoreCase);
 
     private static int Symbol(string sql, int at, List<SqliteToken> tokens)
     {

@@ -123,6 +123,29 @@ public sealed class SqliteRebuildMigrationTests
             .IsEquivalentTo(customers);
     }
 
+    // What the guard reads of a table has to be what Goodb wrote, however a number is written.
+    [Test]
+    [Arguments("Double @default(0.5)")]
+    [Arguments("Double @default(-2.5)")]
+    [Arguments("Decimal @default(1.5)")]
+    [Arguments("Int @default(-1)")]
+    [Arguments("Double @default(100000000000000000000.0)")]
+    [Arguments("String @default(\"a.b -1 ''\")")]
+    [Arguments("Bool @default(false)")]
+    public async Task A_table_with_a_default_is_rebuilt(string member)
+    {
+        var shop = Shop.Replace("  code: String?;", $"  code: String?;\n  rate: {member};");
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(shop);
+        await database.ExecuteAsync(Rows);
+
+        await database.AppliesAsync(shop, NewDefault);
+
+        await Assert.That((await database.RecordedSqlAsync())[^1]).Contains("goodb_rebuild");
+        await Assert.That(await database.DifferenceAsync(shop, NewDefault)).IsEmpty();
+    }
+
     [Test]
     public async Task A_restored_reference_gets_its_foreign_key_by_a_rebuild()
     {
