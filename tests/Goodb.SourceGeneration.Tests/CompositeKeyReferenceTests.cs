@@ -166,8 +166,6 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(message).Contains(why);
     }
 
-    // Each entity of the chain doubles the values of the key, so a long one has too many columns, which is found without
-    // walking all of them.
     // Each level is resolved once: twice at each would be a million times here, and the build would not end.
     [Test]
     [Timeout(30_000)]
@@ -195,6 +193,8 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // Each entity of the chain doubles the values of the key, so a long one has too many columns, which is found without
+    // walking all of them.
     [Test]
     [Timeout(30_000)]
     [Arguments(6)]
