@@ -393,3 +393,36 @@ query sticker(tag: String) {
 query drawer_stickers(id: Int) {
   from d in Drawer where d.id == id select d { id, labels: { tags, amounts, seen, alarms } }
 }
+
+# A composite key (040): held by two columns, bound and read by each, and looked up by its struct.
+@primary(row, column)
+entity Seat {
+  row: Int;
+  column: Int;
+  at: DateTime;
+  bookings: Set<Booking>;
+}
+
+entity Booking {
+  id: Int @primary;
+  seat: Seat;
+}
+
+mutation add_seat(row: Int, column: Int, at: DateTime) {
+  insert Seat s { s.row = row, s.column = column, s.at = at }
+}
+
+mutation book(id: Int, seat: Seat) { insert Booking b { b.id = id, b.seat = seat } }
+
+query seat_bookings(seat: Seat) {
+  from s in Seat
+  where s.bookings.Any(b => b.seat == seat)
+  select s { row, column, bookings: { id, seat: { row, column } } }
+}
+
+query bookings_of(seat: Seat) {
+  from b in Booking
+  where b.seat == seat
+  select b
+}
+
