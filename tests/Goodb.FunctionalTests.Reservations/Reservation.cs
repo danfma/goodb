@@ -5,12 +5,12 @@ public sealed record Reservation(
     Guid Id,
     int Day,
     int Slot,
-    Room Room,
-    IReadOnlySet<Attendee> Attendees
+    Room Resource,
+    IReadOnlySet<Attendee> Participants
 )
 {
     public bool IsAttendedBy(Guid attendee) =>
-        Attendees.Contains(new Attendee(attendee, string.Empty));
+        Participants.Contains(new Attendee(attendee, string.Empty));
 }
 
 public sealed record Room(Guid Id, string Name);
