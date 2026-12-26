@@ -9,7 +9,7 @@ src/
 ├── Goodb.Abstractions/        stable kernel contracts and low-level types
 ├── Goodb.Core/                runtime engine, sessions, diagnostics, schema apply
 ├── Goodb.Language/            front end of GoodbQL, without Roslyn: parsers, model, validation, naming, SQL
-├── Goodb.LanguageServer/      the language server: the diagnostics of the build while a file is written
+├── Goodb.LanguageServer/      the language server: diagnostics, colors of names, definition and hover
 ├── Goodb.Migrations/          migration engine
 ├── Goodb.SourceGeneration/    the source generator: C# emission and diagnostics for Roslyn
 ├── Goodb.Provider.PostgreSql/ PostgreSQL provider adapter
@@ -62,7 +62,9 @@ needs a second assembly fails to load where only the generator is handed over. T
 
 Its types are internal and keep the `Goodb.SourceGeneration` namespaces they had in the generator. It is a package
 because `Goodb.Migrations` refers to it: the engine takes from it the column types, the key clauses and the byte limit of
-names, and `Goodb.LanguageServer` asks it what is wrong with a project (`ProjectCheck` and `MigrationCheck`). The server
+names, and `Goodb.LanguageServer` asks it what is wrong with a project (`ProjectCheck` and `MigrationCheck`), what
+each name of it names (`NameIndex`) and what there is to show of one (`Hovering`). The signature of a unit in C# is
+derived once, in `UnitSignature`, for the generator and for a hover. The server
 uses its internals and neither Roslyn nor MSBuild (specs/039-language-server).
 
 ## Abstraction Groups

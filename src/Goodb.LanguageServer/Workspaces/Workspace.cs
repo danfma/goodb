@@ -15,6 +15,10 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
     private Dictionary<DocumentUri, ProjectFolder?> _projectsByFile = [];
     private Dictionary<ProjectFolder, SavedProject> _projects = [];
     private Dictionary<DocumentUri, ProjectDiagnosis> _alone = [];
+
+    // Kept apart from those that are loaded: one without an open document would be asked for by nothing else.
+    private readonly HashSet<ProjectFolder> _failed = [];
+
     private Revision? _lookedAt;
     private Revision? _lookedAtOpenings;
 
@@ -102,7 +106,8 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
     )
     {
         var folders = _projects
-            .Keys.Union(owners.Values.OfType<Owner.Project>().Select(x => x.Folder))
+            .Keys.Union(_failed)
+            .Union(owners.Values.OfType<Owner.Project>().Select(x => x.Folder))
             .ToList();
         var analyses = new Dictionary<ProjectFolder, ProjectAnalysis>();
 
@@ -115,6 +120,7 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
                 {
                     // Loaded again, as new, by the next diagnosis.
                     _projects.Remove(folder);
+                    _failed.Add(folder);
 
                     return FailedAnalysis(state.Open.Where(x => owners[x.Uri].Is(folder)), failure);
                 }
@@ -137,11 +143,19 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         CancellationToken cancellationToken
     )
     {
+        if (_failed.Contains(folder) && store.NearestProject(folder.Path) != folder)
+        {
+            _failed.Remove(folder);
+
+            return null;
+        }
+
         if (!_projects.TryGetValue(folder, out var project))
         {
             project = SavedProject.In(folder, store, guard);
             project.Reload();
             _projects.Add(folder, project);
+            _failed.Remove(folder);
         }
         else if (
             (changes.IsDiskChanged || changes.MayMoveProjects)
