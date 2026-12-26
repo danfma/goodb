@@ -15,4 +15,7 @@ internal interface IProjectStore
     bool IsFolder(string path);
 
     SavedFile Read(string path);
+
+    /// <summary>Whether the folder of a file lists one under exactly this name.</summary>
+    bool Lists(string path);
 }

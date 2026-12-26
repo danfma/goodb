@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Names;
+namespace Goodb.SourceGeneration.Hovers;
 
 /// <summary>A declaration as its file writes it.</summary>
 /// <param name="Text">The text, without the indentation of its first line.</param>
@@ -23,7 +24,7 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
     )
     {
         var path = name.FilePath;
-        var index = new NameIndex();
+        var index = new NameIndex(keepsDeclarations: true);
         index.Read(path, text);
 
         var file = FileDeclarations.Read(path, text);
@@ -78,6 +79,7 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         var lines = Lines(text.Substring(0, lineStart));
         var comment = new List<string>();
         var isInBlock = false;
+        var beforeBlock = 0;
 
         // The last piece is what stands before the declaration on its own line.
         for (var i = lines.Length - 2; i >= 0; i--)
@@ -86,6 +88,13 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
 
             if (isInBlock)
             {
+                // A comment that opens after code is that code's, with every line of it.
+                if (line.IndexOf("/*", System.StringComparison.Ordinal) > 0)
+                {
+                    comment.RemoveRange(beforeBlock, comment.Count - beforeBlock);
+                    break;
+                }
+
                 isInBlock = !line.StartsWith("/*", System.StringComparison.Ordinal);
                 comment.Add(isInBlock ? line.TrimStart('*').Trim() : line.Substring(2).Trim());
             }
@@ -100,7 +109,7 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
             else if (line.EndsWith("*/", System.StringComparison.Ordinal))
             {
                 var body = line.Substring(0, line.Length - 2);
-                var opening = body.IndexOf("/*", System.StringComparison.Ordinal);
+                var opening = body.LastIndexOf("/*", System.StringComparison.Ordinal);
 
                 // A comment that follows code is that code's.
                 if (opening > 0)
@@ -109,6 +118,8 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
                 }
 
                 isInBlock = opening < 0;
+                beforeBlock = comment.Count;
+
                 comment.Add(
                     opening == 0 ? body.Substring(2).Trim() : body.TrimStart().TrimStart('*').Trim()
                 );

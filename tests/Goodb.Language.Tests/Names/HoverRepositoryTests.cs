@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Hovers;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
 
