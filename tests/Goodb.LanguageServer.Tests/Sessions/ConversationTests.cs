@@ -50,7 +50,7 @@ public sealed class ConversationTests
         var early = await session.Client.Request("textDocument/hover");
         await session.Client.Request("initialize", new JsonObject());
         var twice = await session.Client.Request("initialize", new JsonObject());
-        var unknown = await session.Client.Request("textDocument/hover");
+        var unknown = await session.Client.Request("textDocument/references");
         await session.Client.Request("shutdown");
         var late = await session.Client.Request("textDocument/hover");
         session.Client.Notify("exit", null);
