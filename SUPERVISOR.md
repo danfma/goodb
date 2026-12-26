@@ -5,6 +5,7 @@
 - `integration/night` is at `3a963244`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`. `night/ports-integrated` is there too: SQLite can begin.
 - Draft pull request to `main`: #7. Its CI at `3a963244` is green.
 - **Parked**: `43-definition-and-hover`, as `night/parked-43-definition-and-hover` (`95331a59`). It works and its checks are green; `backend-reviewer` refused it four times, the last three for style alone, and the limit is three rounds. **For the owner**: bring it in, or not (see its section).
+- **Parked**: `44-composite-references`, as `night/parked-44-composite-references` (`b5c21b4e`). Its checks are green; `backend-reviewer` refused its fourth run for a gap in the replay, which is corrected in a last commit that no reviewer read. **`45` and `46` stand on it. For the owner**: bring it in, or not (see its section).
 - Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
 - Before `031-i-sqlite` and `031-h-commands` come in: the points for each under `42-ports-for-sqlite`.
 - In the own queue: `CommitAsync` on a connection that already fell.
@@ -429,3 +430,84 @@ At `95331a59` (one `foreach` of the server and three blank lines) only these ran
 4. `NameIndex` keeps a type or a signature in one string; `UnitSignature` makes `Units` and `Query`/`Command` depend on each other.
 5. `DiskSight.Sees` reads as a question and registers watchers. "Is below this folder" is written in five places.
 6. Reported by the worker, not reproduced here: long chains of `alias`, `extending` or `let` take quadratic time (134 s for 100,000 aliases); `Goodb.Spatial.PostgreSql.Tests` has no tests.
+
+## 44-composite-references: references to an entity with a composite key (040)
+
+**Parked, not in `integration/night`**: `night/parked-44-composite-references`, last commit `b5c21b4e`, linear, directly over `3a963244`. It has the commits of `040-composite-references`, rebased (`da0499df` was in the base already), and eight of the integration.
+
+**Why.** `backend-reviewer` refused it in its fourth run, which is the third after a correction, and the limit is three. Unlike `43`, what it found was behaviour, not style:
+
+| Run | Commit | Verdict | What blocked |
+| --- | --- | --- | --- |
+| 1 | `dcdc1c05` | refused | a query without `from` gave a key parameter no type; `alter` to the columns of another composite key needed no `declare`; a part of a key named as the key type did not compile; style |
+| 2 | `48f9b4ef` | approved with remarks | nothing |
+| 3 | `db06a837` | refused | a value, or a reference to a key of one column, altered to a composite key that a later statement of the file creates needed no `declare` |
+| 4 | `95c72647` | refused | the same, when the member is altered twice, or restored from a value |
+
+`b5c21b4e` corrects run 4 (10 new cases in `NarrowingTests`), and **no reviewer has read it**.
+
+**`45-shared-key-parts` stands on this branch, and `46` on that one.** They can go on over the parked branch, but cannot come in before it.
+
+**Corrected in the integration**
+
+- The three points of run 1, and those of runs 3 and 4.
+- `create` over a kept entity whose reference is composite wrote a `drop` as advice where a `restore` was right. Then, found by the second architecture review: once a kept key went through an entity that was dropped or had lost its key, **every `create` of the project threw**.
+- A part of a key is followed by the entity it is bound to. By name, an entity that took the name of another gave it its key.
+- A new entity with the name of a dropped one is not taken for it in the key of a kept entity.
+- The names of the parts of a key in columns that hold them are in the index of names.
+
+**Verification** of `b5c21b4e`, everything green in one run:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 835 (+27) |
+| `Goodb.Migrations.Tests` | 321 (+4) |
+| `Goodb.LanguageServer.Tests` | 101 |
+| `Goodb.Parity.Tests` | 221 (+4) |
+| `Goodb.SourceGeneration.Tests` | 3349 (-4: the worker rewrote the tests of composite keys) |
+| `Goodb.Providers.ConformanceTests` | 1415 (+30) |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+**Claims of the report tried**
+
+- By undoing the core of four: joins and collections by the first column alone, a held part found by its name, no all-or-none check: 10 of 29 conformance tests fail; the names of held parts left out: the sweep of names fails.
+- The generated code of the functional tests, parity and benchmarks, which have no composite key, is identical to that of the base (before the corrections of the reviews).
+- 34 migrations over rows, tried by hand: right, or refused.
+
+**Not run**: the benchmarks; the CI on x64, since the branch is in no pull request.
+
+**Reviewers**: `architecture-reviewer` refused twice (the two defects of `create`) and approved `db06a837`; it did not read what came after. `backend-reviewer`: above.
+
+**Decisions**
+
+- Parked by the rule. The defects of run 4 were corrected all the same, because two tasks stand on the branch.
+- No brief in the own queue to try again, as for `43`: it would only start the count of rounds anew.
+
+**For the owner**
+
+1. Bring it in, or not. What no reviewer read is one commit of the replay, `b5c21b4e`. `integration/night` can take the branch as a fast-forward while it stays at `3a963244`.
+2. An entity with `@primary(a, b)` that nothing refers to has other C# now: a key type, `Equals` and `GetHashCode`. The brief asks for it (item 4), but it changes the code of who has one.
+3. `order:` and `key:` through a reference are refused (`ORM176`, `ORM178`), and `= value` for existing rows of a composite reference too (`ORM342`). `ORM343`, an entity with the name of a key type, was not in the brief.
+4. Columns that were kept do not follow the rename of a part of the key: `restore` asks for the old name, or `create` writes a `declare`.
+
+**For `45-shared-key-parts`**
+
+1. A shared column is of several members. `ColumnNameRules` refuses that (`ORM013`); `TableLowering`, `EntityColumns` and `EntityEmitter` would write it twice; `ColumnDef.Member` and `PhysicalColumn.Member` hold one.
+2. `PhysicalLowering.PartsOf` makes a dictionary by column, and throws when two references share one.
+3. The all-or-none check may only cover the columns of the reference alone. A `drop` or a `keep` of the reference may not take the column of the owner. An assignment writes all the columns today.
+4. A reference to a `@unique`: `KeyColumns`, `CompositeValue`, `EntityKeyProperties` and `OrphanQuery` all suppose the primary key, and one key for each entity.
+5. "Is the member held by the same columns?" is answered in `EntityAlteration.RefuseOtherKey` and in `ColumnAlteration`. Give it one owner before it learns of shared parts.
+
+**Follow-ups**
+
+1. `create` advises `alter entity X { drop member; }` for a kept reference to a dropped entity. When the member is part of the key of X, the replay refuses that without a `declare`. It was so before.
+2. The narrowing of a value altered to a later entity with a key of one column is not checked. It was so before.
+3. For SQLite: the pairing of parts lives in `Translation/PostgreSql/ColumnComparison.cs` and has to move up; the query of orphans is written twice (`OrphanQuery`, `OrphanedRows`).
+4. `KeylessTargetRule` asks `HasIdentity` for a target of the project, and the whole key for one of the replay.
+5. `UnitScope` has some 1,280 lines: what follows a path into a key can leave it. `MemberShape.Parts` is empty for a member of one column.
