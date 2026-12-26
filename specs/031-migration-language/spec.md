@@ -56,7 +56,7 @@ alter entity Customer {
 
 update Customer c where c.phone is null set { c.phone = "" }
 
-sql(postgres) { UPDATE app.customer SET phone = trim(phone); }   // only on PostgreSQL
+postgres::sql { UPDATE app.customer SET phone = trim(phone); }   // only on PostgreSQL
 sql { DELETE FROM audit WHERE id < 0; }                          // on every database
 ```
 
@@ -93,7 +93,7 @@ the migration (`= value`, see [Required members](#required-members)).
 They are the base of this text and are not reopened.
 
 With the request: nothing real is deleted unless a migration says `drop`; a kept required column loses `NOT NULL`;
-`create` writes `drop` and `rename` only as comments; `status` lists what was kept; `sql` and `sql(dialects)`; `insert`,
+`create` writes `drop` and `rename` only as comments; `status` lists what was kept; `sql` and `sql(dialects)` (written `postgres::sql` and `sqlite::sql` since 038, see [`sql`](#sql)); `insert`,
 `update`, `delete` with literals, compiled against the schema at that point; order by file number, no header, a gap or a
 repeated number is an error; a lock file for branches and `migration rebase`; identity is name plus hash; an applied
 migration that changed is refused; `migration script`; the history keeps the SQL that ran; no converter for JSON.
@@ -215,8 +215,8 @@ removal     := "@unique" "(" identifier {"," identifier} ["," "name" ":" String]
 structural  := the statements that begin with create, alter, rename, keep, restore or drop
 Name        := [ module "." ] identifier
 value       := literal | "std::now()" | "todo"
-sql         := "sql" [ "(" dialect { "," dialect } ")" ] "{" text "}"
-dialect     := "postgres" | "sqlite"
+sql         := [ database "::" ] "sql" "{" text "}"
+database    := "postgres" | "sqlite"
 ```
 
 A statement that ends in `}` takes an optional `;`. Any other ends in `;`.
@@ -618,11 +618,19 @@ does and goes with it; nothing parses that text back. So existing snapshots are 
 
 ### `sql`
 
-`sql { … }` runs on every database; `sql(postgres) { … }` and `sql(postgres, sqlite) { … }` only on those named. The others
-skip it and `apply` says so:
+`sql { … }` runs on every database; `postgres::sql { … }` and `sqlite::sql { … }` in that one only. `database::thing` is
+the rule of the whole language: it exists in that database only, as `std::now()` belongs to `std`. There is no form that
+names a list: write one block for each. Neither word is reserved, and only `sql` directly after `postgres::` or
+`sqlite::` is read as the block of a database. Any other name before `::` is `ORM380`.
+
+`sql(postgres) { … }`, which named the databases before, is `ORM105` with the new text (`sql(postgres, sqlite)` is `sql`),
+and `tooling/convert-annotations` rewrites it. The hash of a migration is that of its text, so a rewritten file is locked
+again (`migration lock`).
+
+The other database skips a block, and `apply` says so:
 
 ```text
-0005_search: sql(postgres) block at line 3 skipped on SQLite.
+0005_search: postgres::sql block at line 3 skipped on SQLite.
 ```
 
 The body is sent as it is, inside the transaction of the migration. It may hold several statements. It may not hold
@@ -652,7 +660,7 @@ error `ORM238`**, and the author writes one block per database. So `sql { SELECT
 `sql { SELECT $$ } $$; }` is refused instead of being cut in the wrong place for one of them.
 
 ```goodbql
-sql(postgres) {
+postgres::sql {
   DO $$ BEGIN RAISE NOTICE '}'; END $$;   -- braces and quotes inside a dollar quote do not count
 }
 ```
@@ -671,8 +679,8 @@ For a change the tool cannot write, and for one already made by hand:
 declare {
   alter entity Customer { alter id: Uuid @primary; }
 } run {
-  sql(postgres) { … statements written by hand … }
-  sql(sqlite)   { … }
+  postgres::sql { … statements written by hand … }
+  sqlite::sql   { … }
 }
 ```
 
@@ -708,8 +716,8 @@ Every migration runs in one transaction, with its history row. PostgreSQL refuse
 ```goodbql
 without transaction;
 
-sql(postgres) { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
-sql(postgres) { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }
+postgres::sql { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
+postgres::sql { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }
 ```
 
 - It holds `sql` blocks only, **exactly one statement in each** (`ORM247`): PostgreSQL runs several statements sent
@@ -1121,7 +1129,7 @@ data and `sql` statements in those files did not run. A `unique` that the databa
 **Names from older versions of Goodb.** A database may hold a key or `unique` under another name than the files derive.
 PostgreSQL SQL therefore looks a constraint up **by name, and a primary key, `unique` or foreign key also by kind and
 columns** (as the key is today). A `check` has only its name: rename it once, with
-`sql(postgres) { ALTER TABLE … RENAME CONSTRAINT … }`, to the name the files derive. Two `unique`
+`postgres::sql { ALTER TABLE … RENAME CONSTRAINT … }`, to the name the files derive. Two `unique`
 constraints over the same columns, left by an earlier version, are both removed when the files have none left. One that a
 foreign key depends on makes the removal fail (`2BP01`), under whatever name: the files never record as removed a rule
 that is in force. A constraint is found by columns when it is over exactly as many as asked for, each name cut at 63
@@ -1166,7 +1174,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM235` | Stale hash (warning) | warning | `0003_tidy changed since its line was written. Run 'goodb migration lock'.` |
 | `ORM236` | Statement does not fit the schema at that point | yes | `0004_x.goml(3): Customer has no member 'fax'; 0002_add_email dropped it at line 6.` `0005_y.goml(2): Order.coupon still refers to Coupon; keep or drop it first.` |
 | `ORM237` | `todo` left | yes | `0005_key.goml(7): write what this has to do, in place of 'todo'.` |
-| `ORM238` | `sql` block: no end, databases disagree, or transaction statement | yes | `0005_x.goml(2): postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite).` |
+| `ORM238` | `sql` block: no end, databases disagree, or transaction statement | yes | `0005_x.goml(2): postgres and sqlite read this block to different ends. Write postgres::sql and sqlite::sql.` |
 | `ORM239` | Data statement does not compile (same checks as a mutation) | yes | `0006_x.goml(4): 'c.phone' is a String; 3 is not.` |
 | `ORM240` | Applied migration changed | tool | `add_email was applied with another content. Restore the file; write a new migration for the change.` |
 | `ORM241` | Applied migration without a file | tool | `The database has 'add_fax', which no file has: it is ahead of this directory.` |
@@ -1305,11 +1313,11 @@ alter entity Customer {
   rename mail to email;
 }
 
-sql(postgres) {
+postgres::sql {
   INSERT INTO shop.note (id, customer_id, text)
   SELECT id, id, notes FROM shop.customer WHERE notes IS NOT NULL;
 }
-sql(sqlite) {
+sqlite::sql {
   INSERT INTO "shop.note" (id, customer_id, text)
   SELECT id, id, notes FROM "shop.customer" WHERE notes IS NOT NULL;
 }
@@ -1666,7 +1674,7 @@ annotations; `Lexer.cs` (one token for the body of `sql`; `//` came with A). `GL
   returns `SqlBlockEnd(int? CloseBrace, string? Problem, int StatementCount)`.
 
 **Rules that are easy to miss.** The lexer reads the whole file at once and a `sql` body is not GoodbQL: it asks the
-scanner for the end and emits one token. `sql {` and `sql(…) {` begin a block anywhere but after `entity`, `module` or a
+scanner for the end and emits one token. `sql {` and `database::sql {` begin a block; `sql {` anywhere but after `entity`, `module` or a
 `.`: `create entity sql {` is an entity, `sql: String;` a member. So a `;` forgotten before a block is one error, and the
 SQL is not read as GoodbQL. A constraint annotation may be repeated on a member here
 (no `ORM107`). Collections of entities are refused. `insert`, `update` and `delete` are `ORM230` with the advice to use `sql`. The
