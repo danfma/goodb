@@ -60,6 +60,14 @@ internal sealed class TokenStream
 
     public bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
 
+    /// <summary>The place of the first token that passes of those read from <paramref name="start"/>; null for none.</summary>
+    public int? FirstReadSince(int start, System.Predicate<Token> passes)
+    {
+        var found = _tokens.FindIndex(start, _pos - start, passes);
+
+        return found < 0 ? null : found;
+    }
+
     public bool IsKeyword(string keyword) =>
         Current.Kind == TokenKind.Identifier && Current.Text == keyword;
 
