@@ -1,0 +1,37 @@
+using System.Collections.Generic;
+
+namespace Goodb.SourceGeneration.Names;
+
+/// <summary>What there is to show of the name at a place: what declares it and what it is in C# and in the database.</summary>
+/// <param name="Kind">What it is the name of.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Declaration">The text that declares it, as written; null when no parser said which it is.</param>
+/// <param name="Comment">The comments directly above the declaration, without their marks.</param>
+/// <param name="Type">The type of a parameter, a <c>let</c>, a <c>with</c> or the entity of a row.</param>
+/// <param name="Signature">The method of a unit in C#.</param>
+/// <param name="Places">The columns of a member.</param>
+internal sealed record Hover(
+    NameKind Kind,
+    string Name,
+    string? Declaration,
+    string? Comment,
+    string? Type,
+    string? Signature,
+    IReadOnlyList<MemberPlace> Places
+);
+
+/// <summary>A column that holds a member.</summary>
+/// <param name="Owner">The entity, or the entity and the member of it, whose table it is.</param>
+/// <param name="Schema">The database schema of the table.</param>
+/// <param name="Table">The table.</param>
+/// <param name="Column">The column.</param>
+/// <param name="IsOfElements">
+/// Whether it is in the table of the elements of a collection, which point back through it.
+/// </param>
+internal sealed record MemberPlace(
+    string Owner,
+    string Schema,
+    string Table,
+    string Column,
+    bool IsOfElements = false
+);
