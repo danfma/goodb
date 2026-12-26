@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Tool.CommandLine;
 
@@ -26,10 +27,13 @@ internal sealed record TargetFramework(
 /// <summary>Asks MSBuild about a project, with the configuration and framework of a request.</summary>
 internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest request)
 {
-    public async Task<TargetFramework> TargetFrameworkAsync()
+    public async Task<TargetFramework> TargetFrameworkAsync(CancellationToken cancellationToken)
     {
         using var answer = await QueryAsync(
-            "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkIdentifier,TargetFrameworkVersion"
+            [
+                "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkIdentifier,TargetFrameworkVersion",
+            ],
+            cancellationToken
         );
 
         return new TargetFramework(
@@ -42,15 +46,18 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
     }
 
     /// <summary>Where the assembly of the project and those it runs with are, whether they are there or not.</summary>
-    public async Task<BuiltProject> LocateAsync()
+    public async Task<BuiltProject> LocateAsync(CancellationToken cancellationToken)
     {
         // Resolves the references without building them, and takes those of packages from where they are.
         using var answer = await QueryAsync(
-            "-target:ResolveAssemblyReferences",
-            "-property:BuildProjectReferences=false",
-            "-property:CopyLocalLockFileAssemblies=true",
-            "-getProperty:TargetPath",
-            "-getItem:ReferenceCopyLocalPaths"
+            [
+                "-target:ResolveAssemblyReferences",
+                "-property:BuildProjectReferences=false",
+                "-property:CopyLocalLockFileAssemblies=true",
+                "-getProperty:TargetPath",
+                "-getItem:ReferenceCopyLocalPaths",
+            ],
+            cancellationToken
         );
 
         var dependencies = answer
@@ -64,7 +71,10 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
         return new BuiltProject(project, Property(answer, "TargetPath"), dependencies);
     }
 
-    private async Task<JsonDocument> QueryAsync(params string[] queries)
+    private async Task<JsonDocument> QueryAsync(
+        IReadOnlyList<string> queries,
+        CancellationToken cancellationToken
+    )
     {
         var arguments = new List<string> { "msbuild", project, "-nologo", "-nodeReuse:false" };
         arguments.AddRange(queries);
@@ -79,7 +89,7 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
             arguments.Add($"-property:TargetFramework={request.Framework}");
         }
 
-        var run = await DotnetCli.RunAsync(project, arguments);
+        var run = await DotnetCli.RunAsync(project, arguments, cancellationToken);
 
         if (run.ExitCode != 0)
         {

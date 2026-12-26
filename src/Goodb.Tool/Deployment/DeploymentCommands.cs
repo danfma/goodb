@@ -98,7 +98,9 @@ internal static class DeploymentCommands
     {
         try
         {
-            var sources = ProjectSchema.Read(await ProjectBuild.OfAsync(request, Console.Error));
+            var sources = ProjectSchema.Read(
+                await ProjectBuild.OfAsync(request, Console.Error, cancellationToken)
+            );
 
             var missing = await new MigrationStatusReader(
                 directory,

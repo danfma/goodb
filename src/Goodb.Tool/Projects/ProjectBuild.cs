@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Tool.CommandLine;
 
@@ -14,23 +15,24 @@ internal static class ProjectBuild
     /// <summary>Builds the project, unless told not to, and asks MSBuild where the assemblies are.</summary>
     /// <param name="asked">The project and how to build it.</param>
     /// <param name="progress">
-    /// Where it says that it builds; standard output when not given. A command whose output is its result gives
-    /// standard error.
+    /// Where it says that it builds: standard error for a command whose output is its result.
     /// </param>
+    /// <param name="cancellationToken">Cancellation token, which stops the build.</param>
     public static async Task<BuiltProject> OfAsync(
         ProjectRequest asked,
-        TextWriter? progress = null
+        TextWriter progress,
+        CancellationToken cancellationToken
     )
     {
         var project = ProjectFile.From(asked.Project);
-        var request = await ForOneFrameworkAsync(project, asked);
+        var request = await ForOneFrameworkAsync(project, asked, cancellationToken);
 
         if (!request.NoBuild)
         {
-            await BuildAsync(project, request, progress ?? Console.Out);
+            await BuildAsync(project, request, progress, cancellationToken);
         }
 
-        var built = await new ProjectEvaluation(project, request).LocateAsync();
+        var built = await new ProjectEvaluation(project, request).LocateAsync(cancellationToken);
 
         return File.Exists(built.AssemblyPath)
             ? built
@@ -45,10 +47,13 @@ internal static class ProjectBuild
     // build what the tool cannot load.
     private static async Task<ProjectRequest> ForOneFrameworkAsync(
         ProjectFile project,
-        ProjectRequest request
+        ProjectRequest request,
+        CancellationToken cancellationToken
     )
     {
-        var target = await new ProjectEvaluation(project, request).TargetFrameworkAsync();
+        var target = await new ProjectEvaluation(project, request).TargetFrameworkAsync(
+            cancellationToken
+        );
 
         if (target.IsChosen)
         {
@@ -57,12 +62,17 @@ internal static class ProjectBuild
             return request;
         }
 
-        return target.Listed is [var only]
-            ? await ForOneFrameworkAsync(project, request with { Framework = only })
-            : throw new CommandFailedException(
+        if (target.Listed is not [var only])
+        {
+            throw new CommandFailedException(
                 $"'{project.Name}' targets several frameworks ({string.Join(';', target.Listed)}). "
                     + "Choose one with --framework."
             );
+        }
+
+        var chosen = request with { Framework = only };
+
+        return await ForOneFrameworkAsync(project, chosen, cancellationToken);
     }
 
     private static void RequireLoadable(ProjectFile project, TargetFramework target)
@@ -85,7 +95,8 @@ internal static class ProjectBuild
     private static async Task BuildAsync(
         ProjectFile project,
         ProjectRequest request,
-        TextWriter progress
+        TextWriter progress,
+        CancellationToken cancellationToken
     )
     {
         var arguments = new List<string>
@@ -110,7 +121,7 @@ internal static class ProjectBuild
         }
 
         await progress.WriteLineAsync($"Building {project.Name}...");
-        var build = await DotnetCli.RunAsync(project, arguments);
+        var build = await DotnetCli.RunAsync(project, arguments, cancellationToken);
 
         if (build.ExitCode != 0)
         {

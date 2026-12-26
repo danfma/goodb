@@ -62,7 +62,11 @@ internal static class HistoryCommands
             await Console.Error.WriteLineAsync(folder.Missing);
         }
 
-        var sources = readsSchema ? ProjectSchema.Read(await ProjectBuild.OfAsync(request)) : null;
+        var sources = readsSchema
+            ? ProjectSchema.Read(
+                await ProjectBuild.OfAsync(request, Console.Out, cancellationToken)
+            )
+            : null;
 
         var status = await ReadStatusAsync(
             folder,

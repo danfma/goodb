@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Tool.CommandLine;
 
@@ -22,12 +23,18 @@ internal static class DotnetCli
     // A build server that the command started may keep the pipes open after it ends.
     private static readonly TimeSpan DrainLimit = TimeSpan.FromSeconds(2);
 
-    /// <summary>Runs in the folder of the project, whose global.json chooses the SDK.</summary>
+    /// <summary>
+    /// Runs in the folder of the project, whose global.json chooses the SDK. Cancelled, it stops the command, and what
+    /// the command started, before it throws.
+    /// </summary>
     public static async Task<DotnetRun> RunAsync(
         ProjectFile project,
-        IReadOnlyList<string> arguments
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var start = new ProcessStartInfo(
             Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet"
         )
@@ -51,10 +58,26 @@ internal static class DotnetCli
             DrainAsync(process.StandardError, error)
         );
 
-        await process.WaitForExitAsync();
-        await Task.WhenAny(drained, Task.Delay(DrainLimit));
+        await EndAsync(process, cancellationToken);
+        await Task.WhenAny(drained, Task.Delay(DrainLimit, CancellationToken.None));
 
         return new DotnetRun(process.ExitCode, Read(output), Read(error));
+    }
+
+    // The commands of a build are processes of their own: a signal sent to the tool alone does not reach them.
+    private static async Task EndAsync(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(CancellationToken.None);
+
+            throw;
+        }
     }
 
     private static string Read(StringBuilder written)

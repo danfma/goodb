@@ -12,7 +12,8 @@ public sealed record ProcessRun(int ExitCode, string Output, string Error)
         string fileName,
         string workingDirectory,
         IReadOnlyList<string> arguments,
-        IReadOnlyDictionary<string, string?>? environment = null
+        IReadOnlyDictionary<string, string?>? environment = null,
+        Func<Process, CancellationToken, Task>? whileItRuns = null
     )
     {
         var start = new ProcessStartInfo(fileName)
@@ -38,6 +39,12 @@ public sealed record ProcessRun(int ExitCode, string Output, string Error)
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var output = process.StandardOutput.ReadToEndAsync(limit.Token);
         var error = process.StandardError.ReadToEndAsync(limit.Token);
+
+        if (whileItRuns is not null)
+        {
+            await whileItRuns(process, limit.Token);
+        }
+
         await process.WaitForExitAsync(limit.Token);
 
         return new ProcessRun(process.ExitCode, await output, await error);
