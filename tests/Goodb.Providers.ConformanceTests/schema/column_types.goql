@@ -447,3 +447,14 @@ query catalogs_with_items(code: Uuid) {
   order by c.id
   select c { id, price = c.prices[code] { id, code } }
 }
+
+query items_in_a_collection(code: Uuid) {
+  from a in Account
+  select {
+    catalogs = (
+      from c in Catalog
+      order by c.id
+      select { id = c.id, whole = c.prices[code], shaped = c.prices[code] { id, replacement } }
+    ),
+  }
+}

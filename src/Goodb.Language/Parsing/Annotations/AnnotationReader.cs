@@ -97,7 +97,8 @@ internal static class AnnotationReader
         return OfDatabase(tokens, ReadOne(tokens, at, name), first, name);
     }
 
-    // What is wrong with the prefix is reported, and the annotation is read without it, so that nothing else follows.
+    // What is wrong with the prefix is reported, and nothing else follows: an annotation of the model is read without it,
+    // and one that takes a database is dropped.
     private static Annotation? OfDatabase(
         TokenStream tokens,
         Annotation annotation,

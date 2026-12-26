@@ -102,9 +102,19 @@ public sealed class ColumnTypeConformanceTests
         var items = await session.CatalogsWithItems(External).ToListAsync();
 
         await Assert.That(found.Select(x => x.Id)).IsEquivalentTo([1]);
+
         await Assert
             .That(items.Select(x => x.Price?.Code))
             .IsEquivalentTo(new Guid?[] { External, null });
+
+        var held = (await session.ItemsInACollection(External).SingleAsync()).Catalogs;
+
+        await Assert.That(held.Select(x => x.Id)).IsEquivalentTo([1, 2]);
+        await Assert.That(held[0].Whole!.Id).IsEqualTo(Note);
+        await Assert.That(held[0].Whole!.MakerId).IsEqualTo(Ada);
+        await Assert.That(held[0].Shaped!.Replacement).IsEqualTo(Legacy);
+        await Assert.That(held[1].Whole).IsNull();
+        await Assert.That(held[1].Shaped).IsNull();
     }
 
     // As 'citext' compares, and not as the text of the parameter.

@@ -161,7 +161,4 @@ internal sealed class ChangeSessionDefault : ColumnChange
         : base(table, after.Name) => Definition = after;
 
     public ColumnDef Definition { get; }
-
-    /// <summary>The value of the session that the column takes, or <see langword="null"/> for no default.</summary>
-    public SessionExpr? Value => Definition.SessionDefault;
 }
