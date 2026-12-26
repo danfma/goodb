@@ -8,12 +8,9 @@ internal static class SqlBlockHeader
     private const SqlDialects Both = SqlDialects.PostgreSql | SqlDialects.Sqlite;
 
     public static SqlDialects? Named(string name) =>
-        name switch
-        {
-            DatabaseNames.PostgreSql => SqlDialects.PostgreSql,
-            DatabaseNames.Sqlite => SqlDialects.Sqlite,
-            _ => null,
-        };
+        DatabaseName.Named(name) is not { } database ? null
+        : database == DatabaseName.PostgreSql ? SqlDialects.PostgreSql
+        : SqlDialects.Sqlite;
 
     /// <summary>
     /// The databases of the block that a <c>{</c> after these tokens opens, or <see langword="null"/> when it opens none.

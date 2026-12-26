@@ -2197,25 +2197,27 @@ internal static class SqlBlocks
     ];
 
     /// <summary>The header of one block, and where its body is.</summary>
-    private sealed record Block(
-        int Start,
-        int ListEnd,
-        string? Databases,
-        bool HasComment,
-        int BodyStart,
-        int BodyEnd
-    );
+    private sealed record Block(int Start, DatabaseList? List, int BodyStart, int BodyEnd);
+
+    /// <summary>The list of the removed <c>sql(…)</c>: the one database it names, or empty when it names both.</summary>
+    private sealed record DatabaseList(string Database, int End, bool HasComment);
 
     /// <summary>Writes each database of a list before its <c>sql</c>.</summary>
     public static List<Edit> Edits(string text, bool inline, List<Note> notes)
     {
         var edits = new List<Edit>();
 
-        foreach (var block in Of(text).Where(x => x.Databases is not null))
+        foreach (var block in Of(text))
         {
-            if (block.HasComment)
+            if (block.List is not { } list)
+            {
+                continue;
+            }
+
+            if (list.HasComment)
             {
                 var line = Lines.NumberOf(text, block.Start);
+
                 notes.Add(
                     new Note(line, "a list of databases holds a comment: write the block by hand")
                 );
@@ -2223,8 +2225,8 @@ internal static class SqlBlocks
                 continue;
             }
 
-            var written = block.Databases!.Length == 0 ? "sql" : block.Databases + "::sql";
-            edits.Add(new Edit(block.Start, block.ListEnd, written));
+            var written = list.Database.Length == 0 ? "sql" : list.Database + "::sql";
+            edits.Add(new Edit(block.Start, list.End, written));
         }
 
         return edits;
@@ -2253,6 +2255,7 @@ internal static class SqlBlocks
     {
         var previous = string.Empty;
         var database = string.Empty;
+        var isExtending = false;
         var i = 0;
 
         while (i < text.Length)
@@ -2281,14 +2284,16 @@ internal static class SqlBlocks
                 var length = i + 1 < text.Length && text[i] == ':' && text[i + 1] == ':' ? 2 : 1;
                 database = length == 2 ? previous : database;
                 previous = text.Substring(i, length);
+                isExtending &= previous is not ("{" or ";" or "}");
                 i += length;
 
                 continue;
             }
 
             var word = text[i..end];
+            isExtending |= word == "extending";
 
-            if (word == "sql" && previous != "." && !Namers.Contains(previous))
+            if (word == "sql" && !isExtending && previous != "." && !Namers.Contains(previous))
             {
                 var named = previous == "::" ? database : string.Empty;
 
@@ -2312,70 +2317,66 @@ internal static class SqlBlocks
     private static Block? BlockAt(string text, int start, int afterKeyword, string database)
     {
         var at = SkipAllTrivia(text, afterKeyword);
-        var hasComment = false;
-        string? databases = null;
-        var listEnd = afterKeyword;
-        var isSqlite = database == "sqlite";
+        var hasList = at < text.Length && text[at] == '(';
+        var list = hasList ? ListAt(text, at) : null;
 
-        if (at < text.Length && text[at] == '(')
-        {
-            var close = at + 1;
-            var named = new List<string>();
-
-            while (close < text.Length && text[close] != ')')
-            {
-                var next = SkipTrivia(text, close);
-
-                if (next > close)
-                {
-                    hasComment |= text[close] is '#' or '/';
-                    close = next;
-
-                    continue;
-                }
-
-                var end = EndOfWord(text, close);
-
-                if (end > close && text[close..end] is "postgres" or "sqlite")
-                {
-                    named.Add(text[close..end]);
-                    close = end;
-                }
-                else if (text[close] == ',')
-                {
-                    close++;
-                }
-                else
-                {
-                    return null;
-                }
-            }
-
-            if (close >= text.Length || named.Count == 0)
-            {
-                return null;
-            }
-
-            var distinct = named.Distinct().ToList();
-            databases = distinct.Count == 1 ? distinct[0] : string.Empty;
-            isSqlite = databases == "sqlite";
-            listEnd = close + 1;
-            at = SkipAllTrivia(text, listEnd);
-        }
-
-        if (at >= text.Length || text[at] != '{')
+        if (hasList && list is null)
         {
             return null;
         }
 
-        return new Block(
-            start,
-            listEnd,
-            databases,
-            hasComment,
-            at + 1,
-            EndOfBody(text, at + 1, isSqlite)
-        );
+        var brace = list is null ? at : SkipAllTrivia(text, list.End);
+
+        if (brace >= text.Length || text[brace] != '{')
+        {
+            return null;
+        }
+
+        var isSqlite = (list?.Database ?? database) == "sqlite";
+
+        return new Block(start, list, brace + 1, EndOfBody(text, brace + 1, isSqlite));
+    }
+
+    // '(postgres)' and the like, from its '('; null when it is no list of databases.
+    private static DatabaseList? ListAt(string text, int open)
+    {
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        var hasComment = false;
+        var i = open + 1;
+
+        while (i < text.Length && text[i] != ')')
+        {
+            var next = SkipTrivia(text, i);
+            var end = EndOfWord(text, i);
+
+            if (next > i)
+            {
+                hasComment |= text[i] is '#' or '/';
+                i = next;
+            }
+            else if (end > i && text[i..end] is "postgres" or "sqlite")
+            {
+                named.Add(text[i..end]);
+                i = end;
+            }
+            else if (text[i] == ',')
+            {
+                i++;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        if (i >= text.Length || named.Count == 0)
+        {
+            return null;
+        }
+
+        var database = named.Count == 1 ? named.First() : string.Empty;
+
+        return new DatabaseList(database, i + 1, hasComment);
     }
 
     // The '}' that closes the body, counting braces outside of what the database reads as one piece.
@@ -2386,82 +2387,103 @@ internal static class SqlBlocks
 
         while (i < text.Length)
         {
-            var c = text[i];
-            var next = i + 1 < text.Length ? text[i + 1] : '\0';
-
-            if (c == '}' && braces == 0)
+            if (text[i] == '}' && braces == 0)
             {
                 return i;
             }
 
-            if (c == '-' && next == '-')
+            braces += text[i] switch
             {
-                while (i < text.Length && text[i] != '\n' && (isSqlite || text[i] != '\r'))
-                {
-                    i++;
-                }
-            }
-            else if (c == '/' && next == '*')
-            {
-                i = EndOfSqlComment(text, i, nests: !isSqlite);
-            }
-            else if (c is '\'' or '"' || (c == '`' && isSqlite))
-            {
-                i = EndOfQuoted(text, i, c, escapes: false);
-            }
-            else if (c == '[' && isSqlite)
-            {
-                var close = text.IndexOf(']', i);
-                i = close < 0 ? text.Length : close + 1;
-            }
-            else if (c == '$' && !isSqlite)
-            {
-                i = EndOfDollarQuoted(text, i);
-            }
-            else if (isSqlite && c is '$' or '@' or ':' or '#' && IsSqlName(next))
-            {
-                i = EndOfVariable(text, i);
-            }
-            else if (char.IsAsciiDigit(c))
-            {
-                // A '$' ends a number: what follows it may open a dollar quote.
-                while (i < text.Length && IsSqlName(text[i]) && text[i] != '$')
-                {
-                    i++;
-                }
-            }
-            else if (IsSqlName(c) && c != '$')
-            {
-                var word = i;
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
 
-                while (i < text.Length && IsSqlName(text[i]))
-                {
-                    i++;
-                }
-
-                // Only a whole word 'E' starts a string with backslash escapes.
-                if (
-                    !isSqlite
-                    && i == word + 1
-                    && c is 'e' or 'E'
-                    && i < text.Length
-                    && text[i] == '\''
-                )
-                {
-                    i = EndOfQuoted(text, i, '\'', escapes: true);
-                }
-            }
-            else
-            {
-                braces +=
-                    c == '{' ? 1
-                    : c == '}' ? -1
-                    : 0;
-                i++;
-            }
+            i = isSqlite ? EndOfSqlitePiece(text, i) : EndOfPostgresPiece(text, i);
         }
 
         return text.Length;
+    }
+
+    // Where what PostgreSQL reads as one piece from 'at' ends.
+    private static int EndOfPostgresPiece(string text, int at) =>
+        text[at] switch
+        {
+            '-' when Follows(text, at, '-') => EndOfSqlLine(text, at, ['\n', '\r']),
+            '/' when Follows(text, at, '*') => EndOfSqlComment(text, at, nests: true),
+            '\'' or '"' => EndOfQuoted(text, at, text[at], escapes: false),
+            '$' => EndOfDollarQuoted(text, at),
+            var c when char.IsAsciiDigit(c) => EndOfNumber(text, at),
+            var c when IsSqlName(c) => EndOfPostgresWord(text, at),
+            _ => at + 1,
+        };
+
+    // The same for SQLite, whose line comments end at '\n' alone and whose block comments do not nest.
+    private static int EndOfSqlitePiece(string text, int at) =>
+        text[at] switch
+        {
+            '-' when Follows(text, at, '-') => EndOfSqlLine(text, at, ['\n']),
+            '/' when Follows(text, at, '*') => EndOfSqlComment(text, at, nests: false),
+            '\'' or '"' or '`' => EndOfQuoted(text, at, text[at], escapes: false),
+            '[' => EndOfBracketed(text, at),
+            '$' or '@' or ':' or '#' when at + 1 < text.Length && IsSqlName(text[at + 1]) =>
+                EndOfVariable(text, at),
+            var c when char.IsAsciiDigit(c) => EndOfNumber(text, at),
+            var c when IsSqlName(c) && c != '$' => EndOfSqlName(text, at),
+            _ => at + 1,
+        };
+
+    private static bool Follows(string text, int at, char next) =>
+        at + 1 < text.Length && text[at + 1] == next;
+
+    private static int EndOfSqlLine(string text, int start, char[] breaks)
+    {
+        var end = text.IndexOfAny(breaks, start);
+
+        return end < 0 ? text.Length : end;
+    }
+
+    private static int EndOfBracketed(string text, int start)
+    {
+        var close = text.IndexOf(']', start);
+
+        return close < 0 ? text.Length : close + 1;
+    }
+
+    // A '$' ends a number: what follows it may open a dollar quote.
+    private static int EndOfNumber(string text, int start)
+    {
+        var i = start;
+
+        while (i < text.Length && IsSqlName(text[i]) && text[i] != '$')
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    private static int EndOfSqlName(string text, int start)
+    {
+        var i = start;
+
+        while (i < text.Length && IsSqlName(text[i]))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    // Only a whole word 'E' starts a string with backslash escapes.
+    private static int EndOfPostgresWord(string text, int start)
+    {
+        var end = EndOfSqlName(text, start);
+        var isEscape = end == start + 1 && text[start] is 'e' or 'E';
+
+        return isEscape && end < text.Length && text[end] == '\''
+            ? EndOfQuoted(text, end, '\'', escapes: true)
+            : end;
     }
 
     private static bool IsSqlName(char c) =>

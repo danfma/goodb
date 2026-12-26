@@ -35,5 +35,5 @@ internal sealed record Annotation(
 )
 {
     /// <summary>The database before <c>::</c>, of an annotation that takes one.</summary>
-    public string? Database { get; init; }
+    public DatabaseName? Database { get; init; }
 }

@@ -1541,7 +1541,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownDatabase = new(
         id: "ORM380",
         title: "Unknown database",
-        messageFormat: "Unknown database '{0}'; the databases are 'postgres' and 'sqlite'",
+        messageFormat: "Unknown database '{0}'; the databases are {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
