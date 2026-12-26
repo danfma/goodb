@@ -355,7 +355,7 @@ internal sealed partial class UnitParser
     private void SkipModuleAnnotations() =>
         _pos = LineAnnotations
             .ReadFollowing(new TokenStream(_filePath, _written, _pos, []))
-            .MissingSemicolonAt;
+            .SemicolonExpectedAt;
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
     private void ParseGroup(List<QueryModel> queries, List<CommandModel> commands)
