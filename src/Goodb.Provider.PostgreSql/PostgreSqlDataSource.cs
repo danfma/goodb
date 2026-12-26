@@ -14,6 +14,7 @@ internal sealed class PostgreSqlDataSource(NpgsqlDataSource dataSource, bool nam
         var connection = await dataSource
             .OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
+
         return new PostgreSqlSession(connection, namesTimeLimit);
     }
 

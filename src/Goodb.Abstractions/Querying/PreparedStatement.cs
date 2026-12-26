@@ -24,7 +24,8 @@ public sealed class PreparedStatement
 
     /// <summary>
     /// Whether the statement may take longer than a driver waits by default, as a change of the schema of a large table:
-    /// then only a limit that the connection string names, or the cancellation token, ends it.
+    /// then only a limit that the connection string names, or the cancellation token, ends it. A provider whose driver
+    /// limits no statement, as that of SQLite, has nothing to do for it.
     /// </summary>
     public bool MayTakeLong { get; init; }
 }
