@@ -24,3 +24,14 @@ rename entity AfterSql to Last;
 #      ^ keyword
 #             ^ type
 #                      ^ keyword
+
+create entity HalfWritten {
+  first: Int @unique
+  second: String @column("s")
+# ^ property
+#         ^ type.builtin
+  third: Int @
+  fourth: Bool;
+# ^ property
+#         ^ type.builtin
+}
