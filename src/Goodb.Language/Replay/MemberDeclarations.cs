@@ -16,39 +16,55 @@ internal static class MemberDeclarations
         entity.Properties.Any(x => x.Name == member)
         || entity.References.Any(x => x.Name == member);
 
-    /// <summary>The column of a member that the entity has.</summary>
-    public static string ColumnOf(
+    /// <summary>The columns of a member that the entity has: several for a reference to a key of several.</summary>
+    public static IReadOnlyList<string> ColumnsOf(
         this EntityModel entity,
         string member,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         entity.Properties.FirstOrDefault(x => x.Name == member) is { } property
-            ? EntityColumns.ValueColumn(property, convention)
-            : EntityColumns.ForeignKeyColumn(
-                entity.References.First(x => x.Name == member),
-                convention
-            );
+            ? [EntityColumns.ValueColumn(property, convention)]
+            :
+            [
+                .. targets
+                    .ColumnsOf(entity.References.First(x => x.Name == member), convention)
+                    .Select(x => x.Column),
+            ];
 
-    /// <summary>The column of every member, value or reference.</summary>
+    /// <summary>The columns of every member, value or reference.</summary>
     public static IEnumerable<(string Member, string Column)> ColumnsByMember(
         this EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         entity
             .Properties.Select(x => (x.Name, EntityColumns.ValueColumn(x, convention)))
             .Concat(
-                entity.References.Select(x =>
-                    (x.Name, EntityColumns.ForeignKeyColumn(x, convention))
+                entity.References.SelectMany(
+                    x => targets.ColumnsOf(x, convention),
+                    (x, column) => (x.Name, column.Column)
                 )
             );
 
-    /// <summary>The member whose column is that one on either database, if any.</summary>
-    public static string? MemberOfColumn(
+    /// <summary>The first member that has one of the columns, on either database, if any.</summary>
+    public static (string? Member, string? Column) HolderOf(
         this EntityModel entity,
-        string column,
+        IReadOnlyList<string> columns,
+        ReferenceTargets targets,
         NamingConvention convention
-    ) =>
-        entity.ColumnsByMember(convention).FirstOrDefault(x => IsSameName(x.Column, column)).Member;
+    )
+    {
+        foreach (var (member, column) in entity.ColumnsByMember(targets, convention))
+        {
+            if (columns.Any(x => IsSameName(x, column)))
+            {
+                return (member, column);
+            }
+        }
+
+        return (null, null);
+    }
 
     public static bool IsSameName(string one, string other) =>
         SqliteNameComparer.Instance.Equals(
@@ -127,6 +143,7 @@ internal static class MemberDeclarations
         this EntityModel entity,
         ConstraintModel constraint,
         PropertyModel? owner,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -145,7 +162,9 @@ internal static class MemberDeclarations
         }
 
         var columns = constraint
-            .Targets.Select(x => entity.Has(x) ? entity.ColumnOf(x, convention) : x)
+            .Targets.SelectMany(x =>
+                entity.Has(x) ? entity.ColumnsOf(x, targets, convention) : [x]
+            )
             .ToList();
 
         return ConstraintNames.OfEntity(constraint.Kind, table, columns);

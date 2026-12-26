@@ -191,11 +191,12 @@ internal static class EntityStatements
     )
     {
         var convention = migration.Database.Convention;
-        var members = entity.Model.ColumnsByMember(convention).ToList();
+        var targets = migration.Database.References.TargetsOf(entity, entity.Model);
+        var members = entity.Model.ColumnsByMember(targets, convention).ToList();
 
         var columns = migration
             .Database.ColumnsOf(entity)
-            .Select(x => (x.Member, x.Column))
+            .SelectMany(x => x.Parts.Select(part => (x.Member, part.Column)))
             .Concat(members);
 
         var seen = new List<(string Member, string Column)>();

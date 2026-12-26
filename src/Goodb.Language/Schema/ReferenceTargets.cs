@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -11,16 +12,18 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal sealed class ReferenceTargets
 {
+    private readonly Lazy<IReadOnlyDictionary<string, string>> _keyTypes;
+
     private ReferenceTargets(IReadOnlyList<EntityModel> entities)
     {
         Entities = entities;
-        KeyTypes = EntityColumns.KeyTypes(entities);
+        _keyTypes = new(() => EntityColumns.KeyTypes(entities));
     }
 
     public IReadOnlyList<EntityModel> Entities { get; }
 
     /// <summary>The type of the key of each entity that has one, by its name.</summary>
-    public IReadOnlyDictionary<string, string> KeyTypes { get; }
+    public IReadOnlyDictionary<string, string> KeyTypes => _keyTypes.Value;
 
     /// <summary>The entity with a table that a reference reaches, or null.</summary>
     public EntityModel? Target(ReferenceModel reference) =>

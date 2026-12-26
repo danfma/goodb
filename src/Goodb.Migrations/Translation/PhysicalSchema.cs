@@ -4,7 +4,12 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.Migrations.Translation;
 
 /// <summary>A column of a table, and the member that it is, live or kept.</summary>
-internal sealed record PhysicalColumn(string Member, ColumnDef Definition);
+/// <param name="Member">The member.</param>
+/// <param name="Definition">The column.</param>
+/// <param name="Part">
+/// The part of the key that the column holds, of a reference to a key of several; empty for a member of one column.
+/// </param>
+internal sealed record PhysicalColumn(string Member, ColumnDef Definition, string Part = "");
 
 /// <summary>A foreign key that a table is to have: that of a reference whose target is in the schema.</summary>
 internal sealed record PhysicalForeignKey(
@@ -45,8 +50,10 @@ internal sealed record PhysicalTable(
             .. Constraints
                 .Where(x => x.Kind == ConstraintIrKind.PrimaryKey)
                 .SelectMany(x => x.Columns)
-                .Select(x => Columns.First(c => c.Definition.Name == x).Member),
+                .Select(x => Columns.First(c => c.Definition.Name == x).Member)
+                .Distinct(),
         ];
 
+    /// <summary>The first column of the member, or null.</summary>
     public PhysicalColumn? Column(string member) => Columns.FirstOrDefault(x => x.Member == member);
 }
