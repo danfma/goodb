@@ -127,7 +127,8 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
     private static string LockGuard() =>
         PostgreSqlText.Block(
             $"BEGIN IF NOT {PostgreSqlRunLock.IsHeldHere} "
-                + "THEN RAISE EXCEPTION 'the lock of the database is not held'; END IF; END"
+                + $"THEN RAISE EXCEPTION 'the lock of the database is not held ({PostgreSqlRunLock.Pooler} "
+                + "between loses it too)'; END IF; END"
         ) + ";";
 
     private static string OwnGuard(PostgreSqlHistoryTable history, string name) =>

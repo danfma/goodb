@@ -42,10 +42,6 @@ internal sealed class MigrationRun(
     string toolVersion
 )
 {
-    private const string LockGivenUp =
-        "The run no longer holds the lock of the database: a migration before it gave it up, as with "
-        + "pg_advisory_unlock_all(). Run apply again.";
-
     private IDbSession Session => held.Session;
 
     public async ValueTask<RunOutcome> RunAsync(CancellationToken cancellationToken)
@@ -71,7 +67,12 @@ internal sealed class MigrationRun(
 
             return await held.IsHeldAsync(cancellationToken).ConfigureAwait(false)
                 ? null
-                : MigrationRefusal.NotApplied(migration, LockGivenUp, applied);
+                : MigrationRefusal.NotApplied(
+                    migration,
+                    "The run no longer holds the lock of the database: a migration before it gave it up, as with "
+                        + $"{held.GivenUpBy}. Run apply again. {held.LostWithout}",
+                    applied
+                );
         }
         catch (DbException failure)
         {
@@ -170,7 +171,7 @@ internal sealed class MigrationRun(
                 if (!await held.IsHeldAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return RunOutcome.Refused(
-                        MigrationRefusal.GaveUpTheLock(migration, ran, applied)
+                        MigrationRefusal.GaveUpTheLock(migration, held.LostWithout, ran, applied)
                     );
                 }
             }
