@@ -42,9 +42,5 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
 
     /// <summary>The entity, abstract entity or trait that a module means by a name.</summary>
     public EntityModel? EntityOf(string module, string name) =>
-        (
-            entities.Template(module, name)
-            ?? entities.Repeated(module, name)
-            ?? entities.Meant(name, module)
-        )?.Model;
+        entities.Referred(module, name)?.Model;
 }

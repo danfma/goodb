@@ -128,6 +128,13 @@ internal sealed class ProjectEntities
             : null;
 
     /// <summary>
+    /// What a member of the module refers to by the name: its template, the entity that only a reference reaches, or the
+    /// one that the name means.
+    /// </summary>
+    public ProjectEntity? Referred(string module, string name) =>
+        Template(module, name) ?? Repeated(module, name) ?? Meant(name, module);
+
+    /// <summary>
     /// The members of an entity that a list keeps the position of its elements in: those that the declaration which
     /// counts has, with the reference to the owner of the list. One list for each member.
     /// </summary>

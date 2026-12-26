@@ -116,13 +116,10 @@ internal static class Hovering
         NamingConvention convention
     )
     {
-        var module = file.Schema.ModuleName;
+        var declared = project.Entities.Referred(file.Schema.ModuleName, collection.TargetEntity);
 
-        var declared =
-            project.Entities.Repeated(module, collection.TargetEntity)
-            ?? project.Entities.Meant(collection.TargetEntity, module);
-
-        if (declared?.SeenFrom(string.Empty) is not { } element)
+        // A template has no table (and is refused as the element of a collection).
+        if (declared?.SeenFrom(string.Empty) is not { Model.IsTemplate: false } element)
         {
             return [];
         }

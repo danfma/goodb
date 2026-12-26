@@ -78,8 +78,8 @@ The result of a diagnosis is the snapshot that every request reads. A request is
 index of names as the tokens: the name at the position, or else the one that ends there.
 
 - A definition is where the declared name stands, in the same file or another of the project, open or not. A name that
-  no file declares (a value type, a function, an annotation, a word of a collection) or that was not resolved answers
-  `null`. No unit is used by another in the language, so a unit is only its own declaration.
+  no file declares (a value type, a function of a library, an annotation, a word of a collection) or that was not
+  resolved answers `null`. No unit is used by another in the language, so a unit is only its own declaration.
 - A hover shows the declaration as it is written, what it is, the comments directly above it, and for a parameter, a
   `let`, a `with` and the alias of a row its type; for a query or mutation its method in C#; for a member its columns.
   What the parsers say the text of is shown whole, a unit up to its parameters; a lambda parameter and a member of a

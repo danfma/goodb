@@ -130,6 +130,31 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     }
 
     [Test]
+    public async Task A_project_that_failed_without_an_open_document_is_loaded_again()
+    {
+        _disk.Files["/shop/wrong.goql"] = Samples.Unit.Replace("in Customer", "in Nobody");
+        var fails = false;
+        _disk.OnList = _ =>
+        {
+            if (fails)
+            {
+                throw new InvalidOperationException("no such luck");
+            }
+        };
+        var (diagnosis, state) = Analyzed();
+        var closed = state.Without(state.Open[0].Uri);
+        diagnosis.Run(closed, CancellationToken.None);
+        fails = true;
+        diagnosis.Run(closed.WithChangedDisk(), CancellationToken.None);
+        fails = false;
+        Told();
+
+        diagnosis.Run(closed.WithChangedDisk(), CancellationToken.None);
+
+        await Assert.That(Told()).Contains("wrong.goql@=ORM010");
+    }
+
+    [Test]
     public async Task A_change_of_one_file_reads_that_file_alone()
     {
         _disk.Files["/shop/other.goql"] = "module other;\n";
