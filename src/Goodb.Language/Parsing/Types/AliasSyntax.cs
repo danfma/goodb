@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 
@@ -35,6 +36,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
         }
 
         var name = tokens.Advance();
+        tokens.Said?.Declare(name, NameKind.Alias);
 
         if (!tokens.Expect(TokenKind.Equals, "'=' after the name of the alias"))
         {
@@ -84,6 +86,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
             return (null, false);
         }
 
+        tokens.Said?.Type(tokens.Current);
         var written = tokens.Advance().Text;
 
         return (new TypeReference(written), tokens.Accept(TokenKind.Question));

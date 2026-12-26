@@ -248,6 +248,9 @@ internal sealed record ShapeNode(
     /// </summary>
     public EquatableArray<string> Member { get; init; }
 
+    /// <summary>Where each name of <see cref="Member"/> is written.</summary>
+    public EquatableArray<LocationInfo> MemberLocations { get; init; }
+
     /// <summary>Whether <see cref="Member"/> stands for the elements.</summary>
     public bool IsSingleMember => Member.Count > 0;
 }

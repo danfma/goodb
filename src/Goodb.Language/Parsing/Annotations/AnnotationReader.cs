@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -204,6 +205,7 @@ internal static class AnnotationReader
 
     private static Annotation ReadOne(TokenStream tokens, Token at, Token name)
     {
+        tokens.Said?.Word(name, NameKind.Annotation);
         var arguments = new List<AnnotationArgument>();
         var hasParentheses = tokens.Accept(TokenKind.LeftParen);
         var opened = tokens.Position;
@@ -352,6 +354,11 @@ internal static class AnnotationReader
 
         var library = tokens.Advance();
         tokens.Advance();
+        tokens.Said?.Word(
+            tokens.LocationBetween(library, tokens.Current),
+            library.Text + "::" + tokens.Current.Text,
+            NameKind.Function
+        );
 
         if (
             library.Text != NativeFunction.Now.Library
@@ -420,6 +427,7 @@ internal static class AnnotationReader
             return null;
         }
 
+        tokens.Said?.Word(tokens.Current, NameKind.ArgumentName);
         var name = tokens.Advance().Text;
         tokens.Advance();
 

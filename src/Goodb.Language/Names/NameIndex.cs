@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Names;
+
+/// <summary>
+/// The names of the files of a project, told by what reads them: a parser says what it knows where it reads a name, and
+/// what resolves a name says what it found. A build keeps none, so it passes no index and pays for none. A name that
+/// nothing resolved is not here.
+/// </summary>
+internal sealed class NameIndex
+{
+    private readonly Dictionary<string, string> _texts = new(System.StringComparer.Ordinal);
+    private readonly Dictionary<string, SortedDictionary<int, Name>> _files = new(
+        System.StringComparer.Ordinal
+    );
+
+    private readonly List<(LocationInfo Location, string Written, string Module)> _types = [];
+    private readonly List<(
+        LocationInfo Location,
+        string Written,
+        string Module,
+        string Entity
+    )> _members = [];
+
+    /// <summary>Takes the text of a file, which tells whether a place holds the name that is said to be there.</summary>
+    public void Read(string filePath, string text) => _texts[filePath] = text;
+
+    /// <summary>The names of a file, in the order they are written.</summary>
+    public IReadOnlyCollection<Name> Of(string filePath) =>
+        _files.TryGetValue(filePath, out var names) ? names.Values : [];
+
+    /// <summary>Says where <paramref name="kind"/> is declared.</summary>
+    public void Declare(LocationInfo? location, string written, NameKind kind) =>
+        Add(location, written, kind, location);
+
+    /// <summary>
+    /// Says what the name at <paramref name="location"/> names. The first that is said of a place stays. Nothing is kept
+    /// when the name is not written there, as when a plan puts a name that it made up where another is.
+    /// </summary>
+    public void Add(
+        LocationInfo? location,
+        string written,
+        NameKind kind,
+        LocationInfo? declaration = null
+    )
+    {
+        if (location is null || !IsWritten(location, written))
+        {
+            return;
+        }
+
+        if (!_files.TryGetValue(location.FilePath, out var names))
+        {
+            names = new SortedDictionary<int, Name>();
+            _files[location.FilePath] = names;
+        }
+
+        if (!names.ContainsKey(location.TextSpan.Start))
+        {
+            names.Add(location.TextSpan.Start, new Name(location, kind, declaration));
+        }
+    }
+
+    /// <summary>Says that a member of <paramref name="entity"/> is named; nothing when it has none of the name.</summary>
+    public void Member(LocationInfo? location, string written, EntityModel entity)
+    {
+        var declaration =
+            entity.Properties.FirstOrDefault(x => x.Name == written)?.NameLocation
+            ?? entity.References.FirstOrDefault(x => x.Name == written)?.NameLocation;
+
+        if (declaration is not null)
+        {
+            Add(location, written, NameKind.Member, declaration);
+        }
+    }
+
+    /// <summary>A name of a type, whose meaning is known once every file is read: <see cref="Resolve"/>.</summary>
+    public void Type(LocationInfo location, string written, string module) =>
+        _types.Add((location, written, module));
+
+    /// <summary>A name of a member of an entity that may be of a file that is not read yet.</summary>
+    public void MemberOf(LocationInfo location, string written, string module, string entity) =>
+        _members.Add((location, written, module, entity));
+
+    /// <summary>Says what the names of types and of members mean, once every file is read.</summary>
+    /// <param name="typeOf">
+    /// What a module means by the name of a type, or <see langword="null"/> when it means nothing by it.
+    /// </param>
+    /// <param name="entityOf">The entity that a module means by a name, or <see langword="null"/>.</param>
+    public void Resolve(
+        System.Func<string, string, (NameKind Kind, LocationInfo? Declaration)?> typeOf,
+        System.Func<string, string, EntityModel?> entityOf
+    )
+    {
+        foreach (var (location, written, module) in _types)
+        {
+            if (typeOf(module, written) is var (kind, declaration))
+            {
+                Add(location, written, kind, declaration);
+            }
+        }
+
+        foreach (var (location, written, module, entity) in _members)
+        {
+            if (entityOf(module, entity) is { } owner)
+            {
+                Member(location, written, owner);
+            }
+        }
+
+        _types.Clear();
+        _members.Clear();
+    }
+
+    private bool IsWritten(LocationInfo location, string written)
+    {
+        var span = location.TextSpan;
+
+        return span.Length == written.Length
+            && _texts.TryGetValue(location.FilePath, out var text)
+            && span.Start + span.Length <= text.Length
+            && string.CompareOrdinal(text, span.Start, written, 0, span.Length) == 0;
+    }
+}

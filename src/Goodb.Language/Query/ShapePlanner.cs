@@ -251,7 +251,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             var isValid = new ShapeValidator(
                 context.Query.Name,
                 Entities,
-                context.Diagnostics
+                context.Diagnostics,
+                context.Names
             ).Validate(shape.Nodes, rows.Entity, recordType, isElement: true);
 
             if (!isValid)

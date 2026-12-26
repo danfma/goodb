@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -27,7 +28,8 @@ internal sealed class ExpressionParser(
     bool inCheck,
     System.Func<int, int, (QueryBlockModel? Query, int Position)>? parseSubquery = null,
     NamesInScope? names = null,
-    int nesting = 0
+    int nesting = 0,
+    ParserNames? said = null
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -327,6 +329,7 @@ internal sealed class ExpressionParser(
         if (Current.Kind == TokenKind.Parameter || (!inCheck && StartsName()))
         {
             var name = Current.Text;
+            said?.Use(Current);
             var parameter = new ParameterExpression(name, Take());
 
             return ReportAfterMembership(
@@ -582,9 +585,14 @@ internal sealed class ExpressionParser(
         Position++; // '.' or '?.'
         var member = new NameSegment(Current.Text, Take());
 
-        return Current.Kind == TokenKind.LeftParen
-            ? ParseCall(value, member)
-            : new PropertyExpression(value, member.Text, member.Location);
+        if (Current.Kind == TokenKind.LeftParen)
+        {
+            return ParseCall(value, member);
+        }
+
+        said?.Word(member.Location, member.Text, NameKind.BuiltinMember);
+
+        return new PropertyExpression(value, member.Text, member.Location);
     }
 
     // What a method is called on: the path before its name.
@@ -598,6 +606,7 @@ internal sealed class ExpressionParser(
 
     private CallExpression? ParseCall(Expression receiver, NameSegment method)
     {
+        said?.Word(method.Location, method.Text, NameKind.Method);
         Position++; // '('
 
         return ParseArguments() is { } arguments
@@ -653,6 +662,8 @@ internal sealed class ExpressionParser(
             case TokenKind.LeftParen:
                 return ParseGroup();
             case TokenKind.Parameter:
+                said?.Use(token);
+
                 return new ParameterExpression(token.Text, Take());
             case TokenKind.String:
                 return new LiteralExpression(LiteralKind.Text, decodeText(token.Text), Take());
@@ -767,6 +778,11 @@ internal sealed class ExpressionParser(
         }
 
         var name = Current.Text;
+        said?.Word(
+            TokenLocation.Between(filePath, library, Current),
+            library.Text + "::" + name,
+            NameKind.Function
+        );
         Position++;
 
         if (Current.Kind != TokenKind.LeftParen)
@@ -934,6 +950,7 @@ internal sealed class ExpressionParser(
         // What follows the name of a parameter is read as what follows any value.
         if (parameterNames.Contains(first.Text))
         {
+            said?.Use(first);
             return new ParameterExpression(first.Text, Take());
         }
 

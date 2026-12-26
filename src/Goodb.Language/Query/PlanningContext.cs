@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -20,6 +21,9 @@ internal sealed class PlanningContext(
 )
 {
     private readonly HashSet<string> _computed = new(System.StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What is told of the names that are resolved, if anything is.</summary>
+    public NameIndex? Names { get; init; }
 
     public QueryModel Query => query;
 
