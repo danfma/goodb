@@ -19,6 +19,7 @@ internal sealed class DiagnosisThread : IDisposable
 
     private readonly WorkspaceDiagnosis _diagnosis;
     private readonly IServerLog _log;
+    private readonly Action<WorkspaceSnapshot>? _analyzed;
     private readonly Thread _thread;
     private readonly object _gate = new();
 
@@ -30,10 +31,15 @@ internal sealed class DiagnosisThread : IDisposable
     private bool _wasCancelled;
     private bool _isStopped;
 
-    private DiagnosisThread(WorkspaceDiagnosis diagnosis, IServerLog log)
+    private DiagnosisThread(
+        WorkspaceDiagnosis diagnosis,
+        IServerLog log,
+        Action<WorkspaceSnapshot>? analyzed
+    )
     {
         _diagnosis = diagnosis;
         _log = log;
+        _analyzed = analyzed;
         _thread = new Thread(Run, StackSize) { IsBackground = true, Name = "Diagnosis" };
     }
 
@@ -129,6 +135,7 @@ internal sealed class DiagnosisThread : IDisposable
         {
             _snapshot = _diagnosis.Run(state, cancellationToken);
             Remember(wasCancelled: false, state);
+            _analyzed?.Invoke(_snapshot);
         }
         catch (OperationCanceledException)
         {
@@ -187,9 +194,16 @@ internal sealed class DiagnosisThread : IDisposable
         }
     }
 
-    public static DiagnosisThread Start(WorkspaceDiagnosis diagnosis, IServerLog log)
+    /// <param name="diagnosis">What diagnoses.</param>
+    /// <param name="log">Where a failure is told.</param>
+    /// <param name="analyzed">What looks at each analysis, on the thread.</param>
+    public static DiagnosisThread Start(
+        WorkspaceDiagnosis diagnosis,
+        IServerLog log,
+        Action<WorkspaceSnapshot>? analyzed = null
+    )
     {
-        var diagnosing = new DiagnosisThread(diagnosis, log);
+        var diagnosing = new DiagnosisThread(diagnosis, log, analyzed);
         diagnosing._thread.Start();
 
         return diagnosing;

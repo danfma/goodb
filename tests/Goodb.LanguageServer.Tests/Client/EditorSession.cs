@@ -46,7 +46,8 @@ internal sealed class EditorSession : IAsyncDisposable
         SampleProject project,
         string[]? encodings = null,
         bool watches = true,
-        IReadOnlyList<ILanguageRequest>? requests = null
+        IReadOnlyList<ILanguageRequest>? requests = null,
+        bool refreshesTokens = false
     )
     {
         var session = new EditorSession(project, requests);
@@ -68,6 +69,13 @@ internal sealed class EditorSession : IAsyncDisposable
             {
                 ["didChangeWatchedFiles"] = new JsonObject { ["dynamicRegistration"] = true },
             };
+        }
+
+        if (refreshesTokens)
+        {
+            var workspace = capabilities["workspace"] as JsonObject ?? [];
+            workspace["semanticTokens"] = new JsonObject { ["refreshSupport"] = true };
+            capabilities["workspace"] = workspace;
         }
 
         var answer = await session.Client.Request(

@@ -4,6 +4,7 @@ using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Replay;
@@ -25,6 +26,7 @@ internal sealed class ProjectDiagnosis
     private IReadOnlyList<DiagnosticInfo> _sourceProblems = [];
     private IReadOnlyList<DiagnosticInfo> _migrationProblems = [];
     private CheckedProject? _checked;
+    private NameIndex _names = new();
     private ProjectAnalysis _last = ProjectAnalysis.Empty;
 
     private ProjectDiagnosis(string name, ProjectSettings settings, AnalysisGuard guard)
@@ -52,8 +54,8 @@ internal sealed class ProjectDiagnosis
             return _last;
         }
 
-        var (checkedSources, sourceProblems) = areSourcesKept
-            ? (_checked, _sourceProblems)
+        var (checkedSources, names, sourceProblems) = areSourcesKept
+            ? (_checked, _names, _sourceProblems)
             : CheckSources(sources, cancellationToken);
 
         var migrationProblems = areMigrationsKept
@@ -61,37 +63,50 @@ internal sealed class ProjectDiagnosis
             : ProblemsOfMigrations(migrations, cancellationToken);
 
         // Kept only once both are known: a diagnosis that is given up in between leaves all as the last one left it.
-        (_sources, _checked, _sourceProblems) = (sources, checkedSources, sourceProblems);
+        (_sources, _checked, _names, _sourceProblems) = (
+            sources,
+            checkedSources,
+            names,
+            sourceProblems
+        );
         (_migrations, _migrationProblems) = (migrations, migrationProblems);
         _last = new ProjectAnalysis(
             [
                 .. DiagnosisOf(sources, sourceProblems, SourcePathOf),
                 .. DiagnosisOf(migrations, migrationProblems, x => x.Uri.Path),
             ],
-            [.. sources.Select(x => new AnalyzedSource(x, SourcePathOf(x), checkedSources))]
+            [.. sources.Select(x => new AnalyzedSource(x, SourcePathOf(x), checkedSources, names))]
         );
 
         return _last;
     }
 
     // With no result when the library fails: what is said then is that it did.
-    private (CheckedProject? Checked, IReadOnlyList<DiagnosticInfo> Problems) CheckSources(
-        IReadOnlyList<Document> sources,
-        CancellationToken cancellationToken
-    ) =>
+    private (
+        CheckedProject? Checked,
+        NameIndex Names,
+        IReadOnlyList<DiagnosticInfo> Problems
+    ) CheckSources(IReadOnlyList<Document> sources, CancellationToken cancellationToken) =>
         _guard.Run(
             _name,
             () =>
             {
+                var names = new NameIndex();
                 var project = ProjectCheck.Run(
                     [.. sources.Select(x => new ProjectFile(SourcePathOf(x), x.Text.Content))],
                     _settings,
+                    names,
                     cancellationToken
                 );
 
-                return ((CheckedProject?)project, project.Diagnostics);
+                return ((CheckedProject?)project, names, project.Diagnostics);
             },
-            failure => (null, AnalysisFailure.InEach(sources.Select(SourcePathOf), failure))
+            failure =>
+                (
+                    null,
+                    new NameIndex(),
+                    AnalysisFailure.InEach(sources.Select(SourcePathOf), failure)
+                )
         );
 
     private IReadOnlyList<DiagnosticInfo> ProblemsOfMigrations(
