@@ -57,21 +57,30 @@ public sealed class RepeatedEntityTests
         await Assert.That(Both(files)).IsEquivalentTo(["ORM013", "ORM013"]);
     }
 
-    [Test]
-    [Arguments("entity Chapter { id: Int @primary; position: Int; }")]
     // With no member to keep the position in, which is for ORM013 to say and no more.
-    [Arguments("entity Chapter { id: Int @primary; }")]
-    public async Task An_insert_is_not_told_to_give_the_position_of_a_list_of_a_repeated_element(
-        string first
-    )
+    [Test]
+    public async Task An_insert_is_not_told_to_give_the_position_of_a_list_of_a_repeated_element()
     {
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app;\n\n" + first),
+            ("schema/a.goql", "module app;\n\nentity Chapter { id: Int @primary; }"),
             ("schema/b.goql", Shelved),
         };
 
         await Assert.That(Both(files)).IsEquivalentTo(["ORM013"]);
+    }
+
+    // The first Chapter counts and no list reaches it, so nothing fills its position.
+    [Test]
+    public async Task An_insert_is_told_to_give_the_position_that_only_the_repeated_element_has_a_list_for()
+    {
+        var files = new List<(string, string)>
+        {
+            ("schema/a.goql", "module app;\n\nentity Chapter { id: Int @primary; position: Int; }"),
+            ("schema/b.goql", Shelved),
+        };
+
+        await Assert.That(Both(files)).IsEquivalentTo(["ORM013", "ORM026"]);
     }
 
     [Test]
