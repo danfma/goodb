@@ -31,6 +31,10 @@ internal readonly record struct SqliteKeyColumns
 
     public IReadOnlyList<string> Names => _written.Split(Separator);
 
+    public override string ToString() => _written;
+
+    public static implicit operator string(SqliteKeyColumns columns) => columns._written;
+
     public static SqliteKeyColumns From(string written)
     {
         ArgumentNullException.ThrowIfNull(written);
@@ -40,8 +44,6 @@ internal readonly record struct SqliteKeyColumns
 
     public static SqliteKeyColumns Of(IEnumerable<string> names) =>
         From(string.Join(Separator, names));
-
-    public override string ToString() => _written;
 }
 
 /// <summary>
