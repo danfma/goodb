@@ -34,6 +34,7 @@ expected=(
   Goodb.Abstractions
   Goodb.Core
   Goodb.Language
+  Goodb.LanguageServer
   Goodb.Migrations
   Goodb.Provider.PostgreSql
   Goodb.Provider.Sqlite
@@ -43,8 +44,8 @@ expected=(
 )
 diff <(printf "%s.$version.nupkg\n" "${expected[@]}" | sort) <(cd "$feed" && ls ./*.nupkg | sed 's|^\./||' | sort) ||
   fail "the packages are not the expected ones"
-# The generator has its symbols inside its assembly.
-diff <(printf "%s.$version.snupkg\n" "${expected[@]}" | grep -v SourceGeneration | sort) <(cd "$feed" && ls ./*.snupkg | sed 's|^\./||' | sort) ||
+# The generator has its symbols inside its assembly, and the language server has none.
+diff <(printf "%s.$version.snupkg\n" "${expected[@]}" | grep -vE 'SourceGeneration|LanguageServer' | sort) <(cd "$feed" && ls ./*.snupkg | sed 's|^\./||' | sort) ||
   fail "a symbols package is missing"
 
 for package in "${expected[@]}"; do
@@ -217,6 +218,17 @@ step "A migration, created by the installed tool"
 grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migration does not have the schema"
 (cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
   fail "a second migration found changes"
+
+step "The language server, as a native tool of the project"
+# What `dotnet pack` leaves names a package for each system; the one of this system is packed here, as a release does on
+# each of them.
+dotnet pack "$repository/src/Goodb.LanguageServer" -c Release -r "$rid" -o "$feed" | tee "$work/pack-server.log"
+if grep -E 'warning [A-Z]+[0-9]+' "$work/pack-server.log"; then
+  fail "the publish of the language server has warnings"
+fi
+(cd "$work/Planner" && dotnet new tool-manifest && dotnet tool install Goodb.LanguageServer --prerelease)
+(cd "$work/Planner" && bash "$repository/tooling/language-server/smoke.sh" dotnet tool run goodb-language-server) ||
+  fail "the language server of the tool manifest did not answer"
 
 step "A project built against another build of Goodb"
 # Only Goodb.Abstractions of another version, or of another commit, put where the project has it from. It is built
