@@ -821,6 +821,12 @@ includes the tenant stops a row from pointing at a row of another tenant.
 Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
 reference is in [references that share members](queries-and-mutations.md#references-that-share-members).
 
+## Session Values And Policies
+
+`session tenant_id: Uuid;` declares a value that a session holds, and `@policy(tenant_id == session::tenant_id)` in front
+of an entity or a trait keeps each session to its own rows (`@postgres::policy` on PostgreSQL alone, without isolation on
+SQLite). See [multi-tenancy](multi-tenancy.md), with what a policy does not protect.
+
 ## Collections
 
 A collection is the other side of a reference: `posts: Set<Post>` of `User` holds the posts whose reference points to that user.
