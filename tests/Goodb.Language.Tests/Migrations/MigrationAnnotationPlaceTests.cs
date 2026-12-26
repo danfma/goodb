@@ -16,6 +16,9 @@ public sealed class MigrationAnnotationPlaceTests
         "alter @table(\"tb_customer\") entity Customer { add mobile: String @column(\"cel\") = \"none\"; add @unique(mobile); }"
     )]
     [Arguments("alter entity E { alter a: Int @unique; restore b: Int @column(\"c\") = 1; }")]
+    [Arguments(
+        "alter entity E { add tags: Set<String> @column(\"etiquetas\"); alter titles: Map<String, String> @column(\"nomes\"); }"
+    )]
     public async Task Takes_the_annotations_in_their_place(string text)
     {
         var file = ParsedMigrations.Parse(text);
@@ -48,6 +51,11 @@ public sealed class MigrationAnnotationPlaceTests
         "alter entity C { alter @unique @column(\"x\") a: Int? @max(9); }",
         "alter entity C { alter a: Int? @unique @column(\"x\") @max(9); }",
         "an annotation before a member was removed; write 'a: Int? @unique @column(\"x\") @max(9);'"
+    )]
+    [Arguments(
+        "alter entity C { add @column(\"etiquetas\") tags: Set<String>; }",
+        "alter entity C { add tags: Set<String> @column(\"etiquetas\"); }",
+        "an annotation before a member was removed; write 'tags: Set<String> @column(\"etiquetas\");'"
     )]
     public async Task Tells_the_old_place_once_and_reads_what_it_says(
         string old,
