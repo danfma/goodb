@@ -251,7 +251,7 @@ public sealed class StatementRefusalTests
     [Arguments(
         "alter entity Customer { add @unique(mail, mail); }\nalter entity Customer { keep mail; }"
     )]
-    [Arguments("create @unique(a, a) entity X { @primary id: Int; a: Int; }\ndrop entity X;")]
+    [Arguments("create @unique(a, a) entity X { id: Int @primary; a: Int; }\ndrop entity X;")]
     public async Task A_member_named_twice_is_refused_at_its_statement(string migration)
     {
         var said = Replayed.Said(Replayed.Run(Shop, migration));

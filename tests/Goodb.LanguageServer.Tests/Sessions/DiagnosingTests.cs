@@ -150,6 +150,6 @@ public sealed class DiagnosingTests
         + string.Concat(
             Enumerable
                 .Range(0, entities)
-                .Select(x => $"entity Thing{x} {{\n  @primary id: Uuid;\n  name: String;\n}}\n")
+                .Select(x => $"entity Thing{x} {{\n  id: Uuid @primary;\n  name: String;\n}}\n")
         );
 }

@@ -18,7 +18,7 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MigrationCommandConformanceTests
 {
     private const string Base =
-        "create module app; create entity app.C { @primary id: Int; x: Int?; }";
+        "create module app; create entity app.C { id: Int @primary; x: Int?; }";
 
     private const string Tidy = "alter entity app.C { drop x; }";
     private const string AddX = "alter entity app.C { add x: String?; }";
@@ -26,7 +26,7 @@ public sealed class MigrationCommandConformanceTests
     private const string AddB = "alter entity app.C { add b: Int?; }";
     private const string Run = "sql(postgres) { SELECT 1 }";
 
-    private const string Schema = "module app; entity C { @primary id: Int; x: Int?; }";
+    private const string Schema = "module app; entity C { id: Int @primary; x: Int?; }";
 
     [Test]
     public async Task An_order_of_a_database_that_does_not_replay_runs_nothing()
@@ -151,7 +151,7 @@ public sealed class MigrationCommandConformanceTests
 
         // The applied file was changed, one more is pending, and the project has neither change.
         var changed = Directory(
-            ("base", "create module app; create entity app.C { @primary id: Int; x: Long?; }"),
+            ("base", "create module app; create entity app.C { id: Int @primary; x: Long?; }"),
             ("add_a", AddA),
             ("keep_x", "alter entity app.C { keep x; }")
         );
@@ -190,7 +190,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task Status_tells_drift_where_create_would_write_and_no_table_changes()
     {
         var project = ProjectOf(
-            "module app; @table(\"c\") entity C { @primary id: Int; x: Int?; }"
+            "module app; @table(\"c\") entity C { id: Int @primary; x: Int?; }"
         );
 
         var status = await new MigrationStatusReader(Directory(("base", Base))).ReadAsync(

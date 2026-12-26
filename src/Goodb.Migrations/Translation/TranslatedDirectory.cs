@@ -135,7 +135,7 @@ internal sealed class TranslatedDirectory : IMigrationSource
             unwritable,
             [
                 .. translated.Skipped.Select(x =>
-                    $"{read.FileName.Label}.goqm({x}): this 'sql' block is for SQLite alone: nothing of it runs on PostgreSQL."
+                    $"{read.FileName.Label}.goml({x}): this 'sql' block is for SQLite alone: nothing of it runs on PostgreSQL."
                 ),
             ]
         );

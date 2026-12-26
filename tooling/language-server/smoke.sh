@@ -29,7 +29,7 @@ fail() {
 mkdir "$work/project"
 echo '<Project Sdk="Microsoft.NET.Sdk" />' >"$work/project/Smoke.csproj"
 uri=file://$work/project/app.goql
-printf 'module app;\n\nentity User {\n  @primary id: Int;\n  boss: Nobody;\n}\n' >"$work/project/app.goql"
+printf 'module app;\n\nentity User {\n  id: Int @primary;\n  boss: Nobody;\n}\n' >"$work/project/app.goql"
 
 mkfifo "$work/in" "$work/out"
 "$@" <"$work/in" >"$work/out" &
@@ -70,7 +70,7 @@ expect() {
 send '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
 expect '"serverInfo":{"name":"goodb-language-server","version":"'
 send '{"jsonrpc":"2.0","method":"initialized","params":{}}'
-send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"$uri\",\"languageId\":\"goodbql\",\"version\":1,\"text\":\"module app;\\n\\nentity User {\\n  @primary id: Int;\\n  boss: Nobody;\\n}\\n\"}}}"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"$uri\",\"languageId\":\"goodbql\",\"version\":1,\"text\":\"module app;\\n\\nentity User {\\n  id: Int @primary;\\n  boss: Nobody;\\n}\\n\"}}}"
 expect 'Nobody'
 [[ $body == *'"method":"textDocument/publishDiagnostics"'* && $body == *'"code":"ORM'* ]] ||
   fail "the problem was not published: $body"

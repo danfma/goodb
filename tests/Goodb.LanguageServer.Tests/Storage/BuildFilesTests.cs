@@ -29,11 +29,12 @@ public sealed class BuildFilesTests
         "jspm_packages/module.goql",
         "bower_components/module.goql",
         "wwwroot/page.goql",
-        "migrations/0001_first.goqm",
+        "migrations/0001_first.goml",
+        "migrations/0002_former.goqm",
         "migrations/migrations.lock",
-        "migrations/old/0002_nested.goqm",
-        "schema/migrations/0001_other.goqm",
-        "elsewhere/0001_other.goqm",
+        "migrations/old/0002_nested.goml",
+        "schema/migrations/0001_other.goml",
+        "elsewhere/0001_other.goml",
     ];
 
     [Test]

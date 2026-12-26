@@ -18,8 +18,8 @@ public sealed class HistorySchemaRuleTests
         var replay = MigrationReplay.Run(
             [
                 MigrationParser.Parse(
-                    "0001_m1.goqm",
-                    "create module goodb;\ncreate entity A { @primary id: Int; }\ntodo;\n"
+                    "0001_m1.goml",
+                    "create module goodb;\ncreate entity A { id: Int @primary; }\ntodo;\n"
                 ),
             ],
             NamingConvention.SnakeCase

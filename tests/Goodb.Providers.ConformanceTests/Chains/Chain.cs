@@ -203,7 +203,7 @@ internal sealed partial class Chain : IDisposable
 
     private List<string> Migrations() =>
         Directory
-            .EnumerateFiles(_directory, "*.goqm", SearchOption.AllDirectories)
+            .EnumerateFiles(_directory, "*.goml", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal)
             .ToList();
 

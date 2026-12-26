@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Tests.Files;
 public class DirectoryReadingTests
 {
     private const string Created =
-        "create module shop;\ncreate entity Item {\n  @primary id: Int;\n}\n";
+        "create module shop;\ncreate entity Item {\n  id: Int @primary;\n}\n";
 
     [Test]
     public async Task A_file_with_a_byte_order_mark_is_read_to_be_applied()
@@ -33,7 +33,7 @@ public class DirectoryReadingTests
 
     private static DirectoryReading Read(string migration) =>
         TranslatedDirectory.From([
-            new MigrationDirectoryFile("migrations/0001_one.goqm", migration),
+            new MigrationDirectoryFile("migrations/0001_one.goml", migration),
             new MigrationDirectoryFile(
                 "migrations/migrations.lock",
                 $"goodb-migrations 1 naming=snake_case\none {MigrationHash.Of(migration).Value} 1\n"

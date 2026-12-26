@@ -77,26 +77,26 @@ public sealed class CreateChainConformanceTests
     [Test]
     public async Task A_declared_reference_to_a_new_entity_applies_over_rows() =>
         await AppliesOverRowsAsync(
-            "entity A { @primary id: Int; } entity K { @primary id: Int; } entity B { @primary id: Int; x: A?; }",
-            "entity A { @primary id: Int; } entity K { @primary id: String; } entity N { @primary id: Int; k: K; } "
-                + "entity B { @primary id: Int; x: N?; }"
+            "entity A { id: Int @primary; } entity K { id: Int @primary; } entity B { id: Int @primary; x: A?; }",
+            "entity A { id: Int @primary; } entity K { id: String @primary; } entity N { id: Int @primary; k: K; } "
+                + "entity B { id: Int @primary; x: N?; }"
         );
 
     [Test]
     public async Task A_required_unique_member_is_restored_over_rows_written_without_it() =>
         await AppliesOverRowsAsync(
-            "entity E { @primary id: Int; @unique code: Int; }",
-            "entity E { @primary id: Int; }",
-            "entity E { @primary id: Int; @unique code: Int; }"
+            "entity E { id: Int @primary; code: Int @unique; }",
+            "entity E { id: Int @primary; }",
+            "entity E { id: Int @primary; code: Int @unique; }"
         );
 
     [Test]
     public async Task A_member_is_made_required_and_unique_over_rows_without_a_value() =>
         await AppliesOverRowsAsync(
-            "entity E { @primary id: Int; code: Int?; }",
-            "entity E { @primary id: Int; code: Int?; other: Int?; }",
-            "entity E { @primary id: Int; code: Int?; }",
-            "entity E { @primary id: Int; @unique code: Int; other: Int?; }"
+            "entity E { id: Int @primary; code: Int?; }",
+            "entity E { id: Int @primary; code: Int?; other: Int?; }",
+            "entity E { id: Int @primary; code: Int?; }",
+            "entity E { id: Int @primary; code: Int @unique; other: Int?; }"
         );
 
     // Each schema is applied over the rows of those before it, and none is refused.

@@ -62,10 +62,10 @@ public sealed class ProjectBuildTests : IDisposable
         foreach (
             var name in new[]
             {
-                "migrations/0001_first.goqm",
+                "migrations/0001_first.goml",
                 "migrations/migrations.lock",
-                "migrations/old/0001_first.goqm",
-                "elsewhere/0001_first.goqm",
+                "migrations/old/0001_first.goml",
+                "elsewhere/0001_first.goml",
             }
         )
         {
@@ -74,7 +74,7 @@ public sealed class ProjectBuildTests : IDisposable
 
         await Assert
             .That(Files())
-            .IsEqualTo("migrations/0001_first.goqm,migrations/migrations.lock");
+            .IsEqualTo("migrations/0001_first.goml,migrations/migrations.lock");
     }
 
     [Test]

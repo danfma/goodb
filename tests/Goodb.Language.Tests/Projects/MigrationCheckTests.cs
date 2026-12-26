@@ -23,7 +23,7 @@ public sealed class MigrationCheckTests
         create module shop;
 
         create entity Customer {
-          @primary id: Uuid;
+          id: Uuid @primary;
         }
         """;
 
@@ -38,7 +38,7 @@ public sealed class MigrationCheckTests
     [Test]
     public async Task Says_what_the_files_and_the_lock_show_and_what_the_replay_finds()
     {
-        const string Again = "module shop;\n\ncreate entity Customer {\n  @primary id: Uuid;\n}\n";
+        const string Again = "module shop;\n\ncreate entity Customer {\n  id: Uuid @primary;\n}\n";
 
         var said = Said([
             Migration("0001_first", Create),
@@ -63,7 +63,7 @@ public sealed class MigrationCheckTests
     [Test]
     public async Task Says_that_a_module_has_the_schema_of_the_history()
     {
-        const string Taken = "create module goodb;\n\ncreate entity A {\n  @primary id: Uuid;\n}\n";
+        const string Taken = "create module goodb;\n\ncreate entity A {\n  id: Uuid @primary;\n}\n";
 
         var said = Said([Migration("0001_first", Taken), Lock(("first", Taken))]);
 

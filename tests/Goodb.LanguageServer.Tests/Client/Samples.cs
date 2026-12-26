@@ -7,7 +7,7 @@ internal static class Samples
         module shop;
 
         entity Customer {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
         }
 

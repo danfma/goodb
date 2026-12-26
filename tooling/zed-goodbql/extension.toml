@@ -27,8 +27,8 @@ path = "tooling/grammar/goml-tree-sitter"
 commit = "596c2a7359a42b00013dd4296b28a0ab2bad8a0a"
 
 # One server for both, because a migration is read beside the others of its folder and the schemas it leads to. Without
-# the identifiers Zed would send "goodbql migration".
+# the identifiers Zed would send "goodb migration language".
 [language_servers.goodbql]
 name = "GoodbQL Language Server"
-languages = ["GoodbQL", "GoodbQL Migration"]
-language_ids = { "GoodbQL" = "goodbql", "GoodbQL Migration" = "goodbql-migration" }
+languages = ["GoodbQL", "Goodb Migration Language"]
+language_ids = { "GoodbQL" = "goodbql", "Goodb Migration Language" = "goml" }

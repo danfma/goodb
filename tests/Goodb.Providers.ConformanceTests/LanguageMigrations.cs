@@ -13,7 +13,7 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>Migrations written in a test as the texts of a directory, and what a database is to hold after them.</summary>
 internal static class LanguageMigrations
 {
-    /// <summary>The files <c>0001_m1.goqm</c>, <c>0002_m2.goqm</c>, … with their lock.</summary>
+    /// <summary>The files <c>0001_m1.goml</c>, <c>0002_m2.goml</c>, … with their lock.</summary>
     public static IReadOnlyList<MigrationDirectoryFile> Files(IReadOnlyList<string> texts) =>
         Named([.. texts.Select((x, i) => ($"m{i + 1}", x))]);
 
@@ -24,7 +24,7 @@ internal static class LanguageMigrations
     {
         var files = migrations
             .Select(
-                (x, i) => new MigrationDirectoryFile($"migrations/{i + 1:D4}_{x.Name}.goqm", x.Text)
+                (x, i) => new MigrationDirectoryFile($"migrations/{i + 1:D4}_{x.Name}.goml", x.Text)
             )
             .ToList();
 

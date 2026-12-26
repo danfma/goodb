@@ -12,11 +12,11 @@ public sealed class NarrowingTests
         create module shop;
 
         create entity Tag {
-          @primary id: String;
+          id: String @primary;
         }
 
         create entity Item {
-          @primary id: Int;
+          id: Int @primary;
           x: String;
           n: Long?;
           tag: Tag?;
@@ -37,7 +37,7 @@ public sealed class NarrowingTests
         "(1,33): Item.tag does not widen from String to Int; write it with 'declare'."
     )]
     [Arguments(
-        "create entity Other { @primary id: Int; }\nalter entity Item { alter n: Other?; }",
+        "create entity Other { id: Int @primary; }\nalter entity Item { alter n: Other?; }",
         "(2,21): Item.n does not widen from Long to Int; write it with 'declare'."
     )]
     public async Task A_type_that_does_not_widen_is_refused(string migration, string said)

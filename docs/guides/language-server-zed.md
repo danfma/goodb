@@ -50,7 +50,7 @@ Open a `.goql` file and write a member of a type that does not exist:
 
 ```
 entity User {
-  @primary id: Int;
+  id: Int @primary;
   boss: Nobody;
 }
 ```

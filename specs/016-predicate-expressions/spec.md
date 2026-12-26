@@ -76,7 +76,7 @@ front, so inputs are still told apart from data.
 **Why this priority**: It is a breaking change if it comes later, and its cost only grows with adoption.
 
 **Why not `@name`**: an earlier draft wrote every parameter with `@`. The owner of the project decided that `@` belongs to the
-annotations of the schema (`@primary id: Int;`), so a parameter takes no prefix. Because the prefix no longer protects against a
+annotations of the schema (`id: Int @primary;`), so a parameter takes no prefix. Because the prefix no longer protects against a
 forgotten alias, the build does (FR-028 to FR-031).
 
 **Independent Test**: Convert every schema file in the repository and confirm the generated C# method signatures are unchanged.

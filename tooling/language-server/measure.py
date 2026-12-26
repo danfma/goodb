@@ -124,7 +124,7 @@ def conformance(folder):
 
 
 def many_entities(folder, count):
-    entities = "".join(f"entity Thing{n} {{\n  @primary id: Uuid;\n  name: String;\n}}\n" for n in range(count))
+    entities = "".join(f"entity Thing{n} {{\n  id: Uuid @primary;\n  name: String;\n}}\n" for n in range(count))
     unit = "query one(id: Uuid) {\n  from t in Thing5\n  where t.id == id\n  select t\n}\n"
     (folder / "Things.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />')
     path = folder / "things.goql"

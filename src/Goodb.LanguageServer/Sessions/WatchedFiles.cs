@@ -20,6 +20,7 @@ internal static class WatchedFiles
     [
         "*" + ProjectBuild.SourceExtension,
         "*" + MigrationFileName.Extension,
+        "*" + MigrationFileName.FormerExtension,
         MigrationLock.FileName,
         ProjectBuild.ProjectFilePattern,
         ProjectBuild.SharedFileName,
