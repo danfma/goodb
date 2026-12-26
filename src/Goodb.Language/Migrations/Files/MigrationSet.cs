@@ -70,7 +70,9 @@ internal sealed record MigrationSet(
             .OrderBy(x => x.Path, StringComparer.Ordinal)
             .ToList();
 
-        var migrations = distinct.Where(x => MigrationDirectoryFile.IsMigration(x.Path)).ToList();
+        var migrations = distinct
+            .Where(x => MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path))
+            .ToList();
 
         var locks = distinct.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
         var named = NumberedMigrations.Of(migrations);
