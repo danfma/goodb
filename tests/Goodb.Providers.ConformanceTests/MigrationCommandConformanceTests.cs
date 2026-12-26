@@ -366,6 +366,10 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(early.Refusal?.Code).IsEqualTo("ORM250");
         await Assert.That(early.Refusal!.Message).Contains("0002_add_a cannot come next");
 
+        await Assert
+            .That(early.Refusal!.Message)
+            .Contains("'goodb migration script --provider postgres --from 1 --to 1'");
+
         // 'add_b' does not need 'add_a', so the history may have it first.
         await Assert.That((await recorder.MarkAppliedAsync("base")).Refusal).IsNull();
         await Assert.That((await recorder.MarkAppliedAsync("add_b")).Refusal).IsNull();
@@ -378,6 +382,42 @@ public sealed class MigrationCommandConformanceTests
 
         await Assert.That(status.Divergences).IsEmpty();
         await Assert.That(status.Pending).IsEmpty();
+    }
+
+    // What is recorded is left out of the ranges, and a drop or a history of another name is asked for.
+    [Test]
+    public async Task The_script_that_a_refused_mark_asks_for_is_of_what_is_missing()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var directory = Directory(
+            "create module app; create entity A { id: Int @primary; old: Int?; }",
+            "alter entity app.A { drop old; }",
+            "create entity app.B { id: Int @primary; }",
+            "alter entity app.B { add n: Int?; }",
+            "alter entity app.B { rename n to m; }"
+        );
+
+        var recorder = new MigrationRecorder(
+            directory.Directory,
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1",
+            HistorySchema.From("tracked")
+        );
+
+        await Assert.That((await recorder.MarkAppliedAsync("1")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("3")).Refusal).IsNull();
+
+        var refused = await recorder.MarkAppliedAsync("5");
+
+        await Assert
+            .That(refused.Refusal?.Message)
+            .Contains(
+                "'goodb migration script --provider postgres --from 2 --to 2 --allow-destructive "
+                    + "--history-schema tracked' and 'goodb migration script --provider postgres --from 4 --to 4 "
+                    + "--history-schema tracked'"
+            );
     }
 
     [Test]

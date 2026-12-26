@@ -1,18 +1,22 @@
 using System;
-using System.Collections.Generic;
 using ConsoleAppFramework;
-using Goodb.Tool;
+using Goodb.Tool.Authoring;
 using Goodb.Tool.CommandLine;
+using Goodb.Tool.Deployment;
+using Goodb.Tool.History;
 
-// Goodb CLI (Feature 014). Thin front-end over Goodb.Migrations.MigrationRunner. `create` and `status` read the
-// schema of a compiled project (see CompiledSchema); the DB connection comes from --connection or GOODB_DB.
+// Goodb CLI: the commands of specs/031 over the engine of Goodb.Migrations. `create` and `status` read the schema of
+// a compiled project (see CompiledSchema); a connection comes from --connection or GOODB_DB.
 var commands = new[]
 {
     "migration create",
     "migration apply",
-    "migration baseline",
     "migration status",
-    "migration dry-run",
+    "migration script",
+    "migration rebase",
+    "migration lock",
+    "migration baseline",
+    "migration mark",
 };
 
 if (!CommandWords.Recognizes(args, commands))
@@ -26,11 +30,14 @@ if (!CommandWords.Recognizes(args, commands))
 
 var app = ConsoleApp.Create();
 app.UseFilter<ReportFailures>();
-app.Add("migration create", MigrationCommands.CreateAsync);
-app.Add("migration apply", MigrationCommands.ApplyAsync);
-app.Add("migration baseline", MigrationCommands.BaselineAsync);
-app.Add("migration status", MigrationCommands.StatusAsync);
-app.Add("migration dry-run", MigrationCommands.DryRun);
+app.Add("migration create", AuthoringCommands.CreateAsync);
+app.Add("migration rebase", AuthoringCommands.RebaseAsync);
+app.Add("migration lock", AuthoringCommands.Lock);
+app.Add("migration apply", DeploymentCommands.ApplyAsync);
+app.Add("migration script", DeploymentCommands.Script);
+app.Add("migration status", HistoryCommands.StatusAsync);
+app.Add("migration baseline", HistoryCommands.BaselineAsync);
+app.Add("migration mark", HistoryCommands.MarkAsync);
 await app.RunAsync(args);
 
 return Environment.ExitCode;

@@ -12,5 +12,13 @@ internal sealed record AuthoringResult(
     string? Written = null
 )
 {
+    /// <summary>The <c>todo</c> of the file that was written (<c>ORM237</c>), each with its line.</summary>
+    public IReadOnlyList<DiagnosticInfo> Undecided { get; init; } = [];
+
+    /// <summary>
+    /// The entities whose change the plan could not write, and left for a later <c>create</c>.
+    /// </summary>
+    public IReadOnlyList<string> Unwritten { get; init; } = [];
+
     public bool HasErrors => Diagnostics.Any(x => x.IsError);
 }

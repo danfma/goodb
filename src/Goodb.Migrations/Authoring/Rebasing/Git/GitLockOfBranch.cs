@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Authoring.Rebasing.Git;
@@ -34,15 +36,23 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         _git = git;
     }
 
-    public BranchLock Read(BranchName branch) => ReadFromRepository(() => branch);
+    public ValueTask<BranchLock> ReadAsync(
+        BranchName branch,
+        CancellationToken cancellationToken
+    ) => ReadFromRepositoryAsync(branch, cancellationToken);
 
-    public BranchLock ReadDefault() => ReadFromRepository(DefaultBranch);
+    public ValueTask<BranchLock> ReadDefaultAsync(CancellationToken cancellationToken) =>
+        ReadFromRepositoryAsync(branch: null, cancellationToken);
 
-    private BranchLock ReadFromRepository(Func<BranchName?> branch)
+    // Without a branch, the default one of 'origin'.
+    private async ValueTask<BranchLock> ReadFromRepositoryAsync(
+        BranchName? branch,
+        CancellationToken cancellationToken
+    )
     {
         try
         {
-            return ReadFrom(branch);
+            return await ReadFromAsync(branch, cancellationToken).ConfigureAwait(false);
         }
         catch (Win32Exception e)
         {
@@ -52,10 +62,14 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         }
     }
 
-    private BranchLock ReadFrom(Func<BranchName?> branch)
+    private async ValueTask<BranchLock> ReadFromAsync(
+        BranchName? branch,
+        CancellationToken cancellationToken
+    )
     {
         // Where the directory is in its repository, which need not be at the root of it.
-        var prefix = Run("rev-parse", "--show-prefix");
+        var prefix = await RunAsync(cancellationToken, "rev-parse", "--show-prefix")
+            .ConfigureAwait(false);
 
         if (prefix.ExitCode != 0)
         {
@@ -65,7 +79,9 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             );
         }
 
-        if (branch() is not { } name)
+        var named = branch ?? await DefaultBranchAsync(cancellationToken).ConfigureAwait(false);
+
+        if (named is not { } name)
         {
             return BranchLock.Missing(
                 "The default branch of 'origin' is not known here. Name the branch with '--onto', or run "
@@ -73,7 +89,14 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             );
         }
 
-        var commit = Run("rev-parse", "--verify", "--quiet", name.Value + "^{commit}");
+        var commit = await RunAsync(
+                cancellationToken,
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                name.Value + "^{commit}"
+            )
+            .ConfigureAwait(false);
 
         if (commit.ExitCode != 0)
         {
@@ -81,24 +104,38 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         }
 
         var path = prefix.Output.TrimEnd('\r', '\n') + MigrationLock.FileName;
-        var shown = Run("show", $"{commit.Output.Trim()}:{path}");
+
+        var shown = await RunAsync(cancellationToken, "show", $"{commit.Output.Trim()}:{path}")
+            .ConfigureAwait(false);
 
         return shown.ExitCode == 0
-            ? BranchLock.Of(shown.Output)
+            ? BranchLock.Of(shown.Output, $"{name}:{path}")
             : BranchLock.Missing(
                 $"'{name}' has no {path} that Git can read here, so there is nothing to come after ({shown.Error.Trim()})."
             );
     }
 
-    private BranchName? DefaultBranch()
+    private async ValueTask<BranchName?> DefaultBranchAsync(CancellationToken cancellationToken)
     {
-        var head = Run("symbolic-ref", "--quiet", "--short", DefaultOfOrigin);
+        var head = await RunAsync(
+                cancellationToken,
+                "symbolic-ref",
+                "--quiet",
+                "--short",
+                DefaultOfOrigin
+            )
+            .ConfigureAwait(false);
 
         return head.ExitCode == 0 ? BranchName.From(head.Output.Trim()) : null;
     }
 
-    private GitRun Run(params string[] arguments)
+    private async ValueTask<GitRun> RunAsync(
+        CancellationToken cancellationToken,
+        params string[] arguments
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var start = new ProcessStartInfo(_git, ["-C", _directory, .. arguments])
         {
             RedirectStandardOutput = true,
@@ -117,16 +154,27 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
 
         using var process = new Process { StartInfo = start };
-        var error = new StringBuilder();
-        process.ErrorDataReceived += (_, x) => error.AppendLine(x.Data);
         process.Start();
 
-        // Both are drained at once, or a program that fills the one that waits does not end.
-        process.BeginErrorReadLine();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
+        try
+        {
+            // Both are drained at once, or a program that fills the one that waits does not end.
+            var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var error = process.StandardError.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
-        return new GitRun(process.ExitCode, output, error.ToString());
+            return new GitRun(
+                process.ExitCode,
+                await output.ConfigureAwait(false),
+                await error.ConfigureAwait(false)
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+
+            throw;
+        }
     }
 
     private readonly record struct GitRun(int ExitCode, string Output, string Error);

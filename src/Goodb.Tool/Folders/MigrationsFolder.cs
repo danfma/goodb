@@ -1,0 +1,63 @@
+using System;
+using System.IO;
+using System.Linq;
+using Goodb.Migrations.Authoring.Files;
+using Goodb.Migrations.Files;
+using Goodb.Tool.CommandLine;
+using Goodb.Tool.Presentation;
+
+namespace Goodb.Tool.Folders;
+
+/// <summary>The folder of the migrations that a command works on.</summary>
+internal sealed class MigrationsFolder
+{
+    private const string Default = "migrations";
+
+    private MigrationsFolder(string path) => Path = path;
+
+    /// <summary>As given, or relative to the current folder.</summary>
+    public string Path { get; }
+
+    public bool Exists => Directory.Exists(Path);
+
+    /// <summary>The folder of <c>--migrations-dir</c>, or <c>migrations</c>.</summary>
+    public static MigrationsFolder At(string? option) => new(option ?? Default);
+
+    /// <summary>A folder that is not there holds no migration, which would pass for one that has nothing left.</summary>
+    public MigrationsFolder RequireExisting() =>
+        Exists ? this : throw new CommandFailedException(Missing);
+
+    public string Missing =>
+        $"There is no folder of migrations '{System.IO.Path.GetFullPath(Path)}'. "
+        + "Run from the folder that holds it, or name it with --migrations-dir.";
+
+    public AuthoredDirectory ForWriting() => new(Path);
+
+    /// <summary>The migrations and the lock, read; what is wrong with them is said.</summary>
+    /// <exception cref="CommandFailedException">Something is wrong with the files.</exception>
+    public ReadableDirectory Read()
+    {
+        WarnOfEarlierMigrations();
+        var reading = ReadableDirectory.Read(Path);
+        ProblemPresenter.Show(reading.Diagnostics);
+
+        return reading.Directory
+            ?? throw new CommandFailedException($"The migrations of '{Path}' cannot be read.");
+    }
+
+    // The JSON files that earlier versions wrote are not read, which would look like a folder without a migration.
+    private void WarnOfEarlierMigrations()
+    {
+        if (
+            Exists
+            && Directory.EnumerateFiles(Path, "*.json").Any()
+            && !Directory.EnumerateFiles(Path, "*.goml").Any()
+        )
+        {
+            Console.Error.WriteLine(
+                $"warning: '{Path}' holds JSON migrations of an earlier version, which are not read. See the guide "
+                    + "of migrations: a database that has them is taken over by 'migration baseline'."
+            );
+        }
+    }
+}

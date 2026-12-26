@@ -70,6 +70,38 @@ public class MigrationFilesTests
     }
 
     [Test]
+    public async Task What_is_left_to_a_person_is_told_with_its_line_and_the_entity()
+    {
+        using var directory = new TemporaryDirectory();
+        Create(directory, First, "one");
+
+        var result = Create(
+            directory,
+            "module m; entity Item { id: Int @primary; code: String; }",
+            "two"
+        );
+
+        await Assert.That(result.HasErrors).IsFalse();
+        await Assert.That(result.Written).IsNotNull();
+        await Assert.That(result.Undecided.Select(x => x.Descriptor.Id)).IsEquivalentTo(["ORM237"]);
+        await Assert.That(result.Undecided[0].Location!.FilePath).EndsWith("0002_two.goml");
+    }
+
+    [Test]
+    public async Task What_could_not_be_written_is_named()
+    {
+        using var directory = new TemporaryDirectory();
+        Create(directory, "module m; entity Item { id: Int @primary; a: String @column(\"x\"); }");
+
+        var result = Create(
+            directory,
+            "module m; entity Item { id: Int @primary; b: String @column(\"x\"); }"
+        );
+
+        await Assert.That(result.Unwritten).Contains("m.Item");
+    }
+
+    [Test]
     public async Task Nothing_to_write_writes_nothing()
     {
         using var directory = new TemporaryDirectory();

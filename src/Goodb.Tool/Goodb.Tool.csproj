@@ -2,11 +2,11 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <Description>Goodb ORM — command-line tool (schema migrations: create, apply, status, dry-run).</Description>
+    <Description>Goodb ORM — command-line tool (schema migrations: create, apply, status, script, rebase, lock, baseline, mark).</Description>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>goodb</ToolCommandName>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- ConsoleAppFramework + Npgsql/STJ are not Native-AOT targets; the dev-time CLI is not AOT-published
+    <!-- ConsoleAppFramework + Npgsql are not Native-AOT targets; the dev-time CLI is not AOT-published
          (the generated schema snapshot it consumes stays AOT-clean — Goodb.Aot.SmokeTests). -->
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
@@ -19,5 +19,6 @@
     <ProjectReference Include="..\Goodb.Core\Goodb.Core.csproj" />
     <ProjectReference Include="..\Goodb.Migrations\Goodb.Migrations.csproj" />
     <ProjectReference Include="..\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
+    <ProjectReference Include="..\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
   </ItemGroup>
 </Project>

@@ -15,6 +15,8 @@
     <InternalsVisibleTo Include="Goodb.LanguageServer.Tests" />
     <InternalsVisibleTo Include="Goodb.Parity.Tests" />
     <InternalsVisibleTo Include="Goodb.Migrations" />
+    <!-- The commands of the tool say its diagnostics. -->
+    <InternalsVisibleTo Include="Goodb.Tool" />
     <InternalsVisibleTo Include="Goodb.Migrations.Tests" />
     <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
     <InternalsVisibleTo Include="Goodb.SourceGeneration.Tests" />
