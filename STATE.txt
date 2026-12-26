@@ -1,0 +1,9 @@
+task: 42-ports-for-sqlite
+machine: 6
+exit: 0
+at: 2026-12-26T05:16:56Z
+branches pushed lately:
+  fix/031-translation-ports 920f0eccb801917c55672b3503f2ae564a74ab9f 2026-12-26 04:58:49 +0000
+  fix/031-engine-order 0f46e196c2c37a35e69b56eb6277fa897e14f6f6 2026-12-26 03:18:46 +0000
+  031-g2-on-create 0bd5cb23a2f0ad60c4ad0d5cfe382f64003d86ca 2026-12-26 01:17:27 +0000
+  031-g2-steps ebe15443306c3c1cfa9d043f4258c979d85fb676 2026-12-25 21:56:00 +0000
