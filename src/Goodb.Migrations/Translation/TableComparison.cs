@@ -62,20 +62,7 @@ internal static class TableComparison
 
         Move(tables, indexNames, changes);
 
-        // Up to the first table with a problem: the changes of a migration that has one never run.
-        var problem = freed
-            .Select(x =>
-                columns[x.After.Id].Write(changes)
-                ?? ConstraintComparison.Write(
-                    x.Before,
-                    x.After,
-                    columns[x.After.Id],
-                    origins,
-                    changes,
-                    renames
-                )
-            )
-            .FirstOrDefault(x => x is not null);
+        var problem = WriteEach(freed, columns, origins, changes, renames);
 
         foreach (var change in DerivedNames.InOrder(renames))
         {
@@ -88,6 +75,32 @@ internal static class TableComparison
         }
 
         return problem;
+    }
+
+    // Up to the first table with a problem: the changes of a migration that has one never run.
+    private static string? WriteEach(
+        IReadOnlyList<(PhysicalTable Before, PhysicalTable After)> tables,
+        Dictionary<int, ColumnComparison> columns,
+        MemberOrigins origins,
+        OrderedChanges changes,
+        List<PendingRename> renames
+    )
+    {
+        foreach (var (before, after) in tables)
+        {
+            var comparison = columns[after.Id];
+
+            var problem =
+                comparison.Write(changes)
+                ?? ConstraintComparison.Write(before, after, comparison, origins, changes, renames);
+
+            if (problem is not null)
+            {
+                return problem;
+            }
+        }
+
+        return null;
     }
 
     // The table as it is once the index names that another table of its new schema has are put aside.

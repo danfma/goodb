@@ -312,6 +312,32 @@ public sealed class MigrationCommandConformanceTests
     }
 
     [Test]
+    public async Task A_todo_is_not_told_as_an_order_that_the_database_cannot_have()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+
+        await applier.ApplyAsync(Directory(("base", Base), ("add_b", AddB)).Sequence);
+
+        // The same files after a rebase put another before the one that the database has, with a 'todo' after them.
+        var directory = Directory(
+            ("base", Base),
+            ("add_a", AddA),
+            ("add_b", AddB),
+            ("undecided", "alter entity app.C { add d: Int = todo; }")
+        );
+
+        var status = await new MigrationStatusReader(directory).ReadAsync(
+            database.DataSource,
+            null
+        );
+        var applied = await applier.ApplyAsync(directory.Sequence);
+
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(applied.Refusal?.Code).IsEqualTo("ORM237");
+    }
+
+    [Test]
     public async Task Neither_baseline_nor_mark_records_what_names_the_schema_of_the_history()
     {
         await using var database = await AppliedDatabase.CreateAsync();

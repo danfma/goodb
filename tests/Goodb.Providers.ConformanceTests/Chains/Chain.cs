@@ -65,6 +65,24 @@ internal sealed partial class Chain : IDisposable
         ChainDatabase rows
     )
     {
+        if (Created(files) is not { } migration)
+        {
+            return null;
+        }
+
+        await ChainRows.WriteAsync(rows, Unwritten(_state));
+        await rows.ExecuteAsync("TRUNCATE zz.exempt");
+
+        var before = await rows.ValuesAsync();
+        var tables = await rows.TablesAsync();
+        return await ApplyAsync(migration, before, tables, source, rows);
+    }
+
+    // The migration that 'create' writes to the schema, or null when it writes none.
+    private (List<SchemaSource> Sources, string File)? Created(
+        IReadOnlyList<(string Path, string Text)> files
+    )
+    {
         var sources = files.Select(x => new SchemaSource(x.Path, x.Text, "snake_case")).ToList();
 
         if (DeclaredSchema.Read(sources, NamingConvention.SnakeCase).HasErrors)
@@ -75,16 +93,19 @@ internal sealed partial class Chain : IDisposable
         var known = Migrations();
         _author.Create(new MigrationRequest(sources));
 
-        if (Migrations().Except(known).SingleOrDefault() is not { } file)
-        {
-            return null;
-        }
+        return Migrations().Except(known).SingleOrDefault() is { } file ? (sources, file) : null;
+    }
 
-        await ChainRows.WriteAsync(rows, Unwritten(_state));
-        await rows.ExecuteAsync("TRUNCATE zz.exempt");
-
-        var before = await rows.ValuesAsync();
-        var tables = await rows.TablesAsync();
+    // Completes the migration and applies it, and holds the rows to what they held before.
+    private async Task<ChainOutcome?> ApplyAsync(
+        (List<SchemaSource> Sources, string File) migration,
+        IReadOnlyDictionary<ChainCell, string> before,
+        IReadOnlyList<ChainTable> tables,
+        IDataSource source,
+        ChainDatabase rows
+    )
+    {
+        var (sources, file) = migration;
         var written = File.ReadAllText(file);
 
         if (written.Contains("todo", StringComparison.Ordinal))
@@ -274,6 +295,7 @@ internal sealed partial class Chain : IDisposable
             .Matches(migration)
             .Select(x => x.Groups["name"].Value.Split('.').Last())
             .ToHashSet();
+
         var physical = PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase);
 
         foreach (var (cell, value) in before)
@@ -290,9 +312,11 @@ internal sealed partial class Chain : IDisposable
 
             var table = tables.First(x => x.Id == cell.Table);
             var column = table.Columns.FirstOrDefault(x => x.Number == cell.Column);
+
             var old = physical.FirstOrDefault(x =>
                 $"\"{x.Table.Schema}\".\"{x.Table.Name}\"" == table.Name
             );
+
             var entity = old?.Declared.Entity?.Split('.') ?? [];
             var isTableGone = !now.TryGetValue(cell.Table, out var remaining);
 
@@ -302,6 +326,7 @@ internal sealed partial class Chain : IDisposable
             }
 
             var isColumnGone = remaining?.Columns.All(x => x.Number != cell.Column) == true;
+
             var member = old
                 ?.Columns.FirstOrDefault(x => x.Definition.Name == column?.Name)
                 ?.Member;

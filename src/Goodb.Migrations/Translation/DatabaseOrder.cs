@@ -68,7 +68,12 @@ internal static class DatabaseOrder
 
     private static string? ProblemOf(TranslatedDirectory directory, OrderedReplay replayed)
     {
-        if (replayed.Replay.Diagnostics is [var refused, ..])
+        // A 'todo' refuses the run by itself, and says nothing about the order.
+        var refused = replayed.Replay.Diagnostics.FirstOrDefault(x =>
+            x.Descriptor != DiagnosticDescriptors.UndecidedChange
+        );
+
+        if (refused is not null)
         {
             return $"the replay stops with {refused.Descriptor.Id}: {refused.Message.TrimEnd('.')}";
         }

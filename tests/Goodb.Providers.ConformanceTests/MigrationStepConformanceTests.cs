@@ -447,8 +447,6 @@ public sealed class MigrationStepConformanceTests
         );
     }
 
-    // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
-    // drops, is not to run.
     [Test]
     public async Task A_declare_that_drops_and_adds_one_name_destroys_and_one_that_renames_does_not()
     {
@@ -462,6 +460,23 @@ public sealed class MigrationStepConformanceTests
             .That(directory.Sequence.Migrations[1].Drops)
             .IsEquivalentTo(["column \"app\".\"c\".\"x\"", "column \"app\".\"c\".\"z\""]);
     }
+
+    [Test]
+    public async Task A_drop_is_found_in_an_entity_that_a_declare_renames_twice()
+    {
+        var directory = Directory(
+            "create module app; create entity C { @primary id: Int; x: Int?; }",
+            "declare { rename entity app.C to app.D; alter entity app.D { drop x; add x: String?; } "
+                + "rename entity app.D to app.E; } run { sql(postgres) { SELECT 1 } }"
+        );
+
+        await Assert
+            .That(directory.Sequence.Migrations[1].Drops)
+            .IsEquivalentTo(["column \"app\".\"c\".\"x\""]);
+    }
+
+    // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
+    // drops, is not to run.
 
     [Test]
     [Arguments("create entity app.X { @primary id: Int; @primary a: Int; }")]
