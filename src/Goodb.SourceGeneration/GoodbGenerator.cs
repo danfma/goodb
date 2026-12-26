@@ -507,7 +507,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     }
 
     private static UnitParseResult WithoutUnitsOfABrokenFile(UnitParseResult parse) =>
-        parse.Diagnostics.Count == 0 ? parse : parse with { Queries = [], Commands = [] };
+        parse.IsOfABrokenFile ? parse with { Queries = [], Commands = [] } : parse;
 }
 
 /// <summary>An equatable model of one loaded GoodbQL file (path + content).</summary>
