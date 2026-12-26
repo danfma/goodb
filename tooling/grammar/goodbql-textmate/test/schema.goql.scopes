@@ -62,3 +62,11 @@ entity Offer {
   ends: Int;
   free: Bool;
 }
+
+entity postgres { sqlite: Int @postgres::primary; }
+# <- keyword.control
+#      ^ entity.name.type
+#                 ^ variable.other.property
+#                             ^ punctuation.definition.annotation
+#                              ^ support.constant.dialect
+#                                        ^ entity.name.function.decorator
