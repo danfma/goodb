@@ -63,29 +63,6 @@ internal static class EntityColumns
             .ToList();
 
     /// <summary>
-    /// The type of the key of each entity that has one, which types the columns that refer to it. Of an entity declared
-    /// again, the first counts.
-    /// </summary>
-    internal static Dictionary<string, string> KeyTypes(IEnumerable<EntityModel> entities)
-    {
-        var types = new Dictionary<string, string>(System.StringComparer.Ordinal);
-
-        foreach (var entity in entities)
-        {
-            if (
-                !types.ContainsKey(entity.Name)
-                && (SingleKey(entity) ?? entity.Properties.FirstOrDefault(x => x.IsPrimary))
-                    is { } key
-            )
-            {
-                types[entity.Name] = key.DslType;
-            }
-        }
-
-        return types;
-    }
-
-    /// <summary>
     /// The column of a value member: the one <c>@column("…")</c> names, as written, or else its name under
     /// the convention.
     /// </summary>

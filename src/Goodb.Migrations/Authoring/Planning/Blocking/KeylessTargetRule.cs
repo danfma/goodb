@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.Migrations.Authoring.Matching;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
 
@@ -21,8 +22,12 @@ internal static class KeylessTargetRule
             {
                 blockage.Block(
                     pair.QualifiedName,
-                    $"`{pair.Name}.{column.Member}` refers to {column.Target!.Name}, which has no key of one member: its "
-                        + "column has to go first, with its data."
+                    $"`{pair.Name}.{column.Member}` refers to {column.Target!.Name}, which has no key that it could hold: "
+                        + (
+                            column.More.Count == 0
+                                ? "its column has to go first, with its data."
+                                : "its columns have to go first, with their data."
+                        )
                 );
 
                 blockage.Block(
@@ -44,6 +49,6 @@ internal static class KeylessTargetRule
             .Concat(match.NewEntities)
             .FirstOrDefault(x => x.Module == module && x.Name == entity)
             is { } target
-            ? target.Key.Count == 1
-            : replayed.HasSingleKey(module, entity);
+            ? EntityColumns.HasIdentity(target.Model)
+            : replayed.HasKey(module, entity);
 }

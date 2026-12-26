@@ -61,6 +61,30 @@ public sealed class CompositeReferenceMigrationConformanceTests
         );
     }
 
+    // The entity leaves the project and comes back to it: what 'create' writes for the two keeps every row.
+    [Test]
+    public async Task What_create_writes_for_an_entity_that_comes_back_keeps_its_rows()
+    {
+        const string Seat = "@primary(row, column) entity Seat { row: Int; column: Int; } ";
+        const string Pass =
+            "@unique(seat) entity Pass { id: Int @primary; seat: Seat; other: Seat?; }";
+        var written = Authored(Seat + Pass, Seat, Seat + Pass);
+
+        await Assert.That(written[2]).Contains("restore entity Pass;");
+        await Assert.That(written[2]).DoesNotContain("drop");
+
+        await using var database = await AppliesAsync(
+            written[0],
+            "sql { INSERT INTO app.seat VALUES (1, 2); INSERT INTO app.pass VALUES (7, 1, 2, NULL, NULL) }",
+            written[1],
+            written[2]
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT * FROM app.pass"))
+            .IsEquivalentTo(["7|1|2||"]);
+    }
+
     [Test]
     public async Task A_row_that_refers_to_no_row_is_refused()
     {
