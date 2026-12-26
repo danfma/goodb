@@ -102,10 +102,26 @@ internal sealed class KeyResolution<TEntity>(
         }
     }
 
-    public ResolvedReference ColumnsOf(TEntity owner, ReferenceModel reference, TEntity? referred)
-    {
-        var key = referred is null ? EntityKey.Without(KeyProblem.Missing) : KeyOf(referred);
+    public ResolvedReference ColumnsOf(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity? referred
+    ) =>
+        ColumnsOf(
+            owner,
+            reference,
+            referred,
+            referred is null ? EntityKey.Without(KeyProblem.Missing) : KeyOf(referred)
+        );
 
+    // With the key at hand: asking for it again at each level of a key doubles the work at each.
+    private ResolvedReference ColumnsOf(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity? referred,
+        EntityKey key
+    )
+    {
         if (reference.Shared.Count == 0 || referred is null || key.Problem != KeyProblem.None)
         {
             return new ResolvedReference(Plain(reference, key));
@@ -227,7 +243,7 @@ internal sealed class KeyResolution<TEntity>(
                         : key;
                 }
 
-                foreach (var column in ColumnsOf(entity, reference, next).Columns)
+                foreach (var column in ColumnsOf(entity, reference, next, key).Columns)
                 {
                     // A shared column is that of the member that holds it, which the key may name too.
                     Add(
