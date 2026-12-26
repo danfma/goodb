@@ -45,7 +45,8 @@ internal static class EntityMemberNames
                 return columns.Select(part =>
                     Declared(x, part.Property, columns.Count == 1, convention)
                 );
-            });
+            })
+            .ToList();
 
         var references = entity.References.Select(x =>
             Declared(x, Naming.ToPascalCase(x.Name), isOneColumn: true, convention)
@@ -55,7 +56,30 @@ internal static class EntityMemberNames
         return GeneratedName
             .Check(type, properties.Concat(keys))
             .Concat(GeneratedName.Check(type, properties.Concat(references)))
+            .Concat(NamedAsTheKeyType(entity, properties.Concat(keys), description))
             .Distinct();
+    }
+
+    // A part of a composite key is a member of the type of the key too, whose name it cannot have (040).
+    private static IEnumerable<DiagnosticInfo> NamedAsTheKeyType(
+        EntityModel entity,
+        IEnumerable<DeclaredMember> members,
+        string description
+    )
+    {
+        var key = EntityColumns.KeyMemberNames(entity);
+
+        if (key.Count < 2)
+        {
+            return [];
+        }
+
+        var type = new GeneratedType(EntityKeyProperties.TypeName(entity.Name), description);
+
+        return GeneratedName.Check(
+            type,
+            members.Where(x => x.CSharpName == type.Name && key.Contains(x.Authored))
+        );
     }
 
     private static DeclaredMember Declared(PropertyModel property, NamingConvention convention) =>

@@ -168,7 +168,10 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        if (RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location))
+        if (
+            RefuseOtherKey(model, name, location)
+            || RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location)
+        )
         {
             return false;
         }
@@ -327,6 +330,38 @@ internal sealed class EntityAlteration
         return true;
     }
 
+    // Outside 'declare', a member is not held by other columns than it was: those of a key of several stay with the
+    // entity whose key it is, for nothing says what the columns of another one would hold (040).
+    private bool RefuseOtherKey(EntityModel model, string name, LocationInfo location)
+    {
+        var from = Database.References.TargetOf(_entity, name);
+        var to = WrittenTarget(model, name);
+
+        if (_migration.IsDeclared || from == to || !HasCompositeKey(from) && !HasCompositeKey(to))
+        {
+            return false;
+        }
+
+        // Of a reference to an entity that is not there yet, the columns are not known.
+        if (from is null && IsReference(Model, name) || to is null && IsReference(model, name))
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"{_entity.Name}.{name} would be held by other columns than it is; write it with 'declare'."
+        );
+
+        return true;
+    }
+
+    private static bool HasCompositeKey(ReplayedEntity? target) =>
+        target is not null && EntityColumns.HasCompositeKey(target.Model);
+
+    private static bool IsReference(EntityModel model, string name) =>
+        model.References.Any(x => x.Name == name);
+
     // The type of the column that a member of the entity has now: of a reference, that of the key it refers to.
     private string? TypeOfColumn(string name) =>
         Database.References.TargetOf(_entity, name) is { } target
@@ -341,15 +376,17 @@ internal sealed class EntityAlteration
             return property.DslType;
         }
 
-        var written = model.References.FirstOrDefault(x => x.Name == name)?.TargetEntity;
-
-        var target =
-            written is not null && _entity.Module.Entities.TryGetValue(written, out var named)
-                ? named
-                : Database.References.TargetOf(_entity, name);
-
-        return target is null ? null : EntityColumns.SingleKey(target.Model)?.DslType;
+        return WrittenTarget(model, name) is { } target
+            ? EntityColumns.SingleKey(target.Model)?.DslType
+            : null;
     }
+
+    // The entity that a reference means as it is written: that of the name in the module, else the one it meant.
+    private ReplayedEntity? WrittenTarget(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is not { TargetEntity: var written }
+            ? null
+        : _entity.Module.Entities.TryGetValue(written, out var named) ? named
+        : Database.References.TargetOf(_entity, name);
 
     private bool Rename(RenameMember change)
     {
