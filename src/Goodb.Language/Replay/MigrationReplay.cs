@@ -12,8 +12,8 @@ namespace Goodb.SourceGeneration.Replay;
 /// <param name="Final">The schema after the last one; only that of a replay without errors is complete.</param>
 /// <param name="Steps">What was applied, in order: see <see cref="ReplayStep"/>.</param>
 /// <param name="Diagnostics">
-/// <c>ORM236</c>, <c>ORM237</c> and the errors of a schema that the replay finds; those of the parser when a file is not
-/// valid, and then nothing was replayed.
+/// <c>ORM236</c>, <c>ORM237</c> and the errors of a schema that the replay finds, the schema of the history among them;
+/// those of the parser when a file is not valid, and then nothing was replayed.
 /// </param>
 internal sealed record ReplayResult(
     SchemaState Final,
@@ -77,6 +77,9 @@ internal static class MigrationReplay
                 break;
             }
         }
+
+        // Applied here, so that no caller of a replay has to remember it.
+        diagnostics.AddRange(HistorySchemaRule.Problems(steps, diagnostics, convention));
 
         return new ReplayResult(state, steps, diagnostics);
     }

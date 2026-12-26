@@ -126,11 +126,8 @@ internal static class MigrationChecks
         NamingConvention convention
     )
     {
-        var replay = MigrationReplay.Run(files, convention);
-
         return new EquatableArray<DiagnosticInfo>([
-            .. replay.Diagnostics,
-            .. HistorySchemaRule.Problems(replay, convention),
+            .. MigrationReplay.Run(files, convention).Diagnostics,
         ]);
     }
 }

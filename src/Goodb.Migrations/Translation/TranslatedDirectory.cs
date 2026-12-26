@@ -90,11 +90,11 @@ internal sealed class TranslatedDirectory : IMigrationSource
     /// </summary>
     public OrderedReplay Replay(IReadOnlyList<ReadMigration> order)
     {
-        var replaying = Replaying.Of(order.Select(x => x.File), Convention);
+        var replay = MigrationReplay.Run([.. order.Select(x => x.File)], Convention);
 
-        return replaying.Diagnostics.Any(KeepsFromReading)
-            ? new OrderedReplay(replaying.Replay with { Diagnostics = replaying.Diagnostics }, [])
-            : Translated(order, replaying.Replay, Convention, Undecided);
+        return replay.Diagnostics.Any(KeepsFromReading)
+            ? new OrderedReplay(replay, [])
+            : Translated(order, replay, Convention, Undecided);
     }
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
