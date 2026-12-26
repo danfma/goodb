@@ -61,6 +61,13 @@ internal readonly record struct DocumentUri
         var slash = named.IndexOf('/', StringComparison.Ordinal);
         var authority = Uri.UnescapeDataString(slash < 0 ? named : named[..slash]);
         var path = slash < 0 ? string.Empty : Uri.UnescapeDataString(named[slash..]);
+
+        // "file://c:/folder" is not what the scheme says, and names a drive all the same.
+        if (authority is [_, ':'])
+        {
+            return LocalPath(authority + path);
+        }
+
         var isHere =
             authority.Length == 0
             || authority.Equals("localhost", StringComparison.OrdinalIgnoreCase);

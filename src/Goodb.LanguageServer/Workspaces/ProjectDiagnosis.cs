@@ -85,7 +85,7 @@ internal sealed class ProjectDiagnosis
                         cancellationToken
                     )
                     .Diagnostics,
-            failure => AnalysisFailure.InEach(sources, failure)
+            failure => AnalysisFailure.InEach(sources.Select(SourcePathOf), failure)
         );
 
     private IReadOnlyList<DiagnosticInfo> ProblemsOfMigrations(
@@ -107,7 +107,7 @@ internal sealed class ProjectDiagnosis
                         _settings,
                         cancellationToken
                     ),
-                failure => AnalysisFailure.InEach(migrations, failure)
+                failure => AnalysisFailure.InEach(migrations.Select(x => x.Uri.Path), failure)
             );
 
     public static ProjectDiagnosis Of(ProjectBuild project, AnalysisGuard guard) =>

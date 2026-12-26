@@ -1,4 +1,3 @@
-using Goodb.LanguageServer.Documents;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
@@ -28,16 +27,10 @@ internal static class AnalysisFailure
         );
 
     /// <summary>The same failure in each file, when it is of them together and no one of them is to blame.</summary>
+    /// <param name="paths">The paths that the files were given to the front end by.</param>
+    /// <param name="failure">The diagnostic of the failure.</param>
     public static IReadOnlyList<DiagnosticInfo> InEach(
-        IEnumerable<Document> documents,
+        IEnumerable<string> paths,
         DiagnosticInfo failure
-    ) =>
-        [
-            .. documents.Select(x =>
-                failure with
-                {
-                    Location = new LocationInfo(x.Uri.Path, default, default),
-                }
-            ),
-        ];
+    ) => [.. paths.Select(x => failure with { Location = new LocationInfo(x, default, default) })];
 }

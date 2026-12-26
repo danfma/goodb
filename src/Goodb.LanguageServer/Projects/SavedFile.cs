@@ -4,7 +4,7 @@ namespace Goodb.LanguageServer.Projects;
 /// What a read of a saved file came to. One that is not there and one that cannot be read are told apart: the second may
 /// be one that another program is writing.
 /// </summary>
-internal readonly record struct SavedFile
+internal sealed record SavedFile
 {
     private SavedFile(string? text, bool isUnreadable)
     {
@@ -17,9 +17,9 @@ internal readonly record struct SavedFile
 
     public bool IsUnreadable { get; }
 
-    public static SavedFile Absent => default;
+    public static SavedFile Absent { get; } = new(null, isUnreadable: false);
 
-    public static SavedFile Unreadable => new(null, isUnreadable: true);
+    public static SavedFile Unreadable { get; } = new(null, isUnreadable: true);
 
     public static SavedFile Of(string text)
     {

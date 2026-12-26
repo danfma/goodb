@@ -15,6 +15,7 @@ public sealed class DocumentUriTests
     [Arguments("file://localhost/shop/app.goql", "/shop/app.goql")]
     [Arguments("file://server/share/app.goql", "//server/share/app.goql")]
     [Arguments("file://wsl%24/distro/app.goql", "//wsl$/distro/app.goql")]
+    [Arguments("file://c:/shop/app.goql", "c:/shop/app.goql")]
     public async Task A_uri_names_a_path(string uri, string path)
     {
         await Assert.That(DocumentUri.From(uri).Path).IsEqualTo(path.Replace('/', Separator));
