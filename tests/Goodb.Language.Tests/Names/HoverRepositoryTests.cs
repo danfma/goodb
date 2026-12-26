@@ -24,6 +24,7 @@ public sealed class HoverRepositoryTests
             }
 
             var texts = files.ToDictionary(x => x.Path, x => x.Text);
+
             var database = DatabaseLowering.Lower(
                 [.. project.Files.Select(x => x.Schema)],
                 RepositoryProjects.Settings.Naming

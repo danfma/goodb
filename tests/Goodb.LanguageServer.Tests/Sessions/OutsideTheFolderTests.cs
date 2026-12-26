@@ -74,11 +74,13 @@ public sealed class OutsideTheFolderTests
         var project = new SampleProject();
         project.Save("schema.goql", Samples.Schema);
         project.Save("app/.keep", string.Empty);
+
         await using var session = await EditorSession.Open(
             project,
             root: "app",
             relativePatterns: true
         );
+
         await session.OpenDocument("app/units.goql", Samples.Unit);
 
         // It comes before what the diagnosis says, which the open document waited for.
@@ -86,6 +88,7 @@ public sealed class OutsideTheFolderTests
             x["method"]?.ToString() == "client/registerCapability"
             && Watchers(x).Any(watcher => watcher["globPattern"] is JsonObject)
         );
+
         project.Save("schema.goql", Samples.Schema.Replace("name", "title"));
         session.Tell(Changed, "schema.goql");
 
@@ -93,6 +96,7 @@ public sealed class OutsideTheFolderTests
             .Select(x => x["globPattern"]!)
             .Select(x => $"{x["baseUri"]} {x["pattern"]}")
             .ToList();
+
         var folder = new Uri(project.Folder).AbsoluteUri;
 
         await Assert.That(patterns).Contains($"{folder} **/*.goql");

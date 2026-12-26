@@ -42,7 +42,7 @@ internal sealed class DefinitionRequest : ILanguageRequest
 
             var span = declaration.TextSpan;
             var range = file.Text.RangeOf(span.Start, span.Length, encoding);
-            string uri = file.Uri;
+            var uri = (string)file.Uri;
 
             return json =>
             {
