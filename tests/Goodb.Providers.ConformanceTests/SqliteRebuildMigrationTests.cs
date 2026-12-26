@@ -384,14 +384,17 @@ public sealed class SqliteRebuildMigrationTests
             .IsEquivalentTo(["10|text|2147483647", "11|text|7"]);
     }
 
+    // SQLite does not read the body of a trigger when it is made: one made again would fail at the next write.
     [Test]
-    public async Task An_index_over_a_dropped_column_refuses_the_rebuild()
+    [Arguments("CREATE INDEX by_hand ON \"shop.customer\" (level) WHERE \"code\" IS NOT NULL")]
+    [Arguments(
+        "CREATE TABLE log (c TEXT); CREATE TRIGGER by_hand AFTER UPDATE ON \"shop.customer\" "
+            + "BEGIN INSERT INTO log VALUES (new.code); END"
+    )]
+    public async Task What_names_a_dropped_column_refuses_the_rebuild(string byHand)
     {
         await using var database = await WithRowsAsync();
-
-        await database.ExecuteAsync(
-            "CREATE INDEX by_hand ON \"shop.customer\" (level) WHERE \"code\" IS NOT NULL"
-        );
+        await database.ExecuteAsync(byHand);
 
         var message = await RefusesAsync(
             database,
