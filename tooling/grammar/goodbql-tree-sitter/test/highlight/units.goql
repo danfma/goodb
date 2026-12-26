@@ -181,3 +181,11 @@ query folded(term: String) {
   //                             ^ function
   select p
 }
+
+query sheet() {
+  from o in Order
+  select o { customer: { name } into app.Customer } into app.Sheet
+  //                            ^ keyword
+  //                                 ^ type
+  //                                     ^ type
+}

@@ -30,11 +30,23 @@ public sealed class ExampleCompilationTests
 
         var generated = string.Join("\n", result.GeneratedTrees);
 
-        // The record that 'into' names belongs to the application.
-        var errors = GeneratedCodeCompilation.Errors(
-            files,
-            "namespace Bookshop { public sealed record BookCard(string Title, string Writer); }"
-        );
+        // The records that 'into' names belong to the application.
+        const string application = """
+            namespace Bookshop;
+
+            public sealed record BookCard(string Title, string Writer);
+
+            public sealed record SheetAuthor(string Name);
+
+            public sealed record SheetChapter(int Number, string Heading);
+
+            public sealed record BookSheet(
+                string Title,
+                SheetAuthor Author,
+                System.Collections.Generic.IReadOnlyList<SheetChapter> Chapters);
+            """;
+
+        var errors = GeneratedCodeCompilation.Errors(files, application);
 
         await Assert.That(files).Count().IsEqualTo(3);
 
