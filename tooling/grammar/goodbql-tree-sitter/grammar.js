@@ -22,6 +22,7 @@ module.exports = grammar({
   rules: {
     source_file: $ => repeat(choice(
       $.module_declaration,
+      $.session_definition,
       $.alias_definition,
       $.scalar_definition,
       $.trait_definition,
@@ -33,6 +34,21 @@ module.exports = grammar({
 
     // `module sales @schema("public");`
     module_declaration: $ => seq('module', $.identifier, optional($._annotations), ';'),
+
+    // A value that a session holds: `session tenant_id: Uuid @setting("app.tenant");` (041). A '?' is read, and
+    // refused by the compiler.
+    session_definition: $ => seq(
+      'session',
+      field('name', $.identifier),
+      ':',
+      $.type_expression,
+      optional('?'),
+      optional($._annotations),
+      ';',
+    ),
+
+    // `session::name` (041), the value of the session.
+    session_value: $ => seq('session::', field('name', $.identifier)),
 
     // --- Annotations (028) ------------------------------------------------
 
@@ -363,6 +379,7 @@ module.exports = grammar({
       $.member_expression,
       $.identifier,
       $.builtin_call,
+      $.session_value,
       $.string_literal,
       $.number_literal,
       $.boolean_literal,

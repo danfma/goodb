@@ -83,6 +83,8 @@
   ; 035: a name for a type, and members that entities reuse
   "alias"
   "trait"
+  ; 041: what a session holds
+  "session"
   ; 023: upsert
   "conflict"
   "ignore"
@@ -183,3 +185,7 @@
   "["
   "]"
 ] @punctuation.bracket
+
+; The value of the session (041): `session::name`.
+(session_value "session::" @constant.builtin)
+(session_value name: (identifier) @variable.parameter @variable.special)

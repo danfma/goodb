@@ -14,6 +14,10 @@
           },
           {
             "type": "SYMBOL",
+            "name": "session_definition"
+          },
+          {
+            "type": "SYMBOL",
             "name": "alias_definition"
           },
           {
@@ -69,6 +73,76 @@
         {
           "type": "STRING",
           "value": ";"
+        }
+      ]
+    },
+    "session_definition": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "session"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": ":"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "type_expression"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "?"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_annotations"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "STRING",
+          "value": ";"
+        }
+      ]
+    },
+    "session_value": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "session::"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          }
         }
       ]
     },
@@ -2080,6 +2154,10 @@
         {
           "type": "SYMBOL",
           "name": "builtin_call"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "session_value"
         },
         {
           "type": "SYMBOL",

@@ -104,3 +104,9 @@
   "["
   "]"
 ] @punctuation.bracket
+
+; The value of the session (041): `session::name`.
+(session_value "session::" @constant.builtin)
+(session_value name: (identifier) @variable.parameter @variable.special)
+
+"session" @keyword

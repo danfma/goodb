@@ -76,3 +76,11 @@ group customers {
     select { email = c.email, spent = spent, orders = c.orders.Count() }
   }
 }
+
+# The value of the session, where a parameter could stand.
+query own_notes() {
+  from n in ShopNote
+  where n.shop_id == session::shop_id && n.level <= session::reader_level
+  order by n.id
+  select n
+}

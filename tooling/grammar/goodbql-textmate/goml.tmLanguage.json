@@ -5,6 +5,12 @@
       "include": "#comment"
     },
     {
+      "include": "#session"
+    },
+    {
+      "include": "#dropped-session"
+    },
+    {
       "include": "#string"
     },
     {
@@ -73,6 +79,17 @@
         {
           "match": "\\bstd::now(?=\\s*\\()",
           "name": "support.function.builtin.goodbql"
+        },
+        {
+          "match": "\\b(session::)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "support.constant.session.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
         }
       ]
     },
@@ -817,6 +834,53 @@
           ]
         }
       ]
+    },
+    "session": {
+      "comment": "A word only where it declares (041).",
+      "begin": "\\b(?:(create|alter)\\s+)?(session)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=:)",
+      "end": ";|(?=\\b(?:session|entity|query|mutation|group|scalar)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "keyword.control.goodbql"
+        },
+        "3": {
+          "name": "variable.other.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#annotation"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "dropped-session": {
+      "match": "\\b(drop)\\s+(session)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "keyword.control.goodbql"
+        },
+        "3": {
+          "name": "variable.other.goodbql"
+        }
+      }
     }
   }
 }
