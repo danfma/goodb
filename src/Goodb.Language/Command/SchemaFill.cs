@@ -59,20 +59,18 @@ internal static class SchemaFill
     {
         var columns = entities.ColumnsOf(root, reference, convention);
 
-        SqlExpr? condition = null;
+        return columns
+            .Select(part =>
+            {
+                var type = GoodbType.From(part.DslType);
+                var column = new ColumnExpr(Alias: null, part.Column, type);
 
-        foreach (var part in columns)
-        {
-            var type = GoodbType.From(part.DslType);
-            var column = new ColumnExpr(Alias: null, part.Column, type);
-            var of = Grouped(OfColumn(column, type, reference.IsRequired, written), columns.Count);
-
-            condition = condition is null
-                ? of
-                : new LogicalExpr(LogicalOperator.And, condition, of);
-        }
-
-        return condition!;
+                return Grouped(
+                    OfColumn(column, type, reference.IsRequired, written),
+                    columns.Count
+                );
+            })
+            .Aggregate((all, next) => new LogicalExpr(LogicalOperator.And, all, next));
     }
 
     // A condition of one column is written as it is; several that are joined keep their parentheses.

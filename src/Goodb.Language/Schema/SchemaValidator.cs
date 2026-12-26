@@ -46,6 +46,7 @@ internal static class SchemaValidator
         diagnostics.AddRange(
             EntityMemberNames.Problems(entities.Where(x => !x.IsTemplate), referred, convention)
         );
+
         diagnostics.AddRange(ReferencesToTemplates(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
         diagnostics.AddRange(ReferencesWithoutHeldKey(referred, convention));

@@ -37,6 +37,21 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
     private const string Tickets = "SELECT * FROM hall.ticket ORDER BY id";
 
+    // A key of two levels, with a row that holds all of it.
+    private const string Deep = """
+        create module hall;
+        create entity Hall { id: Int @primary; }
+        create @primary(row, column) entity Seat { row: Int; column: Int; }
+        create @primary(seat, hall) entity Spot { seat: Seat; hall: Hall; }
+        create entity Pass { id: Int @primary; spot: Spot?; }
+        sql {
+          INSERT INTO hall.hall VALUES (9);
+          INSERT INTO hall.seat VALUES (1, 2);
+          INSERT INTO hall.spot VALUES (1, 2, 9);
+          INSERT INTO hall.pass VALUES (7, 1, 2, 9);
+        }
+        """;
+
     [Test]
     public async Task A_first_migration_gives_the_schema()
     {
@@ -68,6 +83,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         const string Seat = "@primary(row, column) entity Seat { row: Int; column: Int; } ";
         const string Pass =
             "@unique(seat) entity Pass { id: Int @primary; seat: Seat; other: Seat?; }";
+
         var written = Authored(Seat + Pass, Seat, Seat + Pass);
 
         await Assert.That(written[2]).Contains("restore entity Pass;");
@@ -232,21 +248,6 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
     }
-
-    // A key of two levels, with a row that holds all of it.
-    private const string Deep = """
-        create module hall;
-        create entity Hall { id: Int @primary; }
-        create @primary(row, column) entity Seat { row: Int; column: Int; }
-        create @primary(seat, hall) entity Spot { seat: Seat; hall: Hall; }
-        create entity Pass { id: Int @primary; spot: Spot?; }
-        sql {
-          INSERT INTO hall.hall VALUES (9);
-          INSERT INTO hall.seat VALUES (1, 2);
-          INSERT INTO hall.spot VALUES (1, 2, 9);
-          INSERT INTO hall.pass VALUES (7, 1, 2, 9);
-        }
-        """;
 
     [Test]
     public async Task One_file_changes_every_level_of_a_key()

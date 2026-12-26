@@ -73,6 +73,41 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM342");
     }
 
+    // A query without 'from' has no entity of its own, and its parameters are typed all the same.
+    [Test]
+    public async Task A_query_of_calls_types_a_parameter_that_holds_a_key()
+    {
+        const string Schema = """
+            module app;
+            function f(value: Int): Int = "public.f";
+            @primary(a, b) entity K { a: Int; b: Int; }
+            entity P { id: Int @primary; }
+            """;
+
+        const string Units = "query q(k: K, n: Int) { select f(n) }";
+
+        await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
+
+        await Assert
+            .That(
+                Filled
+                    .Diagnostics(Schema, "query q(p: P, n: Int) { select f(n) }")
+                    .Select(x => x.ToString())
+            )
+            .IsEquivalentTo(["ORM001 GoodbQL syntax error: unknown parameter type 'P'"]);
+    }
+
+    [Test]
+    [Arguments("@primary(a, k_key) entity K { a: Int; k_key: Int; }", "ORM115")]
+    [Arguments("@primary(a, b) entity K { a: Int; b: Int; k_key: Int; }", "")]
+    public async Task A_part_of_a_key_cannot_have_the_name_of_its_type(string entity, string ids)
+    {
+        var result = Run(entity);
+
+        await Assert.That(string.Join(",", result.Diagnostics.Select(x => x.Id))).IsEqualTo(ids);
+    }
+
     // A parameter has no members, so it is not told to name one.
     [Test]
     public async Task A_parameter_where_one_value_is_expected_is_not_told_to_name_a_part()

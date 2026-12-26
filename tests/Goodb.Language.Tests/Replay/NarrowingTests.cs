@@ -23,6 +23,21 @@ public sealed class NarrowingTests
         }
         """;
 
+    private const string Hall = """
+        create module hall;
+
+        create @primary(row, column) entity Seat { row: Long; column: Long; }
+        create @primary(row, column) entity Stool { row: Int; column: Int; }
+        create entity Room { id: Int @primary; }
+
+        create entity Ticket {
+          id: Int @primary;
+          seat: Seat;
+          room: Room;
+          n: Int;
+        }
+        """;
+
     [Test]
     [Arguments(
         "alter entity Item { alter x: Int; }",
@@ -66,5 +81,35 @@ public sealed class NarrowingTests
     public async Task A_widening_and_a_change_in_declare_are_taken(string migration)
     {
         await Assert.That(Replayed.Said(Shop, "module shop;" + migration)).IsEqualTo("");
+    }
+
+    // The columns of a key stay with the entity whose key it is, whatever the parts of another one are called (040).
+    [Test]
+    [Arguments("alter seat: Stool;", "seat")]
+    [Arguments("alter seat: Room;", "seat")]
+    [Arguments("alter seat: Int;", "seat")]
+    [Arguments("alter room: Seat;", "room")]
+    [Arguments("alter n: Seat;", "n")]
+    public async Task A_member_is_not_held_by_the_columns_of_another_key(
+        string change,
+        string member
+    )
+    {
+        await Assert
+            .That(Replayed.Said(Hall, $"module hall;alter entity Ticket {{ {change} }}"))
+            .IsEqualTo(
+                $"ORM236 0002(1,35): Ticket.{member} would be held by other columns than it is; write it with 'declare'."
+            );
+    }
+
+    [Test]
+    [Arguments("alter entity Ticket { alter seat: Seat?; }")]
+    [Arguments("alter entity Ticket { alter room: Room?; }")]
+    [Arguments("declare { alter entity Ticket { alter seat: Stool; } } run { sql { SELECT 1 } }")]
+    public async Task A_member_that_keeps_its_key_and_a_change_in_declare_are_taken(
+        string migration
+    )
+    {
+        await Assert.That(Replayed.Said(Hall, "module hall;" + migration)).IsEqualTo("");
     }
 }
