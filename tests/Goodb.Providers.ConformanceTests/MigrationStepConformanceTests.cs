@@ -227,11 +227,7 @@ public sealed class MigrationStepConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(directory);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
         await Assert.That(report.Refusal.Message).Contains("SELECT child.*");
@@ -397,11 +393,7 @@ public sealed class MigrationStepConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var applier = new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        );
+        var applier = new MigrationApplier(database.DataSource, "1");
 
         var refused = await applier.ApplyAsync(directory);
 
@@ -467,11 +459,7 @@ public sealed class MigrationStepConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(directory);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
 
         await Assert.That(report.Refusal?.Message).IsNull();
 
@@ -593,11 +581,10 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(texts);
         var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(directory, allowDestructive: true);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive: true
+        );
 
         await Assert.That(report.Refusal?.Message).IsNull();
         await ShouldHoldAsync(directory, database.ConnectionString);

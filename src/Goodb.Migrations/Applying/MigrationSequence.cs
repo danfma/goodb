@@ -6,13 +6,25 @@ namespace Goodb.Migrations.Applying;
 /// </summary>
 internal sealed class MigrationSequence
 {
-    private MigrationSequence(IReadOnlyList<PreparedMigration> migrations) =>
+    private MigrationSequence(
+        IMigrationDatabase database,
+        IReadOnlyList<PreparedMigration> migrations
+    )
+    {
+        Database = database;
         Migrations = migrations;
+    }
+
+    /// <summary>The kind of database that the statements of the migrations are for.</summary>
+    public IMigrationDatabase Database { get; }
 
     public IReadOnlyList<PreparedMigration> Migrations { get; }
 
     /// <exception cref="ArgumentException">The numbers do not go up, or a name appears twice.</exception>
-    public static MigrationSequence Of(IReadOnlyList<PreparedMigration> migrations)
+    public static MigrationSequence Of(
+        IMigrationDatabase database,
+        IReadOnlyList<PreparedMigration> migrations
+    )
     {
         var goUp = migrations
             .Zip(migrations.Skip(1))
@@ -25,6 +37,6 @@ internal sealed class MigrationSequence
             throw new ArgumentException("The migrations are not in order, or two have one name.");
         }
 
-        return new MigrationSequence(migrations);
+        return new MigrationSequence(database, migrations);
     }
 }

@@ -125,7 +125,7 @@ public sealed class RandomMigrationRunConformanceTests
             return new Run(
                 database,
                 random,
-                MigrationSequence.Of(migrations),
+                MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, migrations),
                 isRole ? role : "postgres",
                 connection.ConnectionString,
                 seed
@@ -309,11 +309,7 @@ public sealed class RandomMigrationRunConformanceTests
 
             try
             {
-                var report = await new MigrationApplier(
-                    PostgreSqlMigrationDatabase.Instance,
-                    dataSource,
-                    ToolVersion
-                ).ApplyAsync(
+                var report = await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
                     HandMadeMigrations.Of(_sequence),
                     cancellationToken: cancellationToken
                 );
@@ -331,9 +327,7 @@ public sealed class RandomMigrationRunConformanceTests
 
         private async Task ScriptAsync(int from, bool stops)
         {
-            var script = MigrationScript
-                .Write(PostgreSqlMigrationDatabase.Instance, _sequence, ToolVersion, from)
-                .Script!;
+            var script = MigrationScript.Write(_sequence, ToolVersion, from).Script!;
 
             // A role of its own connects with its path; the other path is given in the script, as PGOPTIONS would.
             var text =

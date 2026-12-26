@@ -207,11 +207,7 @@ public sealed class MigrationTakeoverConformanceTests
         await RecorderOf(database, ("base", One)).BaselineAsync();
 
     private static async Task<ApplyReport> ApplyAsync(AppliedDatabase database) =>
-        await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(Directory(("base", One)));
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(Directory(("base", One)));
 
     // The foreign key has another name than the files derive.
     private static async Task CreateByHandAsync(AppliedDatabase database) =>
@@ -225,11 +221,5 @@ public sealed class MigrationTakeoverConformanceTests
     private static MigrationRecorder RecorderOf(
         AppliedDatabase database,
         params (string Name, string Text)[] migrations
-    ) =>
-        new(
-            Directory(migrations).Directory,
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        );
+    ) => new(Directory(migrations), database.DataSource, "1");
 }

@@ -89,7 +89,6 @@ public sealed class SqliteMigrationGuardTests
 
         var script = MigrationScript
             .Write(
-                SqliteMigrationDatabase.Instance,
                 SqliteDirectory(
                     Shop,
                     "alter entity Order { add @check(total < 100, name: \"cap\"); }",
@@ -310,7 +309,6 @@ public sealed class SqliteMigrationGuardTests
 
         var script = MigrationScript
             .Write(
-                SqliteMigrationDatabase.Instance,
                 SqliteDirectory(Family, Untouched, $"sql {{ {update} }}").Sequence,
                 SqliteAppliedDatabase.ToolVersion,
                 from: 3
@@ -334,8 +332,7 @@ public sealed class SqliteMigrationGuardTests
         );
 
         var report = await new MigrationRecorder(
-            SqliteDirectory(Shop).Directory,
-            SqliteMigrationDatabase.Instance,
+            SqliteDirectory(Shop),
             database.DataSource,
             SqliteAppliedDatabase.ToolVersion
         ).BaselineAsync();
@@ -363,7 +360,6 @@ public sealed class SqliteMigrationGuardTests
 
         var script = MigrationScript
             .Write(
-                SqliteMigrationDatabase.Instance,
                 SqliteDirectory(
                     Shop,
                     "sql { DELETE FROM audit; DELETE FROM \"shop.customer\" WHERE id = 1 }"

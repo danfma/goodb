@@ -175,22 +175,23 @@ public sealed class MigrationFailureConformanceTests
     {
         await using var database = await CreateAsync();
 
-        var sequence = MigrationSequence.Of([
-            Initial(),
-            Prepared(
-                2,
-                "add",
-                "add",
-                withoutTransaction: true,
-                Sql("INSERT INTO app.owner SELECT coalesce(max(id), 0) + 1 FROM app.owner")
-            ),
-        ]);
+        var sequence = MigrationSequence.Of(
+            PostgreSqlMigrationDatabase.Instance,
+            [
+                Initial(),
+                Prepared(
+                    2,
+                    "add",
+                    "add",
+                    withoutTransaction: true,
+                    Sql("INSERT INTO app.owner SELECT coalesce(max(id), 0) + 1 FROM app.owner")
+                ),
+            ]
+        );
 
         await database.ApplyAsync(sequence.Migrations[0]);
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
 
         await database.RunWithPsqlAsync(script, stopsAtAnError: true);
 
@@ -238,11 +239,9 @@ public sealed class MigrationFailureConformanceTests
         ];
 
         var applying = Task.Run(async () =>
-            await new MigrationApplier(
-                PostgreSqlMigrationDatabase.Instance,
-                dataSource,
-                ToolVersion
-            ).ApplyAsync(HandMadeMigrations.Of(migrations))
+            await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
+                HandMadeMigrations.Of(migrations)
+            )
         );
 
         await database.WaitUntilAsync(Sleeping);
@@ -429,8 +428,7 @@ public sealed class MigrationFailureConformanceTests
 
         var script = MigrationScript
             .Write(
-                PostgreSqlMigrationDatabase.Instance,
-                MigrationSequence.Of([Initial()]),
+                MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, [Initial()]),
                 ToolVersion
             )
             .Script!;
@@ -461,11 +459,9 @@ public sealed class MigrationFailureConformanceTests
         await database.ApplyAsync(Initial());
 
         var applying = Task.Run(async () =>
-            await new MigrationApplier(
-                PostgreSqlMigrationDatabase.Instance,
-                dataSource,
-                ToolVersion
-            ).ApplyAsync(HandMadeMigrations.Of([Initial(), SlowToCommit()]))
+            await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
+                HandMadeMigrations.Of([Initial(), SlowToCommit()])
+            )
         );
 
         await database.WaitUntilAsync(Sleeping);

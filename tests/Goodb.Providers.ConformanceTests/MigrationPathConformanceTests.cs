@@ -68,17 +68,16 @@ public sealed class MigrationPathConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var applier = new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        );
+        var applier = new MigrationApplier(database.DataSource, "1");
 
         var migrations = path.Directory.Sequence.Migrations;
 
         for (var i = 0; i < migrations.Count; i++)
         {
-            var sequence = MigrationSequence.Of([.. migrations.Take(i + 1)]);
+            var sequence = MigrationSequence.Of(
+                PostgreSqlMigrationDatabase.Instance,
+                [.. migrations.Take(i + 1)]
+            );
             var before = i == 0 ? [] : path.Tables[i - 1];
             var values = await ValuesAsync(database, before);
             var report = await applier.ApplyAsync(

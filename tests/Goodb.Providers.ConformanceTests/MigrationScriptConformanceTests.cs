@@ -24,9 +24,7 @@ public sealed class MigrationScriptConformanceTests
         await using var applied = await CreateAsync();
         var sequence = Sequence();
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
 
         await Assert
             .That(script)
@@ -60,9 +58,7 @@ public sealed class MigrationScriptConformanceTests
         await database.ApplyAsync(sequence.Migrations[0]);
 
         // The third, without the second.
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 3)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion, from: 3).Script!;
 
         var errors = await database.RunWithPsqlAsync(script);
 
@@ -73,9 +69,7 @@ public sealed class MigrationScriptConformanceTests
             .That(await database.RowsAsync("SELECT coalesce(to_regclass('app.third')::text, '')"))
             .IsEquivalentTo([""]);
 
-        var rest = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2, to: 2)
-            .Script!;
+        var rest = MigrationScript.Write(sequence, ToolVersion, from: 2, to: 2).Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(rest)).DoesNotContain("ERROR");
         await Assert.That(await database.RunWithPsqlAsync(script)).DoesNotContain("ERROR");
@@ -85,39 +79,20 @@ public sealed class MigrationScriptConformanceTests
     [Test]
     public async Task A_drop_is_written_only_when_allowed()
     {
-        var sequence = MigrationSequence.Of([
-            Initial(),
-            Migration(2, "drop_a", new DropColumn(Item, "a")),
-        ]);
-
-        var refused = MigrationScript.Write(
+        var sequence = MigrationSequence.Of(
             PostgreSqlMigrationDatabase.Instance,
-            sequence,
-            ToolVersion
+            [Initial(), Migration(2, "drop_a", new DropColumn(Item, "a"))]
         );
+
+        var refused = MigrationScript.Write(sequence, ToolVersion);
 
         await Assert.That(refused.Script).IsNull();
         await Assert.That(refused.Refusal!.Code).IsEqualTo("ORM245");
 
-        await Assert
-            .That(
-                MigrationScript
-                    .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, to: 1)
-                    .Refusal
-            )
-            .IsNull();
+        await Assert.That(MigrationScript.Write(sequence, ToolVersion, to: 1).Refusal).IsNull();
 
         await Assert
-            .That(
-                MigrationScript
-                    .Write(
-                        PostgreSqlMigrationDatabase.Instance,
-                        sequence,
-                        ToolVersion,
-                        allowDestructive: true
-                    )
-                    .Script
-            )
+            .That(MigrationScript.Write(sequence, ToolVersion, allowDestructive: true).Script)
             .Contains("DROP COLUMN \"a\";");
     }
 
@@ -126,20 +101,21 @@ public sealed class MigrationScriptConformanceTests
     {
         await using var database = await CreateAsync();
 
-        var sequence = MigrationSequence.Of([
-            Initial(),
-            Prepared(
-                2,
-                "index",
-                "index",
-                withoutTransaction: true,
-                Sql("CREATE INDEX CONCURRENTLY item_a ON app.item (a) -- built beside writers")
-            ),
-        ]);
+        var sequence = MigrationSequence.Of(
+            PostgreSqlMigrationDatabase.Instance,
+            [
+                Initial(),
+                Prepared(
+                    2,
+                    "index",
+                    "index",
+                    withoutTransaction: true,
+                    Sql("CREATE INDEX CONCURRENTLY item_a ON app.item (a) -- built beside writers")
+                ),
+            ]
+        );
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
 
@@ -155,14 +131,21 @@ public sealed class MigrationScriptConformanceTests
     {
         await using var database = await CreateAsync();
 
-        var sequence = MigrationSequence.Of([
-            Initial(),
-            Prepared(2, "path", "path", withoutTransaction: true, Sql("SET search_path TO app")),
-        ]);
+        var sequence = MigrationSequence.Of(
+            PostgreSqlMigrationDatabase.Instance,
+            [
+                Initial(),
+                Prepared(
+                    2,
+                    "path",
+                    "path",
+                    withoutTransaction: true,
+                    Sql("SET search_path TO app")
+                ),
+            ]
+        );
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
 
@@ -198,26 +181,29 @@ public sealed class MigrationScriptConformanceTests
 
     // With what a script could get wrong: quotes, a comment at the end, a routine with a body, a changed search path.
     private static MigrationSequence Sequence() =>
-        MigrationSequence.Of([
-            Initial(),
-            Migration(
-                2,
-                "fill",
-                Sql(
-                    "CREATE FUNCTION app.one(n int) RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN n > 0 "
-                        + "THEN n ELSE 0 END; END;\n"
-                        + "INSERT INTO app.item VALUES (app.one(1), 1), (2, length('it''s; \\ $goodb$ :x'));\n"
-                        + "SET search_path TO app -- the last"
-                )
-            ),
-            Migration(
-                3,
-                "third",
-                new CreateTable(
-                    LoweredSchema
-                        .Of("module app; entity Third { id: Int @primary; }")
-                        .Entity("Third")
-                )
-            ),
-        ]);
+        MigrationSequence.Of(
+            PostgreSqlMigrationDatabase.Instance,
+            [
+                Initial(),
+                Migration(
+                    2,
+                    "fill",
+                    Sql(
+                        "CREATE FUNCTION app.one(n int) RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN n > 0 "
+                            + "THEN n ELSE 0 END; END;\n"
+                            + "INSERT INTO app.item VALUES (app.one(1), 1), (2, length('it''s; \\ $goodb$ :x'));\n"
+                            + "SET search_path TO app -- the last"
+                    )
+                ),
+                Migration(
+                    3,
+                    "third",
+                    new CreateTable(
+                        LoweredSchema
+                            .Of("module app; entity Third { id: Int @primary; }")
+                            .Entity("Third")
+                    )
+                ),
+            ]
+        );
 }

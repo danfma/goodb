@@ -138,11 +138,10 @@ internal sealed partial class Chain : IDisposable
 
         var directory = PreparedDirectory.Of(readable, PostgreSqlMigrationDatabase.Instance);
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            source,
-            "1"
-        ).ApplyAsync(directory, allowDestructive: true);
+        var report = await new MigrationApplier(source, "1").ApplyAsync(
+            directory,
+            allowDestructive: true
+        );
 
         if (report.Refusal is { } refusal)
         {

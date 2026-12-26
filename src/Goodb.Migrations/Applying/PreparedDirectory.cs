@@ -19,28 +19,29 @@ internal sealed record OrderedReplay(
 /// </summary>
 internal sealed class PreparedDirectory : IMigrationSource
 {
-    private readonly IMigrationDatabase _database;
-
     private PreparedDirectory(ReadableDirectory directory, IMigrationDatabase database)
     {
-        _database = database;
+        Database = database;
         Directory = directory;
         InFileOrder = Prepared(directory.Files, directory.Replayed);
     }
+
+    /// <summary>The kind of database that its statements are for.</summary>
+    public IMigrationDatabase Database { get; }
 
     public ReadableDirectory Directory { get; }
 
     public OrderedReplay InFileOrder { get; }
 
     /// <summary>What the database says of its tables.</summary>
-    public IDatabaseTranslation Translation => _database.Translation;
+    public IDatabaseTranslation Translation => Database.Translation;
 
     /// <summary>Why nothing of the directory runs or is recorded while a <c>todo</c> is left, or null.</summary>
     public MigrationRefusal? Undecided =>
         Directory.IsUndecided ? MigrationRefusal.Of(DiagnosticDescriptors.UndecidedChange) : null;
 
     /// <summary>Every migration of the directory, as what runs, in the order of the files.</summary>
-    public MigrationSequence Sequence => MigrationSequence.Of(InFileOrder.Migrations);
+    public MigrationSequence Sequence => MigrationSequence.Of(Database, InFileOrder.Migrations);
 
     /// <summary>
     /// Replays these migrations of the directory in this order, which is that of a database when it got them in
@@ -64,7 +65,7 @@ internal sealed class PreparedDirectory : IMigrationSource
             [.. order.Select(x => x.File)],
             replay,
             Directory.Convention,
-            _database.Translation
+            Translation
         );
 
         return new OrderedReplay(replay, [.. order.Zip(translated, Written)]);
@@ -75,12 +76,12 @@ internal sealed class PreparedDirectory : IMigrationSource
             read.FileName,
             read.Hash,
             translated.Changes,
-            _database.Changes,
+            Database.Changes,
             read.File.WithoutTransaction,
             Undecided ?? NoSqlFor(read, translated),
             [
                 .. translated.Skipped.Select(x =>
-                    _database.Translation.SkippedNote($"{read.FileName.FileName}({x})")
+                    Translation.SkippedNote($"{read.FileName.FileName}({x})")
                 ),
             ]
         );
