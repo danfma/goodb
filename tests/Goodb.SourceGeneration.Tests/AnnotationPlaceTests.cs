@@ -181,4 +181,31 @@ public sealed class AnnotationPlaceTests
 
         await Assert.That(diagnostics.Single()).Contains("expected ';'");
     }
+
+    [Test]
+    public async Task A_block_after_a_collection_shows_no_annotation_it_would_refuse()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity L { id: Int @primary; e: E; } entity E { id: Int @primary; lines: Set<L> @column(\"c\") { } }"
+        );
+
+        await Assert.That(string.Join("\n", diagnostics)).Contains("'lines: Set<L>;'");
+    }
+
+    // The ';' is what is missing: the annotation on the line of the module is not of what follows.
+    [Test]
+    public async Task A_module_without_its_semicolon_keeps_its_annotation()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d @schema(\"s\")\nentity E { id: Int @primary; }",
+            "query all() { from e in E select e }"
+        );
+
+        var unit = Filled.Diagnostics(
+            "module d @schema(\"s\")\nquery all() { from e in E select e }\nentity E { id: Int @primary; }"
+        );
+
+        await Assert.That(diagnostics.Count).IsEqualTo(1);
+        await Assert.That(string.Join("\n", unit)).DoesNotContain("ORM036");
+    }
 }

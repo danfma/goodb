@@ -1291,16 +1291,31 @@ internal sealed class AfterType
 
     private static readonly (string Open, string Close)[] Brackets = [("(", ")"), ("<", ">")];
 
-    private static readonly string[] CommonNames =
+    // Those of the compiler's catalogue and the two that are options now. A '@' before another word is not of GoodbQL, as
+    // in a sentence that a string of C# holds.
+    private static readonly string[] KnownNames =
     [
-        "@primary",
-        "@unique",
-        "@column",
-        "@check",
-        "@max",
-        "@min",
-        "@default",
-        "@generated",
+        "primary",
+        "concurrency",
+        "unique",
+        "check",
+        "one_of",
+        "max",
+        "min",
+        "max_exclusive",
+        "min_exclusive",
+        "max_length",
+        "min_length",
+        "length",
+        "range",
+        "regex",
+        "column",
+        "table",
+        "schema",
+        "generated",
+        "default",
+        "order_by",
+        "key",
     ];
 
     private readonly string _text;
@@ -1326,7 +1341,7 @@ internal sealed class AfterType
 
     /// <summary>Whether a text that cannot be read may hold an annotation.</summary>
     public static bool MayHoldAnnotations(string text) =>
-        CommonNames.Any(x => text.Contains(x, StringComparison.Ordinal));
+        KnownNames.Any(x => text.Contains("@" + x, StringComparison.Ordinal));
 
     private void Scan()
     {
@@ -1344,7 +1359,15 @@ internal sealed class AfterType
             // '@order_by' and '@key' that are still here were left, and said, by the rewriting of the older forms.
             var isLeft = run.Any(x => CollectionAnnotations.StartAt(_code, x.First));
 
-            if (!isLeft && !IsAfterType(i) && !_code.Is(i - 1, "=") && !_code.Is(i - 1, "("))
+            var isKnown = run.All(x => KnownNames.Any(name => _code.Is(x.First + 1, name)));
+
+            if (
+                isKnown
+                && !isLeft
+                && !IsAfterType(i)
+                && !_code.Is(i - 1, "=")
+                && !_code.Is(i - 1, "(")
+            )
             {
                 if (EndOfDeclaredType(target) is { } end)
                 {
@@ -1460,27 +1483,38 @@ internal sealed class AfterType
         var replaced = joinsThem ? afterEnd : typeEnd;
 
         List<string> annotations = [.. TextsOf(run), .. joinsThem ? TextsOf(already) : []];
-        var written = string.Concat(annotations.Select(x => " " + x));
 
-        if (startsLine && !_inline)
-        {
-            var line =
-                indent + (before.Trim() is "" ? "" : before.Trim() + " ") + _text[name..typeEnd];
-            var rest = RestOfStatement(replaced);
-
-            if (
-                annotations.Count > 1
-                && (Lines.HasBreak(written) || (line + written + rest).Length > Columns)
-            )
-            {
-                var further = _editor.NewLine() + indent + Step(run[0].First, indent);
-                written = " " + string.Join(further, annotations);
-            }
-        }
+        var written =
+            startsLine && !_inline
+                ? Wrapped(
+                    indent
+                        + (before.Trim() is "" ? "" : before.Trim() + " ")
+                        + _text[name..typeEnd],
+                    annotations,
+                    RestOfStatement(replaced),
+                    indent + Step(run[0].First, indent)
+                )
+                : OnOneLine(annotations);
 
         WriteInFront(start, name, lineStart, indent, startsLine, comments);
         _editor.Replace(typeEnd, replaced, written);
     }
+
+    // What follows the type on a line of its own: on it while the whole has at most 100 columns, or else with each
+    // annotation after the first on a further line.
+    private string Wrapped(string line, List<string> annotations, string rest, string furtherIndent)
+    {
+        var written = OnOneLine(annotations);
+
+        var fits = !Lines.HasBreak(written) && (line + written + rest).Length <= Columns;
+
+        return annotations.Count == 1 || fits
+            ? written
+            : " " + string.Join(_editor.NewLine() + furtherIndent, annotations);
+    }
+
+    private static string OnOneLine(List<string> annotations) =>
+        string.Concat(annotations.Select(x => " " + x));
 
     // What is left in the place of the annotations: their comments, before the member.
     private void WriteInFront(
@@ -1498,6 +1532,7 @@ internal sealed class AfterType
         {
             var endsLine =
                 !comment.StartsWith("/*", StringComparison.Ordinal) || (startsLine && !_inline);
+
             written.Append(comment).Append(endsLine ? _editor.NewLine() + indent : " ");
         }
 
@@ -2462,18 +2497,20 @@ internal static class CSharpFile
 {
     public static string Convert(string text, List<Note> notes)
     {
-        var rewritten = Apply(text, notes, GoqlDocument.Edits);
+        var rewritten = Apply(text, notes, GoqlDocument.Edits, saysUnread: true);
 
-        return Apply(rewritten, notes, AfterType.Edits);
+        // What could not be read the first time cannot be the second, and is said already.
+        return Apply(rewritten, notes, AfterType.Edits, saysUnread: false);
     }
 
     private static string Apply(
         string text,
         List<Note> notes,
-        Func<string, bool, List<Note>, List<Edit>> editsOf
+        Func<string, bool, List<Note>, List<Edit>> editsOf,
+        bool saysUnread
     )
     {
-        var source = ConvertHoles(text, notes, editsOf);
+        var source = ConvertHoles(text, notes, editsOf, saysUnread);
         var edits = new List<Edit>();
 
         foreach (var group in Joined(source, Literals(source)))
@@ -2482,12 +2519,15 @@ internal static class CSharpFile
 
             if (!group.All(x => x.IsClosed))
             {
-                notes.Add(
-                    new Note(
-                        line + 1,
-                        "left as it was: the end of a string was not found, so nothing after its start was read"
-                    )
-                );
+                if (saysUnread)
+                {
+                    notes.Add(
+                        new Note(
+                            line + 1,
+                            "left as it was: the end of a string was not found, so nothing after its start was read"
+                        )
+                    );
+                }
 
                 continue;
             }
@@ -2496,7 +2536,7 @@ internal static class CSharpFile
 
             if (!decoded.IsCertain)
             {
-                if (MayHoldOldForms(source[group[0].Start..group[^1].End]))
+                if (saysUnread && MayHoldOldForms(source[group[0].Start..group[^1].End]))
                 {
                     notes.Add(
                         new Note(
@@ -2552,7 +2592,8 @@ internal static class CSharpFile
     private static string ConvertHoles(
         string source,
         List<Note> notes,
-        Func<string, bool, List<Note>, List<Edit>> editsOf
+        Func<string, bool, List<Note>, List<Edit>> editsOf,
+        bool saysUnread
     )
     {
         var result = new StringBuilder(source);
@@ -2569,7 +2610,9 @@ internal static class CSharpFile
 
             // Without its braces, which would otherwise read as a hole again.
             var code = source[(start + 1)..(end - 1)];
-            result.Remove(start + 1, code.Length).Insert(start + 1, Apply(code, found, editsOf));
+            result
+                .Remove(start + 1, code.Length)
+                .Insert(start + 1, Apply(code, found, editsOf, saysUnread));
             notes.AddRange(found.Select(x => x with { Line = x.Line + line }));
         }
 
