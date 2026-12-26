@@ -168,3 +168,15 @@ query clause_words(set: Int, from: Int) {
 //                           ^ variable.other
 //                                  ^ variable.other
 }
+
+# A member whose ';' is still to be written does not take the next one (038).
+entity Draft {
+  id: Int @primary
+  name: String @column("n")
+# ^ variable.other.property
+#       ^ storage.type
+  code: Int @
+  rest: Bool;
+# ^ variable.other.property
+#       ^ storage.type
+}

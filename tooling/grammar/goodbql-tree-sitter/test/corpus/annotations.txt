@@ -1,33 +1,31 @@
 ==================
-Annotations of a module and a scalar
+Annotations of a module and a scalar, after the name and the type (038)
 ==================
 
-@schema("sales")
-module sales;
+module sales @schema("sales");
 
-@min(0)
-scalar Money extending Decimal;
+scalar Money extending Decimal @min(0);
 
 ---
 
 (source_file
   (module_declaration
-    (annotation
-      (identifier)
-      (argument_list
-        (argument
-          (expression
-            (string_literal)))))
-    (identifier))
-  (scalar_definition
-    (annotation
-      (identifier)
-      (argument_list
-        (argument
-          (expression
-            (number_literal)))))
     (identifier)
-    (primitive_type)))
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal))))))
+  (scalar_definition
+    (identifier)
+    (primitive_type)
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (number_literal)))))))
 
 ==================
 Annotations of an entity and its members, with named arguments
@@ -36,7 +34,7 @@ Annotations of an entity and its members, with named arguments
 @table("tb_notas", schema: "fiscal")
 @unique(customer, number)
 entity Invoice {
-  @primary @column("cod") id: Long;
+  id: Long @primary @column("cod");
   number: Int?;
 }
 
@@ -64,6 +62,9 @@ entity Invoice {
             (identifier)))))
     (identifier)
     (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
       (annotation
         (identifier))
       (annotation
@@ -71,10 +72,7 @@ entity Invoice {
         (argument_list
           (argument
             (expression
-              (string_literal)))))
-      (identifier)
-      (type_expression
-        (primitive_type)))
+              (string_literal))))))
     (member_declaration
       (identifier)
       (type_expression
@@ -118,7 +116,7 @@ The default of a member (029)
 ==================
 
 entity Order {
-  @default(std::now()) created_at: DateTime;
+  created_at: DateTime @default(std::now());
 }
 
 ---
@@ -127,15 +125,15 @@ entity Order {
   (entity_definition
     (identifier)
     (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
       (annotation
         (identifier)
         (argument_list
           (argument
             (expression
-              (builtin_call)))))
-      (identifier)
-      (type_expression
-        (primitive_type)))))
+              (builtin_call))))))))
 
 ==================
 Overwrite is a word in front of an assignment, and a name everywhere else (029)
@@ -358,7 +356,7 @@ The name of an annotation is glued to its at sign
 ==================
 
 entity E {
-  @ primary id: Int;
+  id: Int @ primary;
 }
 
 ---
@@ -503,3 +501,75 @@ mutation bump(id: Int) {
             (identifier))
           (expression
             (number_literal)))))))
+
+==================
+The annotations of a member on lines of their own (038)
+==================
+
+entity E {
+  code: String @unique
+    @column("c");
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal))))))))
+
+==================
+A member whose ';' is still to be written does not take the next one (038)
+==================
+
+entity Draft {
+  id: Int @primary
+  name: String @column("n")
+  code: Int @
+  rest: Bool;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier))
+      (MISSING ";"))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal)))))
+      (MISSING ";"))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation)
+      (MISSING ";"))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))

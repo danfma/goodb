@@ -177,7 +177,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   {
     echo "module big;"
     for i in $(seq 1 2000); do
-      printf '@table("e%d") entity E%d { @primary id: Uuid; name: String; n: Int; }\n' "$i" "$i"
+      printf '@table("e%d") entity E%d { id: Uuid @primary; name: String; n: Int; }\n' "$i" "$i"
     done
   } > "$big"
   ( cd goodbql-tree-sitter && tree-sitter parse "$big" >/dev/null 2>&1 ) \
@@ -223,7 +223,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   {
     echo "module big;"
     for i in $(seq 1 2000); do
-      printf 'create entity E%d { @primary id: Uuid; name: String; }\nsql(postgres) { SELECT $$ } $$, %d; }\n' "$i" "$i"
+      printf 'create entity E%d { id: Uuid @primary; name: String; }\nsql(postgres) { SELECT $$ } $$, %d; }\n' "$i" "$i"
     done
   } > "$big"
   parse_migration "$big" \

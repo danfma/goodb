@@ -1,14 +1,14 @@
 module sales;
 # <- keyword.control
 
-@max_length(3) scalar Code extending String;
-# <- punctuation.definition.annotation
-#^ entity.name.function.decorator
-#           ^ constant.numeric
-#              ^ keyword.control
-#                     ^ entity.name.type
-#                          ^ keyword.control
-#                                    ^ storage.type
+scalar Code extending String @max_length(3);
+# <- keyword.control
+#^ keyword.control
+#      ^ entity.name.type
+#           ^ keyword.control
+#                     ^ storage.type
+#                            ^ punctuation.definition.annotation
+#                                        ^ constant.numeric
 
 abstract entity Audited {
 # <- keyword.control
@@ -29,10 +29,10 @@ abstract entity Owned { }
 #                              ^ keyword.control
 #                                        ^ entity.name.type
 #                                                 ^ entity.name.type
-  @primary id: Uuid;
-#  ^ entity.name.function.decorator
-#          ^ variable.other.property
-#              ^ storage.type
+  id: Uuid @primary;
+# ^ variable.other.property
+#     ^ storage.type
+#           ^ entity.name.function.decorator
   boss: Person?;
 # ^ variable.other.property
 #       ^ entity.name.type

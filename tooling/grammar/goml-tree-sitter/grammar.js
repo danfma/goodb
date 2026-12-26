@@ -99,7 +99,9 @@ module.exports = grammar(goodbql, {
     // `module x;`, the scope of the names that follow.
     module_declaration: $ => seq('module', field('name', $.identifier), $._end),
 
-    create_module: $ => seq('create', optional($._annotations), 'module', field('name', $.identifier), $._end),
+    create_module: $ => seq(
+      'create', 'module', field('name', $.identifier), optional($._annotations), $._end,
+    ),
 
     create_entity: $ => seq(
       'create',
@@ -114,9 +116,9 @@ module.exports = grammar(goodbql, {
 
     alter_module: $ => seq(
       'alter',
-      optional($._annotations),
       'module',
       field('name', $.identifier),
+      optional($._annotations),
       choice(
         $._end,
         seq('{', 'remove', $.annotation, $._end, '}', optional(';')),
@@ -202,13 +204,13 @@ module.exports = grammar(goodbql, {
       $._end,
     ),
 
-    // `name: Type[?] [= value];`. A collection has no column, and is not written in a migration.
+    // `name: Type[?] {@annotation} [= value];`. A collection has no column, and is not written in a migration.
     member_declaration: $ => seq(
-      optional($._annotations),
       field('name', $.identifier),
       ':',
       $.type_expression,
       optional('?'),
+      optional($._annotations),
       optional(seq('=', field('value', $.value))),
       $._end,
     ),

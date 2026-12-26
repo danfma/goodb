@@ -31,19 +31,23 @@ module.exports = grammar({
       $.group_definition,
     )),
 
-    // `@schema("public") module sales;`
-    module_declaration: $ => seq(optional($._annotations), 'module', $.identifier, ';'),
+    // `module sales @schema("public");`
+    module_declaration: $ => seq('module', $.identifier, optional($._annotations), ';'),
 
     // --- Annotations (028) ------------------------------------------------
 
-    // `@name` or `@name(arguments)`, in front of what it describes.
+    // `@name` or `@name(arguments)`. What declares one thing in a line takes its annotations after its type or name; an
+    // entity and a trait take them in front (038).
     _annotations: $ => repeat1($.annotation),
 
-    // The name is glued to its '@', as the compiler reads it.
+    // The name is glued to its '@', as the compiler reads it. An '@' alone is read too, so that one that is still being
+    // written does not take the next member with it: an annotation follows a type, and that member is on the next line.
     annotation: $ => seq(
       '@',
-      field('name', alias(token.immediate(/[a-zA-Z_][a-zA-Z0-9_]*/), $.identifier)),
-      optional($.argument_list),
+      optional(seq(
+        field('name', alias(token.immediate(/[a-zA-Z_][a-zA-Z0-9_]*/), $.identifier)),
+        optional($.argument_list),
+      )),
     ),
 
     argument_list: $ => seq(
@@ -60,14 +64,14 @@ module.exports = grammar({
 
     // --- Schema (.goql) ---------------------------------------------------
 
-    // Another name for a type, a collection included (035). An annotation in front of one is read, and refused by the
+    // Another name for a type, a collection included (035). An annotation of one is read, and refused by the
     // compiler.
     alias_definition: $ => seq(
-      optional($._annotations),
       'alias',
       field('name', $.identifier),
       '=',
       $.type_expression,
+      optional($._annotations),
       ';',
     ),
 
@@ -82,13 +86,13 @@ module.exports = grammar({
       '}',
     ),
 
-    // Custom scalar type (012 US4): `scalar Name extending Base;`.
+    // Custom scalar type (012 US4): `scalar Name extending Base @annotation;`.
     scalar_definition: $ => seq(
-      optional($._annotations),
       'scalar',
       field('name', $.identifier),
       'extending',
       choice($.primitive_type, $.type_identifier),
+      optional($._annotations),
       ';',
     ),
 
@@ -106,14 +110,14 @@ module.exports = grammar({
 
     extends_clause: $ => seq('extending', $.identifier, repeat(seq(',', $.identifier))),
 
-    // `name: TypeExpr[?];`
+    // `name: TypeExpr[?] @annotation;`
     member_declaration: $ => seq(
-      optional($._annotations),
       field('name', $.identifier),
       ':',
       $.type_expression,
       optional($.collection_options),
       optional('?'),
+      optional($._annotations),
       ';',
     ),
 

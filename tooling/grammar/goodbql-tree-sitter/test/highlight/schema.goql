@@ -2,13 +2,13 @@ module sales;
 # <- keyword
 
 scalar Code extending String @max_length(3);
-# <- attribute
-#^ attribute
-#           ^ number
-#              ^ keyword
-#                     ^ type
-#                          ^ keyword
-#                                    ^ type.builtin
+# <- keyword
+#^ keyword
+#      ^ type
+#           ^ keyword
+#                     ^ type.builtin
+#                            ^ attribute
+#                                        ^ number
 
 abstract entity Audited {
 # <- keyword
@@ -31,9 +31,9 @@ abstract entity Owned { }
 #                                        ^ type
 #                                                 ^ type
   id: Uuid @primary;
-#  ^ attribute
-#          ^ property
-#              ^ type.builtin
+# ^ property
+#     ^ type.builtin
+#           ^ attribute
   boss: Person?;
 # ^ property
 #       ^ type
