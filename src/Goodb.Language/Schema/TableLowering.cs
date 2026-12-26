@@ -86,14 +86,12 @@ internal static class TableLowering
     {
         var result = new List<ConstraintDef>();
         var table = EntityTables.NameOf(entity, convention);
-        var colByMember = new Dictionary<string, List<string>>();
 
-        foreach (var p in members)
-        {
-            colByMember[p.Name] = references.TryGetValue(p.Name, out var held)
-                ? [.. held.Select(x => x.Column)]
-                : [EntityColumns.ValueColumn(p, convention)];
-        }
+        var colByMember = EntityColumns.ColumnsByMember(
+            entity,
+            x => references[x.Name],
+            convention
+        );
 
         // An optional reference of several columns is all there or not there at all: a foreign key says nothing of a
         // row that holds a part of the key alone.

@@ -55,7 +55,7 @@ internal sealed class HeldValues
             );
         }
 
-        // Two assemblies can each name a setting; the one set last would win for the tables of both.
+        // Two modules can read one setting; the value set last would win for the tables of both.
         var isAmbiguous = settings
             .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .Any(x => x.Select(y => y.Value).Distinct(StringComparer.Ordinal).Count() > 1);
@@ -68,7 +68,11 @@ internal sealed class HeldValues
             );
         }
 
-        return new HeldValues(kept, settings);
+        // Sent once, however many modules read it.
+        return new HeldValues(
+            kept,
+            [.. settings.DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase)]
+        );
     }
 
     public TValues RecordOf<TValues>()

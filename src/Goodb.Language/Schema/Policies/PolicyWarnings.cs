@@ -31,6 +31,7 @@ internal static class PolicyWarnings
     )
     {
         var own = ComparedBy(entity);
+        var ownColumns = ColumnsOf(entity, targets, convention);
 
         foreach (var reference in EntityColumns.ToOne(entity))
         {
@@ -41,6 +42,7 @@ internal static class PolicyWarnings
 
             var columns = targets.ColumnsOf(entity, reference, convention);
             var theirs = ComparedBy(target);
+            var theirColumns = ColumnsOf(target, targets, convention);
 
             // For each session value that both compare, the column of one has to refer to the column of the other.
             var shared = (
@@ -53,8 +55,8 @@ internal static class PolicyWarnings
             var missing = shared
                 .Where(pair =>
                     !columns.Any(x =>
-                        ColumnsOf(entity, pair.Mine, targets, convention).Contains(x.Column)
-                        && ColumnsOf(target, pair.Other, targets, convention).Contains(x.Referenced)
+                        ownColumns[pair.Mine].Contains(x.Column)
+                        && theirColumns[pair.Other].Contains(x.Referenced)
                     )
                 )
                 .Select(pair => $"'{pair.Other}: {pair.Mine}'")
@@ -86,6 +88,7 @@ internal static class PolicyWarnings
         NamingConvention convention
     )
     {
+        var columnsOf = ColumnsOf(entity, targets, convention);
         var compared = ComparedBy(entity).Select(x => x.Member).Distinct().ToList();
 
         var declared = entity
@@ -102,13 +105,8 @@ internal static class PolicyWarnings
 
         foreach (var (members, location) in declared)
         {
-            var columns = members
-                .SelectMany(x => ColumnsOf(entity, x, targets, convention))
-                .ToList();
-
-            var lacking = compared
-                .Where(x => ColumnsOf(entity, x, targets, convention).Except(columns).Any())
-                .ToList();
+            var columns = members.SelectMany(x => columnsOf[x]).ToList();
+            var lacking = compared.Where(x => columnsOf[x].Except(columns).Any()).ToList();
 
             if (compared.Count > 0 && lacking.Count == 0)
             {
@@ -159,22 +157,15 @@ internal static class PolicyWarnings
             ? [(name.Segments[0].Text, value.Name)]
             : [];
 
-    // Where a row keeps a member: its column, or those of a reference, the shared ones included. A column tells what two
-    // members have in common, whichever of them declares it.
-    private static IReadOnlyList<string> ColumnsOf(
+    // A column tells what two members have in common, whichever of them declares it.
+    private static Dictionary<string, IReadOnlyList<string>> ColumnsOf(
         EntityModel entity,
-        string member,
         ReferenceTargets targets,
         NamingConvention convention
     ) =>
-        [
-            .. entity
-                .Properties.Where(x => x.Name == member)
-                .Select(x => EntityColumns.ValueColumn(x, convention)),
-            .. EntityColumns
-                .ToOne(entity)
-                .Where(x => x.Name == member)
-                .SelectMany(x => targets.ColumnsOf(entity, x, convention))
-                .Select(x => x.Column),
-        ];
+        EntityColumns.ColumnsByMember(
+            entity,
+            x => targets.ColumnsOf(entity, x, convention),
+            convention
+        );
 }

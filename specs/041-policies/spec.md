@@ -37,7 +37,8 @@ rows in silence where the program forgot something.
 - The types are `String Char Byte Short Int Long Float Double Decimal Bool Uuid DateTime LocalDateTime Date Time`, an
   `alias` of one, or a `scalar` over one (whose constraints are not held on the session value). No `?`, no `Json`, no
   `JsonText`, no collection.
-- Two session values of one module may not name one setting, and those of several modules may when they have one type,
+- Two session values of one module may not name one setting. Those of several modules may when they have one type; the
+  replay of the migrations does not ask for it, since the type changes in one statement for each module. This holds
   whatever the case of its letters, since PostgreSQL does not tell
   settings apart by case. Two values of one module may not give one C# property.
 - The declarations of a module stand in files of one folder, since the generated record has one namespace.
@@ -120,12 +121,14 @@ SQLite has no row level security.
 
 ## Warnings
 
-- A reference from an entity with a policy to another with one, whose foreign key does not pair the members that both
+- A reference from an entity with a policy to another with one, whose foreign key does not pair the columns that both
   compare with a session value (`Student(tenant_id: tenant_id)`): PostgreSQL checks foreign keys without policies.
-- A `@unique` of an entity with a policy that lacks a member its policy compares: a refused insert tells that the value
+- A `@unique` of an entity with a policy that lacks a column its policy compares: a refused insert tells that the value
   exists in another tenant.
 
-Only `member == session::name`, alone or joined by `&&`, counts as comparing a member. A `@unique` of an entity whose
+Only `member == session::name`, alone or joined by `&&`, counts as comparing a member. The
+member may be a to-one reference, named alone (`shop == session::shop_id`; `shop.id` is refused, as in any check): it is
+compared by its column, so a reference that shares it, and a `@unique` over such a reference, hold the tenant too. A `@unique` of an entity whose
 policy compares no member this way is warned of too: nothing in it tells tenants apart.
 
 ## Schema and migrations

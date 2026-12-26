@@ -9,16 +9,17 @@ namespace Goodb.Migrations.Authoring;
 /// <c>goodb migration lock</c> (specs/031): rewrites the hashes of the lock that are stale, and adds the lines of the
 /// files that come after all of its own. A lock that disagrees with the directory in more than that is told and left.
 /// </summary>
-internal sealed class LockHashRewriter
+internal sealed class LockRefresh
 {
     private readonly AuthoredDirectory _directory;
 
-    public LockHashRewriter(AuthoredDirectory directory) => _directory = directory;
+    public LockRefresh(AuthoredDirectory directory) => _directory = directory;
 
-    public AuthoringResult Rewrite()
+    public AuthoringResult Run()
     {
         var given = _directory.Read();
-        var files = WithAdded(given, MigrationSet.Read(given));
+        var asGiven = MigrationSet.Read(given);
+        var files = WithAdded(given, asGiven);
         var set = MigrationSet.Read(files);
         var errors = set.Diagnostics.Where(x => x.IsError).ToList();
 
@@ -37,7 +38,10 @@ internal sealed class LockHashRewriter
 
         _directory.WriteLock(rewritten);
 
-        return new AuthoringResult([], read.Path);
+        return new AuthoringResult([], read.Path)
+        {
+            Listed = [.. asGiven.Added.Select(x => x.FileName.Label)],
+        };
     }
 
     // The files as they are once the lock has a line for each of those that were added.

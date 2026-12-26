@@ -138,8 +138,8 @@ entity Shelf {
 }
 ```
 
-The build warns about a reference without them (`ORM360`). It warns about a `@unique` without the members that the policy
-compares (`ORM361`): a refused insert would tell that the value exists in another tenant. Only `member == session::name`,
+The build warns about a reference without them (`ORM360`). It warns about a `@unique` without the columns that the policy
+compares (`ORM361`); a reference that shares the tenant holds its column: a refused insert would tell that the value exists in another tenant. Only `member == session::name`,
 alone or joined by `&&`, counts as comparing a member.
 
 ## Migrations

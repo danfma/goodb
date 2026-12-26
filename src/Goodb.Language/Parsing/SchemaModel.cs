@@ -199,6 +199,12 @@ internal sealed record PropertyModel(
 
     public StoredType Stored => StoredType.Of(DslType, ColumnType);
 
+    /// <summary>
+    /// Whether it is no member of its own but a to-one reference, as what a constraint names: the column of the key that the
+    /// reference holds.
+    /// </summary>
+    public bool StandsForReference { get; init; }
+
     /// <summary>Who writes the member when a command does not.</summary>
     public MemberFill Fill =>
         IsGenerated ? MemberFill.Database

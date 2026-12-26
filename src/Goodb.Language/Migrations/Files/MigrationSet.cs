@@ -221,7 +221,7 @@ internal sealed record MigrationSet(
         List<DiagnosticInfo> diagnostics
     )
     {
-        var toList = added.Count > 0 ? "Run 'goodb migration lock' to add it." : Rebase;
+        var remedy = added.Count > 0 ? "Run 'goodb migration lock' to add it." : Rebase;
         var listed = new HashSet<MigrationName>(read.Entries.Select(x => x.Name));
         var present = new HashSet<MigrationName>(files.Select(x => x.FileName.Name));
         var unlisted = files.Where(x => !listed.Contains(x.FileName.Name)).ToList();
@@ -231,7 +231,7 @@ internal sealed record MigrationSet(
             unlisted.Select(x =>
                 Mismatch(
                     read.End,
-                    $"{MigrationLock.FileName} does not list {x.FileName.Label}. {toList}"
+                    $"{MigrationLock.FileName} does not list {x.FileName.Label}. {remedy}"
                 )
             )
         );

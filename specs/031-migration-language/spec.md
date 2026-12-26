@@ -904,7 +904,8 @@ The header gives the version of the lock file; each line ends with the version o
 - The lines must name the files, in the same order (`ORM234`).
 - A **hash** that is stale is a warning (`ORM235`), not an error (Q7; a project that wants an error in CI adds `ORM235`
   to `WarningsAsErrors`): a migration that was not applied may be edited freely, and
-  `create` itself writes lines that people then edit. `goodb migration lock` rewrites the hashes. What protects an **applied**
+  `create` itself writes lines that people then edit. `goodb migration lock` rewrites the hashes, and adds the
+  lines of files that come after all of its own. What protects an **applied**
   migration is the hash in the history of the database.
 
 ### Rebase
@@ -1890,7 +1891,7 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
   the line stays as it is. What is about to be written is read back and replayed first.
 - **The two files.** Each is written beside its place and moved there; the migration first, never over a file, and it is
   taken away again if the lock cannot be replaced. A machine that stops between the two leaves a migration that the lock
-  does not list (`ORM234`): delete that file and run `create` again.
+  does not list (`ORM234`): keep it with `migration lock`, or delete it and run `create` again.
 - **`--empty`** writes `module x;` with the first module that the migrations give, and an empty file when there is none yet.
 - **`migration lock`** replaces the stale hashes in their lines and keeps every other byte. It adds the lines of files that
   come after all those of the lock, as one written by hand does. A lock that is missing, or that disagrees with the

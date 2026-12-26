@@ -88,18 +88,23 @@ internal static class AuthoringCommands
         return Tell(result);
     }
 
-    /// <summary>Rewrite the hashes of the lock that are stale.</summary>
+    /// <summary>Rewrite the hashes of the lock that are stale, and add the migrations after its last one.</summary>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     public static int Lock(string? migrationsDir = null)
     {
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
-        var result = new LockHashRewriter(folder.ForWriting()).Rewrite();
+        var result = new LockRefresh(folder.ForWriting()).Run();
 
         ProblemPresenter.Show(result.Diagnostics);
 
         if (result.HasErrors)
         {
             return 1;
+        }
+
+        foreach (var name in result.Listed)
+        {
+            Console.WriteLine($"Added {name} to the lock.");
         }
 
         Console.WriteLine(

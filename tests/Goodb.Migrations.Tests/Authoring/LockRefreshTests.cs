@@ -8,7 +8,7 @@ using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Tests.Authoring;
 
-public class LockHashRewriterTests
+public class LockRefreshTests
 {
     private static readonly string Stale = "sha256:" + new string('0', 64);
 
@@ -88,6 +88,8 @@ public class LockHashRewriterTests
         var result = Rewrite(directory);
 
         await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
+        await Assert.That(result.Listed).IsEquivalentTo(["0002_two", "0003_three"]);
+
         await Assert
             .That(directory.Text("migrations.lock"))
             .IsEqualTo(
@@ -141,7 +143,7 @@ public class LockHashRewriterTests
     }
 
     private static AuthoringResult Rewrite(TemporaryDirectory directory) =>
-        new LockHashRewriter(new AuthoredDirectory(directory.Migrations)).Rewrite();
+        new LockRefresh(new AuthoredDirectory(directory.Migrations)).Run();
 
     private static string HashOf(string text) => MigrationHash.Of(text).Value;
 }

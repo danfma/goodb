@@ -56,6 +56,21 @@ public class CreatePolicyTests
     }
 
     [Test]
+    public async Task The_type_of_a_setting_that_modules_share_changes_in_one_migration()
+    {
+        static string Module(string name, string type) =>
+            $"module {name}; session tenant: {type} @setting(\"platform.tenant\"); entity E {{ id: Int @primary; }}";
+
+        static string[] Modules(string type) => [Module("app", type), Module("shop", type)];
+
+        var text = Schemas.Created([Schemas.Created([], Modules("Uuid"))], Modules("String"));
+
+        await Assert
+            .That(text.Split("alter session tenant: String @setting(\"platform.tenant\");").Length)
+            .IsEqualTo(3);
+    }
+
+    [Test]
     public async Task A_policy_that_is_added_runs()
     {
         var text = Schemas.Created(

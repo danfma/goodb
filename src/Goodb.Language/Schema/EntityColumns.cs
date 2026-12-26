@@ -112,10 +112,36 @@ internal static class EntityColumns
                 )
                 {
                     ColumnType = columns[0].ColumnType,
+                    StandsForReference = true,
                 };
             });
 
         return [.. entity.Properties, .. references];
+    }
+
+    /// <summary>
+    /// Where a row keeps each of the <see cref="ConstraintMembers"/>: the column of a value member, or those of a to-one
+    /// reference, the shared ones included.
+    /// </summary>
+    internal static Dictionary<string, IReadOnlyList<string>> ColumnsByMember(
+        EntityModel entity,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
+        NamingConvention convention
+    )
+    {
+        var values = entity.Properties.Select(x =>
+            (x.Name, Columns: (IReadOnlyList<string>)[ValueColumn(x, convention)])
+        );
+
+        var references = ToOne(entity)
+            .Select(x =>
+                (x.Name, Columns: (IReadOnlyList<string>)[.. columnsOf(x).Select(y => y.Column)])
+            );
+
+        return values
+            .Concat(references)
+            .GroupBy(x => x.Name)
+            .ToDictionary(x => x.Key, x => x.Last().Columns);
     }
 
     /// <summary>

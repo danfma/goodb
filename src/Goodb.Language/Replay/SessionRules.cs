@@ -16,22 +16,25 @@ namespace Goodb.SourceGeneration.Replay;
 /// </summary>
 internal static class SessionRules
 {
-    /// <summary>What is wrong with the session values of the database.</summary>
-    public static List<DiagnosticInfo> ProblemsOfValues(ReplayedDatabase database)
-    {
-        var files = database
-            .Modules.Select(x => new SessionFile(
-                x.Path + "/" + x.Order,
-                x.Name,
-                [.. x.Sessions.Select(y => y.Declaration)],
-                []
-            ))
-            .ToList();
+    /// <summary>
+    /// What is wrong with the session values of the database, a module at a time: two modules that read one setting change
+    /// its type in two statements, and the SQL of each reads the setting as its own module says. That they agree in the
+    /// end is a rule of the schema.
+    /// </summary>
+    public static List<DiagnosticInfo> ProblemsOfValues(ReplayedDatabase database) =>
+        [
+            .. database.Modules.SelectMany(x =>
+                SessionResolution.Of([FileOf(x)], _ => ModuleNames.None).Problems.SelectMany(y => y)
+            ),
+        ];
 
-        var (_, problems) = SessionResolution.Of(files, _ => ModuleNames.None);
-
-        return problems.SelectMany(x => x).ToList();
-    }
+    private static SessionFile FileOf(ReplayedModule module) =>
+        new(
+            module.Path + "/" + module.Order,
+            module.Name,
+            [.. module.Sessions.Select(x => x.Declaration)],
+            []
+        );
 
     /// <summary>What is wrong with what an entity of those values reads of the session.</summary>
     public static List<DiagnosticInfo> ProblemsOf(

@@ -231,7 +231,7 @@ internal static partial class ChainPerson
     private static void Save(string directory, string file, string text)
     {
         File.WriteAllText(file, text);
-        new LockHashRewriter(new AuthoredDirectory(directory)).Rewrite();
+        new LockRefresh(new AuthoredDirectory(directory)).Run();
     }
 
     private static string Literal(string type) =>

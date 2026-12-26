@@ -129,7 +129,8 @@ internal static class CheckDefinition
 
         // A reference of one column is the key that a path through it is most often written for.
         private string InsteadOf(NameExpression path) =>
-            MemberOf(path.Segments[0]) is { } member && !EntityColumns.IsSeveralColumns(member)
+            MemberOf(path.Segments[0]) is { StandsForReference: true } member
+            && !EntityColumns.IsSeveralColumns(member)
                 ? $"; '{member.Name}' alone is the key that the reference holds"
                 : "";
 

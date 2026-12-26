@@ -308,6 +308,18 @@ public sealed class PolicyDiagnosticsTests
     }
 
     [Test]
+    public async Task A_path_over_a_value_is_not_taken_for_a_reference()
+    {
+        var refused = Diagnostics(
+            Tenant + "@check(label.size == \"a\")\nentity E { id: Uuid @primary; label: String; }"
+        );
+
+        await Assert
+            .That(refused.Select(x => x.GetMessage(CultureInfo.InvariantCulture)).Single())
+            .DoesNotContain("the key that the reference holds");
+    }
+
+    [Test]
     public async Task A_policy_that_goes_through_a_reference_says_what_to_write()
     {
         var refused = Diagnostics(
