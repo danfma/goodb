@@ -291,14 +291,15 @@ internal sealed partial class UnitParser
         }
     }
 
-    // Those after the name of a module (038), which the SchemaParser reads. Without the ';' after them they are left, for
-    // they may be of what follows.
+    // Those after the name of a module (038), which the SchemaParser reads. Where the ';' is missing, those that are not on
+    // the line of the name are left, for they are of what follows.
     private void SkipModuleAnnotations()
     {
         var start = _pos;
+        var line = _tokens[_pos - 1].Line;
         SkipAnnotations();
 
-        if (Current.Kind != TokenKind.Semicolon)
+        if (Current.Kind != TokenKind.Semicolon && _tokens[_pos - 1].Line != line)
         {
             _pos = start;
         }
