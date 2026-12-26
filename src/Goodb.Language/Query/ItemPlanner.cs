@@ -119,6 +119,7 @@ internal sealed class ItemPlanner(
             owned.Entity.DefaultSchema,
             context.Convention
         );
+
         // The alias of the owner is not enough: queries side by side give theirs the same one.
         var map = new MapRead(
             new TableSource(table, RowName),
