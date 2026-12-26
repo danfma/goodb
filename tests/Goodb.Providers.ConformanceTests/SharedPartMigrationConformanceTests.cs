@@ -246,15 +246,37 @@ public sealed class SharedPartMigrationConformanceTests
             "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
         const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
 
-        await using var database = await AppliesAsync(
-            Authored(
-                Target + Owner + "}",
-                Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
-                Target + Owner + "student: Student?; }",
-                Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
-                Target + Owner + "}"
-            )
+        var texts = Authored(
+            Target + Owner + "}",
+            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "student: Student?; }",
+            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "}"
         );
+
+        await Assert.That(texts[2]).Contains("alter student: Student?;");
+        await Assert.That(texts[3]).Contains("alter student: Student(tenant_id: tenant_id)?;");
+
+        await using var database = await AppliesAsync(texts);
+    }
+
+    // The query that finds the rows left without their target has to take the pair, not the identifier alone.
+    [Test]
+    public async Task What_create_says_of_a_reference_that_comes_back_takes_every_pair()
+    {
+        const string Target =
+            "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
+        const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
+
+        var texts = Authored(
+            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "}",
+            Target + Owner + "student: Student(tenant_id: tenant_id)?; }"
+        );
+
+        await Assert.That(texts[2]).Contains("\"tenant_id\", \"student_id\"");
+
+        await using var database = await AppliesAsync(texts);
     }
 
     // The reference gets a column for the tenant, which has to be filled from the shared one: only a person can say so.
@@ -272,6 +294,32 @@ public sealed class SharedPartMigrationConformanceTests
 
         await Assert.That(texts[1]).Contains("declare {");
         await Assert.That(texts[1]).Contains("alter student: Student?;");
+    }
+
+    // The two types change one statement after the other, and the reference goes on sharing between them.
+    [Test]
+    public async Task The_type_of_a_shared_member_changes_with_that_of_the_target()
+    {
+        const string Keyed =
+            "create module school; create @primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; } "
+            + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
+
+        await using var database = await AppliesAsync(
+            Keyed,
+            "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (7, 2); "
+                + "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (10, 1, 7) }",
+            "alter entity Student { alter tenant_id: Long; } alter entity Enrollment { alter tenant_id: Long; }"
+        );
+
+        await Assert.That(await database.RowsAsync(Enrollments)).IsEquivalentTo(["10|1|7"]);
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (12, 3, 7)"
+                )
+            )
+            .ThrowsException();
     }
 
     // The key of 'Visit' holds a shared reference, whose columns a reference to it takes.

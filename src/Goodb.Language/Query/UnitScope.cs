@@ -365,7 +365,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 .. part.Declarations,
             ],
             owner,
-            path.Count
+            path
         );
     }
 
@@ -456,7 +456,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Columns.Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
-                SqlExpr column = new ColumnExpr(qualifier, x.Column, type);
+                var column = (SqlExpr)new ColumnExpr(qualifier, x.Column, type);
 
                 return new Operand(
                     x.IsShared && guard is not null ? new GuardedExpr(guard, column) : column,
@@ -477,9 +477,30 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 Key = new CompositeValue(
                     held.Entity,
                     parts,
-                    [.. held.Columns.Select(x => string.Join(".", x.Path.Skip(held.Depth)))]
+                    [.. held.Columns.Select(x => ReferredColumn(held, x))]
                 ),
             };
+    }
+
+    // The column, in the table of the entity that is compared, that one of these holds: what two keys pair their parts by,
+    // however each of them is reached.
+    private string ReferredColumn(HeldColumns held, ReferenceColumn column)
+    {
+        var entity = unit.Entities.Target(held.Owner, held.Reference)!;
+        var referred = column.Referenced;
+
+        foreach (var name in held.Path)
+        {
+            var reference = entity.Model.References.First(x => x.Name == name);
+
+            referred = unit
+                .Entities.ColumnsOf(entity, reference, unit.Convention)
+                .First(x => x.Column == referred)
+                .Referenced;
+            entity = unit.Entities.Target(entity, reference)!;
+        }
+
+        return referred;
     }
 
     private ColumnExpr OwnColumnOf(HeldColumns held, string? qualifier)
@@ -504,11 +525,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         return new Operand(parts[0].Sql, GoodbType.From(entity.Model.Name))
         {
-            Key = new CompositeValue(
-                entity,
-                parts,
-                [.. columns.Select(x => string.Join(".", x.Path))]
-            ),
+            Key = new CompositeValue(entity, parts, [.. columns.Select(x => x.Column)]),
         };
     }
 
@@ -1268,7 +1285,7 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
 /// <param name="Member">The value member, when the name ends at one.</param>
 /// <param name="Declarations">Where each member of the name is declared, in the order they are written.</param>
 /// <param name="Owner">The entity that declares the reference.</param>
-/// <param name="Depth">How many members of the key the name goes into after the reference.</param>
+/// <param name="Path">The members of the key that the name goes into after the reference.</param>
 internal sealed record HeldColumns(
     IReadOnlyList<NavigationHop> Hops,
     ReferenceModel Reference,
@@ -1277,7 +1294,7 @@ internal sealed record HeldColumns(
     PropertyModel? Member,
     IReadOnlyList<LocationInfo?> Declarations,
     CatalogEntity Owner,
-    int Depth
+    IReadOnlyList<string> Path
 )
 {
     /// <summary>Whether it is one value, and no key of several columns.</summary>

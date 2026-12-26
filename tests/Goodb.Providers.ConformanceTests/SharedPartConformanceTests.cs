@@ -264,6 +264,28 @@ public sealed class SharedPartConformanceTests
     }
 
     [Test]
+    public async Task A_key_that_holds_a_shared_reference_is_compared_and_copied()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.AddVisit(1, Ana, 7);
+                await session.AddVisit(2, Carl, 7);
+                await session.AddStamp(1, 1, Ana, new VisitKey(1, 1, 7));
+                await session.AddStamp(2, 2, Carl, new VisitKey(2, 1, 7));
+                await session.KeepVisit(1);
+
+                var ofVisit = await session.StampsOfVisit(new VisitKey(1, 1, 7)).ToListAsync();
+                var ofVisitor = await session.StampsOfVisitor(Carl).ToListAsync();
+
+                return [Listed(ofVisit.Select(x => x.Id)), Listed(ofVisitor.Select(x => x.Id))];
+            },
+            "1",
+            "2"
+        );
+    }
+
+    [Test]
     public async Task A_part_that_is_a_reference_is_held_by_a_reference_of_the_owner()
     {
         await Expect(

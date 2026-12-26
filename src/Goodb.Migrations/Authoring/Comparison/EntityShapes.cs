@@ -63,10 +63,12 @@ internal static class EntityShapes
         var column = columns[0];
         var name = column.Member!;
         var reference = entity.References.FirstOrDefault(x => x.Name == name);
+
         var isOfSeveral =
             reference is not null
             && targets.Target(reference) is { } referred
             && EntityColumns.HasCompositeKey(referred);
+
         var property = entity.Properties.FirstOrDefault(x => x.Name == name);
 
         return new MemberShape(

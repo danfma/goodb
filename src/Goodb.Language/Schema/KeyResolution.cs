@@ -37,7 +37,14 @@ internal sealed record SharedProblem(
     SharedProblemKind Kind,
     LocationInfo Location,
     EquatableArray<string> Said
-);
+)
+{
+    /// <summary>
+    /// Whether the reference has its shared columns all the same, as when only a type differs, which a migration passes
+    /// through between the statement of the target and that of the owner.
+    /// </summary>
+    public bool HoldsColumns { get; init; }
+}
 
 /// <summary>The columns of a reference, with what is wrong with its shared parts.</summary>
 internal sealed record ResolvedReference(

@@ -29,7 +29,12 @@ internal sealed record MemberSignature(
 
     public string ValueType => Scalar?.BaseDslType ?? ResolvedType;
 
-    public bool IsReference => !TypeMap.TryMap(ValueType, out _) && !char.IsLower(ResolvedType[0]);
+    public bool IsReference => Refers(ResolvedType, Scalar);
+
+    /// <summary>Whether a type of this name, through its scalar if it is one, is that of a reference.</summary>
+    public static bool Refers(string resolvedType, ScalarTypeModel? scalar) =>
+        !TypeMap.TryMap(scalar?.BaseDslType ?? resolvedType, out _)
+        && !char.IsLower(resolvedType[0]);
 }
 
 /// <summary>The member a signature and its annotations declare.</summary>
@@ -112,33 +117,33 @@ internal sealed class MemberParser
 
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
-        var shared = StartsSharedParts(type) ? ReadSharedParts(name, type, isNullable) : default;
-        isNullable |= _tokens.Accept(TokenKind.Question);
+        var sharesParts = StartsSharedParts(type);
+        var shared = sharesParts ? ReadSharedParts(name, type, isNullable) : default;
+        // The '?' of a reference that shares parts follows its parentheses.
+        var isOptional = isNullable || (sharesParts && _tokens.Accept(TokenKind.Question));
         // A broken alias and one of a collection are for who calls to tell apart, before the type is read.
         var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
 
         var scalar = _scalars.TryGetValue(alias?.Type ?? type.Text, out var found) ? found : null;
 
-        return new MemberSignature(name, type, isNullable, scalar, alias) { Shared = shared };
+        return new MemberSignature(name, type, isOptional, scalar, alias) { Shared = shared };
     }
 
     // What stands in parentheses after a reference says which members of the owner it shares; after a value, it is
     // what a collection takes, which the caller refuses.
-    private bool StartsSharedParts(Token type) =>
-        _tokens.Current.Kind == TokenKind.LeftParen
-        && _names.Resolve(type.Text) is var meaning
-        && new MemberSignature(
-            type,
-            type,
-            false,
-            _scalars.TryGetValue(
-                (meaning as AliasMeaning.OfType)?.Type ?? type.Text,
-                out var scalar
-            )
-                ? scalar
-                : null,
-            meaning as AliasMeaning.OfType
-        ).IsReference;
+    private bool StartsSharedParts(Token type)
+    {
+        if (_tokens.Current.Kind != TokenKind.LeftParen)
+        {
+            return false;
+        }
+
+        var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
+        var resolved = alias?.Type ?? type.Text;
+        var scalar = _scalars.TryGetValue(resolved, out var found) ? found : null;
+
+        return MemberSignature.Refers(resolved, scalar);
+    }
 
     // '(' member ':' member { ',' member ':' member } ')', the first of the target and the second of the owner.
     private EquatableArray<SharedPart> ReadSharedParts(Token name, Token type, bool isNullable)

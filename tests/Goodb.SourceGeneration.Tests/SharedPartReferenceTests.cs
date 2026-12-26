@@ -175,6 +175,73 @@ public sealed class SharedPartReferenceTests
         + "q: Pair(tenant_id: tenant_id)?; s: Single(tenant_id: tenant_id); "
         + "t: Single(tenant_id: tenant_id)?; }\n";
 
+    // The key of 'Visit' holds a reference that shares a part, which each way of reaching it names the same.
+    private const string Keyed =
+        "@primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; }\n"
+        + "@primary(student, code) entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; }\n"
+        + "entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); "
+        + "visit: Visit(student: student); loose: Visit; }\n";
+
+    [Test]
+    [Arguments("mutation m() { update Stamp p where p.id == 1 set { p.loose = p.visit } }")]
+    [Arguments("query q(v: Visit) { from p in Stamp where p.visit == v select p }")]
+    [Arguments("query q() { from p in Stamp where p.visit == p.loose select p }")]
+    [Arguments("query q() { from p in Stamp where p.visit.student != p.loose.student select p }")]
+    [Arguments("query q(s: Student) { from p in Stamp where p.visit.student == s select p }")]
+    public async Task A_key_that_holds_a_shared_reference_is_compared_and_copied(string unit)
+    {
+        var result = Run(Keyed + unit);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Two_parts_that_would_put_two_members_in_one_column_are_refused()
+    {
+        var result = Run(
+            "@unique(tenant_id, id) entity School { id: Int @primary; tenant_id: Int; }\n"
+                + "@unique(tenant_id, school, id) entity Student { id: Int @primary; tenant_id: Int; "
+                + "school: School(tenant_id: tenant_id); }\n"
+                + "entity U { id: Int @primary; tenant_id: Int; a: Int; "
+                + "school: School(tenant_id: tenant_id); s: Student(tenant_id: a, school: school); }"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM351"]);
+    }
+
+    [Test]
+    public async Task What_is_wrong_with_another_reference_is_not_said_of_the_one_that_holds_through_it()
+    {
+        var result = Run(
+            "@primary(tenant_id, id) entity Room { tenant_id: Int; id: Int; }\n"
+                + "@unique(room, id) entity Seat { id: Int @primary; tenant_id: Int; "
+                + "room: Room(tenant_id: tenant_id); }\n"
+                + "entity U { id: Int @primary; room: Room(nothing: id); seat: Seat(room: room); }"
+        );
+
+        var said = result
+            .Diagnostics.Select(x =>
+                x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+            )
+            .ToList();
+
+        await Assert.That(said.Where(x => x.Contains("'nothing'"))).Count().IsEqualTo(1);
+        await Assert.That(said.Where(x => x.Contains("'nothing'")).Single()).Contains("'room'");
+        await Assert
+            .That(said.Where(x => x.Contains("'nothing'")).Single())
+            .DoesNotContain("'seat'");
+    }
+
+    [Test]
+    public async Task A_member_takes_one_question_mark()
+    {
+        var result = Run("entity U { id: Int @primary; x: Int? ?; }");
+
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
     private static GeneratorDriverRunResult Run(string declarations) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + declarations))
