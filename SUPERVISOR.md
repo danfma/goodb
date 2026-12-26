@@ -2,11 +2,12 @@
 
 ## State
 
-- `integration/night` is at `d3adf6e4`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`.
-- Draft pull request to `main`: #7. Its CI at `17a1d25e` is green; that of `d3adf6e4` has not been looked at: the next run does. It has a new step, which installs the tree-sitter CLI in the `build` job.
+- `integration/night` is at `3a963244`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`. `night/ports-integrated` is there too: SQLite can begin.
+- Draft pull request to `main`: #7. Its CI at `d3adf6e4` is green (the `build` job took 21 minutes, where the whole took 13 before); that of `3a963244` has not been looked at: the next run does.
 - Parked: nothing. Waiting for the owner: nothing.
 - Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
 - Before `039-definition` comes in: the points under "For 43" of `41-semantic-tokens`.
+- Before `031-i-sqlite` and `031-h-commands` come in: the points for each under `42-ports-for-sqlite`.
 - In the own queue: `CommitAsync` on a connection that already fell.
 
 ## Check that the night can work
@@ -298,3 +299,66 @@ The one commit after it changes a word of `measure.py`, which ran after that.
 2. `NameIndex` collects and is read: two types. `ParserNames` belongs to `Parsing`.
 3. `NamesInScope.IsRow` and `IsLet` allocate a closure in each call, in the build too. Not measured.
 4. While somebody types without a pause, a request about another document waits. After an analysis that failed as a whole, tokens answered with `null` are not asked to refresh. Neither was reproduced.
+
+## 42-ports-for-sqlite: the translation of migrations stops knowing PostgreSQL
+
+**What came in**: the 3 commits of `fix/031-translation-ports` after `8e02e4fc`, rebased over `d3adf6e4`, and two of the integration. Last commit: `3a963244`. What stood below them is in since `31-engine-order`.
+
+- Two conflicts, both in tests: calls written on both sides, and one block that was still `sql(postgres)`.
+
+**Changed in the integration**
+
+- A replay stopped at any diagnostic. With a warning, the migrations after it would have had no SQL and `apply` would have recorded them. **No warning reaches a replay today**: the forms of `@check` that change case, the one candidate found, were tried and all are errors. It stops on errors only now, and the new predicate of the branch (`IsErrorBesidesTodo`) needs that to be right.
+- The text about the unit of a `declare` said the opposite of the code.
+- `plan.md` of spec 031 says what the ports still lack for SQLite (below).
+
+**The SQL for PostgreSQL is the same**, measured here and not only by the worker: 400 chains of `create` over random schemas and 400 random paths of migrations were prepared with the code before the branch and with that of `a2e39d64`. The statements, what they drop, the schemas, the notes and the refusals are identical (5.4 MB of text, one hash). `3a963244` came after that measurement.
+
+**Verification** of `3a963244`, everything green in one run:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 808 (+2) |
+| `Goodb.Migrations.Tests` | 317 (+12) |
+| `Goodb.LanguageServer.Tests` | 101 |
+| `Goodb.Parity.Tests` | 217 |
+| `Goodb.SourceGeneration.Tests` | 3353 |
+| `Goodb.Providers.ConformanceTests` | 1385 (+1), with 400 random chains |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+**Claims of the report tried**, by undoing the core: with the tables born as PostgreSQL keeps them, and a `declare` that ends as it began, 4 of the 6 tests of the ports fail; with drift told whatever keeps `create` from writing, 2 of the 5 tests of drift fail.
+
+**Not run**: the benchmarks; the 2,000 chains from seed 30000000 that the report ran.
+
+**Reviewers**
+
+- `architecture-reviewer`: approved with remarks, none blocks. It did not read the last commit.
+- `backend-reviewer`: refused, for the replay above and a blank line; approved with remarks in the second round.
+
+**Decisions**
+
+- What the ports lack for SQLite is written in the plan and not built: only the adapter shows the right form, and SQLite waited for this branch.
+- `status` over a directory with a `todo`, or a project with an error, tells no drift and says why, as the brief asked ("under the same conditions as `create`"). Before, a `todo` still showed drift.
+
+**For the owner**: nothing to decide.
+
+**For `031-i-sqlite`** (in `plan.md`, "What SQLite still needs"), the gravest first:
+
+1. The tables before and after each unit do not reach what runs, nor do they say which column became which or what existing rows get. A rebuild that copies rows without that can lose them.
+2. `MigrationRun` begins its transaction before it prepares the session: on SQLite, switching the foreign keys off there does nothing.
+3. The database is still chosen twice, in `MigrationApplier` and `MigrationScript`: SQL prepared for one could run on the other.
+4. A key to a table that a later statement creates is lost until then, and would be a rebuild.
+5. A migration that only `script` refuses cannot be said.
+
+**For `031-h-commands`**: `Standing` is `UpToDate` also for what was not looked at. `status --check` has to end with 1 then, by `IsDriftLookedAt`.
+
+**Follow-ups**
+
+1. `MigrationFile.IsValid` counts warnings too: a warning of the parser would give an empty replay without an error. The parser has none today.
+2. From the follow-ups of `31-engine-order`: 1 is 3 above; 2 to 5 stand as they were.
