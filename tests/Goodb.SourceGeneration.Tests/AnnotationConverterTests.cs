@@ -679,6 +679,60 @@ public sealed class AnnotationConverterTests
         await Assert.That(exitCode).IsEqualTo(1);
     }
 
+    // A '@' in a text that is no GoodbQL, however much what follows it looks like a member.
+    [Test]
+    [Arguments("Code.cs", "class C\n{\n    string M => \"@daniel status: ok\";\n}\n")]
+    [Arguments("notes.md", "```\n@param name: string\n```\n")]
+    public async Task Leaves_a_word_that_is_no_annotation_where_it_is(string name, string text)
+    {
+        var (exitCode, converted, output) = Run(name, text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("@primary")]
+    [Arguments("@concurrency")]
+    [Arguments("@unique")]
+    [Arguments("@check(a > 0)")]
+    [Arguments("@one_of(1, 2)")]
+    [Arguments("@max(1)")]
+    [Arguments("@min(1)")]
+    [Arguments("@max_exclusive(1)")]
+    [Arguments("@min_exclusive(1)")]
+    [Arguments("@max_length(1)")]
+    [Arguments("@min_length(1)")]
+    [Arguments("@length(1)")]
+    [Arguments("@range(1, 2)")]
+    [Arguments("@regex(\"a\")")]
+    [Arguments("@column(\"a\")")]
+    [Arguments("@generated")]
+    [Arguments("@default(1)")]
+    public async Task Moves_every_annotation_there_is(string annotation)
+    {
+        var (_, converted) = Convert("schema.goql", $"entity E {{ {annotation} a: Int; }}");
+
+        await Assert.That(converted).IsEqualTo($"entity E {{ a: Int {annotation}; }}");
+    }
+
+    [Test]
+    [Arguments("@schema(\"s\") a: Int;")]
+    [Arguments("@regex(\"x\") code: String;")]
+    public async Task Says_once_that_a_text_could_not_be_read(string goodbql)
+    {
+        // An escape that C# does not have leaves no certain reading.
+        var code =
+            $"class C\n{{\n    string M => \"{goodbql.Replace("\"", "\\\"", StringComparison.Ordinal)} \\q\";\n}}\n";
+
+        var (exitCode, converted, output) = Run("Code.cs", code);
+
+        await Assert.That(converted).IsEqualTo(code);
+        await Assert.That(output.Split("could not be read with certainty").Length).IsEqualTo(2);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
     // A word after 'constraint' is no old form unless a statement follows.
     [Test]
     public async Task Does_not_take_a_sentence_for_an_old_form()

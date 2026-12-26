@@ -808,6 +808,7 @@ internal sealed class SchemaParser
         }
 
         var options = _collections.ReadOptions(member);
+        var type = _tokens.TextFrom(first);
         List<Annotation> all = [.. annotations, .. AnnotationReader.Read(_tokens)];
         var removed = all.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
 
@@ -822,7 +823,6 @@ internal sealed class SchemaParser
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
             var location = _tokens.LocationOf(_tokens.Current);
-            var type = _tokens.TextFrom(first);
             ReadRemovedBlock();
             ReportRemoved(location, "{ … }", $"'{name}: {type};'");
         }
