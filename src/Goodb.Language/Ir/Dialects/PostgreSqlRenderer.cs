@@ -396,9 +396,6 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         return SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
     }
 
-    protected override string RenderFilled(string literal) =>
-        literal == ColumnDefaults.EmptyArray ? "'{}'" : literal;
-
     private static string Like(LikePiece piece) =>
         piece.Kind switch
         {

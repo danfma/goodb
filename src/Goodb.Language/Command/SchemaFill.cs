@@ -21,7 +21,7 @@ internal static class SchemaFill
         where value is not null
         select new SqlAssignment(
             EntityColumns.ValueColumn(member, convention),
-            new FilledValue(value)
+            new FilledValue(value, GoodbType.From(member.DslType))
         );
 
     /// <summary>

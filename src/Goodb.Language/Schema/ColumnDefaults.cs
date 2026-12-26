@@ -14,11 +14,10 @@ internal static class ColumnDefaults
     /// <summary>The instant of the statement.</summary>
     public const string Now = "now()";
 
-    /// <summary>A collection of values without any, but a <c>Map</c> (037).</summary>
-    public const string EmptyArray = "empty_array()";
-
-    /// <summary>A <c>Map</c> without entries: the one literal that both databases read.</summary>
-    private const string EmptyMap = "'{}'";
+    /// <summary>
+    /// A collection of values without any (037), as PostgreSQL reads it for an array and for <c>jsonb</c> alike.
+    /// </summary>
+    public const string EmptyCollection = "'{}'";
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -27,12 +26,19 @@ internal static class ColumnDefaults
         member.Fill switch
         {
             MemberFill.Version => "0",
-            MemberFill.Default when ValueCollectionType.Of(member.DslType) is { } collection =>
-                collection.IsMap ? EmptyMap : EmptyArray,
+            MemberFill.Default when ValueCollectionType.Of(member.DslType) is not null =>
+                EmptyCollection,
             MemberFill.Default when member.Default is { } value && IsAccepted(member, value) =>
                 Literal(member.DslType, value),
             _ => null,
         };
+
+    /// <summary>
+    /// Whether <paramref name="literal"/> is the empty value of a column that PostgreSQL holds as an array, which a
+    /// database without arrays writes in another way. A text column may have the same literal as its default.
+    /// </summary>
+    public static bool IsEmptyArray(string literal, string dslType) =>
+        literal == EmptyCollection && ValueCollectionType.Of(dslType) is { IsMap: false };
 
     private static bool IsAccepted(PropertyModel member, MemberDefault value) =>
         value.IsNow || ConstraintArguments.DefaultProblem(member, value) is null;
