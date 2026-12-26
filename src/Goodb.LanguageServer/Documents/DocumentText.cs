@@ -19,12 +19,25 @@ internal sealed class DocumentText(string content)
             return new DocumentText(change.Text);
         }
 
-        var start = IndexOf(range.Start, encoding);
-        var end = IndexOf(range.End, encoding);
+        var start = OffsetOf(range.Start, encoding);
+        var end = OffsetOf(range.End, encoding);
 
         return new DocumentText(
             string.Concat(Content.AsSpan(0, start), change.Text, Content.AsSpan(end))
         );
+    }
+
+    /// <summary>The index of a place: past the end of a line is its end, and past the last line that of the text.</summary>
+    public int OffsetOf(TextPosition position, PositionEncoding encoding)
+    {
+        if (position.Line >= LineStarts.Length)
+        {
+            return Content.Length;
+        }
+
+        var line = LineAt(position.Line);
+
+        return LineStarts[position.Line] + encoding.IndexAt(line, position.Character);
     }
 
     /// <summary>The range of a run of characters, which is cut at the end of the text.</summary>
@@ -37,18 +50,6 @@ internal sealed class DocumentText(string content)
             PositionOf(IsInsidePair(first) ? first - 1 : first, encoding),
             PositionOf(IsInsidePair(last) ? last + 1 : last, encoding)
         );
-    }
-
-    private int IndexOf(TextPosition position, PositionEncoding encoding)
-    {
-        if (position.Line >= LineStarts.Length)
-        {
-            return Content.Length;
-        }
-
-        var line = LineAt(position.Line);
-
-        return LineStarts[position.Line] + encoding.IndexAt(line, position.Character);
     }
 
     private TextPosition PositionOf(int index, PositionEncoding encoding)
