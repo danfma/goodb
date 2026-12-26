@@ -178,7 +178,11 @@ internal static class MutationPlanner
                 .OfType<SqlAssignment>()
                 .ToList();
 
-            var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
+            var where = WriteFilter.Translate(
+                command.Filters,
+                scope,
+                [.. terminal.DeclaredParameters]
+            );
 
             // Bound after the values of the insert, which the statement writes first.
             var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
