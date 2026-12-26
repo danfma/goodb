@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -254,78 +255,74 @@ internal sealed class ReplayedSchemaRules
     private List<DiagnosticInfo> Reserve(ReplayedEntity entity)
     {
         var table = _database.TableOf(entity);
-
         var problems = new List<DiagnosticInfo>();
-
-        // What the name is over tells two things of one entity apart.
-        void Take(string name, bool isIndex, NameCoverage coverage, string description) =>
-            problems.AddRange(
-                _names.Reserve(entity.Id, table, name, isIndex, coverage, description)
-            );
 
         foreach (var column in _database.ColumnsOf(entity))
         {
             foreach (var unique in column.Uniques)
             {
-                Take(
-                    unique,
-                    isIndex: true,
-                    NameCoverage.UniqueOver([column.Column]),
-                    $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
+                problems.AddRange(
+                    _names.ReserveUniqueOverKeptColumn(
+                        entity.Id,
+                        table,
+                        unique,
+                        column.Column,
+                        $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
+                    )
                 );
             }
         }
 
-        if (!entity.IsKept)
+        if (entity.IsKept)
         {
-            return problems;
-        }
-
-        var description = $"a constraint of the kept '{entity.Name}'";
-
-        problems.AddRange(
-            _names.ReserveTable(entity.Id, table, $"the table of the kept '{entity.Name}'")
-        );
-
-        // A key declared as a constraint of the entity has the name that the loop below finds.
-        if (
-            entity.Model.Properties.Any(x => x.IsPrimary)
-            && !entity.Model.Constrained().Any(x => x.Constraint.Kind == ConstraintKind.Primary)
-        )
-        {
-            Take(
-                ConstraintNames.OfColumnKey(table.Name),
-                isIndex: true,
-                NameCoverage.Key,
-                description
+            problems.AddRange(
+                _names.ReserveKeptTable(
+                    entity.Id,
+                    table,
+                    entity.Name,
+                    entity.Model.Properties.Any(x => x.IsPrimary),
+                    KeptConstraints(entity.Model)
+                )
             );
         }
 
+        return problems;
+    }
+
+    // The constraints of a kept entity whose names its table has.
+    private List<KeptConstraint> KeptConstraints(EntityModel model)
+    {
+        var kept = new List<KeptConstraint>();
         var position = 0;
 
-        foreach (var (constraint, owner) in entity.Model.Constrained())
+        foreach (var (constraint, owner) in model.Constrained())
         {
-            var isIndex = constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary;
+            var kind = constraint.Kind switch
+            {
+                ConstraintKind.Primary => ConstraintIrKind.PrimaryKey,
+                ConstraintKind.Unique => ConstraintIrKind.Unique,
+                _ => ConstraintIrKind.Check,
+            };
+
             position++;
 
             if (
-                isIndex
+                kind != ConstraintIrKind.Check
                 || constraint.Kind == ConstraintKind.Check
                 || constraint.SqlName is not null
             )
             {
-                var name = entity.Model.NameOf(constraint, owner, _database.Convention);
-
-                Take(
-                    name,
-                    isIndex,
-                    CoverageOf(entity.Model, constraint, owner, position),
-                    description
+                kept.Add(
+                    new KeptConstraint(
+                        kind,
+                        model.NameOf(constraint, owner, _database.Convention),
+                        CoverageOf(model, constraint, owner, position)
+                    )
                 );
             }
         }
 
-        return problems;
+        return kept;
     }
 
     // A key is the one of its table, and a 'unique' is its columns; anything else is a thing of its own.

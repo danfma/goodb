@@ -225,8 +225,7 @@ internal sealed class MigrationRecorder(
 
         var prepared = directory.Sequence.Migrations.Where(x => names.Contains(x.File.Name));
 
-        return directory.Undecided
-            ?? MigrationRefusal.InTheSchemaOfTheHistory(prepared, _historySchema);
+        return directory.Undecided ?? _historySchema.RefusalOf(prepared);
     }
 
     private ReadMigration? FileOf(string migration) =>

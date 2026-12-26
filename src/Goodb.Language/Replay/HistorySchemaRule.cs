@@ -15,6 +15,9 @@ internal static class HistorySchemaRule
 {
     public const string DefaultSchema = "goodb";
 
+    /// <summary>What is said of the schema, here and by who applies with another one.</summary>
+    public const string Holds = "holds the history of migrations";
+
     /// <summary>
     /// Whether what was put somewhere since the last time this was asked has its tables there. Only that is looked at,
     /// so that the rule costs what the statements touch and not the schema after each of them.
@@ -60,7 +63,7 @@ internal static class HistorySchemaRule
                 DiagnosticDescriptors.StatementDoesNotFit,
                 first.Location,
                 new EquatableArray<string>([
-                    $"the database schema '{DefaultSchema}' holds the history of migrations: no module or entity "
+                    $"the database schema '{DefaultSchema}' {Holds}: no module or entity "
                         + "may have its tables there.",
                 ])
             ),

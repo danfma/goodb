@@ -41,7 +41,7 @@ internal sealed class MigrationApplier(
     {
         var sequence = source.Sequence;
         var applied = new List<string>();
-        var clash = MigrationRefusal.InTheSchemaOfTheHistory(sequence.Migrations, _historySchema);
+        var clash = _historySchema.RefusalOf(sequence.Migrations);
 
         if (clash is not null)
         {

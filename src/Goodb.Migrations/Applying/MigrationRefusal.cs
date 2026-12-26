@@ -29,31 +29,6 @@ internal sealed record MigrationRefusal(string Code, string Message)
             string.Join(", ", migration.Drops)
         );
 
-    /// <summary>A migration that has tables in the schema of the history, or null.</summary>
-    public static MigrationRefusal? InTheSchemaOfTheHistory(
-        IEnumerable<PreparedMigration> migrations,
-        HistorySchema history
-    )
-    {
-        foreach (var migration in migrations)
-        {
-            foreach (var (schema, source) in migration.Schemas)
-            {
-                if (schema == history.Name)
-                {
-                    return Of(
-                        DiagnosticDescriptors.StatementDoesNotFit,
-                        $"{source}: {migration.File.Label} names the database schema '{schema}', which holds the "
-                            + "history of migrations. Give the history another schema, or take that name out of the migration if "
-                            + "it was never applied."
-                    );
-                }
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>A migration that did not begin, or did not end, for a reason that is of the run.</summary>
     public static MigrationRefusal NotApplied(
         PreparedMigration migration,
@@ -200,10 +175,12 @@ internal sealed record MigrationRefusal(string Code, string Message)
             : failure.Message;
 
     private static string Stayed(IReadOnlyList<ChangeSql> ran) =>
-        ran.Count == 0
-            ? "No statement of the file is known to have run."
-            : "These statements of the file ran and stay: "
-                + string.Join(' ', ran.Select(x => x.Terminated));
+        ran.Count == 0 ? "No statement of the file is known to have run." : RanAndStay(ran);
+
+    /// <summary>What is said of the statements of a file without a transaction that ran.</summary>
+    public static string RanAndStay(IReadOnlyList<ChangeSql> ran) =>
+        "These statements of the file ran and stay: "
+        + string.Join(' ', ran.Select(x => x.Terminated));
 
     private static string Before(IReadOnlyList<string> applied) =>
         applied.Count == 0
