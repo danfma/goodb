@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\PostgreSql\SchemaLockKey.cs" Link="Shared\SchemaLockKey.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
     <ProjectReference Include="..\Goodb.Language\Goodb.Language.csproj" />
   </ItemGroup>

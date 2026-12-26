@@ -39,7 +39,7 @@ internal static class MigrationScript
             .FirstOrDefault(x => x.Drops.Count > 0 && !allowDestructive);
 
         var refusal =
-            MigrationRefusal.InTheSchemaOfTheHistory(migrations, schema)
+            schema.RefusalOf(migrations)
             ?? chosen.Select(x => migrations[x].Unwritable).FirstOrDefault(x => x is not null)
             ?? (destructive is null ? null : MigrationRefusal.Destructive(destructive));
 

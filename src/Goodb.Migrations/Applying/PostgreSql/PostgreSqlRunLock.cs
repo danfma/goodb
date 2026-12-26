@@ -2,6 +2,7 @@ using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.PostgreSql;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -12,8 +13,7 @@ namespace Goodb.Migrations.Applying.PostgreSql;
 /// </summary>
 internal sealed class PostgreSqlRunLock : IRunLock
 {
-    // "goodb" in ASCII, the key that the providers lock a transaction with for a change of schema.
-    private const string Key = "444234163298";
+    private const string Key = SchemaLockKey.Value;
 
     private const string Release = "SELECT pg_advisory_unlock_all()";
 
