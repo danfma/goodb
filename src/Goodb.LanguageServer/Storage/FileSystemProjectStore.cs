@@ -31,22 +31,27 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
     public ProjectBuild BuildOf(ProjectFolder folder)
     {
+        var projectFile = ProjectFilesOf(folder).Order(StringComparer.Ordinal).FirstOrDefault();
+        var projectText = projectFile is null ? null : Read(projectFile);
+        var sharedFile = SharedFileOf(folder);
+        var sharedText = sharedFile is null ? null : Read(sharedFile);
+        var projectName = Path.GetFileNameWithoutExtension(projectFile) ?? string.Empty;
+
         var properties = BuildProperties.Of(
-            new[]
-            {
-                SharedFileOf(folder),
-                ProjectFilesOf(folder).Order(StringComparer.Ordinal).FirstOrDefault(),
-            }
-                .Select(x => x is null ? null : Read(x))
-                .OfType<string>()
+            new[] { sharedText, projectText }.OfType<string>(),
+            projectName
         );
 
         return new ProjectBuild(
             folder,
             NamingConventions.Parse(properties.ValueOf("GoodbNamingConvention")),
-            properties.ValueOf("GoodbMigrationChecks")?.ToLowerInvariant() is not "false"
+            properties.ValueOf("GoodbMigrationChecks")?.ToLowerInvariant() is not "false",
+            properties.ValueOf("RootNamespace") ?? projectName.Replace(' ', '_'),
+            ProjectSdk.HasWebAssets(projectText ?? string.Empty)
         );
     }
+
+    public bool IsFolder(string path) => Directory.Exists(path);
 
     public IReadOnlyList<string> FilesOf(ProjectBuild project)
     {
@@ -62,7 +67,7 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
                     files.Add(entry.FullName);
                 }
                 else if (
-                    !ProjectBuild.Excludes(inner.Name, folder.IsTopmost)
+                    !project.Excludes(inner.Name, folder.IsTopmost)
                     && ChildOf(folder, inner) is { } child
                 )
                 {

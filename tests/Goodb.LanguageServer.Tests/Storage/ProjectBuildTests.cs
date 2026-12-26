@@ -1,0 +1,110 @@
+using Goodb.LanguageServer.Projects;
+using Goodb.LanguageServer.Storage;
+using Goodb.LanguageServer.Tests.Client;
+using Goodb.LanguageServer.Tests.Workspaces;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.LanguageServer.Tests.Storage;
+
+// Feature 039: what is known of a project without its build, and which files the build would take. The exclusions and
+// the root namespace are those that `dotnet msbuild -getProperty` shows for each SDK.
+public sealed class ProjectBuildTests : IDisposable
+{
+    private readonly SampleProject _project = new(hasProjectFile: false);
+    private readonly ToldDiagnostics _log = new();
+
+    public void Dispose()
+    {
+        _project.Dispose();
+        _log.Dispose();
+    }
+
+    [Test]
+    [Arguments("Microsoft.NET.Sdk", "a.goql,deep/bin/a.goql,deep/obj/a.goql,node_modules/a.goql")]
+    [Arguments(
+        "Microsoft.NET.Sdk.Worker",
+        "a.goql,deep/bin/a.goql,deep/obj/a.goql,node_modules/a.goql"
+    )]
+    [Arguments("Microsoft.NET.Sdk.Web", "a.goql,deep/bin/a.goql,deep/obj/a.goql")]
+    [Arguments("Microsoft.NET.Sdk.Razor", "a.goql,deep/bin/a.goql,deep/obj/a.goql")]
+    [Arguments("Microsoft.NET.Sdk.BlazorWebAssembly", "a.goql,deep/bin/a.goql,deep/obj/a.goql")]
+    public async Task The_files_of_a_project_are_those_that_its_sdk_takes(string sdk, string taken)
+    {
+        _project.Save("Shop.csproj", $"<Project Sdk=\"{sdk}\" />");
+
+        foreach (
+            var name in new[]
+            {
+                "a.goql",
+                "bin/a.goql",
+                "obj/a.goql",
+                ".cache/a.goql",
+                "deep/.git/a.goql",
+                "deep/bin/a.goql",
+                "deep/obj/a.goql",
+                "node_modules/a.goql",
+            }
+        )
+        {
+            _project.Save(name, Samples.Schema);
+        }
+
+        await Assert.That(Files()).IsEqualTo(taken);
+    }
+
+    [Test]
+    public async Task The_migrations_are_those_of_one_folder()
+    {
+        _project.Save("Shop.csproj", string.Empty);
+
+        foreach (
+            var name in new[]
+            {
+                "migrations/0001_first.goqm",
+                "migrations/migrations.lock",
+                "migrations/old/0001_first.goqm",
+                "elsewhere/0001_first.goqm",
+            }
+        )
+        {
+            _project.Save(name, string.Empty);
+        }
+
+        await Assert
+            .That(Files())
+            .IsEqualTo("migrations/0001_first.goqm,migrations/migrations.lock");
+    }
+
+    [Test]
+    [Arguments("", "", "My_Shop")]
+    [Arguments("", "<RootNamespace>Acme.Shop</RootNamespace>", "Acme.Shop")]
+    [Arguments("<RootNamespace>Acme</RootNamespace>", "", "Acme")]
+    [Arguments("<RootNamespace>Acme</RootNamespace>", "<RootNamespace>Own</RootNamespace>", "Own")]
+    [Arguments("<RootNamespace>Acme.$(MSBuildProjectName)</RootNamespace>", "", "Acme.My Shop")]
+    [Arguments("", "<RootNamespace>$(Company).Shop</RootNamespace>", "My_Shop")]
+    [Arguments("", "<!-- <RootNamespace>Old</RootNamespace> -->", "My_Shop")]
+    public async Task Reads_the_root_namespace(string shared, string own, string expected)
+    {
+        _project.Save("Directory.Build.props", PropertiesOf(shared));
+        _project.Save("My Shop.csproj", PropertiesOf(own));
+
+        await Assert.That(Build().RootNamespace).IsEqualTo(expected);
+        await Assert.That(Build().Settings.RootNamespace).IsEqualTo(expected);
+    }
+
+    private static string PropertiesOf(string properties) =>
+        $"<Project><PropertyGroup>{properties}</PropertyGroup></Project>";
+
+    private ProjectBuild Build() =>
+        new FileSystemProjectStore(_log).BuildOf(ProjectFolder.From(_project.Folder));
+
+    private string Files() =>
+        string.Join(
+            ",",
+            new FileSystemProjectStore(_log)
+                .FilesOf(Build())
+                .Select(x => Path.GetRelativePath(_project.Folder, x).Replace('\\', '/'))
+        );
+}

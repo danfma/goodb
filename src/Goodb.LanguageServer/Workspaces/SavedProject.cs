@@ -58,6 +58,19 @@ internal sealed class SavedProject
         }
     }
 
+    /// <summary>
+    /// Whether something that came or went may change what the project holds: files of it were below, or it is a folder
+    /// whose files the build would take.
+    /// </summary>
+    public bool IsReachedBy(string path)
+    {
+        var below = path + Path.DirectorySeparatorChar;
+
+        return _files.Keys.Any(x =>
+                x.Path == path || x.Path.StartsWith(below, StringComparison.Ordinal)
+            ) || (_store.IsFolder(path) && _build.TakesFilesOf(path));
+    }
+
     /// <summary>Forgets everything but its folder. It has no files until it is loaded again.</summary>
     public void StartOver()
     {
