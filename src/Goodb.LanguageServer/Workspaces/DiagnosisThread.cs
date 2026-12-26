@@ -94,6 +94,7 @@ internal sealed class DiagnosisThread : IDisposable
         {
             _log.Write($"The diagnosis failed, and starts over: {exception}");
             _diagnosis.StartOver();
+            Remember(wasCancelled: false, state);
         }
     }
 

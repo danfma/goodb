@@ -48,10 +48,12 @@ public sealed class DiagnosingTests
     {
         var project = new SampleProject();
         project.Save("schema/shop.goql", Samples.Schema);
+
         project.Save(
             "wrong.goql",
             Samples.Unit.Replace("customer_by_id", "other").Replace("c.name", "c.nam")
         );
+
         await using var session = await EditorSession.Open(project);
 
         var found = await session.OpenDocument("units.goql", Samples.Unit);

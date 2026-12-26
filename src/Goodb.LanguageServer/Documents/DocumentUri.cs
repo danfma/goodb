@@ -30,9 +30,7 @@ internal readonly record struct DocumentUri
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
 
-        var path = HasFileScheme(value)
-            ? LocalPath(Uri.UnescapeDataString(value[FileScheme.Length..]))
-            : value;
+        var path = HasFileScheme(value) ? PathOf(value[FileScheme.Length..]) : value;
 
         return new DocumentUri(value, path);
     }
@@ -42,15 +40,33 @@ internal readonly record struct DocumentUri
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var parts = path.Split(System.IO.Path.DirectorySeparatorChar).Select(Uri.EscapeDataString);
+        var separator = System.IO.Path.DirectorySeparatorChar;
+        var parts = path.Split(separator).Select(Uri.EscapeDataString);
+        var joined = string.Join('/', parts).TrimStart('/');
 
-        return new DocumentUri(FileScheme + "/" + string.Join('/', parts).TrimStart('/'), path);
+        // Two separators start a path on a share, whose server is the authority of the URI.
+        var isShared = path.StartsWith(new string(separator, 2), StringComparison.Ordinal);
+
+        return new DocumentUri(FileScheme + (isShared ? joined : "/" + joined), path);
     }
 
     public static implicit operator string(DocumentUri self) => self.Value;
 
     private static bool HasFileScheme(string value) =>
         value.StartsWith(FileScheme, StringComparison.OrdinalIgnoreCase);
+
+    // What follows the scheme: the authority, which is empty or "localhost" for this machine, and the path.
+    private static string PathOf(string named)
+    {
+        var slash = named.IndexOf('/', StringComparison.Ordinal);
+        var authority = Uri.UnescapeDataString(slash < 0 ? named : named[..slash]);
+        var path = slash < 0 ? string.Empty : Uri.UnescapeDataString(named[slash..]);
+        var isHere =
+            authority.Length == 0
+            || authority.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+
+        return LocalPath(isHere ? path : "//" + authority + path);
+    }
 
     // "/c:/folder" is a path of Windows, whose separator is another there. Elsewhere both separators are one.
     private static string LocalPath(string path)

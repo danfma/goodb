@@ -29,6 +29,7 @@ public sealed class PositionTests
 
         var start = session.PositionOf(text, at);
         var end = session.PositionOf(text, at + 5);
+
         await Assert
             .That(EditorSession.RangeOf(found[0]!))
             .IsEqualTo($"{start["line"]}:{start["character"]}-{end["line"]}:{end["character"]}");
@@ -64,6 +65,7 @@ public sealed class PositionTests
         // The first half of the pair goes, and the second stays alone until it goes too.
         var halved = await session.Change("shop.goql", session.Edit("shop.goql", 2, 1, ""));
         var mended = await session.Change("shop.goql", session.Edit("shop.goql", 2, 1, "x"));
+
         var broken = await session.Change(
             "shop.goql",
             session.Edit(

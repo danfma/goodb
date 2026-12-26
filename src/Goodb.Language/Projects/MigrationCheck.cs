@@ -2,11 +2,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
-using Goodb.SourceGeneration.Projects;
+using Goodb.SourceGeneration.Replay;
 
-namespace Goodb.SourceGeneration.Replay;
+namespace Goodb.SourceGeneration.Projects;
 
 /// <summary>
 /// Everything that the migrations of a project and their lock are told (specs/039): what <c>ProjectCheck</c> is for the
@@ -54,8 +55,17 @@ internal static class MigrationCheck
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var replay = MigrationReplay.Run(parsed, replayable.Convention);
+        return OfReplay(parsed, replayable.Convention);
+    }
 
-        return replay.Diagnostics.Concat(HistorySchemaRule.Problems(replay, replayable.Convention));
+    /// <summary>What replaying the parsed migrations tells, for this and for the generator.</summary>
+    public static IEnumerable<DiagnosticInfo> OfReplay(
+        IReadOnlyList<MigrationFile> parsed,
+        NamingConvention convention
+    )
+    {
+        var replay = MigrationReplay.Run(parsed, convention);
+
+        return replay.Diagnostics.Concat(HistorySchemaRule.Problems(replay, convention));
     }
 }

@@ -34,9 +34,8 @@ internal sealed class SavedProject
 
         _files = _store
             .FilesOf(_build)
-            .Select(x => (Path: x, Text: _store.Read(x)))
-            .Where(x => x.Text is not null)
-            .Select(x => Kept(Document.OnDisk(x.Path, x.Text!)))
+            .Select(ReadAgain)
+            .OfType<Document>()
             .ToDictionary(x => x.Uri);
     }
 
@@ -48,9 +47,9 @@ internal sealed class SavedProject
             return;
         }
 
-        if (_store.Read(uri.Path) is { } text)
+        if (ReadAgain(uri.Path) is { } read)
         {
-            _files[uri] = Kept(Document.OnDisk(uri.Path, text));
+            _files[uri] = read;
         }
         else
         {
@@ -97,21 +96,28 @@ internal sealed class SavedProject
             .Values.OrderBy(x => x.Uri.Path, StringComparer.Ordinal)
             .ToLookup(x => _build.RoleOf(x.Uri.Path));
 
-        IReadOnlyList<Document> migrations = _build.ChecksMigrations
-            ? [.. byRole[ProjectFileRole.Migration]]
-            : [];
+        var judged = _build.ChecksMigrations ? byRole[ProjectFileRole.Migration] : [];
 
         return _diagnosis.Diagnose(
             [.. byRole[ProjectFileRole.Source]],
-            migrations,
+            [.. judged],
             cancellationToken
         );
     }
 
-    private Document Kept(Document read) =>
-        _files.GetValueOrDefault(read.Uri) is { } known && known.Text.Content == read.Text.Content
-            ? known
-            : read;
+    // The document that the file is now: the one there was, when it has the same text or cannot be read.
+    private Document? ReadAgain(string path)
+    {
+        var saved = _store.Read(path);
+        var known = _files.GetValueOrDefault(DocumentUri.OfFile(path));
+
+        if (saved.IsUnreadable || known?.Text.Content == saved.Text)
+        {
+            return known;
+        }
+
+        return saved.Text is { } text ? Document.OnDisk(path, text) : null;
+    }
 
     /// <summary>A project that is not read yet.</summary>
     public static SavedProject In(ProjectFolder folder, IProjectStore store, AnalysisGuard guard) =>

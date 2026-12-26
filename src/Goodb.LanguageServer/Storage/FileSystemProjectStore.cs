@@ -32,9 +32,9 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
     public ProjectBuild BuildOf(ProjectFolder folder)
     {
         var projectFile = ProjectFilesOf(folder).Order(StringComparer.Ordinal).FirstOrDefault();
-        var projectText = projectFile is null ? null : Read(projectFile);
+        var projectText = projectFile is null ? null : Read(projectFile).Text;
         var sharedFile = SharedFileOf(folder);
-        var sharedText = sharedFile is null ? null : Read(sharedFile);
+        var sharedText = sharedFile is null ? null : Read(sharedFile).Text;
         var projectName = Path.GetFileNameWithoutExtension(projectFile) ?? string.Empty;
 
         var properties = BuildProperties.Of(
@@ -86,15 +86,26 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         return [.. files.Where(x => project.RoleOf(x) is not null).Order(StringComparer.Ordinal)];
     }
 
-    public string? Read(string path)
+    public SavedFile Read(string path)
     {
         try
         {
-            return File.ReadAllText(path);
+            return SavedFile.Of(File.ReadAllText(path));
+        }
+        catch (Exception exception)
+            when (exception
+                    is FileNotFoundException
+                        or DirectoryNotFoundException
+                        or ArgumentException
+            )
+        {
+            return SavedFile.Absent;
         }
         catch (Exception exception) when (IsAbsence(exception))
         {
-            return null;
+            log.Write($"{path} cannot be read: {exception.Message}");
+
+            return SavedFile.Unreadable;
         }
     }
 

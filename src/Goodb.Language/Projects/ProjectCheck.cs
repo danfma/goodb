@@ -43,7 +43,8 @@ internal sealed record CheckedProject(
 /// </summary>
 internal static class ProjectCheck
 {
-    private const string Extension = ".goql";
+    /// <summary>The extension of a file with entities and units.</summary>
+    public const string Extension = ".goql";
 
     /// <param name="given">
     /// The files of the project; those that are not <c>.goql</c> are left out, and a file given twice by two paths is

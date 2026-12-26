@@ -18,32 +18,16 @@ internal static class LanguageServerHost
         var log = new ClientLog(client);
         var store = new FileSystemProjectStore(log);
         var buffered = new BufferedStream(input, InputBufferSize);
-        DiagnosisThread? diagnosing = null;
+        using var diagnosing = new SessionDiagnosis(client, log, store);
 
         var session = new LanguageServerSession(
             MessageQueue.Over(new MessageReader(buffered, log)),
             client,
             log,
-            agreement =>
-            {
-                var diagnosis = new WorkspaceDiagnosis(
-                    store,
-                    new AnalysisGuard(log),
-                    new ClientDiagnostics(client, agreement.Encoding)
-                );
-
-                diagnosing = DiagnosisThread.Start(diagnosis, log);
-
-                return new DocumentSynchronization(
-                    diagnosing,
-                    agreement.Encoding,
-                    agreement.WatchesDisk
-                );
-            }
+            diagnosing.Synchronize
         );
 
         var isGoodbye = session.Run();
-        diagnosing?.Dispose();
 
         return isGoodbye;
     }

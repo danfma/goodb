@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Goodb.LanguageServer;
+namespace Goodb.LanguageServer.Sessions;
 
 /// <summary>The version of the packages, which the server is one of.</summary>
 internal static class ServerVersion

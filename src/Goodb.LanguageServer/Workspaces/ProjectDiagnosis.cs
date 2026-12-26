@@ -62,7 +62,11 @@ internal sealed class ProjectDiagnosis
         // Kept only once both are known: a diagnosis that is given up in between leaves all as the last one left it.
         (_sources, _sourceProblems) = (sources, sourceProblems);
         (_migrations, _migrationProblems) = (migrations, migrationProblems);
-        _last = DiagnosisOf([.. sources, .. migrations], [.. sourceProblems, .. migrationProblems]);
+        _last =
+        [
+            .. DiagnosisOf(sources, sourceProblems, SourcePathOf),
+            .. DiagnosisOf(migrations, migrationProblems, x => x.Uri.Path),
+        ];
 
         return _last;
     }
@@ -76,7 +80,7 @@ internal sealed class ProjectDiagnosis
             () =>
                 ProjectCheck
                     .Run(
-                        [.. sources.Select(x => new ProjectFile(x.Uri.Path, x.Text.Content))],
+                        [.. sources.Select(x => new ProjectFile(SourcePathOf(x), x.Text.Content))],
                         _settings,
                         cancellationToken
                     )
@@ -117,19 +121,23 @@ internal sealed class ProjectDiagnosis
             guard
         );
 
-    private static IReadOnlyList<DocumentDiagnosis> DiagnosisOf(
+    // The library reads what is named as a source. A client may open as one what is not, as a file never saved.
+    private static string SourcePathOf(Document source) =>
+        source.Uri.Path.EndsWith(ProjectBuild.SourceExtension, StringComparison.Ordinal)
+            ? source.Uri.Path
+            : source.Uri.Path + ProjectBuild.SourceExtension;
+
+    private static IEnumerable<DocumentDiagnosis> DiagnosisOf(
         IReadOnlyList<Document> documents,
-        IReadOnlyList<DiagnosticInfo> problems
+        IReadOnlyList<DiagnosticInfo> problems,
+        Func<Document, string> pathOf
     )
     {
         var byPath = problems.ToLookup(x => x.Location?.FilePath);
 
-        return
-        [
-            .. documents.Select(x => new DocumentDiagnosis(
-                x,
-                new EquatableArray<DiagnosticInfo>([.. byPath[x.Uri.Path]])
-            )),
-        ];
+        return documents.Select(x => new DocumentDiagnosis(
+            x,
+            new EquatableArray<DiagnosticInfo>([.. byPath[pathOf(x)]])
+        ));
     }
 }

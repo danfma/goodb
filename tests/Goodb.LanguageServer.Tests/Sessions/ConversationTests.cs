@@ -23,6 +23,7 @@ public sealed class ConversationTests
         );
 
         await Assert.That(session.Encoding).IsEqualTo(agreed);
+
         await Assert
             .That(session.Capabilities["textDocumentSync"]!["change"]!.GetValue<int>())
             .IsEqualTo(2);
@@ -149,6 +150,7 @@ public sealed class ConversationTests
         );
 
         await Assert.That(EditorSession.Codes(found)).IsEqualTo("ORM002");
+
         await Assert
             .That(session.Client.Taken.Count(x => x["method"]?.ToString() == "window/logMessage"))
             .IsEqualTo(2);

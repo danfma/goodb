@@ -12,6 +12,8 @@ in various editors and environments.
 2. Select the folder `tooling/zed-goodbql/` from the Goodb repository.
 
 The extension provides syntax highlighting powered by the shared Tree-sitter grammar, along with bracket matching and basic structure support.
+It also starts the language server, which shows the diagnostics of the build while a file is written:
+[how to turn it on](../../docs/guides/language-server-zed.md).
 
 Zed builds the grammars from the commits that `tooling/zed-goodbql/extension.toml` names. For SQL highlighting inside the
 `sql` blocks of a migration, install Zed's **SQL** extension as well.

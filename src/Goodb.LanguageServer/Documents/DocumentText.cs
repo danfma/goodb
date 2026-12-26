@@ -84,8 +84,10 @@ internal sealed class DocumentText(string content)
         while (next >= 0)
         {
             var end = start + next;
+
             var isPair =
                 content[end] == '\r' && end + 1 < content.Length && content[end + 1] == '\n';
+
             start = end + (isPair ? 2 : 1);
             starts.Add(start);
             next = content.AsSpan(start).IndexOfAny('\r', '\n');

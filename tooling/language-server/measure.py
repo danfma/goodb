@@ -21,6 +21,11 @@ CONFORMANCE = REPOSITORY / "tests" / "Goodb.Providers.ConformanceTests"
 ROUNDS = 20
 STARTS = 20
 
+# The limits of specs/039.
+MOST_INITIALIZE_MS = 50
+MOST_EDIT_MS = 100
+MOST_BYTES = 10 * 1024 * 1024
+
 
 class Server:
     def __init__(self, executable):
@@ -100,8 +105,11 @@ def edits(executable, path, marker):
 
 
 def report(name, opening, times):
-    print(f"{name}: open {opening:.0f} ms; edit until its problem, median {statistics.median(times):.0f} ms, "
+    """Prints what was measured, and returns the median of the edits."""
+    median = statistics.median(times)
+    print(f"{name}: open {opening:.0f} ms; edit until its problem, median {median:.0f} ms, "
           f"worst of {len(times)} {max(times):.0f} ms")
+    return median
 
 
 def conformance(folder):
@@ -132,7 +140,8 @@ def main():
         starts.append(milliseconds)
         server.leave()
 
-    print(f"size: {os.path.getsize(executable):,} bytes")
+    size = os.path.getsize(executable)
+    print(f"size: {size:,} bytes")
     print(f"initialize: median {statistics.median(starts):.1f} ms of {STARTS} starts")
 
     with tempfile.TemporaryDirectory() as work:
@@ -141,12 +150,22 @@ def main():
         (folder / "things").mkdir()
         files = conformance(folder / "conformance")
         unit = next(x for x in files if "\n  where " in x.read_text() and "==" in x.read_text())
-        report(f"{len(files)} files of the conformance tests, a unit", *edits(executable, unit, "== "))
+        of_unit = report(f"{len(files)} files of the conformance tests, a unit", *edits(executable, unit, "== "))
         entity = next(x for x in files if "@primary" in x.read_text())
-        report(f"{len(files)} files of the conformance tests, an entity", *edits(executable, entity, "@primary "))
+        of_entity = report(f"{len(files)} files of the conformance tests, an entity",
+                           *edits(executable, entity, "@primary "))
         things = many_entities(folder / "things", 1_000)
         report("one file with 1,000 entities, the unit", *edits(executable, things, "t.id == "))
         report("one file with 1,000 entities, an entity", *edits(executable, things, "name: "))
+
+    exceeded = [name for name, is_over in (
+        ("initialize", statistics.median(starts) > MOST_INITIALIZE_MS),
+        ("an edit of the conformance tests", max(of_unit, of_entity) > MOST_EDIT_MS),
+        ("the size", size > MOST_BYTES),
+    ) if is_over]
+
+    if exceeded:
+        sys.exit("over the limit: " + ", ".join(exceeded))
 
 
 if __name__ == "__main__":
