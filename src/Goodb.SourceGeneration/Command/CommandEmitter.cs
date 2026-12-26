@@ -284,7 +284,9 @@ internal static class CommandEmitter
             w.Line(
                     $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}?>({MethodScope.Statement}, {materializer});"
                 )
-                .Line($"return {FirstRow(MethodScope.Query, UnitSignature.CancellationToken(command))};")
+                .Line(
+                    $"return {FirstRow(MethodScope.Query, UnitSignature.CancellationToken(command))};"
+                )
                 .Close();
         }
         else
