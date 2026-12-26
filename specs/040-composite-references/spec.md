@@ -109,7 +109,8 @@ another tenant.
 - A collection option written on a reference whose target has no member of that name stays `ORM300`.
 - Migrations: `.goml` reads the same form. A target with a key of one member only has its foreign key replaced when a
   reference starts or stops sharing. When the primary key holds the shared member the columns change, and `create` leaves
-  it to `declare`.
+  it to `declare`; without `declare` it is `ORM236`. An entity that is kept keeps the columns and the constraints of its
+  references as they were, whatever its targets become, and the rules of shared parts are asked of it again by `restore`.
 
 ## Not done, and left open
 

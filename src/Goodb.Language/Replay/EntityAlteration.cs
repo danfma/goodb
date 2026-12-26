@@ -355,7 +355,7 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        if (from == to && !IsOfLaterEntity(model, name))
+        if (from == to && !IsOfLaterEntity(model, name) && HoldsWhatItDid(model, name))
         {
             return false;
         }
@@ -370,6 +370,30 @@ internal sealed class EntityAlteration
 
         return true;
     }
+
+    // Whether the member has a column for the same parts of the key as before: one that it starts to share is held by the
+    // owner, and one that it no longer shares would have no value. What cannot be shared yet is told at the end.
+    private bool HoldsWhatItDid(EntityModel model, string name)
+    {
+        var reference = model.References.FirstOrDefault(x => x.Name == name);
+        var targets = Database.References.TargetsOf(_entity, model);
+
+        return reference is null
+            || targets.SharedProblemOf(model, reference, Database.Convention) is not null
+            || OwnParts(Model, name).SetEquals(OwnParts(model, name));
+    }
+
+    private HashSet<string> OwnParts(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is { } reference
+            ?
+            [
+                .. Database
+                    .References.TargetsOf(_entity, model)
+                    .ColumnsOf(model, reference, Database.Convention)
+                    .Own()
+                    .Select(x => x.Referenced),
+            ]
+            : [];
 
     // Whether only the key of what comes later says if the member is held by other columns: it had a column of its own,
     // or already waits for one.
