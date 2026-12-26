@@ -17,7 +17,8 @@ given it, the schema and units or the migrations, whichever call it was.
 
 ## Which files are a project
 
-A file belongs to the nearest folder above it with a `.csproj` whose build takes it. What the build takes is what the
+A file belongs to the nearest folder above it with a `.csproj` whose build takes it; of several project files in one
+folder the first by name counts, and the log says which. What the build takes is what the
 SDK and `Goodb.SourceGeneration.targets` take by default: every `.goql`, and the migrations and lock of `migrations/`,
 but nothing below the topmost `bin` and `obj`, below a folder whose name starts with a dot, or, in the web SDKs, below
 `node_modules`, `jspm_packages` and `bower_components`. `RootNamespace`, `GoodbNamingConvention` and
@@ -26,13 +27,27 @@ document opened as one, of no project is judged alone; a migration or a lock of 
 loaded, and its problems shown, after its last document is closed; it goes with its project file.
 `tests/Goodb.LanguageServer.Tests/Storage/BuildFilesTests` holds the choice of files against MSBuild.
 
-Not read: MSBuild conditions (a property in a conditional group is left out), imports, `EnableDefaultGoodbItems=false`
-and `EnableDefaultItems=false`, a `DefaultItemExcludes` of the project, files listed as `AdditionalFiles` and `Link`s,
-and what changes the severity of a diagnostic or silences it (`NoWarn`, `TreatWarningsAsErrors`, `.editorconfig`). In
-such a project the server may say something else than the build. At most 20,000 folders of a project are read. A project
-that sets `EnableDefaultGoodbItems` to `false` and lists its files is read as if it did not, and of several project
-files in one folder the first by name counts. The rules are those of the version of the server, which it does not
+A project that sets `EnableDefaultGoodbItems` to `false` (or `EnableDefaultItems`, when the first is not set) lists its
+files, which is not read: the project is not judged, its open documents are answered with no diagnostic, and the log
+says why.
+
+Not read: MSBuild conditions (a property in a conditional group is left out), imports, a `DefaultItemExcludes` of the
+project, files listed as `AdditionalFiles` and `Link`s, and what changes the severity of a diagnostic or silences it
+(`NoWarn`, `TreatWarningsAsErrors`, `.editorconfig`). In such a project the server may say something else than the
+build. At most 20,000 folders of a project are read. The rules are those of the version of the server, which it does not
 compare with the version of `Goodb.SourceGeneration` in the project: keep both the same.
+
+## What is read again
+
+- A file that the client tells of, by itself; the settings of a project when its project file or a shared file above it
+  says another thing; the whole project when a folder of it came or went. What the build passes over reads nothing.
+- A project that is not below a folder that the client has open (`workspaceFolders`, or `rootUri`) is asked for with
+  patterns relative to its folder, and to that of its `Directory.Build.props`, when the client takes them; otherwise it
+  is read again when a document is opened or closed. A `Directory.Build.props` that appears outside of what is watched
+  is seen at the next open or close.
+- A folder that is there and cannot be listed keeps the files that were known of it.
+- A failure of the server over one project stops no other: its open documents say `analysis-failed`, and the next
+  diagnosis loads it again.
 
 ## Requests
 

@@ -59,6 +59,15 @@ entity User {
 `Nobody` is underlined with the message of the build. When nothing happens, **zed: open language server logs** shows
 what the server wrote, and the status bar why it did not start.
 
+## What it does not read
+
+The server does not run MSBuild, so two settings of a project limit it. Both are said in its log (**zed: open language
+server logs**).
+
+- `EnableDefaultGoodbItems` set to `false` (see [Naming and generated code](naming-and-generated-code.md)): the project
+  lists its files, which the server does not read, so it says nothing of that project, neither diagnostics nor colors.
+- Several `.csproj` in one folder: only the first by name counts for the server.
+
 ## 4. Turn on the colors of the server
 
 Zed does not use the colors of a language server until you ask it to. Add this to your settings, or to the project's
