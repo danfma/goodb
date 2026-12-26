@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace Goodb.Migrations.Authoring.Writing;
@@ -32,16 +31,8 @@ internal sealed class MigrationText
     }
 
     /// <summary>Adds <paramref name="head"/> and a block of <paramref name="changes"/>.</summary>
-    public void AddBlock(string module, string head, IReadOnlyList<ChangeLine> changes)
-    {
-        Enter(module);
-
-        var lines = new[] { head + " {" }
-            .Concat(changes.SelectMany(x => x.Lines(2)).Select(x => "  " + x))
-            .Append("}");
-
-        _statements.Add(string.Join("\n", lines));
-    }
+    public void AddBlock(string module, string head, IReadOnlyList<ChangeLine> changes) =>
+        AddVerbatim(module, new IndentedBlock(head + " {", changes).Lines(0));
 
     /// <summary>Adds lines that are written as they are, over entities of <paramref name="module"/>.</summary>
     public void AddVerbatim(string module, IEnumerable<string> lines)

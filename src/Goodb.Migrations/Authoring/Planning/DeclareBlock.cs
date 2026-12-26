@@ -19,7 +19,7 @@ internal sealed class DeclareBlock
     /// <param name="entity">The entity.</param>
     /// <param name="statement">The statement, given that name.</param>
     public void Add(QualifiedEntityName entity, Func<string, ChangeLine> statement) =>
-        _statements.Add(new Statement(entity, name => statement(name).Lines(2)));
+        _statements.Add(new Statement(entity, statement));
 
     /// <summary>Adds an <c>alter entity</c> with those changes.</summary>
     public void Alter(QualifiedEntityName entity, IReadOnlyList<ChangeLine> changes) =>
@@ -49,15 +49,7 @@ internal sealed class DeclareBlock
         IReadOnlyList<ChangeLine> changes
     ) =>
         _statements.Add(
-            new Statement(
-                entity,
-                name =>
-                    changes
-                        .SelectMany(x => x.Lines(4))
-                        .Select(x => "  " + x)
-                        .Prepend(head(name) + " {")
-                        .Append("}")
-            )
+            new Statement(entity, name => new IndentedBlock(head(name) + " {", changes))
         );
 
     public void WriteTo(MigrationText migration)
@@ -83,19 +75,12 @@ internal sealed class DeclareBlock
             lines.Add($"# keys: {string.Join(", ", _created.Select(x => NameIn(module, x)))}.");
         }
 
-        lines.Add("declare {");
+        var statements = _statements.Select(x => x.Written(NameIn(module, x.Entity))).ToList();
 
-        foreach (var statement in _statements)
-        {
-            lines.AddRange(Lines(module, statement).Select(x => "  " + x));
-        }
-
-        lines.AddRange(["} run {", "  todo;", "}"]);
+        lines.AddRange(new IndentedBlock("declare {", statements, "} run {").Lines(0));
+        lines.AddRange(["  todo;", "}"]);
         migration.AddVerbatim(module, lines);
     }
-
-    private static IEnumerable<string> Lines(string module, Statement statement) =>
-        statement.Lines(NameIn(module, statement.Entity));
 
     // Names of another module than the one the block stands in are written with theirs.
     private static string NameIn(string module, QualifiedEntityName entity) =>
@@ -103,6 +88,6 @@ internal sealed class DeclareBlock
 
     private sealed record Statement(
         QualifiedEntityName Entity,
-        Func<string, IEnumerable<string>> Lines
+        Func<string, IWrittenLines> Written
     );
 }
