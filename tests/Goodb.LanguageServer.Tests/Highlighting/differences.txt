@@ -19,3 +19,9 @@ tests/Goodb.Providers.ConformanceTests/schema/store.goql | s | variable | variab
 
 # The fixture of the grammar gives the row the name of a parameter, which the library refuses: there is no right answer.
 tooling/grammar/fixtures/edge-cases.goql | group | variable | variable.special
+
+# A 'let' written alone as a member of a select list, as above.
+tests/Goodb.Providers.ConformanceTests/schema/items.goql | label | variable.special | property
+
+# A 'let' that names the item of a map of entities is a row, written alone as in 'where title is not null'.
+tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | variable.special

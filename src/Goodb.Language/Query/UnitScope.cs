@@ -26,6 +26,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 {
     private readonly List<SqlBind> _binds = [];
 
+    // The rows of the items read so far, each with how many values were bound when it was first read.
+    private readonly List<(ItemRow Item, int Binds)> _items = [];
+
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
@@ -41,6 +44,17 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     private HashSet<string> _takenAliases = [unit.Alias];
 
     public IReadOnlyList<SqlBind> Binds => _binds;
+
+    /// <summary>The rows of the items of maps (047) read so far.</summary>
+    public IEnumerable<ItemRow> Items => _items.Select(x => x.Item);
+
+    /// <summary>Remembers the row of an item, for what reads it again to join it once.</summary>
+    public ItemRow Keep(ItemRow item)
+    {
+        _items.Add((item, _binds.Count));
+
+        return item;
+    }
 
     public UnitContext Unit => unit;
 
@@ -84,6 +98,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public void Forget(int count)
     {
         _binds.RemoveRange(count, _binds.Count - count);
+        _items.RemoveAll(x => x.Binds > count);
 
         foreach (var forgotten in _numbers.Where(x => x.Value > count).ToList())
         {
@@ -313,18 +328,27 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     /// <summary>Says that <paramref name="segment"/> is the name of that row.</summary>
-    public void Say(NameSegment segment, RowSymbol row) =>
+    public void Say(NameSegment segment, RowSymbol row)
+    {
+        // The row of an item, or of a value that an entity holds, has no name that is written.
+        if (segment.Text[0] == ReadValuesQuery.Hidden)
+        {
+            return;
+        }
+
         unit.Names?.Add(
             segment.Location,
             segment.Text,
             row.IsLambda ? NameKind.LambdaParameter : NameKind.RowAlias,
             row.Declaration
         );
+    }
 
     // The references followed and the member read, after the segment of the row.
     private void SayMembers(EquatableArray<NameSegment> segments, NavigationPath path)
     {
-        if (unit.Names is not null)
+        // What is read of a row that has no name is written by nobody.
+        if (unit.Names is not null && segments[0].Text[0] != ReadValuesQuery.Hidden)
         {
             SayMembers(
                 segments,
@@ -635,6 +659,22 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return true;
     }
 
+    public override Operand? ItemPresence(ItemExpression item) =>
+        Collections is null
+            ? RefuseCollection(item)
+            : Collections.Item(
+                item,
+                row =>
+                    RowPresence(
+                        new NameExpression(
+                            new EquatableArray<NameSegment>([
+                                new NameSegment(row.Name, item.Location),
+                            ]),
+                            item.Location
+                        )
+                    )
+            );
+
     public override Operand? RowPresence(NameExpression name)
     {
         if (name.Segments.Count != 1 || Row(name.Segments[0].Text) is not { IsOptional: true } row)
@@ -664,7 +704,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     // A column that every row of the entity has a value in: its key, else any required member.
-    private (string Column, string Type)? PresenceColumn(CatalogEntity entity)
+    public (string Column, string Type)? PresenceColumn(CatalogEntity entity)
     {
         var property =
             EntityColumns.SingleKey(entity.Model)
@@ -811,19 +851,173 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 x.Name,
                 ReadsValue: false
             ),
-            LiteralExpression x when IsKeyConstant(x, type) => ConstantInput.Written(x.Text, type),
+            LiteralExpression x when WrittenKey.IsOf(x, type) => ConstantInput.Written(
+                x.Text,
+                type
+            ),
             _ => null,
         };
 
-    // 'true' and 'false' are the constants of a Bool, and of nothing else.
-    private static bool IsKeyConstant(LiteralExpression literal, GoodbType type)
+    // A map whose elements are entities of their own, and no column or member of them that holds values.
+    public override bool IsEntityItem(ItemExpression item) =>
+        !IsValueCollection(item.Receiver)
+        && IsCollection(item.Receiver)
+        && ReferenceOf(item.Receiver)?.Values is null;
+
+    /// <summary>What the collection that an expression names is declared as, or null where it names none.</summary>
+    public ReferenceModel? ReferenceOf(Expression collection)
     {
-        if (type == GoodbType.Bool)
+        var written = collection.Unwrapped;
+
+        if (written is not NameExpression name)
         {
-            return literal.Kind == LiteralKind.Boolean;
+            return null;
         }
 
-        return LiteralTypes.CanBeAssigned(literal.Text, literal.Kind == LiteralKind.Text, type);
+        if (name.Segments.Count == 1)
+        {
+            return Let(name.Segments[0].Text) is { Collection: { } named, Among: { } among }
+                ? ReferenceAmong(named, among)
+                : null;
+        }
+
+        if (Row(name.Segments[0].Text) is not { } row)
+        {
+            return null;
+        }
+
+        var owner = row.Entity;
+
+        for (var i = 1; i < name.Segments.Count; i++)
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Name == name.Segments[i].Text
+            );
+
+            if (reference is null || unit.Entities.Target(owner, reference) is not { } target)
+            {
+                return null;
+            }
+
+            if (i == name.Segments.Count - 1)
+            {
+                return reference;
+            }
+
+            owner = target;
+        }
+
+        return null;
+    }
+
+    private ReferenceModel? ReferenceAmong(Expression collection, VisibleNames names)
+    {
+        var outer = Enter();
+        Use(names);
+        var reference = ReferenceOf(collection);
+        Leave(outer);
+
+        return reference;
+    }
+
+    /// <summary>The row of an item that a <c>let</c> names, or null.</summary>
+    public RowSymbol? ItemNamed(Expression expression) =>
+        expression.Unwrapped is NameExpression { Segments.Count: 1 } name
+        && Row(name.Segments[0].Text) is { IsItem: true } row
+            ? row
+            : null;
+
+    /// <summary>Whether an expression is an item of entities as a whole, which only a result takes.</summary>
+    public bool IsWholeItem(Expression expression) =>
+        ItemNamed(expression) is not null
+        || expression.Unwrapped is ItemExpression item && IsEntityItem(item);
+
+    public override bool IsReadValues(Expression collection) =>
+        IsCollection(collection) && ReferenceOf(collection)?.Values is not null;
+
+    public override Operand? SearchValues(CallExpression call) =>
+        Collections is null ? RefuseCollection(call) : Collections.Search(call);
+
+    public override Operand? Item(ItemExpression item, IReadOnlyList<NameSegment> path)
+    {
+        if (!IsCollection(item.Receiver))
+        {
+            Report(DiagnosticDescriptors.InvalidItemRead, item.Location, ItemRefusals.NotAMap);
+
+            return null;
+        }
+
+        if (Collections is null)
+        {
+            return RefuseCollection(item);
+        }
+
+        if (!IsEntityItem(item))
+        {
+            return Collections.Item(item, row => ValueOf(row, item));
+        }
+
+        if (path.Count == 0)
+        {
+            Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                item.Location,
+                "an item of a map of entities is an entity, not a value; read a member of it, as in 'p.titles[key]?.text'"
+            );
+
+            return null;
+        }
+
+        if (!path[0].IsConditional)
+        {
+            Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                path[0].Location,
+                $"there may be no item of this key; write '?.{path[0].Text}'"
+            );
+
+            return null;
+        }
+
+        return Collections.Item(item, row => Member(row, path, item.Location));
+    }
+
+    // The path from the row of the item, read as one from any row that may be missing.
+    private Operand? Member(RowSymbol row, IReadOnlyList<NameSegment> path, LocationInfo location)
+    {
+        var name = new NameExpression(
+            new EquatableArray<NameSegment>([new NameSegment(row.Name, location), .. path]),
+            location
+        );
+
+        if (IsKey(name))
+        {
+            Report(
+                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                location,
+                $"'{path[path.Count - 1].Text}' is a key of several columns, and one value is expected here; name one of its parts"
+            );
+
+            return null;
+        }
+
+        return new PredicateTranslator(this).Read(name) is { } value
+            ? value with
+            {
+                CanBeNull = true,
+            }
+            : null;
+    }
+
+    // The value that an element holds of a map that is read from an entity.
+    private Operand? ValueOf(RowSymbol row, ItemExpression item)
+    {
+        var values = ReferenceOf(item.Receiver)!.Values!;
+        var member = row.Entity.Model.Properties.First(x => x.Name == values.Member);
+        var type = GoodbType.From(member.DslType);
+        var column = EntityColumns.ValueColumn(member, unit.Convention);
+
+        return new Operand(new ColumnExpr(row.SqlAlias, column, type), type) { CanBeNull = true };
     }
 
     public override Operand? Aggregate(CallExpression call) =>
@@ -1318,6 +1512,9 @@ internal sealed record RowSymbol(
 
     /// <summary>Whether a lambda gives the name.</summary>
     public bool IsLambda { get; init; }
+
+    /// <summary>Whether it is the row of an item of a map (047), which a result can take whole.</summary>
+    public bool IsItem { get; init; }
 }
 
 /// <summary>A name given by <c>let</c> or by a lambda.</summary>

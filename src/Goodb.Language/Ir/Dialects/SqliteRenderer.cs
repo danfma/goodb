@@ -85,6 +85,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string ParameterCast(string dslType) => string.Empty;
 
+    protected override string RenderMapItem(MapItemExpr item, string map, string key) =>
+        $"goodb_map_get({map}, {key})";
+
+    // A column holds the text that the JSON of a collection writes, and a Bool as 1 or 0.
+    protected override string RenderKeyText(string value, GoodbType type) =>
+        $"CAST({value} AS TEXT)";
+
     protected override string RenderCollectionQuestion(
         CollectionQuestionExpr question,
         string column,

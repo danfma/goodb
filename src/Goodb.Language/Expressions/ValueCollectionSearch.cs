@@ -40,6 +40,78 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
         };
     }
 
+    /// <summary>
+    /// <c>map[key]</c>, the value of a key of a <c>Map</c> (047), which is no value where the map has no such key.
+    /// </summary>
+    public Operand? Item(ItemExpression item)
+    {
+        var receiver = expressions.Translate(item.Receiver, expected: null);
+
+        if (receiver is null || ValueCollectionType.Of(receiver.Type.Name) is not { } collection)
+        {
+            return null;
+        }
+
+        if (!collection.IsMap)
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                item.Location,
+                ItemRefusals.NotOfAMap(collection.Kind)
+            );
+
+            return null;
+        }
+
+        return ItemKey(item.Key, GoodbType.From(collection.Key!)) is { } key
+            ? new Operand(
+                new MapItemExpr(receiver.Sql, key, receiver.Type),
+                GoodbType.From(collection.Element)
+            )
+            {
+                CanBeNull = true,
+            }
+            : null;
+    }
+
+    // The key as the text that names it in the stored map.
+    private SqlExpr? ItemKey(Expression written, GoodbType type)
+    {
+        var isText = type.IsText || type.IsInteger;
+
+        // A constant or a parameter of a key that is not its own text is bound as that text.
+        if (!isText && written is LiteralExpression or ParameterExpression)
+        {
+            if (written is LiteralExpression literal && !WrittenKey.IsOf(literal, type))
+            {
+                scope.Refused(literal, type, member: null);
+
+                return null;
+            }
+
+            return scope.MapKey(written, type);
+        }
+
+        if (expressions.Translate(written, type) is not { } key)
+        {
+            return null;
+        }
+
+        if (key.Type.MixesInstantWith(type) || key.Type != type && !key.Type.ConvertsTo(type))
+        {
+            scope.Incomparable(
+                new Operand(key.Sql, type),
+                key,
+                written.Location,
+                $"a value of type {type.Name} cannot be compared with a value of type {key.TypeName}"
+            );
+
+            return null;
+        }
+
+        return isText ? new KeyTextExpr(key.Sql, key.Type) : new KeyTextExpr(key.Sql, type);
+    }
+
     private Operand? Contains(CallExpression call, Operand receiver, ValueCollectionType collection)
     {
         var element = GoodbType.From(collection.Element);

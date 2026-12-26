@@ -878,6 +878,31 @@ CREATE INDEX product_tags ON app.product USING gin (tags);
 CREATE INDEX product_titles ON app.product USING gin (titles);
 ```
 
+A collection [read from an entity](goodbql-schema.md#read-from-an-entity) is read and searched the same way, and is written
+through that entity.
+
+### One Item Of A Map
+
+`map[key]` is the item of the key, in `select`, `where` and `let`. There may be none, so it is **always optional**:
+
+```goql
+query titled(locale: String) {
+  from p in Product
+  let title = p.titles[locale]
+  where title is not null
+  select p { id, title = title }
+}
+```
+
+- The key is any expression of the type of the key of the map. A literal of another type does not build.
+- In a map of values the item is the value. In a [map of entities](goodbql-schema.md#collections) it is the entity:
+  `p.titles[locale]?.text`, `title = p.titles[locale] { text }` in a shape, or the whole of it.
+- The optional rules apply: `?.` reaches a member, and `is null` or `is not null` asks whether there is an item.
+- An item of a map of entities is read with a join on the owner and the key, which the index of the unique key serves. Naming
+  the same item more than once reads it once.
+- Only a `Map` has items by key. A `List`, a `Set` and a `Bag` refuse `[…]` (`ORM405`): the position of an element of a `List`
+  would be ambiguous, since its index may have holes.
+
 ## Upsert
 
 An `insert` can say what to do when a row with its key already exists:

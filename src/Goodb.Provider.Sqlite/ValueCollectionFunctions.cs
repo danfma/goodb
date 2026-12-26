@@ -32,13 +32,14 @@ internal static class ValueCollectionFunctions
         Define(connection, "goodb_map_remove", 2, x => Remove(x[0], x[1]));
         Define(connection, "goodb_map_contains", 2, x => HasKey(x[0], x[1]));
         Define(connection, "goodb_map_count", 1, x => Count(x[0]));
+        Define(connection, "goodb_map_get", 2, x => Get(x[0], x[1]));
     }
 
     private static void Define(
         SqliteConnection connection,
         string name,
         int arguments,
-        Func<string[], object> function
+        Func<string[], object?> function
     )
     {
         var handle = connection.Handle!;
@@ -49,7 +50,7 @@ internal static class ValueCollectionFunctions
             arguments,
             raw.SQLITE_UTF8 | raw.SQLITE_DETERMINISTIC,
             function,
-            static (context, state, values) => Run(context, (Func<string[], object>)state, values)
+            static (context, state, values) => Run(context, (Func<string[], object?>)state, values)
         );
 
         SqliteException.ThrowExceptionForRC(result, handle);
@@ -57,7 +58,7 @@ internal static class ValueCollectionFunctions
 
     private static void Run(
         sqlite3_context context,
-        Func<string[], object> function,
+        Func<string[], object?> function,
         sqlite3_value[] values
     )
     {
@@ -85,6 +86,13 @@ internal static class ValueCollectionFunctions
                     break;
                 case long number:
                     raw.sqlite3_result_int64(context, number);
+                    break;
+                case double real:
+                    raw.sqlite3_result_double(context, real);
+                    break;
+                // A function that gives nothing gives NULL.
+                case null:
+                    raw.sqlite3_result_null(context);
                     break;
             }
         }
@@ -193,6 +201,24 @@ internal static class ValueCollectionFunctions
         using var stored = JsonDocument.Parse(map);
 
         return stored.RootElement.TryGetProperty(key, out _) ? 1L : 0L;
+    }
+
+    // The value of a key: a text as it is, a number as one, and nothing for a key that the map does not have.
+    private static object? Get(string map, string key)
+    {
+        using var stored = JsonDocument.Parse(map);
+
+        if (!stored.RootElement.TryGetProperty(key, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return value.GetString();
+        }
+
+        return value.TryGetInt64(out var whole) ? whole : (object)value.GetDouble();
     }
 
     private static long Count(string map)

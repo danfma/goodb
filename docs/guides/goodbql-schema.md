@@ -1099,6 +1099,37 @@ refused (`ORM330`).
 **Texts.** PostgreSQL refuses a text with `\u0000`, here as in a column of its own. In a collection of values, half of
 a surrogate pair fails on both databases; in a column of its own, SQLite stores U+FFFD in its place.
 
+### Read From An Entity
+
+Values that have a table of their own, as an entity, are also a collection of values of their owner. `from:` names the entity
+and `value:` its member that is the value:
+
+```goql
+entity Product {
+  id: Long @primary;
+  emails: Set<String>(from: Contact, value: address);
+  history: List<String>(from: Contact, value: address, order: [position]);
+  titles: Map<String, String>(from: ProductTitle, key: locale, value: text);
+}
+
+entity Contact { id: Long @primary; product: Product; address: String; position: Int; }
+
+@unique(product, locale)
+entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; }
+```
+
+- The table is the one of the entity. The product has **no column** for the collection, and adding or removing such a member
+  changes nothing in the database, so no migration is written for it.
+- The collection **only reads**. A statement that writes it does not build (`ORM408`): insert, update and delete the rows of
+  the entity instead.
+- The names in the parentheses are members of the entity, without quotes. `value:` is a required value member of the type the
+  collection declares (`ORM407`). `owner:` is there when the entity has several references back, as for a
+  [collection of entities](#owner).
+- A `Set` takes repeats out in the database. A `Bag` and a `List` keep them.
+- A `List` takes `order:` or `index:`, and a `Map` takes `key:`, with the rules they have for
+  [entities](#collections): the key is unique for each owner (`ORM179`).
+- In C# the types are the ones of the table above, empty when there is no row, never null.
+
 ## Functions Of The Database
 
 A schema declares a function that the database has, at the level of a module, and every file of the module can

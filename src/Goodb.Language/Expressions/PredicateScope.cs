@@ -89,6 +89,24 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>Whether what a method is called on is a collection.</summary>
     public virtual bool IsCollection(Expression receiver) => false;
 
+    /// <summary>Whether what a <c>[key]</c> reads is an element of a collection of entities (047).</summary>
+    public virtual bool IsEntityItem(ItemExpression item) => false;
+
+    /// <summary>
+    /// An item of a map that is rows of its own (047), with the members that are read of it, if any.
+    /// </summary>
+    public virtual Operand? Item(ItemExpression item, IReadOnlyList<NameSegment> path) =>
+        NotRead(item);
+
+    /// <summary>What says that the row of an item of entities is there.</summary>
+    public virtual Operand? ItemPresence(ItemExpression item) => NotRead(item);
+
+    /// <summary>Whether an expression names a collection of values that an entity holds (047).</summary>
+    public virtual bool IsReadValues(Expression collection) => false;
+
+    /// <summary><c>Contains</c> or <c>ContainsKey</c> of a collection of values that an entity holds (047).</summary>
+    public virtual Operand? SearchValues(CallExpression call) => NotRead(call);
+
     /// <summary>A method of a collection.</summary>
     public virtual Operand? Aggregate(CallExpression call) => NotRead(call);
 

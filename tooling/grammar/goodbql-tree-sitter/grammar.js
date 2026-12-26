@@ -394,7 +394,13 @@ module.exports = grammar({
     // a trailing comma is tolerated.
     shape_expression: $ => seq('{', repeat(seq($.shape_field, optional(','))), '}'),
     shape_field: $ => choice(
-      seq(field('name', $.identifier), '=', $.expression),        // free composition: x = path
+      // free composition: x = path. One item of a map may take a shape, and the type it builds (047).
+      seq(
+        field('name', $.identifier),
+        '=',
+        $.expression,
+        optional(seq($.shape_expression, optional($.into_clause))),
+      ),
       // nested shape: writer: { … }, which may name the type that it builds (046).
       seq(field('name', $.identifier), ':', $.shape_expression, optional($.into_clause)),
       // One member of each element instead of an object (034): `titles: text`, `ids: writer.id`.
@@ -433,6 +439,7 @@ module.exports = grammar({
       $.negation_expression,
       $.prefix_expression,
       $.call_expression,
+      $.index_expression,
       $.null_test,
       $.membership_expression,
       $.subquery_expression,
@@ -507,6 +514,14 @@ module.exports = grammar({
       '(',
       optional(seq($.expression, repeat(seq(',', $.expression)))),
       ')',
+    )),
+
+    // One item of a map by its key (047): `p.titles[locale]`.
+    index_expression: $ => prec(11, seq(
+      $.expression,
+      '[',
+      field('key', $.expression),
+      ']',
     )),
 
     // --- Tokens -----------------------------------------------------------

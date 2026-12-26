@@ -116,16 +116,21 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightBracket,
                 "']' to close the list",
-                () => TryReadValue(tokens, values, element)
+                () => TryReadValue(tokens, values, name.Text, element)
             )
-            : TryReadValue(tokens, values, element);
+            : TryReadValue(tokens, values, name.Text, element);
 
         options.Add(new WrittenOption(name.Text, values, isBracketed, tokens.LocationOf(name)));
 
         return isRead;
     }
 
-    private static bool TryReadValue(TokenStream tokens, List<WrittenValue> values, string? element)
+    private static bool TryReadValue(
+        TokenStream tokens,
+        List<WrittenValue> values,
+        string option,
+        string? element
+    )
     {
         var isNegative = tokens.Current.Kind == TokenKind.Minus && tokens.Peek.IsNumber;
 
@@ -146,7 +151,7 @@ internal static class CollectionOptionsReader
 
         if (element is not null && tokens.Current.Kind == TokenKind.Identifier)
         {
-            tokens.Said?.MemberOf(element, tokens.LocationOf(tokens.Current), tokens.Current.Text);
+            Say(tokens, option, element);
         }
 
         var value = tokens.Advance();
@@ -163,6 +168,19 @@ internal static class CollectionOptionsReader
         );
 
         return true;
+    }
+
+    // 'from:' names the entity; the value of every other option is a member of it.
+    private static void Say(TokenStream tokens, string option, string element)
+    {
+        if (option == CollectionOptions.From)
+        {
+            tokens.Said?.Type(tokens.Current);
+
+            return;
+        }
+
+        tokens.Said?.MemberOf(element, tokens.LocationOf(tokens.Current), tokens.Current.Text);
     }
 }
 

@@ -38,6 +38,24 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     public CollectionRows? Open(Expression collection, string? rowName)
     {
         var (written, named) = Definition(collection, scope.Let, among: null);
+        var site = scope.Capture();
+        var outer = scope.Enter();
+
+        // A named collection is read with the names it was named among, whatever is declared where it is used.
+        if (named is { } names)
+        {
+            scope.Use(names);
+        }
+
+        // A collection of values that an entity holds is read as the query of its values.
+        if (
+            written is NameExpression path
+            && scope.ReferenceOf(path) is { Values: { } values } read
+        )
+        {
+            written = ReadValuesQuery.Of(path, read, values.Member);
+        }
+
         var query = written is SubqueryExpression subquery ? subquery.Query : null;
 
         var segments = written switch
@@ -49,15 +67,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var name = query?.Alias ?? rowName ?? "__element";
 
-        var site = scope.Capture();
-        var outer = scope.Enter();
-
-        // A named collection is read with the names it was named among, whatever is declared where it is used.
-        if (named is { } names)
-        {
-            scope.Use(names);
-        }
-
         var owned = segments.Count > 1 ? Owned(segments) : null;
 
         var entity =
@@ -65,7 +74,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 ? owned?.Entity
                 : context.Entity(segments[0].Text, segments[0].Location);
 
-        if (entity is null)
+        if (entity is null || IsQueryOfReadValues(query, owned))
         {
             scope.Leave(outer);
             return null;
@@ -73,7 +82,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var joins = scope.Joins;
         var alias = context.Alias(name, scope.Aliases);
-        scope.Declare(new RowSymbol(name, alias, entity) { Declaration = query?.Location });
+        var isWritten = name[0] != ReadValuesQuery.Hidden;
+
+        scope.Declare(
+            new RowSymbol(name, alias, entity) { Declaration = isWritten ? query?.Location : null }
+        );
 
         var stages = new QueryStages();
 
@@ -107,6 +120,94 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return new CollectionRows(outer, site, query, stages, table, entity, name, alias);
     }
 
+    // A collection of values has no rows of its own that a query in parentheses could read members of.
+    private bool IsQueryOfReadValues(QueryBlockModel? query, OwnedCollection? owned)
+    {
+        if (
+            owned?.Reference.Values is null
+            || query is null
+            || query.Alias[0] == ReadValuesQuery.Hidden
+        )
+        {
+            return false;
+        }
+
+        scope.Report(
+            DiagnosticDescriptors.InvalidCollectionUse,
+            query.Location,
+            $"'{owned.Reference.Name}' is a collection of values; a query in parentheses is not read from it"
+        );
+
+        return true;
+    }
+
+    /// <summary>
+    /// <c>Contains</c> and <c>ContainsKey</c> of a collection of values that an entity holds (047), which ask whether
+    /// some element has the value, or the key.
+    /// </summary>
+    public Operand? Search(CallExpression call)
+    {
+        var reference = scope.ReferenceOf(call.Receiver)!;
+        var isMap = reference.Kind == ReferenceKind.Map;
+
+        if (call.Method == "ContainsKey" != isMap)
+        {
+            return Refuse(
+                call,
+                isMap
+                    ? "a Map is searched by its keys, with 'ContainsKey'"
+                    : $"'ContainsKey' is a method of a Map, not of a {reference.Kind}"
+            );
+        }
+
+        if (call.Arguments.Count != 1)
+        {
+            return Refuse(call, $"'{call.Method}' takes one argument");
+        }
+
+        var rows = isMap ? KeysOf(call.Receiver, reference) : call.Receiver;
+
+        if (rows is null)
+        {
+            return null;
+        }
+
+        var sought = ReadValuesQuery.Hidden + "sought";
+
+        var row = new NameExpression(
+            new EquatableArray<NameSegment>([new NameSegment(sought, call.Location)]),
+            call.Location
+        );
+
+        var condition = new ComparisonExpression(
+            row,
+            ComparisonOperator.Equal,
+            call.Arguments[0],
+            call.Arguments[0].Location
+        );
+
+        return Aggregate(
+            new CallExpression(
+                rows,
+                "Any",
+                new EquatableArray<Expression>([
+                    new LambdaExpression(sought, condition, call.Location),
+                ]),
+                call.Location
+            )
+        );
+    }
+
+    // The keys of a map that is read from an entity, as a query of them.
+    private SubqueryExpression? KeysOf(Expression collection, ReferenceModel map)
+    {
+        var (written, _) = Definition(collection, scope.Let, among: null);
+
+        return written is NameExpression path
+            ? ReadValuesQuery.Of(path, map, map.Key!.Member)
+            : null;
+    }
+
     // The path or query behind an expression, and for a 'let' of one the names it was named among.
     private (Expression Written, VisibleNames? Among) Definition(
         Expression expression,
@@ -135,6 +236,14 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         && let(name.Segments[0].Text) is { Collection: not null } found
             ? found
             : null;
+
+    /// <inheritdoc cref="ItemPlanner.Read"/>
+    public Operand? Item(ItemExpression item, System.Func<RowSymbol, Operand?> read) =>
+        new ItemPlanner(scope, context, this).Read(item, read);
+
+    /// <inheritdoc cref="ItemPlanner.Row"/>
+    public RowSymbol? ItemRow(ItemExpression item) =>
+        new ItemPlanner(scope, context, this).Row(item);
 
     public Operand? Aggregate(CallExpression call)
     {
@@ -224,7 +333,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     {
         var selected = rows.IsDistinct ? Selected(call, rows) : null;
 
-        if (rows.IsDistinct && lambda is not null)
+        // The condition on a value that is told apart can be asked of each element, which has that value.
+        if (rows.IsDistinct && lambda is not null && !rows.ReadsValues)
         {
             return RefuseConditionOnDistinct(call);
         }
@@ -381,7 +491,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         scope.Joins = [];
         var translator = new PredicateTranslator(scope);
 
-        foreach (var value in values)
+        // An item of entities that is selected whole is no value to check.
+        foreach (var value in values.Where(x => !scope.IsWholeItem(x)))
         {
             translator.Read(value);
         }
@@ -673,6 +784,42 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         scope.Report(DiagnosticDescriptors.InvalidCollectionUse, expression.Location, message);
 
         return null;
+    }
+
+    /// <summary>
+    /// The collection of a row that an expression names, by its path or by a <c>let</c> of it, with the joins that lead
+    /// to the row; or null after reporting why it names none.
+    /// </summary>
+    public OwnedCollection? Owned(Expression collection)
+    {
+        var (written, named) = Definition(collection, scope.Let, among: null);
+
+        if (written is not NameExpression { Segments.Count: > 1 } path)
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                collection.Location,
+                ItemRefusals.NotAMap
+            );
+
+            return null;
+        }
+
+        var outer = scope.Enter();
+
+        try
+        {
+            if (named is { } names)
+            {
+                scope.Use(names);
+            }
+
+            return Owned(path.Segments);
+        }
+        finally
+        {
+            scope.Leave(outer);
+        }
     }
 
     // The collection of a row, as 'c.orders': the elements that refer to the row the path leads to.

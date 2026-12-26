@@ -194,12 +194,19 @@ internal sealed record SelectModel(
 {
     /// <summary>Every <c>into</c> of what is selected: its own, and those of the nodes of its shape.</summary>
     public IEnumerable<IntoTarget> Targets =>
-        (Into is null ? [] : new[] { Into }).Concat(Shape is null ? [] : TargetsOf(Shape.Nodes));
+        (Into is null ? [] : new[] { Into })
+            .Concat(Shape is null ? [] : TargetsOf(Shape.Nodes))
+            .Concat(TargetsOf(ComposedShapes));
 
     public IEnumerable<Expression> Expressions =>
         (Composition?.Members.Select(x => x.Value) ?? [])
             .Concat(Shape is null ? [] : ComputedMembers(Shape.Nodes))
+            .Concat(ComposedShapes.SelectMany(x => ComputedMembers(x.Children)))
             .Concat(Value is null ? [] : [Value]);
+
+    // The shapes written after items of maps (047) among the values of a composition.
+    private EquatableArray<ShapeNode> ComposedShapes =>
+        new([.. Composition?.Members.Select(x => x.Shape).OfType<ShapeNode>() ?? []]);
 
     private static IEnumerable<Expression> ComputedMembers(EquatableArray<ShapeNode> nodes) =>
         nodes.SelectMany(x =>
@@ -229,7 +236,11 @@ internal sealed record FreeComposition(EquatableArray<CompositionMember> Members
 /// <param name="Name">The result member name.</param>
 /// <param name="Value">What it holds.</param>
 /// <param name="Location">Where the composition names it.</param>
-internal sealed record CompositionMember(string Name, Expression Value, LocationInfo Location);
+internal sealed record CompositionMember(string Name, Expression Value, LocationInfo Location)
+{
+    /// <summary>The shape written after <see cref="Value"/>, which is one item of a map (047), or null.</summary>
+    public ShapeNode? Shape { get; init; }
+}
 
 /// <summary>A member of the entity that a projection or a <c>returning</c> lists.</summary>
 /// <param name="Name">The member name.</param>

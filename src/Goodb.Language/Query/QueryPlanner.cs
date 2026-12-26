@@ -53,7 +53,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 called
             )
             {
-                QualifiesRoot = query.IsRelational,
+                QualifiesRoot = IsRelational,
                 AliasLocation = query.Body.Location,
                 Names = context.Names,
             },
@@ -111,9 +111,18 @@ internal sealed class QueryPlanner(PlanningContext context)
         var planner = new ShapePlanner(scope, context);
 
         return query.IsShaped ? planner.Shape(ResultType(), query, root)
+            : ProjectsReadValues ? planner.Projection(ResultType(), query, root)
             : query.IsComposed ? planner.Composition(ResultType(), query)
             : null;
     }
+
+    // A projection that names a collection of values that the entity holds (047) reads it as a shape does.
+    private bool ProjectsReadValues =>
+        query.ProjectionFields.Any(x =>
+            root.Model.References.Any(r => r.Name == x.Name && r.Values is not null)
+        );
+
+    private bool IsRelational => query.IsRelational || ProjectsReadValues;
 
     private static bool ComputesChildren(QueryStages stages) =>
         stages.Current.Steps.OfType<ComputeJoin>().Any(x => x.Value is not ColumnExpr);
@@ -125,7 +134,10 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         foreach (var field in query.ProjectionFields)
         {
-            if (entity.Properties.All(x => x.Name != field.Name))
+            if (
+                entity.Properties.All(x => x.Name != field.Name)
+                && entity.References.All(x => x.Name != field.Name || x.Values is null)
+            )
             {
                 context.Report(
                     DiagnosticDescriptors.UnknownQueryColumn,
@@ -141,14 +153,21 @@ internal sealed class QueryPlanner(PlanningContext context)
             context.Report(DiagnosticDescriptors.IntoWithoutObject);
         }
 
+        var nodes = query.Shape?.Nodes;
+
+        if (ProjectsReadValues)
+        {
+            nodes = ShapePlanner.NodesOf(query);
+        }
+
         var isReadable =
-            !query.IsShaped
+            nodes is not { } shaped
             || new ShapeValidator(
                 query.Name,
                 context.Entities,
                 context.Diagnostics,
                 context.Names
-            ).Validate(query.Shape!.Nodes, root, ResultType());
+            ).Validate(shaped, root, ResultType());
 
         context.Diagnostics.AddRange(ResultMemberProblems());
 
@@ -204,7 +223,7 @@ internal sealed class QueryPlanner(PlanningContext context)
     private SelectBlock Select(ShapePlan? shape, QueryStages stages, bool readsChildren)
     {
         var entity = root.Model;
-        var alias = query.IsRelational ? query.Alias : null;
+        var alias = IsRelational ? query.Alias : null;
 
         var table = new TableSource(
             EntityTables.Of(entity, root.DefaultSchema, context.Convention),

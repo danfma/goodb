@@ -1,0 +1,4 @@
+module app;
+
+entity P { id: Int @primary; name: String; tags: Set<String>; all: Set<String>(from: T, value: missing); }
+entity T { id: Int @primary; p: P; text: String; }

@@ -980,6 +980,13 @@ internal sealed class SchemaParser
         var (reference, first) = member;
         var name = reference.Name;
 
+        if (_values.IsOfValues(reference) && _values.IsReadFromEntity())
+        {
+            EndReadValues(entity, member, annotations, members);
+
+            return;
+        }
+
         if (_values.IsOfValues(reference))
         {
             EndValueCollection(entity, member, annotations, members);
@@ -1064,6 +1071,26 @@ internal sealed class SchemaParser
         }
 
         members.Properties.Add(property);
+    }
+
+    private void EndReadValues(
+        string entity,
+        CollectionMember member,
+        IReadOnlyList<Annotation> annotations,
+        EntityMembers members
+    )
+    {
+        var reference = _values.DeclareRead(member, annotations, entity);
+        _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+
+        if (reference is null)
+        {
+            _brokenTypes.RecordRefusedCollection();
+
+            return;
+        }
+
+        members.References.Add(reference);
     }
 
     private RemovedBlock ReadRemovedBlock()

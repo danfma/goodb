@@ -1,0 +1,229 @@
+# 047: one item of a map, and collections of values that are read from the rows of an entity.
+module items;
+
+entity Maker {
+  id: Int @primary;
+  emails: Set<String>(from: Contact, value: address);
+}
+
+entity Contact {
+  id: Int @primary;
+  maker: Maker;
+  address: String;
+}
+
+entity Ware {
+  id: Int @primary;
+  language: String;
+  day: Date;
+  code: Uuid;
+  maker: Maker?;
+  titles: Map<String, WareTitle>(key: locale);
+  labels: Map<String, String>;
+  weights: Map<Int, Decimal>;
+  flags: Map<Uuid, Bool>;
+  seen: Map<Date, DateTime>;
+  names: Map<String, String>(from: WareTitle, key: locale, value: text);
+  texts: Set<String>(from: WareTitle, value: text);
+  every_text: Bag<String>(from: WareTitle, value: text);
+  ordered: List<String>(from: WareTitle, value: text, order: [locale desc]);
+}
+
+@unique(ware, locale)
+entity WareTitle {
+  id: Int @primary;
+  ware: Ware;
+  locale: String;
+  text: String;
+  note: String?;
+}
+
+mutation add_maker(id: Int) { insert Maker m { m.id = id } }
+
+mutation add_contact(id: Int, maker: Int, address: String) {
+  insert Contact c { c.id = id c.maker = maker c.address = address }
+}
+
+mutation add_ware(
+  id: Int,
+  language: String,
+  day: Date,
+  code: Uuid,
+  labels: Map<String, String>,
+  weights: Map<Int, Decimal>,
+  flags: Map<Uuid, Bool>,
+  seen: Map<Date, DateTime>
+) {
+  insert Ware w {
+    w.id = id
+    w.language = language
+    w.day = day
+    w.code = code
+    w.labels = labels
+    w.weights = weights
+    w.flags = flags
+    w.seen = seen
+  }
+}
+
+mutation give_maker(id: Int, maker: Int) {
+  update Ware w where w.id == id set { w.maker = maker }
+}
+
+mutation add_ware_title(id: Int, ware: Int, locale: String, text: String) {
+  insert WareTitle t { t.id = id t.ware = ware t.locale = locale t.text = text }
+}
+
+mutation relabel(id: Int, key: String, value: String) {
+  update Ware w where w.id == id set { w.labels[key] = value }
+}
+
+mutation relabel_read(id: Int, from: String, to: String) {
+  update Ware w where w.id == id && w.labels[from] is not null set { w.labels[to] = "copied" }
+}
+
+query item_values(id: Int, label: String, day: Date, code: Uuid, weight: Int) {
+  from w in Ware
+  where w.id == id
+  select {
+    label = w.labels[label],
+    spoken = w.labels[w.language],
+    weight = w.weights[weight],
+    constant = w.weights[1],
+    flag = w.flags[code],
+    ownFlag = w.flags[w.code],
+    seen = w.seen[day],
+    ownSeen = w.seen[w.day],
+    missing = w.labels["nothing"],
+    fallback = w.labels["nothing"] ?? "none",
+    length = w.labels[label].Length
+  }
+}
+
+query item_entity(id: Int, locale: String) {
+  from w in Ware
+  where w.id == id
+  select {
+    text = w.titles[locale]?.text,
+    upper = w.titles[locale]?.text.ToUpper(),
+    owner = w.titles[locale]?.ware.id,
+    note = w.titles[locale]?.note,
+    whole = w.titles[locale],
+    shaped = w.titles[locale] { locale, text },
+    typed = w.titles[locale] { id, text } into Goodb.Providers.ConformanceTests.TitleCard,
+    name = w.names[locale],
+    english = w.titles["en"]?.text
+  }
+}
+
+query item_shaped(id: Int, locale: String) {
+  from w in Ware
+  where w.id == id
+  select w {
+    id,
+    heading = w.titles[locale] { text },
+    label = w.labels[locale]
+  }
+}
+
+query item_let(locale: String) {
+  from w in Ware
+  let title = w.titles[locale]
+  let label = w.labels[locale]
+  where title is not null
+  order by title?.text, w.id
+  select {
+    id = w.id,
+    text = title?.text,
+    label,
+    title = title { text, locale },
+    whole = title
+  }
+}
+
+query wares_titled(locale: String, text: String) {
+  from w in Ware
+  where w.titles[locale]?.text == text
+  order by w.id
+  select { id = w.id }
+}
+
+query wares_untitled(locale: String, label: String) {
+  from w in Ware
+  where w.titles[locale] is null || w.labels["a"] == label
+  order by w.id
+  select { id = w.id }
+}
+
+query wares_not_labelled(locale: String, label: String) {
+  from w in Ware
+  where !(w.labels[locale] == label)
+  order by w.id
+  select { id = w.id }
+}
+
+query wares_by_title(locale: String) {
+  from w in Ware
+  order by w.titles[locale]?.text descending, w.id
+  skip 0
+  take 10
+  select w { id, heading = w.titles[locale] { text } }
+}
+
+query wares_maybe(text: String, locale: optional String) {
+  from w in Ware
+  where w.titles[locale]?.text == text when locale
+  order by w.id
+  select { id = w.id }
+}
+
+query ware_collections(id: Int) {
+  from w in Ware
+  where w.id == id
+  select w { id, names, texts, every_text, ordered, maker: { id, emails } }
+}
+
+query ware_composed(id: Int) {
+  from w in Ware
+  where w.id == id
+  let written = w.texts
+  select {
+    names = w.names,
+    texts = written,
+    emails = w.maker.emails
+  }
+}
+
+query ware_asked(id: Int, text: String, key: String, address: String) {
+  from w in Ware
+  where w.id == id
+  let written = w.texts
+  select {
+    any = w.texts.Any(),
+    anyOf = w.texts.Any(x => x == text),
+    all = w.texts.All(x => x == text),
+    count = w.texts.Count(),
+    others = w.texts.Count(x => x != text),
+    every = w.every_text.Count(),
+    last = w.ordered.Max(x => x),
+    has = w.texts.Contains(text),
+    hasIn = text in written,
+    hasKey = w.names.ContainsKey(key),
+    name = w.names[key],
+    mail = w.maker.emails.Contains(address)
+  }
+}
+
+query wares_writing(text: String) {
+  from w in Ware
+  where w.texts.Contains(text) && text in w.every_text
+  order by w.id
+  select { id = w.id }
+}
+
+query makers_of(address: String) {
+  from w in Ware
+  where w.maker.emails.Contains(address)
+  order by w.id
+  select { id = w.id }
+}

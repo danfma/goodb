@@ -121,6 +121,13 @@ internal sealed class ClausePlanner(
 
         RefuseOptional(clause.Value, "let");
 
+        if (clause.Value.Unwrapped is ItemExpression item && scope.IsEntityItem(item))
+        {
+            LetItem(clause, item, count, readsRow);
+
+            return;
+        }
+
         if (scope.IsCollection(clause.Value))
         {
             var named = new LetSymbol(null, clause.Value, readsRow)
@@ -158,6 +165,35 @@ internal sealed class ClausePlanner(
             clause.Name,
             new LetSymbol(value, null, readsRow) { Declaration = clause.Location }
         );
+    }
+
+    // The name of an item of entities is that of its row, which may not be there.
+    private void LetItem(LetClause clause, ItemExpression item, int count, bool readsRow)
+    {
+        var bound = scope.BindCount;
+        var joins = new List<SqlJoin>();
+        scope.Joins = joins;
+
+        if (scope.Collections?.ItemRow(item) is not { } row)
+        {
+            scope.Declare(
+                clause.Name,
+                new LetSymbol(null, null, readsRow) { Declaration = clause.Location }
+            );
+
+            return;
+        }
+
+        if (count == 0)
+        {
+            scope.Forget(bound);
+        }
+        else
+        {
+            stages.Current.Steps.AddRange(joins);
+        }
+
+        scope.Declare(row with { Name = clause.Name, Declaration = clause.Location });
     }
 
     // A value read once is written where it is read; one read twice is computed once.

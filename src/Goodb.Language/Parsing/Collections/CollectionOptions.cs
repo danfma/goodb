@@ -11,6 +11,8 @@ internal static class CollectionOptions
     public const string Start = "start";
     public const string Key = "key";
     public const string Owner = "owner";
+    public const string From = "from";
+    public const string Value = "value";
 
     private static readonly ReferenceKind[] Every =
     [
@@ -136,12 +138,12 @@ internal static class CollectionOptions
 
         foreach (var option in written)
         {
-            if (option.Name is "table" or "from")
+            if (option.Name is "table")
             {
                 tokens.Report(
                     DiagnosticDescriptors.UnsupportedForm,
                     option.Location,
-                    $"'{option.Name}' of a collection of values does not exist yet: the values are a column of their owner"
+                    $"'{option.Name}' of a collection of values does not exist yet: the values are a column of their owner, or a member of an entity, as 'from:' says"
                 );
             }
             else
@@ -163,7 +165,8 @@ internal static class CollectionOptions
     public static DeclaredOptions With(DeclaredOptions declared, WrittenOption option) =>
         All.First(x => x.Name == option.Name).Apply(declared, option);
 
-    private static DeclaredOptions Declare(
+    /// <summary>What the options say, reporting each that a collection of this kind does not take.</summary>
+    public static DeclaredOptions Declare(
         TokenStream tokens,
         IReadOnlyList<WrittenOption> options,
         ReferenceKind kind
@@ -174,6 +177,20 @@ internal static class CollectionOptions
 
         foreach (var option in options)
         {
+            // What says that values are read from an entity, which a collection of entities is not.
+            if (option.Name is From or Value)
+            {
+                tokens.Report(
+                    DiagnosticDescriptors.InvalidReadOfValues,
+                    option.Location,
+                    $"'{option.Name}' is only of a collection of values; this one holds entities"
+                );
+
+                declared = declared with { IsRefused = true };
+
+                continue;
+            }
+
             var definition = All.FirstOrDefault(x => x.Name == option.Name && x.IsOf(kind));
 
             if (Fault(definition, option, seen) is { } fault)

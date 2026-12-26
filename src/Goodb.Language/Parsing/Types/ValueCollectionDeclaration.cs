@@ -9,8 +9,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Parsing.Types;
 
 /// <summary>
-/// Turns a collection member whose element is a value, not an entity, into the property that is its column (037), or
-/// says why it cannot be one.
+/// Turns a collection member whose element is a value, not an entity, into the property that is its column (037) or
+/// into what reads it from the entity that holds the values (047), or says why it cannot be either.
 /// </summary>
 internal sealed class ValueCollectionDeclaration(
     TokenStream tokens,
@@ -28,6 +28,212 @@ internal sealed class ValueCollectionDeclaration(
             || scalars.ContainsKey(element)
             || (element.Length > 0 && char.IsLower(element[0]))
         );
+
+    /// <summary>
+    /// Whether the options that come next say that the values are a member of an entity (047): <c>from:</c>, or the
+    /// <c>value:</c> that only goes with it. Nothing is read.
+    /// </summary>
+    public bool IsReadFromEntity() =>
+        OffsetOfOption(CollectionOptions.From) is not null
+        || OffsetOfOption(CollectionOptions.Value) is not null;
+
+    /// <summary>
+    /// Reads the options and the annotations after the type of a member whose values an entity holds (047) and gives
+    /// what reads them, or null after reporting why nothing does.
+    /// </summary>
+    /// <param name="member">The member, whose type is the last that was read.</param>
+    /// <param name="inFront">The annotations in front of its name.</param>
+    /// <param name="entity">The entity that declares it.</param>
+    public ReferenceModel? DeclareRead(
+        CollectionMember member,
+        IReadOnlyList<Annotation> inFront,
+        string entity
+    )
+    {
+        var collection = member.Reference;
+        var name = collection.Name;
+        var from = NameAfter(CollectionOptions.From);
+
+        if (CollectionOptionsReader.Read(tokens, from?.Text) is not { } written)
+        {
+            return null;
+        }
+
+        var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
+        var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
+        MemberNamesInAnnotations.Say(tokens.Said, annotations.All, entity, isOfEntity: false);
+
+        DeclarationAnnotations.Read(
+            tokens,
+            annotations.All,
+            new AnnotationTarget(DeclarationKind.Collection, name, entity)
+        );
+
+        var source = NamedBy(written, CollectionOptions.From, collection);
+        var value = NamedBy(written, CollectionOptions.Value, collection);
+        var isMap = collection.Kind == ReferenceKind.Map;
+
+        var key = isMap
+            ? TypeOf(
+                name,
+                member.DeclaredKey!,
+                CollectionPart.Key,
+                member.KeyLocation ?? collection.TargetLocation
+            )
+            : null;
+
+        var element = TypeOf(
+            name,
+            collection.TargetEntity,
+            isMap ? CollectionPart.Value : CollectionPart.Element,
+            collection.TargetLocation
+        );
+
+        if (isOptional)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.OptionalValueCollection,
+                collection.NameLocation!,
+                name
+            );
+        }
+
+        var declared = CollectionOptions.Declare(
+            tokens,
+            [.. written.Where(x => IsOfTheCollection(x, collection))],
+            collection.Kind
+        );
+
+        if (source is null || value is null || element is null || (isMap && key is null))
+        {
+            return null;
+        }
+
+        return isOptional
+            ? null
+            : collection with
+            {
+                TargetEntity = source.Name,
+                TargetLocation = source.Location,
+                Alias = null,
+                Order = declared.Order,
+                Index = declared.Index,
+                Start = declared.Start,
+                Key = declared.Key,
+                Owner = declared.Owner,
+                IsOptionRefused = declared.IsRefused,
+                Values = new CollectionValues(element, value.Name, value.Location),
+            };
+    }
+
+    // What 'from:' and 'value:' do not say themselves. The values of a set tell themselves apart.
+    private bool IsOfTheCollection(WrittenOption option, ReferenceModel collection)
+    {
+        if (option.Name is CollectionOptions.From or CollectionOptions.Value)
+        {
+            return false;
+        }
+
+        if (option.Name != CollectionOptions.Key || collection.Kind != ReferenceKind.Set)
+        {
+            return true;
+        }
+
+        RefuseRead(
+            option.Location,
+            "the values of a set tell themselves apart, so it has no 'key:'"
+        );
+
+        return false;
+    }
+
+    // The one name that the option says, or null after reporting that it says none.
+    private NamedOption? NamedBy(
+        IReadOnlyList<WrittenOption> written,
+        string option,
+        ReferenceModel collection
+    )
+    {
+        var found = written.Where(x => x.Name == option).ToList();
+
+        if (found.Count == 0)
+        {
+            RefuseRead(
+                collection.NameLocation!,
+                $"'{collection.Name}' reads values of an entity, so it says both 'from:', the entity, and 'value:', its member"
+            );
+
+            return null;
+        }
+
+        var said = found[0];
+
+        if (found.Count > 1)
+        {
+            RefuseRead(found[1].Location, $"'{option}' is written twice");
+
+            return null;
+        }
+
+        if (said.IsBracketed || said.Values[0] is not { IsName: true, IsDescending: false } value)
+        {
+            var named = option == CollectionOptions.From ? "one entity" : "one member of it";
+            RefuseRead(said.Location, $"'{option}:' names {named}, without quotes");
+
+            return null;
+        }
+
+        return new NamedOption(value.Text, said.Location);
+    }
+
+    private void RefuseRead(LocationInfo location, string problem) =>
+        tokens.Report(DiagnosticDescriptors.InvalidReadOfValues, location, problem);
+
+    // The name written after 'option:', if one is.
+    private Token? NameAfter(string option) =>
+        OffsetOfOption(option) is { } offset
+        && tokens.PeekAt(offset + 2) is { Kind: TokenKind.Identifier } name
+            ? name
+            : null;
+
+    // Where the option of this name stands in the parentheses that come next, counted from the current token.
+    private int? OffsetOfOption(string option)
+    {
+        if (tokens.Current.Kind != TokenKind.LeftParen)
+        {
+            return null;
+        }
+
+        for (var offset = 1; ; offset++)
+        {
+            var token = tokens.PeekAt(offset);
+
+            if (
+                token.Kind
+                is TokenKind.RightParen
+                    or TokenKind.Semicolon
+                    or TokenKind.LeftBrace
+                    or TokenKind.RightBrace
+                    or TokenKind.EndOfFile
+            )
+            {
+                return null;
+            }
+
+            var startsOption =
+                tokens.PeekAt(offset - 1).Kind is TokenKind.LeftParen or TokenKind.Comma;
+
+            if (
+                startsOption
+                && token.Kind == TokenKind.Identifier
+                && token.Text == option
+                && tokens.PeekAt(offset + 1).Kind == TokenKind.Colon
+            )
+            {
+                return offset;
+            }
+        }
+    }
 
     /// <summary>
     /// Reads the options and the annotations after the type of the member and gives its property, or null after
@@ -166,6 +372,9 @@ internal sealed class ValueCollectionDeclaration(
             CollectionPart.Value => "a value",
             _ => "an element",
         };
+
+    // What 'from:' or 'value:' names, and where.
+    private sealed record NamedOption(string Name, LocationInfo Location);
 
     // The place of a type in the collection, which says what it can be.
     private enum CollectionPart

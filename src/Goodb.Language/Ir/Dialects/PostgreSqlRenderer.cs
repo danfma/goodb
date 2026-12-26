@@ -155,6 +155,8 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         descending ? " NULLS LAST" : " NULLS FIRST";
 
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
+    private const string MomentPattern = "'YYYY-MM-DD HH24:MI:SS.US'";
+
     public override string ParameterCast(string dslType) =>
         dslType switch
         {
@@ -163,6 +165,37 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             _ when ValueCollectionType.Of(dslType) is not null => "::"
                 + TypeName(GoodbType.From(dslType)),
             _ => string.Empty,
+        };
+
+    // The value is stored as the JSON of a collection writes it, so its text is read back as its type. A moment has no
+    // offset in that text, and is in UTC.
+    protected override string RenderMapItem(MapItemExpr item, string map, string key)
+    {
+        var value = ValueCollectionType.Of(item.Type.Name)!.Element;
+        var stored = "(" + map + " ->> CAST(" + key + " AS text))";
+
+        return value switch
+        {
+            "String" => stored,
+            "DateTime" => "(CAST(" + stored + " AS timestamp) AT TIME ZONE 'UTC')",
+            _ => "CAST(" + stored + " AS " + TypeName(value) + ")",
+        };
+    }
+
+    // As the JSON of a collection writes a key of the type, which the keys of the column are.
+    protected override string RenderKeyText(string value, GoodbType type) =>
+        type.Name switch
+        {
+            "Uuid" => "upper(CAST(" + value + " AS text))",
+            "DateTime" => "to_char(" + value + " AT TIME ZONE 'UTC', " + MomentPattern + ")",
+            "LocalDateTime" => "to_char(" + value + ", " + MomentPattern + ")",
+            "Date" => "to_char(" + value + ", 'YYYY-MM-DD')",
+            // Seven digits of a second where there is a fraction of it, and none where there is not.
+            "Time" => "regexp_replace(to_char(DATE '2000-01-01' + "
+                + value
+                + ", 'HH24:MI:SS.US') || '0', '\\.0+$', '')",
+            "Bool" => "CAST(CAST(" + value + " AS integer) AS text)",
+            _ => "CAST(" + value + " AS text)",
         };
 
     // '@>' and '?' are what a GIN index of the column serves.

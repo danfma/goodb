@@ -35,7 +35,9 @@ internal static class ResultRecords
         if (query.IsComposed)
         {
             var nested = query.Composition!.Members.SelectMany(x =>
-                Collection(result, x.Name, x.Value, lets)
+                x.Shape is { } shape
+                    ? Nested(result, new([shape]), lets)
+                    : Collection(result, x.Name, x.Value, lets)
             );
 
             return query.IntoType is null ? new[] { result }.Concat(nested) : nested;
@@ -57,12 +59,13 @@ internal static class ResultRecords
     ) =>
         nodes
             .Where(x => (x.IsRef && !x.IsSingleMember) || x.Value is not null)
+            // The shape of an item of a map (047) is a record, as that of a reference is.
             .GroupBy(x => Naming.ToPascalCase(x.Name), System.StringComparer.Ordinal)
             .SelectMany(x =>
             {
                 var node = x.First();
 
-                if (node.Value is { } value)
+                if (node is { Value: { } value, IsRef: false })
                 {
                     return Collection(parent, x.Key, value, lets);
                 }

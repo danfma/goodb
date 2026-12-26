@@ -64,6 +64,8 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             ComplementExpr c => c with { Operand = Next(c.Operand) },
             CastExpr c => c with { Operand = Next(c.Operand) },
             CollectionTextExpr c => c with { Operand = Next(c.Operand) },
+            MapItemExpr c => c with { Map = Next(c.Map), Key = Next(c.Key) },
+            KeyTextExpr c => c with { Value = Next(c.Value) },
             CollectionQuestionExpr c => c with
             {
                 Column = Next(c.Column),

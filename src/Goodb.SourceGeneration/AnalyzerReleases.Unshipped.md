@@ -183,3 +183,8 @@ ORM386  | GoodbQL | Error    | Invalid extension declaration
 ORM387  | GoodbQL | Error    | One extension with two schemas
 ORM400  | GoodbQL | Error    | 'into' after one member
 ORM401  | GoodbQL | Error    | 'into' that builds nothing
+ORM405  | GoodbQL | Error    | Item of a map that cannot be read
+ORM406  | GoodbQL | Error    | Invalid 'from:' or 'value:' of a collection
+ORM407  | GoodbQL | Error    | Unusable value member of a collection
+ORM408  | GoodbQL | Error    | Write to values that are read from an entity
+ORM409  | GoodbQL | Error    | Shape of a collection of values

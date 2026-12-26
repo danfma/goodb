@@ -19,13 +19,13 @@ internal abstract record Expression(LocationInfo Location)
         DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
 
     /// <summary>
-    /// Whether it reads a query in parentheses, or a method of a collection, whose conditions name the row from
-    /// inside another one.
+    /// Whether it reads a query in parentheses, a method of a collection, whose conditions name the row from
+    /// inside another one, or one item of a map, which is a join of its own.
     /// </summary>
     public bool ReadsCollection =>
         DescendantsAndSelf()
             .Any(x =>
-                x is SubqueryExpression
+                x is SubqueryExpression or ItemExpression
                 || (x is CallExpression call && CollectionMethods.Contains(call.Method))
             );
 
@@ -275,6 +275,9 @@ internal sealed record CallExpression(
     /// </summary>
     public bool IsMembership { get; init; }
 
+    /// <summary>Whether it was written after <c>?.</c>.</summary>
+    public bool IsConditional { get; init; }
+
     /// <summary>The word that a message names it by.</summary>
     public string Written => IsMembership ? "in" : Method;
 
@@ -297,6 +300,9 @@ internal sealed record CallExpression(
 internal sealed record PropertyExpression(Expression Receiver, string Name, LocationInfo Location)
     : Expression(Location)
 {
+    /// <summary>Whether it was written after <c>?.</c>.</summary>
+    public bool IsConditional { get; init; }
+
     protected override string Detail => Name;
 
     public override IEnumerable<Expression> Children => [Receiver];
@@ -305,6 +311,22 @@ internal sealed record PropertyExpression(Expression Receiver, string Name, Loca
         this with
         {
             Receiver = map(Receiver),
+        };
+}
+
+/// <summary><c>receiver[key]</c>, one item of a <c>Map</c> (047); the location is from its <c>[</c> to its <c>]</c>.</summary>
+internal sealed record ItemExpression(Expression Receiver, Expression Key, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Receiver, Key];
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Receiver = map(Receiver),
+            Key = map(Key),
         };
 }
 

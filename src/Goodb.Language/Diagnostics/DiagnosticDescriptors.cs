@@ -1916,6 +1916,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An item of a map where none is read, or read wrongly (047).</summary>
+    public static readonly DiagnosticDescriptor InvalidItemRead = new(
+        id: "ORM405",
+        title: "Item of a map that cannot be read",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>What says that the values of a collection are read from an entity, written wrong (047 FR-012).</summary>
+    public static readonly DiagnosticDescriptor InvalidReadOfValues = new(
+        id: "ORM406",
+        title: "Invalid 'from:' or 'value:' of a collection",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>value:</c> that names no member that can be a value of the collection (047 FR-012).</summary>
+    public static readonly DiagnosticDescriptor UnusableValueMember = new(
+        id: "ORM407",
+        title: "Unusable value member of a collection",
+        messageFormat: "'value:' of the collection '{0}' cannot be '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A write to a collection that only reads (047 FR-016).</summary>
+    public static readonly DiagnosticDescriptor WriteOfReadValues = new(
+        id: "ORM408",
+        title: "Write to values that are read from an entity",
+        messageFormat: "'{0}' is read from the entity '{1}', and is not written here; write to '{1}' instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A shape of a collection of values (047 FR-015).</summary>
+    public static readonly DiagnosticDescriptor ShapeOfValues = new(
+        id: "ORM409",
+        title: "Shape of a collection of values",
+        messageFormat: "'{0}' is a collection of values, which have no members; select it as '{0}', without a shape",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

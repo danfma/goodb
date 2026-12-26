@@ -563,6 +563,7 @@ internal sealed class ExpressionParser(
         !inCheck
         && (
             IsCallOfPath(value)
+            || Current.Kind == TokenKind.LeftBracket
             || (
                 Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
                 && Next.Kind == TokenKind.Identifier
@@ -583,18 +584,75 @@ internal sealed class ExpressionParser(
             return ParseCall(Receiver(path), path.Segments[path.Segments.Count - 1]);
         }
 
+        if (Current.Kind == TokenKind.LeftBracket)
+        {
+            var open = Current;
+
+            return ReadItemKey() is { } key
+                ? new ItemExpression(
+                    value,
+                    key.Key,
+                    TokenLocation.Between(filePath, open, key.Close)
+                )
+                : null;
+        }
+
+        var isConditional = Current.Kind == TokenKind.QuestionDot;
         Position++; // '.' or '?.'
-        var member = new NameSegment(Current.Text, Take());
+        var member = new NameSegment(Current.Text, Take(), isConditional);
 
         if (Current.Kind == TokenKind.LeftParen)
         {
             return ParseCall(value, member);
         }
 
-        said?.Word(member.Location, member.Text, NameKind.BuiltinMember);
+        // After an item, what follows is a member of an entity, which the schema knows.
+        if (!StartsWithItem(value))
+        {
+            said?.Word(member.Location, member.Text, NameKind.BuiltinMember);
+        }
 
-        return new PropertyExpression(value, member.Text, member.Location);
+        return new PropertyExpression(value, member.Text, member.Location)
+        {
+            IsConditional = isConditional,
+        };
     }
+
+    private static bool StartsWithItem(Expression value) =>
+        value switch
+        {
+            ItemExpression => true,
+            PropertyExpression x => StartsWithItem(x.Receiver),
+            _ => false,
+        };
+
+    // The '[key]' of an item, which an assignment writes and a query reads: one reading for both.
+    private (Expression Key, Token Close)? ReadItemKey()
+    {
+        Position++; // '['
+
+        if (Nested(ParseWhole) is not { } key)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.RightBracket)
+        {
+            Fail(Current, "expected ']' after the key");
+
+            return null;
+        }
+
+        var close = Current;
+        Position++;
+
+        return (key, close);
+    }
+
+    /// <summary>
+    /// The key of the <c>[key]</c> that comes next, or <see langword="null"/> after reporting why it is none.
+    /// </summary>
+    public Expression? ParseItemKey() => ReadItemKey()?.Key;
 
     // What a method is called on: the path before its name.
     private static NameExpression Receiver(NameExpression path) =>
@@ -617,6 +675,9 @@ internal sealed class ExpressionParser(
                 new EquatableArray<Expression>([.. arguments]),
                 method.Location
             )
+            {
+                IsConditional = method.IsConditional,
+            }
             : null;
     }
 

@@ -402,6 +402,19 @@ internal sealed record CollectionQuestionExpr(
     GoodbType Type
 ) : SqlExpr;
 
+/// <summary>
+/// The value of one key of the column of a <c>Map</c> of values (047), NULL where the map has no such key.
+/// </summary>
+/// <param name="Map">The stored map.</param>
+/// <param name="Key">The key, as the text that names it.</param>
+/// <param name="Type">The type of the column.</param>
+internal sealed record MapItemExpr(SqlExpr Map, SqlExpr Key, GoodbType Type) : SqlExpr;
+
+/// <summary>A value as the text that names it as a key of a stored <c>Map</c> (047).</summary>
+/// <param name="Value">The value.</param>
+/// <param name="Type">The type of the keys.</param>
+internal sealed record KeyTextExpr(SqlExpr Value, GoodbType Type) : SqlExpr;
+
 /// <summary>The column of a collection of values as a statement leaves it.</summary>
 /// <param name="Operation">What is done.</param>
 /// <param name="Column">The stored collection.</param>

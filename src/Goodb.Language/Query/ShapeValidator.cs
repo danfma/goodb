@@ -63,9 +63,10 @@ internal sealed class ShapeValidator(
                 continue;
             }
 
-            isValid &= node.IsRef
-                ? ValidateReference(node, entity, recordType, isElement)
-                : IsProperty(node.Name, entity.Model) || ReportUnknown(node, entity.Model);
+            isValid &=
+                node.IsRef || IsReadValues(node, entity.Model)
+                    ? ValidateReference(node, entity, recordType, isElement)
+                    : IsProperty(node.Name, entity.Model) || ReportUnknown(node, entity.Model);
         }
 
         return isValid;
@@ -106,6 +107,9 @@ internal sealed class ShapeValidator(
             )
             .ToList();
 
+    private static bool IsReadValues(ShapeNode node, EntityModel entity) =>
+        entity.References.Any(x => x.Name == node.Name && x.Values is not null);
+
     private bool ValidateReference(
         ShapeNode node,
         CatalogEntity entity,
@@ -118,6 +122,18 @@ internal sealed class ShapeValidator(
             : GroupName.NestedTypeName(recordType, node.Name);
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
+
+        // Values have no members for a shape to read.
+        if (
+            node.IsRef
+            && (
+                IsReadValues(node, entity.Model)
+                || entity.Model.Properties.Any(x => x.Name == node.Name && x.IsValueCollection)
+            )
+        )
+        {
+            return Report(node, DiagnosticDescriptors.ShapeOfValues, node.Name);
+        }
 
         if (reference is null && node.IsSingleMember && IsProperty(node.Name, entity.Model))
         {
@@ -178,6 +194,7 @@ internal sealed class ShapeValidator(
             // An 'owner:' that names nothing, or was not read, is reported with the schema.
             0 when reference.Owner is not null => false,
             > 1 when reference.IsOptionRefused => false,
+            1 when reference.Values is not null => true,
             0 => Report(
                 node,
                 DiagnosticDescriptors.CollectionWithoutBacklink,

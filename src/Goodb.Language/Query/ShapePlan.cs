@@ -92,6 +92,15 @@ internal sealed record Construction(
     IReadOnlyList<ConstructionArgument> Arguments
 ) : ResultValue;
 
+/// <summary>
+/// An entity made of its members, as one item of a map is read whole (047), at a place in the row that its own reader
+/// does not start at.
+/// </summary>
+/// <param name="Type">The class of the entity.</param>
+/// <param name="Members">Its values, under the names of its properties.</param>
+internal sealed record EntityConstruction(string Type, IReadOnlyList<ConstructionArgument> Members)
+    : ResultValue;
+
 /// <summary>A value of a record, under the name of its member where the order of the members is not known.</summary>
 internal sealed record ConstructionArgument(string? Member, ResultValue Value);
 

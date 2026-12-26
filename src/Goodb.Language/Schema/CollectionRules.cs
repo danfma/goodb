@@ -40,6 +40,9 @@ internal static class CollectionRules
     ) =>
         collection.Kind switch
         {
+            _ when ValueMemberProblem(collection, element) is not null => false,
+            // A set of values tells itself apart, and needs no key of the element.
+            ReferenceKind.Set when collection.Values is not null => true,
             // The key of the element ends the order, so it has to be one that can be written.
             ReferenceKind.List => collection.ReadingOrder is not null
                 && !ListProblems(collection, element).Any()
@@ -85,6 +88,11 @@ internal static class CollectionRules
                 yield return unowned;
             }
 
+            if (ValueMemberProblem(collection, element) is { } unreadable)
+            {
+                yield return unreadable;
+            }
+
             if (collection.Kind == ReferenceKind.List)
             {
                 foreach (var problem in ListProblems(collection, element))
@@ -92,14 +100,14 @@ internal static class CollectionRules
                     yield return problem;
                 }
             }
-            else if (collection.Kind == ReferenceKind.Set && collection.Key is null)
+            else if (collection is { Kind: ReferenceKind.Set, Key: null, Values: null })
             {
                 if (WithoutKey(collection, element) is { } keyless)
                 {
                     yield return keyless;
                 }
             }
-            else if (collection.Kind is ReferenceKind.Map or ReferenceKind.Set)
+            else if (collection.Kind == ReferenceKind.Map || collection.Key is not null)
             {
                 var problems = KeyProblems(collection, element).ToList();
 
@@ -114,6 +122,38 @@ internal static class CollectionRules
                 }
             }
         }
+    }
+
+    // What 'value:' names has to be a member that every element has, of the type of the values.
+    private static DiagnosticInfo? ValueMemberProblem(
+        ReferenceModel collection,
+        EntityModel element
+    )
+    {
+        if (collection.Values is not { } values)
+        {
+            return null;
+        }
+
+        var problem = element.Properties.FirstOrDefault(x => x.Name == values.Member) switch
+        {
+            null => MissingMemberProblem(values.Member, element),
+            { IsNullable: true } =>
+                $"'{values.Member}' is optional, and a collection holds no null",
+            var member when member.DslType != values.ElementType =>
+                $"'{values.Member}' is a {member.TypeName}, and the values are {values.ElementType}",
+            _ => null,
+        };
+
+        return problem is null
+            ? null
+            : Report(
+                DiagnosticDescriptors.UnusableValueMember,
+                values.Location,
+                collection.Name,
+                values.Member,
+                problem
+            );
     }
 
     private static DiagnosticInfo? OwnerProblem(

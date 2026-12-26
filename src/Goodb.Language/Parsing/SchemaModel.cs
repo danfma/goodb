@@ -312,6 +312,12 @@ internal sealed record ReferenceModel(
     /// a reference that has columns of its own alone.
     /// </summary>
     public EquatableArray<SharedPart> Shared { get; init; }
+
+    /// <summary>
+    /// What a collection of values reads from the entity that holds them (047), which is its
+    /// <see cref="TargetEntity"/>; null for every other member.
+    /// </summary>
+    public CollectionValues? Values { get; init; }
 }
 
 /// <summary>A member of the target of a reference that a member of its owner holds (040).</summary>

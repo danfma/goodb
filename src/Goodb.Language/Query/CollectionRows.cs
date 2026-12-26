@@ -28,6 +28,9 @@ internal sealed record CollectionRows(
 )
 {
     public bool IsDistinct => Query?.Select.Distinct == true;
+
+    /// <summary>Whether they are the values of a collection that an entity holds (047).</summary>
+    public bool ReadsValues => Name[0] == ReadValuesQuery.Hidden;
 }
 
 /// <summary>A collection of a row: the elements that refer to it.</summary>

@@ -1,0 +1,112 @@
+==================
+One item of a map by its key, and a shape of it (047)
+==================
+
+query item(locale: String) {
+  from p in Product
+  where p.titles[locale]?.text == "x"
+  select { title = p.titles[locale] { text } into Domain.Title, labels = p.labels["a"] }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (index_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (expression
+                      (identifier))))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (string_literal))))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (index_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (expression
+                  (identifier))))
+            (shape_expression
+              (shape_field
+                (expression
+                  (identifier))))
+            (into_clause
+              (qualified_identifier
+                (identifier)
+                (identifier))))
+          (shape_field
+            (identifier)
+            (expression
+              (index_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (expression
+                  (string_literal))))))))))
+
+==================
+A collection of values that an entity holds (047)
+==================
+
+entity Contact {
+  emails: Set<String>(from: Address, value: line, owner: contact);
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))))))

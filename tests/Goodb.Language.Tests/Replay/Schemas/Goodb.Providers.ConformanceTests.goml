@@ -987,3 +987,9 @@ create module stalls;
 create session branch: String;
 create @postgres::policy(branch == session::branch)
 entity Stall { id: Int @primary; branch: String @default(session::branch); name: String; }
+
+create module items;
+create entity Maker { id: Int @primary; }
+create entity Contact { id: Int @primary; maker: Maker; address: String; }
+create entity Ware { id: Int @primary; language: String; day: Date; code: Uuid; maker: Maker?; labels: Map<String, String>; weights: Map<Int, Decimal>; flags: Map<Uuid, Bool>; seen: Map<Date, DateTime>; }
+create @unique(ware, locale) entity WareTitle { id: Int @primary; ware: Ware; locale: String; text: String; note: String?; }

@@ -2803,7 +2803,21 @@ internal sealed partial class UnitParser
                 location = path.Segments[path.Segments.Count - 1].Location;
             }
 
-            members.Add(new CompositionMember(name, value, location));
+            var member = new CompositionMember(name, value, location);
+
+            if (isNamed && StartsItemShape(value))
+            {
+                var node = new ShapeNode(name, false, new([]), location, value);
+
+                if (ParseItemShape(node, depth: 0) is not { } shaped)
+                {
+                    return null;
+                }
+
+                member = member with { Shape = shaped };
+            }
+
+            members.Add(member);
 
             if (Current.Kind == TokenKind.Comma)
             {
@@ -2900,8 +2914,20 @@ internal sealed partial class UnitParser
                     return null;
                 }
 
-                var none = new EquatableArray<ShapeNode>([]);
-                nodes.Add(new ShapeNode(name, false, none, location, value));
+                var computed = new ShapeNode(name, false, new([]), location, value);
+
+                if (!StartsItemShape(value))
+                {
+                    nodes.Add(computed);
+                }
+                else if (ParseItemShape(computed, depth) is { } shaped)
+                {
+                    nodes.Add(shaped);
+                }
+                else
+                {
+                    return null;
+                }
             }
             else if (Current.Kind == TokenKind.Colon)
             {
@@ -2958,6 +2984,23 @@ internal sealed partial class UnitParser
         }
 
         return Expect(TokenKind.RightBrace, "'}' to close the shape") ? nodes : null;
+    }
+
+    // 'name = map[key] { … }' (047), where the item may be named by a 'let' first.
+    private bool StartsItemShape(Expression value) =>
+        Current.Kind == TokenKind.LeftBrace
+        && value is ItemExpression or NameExpression { Segments.Count: 1 };
+
+    private ShapeNode? ParseItemShape(ShapeNode item, int depth)
+    {
+        if (ParseShapeBlock(depth + 1) is not { } children)
+        {
+            return null;
+        }
+
+        var shaped = item with { IsRef = true, Children = new([.. children]) };
+
+        return ParseShapeTarget(shaped);
     }
 
     // shape-node := IDENT ':' IDENT ('.' IDENT)* ; one member of the elements of a collection (034).
@@ -3170,11 +3213,13 @@ internal sealed partial class UnitParser
             return (true, null);
         }
 
-        _pos++;
-        var key = ParseValue();
-        var isRead = key is not null && Expect(TokenKind.RightBracket, "']' after the key");
+        // The same reading as the item a query reads.
+        var parser = NewExpressionParser();
+        var written = parser.ParseItemKey();
+        _pos = parser.Position;
+        var key = ValueOf(written);
 
-        return (isRead, key);
+        return (key is not null, key);
     }
 
     // The word is read by where it is: before the alias of an assignment, so a member, a parameter and an alias may
@@ -3195,8 +3240,20 @@ internal sealed partial class UnitParser
     private Expression? ParseExpression()
     {
         var from = Current.Start;
+        var parser = NewExpressionParser();
+        var expression = parser.Parse();
+        _pos = parser.Position;
 
-        var parser = new ExpressionParser(
+        if (expression is not null && Current.Kind == TokenKind.EndOfFile)
+        {
+            _end = CutShortEnd.Of(expression, from);
+        }
+
+        return expression;
+    }
+
+    private ExpressionParser NewExpressionParser() =>
+        new(
             _filePath,
             _tokens,
             _pos,
@@ -3209,17 +3266,6 @@ internal sealed partial class UnitParser
             _nesting,
             _said
         );
-
-        var expression = parser.Parse();
-        _pos = parser.Position;
-
-        if (expression is not null && Current.Kind == TokenKind.EndOfFile)
-        {
-            _end = CutShortEnd.Of(expression, from);
-        }
-
-        return expression;
-    }
 
     private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
     {
@@ -3244,11 +3290,10 @@ internal sealed partial class UnitParser
     }
 
     // value := expression
-    private CommandValue? ParseValue()
-    {
-        var expression = ParseExpression();
+    private CommandValue? ParseValue() => ValueOf(ParseExpression());
 
-        return expression switch
+    private CommandValue? ValueOf(Expression? expression) =>
+        expression switch
         {
             null => null,
             ParameterExpression x => new CommandValue(
@@ -3270,7 +3315,6 @@ internal sealed partial class UnitParser
                 when _bindingNames.Contains(x.Segments[0].Text) => Referred(x.Segments[0]),
             var x => Computed(x),
         };
-    }
 
     // The value of a binding, by its name.
     private CommandValue Referred(NameSegment binding)

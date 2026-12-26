@@ -26,14 +26,37 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
     private EntityCatalog Entities => context.Entities;
 
-    public ShapePlan Shape(string resultType, QueryModel query, CatalogEntity entity)
+    public ShapePlan Shape(string resultType, QueryModel query, CatalogEntity entity) =>
+        Shape(resultType, query, entity, query.Shape!.Nodes);
+
+    /// <summary>A projection that reads what only a shape can, as the collections of values of an entity (047).</summary>
+    public ShapePlan Projection(string resultType, QueryModel query, CatalogEntity entity) =>
+        Shape(resultType, query, entity, NodesOf(query));
+
+    /// <summary>The members that a projection names, as the nodes of a shape.</summary>
+    public static EquatableArray<ShapeNode> NodesOf(QueryModel query) =>
+        new([
+            .. query.ProjectionFields.Select(x => new ShapeNode(
+                x.Name,
+                false,
+                new EquatableArray<ShapeNode>([]),
+                x.Location ?? query.Body.Location
+            )),
+        ]);
+
+    private ShapePlan Shape(
+        string resultType,
+        QueryModel query,
+        CatalogEntity entity,
+        EquatableArray<ShapeNode> nodes
+    )
     {
         var columns = new RowColumns();
         var joins = new List<SqlJoin>();
 
         var construct = Construct(
             resultType,
-            query.Shape!.Nodes,
+            nodes,
             new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false),
             columns,
             joins,
@@ -60,7 +83,9 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         foreach (var member in query.Composition!.Members)
         {
-            var planned = Member(resultType, member.Name, member.Value, columns, joins);
+            var planned = member.Shape is { } shape
+                ? PlanItem(resultType, shape, columns, joins)
+                : Member(resultType, member.Name, member.Value, columns, joins);
 
             if (planned is not { } value)
             {
@@ -104,6 +129,18 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     {
         scope.Joins = joins;
 
+        if (scope.IsWholeItem(value))
+        {
+            RefuseOptionalParameters(value);
+
+            return WholeItem(value, columns);
+        }
+
+        if (scope.IsReadValues(value) && columns is not ElementColumns)
+        {
+            return ReadValues(recordType, name, value, columns);
+        }
+
         if (scope.IsCollection(value))
         {
             if (columns is ElementColumns)
@@ -116,16 +153,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return Collection(recordType, name, value, columns);
         }
 
-        foreach (var used in value.DescendantsAndSelf().OfType<ParameterExpression>())
-        {
-            if (context.Query.DeclaredParameters.Any(x => x.Name == used.Name && x.IsOptional))
-            {
-                scope.Invalid(
-                    used.Location,
-                    $"'{used.Name}' is optional, and 'select' has no 'when' to leave it out"
-                );
-            }
-        }
+        RefuseOptionalParameters(value);
 
         if (new PredicateTranslator(scope).Read(value) is not { } operand)
         {
@@ -148,6 +176,181 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 clrType,
                 operand.CanBeNull
             )
+        );
+    }
+
+    private void RefuseOptionalParameters(Expression value)
+    {
+        foreach (var used in value.DescendantsAndSelf().OfType<ParameterExpression>())
+        {
+            if (context.Query.DeclaredParameters.Any(x => x.Name == used.Name && x.IsOptional))
+            {
+                scope.Invalid(
+                    used.Location,
+                    $"'{used.Name}' is optional, and 'select' has no 'when' to leave it out"
+                );
+            }
+        }
+    }
+
+    // A collection of values that an entity holds, by its path or by a 'let' of it.
+    private (ResultType Type, ResultValue Read)? ReadValues(
+        string recordType,
+        string name,
+        Expression value,
+        IShapeColumns columns
+    )
+    {
+        if (scope.Collections!.Owned(value) is not { } owned)
+        {
+            return null;
+        }
+
+        var type = GroupName.NestedTypeName(recordType, name);
+
+        return PlanCollection(
+            type,
+            new ShapeNode(name, true, new EquatableArray<ShapeNode>([]), value.Location),
+            owned,
+            SourceOf(owned.Entity, context.Alias(name, scope.Aliases)),
+            columns
+        );
+    }
+
+    private TableSource SourceOf(CatalogEntity entity, string alias) =>
+        new(EntityTables.Of(entity.Model, entity.DefaultSchema, Convention), alias);
+
+    // The row of an item, which a 'let' named or which is joined here.
+    private RowSymbol? ItemRow(Expression value) =>
+        scope.ItemNamed(value)
+        ?? (value.Unwrapped is ItemExpression item ? scope.Collections!.ItemRow(item) : null);
+
+    // The entity of an item as its class, null where there is no item of the key.
+    private (ResultType Type, ResultValue Read)? WholeItem(Expression value, IShapeColumns columns)
+    {
+        if (
+            ItemRow(value) is not { } row
+            || PresenceOf(row, value.Location, columns) is not { } isAbsent
+        )
+        {
+            return null;
+        }
+
+        var element = new Owner(row.Entity, row.SqlAlias, IsRoot: false, MayBeAbsent: true);
+        var members = row
+            .Entity.Model.Properties.Select(x => new ConstructionArgument(
+                x.Name,
+                PlanValue(x, element, columns).Read
+            ))
+            .ToList();
+
+        foreach (var reference in EntityColumns.ToOne(row.Entity.Model))
+        {
+            members.AddRange(HeldKeys(element, reference, columns));
+        }
+
+        var type = row.Entity.ClrName;
+
+        return (
+            new NamedResultType(type, IsNullable: true),
+            new PresentValue(isAbsent, new EntityConstruction(type, members))
+        );
+    }
+
+    // The keys that a row holds of what it refers to, which the class of its entity has as properties.
+    private IEnumerable<ConstructionArgument> HeldKeys(
+        Owner element,
+        ReferenceModel reference,
+        IShapeColumns columns
+    ) =>
+        Entities
+            .ColumnsOf(element.Entity, reference, Convention)
+            .Own()
+            .Select(x =>
+            {
+                var type = GoodbType.From(x.DslType);
+
+                var read = columns.ReadValue(
+                    new ColumnExpr(element.Alias, x.Column, type),
+                    type,
+                    EntityKeyProperties.ClrType(x.DslType),
+                    !reference.IsRequired
+                );
+
+                return new ConstructionArgument(x.Property, read);
+            });
+
+    private ResultValue? PresenceOf(RowSymbol row, LocationInfo location, IShapeColumns columns)
+    {
+        if (scope.PresenceColumn(row.Entity) is not var (column, type))
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                location,
+                $"'{row.Entity.Model.Name}' has no required member that says whether the item is there"
+            );
+
+            return null;
+        }
+
+        return columns.IsAbsent(
+            new ColumnExpr(row.SqlAlias, column, GoodbType.From(type)),
+            EntityKeyProperties.ClrType(type)
+        );
+    }
+
+    // 'name = map[key] { … }': the shape of the entity of the item, null where there is none.
+    private (ResultType Type, ResultValue Read)? PlanItem(
+        string recordType,
+        ShapeNode node,
+        IShapeColumns columns,
+        List<SqlJoin> joins
+    )
+    {
+        var value = node.Value!;
+        scope.Joins = joins;
+
+        if (!scope.IsWholeItem(value))
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                value.Location,
+                "only an item of a map of entities takes a shape"
+            );
+
+            return null;
+        }
+
+        RefuseOptionalParameters(value);
+
+        if (ItemRow(value) is not { } row)
+        {
+            return null;
+        }
+
+        var type = GroupName.NestedTypeName(recordType, node.Name);
+
+        var isValid = new ShapeValidator(
+            context.Query.Name,
+            Entities,
+            context.Diagnostics,
+            context.Names
+        ).Validate(node.Children, row.Entity, type, isElement: true);
+
+        if (!isValid || PresenceOf(row, value.Location, columns) is not { } isAbsent)
+        {
+            context.IsUnreadable = true;
+
+            return null;
+        }
+
+        var element = new Owner(row.Entity, row.SqlAlias, IsRoot: false, MayBeAbsent: true);
+        var construct = Construct(type, node.Children, element, columns, joins, node.Into);
+        var typeName = new BuiltType(type, node.Into?.TypeName).Name;
+
+        return (
+            new NamedResultType(typeName, IsNullable: true),
+            new PresentValue(isAbsent, construct)
         );
     }
 
@@ -372,8 +575,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         foreach (var node in nodes)
         {
             var planned =
-                node.Value is { } value ? Member(recordType, node.Name, value, columns, joins)
-                : node.IsRef ? PlanReference(recordType, node, owner, columns, joins)
+                node is { Value: { }, IsRef: true } ? PlanItem(recordType, node, columns, joins)
+                : node.Value is { } value ? Member(recordType, node.Name, value, columns, joins)
+                : node.IsRef || IsReadValues(node, owner)
+                    ? PlanReference(recordType, node, owner, columns, joins)
                 : PlanScalar(node, owner, columns);
 
             if (planned is not var (type, read))
@@ -403,6 +608,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         return PlanValue(property, owner, columns);
     }
+
+    // A name alone is a value of the row, or the collection of values that an entity holds for it.
+    private static bool IsReadValues(ShapeNode node, Owner owner) =>
+        owner.Entity.Model.References.Any(x => x.Name == node.Name && x.Values is not null);
 
     private (ResultType Type, ResultValue Read) PlanValue(
         PropertyModel property,
@@ -439,16 +648,24 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             ? PlanCollection(
                 type,
                 node,
-                owner,
-                reference,
-                target,
-                new TableSource(
-                    EntityTables.Of(target.Model, target.DefaultSchema, Convention),
-                    alias
-                ),
+                Owned(owner, reference, target),
+                SourceOf(target, alias),
                 columns
             )
             : PlanToOne(type, node, owner, reference, target, alias, columns, joins);
+    }
+
+    private OwnedCollection Owned(Owner owner, ReferenceModel reference, CatalogEntity target)
+    {
+        var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
+
+        return new OwnedCollection(
+            target,
+            reference,
+            backlink,
+            owner.Alias,
+            Entities.ColumnsOf(target, backlink, Convention)
+        );
     }
 
     private (ResultType Type, ResultValue Read) PlanToOne(
@@ -506,20 +723,25 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     private (ResultType Type, ResultValue Read) PlanCollection(
         string type,
         ShapeNode node,
-        Owner owner,
-        ReferenceModel reference,
-        CatalogEntity target,
+        OwnedCollection owned,
         TableSource source,
         IShapeColumns columns
     )
     {
+        var (target, reference) = (owned.Entity, owned.Reference);
+
+        // What 'value:' names stands for each element, as a member written after ':' does.
+        var single = reference.Values is { } values
+            ? new EquatableArray<string>([values.Member])
+            : node.Member;
+        var isSingle = node.IsSingleMember || reference.Values is not null;
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false);
 
         // One member stands for the element itself, so that there is no record.
-        var (elementType, construct) = node.IsSingleMember
-            ? PlanMember(node.Member, element, elementColumns)
+        var (elementType, construct) = isSingle
+            ? PlanMember(single, element, elementColumns)
             : (
                 new NamedResultType(new BuiltType(type, node.Into?.TypeName).Name),
                 (ResultValue)Construct(
@@ -532,21 +754,12 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 )
             );
 
-        var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
-        var owned = Entities.ColumnsOf(target, backlink, Convention);
-
-        var belongsToOwner = new OwnedCollection(
-            target,
-            reference,
-            backlink,
-            owner.Alias,
-            owned
-        ).Correlation(source.Alias!);
+        var belongsToOwner = owned.Correlation(source.Alias!);
 
         var key = KeyOf(reference, element, elementColumns);
 
         var comparer =
-            reference.Kind == ReferenceKind.Set && !node.IsSingleMember
+            reference.Kind == ReferenceKind.Set && !isSingle
                 ? Comparer(type, node, reference, target)
                 : null;
 
@@ -554,16 +767,25 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var order = new ListOrder(target, source.Alias!, Convention, Entities).OwnOrder(reference);
 
-        var rows = new SelectBlock(
-            source,
-            [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))]
-        )
+        // The value is the key of a set of values, which the database then gives once.
+        var isDistinct = reference is { Kind: ReferenceKind.Set, Values: not null };
+        List<SqlSelectItem> items = isDistinct
+            ? [.. elementColumns.Items]
+            : [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))];
+
+        var rows = new SelectBlock(source, new([.. items]))
         {
             Joins = [.. elementJoins],
             Where = [belongsToOwner],
             OrderBy = [.. order],
             IsOrderTotal = order.Count > 0,
+            Distinct = isDistinct,
         };
+
+        if (isDistinct)
+        {
+            context.CheckDistinct(rows);
+        }
 
         var collection = new CollectionItem(rows, source.Alias!);
 

@@ -60,6 +60,7 @@ internal static class ShapeWriter
             CollectionValue x =>
                 $"{MethodScope.CollectionReaderPrefix + x.Reader}(reader.GetCollection({x.Ordinal}))",
             Construction x => Construct(x),
+            EntityConstruction x => Entity(x),
             PresentValue x => $"{Value(x.IsAbsent)} ? null : {Value(x.Value)}",
             _ => throw new System.NotSupportedException($"Unknown result value: {value}"),
         };
@@ -104,6 +105,16 @@ internal static class ShapeWriter
         );
 
         return $"new {type}({string.Join(", ", arguments)})";
+    }
+
+    // The properties of the class are what the members of the entity are named, and are set one by one.
+    private static string Entity(EntityConstruction entity)
+    {
+        var members = entity.Members.Select(x =>
+            $"{Naming.ToPascalCase(x.Member!)} = {Value(x.Value)}"
+        );
+
+        return $"new {entity.Type} {{ {string.Join(", ", members)} }}";
     }
 
     private static string Declaration(CollectionDeclaration declaration) =>

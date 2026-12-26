@@ -857,6 +857,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
             CollectionTextExpr c => RenderCollectionText(RenderExpr(c.Operand, numbered), c.Type),
+            MapItemExpr c => RenderMapItem(
+                c,
+                RenderExpr(c.Map, numbered),
+                RenderExpr(c.Key, numbered)
+            ),
+            KeyTextExpr c => RenderKeyText(RenderExpr(c.Value, numbered), c.Type),
             CollectionQuestionExpr c => RenderCollectionQuestion(
                 c,
                 RenderExpr(c.Column, numbered),
@@ -979,6 +985,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes a collection of values as one JSON text. SQLite stores it as one, so it is the column itself.</summary>
     protected virtual string RenderCollectionText(string sql, GoodbType type) => sql;
+
+    /// <summary>Writes the value of one key of a map, over operands already written.</summary>
+    protected abstract string RenderMapItem(MapItemExpr item, string map, string key);
+
+    /// <summary>Writes a value as the text that names it as a key of a stored map.</summary>
+    protected abstract string RenderKeyText(string value, GoodbType type);
 
     /// <summary>Writes a question about a collection of values, over operands already written.</summary>
     protected abstract string RenderCollectionQuestion(

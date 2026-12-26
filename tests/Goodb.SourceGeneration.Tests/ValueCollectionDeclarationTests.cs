@@ -192,8 +192,7 @@ public sealed class ValueCollectionDeclarationTests
 
     [Test]
     [Arguments("values: Set<String>(table: \"x\");", "'table'")]
-    [Arguments("values: Set<String>(from: id);", "'from'")]
-    public async Task A_table_or_a_source_of_the_values_does_not_exist_yet(
+    public async Task A_table_of_the_values_does_not_exist_yet(
         string member,
         string says
     )

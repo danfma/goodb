@@ -59,7 +59,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             NegationExpression x => Numbers.Negation(x, expected),
             BitExpression x => Numbers.Bits(x),
             PrefixExpression x => Numbers.Prefix(x, expected),
+            CallExpression x when IsNeedless(x.Receiver, x.IsConditional) => Needless(
+                (ItemExpression)x.Receiver,
+                x.Method,
+                x.Location
+            ),
             CallExpression x when IsAggregate(x) => scope.Aggregate(x),
+            CallExpression { Method: "Contains" or "ContainsKey" } x
+                when scope.IsReadValues(x.Receiver) => scope.SearchValues(x),
             CallExpression x when scope.IsValueCollection(x.Receiver) => new ValueCollectionSearch(
                 scope,
                 this
@@ -68,7 +75,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             CallExpression x => Texts.Call(x),
             SubqueryExpression x => scope.Subquery(x),
             LambdaExpression x => Misplaced(x),
-            PropertyExpression x => Texts.Property(x),
+            ItemExpression x => Item(x),
+            PropertyExpression x => Property(x),
             LikeExpression x => Texts.Like(x),
             ChoiceExpression x => Choice(x, expected),
             CoalesceExpression x => Coalesce(x, expected),
@@ -82,6 +90,62 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 $"Unknown expression: {expression.GetType().Name}"
             ),
         };
+
+    // A value of a column is read with its key; rows of their own are for the scope to find.
+    private Operand? Item(ItemExpression item) =>
+        scope.IsValueCollection(item.Receiver)
+            ? new ValueCollectionSearch(scope, this).Item(item)
+            : scope.Item(item, []);
+
+    // A member of an item that is an entity is a member of a row; anything else is a property of a value.
+    private Operand? Property(PropertyExpression property)
+    {
+        if (ItemOf(property) is var (item, path))
+        {
+            return scope.Item(item, path);
+        }
+
+        return IsNeedless(property.Receiver, property.IsConditional)
+            ? Needless((ItemExpression)property.Receiver, property.Name, property.Location)
+            : Texts.Property(property);
+    }
+
+    // The item of entities that a path of members starts at, with the path, or null.
+    private (ItemExpression Item, IReadOnlyList<NameSegment> Path)? ItemOf(
+        PropertyExpression property
+    )
+    {
+        var path = new List<NameSegment>();
+        Expression receiver = property;
+
+        while (receiver is PropertyExpression x)
+        {
+            path.Insert(0, new NameSegment(x.Name, x.Location, x.IsConditional));
+            receiver = x.Receiver;
+        }
+
+        return receiver is ItemExpression item && scope.IsEntityItem(item) ? (item, path) : null;
+    }
+
+    // '?.' after a value, which is followed by a property or a method and no member.
+    private bool IsNeedless(Expression receiver, bool isConditional) =>
+        isConditional && receiver is ItemExpression item && !scope.IsEntityItem(item);
+
+    private Operand? Needless(ItemExpression item, string member, LocationInfo location)
+    {
+        var map = item.Receiver is NameExpression name
+            ? name.Segments[name.Segments.Count - 1].Text
+            : "map";
+
+        scope.Report(
+            DiagnosticDescriptors.NeedlessConditionalAccess,
+            location,
+            map + "[…]",
+            member
+        );
+
+        return null;
+    }
 
     private Operand? OneValue(Expression expression, string written)
     {
@@ -455,7 +519,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     private Operand? NullTest(NullTestExpression test)
     {
         var isTested =
-            test.Operand is NameExpression
+            test.Operand is NameExpression or ItemExpression
+            || test.Operand is PropertyExpression property && ItemOf(property) is not null
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
             || (test.Operand is CallExpression call && IsAggregate(call));
 
@@ -465,9 +530,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        var operand = test.Operand is NameExpression name
-            ? scope.RowPresence(name) ?? (scope.IsKey(name) ? Whole(name) : Name(name))
-            : Translate(test.Operand, expected: null);
+        var operand = test.Operand switch
+        {
+            NameExpression name => scope.RowPresence(name)
+                ?? (scope.IsKey(name) ? Whole(name) : Name(name)),
+            // An item of entities is there or not, as a row is.
+            ItemExpression item when scope.IsEntityItem(item) => scope.ItemPresence(item),
+            _ => Translate(test.Operand, expected: null),
+        };
 
         return operand is null
             ? null
@@ -526,7 +596,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             written.Location
         );
 
-        return scope.IsValueCollection(name) ? name : null;
+        return scope.IsValueCollection(name) || scope.IsReadValues(name) ? name : null;
     }
 
     private Operand? InList(Operand operand, ParameterExpression parameter, bool negated)
@@ -657,9 +727,27 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var left = literalOnTheLeft ? secondOperand : firstOperand;
         var right = literalOnTheLeft ? firstOperand : secondOperand;
 
+        return Compare(left, right, comparison.Operator, comparison.Location) is { } sql
+            ? new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull }
+            : null;
+    }
+
+    /// <summary>
+    /// The condition that a column holds <paramref name="key"/>, or null after reporting why the two are not compared.
+    /// </summary>
+    public SqlExpr? Matches(Operand column, Operand key, LocationInfo location) =>
+        Compare(column, key, ComparisonOperator.Equal, location);
+
+    private ComparisonExpr? Compare(
+        Operand left,
+        Operand right,
+        ComparisonOperator comparison,
+        LocationInfo location
+    )
+    {
         if (left.Type.MixesInstantWith(right.Type))
         {
-            scope.Mixed(left, right, comparison.Location);
+            scope.Mixed(left, right, location);
 
             return null;
         }
@@ -671,7 +759,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 scope.Incomparable(
                     left,
                     right,
-                    comparison.Location,
+                    location,
                     $"a value of type {left.TypeName} cannot be compared with a value of type {right.TypeName}{WithoutCast(left.Type, right.Type)}"
                 );
 
@@ -681,28 +769,21 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             (left, right) = asText;
         }
 
-        if (!Supports(left.Type, comparison.Operator))
+        if (!Supports(left.Type, comparison))
         {
-            scope.Unsupported(
-                left.Member ?? right.Member,
-                left.Type,
-                comparison.Operator,
-                comparison.Location
-            );
+            scope.Unsupported(left.Member ?? right.Member, left.Type, comparison, location);
 
             return null;
         }
 
         var compared = left.Type.ComparedWith(right.Type);
 
-        var sql = new ComparisonExpr(
+        return new ComparisonExpr(
             Compared(left, right, compared),
-            comparison.Operator,
+            comparison,
             Compared(right, left, compared),
             compared
         );
-
-        return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };
     }
 
     private Operand? Literal(LiteralExpression literal, GoodbType? expected, PropertyModel? against)

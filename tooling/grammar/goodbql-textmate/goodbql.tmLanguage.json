@@ -446,6 +446,21 @@
           "include": "#number"
         },
         {
+          "comment": "`from:` names an entity (047); the other options name members.",
+          "match": "\\b(from)\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.goodbql"
+            },
+            "2": {
+              "name": "keyword.operator.goodbql"
+            },
+            "3": {
+              "name": "entity.name.type.goodbql"
+            }
+          }
+        },
+        {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)",
           "name": "variable.other.property.goodbql"
         },

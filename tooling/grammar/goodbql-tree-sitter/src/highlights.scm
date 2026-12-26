@@ -109,6 +109,9 @@
 (collection_option name: (identifier) @property)
 (option_member member: (identifier) @property)
 (option_member "desc" @keyword)
+; 047: `from:` names an entity, the other options name members
+((collection_option name: (identifier) @property (option_member member: (identifier) @type))
+  (#eq? @property "from"))
 
 ; Operators
 (binary_operator) @operator

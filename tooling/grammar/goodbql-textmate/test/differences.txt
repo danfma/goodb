@@ -18,3 +18,10 @@ tests/Goodb.Providers.ConformanceTests/schema/library.goql:count:value:variable:
 tests/Goodb.Providers.ConformanceTests/schema/library.goql:pages:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/store.goql:x:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/store.goql:y:value:variable:3
+
+# The same after a '=>' in the collections of values that an entity holds (047), where the parameter of a lambda is the
+# value itself.
+tests/Goodb.Providers.ConformanceTests/schema/items.goql:x:value:variable:4
+
+# A name after 'in' that a 'let' gave: TextMate takes it for a member that is a collection of values.
+tests/Goodb.Providers.ConformanceTests/schema/items.goql:written:value:property:1

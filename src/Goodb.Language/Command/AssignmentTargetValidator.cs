@@ -33,6 +33,22 @@ internal sealed class AssignmentTargetValidator(
     // FR-020/021: the target may be a value member or a single reference ('alias.ref = expr' writes its key).
     private IEnumerable<DiagnosticInfo> OfAssignment(Assignment assignment)
     {
+        // Values that another entity holds are written there.
+        if (
+            _entity.References.FirstOrDefault(x => x.Name == assignment.Column) is
+            { Values: not null } read
+        )
+        {
+            yield return Report(
+                DiagnosticDescriptors.WriteOfReadValues,
+                assignment.ColumnLocation!,
+                read.Name,
+                read.TargetEntity
+            );
+
+            yield break;
+        }
+
         var isMember =
             _entity.Properties.Any(x => x.Name == assignment.Column)
             || IsSingleReference(assignment.Column);

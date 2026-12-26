@@ -20,7 +20,7 @@ internal static class SetShapeRules
         path.TargetPaths.Count == 0
             ? nodes.Any(x => IsMember(x, path.Member))
             : nodes.Any(x =>
-                x.IsRef
+                x is { IsRef: true, Value: null }
                 && x.Name == path.Member
                 && path.TargetPaths.All(target => Selects(x.Children, target, from: 0))
             );
@@ -34,7 +34,9 @@ internal static class SetShapeRules
         from == path.Count - 1
             ? nodes.Any(x => IsMember(x, path[from]))
             : nodes.Any(x =>
-                x.IsRef && x.Name == path[from] && Selects(x.Children, path, from + 1)
+                x is { IsRef: true, Value: null }
+                && x.Name == path[from]
+                && Selects(x.Children, path, from + 1)
             );
 
     // What the shape computes under the name of a member is not that member.

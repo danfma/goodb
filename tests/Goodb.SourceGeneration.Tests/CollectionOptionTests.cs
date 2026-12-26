@@ -51,9 +51,7 @@ public sealed class CollectionOptionTests
     [Arguments("items: List<Line>(order: id, key: code);", "'key'", "a List takes 'order'")]
     [Arguments("items: Map<Long, Line>(key: id, order: id);", "'order'", "a Map takes 'key'")]
     [Arguments("items: List<Line>(sort: id);", "'sort'", "a List takes 'order'")]
-    [Arguments("items: List<Line>(from: id);", "'from'", "a List takes 'order'")]
     [Arguments("items: List<Line>(order: id, table: \"x\");", "'table'", "a List takes 'order'")]
-    [Arguments("items: List<Line>(order: id, value: 1);", "'value'", "a List takes 'order'")]
     [Arguments("items: List<Line>(order: id, order: position);", "twice", "a List takes 'order'")]
     [Arguments("items: List<Line>(order: \"position\");", "without quotes", "a List takes 'order'")]
     [Arguments("items: List<Line>(order: []);", "'order' takes", "a List takes 'order'")]
@@ -73,6 +71,21 @@ public sealed class CollectionOptionTests
         await Assert.That(diagnostics[0]).StartsWith("ORM300 ");
         await Assert.That(diagnostics[0]).Contains(says);
         await Assert.That(diagnostics[0]).Contains(takes);
+    }
+
+    [Test]
+    [Arguments("items: List<Line>(from: id);", "'from'")]
+    [Arguments("items: List<Line>(order: id, value: 1);", "'value'")]
+    public async Task What_says_values_read_from_an_entity_is_not_of_entities(
+        string member,
+        string says
+    )
+    {
+        var diagnostics = Of(member);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM406 ");
+        await Assert.That(diagnostics[0]).Contains(says);
     }
 
     [Test]
