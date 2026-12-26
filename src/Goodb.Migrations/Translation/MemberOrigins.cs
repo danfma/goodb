@@ -56,7 +56,7 @@ internal sealed class MemberOrigins
         switch (step)
         {
             case MemberStep member:
-                Read(member.Alteration, member.Change, member);
+                Read(member);
                 break;
 
             // A 'declare' is one step: what it says of its members is in its changes.
@@ -66,31 +66,69 @@ internal sealed class MemberOrigins
         }
     }
 
+    private void Read(MemberStep step)
+    {
+        var name = (step.Alteration.Entity.Module!, step.Alteration.Entity.Name);
+
+        // The name that the entity has after the step, or had before it when the step takes it away.
+        if (
+            IdsByName(step.After).TryGetValue(name, out var id)
+            || IdsByName(step.Before).TryGetValue(name, out id)
+        )
+        {
+            Read(id, step.Change);
+        }
+    }
+
+    // The statements of a 'declare' are followed in order, since one may give an entity the name that the next alters.
     private void Read(Declare declare, ReplayStep step)
     {
-        foreach (var alteration in declare.Changes.OfType<AlterEntity>())
+        var entities = IdsByName(step.Before);
+
+        foreach (var statement in declare.Changes)
         {
-            foreach (var change in alteration.Changes)
+            switch (statement)
             {
-                Read(alteration, change, step);
+                case RenameEntity { From: var from, To: var to }
+                    when entities.Remove((from.Module!, from.Name), out var renamed):
+                    entities[(to.Module!, to.Name)] = renamed;
+                    break;
+                case RenameModule { From: var from, To: var to }:
+                    Move(entities, from.Name, to.Name);
+                    break;
+                case AlterEntity alteration
+                    when entities.TryGetValue(
+                        (alteration.Entity.Module!, alteration.Entity.Name),
+                        out var altered
+                    ):
+                    foreach (var change in alteration.Changes)
+                    {
+                        Read(altered, change);
+                    }
+
+                    break;
             }
         }
     }
 
-    private void Read(AlterEntity alteration, MemberChange change, ReplayStep step)
+    private static void Move(
+        Dictionary<(string Module, string Name), int> entities,
+        string from,
+        string to
+    )
     {
-        var (module, name) = (alteration.Entity.Module!, alteration.Entity.Name);
-
-        // The name that the entity has after the step, or had before it when the step takes it away.
-        if ((IdOf(step.After, module, name) ?? IdOf(step.Before, module, name)) is { } id)
+        foreach (var (name, id) in entities.Where(x => x.Key.Module == from).ToList())
         {
-            Read(id, change);
+            entities.Remove(name);
+            entities[(to, name.Name)] = id;
         }
     }
 
-    private static int? IdOf(SchemaState state, string module, string name) =>
-        state.Identities.FirstOrDefault(x => x.Module == module && x.Entity == name)?.Id
-        ?? state.Entities.FirstOrDefault(x => x.Module == module && x.Entity.Name == name)?.Id;
+    private static Dictionary<(string Module, string Name), int> IdsByName(SchemaState state) =>
+        state
+            .Identities.Select(x => (Key: (x.Module, x.Entity), x.Id))
+            .Concat(state.Entities.Select(x => (Key: (x.Module, x.Entity.Name), x.Id)))
+            .ToDictionary(x => x.Key, x => x.Id);
 
     private void Read(int entity, MemberChange change)
     {

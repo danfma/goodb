@@ -38,7 +38,7 @@ internal sealed class MigrationTranslation
     }
 
     /// <param name="files">The migrations that <paramref name="replay"/> read, in its order.</param>
-    /// <param name="replay">A replay without diagnostics.</param>
+    /// <param name="replay">A replay without diagnostics, but those of a <c>todo</c>.</param>
     /// <param name="convention">Its naming convention.</param>
     public static IReadOnlyList<TranslatedMigration> Of(
         IReadOnlyList<MigrationFile> files,
