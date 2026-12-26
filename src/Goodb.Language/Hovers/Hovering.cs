@@ -57,6 +57,7 @@ internal static class Hovering
     )
     {
         var places = new List<MemberPlace>();
+        var catalog = new EntityCatalog(project.Entities, string.Empty);
 
         foreach (var file in project.Files)
         {
@@ -84,19 +85,21 @@ internal static class Hovering
                 {
                     if (reference.Kind == ReferenceKind.Ref)
                     {
-                        places.Add(
-                            new MemberPlace(
-                                entity.Name,
-                                table.Schema!,
-                                table.Name,
-                                EntityColumns.ForeignKeyColumn(reference, convention)
-                            )
+                        // A composite key is held in several columns.
+                        places.AddRange(
+                            ColumnsOfReference(catalog, file, entity, reference, convention)
+                                .Select(x => new MemberPlace(
+                                    entity.Name,
+                                    table.Schema!,
+                                    table.Name,
+                                    x
+                                ))
                         );
                     }
                     else
                     {
                         places.AddRange(
-                            PlacesOfElements(project, file, entity, reference, convention)
+                            PlacesOfElements(project, catalog, file, entity, reference, convention)
                         );
                     }
                 }
@@ -110,6 +113,7 @@ internal static class Hovering
     // one that two other modules declare, names none.
     private static IEnumerable<MemberPlace> PlacesOfElements(
         CheckedProject project,
+        EntityCatalog catalog,
         CheckedFile file,
         EntityModel owner,
         ReferenceModel collection,
@@ -126,14 +130,29 @@ internal static class Hovering
 
         var table = EntityTables.Of(element.Model, element.DefaultSchema, convention);
 
-        return Backlinks
-            .Of(element.Model, owner, collection)
-            .Select(x => new MemberPlace(
-                $"{element.Model.Name}.{x.Name}",
+        return
+            from backlink in Backlinks.Of(element.Model, owner, collection)
+            from column in KeyColumns
+                .OfReference(backlink, catalog.Target(element, backlink), x => x.Model, catalog.Target, convention)
+                .Select(x => x.Column)
+            select new MemberPlace(
+                $"{element.Model.Name}.{backlink.Name}",
                 table.Schema!,
                 table.Name,
-                EntityColumns.ForeignKeyColumn(x, convention),
+                column,
                 IsOfElements: true
-            ));
+            );
     }
+
+    // The entity is the one of its module, which the member is declared in or copied into.
+    private static IEnumerable<string> ColumnsOfReference(
+        EntityCatalog catalog,
+        CheckedFile file,
+        EntityModel entity,
+        ReferenceModel reference,
+        NamingConvention convention
+    ) =>
+        catalog.Find(entity.Name, file.Schema.ModuleName) is { } owner
+            ? catalog.ColumnsOf(owner, reference, convention).Select(x => x.Column)
+            : [EntityColumns.ForeignKeyColumn(reference, convention)];
 }
