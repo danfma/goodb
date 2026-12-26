@@ -87,52 +87,34 @@ internal static class QueryEmitter
         // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
         // mirrors it ({Method}Result).
         var methodName = Naming.ToPascalCase(query.Name);
-        string resultType;
+        var resultType = UnitSignature.ResultType(query, plan, root);
         string materializer;
         var shape = plan.Shape;
 
         if (shape is not null)
         {
             // 009: a shape or named values → nested immutable records, or the user's own type of 'into'.
-            resultType = query.IntoType is { } into
-                ? "global::" + into
-                : GroupName.ResultTypeName(query.Group, methodName);
-
             projection = ShapeWriter.Records(shape);
             materializer = ShapeWriter.Materializer(shape);
             helpers = ShapeWriter.Declarations(shape);
         }
         else if (query.IsProjection)
         {
-            resultType = GroupName.ResultTypeName(query.Group, methodName);
             projection = BuildProjectionRecord(resultType, query, entity);
             materializer = BuildProjectionMaterializer(resultType, query, entity);
         }
         else
         {
-            resultType = root.ClrName;
             projection = null;
             materializer = $"static reader => new {root.ClrName}(reader)";
         }
 
-        // The declared order (016 FR-022); optional value types become nullable and default to null.
-        var declared = string.Join(
-            ", ",
-            query.Parameters.Select(p =>
-                p.IsOptional
-                    ? $"{p.ClrType}? {MethodScope.Identifier(p.Name)} = default"
-                    : $"{p.ClrType} {MethodScope.Identifier(p.Name)}"
-            )
+        var cancellationToken = UnitSignature.CancellationToken(
+            query.Parameters.Select(x => x.Name)
         );
-
-        var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
-
-        var cancellationToken = MethodScope.CancellationToken(query.Parameters.Select(x => x.Name));
 
         // Inside the extension block the receiver is implicit — no `this` parameter.
-        var writer = new SourceWriter().Open(
-            $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken {cancellationToken} = default)"
-        );
+        var writer = new SourceWriter().Open(UnitSignature.Of(query, plan, root));
 
         UnitWriter.WriteGroupSession(
             writer,

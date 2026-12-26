@@ -95,7 +95,59 @@ internal static class CSharpLexicalRules
         "while",
     };
 
+    private static readonly HashSet<string> Contextual = new(StringComparer.Ordinal)
+    {
+        "yield",
+        "partial",
+        "alias",
+        "global",
+        "assembly",
+        "module",
+        "type",
+        "field",
+        "method",
+        "param",
+        "property",
+        "typevar",
+        "get",
+        "set",
+        "add",
+        "remove",
+        "where",
+        "from",
+        "group",
+        "join",
+        "into",
+        "let",
+        "by",
+        "select",
+        "orderby",
+        "on",
+        "equals",
+        "ascending",
+        "descending",
+        "nameof",
+        "async",
+        "await",
+        "when",
+        "or",
+        "and",
+        "not",
+        "with",
+        "init",
+        "record",
+        "managed",
+        "unmanaged",
+        "required",
+        "scoped",
+        "file",
+        "allows",
+        "extension",
+    };
+
     public static IReadOnlyCollection<string> ReservedKeywords => Keywords;
+
+    public static IReadOnlyCollection<string> ContextualKeywords => Contextual;
 
     public static bool IsReservedKeyword(string name) => Keywords.Contains(name);
 
