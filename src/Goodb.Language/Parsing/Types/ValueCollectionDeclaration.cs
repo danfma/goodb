@@ -29,24 +29,30 @@ internal sealed class ValueCollectionDeclaration(
         );
 
     /// <summary>
-    /// Reads the options and the annotations of the member and gives its property, or null after reporting why it is
-    /// none. What ends the member is for the caller to read.
+    /// Reads the options and the annotations after the type of the member and gives its property, or null after
+    /// reporting why it is none. What ends the member is for the caller to read.
     /// </summary>
+    /// <param name="member">The member, whose type is the last that was read.</param>
+    /// <param name="inFront">The annotations in front of its name, where they stood before (038).</param>
+    /// <param name="entity">The entity that declares it.</param>
     public PropertyModel? Declare(
         CollectionMember member,
-        IReadOnlyList<Annotation> annotations,
+        IReadOnlyList<Annotation> inFront,
         string entity
     )
     {
         var collection = member.Reference;
         var name = collection.Name;
 
+        var type = tokens.TextFrom(member.First);
         CollectionOptions.RefuseForValues(tokens, collection.Kind);
         var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
+        var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
+        annotations.ReportOldPlace(tokens, "a member", x => $"{name}: {type}{x}");
 
         var declared = DeclarationAnnotations.Read(
             tokens,
-            annotations,
+            annotations.All,
             new AnnotationTarget(DeclarationKind.ValueCollection, name, entity)
         );
 
@@ -82,12 +88,12 @@ internal sealed class ValueCollectionDeclaration(
             return null;
         }
 
-        var type = new ValueCollectionType(collection.Kind, element, key);
+        var columnType = new ValueCollectionType(collection.Kind, element, key);
 
         return new PropertyModel(
             name,
-            type.Name,
-            type.ClrType,
+            columnType.Name,
+            columnType.ClrType,
             IsNullable: false,
             IsPrimary: false,
             IsConcurrency: false,

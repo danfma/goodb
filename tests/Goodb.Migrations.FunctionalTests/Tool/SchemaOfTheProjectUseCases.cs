@@ -10,7 +10,7 @@ public sealed class SchemaOfTheProjectUseCases
         module agenda;
 
         entity Event {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
         }
         """;

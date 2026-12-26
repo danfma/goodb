@@ -18,7 +18,7 @@ public sealed class ReferenceJoinKeyTests
 
     private const string NoKey = "entity Target { name: String; }";
 
-    private const string Owner = "entity Owner { @primary id: Int; target: Target; }";
+    private const string Owner = "entity Owner { id: Int @primary; target: Target; }";
 
     [Test]
     [Arguments(SeveralColumns, new[] { "ORM165", "ORM098" })]

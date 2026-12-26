@@ -3,14 +3,14 @@ module shelf;
 
 @table("tbl_writers")
 entity Writer {
-  @primary @column("writer_pk") id: Int;
-  @column("full_name") @unique name: String;
+  id: Int @primary @column("writer_pk");
+  name: String @column("full_name") @unique;
   works: Set<Work>;
 }
 
 @table("tbl_works")
 entity Work {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
   writer: Writer;
 }

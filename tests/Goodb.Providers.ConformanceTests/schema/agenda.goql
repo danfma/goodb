@@ -1,17 +1,16 @@
 module agenda;
 
-@min("2000-01-01T00:00:00")
-scalar OpeningTime extending LocalDateTime;
+scalar OpeningTime extending LocalDateTime @min("2000-01-01T00:00:00");
 
 entity Shop {
-  @primary id: Int;
+  id: Int @primary;
   opens: OpeningTime;
   visits: Set<Visit>;
 }
 
 @check(at < ends && at <= "2030-01-01T00:00:00")
 entity Visit {
-  @primary id: Int;
+  id: Int @primary;
   at: LocalDateTime;
   ends: LocalDateTime?;
   shop: Shop;
@@ -19,12 +18,12 @@ entity Visit {
 
 # A wall-clock time as a key, and a reference that holds it.
 entity Day {
-  @primary starts: LocalDateTime;
+  starts: LocalDateTime @primary;
   slots: Set<Slot>;
 }
 
 entity Slot {
-  @primary id: Int;
+  id: Int @primary;
   day: Day;
 }
 

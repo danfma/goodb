@@ -12,14 +12,14 @@ public sealed class AbstractReferenceTests
     private const string Party = """
         module app;
 
-        abstract entity Party { @primary id: Int; }
+        abstract entity Party { id: Int @primary; }
         """;
 
     [Test]
-    [Arguments("entity Deal { @primary id: Int; party: Party; }")]
-    [Arguments("entity Deal { @primary id: Int; party: Party?; }")]
-    [Arguments("entity Deal { @primary id: Int; parties: Set<Party>; }")]
-    [Arguments("entity Deal { @primary id: Int; parties: List<Party>; }")]
+    [Arguments("entity Deal { id: Int @primary; party: Party; }")]
+    [Arguments("entity Deal { id: Int @primary; party: Party?; }")]
+    [Arguments("entity Deal { id: Int @primary; parties: Set<Party>; }")]
+    [Arguments("entity Deal { id: Int @primary; parties: List<Party>; }")]
     [Arguments("entity Person extending Party { boss: Party?; }")]
     public async Task Reference_to_an_abstract_entity_is_refused(string entity)
     {
@@ -59,7 +59,7 @@ public sealed class AbstractReferenceTests
             $$"""
             {{Party}}
 
-            entity Deal { @primary id: Int; party: Party; }
+            entity Deal { id: Int @primary; party: Party; }
 
             query deals() { from d in Deal select d { id, party: { id } } }
             query of_party(id: Int) { from d in Deal where d.party.id == id select d }

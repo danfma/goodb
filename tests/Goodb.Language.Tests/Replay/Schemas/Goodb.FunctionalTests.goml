@@ -4,8 +4,8 @@ create @check(created_at <= updated_at)
 entity Resource {
   created_at: DateTime;
   updated_at: DateTime;
-  @primary id: Uuid;
-  @unique name: String;
+  id: Uuid @primary;
+  name: String @unique;
 }
 
 create @check(created_at <= updated_at)
@@ -14,25 +14,25 @@ create @check(created_at <= updated_at)
 entity Booking {
   created_at: DateTime;
   updated_at: DateTime;
-  @primary id: Uuid;
+  id: Uuid @primary;
   resource: Resource;
   day: Int;
   slot: Int;
   start_at: DateTime;
   end_at: DateTime;
 }
-create entity Participant { @primary id: Uuid; booking: Booking; name: String; }
+create entity Participant { id: Uuid @primary; booking: Booking; name: String; }
 
 create module todo;
 
 create entity TodoList {
-  @primary id: Uuid;
-  @unique(name: "todo_list_name_key") name: String;
+  id: Uuid @primary;
+  name: String @unique(name: "todo_list_name_key");
 }
 create entity Todo {
-  @primary id: Uuid;
-  @min_length(1) @max_length(200) title: String;
-  @check(position >= 0) position: Int;
+  id: Uuid @primary;
+  title: String @min_length(1) @max_length(200);
+  position: Int @check(position >= 0);
   done: Bool;
   list: TodoList;
 }

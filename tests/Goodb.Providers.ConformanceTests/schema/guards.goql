@@ -9,15 +9,14 @@ module guards;
 @check(~m + big == 0 && ~m + d > 97.0, name: "guarded_complement")
 @check(+price > 0 && +price < 500 && +1.5 >= price && +m < price && ~m < price, name: "guarded_plus")
 entity Guarded {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   m: Int;
   d: Double;
   big: Long;
   price: Decimal;
-  @one_of("a
-b", "c")
-  s: String;
+  s: String @one_of("a
+b", "c");
   b: Bool;
   day: Date;
   version: Char;

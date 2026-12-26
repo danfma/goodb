@@ -15,7 +15,7 @@ public sealed class NumberLiteralTests
         module app;
 
         entity T {
-          @primary id: Int;
+          id: Int @primary;
           b: Byte?;
           h: Short?;
           n: Int?;
@@ -82,14 +82,14 @@ public sealed class NumberLiteralTests
     [Arguments("mutation m(id: Int) {\n update T t where t.id == id set { t.g = 5. } }", "5.")]
     [Arguments("query q() {\n from t in T where t.g == 5. select t }", "5.")]
     [Arguments("query q() {\n from t in T select { x = 5. } }", "5.")]
-    [Arguments("entity K { @primary id: Int;\n @min(5.) g: Double; }", "5.")]
+    [Arguments("entity K { id: Int @primary;\n g: Double @min(5.); }", "5.")]
     [Arguments(
-        "entity K { @primary id: Int; g: Double; }\n@check(g > 5.) entity L { @primary id: Int; g: Double; }",
+        "entity K { id: Int @primary; g: Double; }\n@check(g > 5.) entity L { id: Int @primary; g: Double; }",
         "5."
     )]
     [Arguments("mutation m() {\n insert T t { t.id = 1 t.g = \u0663.5 } }", "\u0663.5")]
     [Arguments(
-        "entity K { @primary id: Int; n: Int; }\n@check(n > ٣) entity L { @primary id: Int; n: Int; }",
+        "entity K { id: Int @primary; n: Int; }\n@check(n > ٣) entity L { id: Int @primary; n: Int; }",
         "\u0663"
     )]
     public async Task Malformed_number_is_refused_once_wherever_it_is_written(

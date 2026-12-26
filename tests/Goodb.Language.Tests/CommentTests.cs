@@ -20,24 +20,22 @@ public sealed class CommentTests
     private static readonly string[] Breaks = ["\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"];
 
     private const string Source = """
-        @schema("shop")
-        module shop;
+        module shop @schema("shop");
 
-        @max_length(3)
-        scalar Code extending String;
+        scalar Code extending String @max_length(3);
 
         @check(total >= 0)
         @unique(code, buyer)
         entity Order {
-          @primary id: Uuid;
+          id: Uuid @primary;
           total: Decimal;
           code: Code?;
           buyer: Customer;
         }
 
         entity Customer {
-          @primary id: Uuid;
-          @default("new") status: String;
+          id: Uuid @primary;
+          status: String @default("new");
           orders: List<Order>(order: total desc);
         }
 
@@ -88,8 +86,8 @@ public sealed class CommentTests
             module shop;
 
             entity Customer {
-              @primary id: Uuid;
-              @default("a {{mark}} b") site: String; {{mark}} "not a text
+              id: Uuid @primary;
+              site: String @default("a {{mark}} b"); {{mark}} "not a text
             }
             """;
 
@@ -135,9 +133,9 @@ public sealed class CommentTests
             module shop;
 
             entity Customer { // /* not opened
-              @primary id: Uuid;
-              @default("a /* b */ c") site: String;
-              @default("/*") path: String;
+              id: Uuid @primary;
+              site: String @default("a /* b */ c");
+              path: String @default("/*");
             }
             """;
 
@@ -158,7 +156,7 @@ public sealed class CommentTests
             "module shop;",
             "/* one",
             "   two",
-            "*/ entity A { @primary id: Uuid; b: Missing; }"
+            "*/ entity A { id: Uuid @primary; b: Missing; }"
         );
 
         var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
@@ -174,7 +172,7 @@ public sealed class CommentTests
     [Arguments("/* open *")]
     public async Task A_block_comment_that_is_not_closed_is_an_error_at_its_start(string comment)
     {
-        var text = $"module shop;\nentity A {{ @primary id: Uuid; }}\n  {comment}\n";
+        var text = $"module shop;\nentity A {{ id: Uuid @primary; }}\n  {comment}\n";
 
         var problem = UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single();
 
@@ -190,7 +188,7 @@ public sealed class CommentTests
     [Test]
     public async Task A_schema_read_alone_is_told_of_a_comment_that_is_not_closed()
     {
-        var text = "module shop;\nentity A { @primary id: Uuid; }\n  /* open\n";
+        var text = "module shop;\nentity A { id: Uuid @primary; }\n  /* open\n";
 
         var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
 
@@ -204,7 +202,7 @@ public sealed class CommentTests
     [Test]
     public async Task A_schema_read_alone_is_told_of_a_malformed_number()
     {
-        var text = "module shop;\nentity A { @primary id: Int; @max(5.) n: Int; }\n";
+        var text = "module shop;\nentity A { id: Int @primary; n: Int @max(5.); }\n";
 
         var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
 
@@ -232,7 +230,7 @@ public sealed class CommentTests
             $"module shop; {mark} one",
             "/* two",
             "three */",
-            "  entity A { @primary id: Uuid; b: Missing; }"
+            "  entity A { id: Uuid @primary; b: Missing; }"
         );
 
         var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
@@ -244,7 +242,7 @@ public sealed class CommentTests
     [Test]
     public async Task Two_minus_signs_begin_no_comment()
     {
-        var problems = ProblemsOf("module shop;\n-- note\nentity A { @primary id: Uuid; }\n");
+        var problems = ProblemsOf("module shop;\n-- note\nentity A { id: Uuid @primary; }\n");
 
         await Assert.That(problems).Contains("ORM001");
     }

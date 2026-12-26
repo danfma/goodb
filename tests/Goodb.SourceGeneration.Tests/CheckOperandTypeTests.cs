@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CheckOperandTypeTests
 {
     private const string Members = """
-        @primary id: Int;
+        id: Int @primary;
           n: Int; l: Long; f: Float; d: Double; m: Decimal; s: String; c: Char; b: Bool; u: Uuid; u2: Uuid;
           day: Date; time: Time; at: DateTime; wall: LocalDateTime; data: Json; other: Json;
         """;

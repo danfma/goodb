@@ -1,20 +1,18 @@
 module todo;
 
 # Feature 012 custom scalar: constraints declared here are inherited by every member typed `TodoTitle`.
-@min_length(1)
-@max_length(200)
-scalar TodoTitle extending String;
+scalar TodoTitle extending String @min_length(1) @max_length(200);
 
 entity TodoList {
-  @primary id: Uuid;
-  @unique(name: "todo_list_name_key") name: String;
+  id: Uuid @primary;
+  name: String @unique(name: "todo_list_name_key");
   items: Set<Todo>;
 }
 
 entity Todo {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: TodoTitle;
-  @check(position >= 0) position: Int;
+  position: Int @check(position >= 0);
   done: Bool;
   list: TodoList;
 }

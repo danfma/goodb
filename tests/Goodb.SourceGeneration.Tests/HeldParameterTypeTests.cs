@@ -15,12 +15,12 @@ public sealed class HeldParameterTypeTests
         module app;
 
         entity Owner {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
         }
 
         entity A {
-          @primary id: Int;
+          id: Int @primary;
           n: Int; s: String; price: Decimal; ratio: Double; data: Json; owner: Owner;
         }
 

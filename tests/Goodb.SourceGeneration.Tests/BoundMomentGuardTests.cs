@@ -14,8 +14,8 @@ public sealed partial class BoundMomentGuardTests
         module app;
 
         entity Visit {
-          @primary id: Int;
-          @unique code: Int;
+          id: Int @primary;
+          code: Int @unique;
           seen: DateTime;
           left: DateTime;
           note: String;

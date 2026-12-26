@@ -3,32 +3,32 @@ module comparisons;
 
 # A bound with more digits than a double holds: as a double it would let 2 in.
 entity Tally {
-  @primary id: Int;
-  @min(2.0000000000000000001) pick: Int;
+  id: Int @primary;
+  pick: Int @min(2.0000000000000000001);
 }
 
 # Two literals: this one holds for every row.
 @check(-99999999999999999999 < 1)
 entity Floor {
-  @primary id: Int;
+  id: Int @primary;
 }
 
 # Two literals: a fraction that no double holds, beside a whole number.
 @check(1.0000000000000000001 > 1)
 entity Step {
-  @primary id: Int;
+  id: Int @primary;
 }
 
 # A literal among literals, one of them written with a fraction.
 @check(99999999999999999999 in [1, 99999999999999999999.0])
 entity Choice {
-  @primary id: Int;
+  id: Int @primary;
 }
 
 # Two literals: this one holds for no row.
 @check(99999999999999999999 > 100000000000000000000)
 entity Ceiling {
-  @primary id: Int;
+  id: Int @primary;
 }
 
 mutation add_tally(id: Int, pick: Int) { insert Tally t { t.id = id t.pick = pick } }

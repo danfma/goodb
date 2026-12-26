@@ -63,8 +63,8 @@ public sealed class ListPositionTests
         var schema = $$"""
             module app;
             scalar Rank extending {{type}};
-            entity Owner { @primary id: Long; lines: List<Line>(index: rank); }
-            entity Line { @primary id: Long; owner: Owner; text: String; @column("line_rank") rank: Rank; small: Short; }
+            entity Owner { id: Long @primary; lines: List<Line>(index: rank); }
+            entity Line { id: Long @primary; owner: Owner; text: String; rank: Rank @column("line_rank"); small: Short; }
             """;
 
         const string Units =
@@ -126,8 +126,8 @@ public sealed class ListPositionTests
             module app;
             alias Label = String;
             alias Rank = Short;
-            entity Owner { @primary id: Long; lines: List<Line>({{options}}); }
-            entity Line { @primary id: Long; owner: Owner; text: String; note: Label; rank: Rank; }
+            entity Owner { id: Long @primary; lines: List<Line>({{options}}); }
+            entity Line { id: Long @primary; owner: Owner; text: String; note: Label; rank: Rank; }
             """,
             Read
         );
@@ -143,8 +143,8 @@ public sealed class ListPositionTests
             module app;
             trait Billed { lines: List<Line>(index: position); }
             trait Placed { position: Int; }
-            entity Owner extending Billed { @primary id: Long; }
-            entity Line extending Placed { @primary id: Long; owner: Owner; text: String; small: Short; }
+            entity Owner extending Billed { id: Long @primary; }
+            entity Line extending Placed { id: Long @primary; owner: Owner; text: String; small: Short; }
             """;
 
         await Assert.That(Filled.Diagnostics(Schema, Add)).IsEmpty();
@@ -157,8 +157,8 @@ public sealed class ListPositionTests
     {
         const string Schema = """
             module app;
-            entity Owner { @primary id: Long; lines: List<Line>(index: id); }
-            entity Line { @primary @generated id: Long; owner: Owner; text: String; }
+            entity Owner { id: Long @primary; lines: List<Line>(index: id); }
+            entity Line { id: Long @primary @generated; owner: Owner; text: String; }
             """;
 
         var diagnostics = Filled.Diagnostics(Schema, Read);
@@ -180,8 +180,8 @@ public sealed class ListPositionTests
             $$"""
             module app;
 
-            entity Owner { @primary id: Long; lines: List<Line>(index: position); }
-            entity Line { @primary id: Long; position: Int; {{references}} }
+            entity Owner { id: Long @primary; lines: List<Line>(index: position); }
+            entity Line { id: Long @primary; position: Int; {{references}} }
             """
         );
 
@@ -201,7 +201,7 @@ public sealed class ListPositionTests
     )]
     [Arguments(
         "one: List<Line>(index: position, owner: left);",
-        "entity Other { @primary id: Long; two: List<Line>(index: position); }"
+        "entity Other { id: Long @primary; two: List<Line>(index: position); }"
     )]
     public async Task Two_lists_that_fill_one_member_differently_are_refused(
         string members,
@@ -214,9 +214,9 @@ public sealed class ListPositionTests
             $$"""
             module app;
 
-            entity Owner { @primary id: Long; {{members}} }
+            entity Owner { id: Long @primary; {{members}} }
             {{other}}
-            entity Line { @primary id: Long; position: Int; left: Owner; right: Owner; {{reference}} }
+            entity Line { id: Long @primary; position: Int; left: Owner; right: Owner; {{reference}} }
             """
         );
 
@@ -280,8 +280,8 @@ public sealed class ListPositionTests
     {
         const string Schema = """
             module app;
-            entity Day { @primary at: DateTime; lines: List<Line>(index: position); }
-            entity Line { @primary id: Long; day: Day; position: Int; }
+            entity Day { at: DateTime @primary; lines: List<Line>(index: position); }
+            entity Line { id: Long @primary; day: Day; position: Int; }
             """;
 
         const string Units =
@@ -295,17 +295,17 @@ public sealed class ListPositionTests
     private static string Schema(string member, string annotation = "") =>
         $$"""
             module app;
-            entity Owner { @primary id: Long; {{member}} }
+            entity Owner { id: Long @primary; {{member}} }
             {{annotation}}
             entity Line {
-              @primary id: Long;
+              id: Long @primary;
               owner: Owner;
               text: String;
               position: Int;
               small: Short;
               optional: Int?;
-              @default(1) defaulted: Int;
-              @concurrency versioned: Int;
+              defaulted: Int @default(1);
+              versioned: Int @concurrency;
             }
             """;
 }

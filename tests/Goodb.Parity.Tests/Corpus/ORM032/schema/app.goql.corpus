@@ -1,2 +1,2 @@
 module app;
-entity A { @primary id: Int; @unique(name: "a") n: Int; }
+entity A { id: Int @primary; n: Int @unique(name: "a"); }

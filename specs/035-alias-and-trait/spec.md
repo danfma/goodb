@@ -23,7 +23,7 @@ entity *is* one. Two words are added:
 ```goql
 alias Money = Decimal;
 trait Audited { created_at: DateTime; updated_at: DateTime?; }
-abstract entity Party { @primary id: Uuid; name: String; }
+abstract entity Party { id: Uuid @primary; name: String; }
 entity Person extending Party, Audited { birth: Date; }
 ```
 

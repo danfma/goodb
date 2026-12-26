@@ -3,10 +3,10 @@ module documents;
 # A text that is a JSON document, compared as a parameter of the same text is.
 @check(body != "{\"banned\": true, \"why\": \"it's a test\"}")
 entity Paper {
-  @primary id: Int;
+  id: Int @primary;
   body: Json;
   spare: Json?;
-  @default("{\"kind\": \"it's new\"}") stamp: Json;
+  stamp: Json @default("{\"kind\": \"it's new\"}");
 }
 
 mutation add_paper(id: Int, body: Json) { insert Paper p { p.id = id p.body = body } }

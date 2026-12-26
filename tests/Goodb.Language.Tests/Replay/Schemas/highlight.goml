@@ -2,14 +2,14 @@ create module sales;
 
 create @table("people") entity Person {
   name: String;
-  @primary id: Uuid;
+  id: Uuid @primary;
   boss: Person?;
-  @max_length(3) code: String;
+  code: String @max_length(3);
 }
 
 create @check(starts < ends && (price > 0 || !free)) entity Offer {
-  @primary id: Uuid;
-  @check(price > 0) price: Int;
+  id: Uuid @primary;
+  price: Int @check(price > 0);
   starts: Int;
   ends: Int;
   free: Bool;

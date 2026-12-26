@@ -1,2 +1,2 @@
 module app;
-entity Event { @primary id: Int; @min("2024-01-01") at: DateTime; }
+entity Event { id: Int @primary; at: DateTime @min("2024-01-01"); }

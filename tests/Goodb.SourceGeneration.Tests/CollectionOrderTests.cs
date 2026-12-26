@@ -9,7 +9,7 @@ public sealed class CollectionOrderTests
 {
     private const string Line = """
         entity Line {
-          @primary id: Long;
+          id: Long @primary;
           order: Order;
           position: Int;
           code: String;
@@ -20,7 +20,7 @@ public sealed class CollectionOrderTests
           other: Other;
         }
 
-        entity Other { @primary id: Long; }
+        entity Other { id: Long @primary; }
         """;
 
     private const string Query = "query read() { from o in Order select o { items: { code } } }";
@@ -58,7 +58,7 @@ public sealed class CollectionOrderTests
         var diagnostics = Filled.Diagnostics(
             """
             module app;
-            entity Order { @primary id: Long; items: List<Line>(order: position); }
+            entity Order { id: Long @primary; items: List<Line>(order: position); }
             entity Line { order: Order; position: Int; }
             """
         );
@@ -77,7 +77,7 @@ public sealed class CollectionOrderTests
     public async Task A_list_over_a_refused_key_does_not_stop_the_generator(string line)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module app;\nentity Order {{ @primary id: Long; items: List<Line>(order: position); }}\n{line}",
+            $"module app;\nentity Order {{ id: Long @primary; items: List<Line>(order: position); }}\n{line}",
             "query read() { from o in Order select o { items: { position } } }"
         );
 
@@ -152,7 +152,7 @@ public sealed class CollectionOrderTests
         const string Schema = """
             module app;
             scalar Sku extending String;
-            entity Order { @primary id: Long; items: Map<Sku, Line>(key: sku); more: Map<String, Line>(key: sku); }
+            entity Order { id: Long @primary; items: Map<Sku, Line>(key: sku); more: Map<String, Line>(key: sku); }
             @primary(order, sku)
             entity Line { order: Order; sku: Sku; }
             """;
@@ -171,9 +171,9 @@ public sealed class CollectionOrderTests
             """
             module app;
             abstract entity Listed { items: List<Line>; }
-            entity Order extending Listed { @primary id: Long; }
-            entity Quote extending Listed { @primary id: Long; }
-            entity Line { @primary id: Long; order: Order; }
+            entity Order extending Listed { id: Long @primary; }
+            entity Quote extending Listed { id: Long @primary; }
+            entity Line { id: Long @primary; order: Order; }
             """
         );
 
@@ -271,7 +271,7 @@ public sealed class CollectionOrderTests
     }
 
     private static string Schema(string member, string unique) =>
-        $"module app;\nentity Order {{ @primary id: Long; {member} }}\n{unique} {Line}";
+        $"module app;\nentity Order {{ id: Long @primary; {member} }}\n{unique} {Line}";
 
     // With a query that reads the collection, so that a refused declaration is seen not to break the generator.
     private static string[] Of(string member, string unique = "") =>

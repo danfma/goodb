@@ -1,4 +1,4 @@
 module shop;
 
-entity Page { @primary id: Int; @unique slug: String; body: String; @concurrency version: Int; }
+entity Page { id: Int @primary; slug: String @unique; body: String; version: Int @concurrency; }
 mutation m() { update Page p where p.id == 1 set { p.version = 1 } }

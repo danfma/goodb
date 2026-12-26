@@ -71,14 +71,14 @@ public sealed class TotalReplayTests
     [NotInParallel]
     public async Task Costs_no_more_than_the_length_of_the_migrations()
     {
-        const string A = "create entity A { @primary id: Int; }";
+        const string A = "create entity A { id: Int @primary; }";
 
         var shapes = new Dictionary<string, TimeSpan>
         {
             ["entities"] = Time(
                 "",
-                i => $"create entity E{i} {{ @primary id: Int; next: E{i + 1}?; }}",
-                "create entity E" + Size + " { @primary id: Int; }"
+                i => $"create entity E{i} {{ id: Int @primary; next: E{i + 1}?; }}",
+                "create entity E" + Size + " { id: Int @primary; }"
             ),
             ["members"] = Time(A, i => $"alter entity A {{ add a{i}: Int?; }}"),
             ["kept members"] = Time(
@@ -86,7 +86,7 @@ public sealed class TotalReplayTests
                 i => $"alter entity A {{ add a{i}: Int?; }} alter entity A {{ keep a{i}; }}"
             ),
             ["member renames"] = Time(
-                "create entity A { @primary id: Int; a0: Int; }",
+                "create entity A { id: Int @primary; a0: Int; }",
                 i => $"alter entity A {{ rename a{i} to a{i + 1}; }}"
             ),
             ["constraints"] = Time(
@@ -94,29 +94,29 @@ public sealed class TotalReplayTests
                 i => $"alter entity A {{ add a{i}: Int; add @unique(a{i}, id); }}"
             ),
             ["entity renames"] = Time(
-                A + " create entity R0 { @primary id: Int; a: A; }",
+                A + " create entity R0 { id: Int @primary; a: A; }",
                 i => $"rename entity R{i} to R{i + 1};"
             ),
             ["referrers"] = Time(
                 A,
-                i => $"create entity E{i} {{ @primary id: Int; a: A?; }}",
+                i => $"create entity E{i} {{ id: Int @primary; a: A?; }}",
                 "rename entity A to B;"
             ),
             ["module renames"] = Time(
                 A,
                 i =>
-                    $"create entity E{i} {{ @primary id: Int; a: A?; }} "
+                    $"create entity E{i} {{ id: Int @primary; a: A?; }} "
                     + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1};"
             ),
             ["module renames with kept columns"] = Time(
                 A,
                 i =>
-                    $"create entity E{i} {{ @primary id: Int; a: A?; }} alter entity E{i} {{ keep a; }} "
+                    $"create entity E{i} {{ id: Int @primary; a: A?; }} alter entity E{i} {{ keep a; }} "
                     + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10};" : "")
             ),
             ["kept entities"] = Time(
                 A,
-                i => $"create entity E{i} {{ @primary id: Int; a: A?; }} keep entity E{i};",
+                i => $"create entity E{i} {{ id: Int @primary; a: A?; }} keep entity E{i};",
                 "keep entity A;"
             ),
         };

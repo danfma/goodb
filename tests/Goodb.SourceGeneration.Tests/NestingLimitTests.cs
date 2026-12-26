@@ -23,7 +23,7 @@ public sealed class NestingLimitTests
     private const int SmallStack = 1024 * 1024;
 
     private const string Schema =
-        "module app;\nentity A { @primary id: Int; next: A?; s: String; }\n";
+        "module app;\nentity A { id: Int @primary; next: A?; s: String; }\n";
 
     /// <summary>Each form of nesting, by what opens it, what is inside it and what closes it.</summary>
     public static IEnumerable<(string Open, string Core, string Close)> Nestings() =>
@@ -89,7 +89,7 @@ public sealed class NestingLimitTests
 
     [Test]
     [Arguments("@check(#) entity B { @primary id: Int; }")]
-    [Arguments("entity B { @primary id: Int; @check(#) n: Int; }")]
+    [Arguments("entity B { id: Int @primary; @check(#) n: Int; }")]
     [Arguments("@check(#) scalar C extending Int;")]
     public async Task A_check_nested_too_deeply_is_reported(string declaration)
     {
@@ -134,7 +134,7 @@ public sealed class NestingLimitTests
     {
         var expression = string.Join(" && ", Enumerable.Repeat("id > 0", 500));
 
-        var result = Run($"module app;\n@check({expression}) entity B {{ @primary id: Int; }}");
+        var result = Run($"module app;\n@check({expression}) entity B {{ id: Int @primary; }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -251,7 +251,7 @@ public sealed class NestingLimitTests
     public async Task A_deeply_nested_json_literal_is_read()
     {
         var result = Run(
-            "module app;\nentity A { @primary id: Int; j: Json; }\n"
+            "module app;\nentity A { id: Int @primary; j: Json; }\n"
                 + "mutation m() { insert A a { a.id = 1, a.j = \""
                 + Repeated("[", 200_000)
                 + Repeated("]", 200_000)

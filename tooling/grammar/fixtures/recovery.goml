@@ -1,11 +1,11 @@
 # Mistakes in the middle of a migration: what follows each is highlighted again.
 module app;
 
-create entity Before { @primary id: Int; }
+create entity Before { id: Int @primary; }
 
 delete Role r where r.name == "guest";
 
-create entity AfterData { @primary id: Int; }
+create entity AfterData { id: Int @primary; }
 
 alter entity Customer {
   delte fax;

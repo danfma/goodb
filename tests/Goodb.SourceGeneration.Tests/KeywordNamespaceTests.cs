@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class KeywordNamespaceTests
 {
     private const string Schema =
-        "module app;\nentity A { @primary id: Int; }\nquery q() { from a in A select a }\n"
+        "module app;\nentity A { id: Int @primary; }\nquery q() { from a in A select a }\n"
         + "mutation d(k: Int) { delete A a where a.id == k }\n"
         + "group g { query r() { from a in A select a } }";
 
@@ -40,7 +40,7 @@ public sealed class KeywordNamespaceTests
             [
                 new TestAdditionalText(
                     "a.class/model.goql",
-                    "module app;\nentity A { @primary id: Int; }"
+                    "module app;\nentity A { id: Int @primary; }"
                 ),
                 new TestAdditionalText(
                     "units/q.goql",

@@ -1,7 +1,7 @@
 module bench;
 
 entity Product {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   category: String;
   price: Decimal;
@@ -9,14 +9,14 @@ entity Product {
 }
 
 entity Post {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   category: String;
   comments: Bag<Comment>;
 }
 
 entity Comment {
-  @primary id: Uuid;
+  id: Uuid @primary;
   body: String;
   score: Int;
   post: Post;

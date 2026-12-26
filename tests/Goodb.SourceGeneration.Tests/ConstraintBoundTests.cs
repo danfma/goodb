@@ -98,8 +98,8 @@ public sealed class ConstraintBoundTests
             module app;
 
             entity T {
-              @primary id: Int;
-              @{{constraint}} x: {{type}};
+              id: Int @primary;
+              x: {{type}} @{{constraint}};
             }
             """;
 

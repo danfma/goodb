@@ -15,9 +15,9 @@ value is now one column of the table of its owner.
 
 ```goql
 entity Product {
-  @primary id: Long;
+  id: Long @primary;
   tags: Set<String>;
-  @column("image_urls") images: List<String>;
+  images: List<String> @column("image_urls");
   titles: Map<String, String>;
 }
 

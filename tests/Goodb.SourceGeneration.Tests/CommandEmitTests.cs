@@ -14,7 +14,7 @@ public sealed class CommandEmitTests
         module catalog;
 
         entity Widget {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
           quantity: Int;
         }
@@ -192,8 +192,8 @@ public sealed class CommandEmitTests
         const string refSchema = """
             module app;
 
-            entity User { @primary id: Uuid; name: String; }
-            entity Post { @primary id: Uuid; title: String; author: User; }
+            entity User { id: Uuid @primary; name: String; }
+            entity Post { id: Uuid @primary; title: String; author: User; }
             """;
 
         const string commands =
@@ -230,8 +230,8 @@ public sealed class CommandEmitTests
         const string refSchema = """
             module app;
 
-            entity User { @primary id: Uuid; name: String; }
-            entity Post { @primary id: Uuid; title: String; author: User; }
+            entity User { id: Uuid @primary; name: String; }
+            entity Post { id: Uuid @primary; title: String; author: User; }
             """;
 
         const string commands =

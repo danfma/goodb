@@ -69,7 +69,7 @@ public sealed class CheckExpressionTests
 
             @check({{expression}})
             entity Sample {
-              @primary id: Uuid;
+              id: Uuid @primary;
               a: Int;
               b: Int;
               big: Long;

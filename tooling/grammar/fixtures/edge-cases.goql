@@ -1,14 +1,10 @@
-@schema("public")
-module edge;
+module edge @schema("public");
 
 # Edge-case schema fixture for grammar validation (Feature 012 / spec Edge Cases).
 # Exercises: comments, optional members, collections, constraint + annotation blocks,
 # scalar types, abstract + extending, PascalCase value types, multi-field + check constraints.
 
-@min_length(3)
-@max_length(30)
-@regex("^[a-z0-9_]+$")
-scalar Username extending String;
+scalar Username extending String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
 
 @check(created_at <= updated_at)
 abstract entity Timestamped {
@@ -18,24 +14,24 @@ abstract entity Timestamped {
 
 @unique(author, body, name: "note_author_body")
 entity Note extending Timestamped {
-  @primary id: Uuid;
-  @column("note_title") title: String?;
-  @max_length(4000) body: String;
+  id: Uuid @primary;
+  title: String? @column("note_title");
+  body: String @max_length(4000);
   author: Username;
   tags: Set<Tag>(key: name);
-  @concurrency version: Int;
+  version: Int @concurrency;
 }
 
 entity Tag {
-  @primary id: Uuid;
-  @unique name: String;
+  id: Uuid @primary;
+  name: String @unique;
 }
 
 
 # A comment begins with `#` or `//` and ends with its line. Neither does inside a text.
 entity Link { // after a brace
-  @primary id: Uuid; // after a member
-  @default("https://example.com/#top") url: String;
+  id: Uuid @primary; // after a member
+  url: String @default("https://example.com/#top");
   notes: List<Note>(order: [created_at desc, // between the members
     id]);
 }
@@ -150,24 +146,24 @@ mutation move_order(id: Int, customer: Int, order: Int, by: Decimal) {
 # Database names (027): a table, a schema with a table, and the column of a reference.
 @table("tb_buyers", schema: "legacy")
 entity Buyer {
-  @primary id: Int;
+  id: Int @primary;
 }
 
 @table("tb_purchases")
 entity Purchase extending Timestamped {
-  @primary id: Int;
-  @column("buyer_ref") buyer: Buyer;
+  id: Int @primary;
+  buyer: Buyer @column("buyer_ref");
   db: String;
 }
 
 # 029: values that the schema fills, and `overwrite` over them. `overwrite` is also a name.
 entity Order {
-  @primary @generated id: Long;
-  @default(std::now()) created_at: DateTime;
-  @default("open") status: String;
-  @default(-1) priority: Int;
-  @default(true) visible: Bool;
-  @concurrency version: Int;
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
+  priority: Int @default(-1);
+  visible: Bool @default(true);
+  version: Int @concurrency;
   overwrite: Bool;
 }
 
@@ -187,11 +183,11 @@ alias Notes = Map<String, Note>;
 trait Stamped { stamped_at: DateTime?; }
 trait Priced extending Stamped { cents: Cents; }
 
-entity Invoice extending Priced { @primary id: Uuid; }
+entity Invoice extending Priced { id: Uuid @primary; }
 
 # 034: the options of a collection, whose names are still names, and one member of its elements.
 entity Ledger {
-  @primary id: Long;
+  id: Long @primary;
   order: List<LedgerLine>(order: [group desc, position], owner: ledger);
   key: Map<String, LedgerLine>(key: code, owner: ledger);
   index: List<LedgerLine>(index: position, start: -1, owner: ledger);
@@ -199,7 +195,7 @@ entity Ledger {
 
 @unique(ledger, code)
 entity LedgerLine {
-  @primary id: Long;
+  id: Long @primary;
   ledger: Ledger;
   group: Int;
   position: Int;

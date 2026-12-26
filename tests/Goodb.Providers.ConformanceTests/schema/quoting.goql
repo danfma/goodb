@@ -8,7 +8,7 @@ abstract entity Itemized {
 }
 
 entity Quote extending Itemized {
-  @primary id: Long;
+  id: Long @primary;
   customer: String;
   by_rank: List<QuoteLine>(order: [rank desc, position]);
   by_weight: List<QuoteLine>(order: weight);
@@ -29,12 +29,12 @@ entity Quote extending Itemized {
 }
 
 entity Product {
-  @primary id: Long;
+  id: Long @primary;
   name: String;
 }
 
 entity QuoteLine {
-  @primary id: Long;
+  id: Long @primary;
   quote: Quote;
   position: Int;
   rank: Int;
@@ -60,7 +60,7 @@ entity QuoteStep {
 @unique(quote, rate)
 @unique(quote, letter)
 entity Discount {
-  @primary id: Long;
+  id: Long @primary;
   quote: Quote;
   code: Sku;
   tier: Int;
@@ -74,20 +74,20 @@ entity Discount {
 
 @unique(quote, on)
 entity Switch {
-  @primary id: Long;
+  id: Long @primary;
   quote: Quote;
   on: Bool;
   label: String;
 }
 
 entity QuoteNote {
-  @primary id: Long;
+  id: Long @primary;
   quote: Quote;
   text: String;
 }
 
 entity Topic {
-  @primary id: Long;
+  id: Long @primary;
   parent: Topic?;
   position: Int;
   title: String;

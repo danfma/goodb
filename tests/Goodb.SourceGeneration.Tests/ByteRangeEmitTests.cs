@@ -10,7 +10,7 @@ public sealed class ByteRangeEmitTests
     private const string Schema = """
         module shop;
 
-        entity Item { @primary id: Int; tiny: Byte; small: Short; letter: Char; }
+        entity Item { id: Int @primary; tiny: Byte; small: Short; letter: Char; }
         """;
 
     [Test]

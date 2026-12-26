@@ -63,7 +63,7 @@ Write `schema/planner.goql`:
 module planner;
 
 entity Task {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
 }
 ```
@@ -96,7 +96,7 @@ Change `schema/planner.goql`, adding an optional member:
 module planner;
 
 entity Task {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
   done: Bool?;
 }

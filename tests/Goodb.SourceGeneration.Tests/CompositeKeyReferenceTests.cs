@@ -23,7 +23,7 @@ public sealed class CompositeKeyReferenceTests
         string members
     )
     {
-        var result = Run($"{Key}\n{annotations} entity U {{ @primary id: Int; {members} }}");
+        var result = Run($"{Key}\n{annotations} entity U {{ id: Int @primary; {members} }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
 
@@ -35,7 +35,7 @@ public sealed class CompositeKeyReferenceTests
     [Test]
     public async Task The_error_is_at_the_reference_and_says_what_to_declare_instead()
     {
-        var source = $"{Key}\nentity U {{ @primary id: Int; owner: K?; }}";
+        var source = $"{Key}\nentity U {{ id: Int @primary; owner: K?; }}";
 
         var diagnostic = Run(source).Diagnostics.Single();
 
@@ -58,7 +58,7 @@ public sealed class CompositeKeyReferenceTests
     )
     {
         var result = Run(
-            $"entity A {{ @primary id: Int; }}\n{junction}\nentity U {{ @primary id: Int; j: J; }}"
+            $"entity A {{ id: Int @primary; }}\n{junction}\nentity U {{ id: Int @primary; j: J; }}"
         );
 
         var diagnostic = result.Diagnostics.Single();
@@ -75,8 +75,8 @@ public sealed class CompositeKeyReferenceTests
             $$"""
             {{Key}}
             abstract entity Owned { k: K; }
-            entity U extending Owned { @primary id: Int; }
-            entity V extending Owned { @primary id: Int; }
+            entity U extending Owned { id: Int @primary; }
+            entity V extending Owned { id: Int @primary; }
             """
         );
 
@@ -91,7 +91,7 @@ public sealed class CompositeKeyReferenceTests
             @primary(a, b)
             abstract entity Keyed { a: Int; b: Int; }
             entity K extending Keyed { c: Int; }
-            entity U { @primary id: Int; k: K; }
+            entity U { id: Int @primary; k: K; }
             """
         );
 
@@ -106,7 +106,7 @@ public sealed class CompositeKeyReferenceTests
             """
             @primary(a, b)
             entity K { a: Int; b: Int; us: Set<U>; }
-            entity U { @primary id: Int; k: K; }
+            entity U { id: Int @primary; k: K; }
             """
         );
 
@@ -130,7 +130,7 @@ public sealed class CompositeKeyReferenceTests
             $$"""
             @primary(a, b)
             entity K { a: Int; b: String; us: Set<U>; }
-            entity U { @primary id: Int; k: K; }
+            entity U { id: Int @primary; k: K; }
             {{unit}}
             """
         );
@@ -141,9 +141,9 @@ public sealed class CompositeKeyReferenceTests
 
     // What the advice leads to: the members of the key as values, and elements that have a composite key themselves.
     [Test]
-    [Arguments("@unique(k_a, k_b) entity U { @primary id: Int; k_a: Int; k_b: String; }")]
+    [Arguments("@unique(k_a, k_b) entity U { id: Int @primary; k_a: Int; k_b: String; }")]
     [Arguments(
-        "@primary(a, b) entity U { a: Int; b: Int; owner: K2; } entity K2 { @primary id: Int; us: Set<U>; }"
+        "@primary(a, b) entity U { a: Int; b: Int; owner: K2; } entity K2 { id: Int @primary; us: Set<U>; }"
     )]
     public async Task What_needs_no_column_for_a_composite_key_is_accepted(string entities)
     {
@@ -160,7 +160,7 @@ public sealed class CompositeKeyReferenceTests
         "'k_o_a: Uuid; k_o_b: String; k_n: Int;'"
     )]
     [Arguments(
-        "@primary(o, n) entity K { o: Middle; n: Int; } entity Middle { @primary id: Int; } "
+        "@primary(o, n) entity K { o: Middle; n: Int; } entity Middle { id: Int @primary; } "
             + "@primary(m, n) entity Far { m: K; n: Int; }",
         "k: Far?;",
         "'k_m_o: Int?; k_m_n: Int?; k_n: Int?;'"
@@ -178,7 +178,7 @@ public sealed class CompositeKeyReferenceTests
 
     [Test]
     [Arguments("entity Inner { x: Int; }", "'Inner' has no primary key")]
-    [Arguments("abstract entity Inner { @primary id: Int; }", "'Inner' is no entity with a table")]
+    [Arguments("abstract entity Inner { id: Int @primary; }", "'Inner' is no entity with a table")]
     [Arguments("", "'Inner' is no entity with a table")]
     [Arguments(
         "@primary(back, x) entity Inner { back: K; x: Int; }",
@@ -225,7 +225,7 @@ public sealed class CompositeKeyReferenceTests
         );
 
         var message = MessageOfTheReference(
-            $"{chain} entity C{length} {{ @primary id: Int; }}",
+            $"{chain} entity C{length} {{ id: Int @primary; }}",
             "k: C0;"
         );
 
@@ -245,7 +245,7 @@ public sealed class CompositeKeyReferenceTests
         );
 
         var message = MessageOfTheReference(
-            $"{chain} entity C100 {{ @primary id: Int; }}",
+            $"{chain} entity C100 {{ id: Int @primary; }}",
             "k: C0;"
         );
 
@@ -262,7 +262,7 @@ public sealed class CompositeKeyReferenceTests
         );
 
         var message = MessageOfTheReference(
-            $"@primary(o, n) entity K {{ o: C0; n: Int; }} {chain} entity C40 {{ @primary id: Int; }}",
+            $"@primary(o, n) entity K {{ o: C0; n: Int; }} {chain} entity C40 {{ id: Int @primary; }}",
             "k: K;"
         );
 
@@ -326,8 +326,8 @@ public sealed class CompositeKeyReferenceTests
     [Test]
     [Arguments("k_a: Int;")]
     [Arguments("kA: Int;")]
-    [Arguments("@column(\"k_a\") z: Int;")]
-    [Arguments("@column(\"K_A\") z: Int;")]
+    [Arguments("z: Int @column(\"k_a\");")]
+    [Arguments("z: Int @column(\"K_A\");")]
     [Arguments("k_a: Set<U>;")]
     public async Task A_name_that_is_taken_is_not_suggested(string member)
     {
@@ -359,8 +359,8 @@ public sealed class CompositeKeyReferenceTests
     {
         var result = Run(
             "@primary(a, b) entity K { a: Int; b: Int; } abstract entity H { k: K; } "
-                + "entity E extending H { @primary id: Int; } "
-                + "entity U extending H { @primary id: Int; k_a: Int; }"
+                + "entity E extending H { id: Int @primary; } "
+                + "entity U extending H { id: Int @primary; k_a: Int; }"
         );
 
         var message = result
@@ -374,7 +374,7 @@ public sealed class CompositeKeyReferenceTests
     public async Task A_name_that_no_generated_type_takes_is_not_suggested()
     {
         var result = Run(
-            "@primary(type, b) entity K { type: Int; b: Int; } entity U { @primary id: Int; get: K; }"
+            "@primary(type, b) entity K { type: Int; b: Int; } entity U { id: Int @primary; get: K; }"
         );
 
         var message = result
@@ -401,7 +401,7 @@ public sealed class CompositeKeyReferenceTests
     // The diagnostic of the reference 'k' of 'U'; the entities of the key have diagnostics of their own.
     private static string MessageOfTheReference(string entities, string reference)
     {
-        var result = Run($"{entities}\nentity U {{ @primary id: Int; {reference} }}");
+        var result = Run($"{entities}\nentity U {{ id: Int @primary; {reference} }}");
 
         return result
             .Diagnostics.Where(x => x.Id == "ORM165")

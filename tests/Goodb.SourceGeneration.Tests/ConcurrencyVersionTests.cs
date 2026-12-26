@@ -10,7 +10,7 @@ public sealed class ConcurrencyVersionTests
     private const string Schema = """
         module shop;
 
-        entity Page { @primary id: Int; @unique slug: String; body: String; @concurrency version: Int; }
+        entity Page { id: Int @primary; slug: String @unique; body: String; version: Int @concurrency; }
         """;
 
     [Test]
@@ -23,7 +23,7 @@ public sealed class ConcurrencyVersionTests
     [Arguments("Decimal")]
     public async Task A_number_takes_it(string type)
     {
-        var schema = $"module d; entity E {{ @primary id: Int; n: Int; @concurrency v: {type}; }}";
+        var schema = $"module d; entity E {{ id: Int @primary; n: Int; v: {type} @concurrency; }}";
         var units = "mutation m() { update E e where e.id == 1 set { e.n = 2 } returning e.v }";
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
@@ -31,13 +31,13 @@ public sealed class ConcurrencyVersionTests
     }
 
     [Test]
-    [Arguments("@concurrency v: String;", "ORM030")]
-    [Arguments("@concurrency v: Char;", "ORM030")]
-    [Arguments("@concurrency v: Int?;", "ORM157")]
-    [Arguments("@primary @concurrency v: Int;", "ORM157")]
+    [Arguments("v: String @concurrency;", "ORM030")]
+    [Arguments("v: Char @concurrency;", "ORM030")]
+    [Arguments("v: Int? @concurrency;", "ORM157")]
+    [Arguments("v: Int @primary @concurrency;", "ORM157")]
     public async Task A_member_that_cannot_count_every_update_is_refused(string member, string id)
     {
-        var key = member.Contains("@primary", StringComparison.Ordinal) ? "" : "@primary id: Int;";
+        var key = member.Contains("@primary", StringComparison.Ordinal) ? "" : "id: Int @primary;";
 
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {key} {member} }}");
 

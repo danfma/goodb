@@ -2,34 +2,34 @@
 module defaults;
 
 entity Entry {
-  @primary @generated id: Long;
-  @default("open") status: String;
-  @default("it's
-'two' \\ lines") note: String;
-  @default("x") letter: Char;
-  @default(200) tiny: Byte;
-  @default(-3) small: Short;
-  @default(5) qty: Int;
-  @default(-9223372036854775808) least: Long;
-  @default(0.1) single: Float;
-  @default(2.5) ratio: Double;
-  @default(1.50) price: Decimal;
-  @default(true) flag: Bool;
-  @default("0f8fad5b-d9cb-469f-a165-70867728950e") ref_id: Uuid;
-  @default("2024-01-02T03:04:05.5+01:00") at: DateTime;
-  @default("2024-01-02T03:04:05") local: LocalDateTime;
-  @default("2024-01-02") day: Date;
-  @default("13:45:00") hour: Time;
-  @default("{}") doc: Json;
-  @default("[1,2]") raw: JsonText;
-  @default(std::now()) created_at: DateTime;
-  @default(std::now()) updated_at: DateTime;
-  @default("maybe") tag: String?;
+  id: Long @primary @generated;
+  status: String @default("open");
+  note: String @default("it's
+'two' \\ lines");
+  letter: Char @default("x");
+  tiny: Byte @default(200);
+  small: Short @default(-3);
+  qty: Int @default(5);
+  least: Long @default(-9223372036854775808);
+  single: Float @default(0.1);
+  ratio: Double @default(2.5);
+  price: Decimal @default(1.50);
+  flag: Bool @default(true);
+  ref_id: Uuid @default("0f8fad5b-d9cb-469f-a165-70867728950e");
+  at: DateTime @default("2024-01-02T03:04:05.5+01:00");
+  local: LocalDateTime @default("2024-01-02T03:04:05");
+  day: Date @default("2024-01-02");
+  hour: Time @default("13:45:00");
+  doc: Json @default("{}");
+  raw: JsonText @default("[1,2]");
+  created_at: DateTime @default(std::now());
+  updated_at: DateTime @default(std::now());
+  tag: String? @default("maybe");
   title: String;
 }
 
 entity Blank {
-  @primary @generated id: Int;
+  id: Int @primary @generated;
   marker: Int;
   value: String?;
 }

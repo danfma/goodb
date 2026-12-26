@@ -17,7 +17,7 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class AuthoredMigrationQueryTests
 {
     private const string Project =
-        "module app; entity Order { @primary id: Int; coupon: Coupon?; } entity Coupon { @primary id: Int; }";
+        "module app; entity Order { id: Int @primary; coupon: Coupon?; } entity Coupon { id: Int @primary; }";
 
     [Test]
     public async Task The_query_for_PostgreSql_lists_the_rows_without_their_target()
@@ -83,8 +83,8 @@ public sealed class AuthoredMigrationQueryTests
             [
                 MigrationParser.Parse(
                     "migrations/0001_create.goml",
-                    "create module app; create entity Order { @primary id: Int; coupon: Coupon?; } "
-                        + "create entity Coupon { @primary id: Int; }"
+                    "create module app; create entity Order { id: Int @primary; coupon: Coupon?; } "
+                        + "create entity Coupon { id: Int @primary; }"
                 ),
                 MigrationParser.Parse(
                     "migrations/0002_keep.goml",

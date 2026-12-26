@@ -90,7 +90,7 @@ public sealed class HostileMigrationTests
     [Test]
     public async Task Is_refused_in_time_as_units()
     {
-        var text = string.Concat(Enumerable.Repeat("@a(1 2) scalar S extending Int;\n", 50_000));
+        var text = string.Concat(Enumerable.Repeat("scalar S extending Int @a(1 2);\n", 50_000));
         var watch = Stopwatch.StartNew();
 
         UnitParser.Parse("units.goql", text, ModuleNames.None);

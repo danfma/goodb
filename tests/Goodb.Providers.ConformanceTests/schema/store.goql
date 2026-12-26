@@ -2,7 +2,7 @@
 module store;
 
 entity Customer {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   limit: Decimal;
   rank: Int?;
@@ -10,7 +10,7 @@ entity Customer {
 }
 
 entity Order {
-  @primary id: Int;
+  id: Int @primary;
   customer: Customer;
   total: Decimal;
   quantity: Int;
@@ -20,7 +20,7 @@ entity Order {
 }
 
 entity Product {
-  @primary id: Int;
+  id: Int @primary;
   code: String;
   price: Decimal;
 }
@@ -620,19 +620,19 @@ query any_over_a_value_of_a_join() {
 }
 
 entity Zone {
-  @primary id: Int;
+  id: Int @primary;
   code: String;
   top: Decimal;
 }
 
 entity Account {
-  @primary id: Int;
+  id: Int @primary;
   zone: Zone;
   tickets: Set<Ticket>;
 }
 
 entity Ticket {
-  @primary id: Int;
+  id: Int @primary;
   account: Account;
   total: Decimal;
   quantity: Int;

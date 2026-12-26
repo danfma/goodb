@@ -40,21 +40,21 @@ public sealed class JsonTypeTests
     }
 
     [Test]
-    [Arguments("", "@unique raw: JsonText;")]
-    [Arguments("", "@one_of(\"1\", \"2\") raw: JsonText;")]
+    [Arguments("", "raw: JsonText @unique;")]
+    [Arguments("", "raw: JsonText @one_of(\"1\", \"2\");")]
     [Arguments("@unique(id, raw)", "raw: JsonText;")]
-    [Arguments("", "@check(raw != \"\") raw: JsonText;")]
+    [Arguments("", "raw: JsonText @check(raw != \"\");")]
     [Arguments("@check(raw != \"\")", "raw: JsonText;")]
     [Arguments("@check((data) < \"{}\")", "data: Json;")]
     [Arguments("@check(\"{}\" >= data)", "data: Json;")]
-    [Arguments("", "@primary data: Json;")]
-    [Arguments("", "@concurrency data: Json;")]
+    [Arguments("", "data: Json @primary;")]
+    [Arguments("", "data: Json @concurrency;")]
     public async Task Constraint_the_type_does_not_support_reports_ORM030(
         string ofTheEntity,
         string members
     )
     {
-        var ids = DiagnosticIds($"{ofTheEntity} entity Bad {{ @primary id: Uuid; {members} }}");
+        var ids = DiagnosticIds($"{ofTheEntity} entity Bad {{ id: Uuid @primary; {members} }}");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }
@@ -62,7 +62,7 @@ public sealed class JsonTypeTests
     [Test]
     public async Task A_Json_primary_key_reports_ORM030()
     {
-        var ids = DiagnosticIds("entity Bad { @primary data: Json; }");
+        var ids = DiagnosticIds("entity Bad { data: Json @primary; }");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }
@@ -74,9 +74,9 @@ public sealed class JsonTypeTests
             """
             @check(size > 0 && data != "{}")
             entity Good {
-              @primary id: Uuid;
+              id: Uuid @primary;
               size: Int;
-              @unique data: Json;
+              data: Json @unique;
             }
             """
         );
@@ -95,8 +95,8 @@ public sealed class JsonTypeTests
         var source = $$"""
             module app;
 
-            entity Doc { @primary id: Uuid; data: Json; raw: JsonText; }
-            entity Note { @primary id: Uuid; doc: Doc; }
+            entity Doc { id: Uuid @primary; data: Json; raw: JsonText; }
+            entity Note { id: Uuid @primary; doc: Doc; }
 
             {{units}}
             """;

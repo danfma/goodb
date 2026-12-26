@@ -15,13 +15,13 @@ public sealed partial class HalfWrittenTests
         module app;
 
         entity User {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
           boss: User?;
         }
 
         entity Item {
-          @primary @generated id: Int;
+          id: Int @primary @generated;
           name: String;
         }
 

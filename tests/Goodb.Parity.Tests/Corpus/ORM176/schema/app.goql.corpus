@@ -1,7 +1,7 @@
 module app;
-entity Order { @primary id: Long; items: List<Line>(order: data); }
+entity Order { id: Long @primary; items: List<Line>(order: data); }
  entity Line {
-  @primary id: Long;
+  id: Long @primary;
   order: Order;
   position: Int;
   code: String;
@@ -12,5 +12,5 @@ entity Order { @primary id: Long; items: List<Line>(order: data); }
   other: Other;
 }
 
-entity Other { @primary id: Long; }
+entity Other { id: Long @primary; }
 query read() { from o in Order select o { items: { code } } }

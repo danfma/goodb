@@ -1,7 +1,7 @@
 module sales;
 # <- keyword
 
-@max_length(3) scalar Code extending String;
+scalar Code extending String @max_length(3);
 # <- attribute
 #^ attribute
 #           ^ number
@@ -30,7 +30,7 @@ abstract entity Owned { }
 #                              ^ keyword
 #                                        ^ type
 #                                                 ^ type
-  @primary id: Uuid;
+  id: Uuid @primary;
 #  ^ attribute
 #          ^ property
 #              ^ type.builtin
@@ -56,8 +56,8 @@ abstract entity Owned { }
 #                        ^ property
 #                                      ^ property
 entity Offer {
-  @primary id: Uuid;
-  @check(price > 0) price: Int;
+  id: Uuid @primary;
+  price: Int @check(price > 0);
 #        ^ property
   starts: Int;
   ends: Int;

@@ -2,8 +2,8 @@ module shop;
 
 @unique(owner, shelf)
 entity Item {
-  @primary id: Int;
-  @unique code: String;
+  id: Int @primary;
+  code: String @unique;
   stock: Int;
   name: String;
   note: String?;
@@ -12,7 +12,7 @@ entity Item {
   shelf: Int;
 }
 
-entity Owner { @primary id: Int; name: String; }
+entity Owner { id: Int @primary; name: String; }
 
-entity Page { @primary id: Int; body: String; @concurrency version: Int; }
+entity Page { id: Int @primary; body: String; version: Int @concurrency; }
 mutation m(id: Int, codes: List<String>) { insert Item i [ { i.id = id } ] }

@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Feature 027: what may name a column.</summary>
 public sealed class ReferenceColumnDiagnosticsTests
 {
-    private const string Id = "@primary id: Int;";
+    private const string Id = "id: Int @primary;";
 
     [Test]
     public async Task A_reference_takes_the_column_annotation()
@@ -18,7 +18,7 @@ public sealed class ReferenceColumnDiagnosticsTests
         var result = Run(
             $$"""
             entity A { {{Id}} }
-            entity B { {{Id}} @column("owner") a: A; }
+            entity B { {{Id}} a: A @column("owner"); }
             """
         );
 
@@ -26,8 +26,8 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@column(\"x\") as: Set<B>;")]
-    [Arguments("@unique as: Bag<B>;")]
+    [Arguments("as: Set<B> @column(\"x\");")]
+    [Arguments("as: Bag<B> @unique;")]
     public async Task A_collection_takes_no_annotation(string collection)
     {
         var result = Run(
@@ -41,9 +41,9 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@unique a: A;", "ORM036")]
-    [Arguments("@other(\"x\") a: A;", "ORM106")]
-    [Arguments("@column(1) a: A;", "ORM109")]
+    [Arguments("a: A @unique;", "ORM036")]
+    [Arguments("a: A @other(\"x\");", "ORM106")]
+    [Arguments("a: A @column(1);", "ORM109")]
     public async Task A_reference_takes_nothing_else(string reference, string id)
     {
         var result = Run(
@@ -57,11 +57,11 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@column(\"a_id\") key: Int; a: A;", "a_id")]
-    [Arguments("x: Int; @column(\"x\") a: A;", "x")]
-    [Arguments("@column(\"x\") a: A; @column(\"x\") c: A;", "x")]
-    [Arguments("@column(\"X\") a: A; x: Int;", "x")]
-    [Arguments("x: Int; @column(\"X\") y: Int;", "X")]
+    [Arguments("key: Int @column(\"a_id\"); a: A;", "a_id")]
+    [Arguments("x: Int; a: A @column(\"x\");", "x")]
+    [Arguments("a: A @column(\"x\"); c: A @column(\"x\");", "x")]
+    [Arguments("a: A @column(\"X\"); x: Int;", "x")]
+    [Arguments("x: Int; y: Int @column(\"X\");", "X")]
     public async Task Two_members_of_one_column_are_reported(string members, string column)
     {
         var result = Run(
@@ -88,7 +88,7 @@ public sealed class ReferenceColumnDiagnosticsTests
             $$"""
             entity A { {{Id}} }
             {{constraint}}
-            entity B { {{Id}} @column("owner") a: A; n: Int; }
+            entity B { {{Id}} a: A @column("owner"); n: Int; }
             """
         );
 

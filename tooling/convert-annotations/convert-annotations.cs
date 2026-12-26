@@ -1,10 +1,12 @@
 // Rewrites the schema forms that annotations replaced (GoodbQL 028): `{ constraint …; annotation …; }`, `db(…)` and
-// `constraint … on (…)` of an entity; and `@order_by` and `@key`, which the options of a collection replaced (034).
+// `constraint … on (…)` of an entity, `primary` and the like after a type (012); `@order_by` and `@key`, which the
+// options of a collection replaced (034); and moves the annotations of a member, a scalar and a module after its type
+// or name (038), in schemas and migrations.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 //
-// Takes `.goql` files, the GoodbQL inside C# string literals and inside Markdown code blocks. What cannot be converted
+// Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals and inside Markdown code blocks. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
 using System.Text;
@@ -47,6 +49,11 @@ foreach (var path in args.SelectMany(FilesOf))
     {
         File.WriteAllText(path, converted, new UTF8Encoding(hasMark));
         Console.WriteLine($"converted {path}");
+
+        if (Path.GetExtension(path).Equals(".goml", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"{path}: the hash changed: run 'goodb migration lock'");
+        }
     }
 
     foreach (var note in notes)
@@ -79,7 +86,9 @@ static IEnumerable<string> FilesOf(string path) =>
     Directory.Exists(path)
         ? Directory
             .EnumerateFiles(path, "*", SearchOption.AllDirectories)
-            .Where(x => Path.GetExtension(x) is ".goql" or ".dql" or ".dqls" or ".cs" or ".md")
+            .Where(x =>
+                Path.GetExtension(x) is ".goql" or ".goml" or ".dql" or ".dqls" or ".cs" or ".md"
+            )
             .Where(x =>
                 !x.Split(Path.DirectorySeparatorChar)
                     .Any(d => d is "bin" or "obj" or "node_modules")
@@ -323,6 +332,27 @@ internal sealed class GoqlCode
     public bool Is(int i, string value) => i >= 0 && i < _code.Count && _code[i].Is(value);
 
     public bool Word(int i) => i >= 0 && i < _code.Count && _code[i].Kind == Lexeme.Word;
+
+    /// <summary>The <c>)</c> that closes the <c>(</c> at <paramref name="open"/>, or the last token.</summary>
+    public int ClosingOf(int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < _code.Count; i++)
+        {
+            depth +=
+                Is(i, "(") ? 1
+                : Is(i, ")") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return _code.Count - 1;
+    }
 
     public int EndOfType(int type)
     {
@@ -1059,7 +1089,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
         return text[lineStart..end];
     }
 
-    private string NewLine() =>
+    public string NewLine() =>
         text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
         : text.Contains('\r') && !text.Contains('\n') ? "\r"
         : "\n";
@@ -1109,7 +1139,7 @@ internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, So
 
         while (code.Is(cursor, "@"))
         {
-            var close = code.Is(cursor + 2, "(") ? Closing(cursor + 2) : cursor + 1;
+            var close = code.Is(cursor + 2, "(") ? code.ClosingOf(cursor + 2) : cursor + 1;
 
             if (StartAt(code, cursor))
             {
@@ -1248,25 +1278,289 @@ internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, So
 
         return isList ? $"order: [{members}]" : $"order: {members}";
     }
+}
 
-    private int Closing(int open)
+/// <summary>
+/// Moves the annotations that stand in front of a member, a scalar or a module after its type or name (038). The member
+/// is written on one line while that has at most 100 columns; a longer one keeps the first annotation on the line and
+/// puts each other one on a line of its own.
+/// </summary>
+internal sealed class AfterType
+{
+    private const int Columns = 100;
+
+    private static readonly (string Open, string Close)[] Brackets = [("(", ")"), ("<", ">")];
+
+    private static readonly string[] CommonNames =
+    [
+        "@primary",
+        "@unique",
+        "@column",
+        "@check",
+        "@max",
+        "@min",
+        "@default",
+        "@generated",
+    ];
+
+    private readonly string _text;
+    private readonly GoqlCode _code;
+    private readonly SourceEditor _editor;
+    private readonly bool _inline;
+
+    private AfterType(string text, bool inline)
     {
-        var depth = 0;
+        _text = text;
+        _inline = inline || !Lines.HasBreak(text);
+        _code = new GoqlCode(text);
+        _editor = new SourceEditor(text, _code);
+    }
 
-        for (var i = open; i < code.Count; i++)
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var placing = new AfterType(text, inline);
+        placing.Scan();
+
+        return placing._editor.Edits;
+    }
+
+    /// <summary>Whether a text that cannot be read may hold an annotation.</summary>
+    public static bool MayHoldAnnotations(string text) =>
+        CommonNames.Any(x => text.Contains(x, StringComparison.Ordinal));
+
+    private void Scan()
+    {
+        for (var i = 0; i < _code.Count; i++)
         {
-            depth +=
-                code.Is(i, "(") ? 1
-                : code.Is(i, ")") ? -1
-                : 0;
+            var run = Run(i);
 
-            if (depth == 0)
+            if (run.Count == 0)
             {
-                return i;
+                continue;
+            }
+
+            var target = run[^1].Last + 1;
+
+            // '@order_by' and '@key' that are still here were left, and said, by the rewriting of the older forms.
+            var isLeft = run.Any(x => CollectionAnnotations.StartAt(_code, x.First));
+
+            if (!isLeft && !IsAfterType(i) && !_code.Is(i - 1, "=") && !_code.Is(i - 1, "("))
+            {
+                if (EndOfDeclaredType(target) is { } end)
+                {
+                    Move(run, target, end);
+                }
+            }
+
+            i = target - 1;
+        }
+    }
+
+    // The annotations that start at 'first', one after the other.
+    private List<(int First, int Last)> Run(int first)
+    {
+        var run = new List<(int First, int Last)>();
+
+        for (var i = first; _code.Is(i, "@") && _code.Word(i + 1); )
+        {
+            var last = _code.Is(i + 2, "(") ? _code.ClosingOf(i + 2) : i + 1;
+            run.Add((i, last));
+            i = last + 1;
+        }
+
+        return run;
+    }
+
+    // The last token of what annotations at 'target' were in front of, or null when they are in their place there.
+    private int? EndOfDeclaredType(int target)
+    {
+        if (_code.Word(target) && _code.Is(target + 1, ":"))
+        {
+            if (!_code.Word(target + 2))
+            {
+                return null;
+            }
+
+            var end = _code.EndOfType(target + 2) - 1;
+
+            return _code.Is(end + 1, "(") ? _code.ClosingOf(end + 1) : end;
+        }
+
+        if (_code.Is(target, "module") && _code.Word(target + 1))
+        {
+            return target + 1;
+        }
+
+        return
+            _code.Is(target, "scalar")
+            && _code.Is(target + 2, "extending")
+            && _code.Word(target + 3)
+            ? target + 3
+            : null;
+    }
+
+    // Whether what is before 'at' is a member with its type, a scalar with its base or a module with its name.
+    private bool IsAfterType(int at)
+    {
+        var i = at - 1;
+
+        if (_code.Is(i, "?"))
+        {
+            i--;
+        }
+
+        foreach (var (open, close) in Brackets)
+        {
+            if (!_code.Is(i, close))
+            {
+                continue;
+            }
+
+            while (i > 0 && !_code.Is(i, open))
+            {
+                i--;
+            }
+
+            i--;
+        }
+
+        return _code.Word(i)
+            && (
+                (_code.Is(i - 1, ":") && _code.Word(i - 2))
+                || _code.Is(i - 1, "extending")
+                || _code.Is(i - 1, "module")
+            );
+    }
+
+    private void Move(List<(int First, int Last)> run, int target, int end)
+    {
+        var start = _code[run[0].First].Start;
+        var name = _code[target].Start;
+        var lineStart = Lines.StartOf(_text, start);
+        var before = _text[lineStart..start];
+
+        // A statement of a migration may have its verb in front.
+        var startsLine = before.Trim() is "" or "add" or "alter" or "restore" or "create";
+        var indent = before[..(before.Length - before.TrimStart().Length)];
+
+        var comments = _code
+            .Comments(start, name, [])
+            .Where(x =>
+                !run.Any(a => x.Start > _code[a.First].Start && x.Start < _code[a.Last].End)
+            )
+            .Select(x => x.Value)
+            .ToList();
+
+        var already = Run(end + 1);
+        var typeEnd = _code[end].End;
+        var afterEnd = already.Count == 0 ? typeEnd : _code[already[^1].Last].End;
+
+        // A comment among those after the type keeps them where they are.
+        var joinsThem = !_code.Comments(typeEnd, afterEnd, []).Any();
+        var replaced = joinsThem ? afterEnd : typeEnd;
+
+        List<string> annotations = [.. TextsOf(run), .. joinsThem ? TextsOf(already) : []];
+        var written = string.Concat(annotations.Select(x => " " + x));
+
+        if (startsLine && !_inline)
+        {
+            var line =
+                indent + (before.Trim() is "" ? "" : before.Trim() + " ") + _text[name..typeEnd];
+            var rest = RestOfStatement(replaced);
+
+            if (
+                annotations.Count > 1
+                && (Lines.HasBreak(written) || (line + written + rest).Length > Columns)
+            )
+            {
+                var further = _editor.NewLine() + indent + Step(run[0].First, indent);
+                written = " " + string.Join(further, annotations);
             }
         }
 
-        return code.Count - 1;
+        WriteInFront(start, name, lineStart, indent, startsLine, comments);
+        _editor.Replace(typeEnd, replaced, written);
+    }
+
+    // What is left in the place of the annotations: their comments, before the member.
+    private void WriteInFront(
+        int start,
+        int name,
+        int lineStart,
+        string indent,
+        bool startsLine,
+        List<string> comments
+    )
+    {
+        var written = new StringBuilder();
+
+        foreach (var comment in comments)
+        {
+            var endsLine =
+                !comment.StartsWith("/*", StringComparison.Ordinal) || (startsLine && !_inline);
+            written.Append(comment).Append(endsLine ? _editor.NewLine() + indent : " ");
+        }
+
+        var verb = _text[(lineStart + indent.Length)..start];
+
+        if (startsLine && verb.Length > 0 && written.Length > 0)
+        {
+            // Before the verb, which belongs to the member.
+            _editor.Replace(
+                lineStart + indent.Length,
+                lineStart + indent.Length,
+                written.ToString()
+            );
+            _editor.Replace(start, name, string.Empty);
+
+            return;
+        }
+
+        _editor.Replace(start, name, written.ToString());
+    }
+
+    private IEnumerable<string> TextsOf(List<(int First, int Last)> run) =>
+        run.Select(x => _text[_code[x.First].Start.._code[x.Last].End]);
+
+    // What follows on the line up to the ';', such as the value of a migration.
+    private string RestOfStatement(int from)
+    {
+        var semicolon = Enumerable
+            .Range(0, _code.Count)
+            .FirstOrDefault(i => _code[i].Start >= from && _code.Is(i, ";"), -1);
+
+        var rest = semicolon < 0 ? string.Empty : _text[from.._code[semicolon].End];
+
+        return Lines.HasBreak(rest) ? string.Empty : rest;
+    }
+
+    // One level: what the member is indented by beyond the line that opens its body, or two blanks.
+    private string Step(int member, string indent)
+    {
+        var depth = 0;
+
+        for (var i = member - 1; i >= 0; i--)
+        {
+            depth +=
+                _code.Is(i, "}") ? 1
+                : _code.Is(i, "{") ? -1
+                : 0;
+
+            if (depth < 0)
+            {
+                var line = _text[Lines.StartOf(_text, _code[i].Start).._code[i].Start];
+                var outer = line.Length - line.TrimStart().Length;
+
+                if (indent.Length > outer)
+                {
+                    return indent[outer..];
+                }
+
+                break;
+            }
+        }
+
+        return indent.Contains('\t') ? "\t" : "  ";
     }
 }
 
@@ -1343,6 +1637,10 @@ internal sealed class GoqlDocument
             else if (StartsMember(i))
             {
                 ConvertMember(i);
+            }
+            else if (StartsModifiers(i))
+            {
+                ConvertModifiers(i);
             }
             else if (IsEmptyBlockOfValueType(i))
             {
@@ -1627,6 +1925,69 @@ internal sealed class GoqlDocument
             && (_old.StartsAt(open + 1) || (_code.Is(open + 1, "}") && _code.IsInEntityBody(name)));
     }
 
+    // `name: Type primary`, removed in 012. Only in an entity, as the words may follow a type elsewhere.
+    private bool StartsModifiers(int name) =>
+        _code.Word(name)
+        && _code.Is(name + 1, ":")
+        && _code.Word(name + 2)
+        && IsModifier(_code.EndOfType(name + 2))
+        && _code.IsInEntityBody(name);
+
+    private bool IsModifier(int i) =>
+        _code.Is(i, "primary")
+        || _code.Is(i, "concurrency")
+        || (_code.Is(i, "db") && !_code.Is(i + 1, ":"));
+
+    private void ConvertModifiers(int name)
+    {
+        var first = _code.EndOfType(name + 2);
+        var annotations = new List<string>();
+        var cursor = first;
+
+        while (IsModifier(cursor))
+        {
+            if (!_code.Is(cursor, "db"))
+            {
+                annotations.Add($"@{_code[cursor].Value}");
+                cursor++;
+
+                continue;
+            }
+
+            if (!_code.Is(cursor + 1, "("))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            var (names, close) = _old.DatabaseNames(cursor);
+
+            if (close < 0)
+            {
+                _findings.Leave(_code[cursor].Start, "db(…) is not closed");
+
+                return;
+            }
+
+            // Without a name it said nothing.
+            if (names is [{ Length: > 0 } column, ..])
+            {
+                annotations.Add($"@column(\"{column}\")");
+            }
+
+            cursor = close + 1;
+        }
+
+        Skip(first, cursor - 1);
+
+        _editor.Replace(
+            _code[first - 1].End,
+            _code[cursor - 1].End,
+            string.Concat(annotations.Select(x => " " + x))
+        );
+    }
+
     // What tells an old form that cannot be read, such as one without its ';', from the words of a sentence.
     private bool HasArgumentsOrEnd(int keyword) =>
         _code.Is(keyword + 2, "(") || _code.Is(keyword + 2, ";");
@@ -1783,14 +2144,16 @@ internal static class GoqlFile
     public static string Convert(string text, List<Note> notes)
     {
         NoteUnclosedComment(text, notes);
+        var rewritten = Apply(text, GoqlDocument.Edits(text, inline: false, notes));
+
+        return Apply(rewritten, AfterType.Edits(rewritten, inline: false, notes));
+    }
+
+    private static string Apply(string text, List<Edit> edits)
+    {
         var result = new StringBuilder(text);
 
-        foreach (
-            var edit in GoqlDocument
-                .Edits(text, inline: false, notes)
-                .OrderByDescending(x => x.Start)
-                .ThenByDescending(x => x.End)
-        )
+        foreach (var edit in edits.OrderByDescending(x => x.Start).ThenByDescending(x => x.End))
         {
             result.Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.Text);
         }
@@ -2099,7 +2462,18 @@ internal static class CSharpFile
 {
     public static string Convert(string text, List<Note> notes)
     {
-        var source = ConvertHoles(text, notes);
+        var rewritten = Apply(text, notes, GoqlDocument.Edits);
+
+        return Apply(rewritten, notes, AfterType.Edits);
+    }
+
+    private static string Apply(
+        string text,
+        List<Note> notes,
+        Func<string, bool, List<Note>, List<Edit>> editsOf
+    )
+    {
+        var source = ConvertHoles(text, notes, editsOf);
         var edits = new List<Edit>();
 
         foreach (var group in Joined(source, Literals(source)))
@@ -2136,7 +2510,7 @@ internal static class CSharpFile
             }
 
             var found = new List<Note>();
-            var changes = GoqlDocument.Edits(decoded.Text, decoded.IsInline, found);
+            var changes = editsOf(decoded.Text, decoded.IsInline, found);
             var mapped = changes.Select(decoded.ToSource).ToList();
 
             notes.AddRange(found.Select(x => x with { Line = x.Line + line }));
@@ -2171,10 +2545,15 @@ internal static class CSharpFile
         || literal.Contains("@order_by", StringComparison.Ordinal)
         || literal.Contains("@key", StringComparison.Ordinal)
         || literal.Contains("annotation", StringComparison.Ordinal)
-        || literal.Contains("db(", StringComparison.Ordinal);
+        || literal.Contains("db(", StringComparison.Ordinal)
+        || AfterType.MayHoldAnnotations(literal);
 
     // The code inside an interpolation may hold strings of its own.
-    private static string ConvertHoles(string source, List<Note> notes)
+    private static string ConvertHoles(
+        string source,
+        List<Note> notes,
+        Func<string, bool, List<Note>, List<Edit>> editsOf
+    )
     {
         var result = new StringBuilder(source);
 
@@ -2190,7 +2569,7 @@ internal static class CSharpFile
 
             // Without its braces, which would otherwise read as a hole again.
             var code = source[(start + 1)..(end - 1)];
-            result.Remove(start + 1, code.Length).Insert(start + 1, Convert(code, found));
+            result.Remove(start + 1, code.Length).Insert(start + 1, Apply(code, found, editsOf));
             notes.AddRange(found.Select(x => x with { Line = x.Line + line }));
         }
 
@@ -2583,7 +2962,7 @@ internal static class MarkdownFile
 
         var converted = language switch
         {
-            "goodbql" or "goql" or "dql" or "dqls" or "text" or "" => GoqlFile.Convert(
+            "goodbql" or "goql" or "goml" or "dql" or "dqls" or "text" or "" => GoqlFile.Convert(
                 content,
                 found
             ),

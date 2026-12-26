@@ -44,7 +44,7 @@ public sealed class ValueCollectionDeclarationTests
             alias Code = Int;
             alias Tags = Set<Email>;
             entity Product {
-              @primary id: Long;
+              id: Long @primary;
               emails: List<Email>;
               codes: Map<Code, Email>;
               tags: Tags;
@@ -67,7 +67,7 @@ public sealed class ValueCollectionDeclarationTests
     {
         var generated = Filled.Generated(
             Schema(
-                """tags: Set<String>; @column("image_urls") images: List<Long>; titles: Map<String, String>;"""
+                """tags: Set<String>; images: List<Long> @column("image_urls"); titles: Map<String, String>;"""
             ),
             string.Empty
         );
@@ -116,9 +116,9 @@ public sealed class ValueCollectionDeclarationTests
     public async Task A_scalar_with_constraints_is_refused_and_says_why(string member)
     {
         var diagnostics = Filled.Diagnostics(
-            "module app;\n@max_length(3) scalar Code extending String;\n"
+            "module app;\nscalar Code extending String @max_length(3);\n"
                 + "alias Codes = Map<Code, String>;\n"
-                + $"entity Product {{ @primary id: Long; {member} }}"
+                + $"entity Product {{ id: Long @primary; {member} }}"
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -210,7 +210,7 @@ public sealed class ValueCollectionDeclarationTests
     public async Task A_struct_does_not_exist_yet()
     {
         var diagnostics = Filled.Diagnostics(
-            "module app;\nstruct Address { street: String; }\nentity Product { @primary id: Long; }"
+            "module app;\nstruct Address { street: String; }\nentity Product { id: Long @primary; }"
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -221,5 +221,5 @@ public sealed class ValueCollectionDeclarationTests
     private static string[] Of(string member) => Filled.Diagnostics(Schema(member));
 
     private static string Schema(string member) =>
-        $"module app;\nentity Product {{ @primary id: Long; {member} }}";
+        $"module app;\nentity Product {{ id: Long @primary; {member} }}";
 }

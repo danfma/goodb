@@ -19,21 +19,21 @@ public sealed class InsertOmissionsTests
         module shop;
 
         entity Album {
-          @primary id: Int;
+          id: Int @primary;
         }
 
         entity Playlist {
-          @primary id: Int;
+          id: Int @primary;
           tracks: List<Track>(index: rank);
         }
 
         entity Track {
-          @primary @generated id: Int;
+          id: Int @primary @generated;
           playlist: Playlist;
           album: Album;
           rank: Int;
-          @default(0) plays: Int;
-          @concurrency version: Int;
+          plays: Int @default(0);
+          version: Int @concurrency;
           title: String;
           note: String?;
         }

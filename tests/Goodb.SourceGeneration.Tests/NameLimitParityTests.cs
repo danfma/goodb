@@ -120,14 +120,14 @@ public sealed class NameLimitParityTests
 
     private static string GeneratedUniqueName(string column)
     {
-        var schema = $$"""module app; entity E { @unique {{column}}: Int; }""";
+        var schema = $$"""module app; entity E { {{column}}: Int @unique; }""";
 
         return Generated(schema, "ConstraintSnapshotKind.Unique");
     }
 
     private static string MappedUniqueName(string column) =>
         Generated(
-            $$"""module app; entity E { @unique @column("{{column}}") c: Int; }""",
+            $$"""module app; entity E { c: Int @unique @column("{{column}}"); }""",
             "ConstraintSnapshotKind.Unique"
         );
 

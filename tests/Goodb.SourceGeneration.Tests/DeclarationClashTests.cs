@@ -13,13 +13,13 @@ public sealed class DeclarationClashTests
     private const string First = """
         module app;
 
-        entity A { @primary id: Int; n: Int; }
+        entity A { id: Int @primary; n: Int; }
         """;
 
     private const string Second = """
         module app;
 
-        entity A { @primary id: Int; other: String; }
+        entity A { id: Int @primary; other: String; }
         query q() { from a in A select a }
         """;
 
@@ -46,7 +46,7 @@ public sealed class DeclarationClashTests
     public async Task Entity_declared_twice_in_a_file_is_reported()
     {
         var result = Run(
-            new TestAdditionalText("schema/one.goql", $"{First}\nentity A {{ @primary id: Int; }}")
+            new TestAdditionalText("schema/one.goql", $"{First}\nentity A {{ id: Int @primary; }}")
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -59,13 +59,13 @@ public sealed class DeclarationClashTests
         const string one = """
             module app;
             abstract entity Stamped { at: Int; }
-            entity A extending Stamped { @primary id: Int; }
+            entity A extending Stamped { id: Int @primary; }
             """;
 
         const string two = """
             module app;
             abstract entity Stamped { at: Int; }
-            entity B extending Stamped { @primary id: Int; }
+            entity B extending Stamped { id: Int @primary; }
             """;
 
         var result = Run(new("schema/one.goql", one), new("schema/two.goql", two));
@@ -79,7 +79,7 @@ public sealed class DeclarationClashTests
     [Arguments("module app; entity User", "module App; entity user")]
     public async Task Entities_of_one_table_name_on_SQLite_are_reported(string one, string two)
     {
-        const string body = " { @primary id: Int; }";
+        const string body = " { id: Int @primary; }";
 
         var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
 
@@ -99,7 +99,7 @@ public sealed class DeclarationClashTests
     [Arguments("module app; @table(\"é\") entity A", "module app; @table(\"É\") entity B")]
     public async Task Entities_of_two_table_names_on_SQLite_are_accepted(string one, string two)
     {
-        const string body = " { @primary id: Int; }";
+        const string body = " { id: Int @primary; }";
 
         var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
 
@@ -110,7 +110,7 @@ public sealed class DeclarationClashTests
     [Test]
     public async Task A_name_from_db_that_PostgreSQL_has_already_is_reported()
     {
-        const string body = " { @primary id: Int; }";
+        const string body = " { id: Int @primary; }";
 
         var result = Run(
             new("schema/one.goql", "module app; @table(\"users\") entity A" + body),
@@ -139,7 +139,7 @@ public sealed class DeclarationClashTests
         string id
     )
     {
-        const string body = " { @primary id: Int; }";
+        const string body = " { id: Int @primary; }";
 
         var result = Run(new("schema/one.goql", one + body), new("schema/two.goql", two + body));
 
@@ -152,7 +152,7 @@ public sealed class DeclarationClashTests
     public async Task One_constraint_name_in_two_files_of_a_module_is_reported()
     {
         const string body = """
-             { @primary id: Int; n: Int; }
+             { id: Int @primary; n: Int; }
             """;
 
         var result = Run(
@@ -167,7 +167,7 @@ public sealed class DeclarationClashTests
     public async Task One_constraint_name_in_two_modules_is_accepted()
     {
         const string body = """
-             { @primary id: Int; n: Int; }
+             { id: Int @primary; n: Int; }
             """;
 
         var result = Run(
@@ -191,7 +191,7 @@ public sealed class DeclarationClashTests
     {
         const string Check = "@check(n > 0, name: \"positive\")";
         const string body = """
-             { @primary id: Int; n: Int; }
+             { id: Int @primary; n: Int; }
             """;
 
         var result = inOneFile
@@ -216,11 +216,11 @@ public sealed class DeclarationClashTests
         var result = Run(
             new(
                 "schema/one.goql",
-                "@schema(\"s\") module app; @table(\"a\") entity User { @primary id: Int; @unique email: String; }"
+                "module app @schema(\"s\"); @table(\"a\") entity User { id: Int @primary; email: String @unique; }"
             ),
             new(
                 "schema/two.goql",
-                "@schema(\"s\") module web; @table(\"b\") entity User { @primary id: Int; @unique(name: \"a_email_key\") email: String; }"
+                "module web @schema(\"s\"); @table(\"b\") entity User { id: Int @primary; email: String @unique(name: \"a_email_key\"); }"
             )
         );
 
@@ -236,11 +236,11 @@ public sealed class DeclarationClashTests
         var result = Run(
             new(
                 "schema/one.goql",
-                "@schema(\"s\") module app; " + constraint + " entity A { n: Int; }"
+                "module app @schema(\"s\"); " + constraint + " entity A { n: Int; }"
             ),
             new(
                 "schema/two.goql",
-                "@schema(\"s\") module web; " + constraint + " entity B { n: Int; }"
+                "module web @schema(\"s\"); " + constraint + " entity B { n: Int; }"
             )
         );
 

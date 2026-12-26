@@ -1,37 +1,37 @@
-create @schema("public") module edge;
+create module edge @schema("public");
 
 create @check(created_at <= updated_at)
 @unique(author, body, name: "note_author_body")
 entity Note {
   created_at: DateTime;
   updated_at: DateTime;
-  @primary id: Uuid;
-  @column("note_title") title: String?;
-  @max_length(4000) body: String;
-  @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$") author: String;
-  @concurrency version: Int;
+  id: Uuid @primary;
+  title: String? @column("note_title");
+  body: String @max_length(4000);
+  author: String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
+  version: Int @concurrency;
 }
-create entity Tag { @primary id: Uuid; @unique name: String; }
-create entity Link { @primary id: Uuid; @default("https://example.com/#top") url: String; }
-create @table("tb_buyers", schema: "legacy") entity Buyer { @primary id: Int; }
+create entity Tag { id: Uuid @primary; name: String @unique; }
+create entity Link { id: Uuid @primary; url: String @default("https://example.com/#top"); }
+create @table("tb_buyers", schema: "legacy") entity Buyer { id: Int @primary; }
 create @table("tb_purchases") @check(created_at <= updated_at)
 entity Purchase {
   created_at: DateTime;
   updated_at: DateTime;
-  @primary id: Int;
-  @column("buyer_ref") buyer: Buyer;
+  id: Int @primary;
+  buyer: Buyer @column("buyer_ref");
   db: String;
 }
 create entity Order {
-  @primary @generated id: Long;
-  @default(std::now()) created_at: DateTime;
-  @default("open") status: String;
-  @default(-1) priority: Int;
-  @default(true) visible: Bool;
-  @concurrency version: Int;
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
+  priority: Int @default(-1);
+  visible: Bool @default(true);
+  version: Int @concurrency;
   overwrite: Bool;
 }
-create entity Invoice { stamped_at: DateTime?; cents: Long; @primary id: Uuid; }
-create entity Ledger { @primary id: Long; }
+create entity Invoice { stamped_at: DateTime?; cents: Long; id: Uuid @primary; }
+create entity Ledger { id: Long @primary; }
 create @unique(ledger, code)
-entity LedgerLine { @primary id: Long; ledger: Ledger; group: Int; position: Int; code: String; }
+entity LedgerLine { id: Long @primary; ledger: Ledger; group: Int; position: Int; code: String; }

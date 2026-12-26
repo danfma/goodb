@@ -13,7 +13,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class GroupRecoveryTests
 {
     private const string After = """
-        entity Widget { @primary id: Int; name: String; }
+        entity Widget { id: Int @primary; name: String; }
 
         query widgets() { from w in Widget select w }
 

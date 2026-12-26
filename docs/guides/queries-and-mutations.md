@@ -590,10 +590,10 @@ declares, so write there what an existing database fills: `@generated` for a key
 
 ```goql
 entity Order {
-  @primary @generated id: Long;
-  @default(std::now()) created_at: DateTime;
-  @default("open") status: String;
-  @concurrency version: Int;
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
+  version: Int @concurrency;
   total: Decimal;
 }
 ```

@@ -4,7 +4,7 @@ module moments;
 scalar Ticket extending Uuid;
 
 entity Moment {
-  @primary id: Int;
+  id: Int @primary;
   key: Uuid;
   at: DateTime;
   wall: LocalDateTime;
@@ -14,11 +14,11 @@ entity Moment {
   seen: Date?;
 }
 
-entity Note { @primary id: Int; moment: Moment; }
+entity Note { id: Int @primary; moment: Moment; }
 
-entity Owner { @primary id: Uuid; }
+entity Owner { id: Uuid @primary; }
 
-entity Pet { @primary id: Int; owner: Owner; born: Date?; }
+entity Pet { id: Int @primary; owner: Owner; born: Date?; }
 
 mutation add_moment(id: Int, key: Uuid, at: DateTime, wall: LocalDateTime, day: Date, hour: Time) {
   insert Moment m {
@@ -144,7 +144,7 @@ mutation rewrite_moment() {
 mutation delete_before_march() { delete Moment m where m.at < "2024-03-01T00:00:00Z" }
 
 # The first and last values, which PostgreSQL holds as -infinity and infinity.
-entity Era { @primary id: Int; at: DateTime; wall: LocalDateTime; day: Date; }
+entity Era { id: Int @primary; at: DateTime; wall: LocalDateTime; day: Date; }
 
 mutation add_era(id: Int, at: DateTime, wall: LocalDateTime, day: Date) {
   insert Era e { e.id = id e.at = at e.wall = wall e.day = day }

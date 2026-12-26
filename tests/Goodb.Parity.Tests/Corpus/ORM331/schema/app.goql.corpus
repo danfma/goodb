@@ -1,8 +1,8 @@
 module app;
 
-@max_length(3) scalar Code extending String;
+scalar Code extending String @max_length(3);
 
 entity Product {
-  @primary id: Long;
+  id: Long @primary;
   codes: Set<Code>;
 }

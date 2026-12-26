@@ -1,11 +1,11 @@
 create module bench;
 
 create entity Product {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   category: String;
   price: Decimal;
   quantity: Int;
 }
-create entity Post { @primary id: Uuid; title: String; category: String; }
-create entity Comment { @primary id: Uuid; body: String; score: Int; post: Post; }
+create entity Post { id: Uuid @primary; title: String; category: String; }
+create entity Comment { id: Uuid @primary; body: String; score: Int; post: Post; }

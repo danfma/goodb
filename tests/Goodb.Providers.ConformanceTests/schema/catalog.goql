@@ -1,40 +1,38 @@
 module catalog;
 
 entity Widget {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   quantity: Int;
 }
 
 entity Author {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
 }
 
 entity Article {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   writer: Author;
   tags: Set<Tag>;
 }
 
 entity Tag {
-  @primary id: Uuid;
+  id: Uuid @primary;
   label: String;
   article: Article;
 }
 
 entity Document {
-  @primary id: Uuid;
+  id: Uuid @primary;
   data: Json;
 }
 
 # Feature 012: a constrained entity proving the database enforces the generated constraints.
 entity Account {
-  @primary id: Uuid;
-  @unique(name: "accounts_email_key")
-  @max_length(10)
-  email: String;
+  id: Uuid @primary;
+  email: String @unique(name: "accounts_email_key") @max_length(10);
 }
 
 
@@ -156,7 +154,7 @@ query article_dto(id: Uuid) {
 
 # Feature 018: every value type, required and optional, read through a collection.
 entity Batch {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   samples: Set<Sample>;
   labels: Set<Label>;
@@ -165,7 +163,7 @@ entity Batch {
 
 # Feature 020: the two JSON types.
 entity Memo {
-  @primary id: Uuid;
+  id: Uuid @primary;
   batch: Batch;
   data: Json;
   raw: JsonText;
@@ -173,25 +171,25 @@ entity Memo {
 }
 
 entity Label {
-  @primary id: Uuid;
+  id: Uuid @primary;
   batch: Batch;
-  @column("label_text") text: String;
+  text: String @column("label_text");
 }
 
 entity Section {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   parent: Section?;
   sections: Set<Section>;
 }
 
 entity Company {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
 }
 
 entity Inspector {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   level: Int;
   company: Company;
@@ -199,7 +197,7 @@ entity Inspector {
 }
 
 entity Sample {
-  @primary id: Uuid;
+  id: Uuid @primary;
   batch: Batch;
   inspector: Inspector?;
   inspector_company: Company?;
@@ -525,7 +523,7 @@ query widgets_named_like_locals(writer: Int, statement: String) {
 
 # Feature 016: composed predicates, conditional clauses, paging and lists.
 entity Ticket {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   status: String;
   priority: Int;
@@ -923,14 +921,14 @@ mutation annotate_urgent_tickets() {
 
 # One order of NULL on every provider (016, FR-027): 'rank' is the key that can be missing.
 entity Crate {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   rank: Int?;
   contents: Set<CrateItem>;
 }
 
 entity CrateItem {
-  @primary id: Uuid;
+  id: Uuid @primary;
   label: String;
   crate: Crate;
 }

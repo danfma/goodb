@@ -22,11 +22,11 @@ public sealed class GroupCacheabilityTests
         }
 
         entity Category {
-          @primary id: Int;
+          id: Int @primary;
         }
 
         entity Product {
-          @primary id: Int;
+          id: Int @primary;
           category: Category;
         }
         """;

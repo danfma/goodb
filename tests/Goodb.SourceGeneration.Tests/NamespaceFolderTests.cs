@@ -12,7 +12,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class NamespaceFolderTests
 {
-    private const string Schema = "module app;\nentity A { @primary id: Int; }\n";
+    private const string Schema = "module app;\nentity A { id: Int @primary; }\n";
 
     [Test]
     [Arguments("/a/App/", "/a/App/schema/app.goql", "Root.Schema.App")]

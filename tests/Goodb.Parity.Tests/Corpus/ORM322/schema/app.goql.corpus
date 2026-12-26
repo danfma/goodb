@@ -1,1 +1,1 @@
-module app; alias A = String?; entity B { @primary id: Int; a: A?; }
+module app; alias A = String?; entity B { id: Int @primary; a: A?; }

@@ -95,7 +95,7 @@ public sealed class ParityTests
                 module app;
 
                 entity User {
-                  @primary id: Int;
+                  id: Int @primary;
                 }
 
                 query broken() { from u in User select }
@@ -127,11 +127,11 @@ public sealed class ParityTests
                 alias Loop = Loop;
 
                 entity Whole {
-                  @primary id: Int;
+                  id: Int @primary;
                 }
 
                 entity Lacking {
-                  @primary id: Int;
+                  id: Int @primary;
                   value: Loop;
                 }
 
@@ -188,7 +188,7 @@ public sealed class ParityTests
         {
             (
                 "/project/Schema/app.goql",
-                "module app;\n\nentity User {\n  @primary id: Int;\n}\n\n" + Unit
+                "module app;\n\nentity User {\n  id: Int @primary;\n}\n\n" + Unit
             ),
             ("/shared/more.goql", "module app;\n\n" + Unit),
         };
@@ -224,11 +224,11 @@ public sealed class ParityTests
                 module app;
 
                 entity AppUser {
-                  @primary id: Int;
+                  id: Int @primary;
                 }
 
                 entity App_user {
-                  @primary id: Int;
+                  id: Int @primary;
                 }
                 """
             ),
@@ -254,7 +254,7 @@ public sealed class ParityTests
                 module app;
 
                 entity User {
-                  @primary id: Int;
+                  id: Int @primary;
                   boss: Nobody;
                 }
 
@@ -286,7 +286,7 @@ public sealed class ParityTests
                 module app;
 
                 entity User {
-                  @primary id: Int;
+                  id: Int @primary;
                 }
 
                 group dispose_async { query first() { from u in User select u } }

@@ -8,7 +8,7 @@ const string Schema = """
     module app;
 
     entity User {
-      @primary id: Int;
+      id: Int @primary;
       name: String;
     }
 

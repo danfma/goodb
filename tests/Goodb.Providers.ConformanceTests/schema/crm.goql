@@ -2,14 +2,14 @@ module crm;
 
 # Entities with the same names as the ones of module `sales`, with other columns and key types.
 entity Customer {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   tier: Int;
   orders: Set<Order>;
 }
 
 entity Order {
-  @primary id: Uuid;
+  id: Uuid @primary;
   customer: Customer;
 }
 

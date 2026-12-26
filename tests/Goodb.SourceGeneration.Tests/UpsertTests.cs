@@ -12,8 +12,8 @@ public sealed class UpsertTests
 
         @unique(owner, shelf)
         entity Item {
-          @primary id: Int;
-          @unique code: String;
+          id: Int @primary;
+          code: String @unique;
           stock: Int;
           name: String;
           note: String?;
@@ -22,9 +22,9 @@ public sealed class UpsertTests
           shelf: Int;
         }
 
-        entity Owner { @primary id: Int; name: String; }
+        entity Owner { id: Int @primary; name: String; }
 
-        entity Page { @primary id: Int; body: String; @concurrency version: Int; }
+        entity Page { id: Int @primary; body: String; version: Int @concurrency; }
         """;
 
     private const string Parameters = "id: Int, code: String, stock: Int, name: String, owner: Int";

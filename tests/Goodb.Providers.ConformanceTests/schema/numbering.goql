@@ -2,20 +2,20 @@
 module numbering;
 
 entity Ticket {
-  @primary @generated id: Long;
+  id: Long @primary @generated;
   title: String;
-  @unique code: String?;
+  code: String? @unique;
 }
 
 entity Remark {
-  @primary @generated id: Int;
+  id: Int @primary @generated;
   ticket: Ticket;
   body: String;
 }
 
 @primary(number, name: "badge_key")
 entity Badge {
-  @generated number: Short;
+  number: Short @generated;
   holder: String;
 }
 

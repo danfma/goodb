@@ -2,19 +2,19 @@
 module a_b;
 
 entity C {
-  @primary id: Int;
+  id: Int @primary;
   label: String;
 }
 
 entity Holder {
-  @primary id: Int;
+  id: Int @primary;
   item: C;
 }
 
 # A table name of its own that holds a dot.
 @table("dot.ted")
 entity Dotted {
-  @primary id: Int;
+  id: Int @primary;
   label: String;
 }
 

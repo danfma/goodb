@@ -1,6 +1,6 @@
 module app;
 entity Owner {
-  @primary id: Long;
+  id: Long @primary;
   lines: List<Line>(order: id);
   titles: Map<String, Line>(key: code);
   marks: Bag<Line>;
@@ -10,7 +10,7 @@ entity Owner {
 }
 @unique(owner, code)
 entity Line {
-  @primary id: Long;
+  id: Long @primary;
   owner: Owner;
   product: Product;
   gift: Product?;
@@ -19,5 +19,5 @@ entity Line {
   text: String?;
   count: Int?;
 }
-entity Product { @primary id: Uuid; name: String; lines: Set<Line>(owner: product); }
+entity Product { id: Uuid @primary; name: String; lines: Set<Line>(owner: product); }
 query read() { from o in Owner select o { id: text } }

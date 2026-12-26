@@ -151,7 +151,7 @@ public sealed class ConstantOverflowTests
             $$"""
             @check({{expression}})
             entity Sample {
-              @primary id: Int;
+              id: Int @primary;
               b: Byte; s: Short; n: Int; big: Long; d: Double; price: Decimal;
             }
             """
@@ -161,7 +161,7 @@ public sealed class ConstantOverflowTests
         Diagnose(
             $$"""
             entity Row {
-              @primary id: Int;
+              id: Int @primary;
               s: Short?; n: Int?; big: Long?; d: Double?; price: Decimal?;
             }
 

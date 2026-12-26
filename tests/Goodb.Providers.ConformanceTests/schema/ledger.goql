@@ -2,11 +2,11 @@
 module ledger;
 
 entity Account {
-  @primary id: Int;
+  id: Int @primary;
   debit: Int;
   credit: Int;
-  @unique code: String?;
-  @unique rate: Decimal?;
+  code: String? @unique;
+  rate: Decimal? @unique;
   memo: String?;
 }
 

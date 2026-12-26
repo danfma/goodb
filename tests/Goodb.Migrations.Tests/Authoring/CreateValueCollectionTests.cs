@@ -6,9 +6,9 @@ namespace Goodb.Migrations.Tests.Authoring;
 // What `create` writes for a collection of values, which is a column (037). `Created` replays what it gives.
 public class CreateValueCollectionTests
 {
-    private const string Head = "module m; entity Item { @primary id: Int; ";
+    private const string Head = "module m; entity Item { id: Int @primary; ";
 
-    private const string Created1 = "create module m; create entity Item { @primary id: Int; ";
+    private const string Created1 = "create module m; create entity Item { id: Int @primary; ";
 
     private static string[] From(string members) => [Created1 + members + " }"];
 
@@ -20,7 +20,7 @@ public class CreateValueCollectionTests
                 Created(
                     From(""),
                     Head
-                        + "tags: Set<String>; @column(\"image_urls\") images: List<String>; marks: Bag<Long>; titles: Map<String, String>; }"
+                        + "tags: Set<String>; images: List<String> @column(\"image_urls\"); marks: Bag<Long>; titles: Map<String, String>; }"
                 )
             )
             .IsEqualTo(
@@ -29,7 +29,7 @@ public class CreateValueCollectionTests
 
                 alter entity Item {
                   add tags: Set<String>;
-                  add @column("image_urls") images: List<String>;
+                  add images: List<String> @column("image_urls");
                   add marks: Bag<Long>;
                   add titles: Map<String, String>;
                 }

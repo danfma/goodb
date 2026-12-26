@@ -13,12 +13,12 @@ public sealed class RepeatedUnitNameTests
         module app;
 
         entity A {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
         }
 
         entity B {
-          @primary id: Int;
+          id: Int @primary;
           owner: A;
         }
 

@@ -2,42 +2,42 @@
 module widening;
 
 @check(a * b > 0)
-entity ByteProduct { @primary id: Int; a: Byte; b: Byte; }
+entity ByteProduct { id: Int @primary; a: Byte; b: Byte; }
 
 @check(a * b > 0)
-entity ShortProduct { @primary id: Int; a: Short; b: Short; }
+entity ShortProduct { id: Int @primary; a: Short; b: Short; }
 
 @check(-s > 0)
-entity ShortNegation { @primary id: Int; s: Short; }
+entity ShortNegation { id: Int @primary; s: Short; }
 
 @check(s + s > 0)
-entity ShortSum { @primary id: Int; s: Short; }
+entity ShortSum { id: Int @primary; s: Short; }
 
 @check(big < 2000000000 * 2)
-entity LongBound { @primary id: Int; big: Long; }
+entity LongBound { id: Int @primary; big: Long; }
 
 @check(x < 2000000000 * 2)
-entity DoubleBound { @primary id: Int; x: Double; }
+entity DoubleBound { id: Int @primary; x: Double; }
 
 @check(n > (-2147483647 - 1) % -1)
-entity Remainder { @primary id: Int; n: Int; }
+entity Remainder { id: Int @primary; n: Int; }
 
 @check(big > -(2147483648) - 1)
-entity BelowInt { @primary id: Int; big: Long; }
+entity BelowInt { id: Int @primary; big: Long; }
 
-entity Computed { @primary id: Int; s: Short; big: Long; d: Double; price: Decimal; }
+entity Computed { id: Int @primary; s: Short; big: Long; d: Double; price: Decimal; }
 
 @check(n + 0.0 == 9007199254740992.0)
-entity LongFraction { @primary id: Int; n: Long; }
+entity LongFraction { id: Int @primary; n: Long; }
 
 @check(x == 0.1 + 0.2)
-entity DoubleSum { @primary id: Int; x: Double; }
+entity DoubleSum { id: Int @primary; x: Double; }
 
 @check(count + 1 == ratio)
-entity FloatNext { @primary id: Int; count: Int; ratio: Float; }
+entity FloatNext { id: Int @primary; count: Int; ratio: Float; }
 
 @check(price >= count + 1)
-entity PriceAbove { @primary id: Int; count: Int; price: Decimal; }
+entity PriceAbove { id: Int @primary; count: Int; price: Decimal; }
 
 mutation add_byte_product(id: Int, a: Byte, b: Byte) {
   insert ByteProduct e { e.id = id e.a = a e.b = b }

@@ -2,7 +2,7 @@
 module words;
 
 entity Word {
-  @primary id: Int;
+  id: Int @primary;
   text: String;
 }
 

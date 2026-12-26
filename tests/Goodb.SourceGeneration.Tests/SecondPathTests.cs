@@ -14,7 +14,7 @@ public sealed class SecondPathTests
 {
     private const string Project = "/work/Link/";
 
-    private const string Schema = "module app;\nentity A { @primary id: Int; }\n";
+    private const string Schema = "module app;\nentity A { id: Int @primary; }\n";
 
     private const string Units = "module app;\nquery all() { from a in A select a }\n";
 
@@ -57,7 +57,7 @@ public sealed class SecondPathTests
     [Arguments(
         "/work/Real/schema/app.goql",
         null,
-        "module app;\nentity A { @primary id: Long; }\n"
+        "module app;\nentity A { id: Long @primary; }\n"
     )]
     public async Task Another_file_is_still_read(string path, string? link, string text)
     {

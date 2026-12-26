@@ -9,13 +9,13 @@ public sealed class CollectionOwnerTests
 {
     private const string Others = """
         entity Post {
-          @primary id: Long;
+          id: Long @primary;
           writer: User;
           editor: User?;
           blog: Blog?;
           title: String;
         }
-        entity Blog { @primary id: Long; }
+        entity Blog { id: Long @primary; }
         """;
 
     private const string Query = "query read() { from u in User select u { written: { id } } }";
@@ -78,8 +78,8 @@ public sealed class CollectionOwnerTests
         const string Schema = """
             module app;
             abstract entity Staffed { assigned: Set<Job>(owner: assignee); }
-            entity Team extending Staffed { @primary id: Long; }
-            entity Job { @primary id: Long; assignee: Team; reviewer: Team; }
+            entity Team extending Staffed { id: Long @primary; }
+            entity Job { id: Long @primary; assignee: Team; reviewer: Team; }
             """;
 
         const string Units = "query read() { from t in Team select t { assigned: { id } } }";
@@ -96,7 +96,7 @@ public sealed class CollectionOwnerTests
         const string Schema = """
             module app;
             entity Folder {
-              @primary id: Long;
+              id: Long @primary;
               parent: Folder?;
               previous: Folder?;
               children: Set<Folder>(owner: parent);
@@ -131,7 +131,7 @@ public sealed class CollectionOwnerTests
     public async Task The_options_already_written_stay_where_an_annotation_was()
     {
         var diagnostics = Filled.Diagnostics(
-            Schema("@order_by(id) written: List<Post>(owner: writer);"),
+            Schema("written: List<Post>(order: id, owner: writer);"),
             Query
         );
 
@@ -142,5 +142,5 @@ public sealed class CollectionOwnerTests
     }
 
     private static string Schema(string member, string annotation = "") =>
-        $"module app;\nentity User {{ @primary id: Long; {member} }}\n{annotation} {Others}";
+        $"module app;\nentity User {{ id: Long @primary; {member} }}\n{annotation} {Others}";
 }

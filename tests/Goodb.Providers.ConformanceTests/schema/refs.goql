@@ -2,17 +2,17 @@
 module refs;
 
 entity Team {
-  @primary id: Int;
+  id: Int @primary;
   captain: Player?;
 }
 
 entity Player {
-  @primary id: Int;
+  id: Int @primary;
   team: Team;
 }
 
 entity Node {
-  @primary id: Int;
+  id: Int @primary;
   parent: Node?;
 }
 
@@ -25,17 +25,17 @@ entity Country {
 }
 
 entity City {
-  @primary id: Int;
+  id: Int @primary;
   country: Country;
 }
 
 # A key column with another name.
 entity Region {
-  @primary @column("region_key") id: Int;
+  id: Int @primary @column("region_key");
 }
 
 entity Store {
-  @primary id: Int;
+  id: Int @primary;
   region: Region?;
 }
 

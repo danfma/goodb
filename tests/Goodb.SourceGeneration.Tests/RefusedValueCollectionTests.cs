@@ -46,7 +46,7 @@ public sealed class RefusedValueCollectionTests
         const string Schema = """
             module app;
             abstract entity Tagged { values: Set<Double>; }
-            entity Product extending Tagged { @primary id: Long; }
+            entity Product extending Tagged { id: Long @primary; }
             """;
 
         var diagnostics = Filled.DiagnosticsOfTwoFiles(Schema, Uses);
@@ -81,7 +81,7 @@ public sealed class RefusedValueCollectionTests
         var text = $$"""
             module app;
             alias Rates = Map<Double, String>;
-            entity Product { @primary id: Long; }
+            entity Product { id: Long @primary; }
             query all(values: {{type}}) { from p in Product select p }
             """;
 
@@ -114,10 +114,10 @@ public sealed class RefusedValueCollectionTests
     private static string Schema(string type) =>
         $$"""
             module app;
-            @max_length(3) scalar Code extending String;
+            scalar Code extending String @max_length(3);
             alias Rates = Map<Double, String>;
             entity Product {
-              @primary id: Long;
+              id: Long @primary;
               values: {{type}};
             }
             """;

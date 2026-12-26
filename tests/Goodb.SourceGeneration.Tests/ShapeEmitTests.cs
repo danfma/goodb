@@ -15,12 +15,12 @@ public sealed class ShapeEmitTests
         module app;
 
         entity Author {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
         }
 
         entity Article {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: String;
           writer: Author;
         }
@@ -43,13 +43,13 @@ public sealed class ShapeEmitTests
         module app;
 
         entity Article {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: String;
           tags: Set<Tag>;
         }
 
         entity Tag {
-          @primary id: Uuid;
+          id: Uuid @primary;
           label: String;
           votes: Int;
           article: Article;
@@ -204,9 +204,9 @@ public sealed class ShapeEmitTests
             """
             module app;
 
-            entity Blog { @primary id: Uuid; articles: Set<Article>; }
-            entity Article { @primary id: Uuid; blog: Blog; tags: Set<Tag>; }
-            entity Tag { @primary id: Uuid; label: String; article: Article; }
+            entity Blog { id: Uuid @primary; articles: Set<Article>; }
+            entity Article { id: Uuid @primary; blog: Blog; tags: Set<Tag>; }
+            entity Tag { id: Uuid @primary; label: String; article: Article; }
 
             query blogs() { from b in Blog select b { articles: { tags: { label } } } }
             """
@@ -222,8 +222,8 @@ public sealed class ShapeEmitTests
             """
             module app;
 
-            entity Article { @primary id: Uuid; tags: Set<Tag>; }
-            entity Tag { @primary id: Uuid; label: String; }
+            entity Article { id: Uuid @primary; tags: Set<Tag>; }
+            entity Tag { id: Uuid @primary; label: String; }
 
             query articles() { from a in Article select a { tags: { label } } }
             """
@@ -239,8 +239,8 @@ public sealed class ShapeEmitTests
             """
             module app;
 
-            entity User { @primary id: Uuid; messages: Set<Message>; }
-            entity Message { @primary id: Uuid; text: String; sender: User; recipient: User; }
+            entity User { id: Uuid @primary; messages: Set<Message>; }
+            entity Message { id: Uuid @primary; text: String; sender: User; recipient: User; }
 
             query users() { from u in User select u { messages: { text } } }
             """
@@ -262,8 +262,8 @@ public sealed class ShapeEmitTests
             $$"""
             module app;
 
-            entity Author { @primary id: Uuid; name: String; }
-            entity Article { @primary id: Uuid; title: String; writer: Author; }
+            entity Author { id: Uuid @primary; name: String; }
+            entity Article { id: Uuid @primary; title: String; writer: Author; }
 
             query articles(value: optional String) { from a in Article where {{member}} == value {{select}} }
             """
@@ -282,9 +282,9 @@ public sealed class ShapeEmitTests
             $$"""
             module app;
 
-            entity Author { @primary id: Uuid; name: String; }
-            entity Article { @primary id: Uuid; writer: Author; tags: Set<Tag>; }
-            entity Tag { @primary id: Uuid; label: String; article: Article; }
+            entity Author { id: Uuid @primary; name: String; }
+            entity Article { id: Uuid @primary; writer: Author; tags: Set<Tag>; }
+            entity Tag { id: Uuid @primary; label: String; article: Article; }
 
             query articles() { from a in Article {{select}} }
             """
@@ -300,9 +300,9 @@ public sealed class ShapeEmitTests
             """
             module app;
 
-            entity Company { @primary id: Uuid; name: String; }
-            entity Person { @primary id: Uuid; company: Company; }
-            entity Article { @primary id: Uuid; writer: Person; editor: Person?; }
+            entity Company { id: Uuid @primary; name: String; }
+            entity Person { id: Uuid @primary; company: Company; }
+            entity Article { id: Uuid @primary; writer: Person; editor: Person?; }
             """,
             """
             module app;
@@ -336,8 +336,8 @@ public sealed class ShapeEmitTests
             $$"""
             module app;
 
-            entity Author { @primary id: Uuid; name: String; }
-            entity Article { @primary id: Uuid; title: String; writer: Author; }
+            entity Author { id: Uuid @primary; name: String; }
+            entity Article { id: Uuid @primary; title: String; writer: Author; }
 
             query articles() { from a in Article {{select}} }
             """

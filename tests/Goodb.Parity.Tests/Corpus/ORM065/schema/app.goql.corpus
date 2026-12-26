@@ -1,1 +1,1 @@
-module app; entity E { @primary id: Int; @min(std::today()) at: DateTime; }
+module app; entity E { id: Int @primary; at: DateTime @min(std::today()); }

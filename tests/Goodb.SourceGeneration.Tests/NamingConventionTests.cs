@@ -16,7 +16,7 @@ public sealed class NamingConventionTests
         module shop;
 
         entity RecentPost {
-          @primary id: Uuid;
+          id: Uuid @primary;
           createdAt: DateTime;
           title: String;
         }

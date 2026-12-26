@@ -10,7 +10,7 @@ public sealed class SingleMemberCollectionTests
     private const string Schema = """
         module app;
         entity Owner {
-          @primary id: Long;
+          id: Long @primary;
           lines: List<Line>(order: id);
           titles: Map<String, Line>(key: code);
           marks: Bag<Line>;
@@ -20,7 +20,7 @@ public sealed class SingleMemberCollectionTests
         }
         @unique(owner, code)
         entity Line {
-          @primary id: Long;
+          id: Long @primary;
           owner: Owner;
           product: Product;
           gift: Product?;
@@ -29,7 +29,7 @@ public sealed class SingleMemberCollectionTests
           text: String?;
           count: Int?;
         }
-        entity Product { @primary id: Uuid; name: String; lines: Set<Line>(owner: product); }
+        entity Product { id: Uuid @primary; name: String; lines: Set<Line>(owner: product); }
         """;
 
     private const string Object = "o";

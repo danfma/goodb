@@ -11,11 +11,11 @@ public sealed class DefaultValueTests
         module shop;
 
         entity Order {
-          @primary id: Int;
-          @default("open") status: String;
-          @default(std::now()) created_at: DateTime;
-          @default(1.50) price: Decimal;
-          @default("maybe") note: String?;
+          id: Int @primary;
+          status: String @default("open");
+          created_at: DateTime @default(std::now());
+          price: Decimal @default(1.50);
+          note: String? @default("maybe");
           total: Int;
         }
         """;
@@ -42,7 +42,7 @@ public sealed class DefaultValueTests
     [Arguments("JsonText", "\"[1]\"")]
     public async Task A_literal_of_the_type_of_the_member_is_taken(string type, string value)
     {
-        var schema = $"module d; entity E {{ @primary id: Int; @default({value}) v: {type}; }}";
+        var schema = $"module d; entity E {{ id: Int @primary; v: {type} @default({value}); }}";
         var units = "mutation m() { insert E e { e.id = 1 } }";
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
@@ -76,7 +76,7 @@ public sealed class DefaultValueTests
     public async Task A_value_of_another_type_is_refused(string type, string value, string id)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ @primary id: Int; @default({value}) v: {type}; }}"
+            $"module d; entity E {{ id: Int @primary; v: {type} @default({value}); }}"
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -97,7 +97,7 @@ public sealed class DefaultValueTests
     )
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ @primary id: Int; @default({value}) v: {type}; }}",
+            $"module d; entity E {{ id: Int @primary; v: {type} @default({value}); }}",
             "mutation add() { insert E e { e.id = 1 } }"
         );
 
@@ -105,16 +105,16 @@ public sealed class DefaultValueTests
     }
 
     [Test]
-    [Arguments("@primary @default(1) id: Int;", "ORM156")]
-    [Arguments("@primary @generated @default(1) id: Int;", "ORM156")]
-    [Arguments("@primary id: Int; @concurrency @default(1) v: Int;", "ORM156")]
-    [Arguments("@primary id: Int; @default(1) other: E?;", "ORM036")]
-    [Arguments("@primary id: Int; @default(1) others: Set<E>;", "ORM036")]
-    [Arguments("@primary id: Int; @default v: Int;", "ORM109")]
-    [Arguments("@primary id: Int; @default() v: Int;", "ORM109")]
-    [Arguments("@primary id: Int; @default(1, 2) v: Int;", "ORM109")]
-    [Arguments("@primary id: Int; @default(1, name: \"x\") v: Int;", "ORM109")]
-    [Arguments("@primary id: Int; @default(1) @default(2) v: Int;", "ORM107")]
+    [Arguments("id: Int @primary @default(1);", "ORM156")]
+    [Arguments("id: Int @primary @generated @default(1);", "ORM156")]
+    [Arguments("id: Int @primary; v: Int @concurrency @default(1);", "ORM156")]
+    [Arguments("id: Int @primary; other: E? @default(1);", "ORM036")]
+    [Arguments("id: Int @primary; others: Set<E> @default(1);", "ORM036")]
+    [Arguments("id: Int @primary; v: Int @default;", "ORM109")]
+    [Arguments("id: Int @primary; v: Int @default();", "ORM109")]
+    [Arguments("id: Int @primary; v: Int @default(1, 2);", "ORM109")]
+    [Arguments("id: Int @primary; v: Int @default(1, name: \"x\");", "ORM109")]
+    [Arguments("id: Int @primary; v: Int @default(1) @default(2);", "ORM107")]
     public async Task It_is_refused_where_it_cannot_fill(string members, string id)
     {
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {members} }}");
@@ -126,7 +126,7 @@ public sealed class DefaultValueTests
     public async Task A_part_of_a_key_takes_none()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @primary(a, b) entity E { @default(1) a: Int; b: Int; }"
+            "module d; @primary(a, b) entity E { a: Int @default(1); b: Int; }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM156 ");
@@ -136,7 +136,7 @@ public sealed class DefaultValueTests
     public async Task A_scalar_takes_none()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @default(1) scalar N extending Int; entity E { @primary id: N; }"
+            "module d; scalar N extending Int @default(1); entity E { id: N @primary; }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM036 ");
@@ -206,7 +206,7 @@ public sealed class DefaultValueTests
     public async Task A_backslash_of_a_text_is_kept_and_a_line_break_is_written_as_itself()
     {
         const string schema =
-            "module d; entity E { @primary id: Int; @default(\"a\\nb\") v: String; @default(\"c\nd\") w: String; }";
+            "module d; entity E { id: Int @primary; v: String @default(\"a\\nb\"); w: String @default(\"c\nd\"); }";
 
         var generated = Filled.Generated(schema, string.Empty);
 
@@ -219,26 +219,26 @@ public sealed class DefaultValueTests
 
     // A document is written as a text, in 'JsonText' as in 'Json'.
     [Test]
-    [Arguments("@default(123) x: Json;")]
-    [Arguments("@default(123) x: JsonText;")]
-    [Arguments("@default(true) x: JsonText;")]
-    [Arguments("@default(null) x: JsonText;")]
+    [Arguments("x: Json @default(123);")]
+    [Arguments("x: JsonText @default(123);")]
+    [Arguments("x: JsonText @default(true);")]
+    [Arguments("x: JsonText @default(null);")]
     public async Task A_document_takes_only_a_text_in_quotes(string member)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ @primary id: Int; {member} }}"
+            $"module d; entity E {{ id: Int @primary; {member} }}"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM058 ");
     }
 
     [Test]
-    [Arguments("@default(\"123\") x: JsonText;")]
-    [Arguments("@default(\"null\") x: JsonText;")]
+    [Arguments("x: JsonText @default(\"123\");")]
+    [Arguments("x: JsonText @default(\"null\");")]
     public async Task A_document_in_quotes_is_a_default(string member)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ @primary id: Int; {member} }}"
+            $"module d; entity E {{ id: Int @primary; {member} }}"
         );
 
         await Assert.That(diagnostics).IsEmpty();

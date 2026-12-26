@@ -16,7 +16,7 @@ public sealed class ReplayRuleTests
     public async Task Refuses_a_todo_statement_and_a_todo_value_and_goes_on()
     {
         var said = Replayed.Said(
-            Module + "create entity Item { @primary id: Int; }",
+            Module + "create entity Item { id: Int @primary; }",
             "todo;\nalter entity Item { add b: Int = todo; }\ndeclare { alter entity Item { add c: Int = todo; } } run { todo; }",
             "alter entity Item { drop b; drop c; }"
         );
@@ -38,7 +38,7 @@ public sealed class ReplayRuleTests
     {
         var state = Replayed.State(
             Module
-                + "create entity Team { @primary id: Int; lead: User?; }\ncreate entity User { @primary id: Long; team: Team; }"
+                + "create entity Team { id: Int @primary; lead: User?; }\ncreate entity User { id: Long @primary; team: Team; }"
         );
 
         await Assert.That(Replayed.Sql(state)).Contains("\"lead_id\" bigint");
@@ -49,14 +49,14 @@ public sealed class ReplayRuleTests
     {
         var composite = Replayed.Said(
             Module
-                + "create @primary(a, b) entity Item { a: Int; b: Int; }\ncreate entity B { @primary id: Int; owner: Item; }"
+                + "create @primary(a, b) entity Item { a: Int; b: Int; }\ncreate entity B { id: Int @primary; owner: Item; }"
         );
 
         await Assert.That(composite).StartsWith("ORM165 0001(3,1): ");
 
         var keyless = Replayed.Said(
             Module
-                + "create entity Item { name: String; }\ncreate entity B { @primary id: Int; owner: Item; }"
+                + "create entity Item { name: String; }\ncreate entity B { id: Int @primary; owner: Item; }"
         );
 
         await Assert.That(keyless).StartsWith("ORM166 0001(3,1): ");
@@ -66,7 +66,7 @@ public sealed class ReplayRuleTests
     public async Task Says_an_error_at_the_last_statement_that_touched_the_entity()
     {
         var said = Replayed.Said(
-            Module + "create entity Item { @primary id: Int; name: String; }",
+            Module + "create entity Item { id: Int @primary; name: String; }",
             "alter entity Item {\n  add @unique(missing);\n}"
         );
 
@@ -77,7 +77,7 @@ public sealed class ReplayRuleTests
     public async Task Refuses_two_constraints_of_one_name_that_say_different_things()
     {
         var said = Replayed.Said(
-            Module + "create @check(a > 0) entity Item { @primary id: Int; a: Int; }",
+            Module + "create @check(a > 0) entity Item { id: Int @primary; a: Int; }",
             "alter entity Item { add @check(a < 10); }"
         );
 
@@ -88,7 +88,7 @@ public sealed class ReplayRuleTests
     public async Task Folds_two_constraints_of_one_name_that_say_the_same()
     {
         var state = Replayed.State(
-            Module + "create @check(a > 0) entity Item { @primary id: Int; a: Int; }",
+            Module + "create @check(a > 0) entity Item { id: Int @primary; a: Int; }",
             "alter entity Item { add @check(a > 0); }"
         );
 
@@ -99,7 +99,7 @@ public sealed class ReplayRuleTests
     public async Task Refuses_a_new_constraint_under_the_name_of_a_kept_unique()
     {
         var said = Replayed.Said(
-            Module + "create entity Item { @primary id: Int; @unique code: Int; other: Int; }",
+            Module + "create entity Item { id: Int @primary; code: Int @unique; other: Int; }",
             "alter entity Item { keep code; }",
             "alter @table(\"item\") entity Item { add @check(other > 0, name: \"item_code_key\"); }"
         );
@@ -112,9 +112,9 @@ public sealed class ReplayRuleTests
     {
         var said = Replayed.Said(
             Module
-                + "create @check(a > 0, name: \"positive\") entity Item { @primary id: Int; a: Int; }",
+                + "create @check(a > 0, name: \"positive\") entity Item { id: Int @primary; a: Int; }",
             "keep entity Item;",
-            "create entity Other { @primary id: Int; @unique(name: \"item_pkey\") code: Int; }"
+            "create entity Other { id: Int @primary; code: Int @unique(name: \"item_pkey\"); }"
         );
 
         await Assert.That(said).StartsWith("ORM032 0003(1,1): ");
@@ -125,7 +125,7 @@ public sealed class ReplayRuleTests
     {
         var said = Replayed.Said(
             Module
-                + "create entity Item { @primary id: Int; }\ncreate @table(\"item\") entity B { @primary id: Int; }"
+                + "create entity Item { id: Int @primary; }\ncreate @table(\"item\") entity B { id: Int @primary; }"
         );
 
         await Assert.That(said).StartsWith("ORM013 0001(3,1): ");
@@ -135,8 +135,8 @@ public sealed class ReplayRuleTests
     public async Task Refuses_two_members_over_one_column()
     {
         var said = Replayed.Said(
-            Module + "create entity Item { @primary id: Int; a: Int; b: Int; }",
-            "alter entity Item { alter @column(\"a\") b: Int; }"
+            Module + "create entity Item { id: Int @primary; a: Int; b: Int; }",
+            "alter entity Item { alter b: Int @column(\"a\"); }"
         );
 
         await Assert.That(said).StartsWith("ORM013 0002(1,21): ");
@@ -146,8 +146,8 @@ public sealed class ReplayRuleTests
     public async Task Lets_two_members_exchange_their_columns()
     {
         var state = Replayed.State(
-            Module + "create entity Item { @primary id: Int; a: Int; b: String; }",
-            "alter entity Item { alter @column(\"b\") a: Int; alter @column(\"a\") b: String; }"
+            Module + "create entity Item { id: Int @primary; a: Int; b: String; }",
+            "alter entity Item { alter a: Int @column(\"b\"); alter b: String @column(\"a\"); }"
         );
 
         await Assert.That(Replayed.Sql(state)).Contains("\"b\" integer");
@@ -157,14 +157,14 @@ public sealed class ReplayRuleTests
     public async Task Refuses_a_value_for_existing_rows_that_is_not_of_the_type()
     {
         var value = Replayed.Said(
-            Module + "create entity Item { @primary id: Int; }",
+            Module + "create entity Item { id: Int @primary; }",
             "alter entity Item { add b: Int = \"x\"; }"
         );
 
         await Assert.That(value).Contains("0002(1,34): ");
 
         var now = Replayed.Said(
-            Module + "create entity Item { @primary id: Int; }",
+            Module + "create entity Item { id: Int @primary; }",
             "alter entity Item { add b: Int = std::now(); }"
         );
 
@@ -172,7 +172,7 @@ public sealed class ReplayRuleTests
 
         var reference = Replayed.Said(
             Module
-                + "create entity Item { @primary id: Int; }\ncreate entity B { @primary id: Int; }",
+                + "create entity Item { id: Int @primary; }\ncreate entity B { id: Int @primary; }",
             "alter entity B { add owner: Item = \"x\"; }"
         );
 
@@ -183,8 +183,8 @@ public sealed class ReplayRuleTests
     public async Task Gives_each_entity_the_database_schema_of_its_own_table_alone()
     {
         var state = Replayed.State(
-            "create @schema(\"public\") module shop;\ncreate entity Item { @primary id: Int; }\n"
-                + "create @table(schema: \"audit\") entity B { @primary id: Int; owner: Item; }"
+            "create module shop @schema(\"public\");\ncreate entity Item { id: Int @primary; }\n"
+                + "create @table(schema: \"audit\") entity B { id: Int @primary; owner: Item; }"
         );
 
         var module = state.Modules.Single();
@@ -194,7 +194,7 @@ public sealed class ReplayRuleTests
         await Assert.That(module.Entities[1].SchemaOverride).IsEqualTo("audit");
 
         var removed = Replayed.State(
-            "create @schema(\"public\") module shop;\ncreate entity Item { @primary id: Int; }",
+            "create module shop @schema(\"public\");\ncreate entity Item { id: Int @primary; }",
             "alter module shop { remove @schema; }"
         );
 
@@ -206,7 +206,7 @@ public sealed class ReplayRuleTests
     {
         var state = Replayed.State(
             Module
-                + "create @unique(a, b) @check(a < b) entity Item { @primary id: Int; @check(a > 0) a: Int; b: Int; }",
+                + "create @unique(a, b) @check(a < b) entity Item { id: Int @primary; a: Int @check(a > 0); b: Int; }",
             "alter entity Item { rename a to total; }"
         );
 
@@ -223,7 +223,7 @@ public sealed class ReplayRuleTests
     {
         var state = Replayed.State(
             Module
-                + "create @unique(a, b) @unique(a, name: \"one\") @check(a < b) entity Item { @primary id: Int; @unique a: Int; @min(0) b: Int; }",
+                + "create @unique(a, b) @unique(a, name: \"one\") @check(a < b) entity Item { id: Int @primary; a: Int @unique; b: Int @min(0); }",
             "alter entity Item { remove @unique(a, b); remove @unique(a, name: \"one\"); remove @unique(a); "
                 + "remove @check(name: \"item_check\"); remove constraint \"item_b_min\"; remove constraint \"never\"; }"
         );
@@ -239,7 +239,7 @@ public sealed class ReplayRuleTests
     {
         var said = Replayed.Said(
             Module
-                + "create @unique(a, name: \"one\") entity Item { @primary id: Int; @unique a: Int; }",
+                + "create @unique(a, name: \"one\") entity Item { id: Int @primary; a: Int @unique; }",
             "alter entity Item { remove @unique(a); }"
         );
 
@@ -251,7 +251,7 @@ public sealed class ReplayRuleTests
     {
         var state = Replayed.State(
             Module + "create @primary(id) @unique(a) entity Item { id: Int; a: Int; }",
-            "alter entity Item { alter a: Int; }\ndeclare { alter entity Item { alter @primary id: Long; } } run { }"
+            "alter entity Item { alter a: Int; }\ndeclare { alter entity Item { alter id: Long @primary; } } run { }"
         );
 
         var entity = state.Modules.Single().Entities.Single();
@@ -264,8 +264,8 @@ public sealed class ReplayRuleTests
     public async Task Gives_a_step_for_each_statement_with_its_names_in_full()
     {
         var result = Replayed.Run(
-            Module + "create entity Item { @primary id: Int; }",
-            "module shop;\nrename entity Item to B;\nsql { SELECT 1 }\ndeclare { alter entity B { alter @primary id: Long; } } run { }"
+            Module + "create entity Item { id: Int @primary; }",
+            "module shop;\nrename entity Item to B;\nsql { SELECT 1 }\ndeclare { alter entity B { alter id: Long @primary; } } run { }"
         );
 
         await Assert
@@ -291,7 +291,7 @@ public sealed class ReplayRuleTests
     public async Task Gives_a_step_for_each_change_of_an_alter_entity_with_the_states_around_it()
     {
         var result = Replayed.Run(
-            Module + "create entity Item { @primary id: Int; a: Int; b: Int; }",
+            Module + "create entity Item { id: Int @primary; a: Int; b: Int; }",
             "alter @table(\"things\") entity Item { rename a to c; alter c: Long; keep b; }\nalter entity Item;"
         );
 
@@ -319,7 +319,7 @@ public sealed class ReplayRuleTests
     public async Task Gives_a_declare_one_step_and_none_to_a_refused_alter()
     {
         var declared = Replayed.Run(
-            Module + "create entity Item { @primary id: Int; }",
+            Module + "create entity Item { id: Int @primary; }",
             "declare { alter entity Item { add a: Int; add b: Int; } } run { }"
         );
 
@@ -328,7 +328,7 @@ public sealed class ReplayRuleTests
             .IsEqualTo("StatementStep");
 
         var refused = Replayed.Run(
-            Module + "create entity Item { @primary id: Int; }",
+            Module + "create entity Item { id: Int @primary; }",
             "alter entity Item { add a: Int; drop nothing; }"
         );
 
@@ -338,7 +338,7 @@ public sealed class ReplayRuleTests
     [Test]
     public async Task Does_not_replay_a_set_that_holds_a_file_that_is_not_valid()
     {
-        var result = Replayed.Run(Module + "create entity Item { @primary id: Int; }", "nonsense;");
+        var result = Replayed.Run(Module + "create entity Item { id: Int @primary; }", "nonsense;");
 
         await Assert.That(Replayed.Said(result)).StartsWith("ORM230 0002(1,1): ");
         await Assert.That(result.Steps).IsEmpty();

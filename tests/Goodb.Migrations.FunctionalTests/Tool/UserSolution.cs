@@ -10,7 +10,7 @@ public sealed class UserSolution : IDisposable
         module planner;
 
         entity Task {
-          @primary id: Int;
+          id: Int @primary;
           title: String;
         }
         """;
@@ -19,7 +19,7 @@ public sealed class UserSolution : IDisposable
         module planner;
 
         entity Task {
-          @primary id: Int;
+          id: Int @primary;
           title: String;
           done: Bool?;
         }

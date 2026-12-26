@@ -10,8 +10,8 @@ public sealed class SubquerySchemaTests
 {
     private const string Schema = """
         module app;
-        entity Order { @primary id: Long; total: Int; }
-        entity Tag { @primary id: Long; order: Order; }
+        entity Order { id: Long @primary; total: Int; }
+        entity Tag { id: Long @primary; order: Order; }
         """;
 
     private const string Aliases = "alias Sale = Order; alias Label = Tag;";
@@ -107,8 +107,8 @@ public sealed class SubquerySchemaTests
     {
         const string Tags = """
             module app;
-            entity Order { @primary id: Long; tags: Bag<Tag>; }
-            entity Tag { @primary id: Long; order: Order; label: String; }
+            entity Order { id: Long @primary; tags: Bag<Tag>; }
+            entity Tag { id: Long @primary; order: Order; label: String; }
             """;
 
         var units = Read(
@@ -124,7 +124,7 @@ public sealed class SubquerySchemaTests
     {
         const string Nodes = """
             module app;
-            entity Node { @primary id: Long; up: Node; kids: Bag<Node>; }
+            entity Node { id: Long @primary; up: Node; kids: Bag<Node>; }
             """;
 
         var path = string.Concat(Enumerable.Repeat(".up", 40));
@@ -164,11 +164,11 @@ public sealed class SubquerySchemaTests
         const string Posts = """
             module app;
             entity User {
-              @primary id: Long;
+              id: Long @primary;
               written: Set<Post>(owner: writer);
               edited: Bag<Post>(owner: editor);
             }
-            entity Post { @primary id: Long; writer: User; editor: User?; size: Int; }
+            entity Post { id: Long @primary; writer: User; editor: User?; size: Int; }
             """;
 
         var units = Read($"from u in User select {{ v = {value} }}");
@@ -186,8 +186,8 @@ public sealed class SubquerySchemaTests
     {
         const string Posts = """
             module app;
-            entity User { @primary id: Long; written: Set<Post>; }
-            entity Post { @primary id: Long; writer: User; editor: User; }
+            entity User { id: Long @primary; written: Set<Post>; }
+            entity Post { id: Long @primary; writer: User; editor: User; }
             """;
 
         var diagnostics = Filled.Diagnostics(
@@ -208,8 +208,8 @@ public sealed class SubquerySchemaTests
     {
         var schema = $$"""
             module app;
-            entity User { @primary id: Long; written: Set<Post>{{options}}; }
-            entity Post { @primary id: Long; writer: User; editor: User; }
+            entity User { id: Long @primary; written: Set<Post>{{options}}; }
+            entity Post { id: Long @primary; writer: User; editor: User; }
             """;
 
         var diagnostics = Filled.Diagnostics(
@@ -228,8 +228,8 @@ public sealed class SubquerySchemaTests
     {
         const string Posts = """
             module app;
-            entity User { @primary id: Long; written: Set<Post>; }
-            entity Post { @primary id: Long; writer: User; title: String; }
+            entity User { id: Long @primary; written: Set<Post>; }
+            entity Post { id: Long @primary; writer: User; title: String; }
             """;
 
         var diagnostics = Filled.Diagnostics(

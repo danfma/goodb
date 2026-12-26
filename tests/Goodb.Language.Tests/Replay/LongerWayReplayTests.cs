@@ -16,24 +16,24 @@ public sealed class LongerWayReplayTests
             create module plan;
 
             create entity Room {
-              @primary id: Uuid;
+              id: Uuid @primary;
               title: Char;
               seats: Int;
               created_at: DateTime?;
             }
             create entity Slot {
-              @primary id: Uuid;
+              id: Uuid @primary;
               day: Short;
               room: Room?;
-              @unique(name: "slot_note_key") note: String;
+              note: String @unique(name: "slot_note_key");
             }
-            create entity Participant { @primary id: Uuid; name: String; booking: Slot; }
-            create entity Scrap { @primary id: Int; room: Room; }
+            create entity Participant { id: Uuid @primary; name: String; booking: Slot; }
+            create entity Scrap { id: Int @primary; room: Room; }
 
             create module todo;
 
-            create entity List { @primary id: Int; name: String; }
-            create entity Todo { @primary id: Int; title: Int; list: List; }
+            create entity List { id: Int @primary; name: String; }
+            create entity Todo { id: Int @primary; title: Int; list: List; }
             """,
             """
             rename module plan to scheduling;
@@ -42,7 +42,7 @@ public sealed class LongerWayReplayTests
 
             alter entity scheduling.Resource {
               rename title to name;
-              alter @unique name: String;
+              alter name: String @unique;
               keep seats;
               alter created_at: DateTime;
               add updated_at: DateTime;
@@ -83,13 +83,13 @@ public sealed class LongerWayReplayTests
               drop entity todo.Todo;
               drop entity todo.TodoList;
               create entity todo.TodoList {
-                @primary id: Uuid;
-                @unique(name: "todo_list_name_key") name: String;
+                id: Uuid @primary;
+                name: String @unique(name: "todo_list_name_key");
               }
               create entity todo.Todo {
-                @primary id: Uuid;
-                @min_length(1) @max_length(200) title: String;
-                @check(position >= 0) position: Int;
+                id: Uuid @primary;
+                title: String @min_length(1) @max_length(200);
+                position: Int @check(position >= 0);
                 done: Bool;
                 list: TodoList;
               }
@@ -99,8 +99,8 @@ public sealed class LongerWayReplayTests
               create @check(created_at <= updated_at) entity scheduling.Resource {
                 created_at: DateTime;
                 updated_at: DateTime;
-                @primary id: Uuid;
-                @unique name: String;
+                id: Uuid @primary;
+                name: String @unique;
               }
             } run { sql { SELECT 1 } }
 
@@ -110,14 +110,14 @@ public sealed class LongerWayReplayTests
             entity scheduling.Booking {
               created_at: DateTime;
               updated_at: DateTime;
-              @primary id: Uuid;
+              id: Uuid @primary;
               resource: Resource;
               day: Int;
               slot: Int;
               start_at: DateTime;
               end_at: DateTime;
             }
-            create entity scheduling.Participant { @primary id: Uuid; booking: Booking; name: String; }
+            create entity scheduling.Participant { id: Uuid @primary; booking: Booking; name: String; }
 
             alter entity scheduling.Booking {
               remove @unique(day, slot, name: "bookings_slot");
@@ -144,34 +144,34 @@ public sealed class LongerWayReplayTests
             create entity Memo {
               created_at: DateTime;
               updated_at: DateTime?;
-              @primary id: Uuid;
+              id: Uuid @primary;
               heading: String?;
               body: String?;
               writer: String;
             }
-            create entity Label { @primary id: Uuid; name: String; extra: Int; }
-            create entity Hyperlink { @primary id: Uuid; url: String; }
-            create entity Customer { @primary id: Int; nickname: String?; }
+            create entity Label { id: Uuid @primary; name: String; extra: Int; }
+            create entity Hyperlink { id: Uuid @primary; url: String; }
+            create entity Customer { id: Int @primary; nickname: String?; }
             create @table("purchases_old")
             entity Purchase {
               created_at: DateTime;
               updated_at: DateTime;
-              @primary id: Int;
+              id: Int @primary;
               customer: Customer;
               db: Char;
             }
             create entity Order {
-              @primary @generated id: Long;
+              id: Long @primary @generated;
               created_at: DateTime?;
-              @default("new") status: String;
+              status: String @default("new");
               priority: Int;
-              @default(false) visible: Bool;
+              visible: Bool @default(false);
               version: Int;
               overwrite: Bool;
             }
             """,
             """
-            alter @schema("public") module draft;
+            alter module draft @schema("public");
             rename module draft to edge;
             rename entity edge.Memo to Note;
             rename entity edge.Label to Tag;
@@ -182,40 +182,40 @@ public sealed class LongerWayReplayTests
             alter entity edge.Note {
               alter updated_at: DateTime;
               rename heading to title;
-              alter @column("note_title") title: String?;
-              alter @max_length(4000) body: String = "";
+              alter title: String? @column("note_title");
+              alter body: String @max_length(4000) = "";
               rename writer to author;
-              alter @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$") author: String;
-              add @concurrency version: Int;
+              alter author: String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
+              add version: Int @concurrency;
               add @check(created_at <= updated_at);
               add @unique(author, body, name: "note_author_body");
             }
 
-            alter entity edge.Tag { alter @unique name: String; keep extra; }
-            alter entity edge.Link { alter @default("https://example.com/#top") url: String; }
+            alter entity edge.Tag { alter name: String @unique; keep extra; }
+            alter entity edge.Link { alter url: String @default("https://example.com/#top"); }
             alter entity edge.Buyer { drop nickname; }
 
             alter @table("tb_purchases") entity edge.Purchase {
               rename customer to buyer;
-              alter @column("buyer_ref") buyer: Buyer;
+              alter buyer: Buyer @column("buyer_ref");
               keep db;
               add @check(created_at <= updated_at);
             }
 
             alter entity edge.Order {
-              alter @default("open") status: String;
-              alter @default(-1) priority: Int;
-              alter @default(true) visible: Bool;
-              alter @concurrency version: Int;
-              alter @default(std::now()) created_at: DateTime;
+              alter status: String @default("open");
+              alter priority: Int @default(-1);
+              alter visible: Bool @default(true);
+              alter version: Int @concurrency;
+              alter created_at: DateTime @default(std::now());
               keep overwrite;
             }
 
-            create entity edge.Invoice { stamped_at: DateTime?; cents: Long; @primary id: Uuid; }
-            create entity edge.Ledger { @primary id: Long; }
+            create entity edge.Invoice { stamped_at: DateTime?; cents: Long; id: Uuid @primary; }
+            create entity edge.Ledger { id: Long @primary; }
             create @unique(ledger, code)
             entity edge.LedgerLine {
-              @primary id: Long;
+              id: Long @primary;
               ledger: Ledger;
               group: Int;
               position: Int;

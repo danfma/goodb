@@ -12,13 +12,13 @@ public sealed class StatementRefusalTests
         create module shop;
 
         create entity Customer {
-          @primary id: Int;
+          id: Int @primary;
           mail: String;
           fax: String?;
         }
 
         create entity Order {
-          @primary id: Int;
+          id: Int @primary;
           customer: Customer;
         }
         """;
@@ -40,15 +40,15 @@ public sealed class StatementRefusalTests
     [Arguments("restore module shop;", "(1,16): There is no kept module 'shop' to restore.")]
     [Arguments("drop module none;", "(1,13): There is no module 'none' to drop.")]
     [Arguments(
-        "module none;\ncreate entity X { @primary id: Int; }",
+        "module none;\ncreate entity X { id: Int @primary; }",
         "(2,15): There is no module 'none'; 'create module none;' makes it."
     )]
     [Arguments(
-        "create entity Customer { @primary id: Int; }",
+        "create entity Customer { id: Int @primary; }",
         "(1,15): Entity 'Customer' already exists; 0001_m1 added it at line 3."
     )]
     [Arguments(
-        "create entity X { @primary id: Int; a: Int; a: String; }",
+        "create entity X { id: Int @primary; a: Int; a: String; }",
         "(1,45): X has 'a' twice."
     )]
     [Arguments("alter entity Nobody;", "(1,14): There is no entity 'Nobody' in module 'shop'.")]
@@ -77,7 +77,7 @@ public sealed class StatementRefusalTests
         "(1,25): Customer already has 'mail'; 0001_m1 added it at line 3."
     )]
     [Arguments(
-        "alter entity Customer { add @column(\"mail\") email: String; }",
+        "alter entity Customer { add email: String @column(\"mail\"); }",
         "(1,25): The column 'mail' of Customer.email is that of 'mail' at this point."
     )]
     [Arguments(
@@ -110,7 +110,7 @@ public sealed class StatementRefusalTests
         "(1,35): Customer.fax has a column that is kept since 0002_m2; drop it first."
     )]
     [Arguments(
-        "alter entity Customer { keep fax; alter @column(\"fax\") mail: String; }",
+        "alter entity Customer { keep fax; alter mail: String @column(\"fax\"); }",
         "(1,35): The column 'fax' of Customer.mail is kept, for 'fax', since 0002_m2; write 'restore', or 'drop fax;' first."
     )]
     [Arguments(
@@ -167,7 +167,7 @@ public sealed class StatementRefusalTests
     [Test]
     public async Task Refuses_an_entity_before_any_module()
     {
-        var said = Replayed.Said("create entity X { @primary id: Int; }");
+        var said = Replayed.Said("create entity X { id: Int @primary; }");
 
         await Assert
             .That(said)
@@ -181,7 +181,7 @@ public sealed class StatementRefusalTests
     {
         var said = Replayed.Said(
             Shop,
-            "create module other;\ncreate entity Note { @primary id: Int; about: Customer; }"
+            "create module other;\ncreate entity Note { id: Int @primary; about: Customer; }"
         );
 
         await Assert
@@ -196,7 +196,7 @@ public sealed class StatementRefusalTests
     {
         var said = Replayed.Said(
             Shop,
-            "create module other;\nmodule other;\ncreate entity Customer { @primary id: Int; }",
+            "create module other;\nmodule other;\ncreate entity Customer { id: Int @primary; }",
             "rename entity shop.Order to other.Order;"
         );
 
@@ -213,7 +213,7 @@ public sealed class StatementRefusalTests
         var said = Replayed.Said(
             Shop,
             "create module other;",
-            "rename entity shop.Customer to other.Customer;\ncreate entity shop.Customer { @primary id: Int; }"
+            "rename entity shop.Customer to other.Customer;\ncreate entity shop.Customer { id: Int @primary; }"
         );
 
         await Assert

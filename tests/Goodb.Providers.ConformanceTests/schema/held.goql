@@ -2,7 +2,7 @@
 module held;
 
 entity Item {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   s: String;
   price: Decimal;

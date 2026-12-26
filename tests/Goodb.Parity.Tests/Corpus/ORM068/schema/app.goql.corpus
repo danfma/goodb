@@ -1,9 +1,9 @@
 module app;
 
-entity Author { @primary id: Uuid; name: String; nick: String?; }
+entity Author { id: Uuid @primary; name: String; nick: String?; }
 
 entity Article {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   words: Int;
   rating: Double?;
@@ -16,6 +16,6 @@ entity Article {
   tags: Set<Tag>;
 }
 
-entity Tag { @primary id: Uuid; label: String; article: Article; }
+entity Tag { id: Uuid @primary; label: String; article: Article; }
 
 query q(t: String, n: optional Int) { from a in Article order by a.title skip -1 select a }

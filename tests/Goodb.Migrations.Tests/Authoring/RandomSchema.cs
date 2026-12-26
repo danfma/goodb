@@ -402,11 +402,11 @@ internal sealed record RandomEntity(
     private string KeyText() =>
         Key switch
         {
-            RandomKey.Int => "@primary id: Int; ",
-            RandomKey.Long => "@primary id: Long; ",
-            RandomKey.Uuid => "@primary id: Uuid; ",
-            RandomKey.Generated => "@primary @generated id: Int; ",
-            RandomKey.Named => "@primary(name: \"the_key\") id: Int; ",
+            RandomKey.Int => "id: Int @primary; ",
+            RandomKey.Long => "id: Long @primary; ",
+            RandomKey.Uuid => "id: Uuid @primary; ",
+            RandomKey.Generated => "id: Int @primary @generated; ",
+            RandomKey.Named => "id: Int @primary(name: \"the_key\"); ",
             RandomKey.Composite => "id: Int; part: Int; ",
             _ => "id: Int; ",
         };
@@ -460,7 +460,7 @@ internal sealed record RandomMember(string Name, string Type, bool IsOptional)
 
         if (IsConcurrency && Type == "Int" && !IsOptional)
         {
-            return text + $"@concurrency {Name}: Int;";
+            return text + $"{Name}: Int @concurrency;";
         }
 
         if (HasDefault && DefaultOf(Type) is { } value)

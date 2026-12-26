@@ -39,7 +39,7 @@ public sealed class ReviewFindingsTests
     public async Task A_type_error_in_a_check_points_at_the_expression()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "@check(label == label) entity Price { @primary id: Uuid; label: JsonText; }"
+            "@check(label == label) entity Price { id: Uuid @primary; label: JsonText; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -50,7 +50,7 @@ public sealed class ReviewFindingsTests
     public async Task A_check_that_does_not_parse_is_reported_once()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "@check(a ^ 1 > 0) entity Price { @primary id: Uuid; a: Int; }"
+            "@check(a ^ 1 > 0) entity Price { id: Uuid @primary; a: Int; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -62,7 +62,7 @@ public sealed class ReviewFindingsTests
     public async Task A_check_without_its_expression_is_one_located_error(string constraint)
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            $"{constraint} entity Price {{ @primary id: Uuid; a: Int; }}"
+            $"{constraint} entity Price {{ id: Uuid @primary; a: Int; }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -83,13 +83,13 @@ public sealed class ReviewFindingsTests
 
     // Every place a check can be written has to reject it with a diagnostic, never take the generator down.
     [Test]
-    [Arguments("@check(value > 0) scalar Code extending String;")]
-    [Arguments("@check() scalar Code extending String; entity P { @primary id: Uuid; c: Code; }")]
+    [Arguments("scalar Code extending String @check(value > 0);")]
+    [Arguments("scalar Code extending String @check(); entity P { id: Uuid @primary; c: Code; }")]
     [Arguments("@check(missing > 0) abstract entity Base { a: Int; }")]
     [Arguments(
-        "@check(a == \"x\") abstract entity Base { a: Int; } entity P extending Base { @primary id: Uuid; }"
+        "@check(a == \"x\") abstract entity Base { a: Int; } entity P extending Base { id: Uuid @primary; }"
     )]
-    [Arguments("entity P { @primary id: Uuid; @check(nothing > 0) a: Int; }")]
+    [Arguments("entity P { id: Uuid @primary; a: Int @check(nothing > 0); }")]
     public async Task A_bad_check_never_crashes_the_generator(string declarations)
     {
         var diagnostics = UnitRun.Diagnostics(declarations);
