@@ -193,7 +193,7 @@ internal sealed class FunctionSyntax
                 Refuse(location, $"{what} is a collection, whose values take no '?'");
             }
 
-            return collection?.ToTypeReference();
+            return collection is null ? null : Resolved(collection.ToTypeReference());
         }
 
         _tokens.Advance();
@@ -208,6 +208,27 @@ internal sealed class FunctionSyntax
         };
     }
 
+    private TypeReference Resolved(TypeReference collection) =>
+        collection with
+        {
+            Name = TypeInside(collection.Name),
+            KeyType = collection.KeyType is { } key ? TypeInside(key) : null,
+        };
+
+    // An alias of a collection stays as written: a collection takes none, and is refused by that name.
+    private string TypeInside(string written)
+    {
+        var meaning = _names.Resolve(written);
+        _isBroken |= meaning is AliasMeaning.Broken;
+
+        return meaning is AliasMeaning.OfType alias ? alias.Type : written;
+    }
+
+    // What a broken 'alias' stands for is reported where it is declared.
+    private bool IsReportedElsewhere(TypeReference written) =>
+        _names.Resolve(written.Name) is AliasMeaning.Broken
+        || (written.KeyType is { } key && _names.Resolve(key) is AliasMeaning.Broken);
+
     // The name of the type, after refusing one that a function cannot take or give.
     private string CheckedType(
         TypeReference written,
@@ -219,11 +240,7 @@ internal sealed class FunctionSyntax
     {
         if (!written.IsCollection)
         {
-            // What a broken 'alias' stands for is reported where it is declared.
-            if (
-                _names.Resolve(written.Name) is not AliasMeaning.Broken
-                && !TypeMap.TryMap(written.Name, out _)
-            )
+            if (!IsReportedElsewhere(written) && !TypeMap.TryMap(written.Name, out _))
             {
                 Refuse(location, $"{what} is not of a value type such as 'String' or 'Int'");
             }
@@ -239,7 +256,7 @@ internal sealed class FunctionSyntax
 
         var problem =
             !takesCollection ? $"{what} is one value, not a collection"
-            : values is null ? $"{what} is no collection of values"
+            : values is null && !IsReportedElsewhere(written) ? $"{what} is no collection of values"
             : isOptional ? $"{what} is a collection, which takes no '?'"
             : null;
 

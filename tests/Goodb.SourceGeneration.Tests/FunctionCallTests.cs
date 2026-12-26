@@ -98,6 +98,9 @@ public sealed class FunctionCallTests
     [Arguments("query q() { select broken(\"a\") }")]
     [Arguments("query q() { select { a = broken(\"a\"), b = fold(\"a\") } }")]
     [Arguments("query q() { from e in E select { a = broken(e.name) } }")]
+    [Arguments(
+        "mutation q(id: Int) { update E e where e.id == id set { e.name = broken(e.name) } }"
+    )]
     public async Task A_call_of_a_function_that_was_refused_generates_no_unit(string unit)
     {
         var result = Run($"function broken(x: String): E = \"broken\";\n{unit}");
@@ -118,6 +121,40 @@ public sealed class FunctionCallTests
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
         await Assert.That(Messages(result)).Contains("'?'");
+    }
+
+    [Test]
+    [Arguments("List<Label>", "List<String>")]
+    [Arguments("Set<Label>", "Set<String>")]
+    [Arguments("Map<Label, Size>", "Map<String, Int>")]
+    public async Task An_alias_inside_of_a_collection_is_the_type_it_names(
+        string declared,
+        string given
+    )
+    {
+        var result = Run(
+            $$"""
+            alias Label = String;
+            alias Size = Int;
+            function f(x: {{declared}}): Int = "f";
+            query q(x: {{given}}) { select f(x) }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("List<Label>")]
+    [Arguments("Map<Label, Int>")]
+    public async Task A_broken_alias_inside_of_a_collection_is_reported_where_it_is_declared(
+        string type
+    )
+    {
+        var result = Run($"alias Label = Missing;\nfunction f(x: {type}): Int = \"f\";");
+
+        await Assert.That(Ids(result)).IsNotEmpty();
+        await Assert.That(Ids(result)).DoesNotContain("ORM370");
     }
 
     [Test]

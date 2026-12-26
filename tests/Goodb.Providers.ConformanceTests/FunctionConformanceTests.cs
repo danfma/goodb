@@ -345,10 +345,12 @@ public sealed class FunctionConformanceTests
                 connection.CreateFunction("goodb_fold", (string value) => value.ToLowerInvariant());
                 connection.CreateFunction("goodb_small", (short value) => value);
                 connection.CreateFunction("goodb_length", (string value) => (short)value.Length);
+
                 connection.CreateFunction(
                     "goodb_initials",
                     (string? value) => value?[..1].ToUpperInvariant()
                 );
+
                 connection.CreateFunction(
                     "goodb_joined",
                     (string value) =>
@@ -357,11 +359,14 @@ public sealed class FunctionConformanceTests
                             System.Text.Json.JsonSerializer.Deserialize<string[]>(value)!
                         )
                 );
+
                 connection.CreateFunction("goodb_words", (string value) => value.Split(' ').Length);
+
                 connection.CreateFunction(
                     "goodb_next",
                     (string _) => Interlocked.Increment(ref next)
                 );
+
                 connection.CreateFunction("goodb_twice", (string value) => value + value);
                 connection.CreateFunction(HostileName, (string value) => value);
                 connection.CreateFunction("goodb_same", (object? value) => value);
