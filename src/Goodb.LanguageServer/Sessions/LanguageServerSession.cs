@@ -2,6 +2,7 @@ using System.Text.Json;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Logging;
 using Goodb.LanguageServer.Protocol;
+using Goodb.LanguageServer.Requests;
 
 namespace Goodb.LanguageServer.Sessions;
 
@@ -10,11 +11,13 @@ namespace Goodb.LanguageServer.Sessions;
 /// <param name="client">Who is answered.</param>
 /// <param name="log">Where a notification that is refused is told: nobody waits for an answer to it.</param>
 /// <param name="synchronize">Makes the keeper of the documents, once it is agreed how the client tells of them.</param>
+/// <param name="requests">The requests about documents that are taken, each of a method of its own.</param>
 internal sealed class LanguageServerSession(
     MessageQueue messages,
     MessageWriter client,
     IServerLog log,
-    Func<ClientAgreement, DocumentSynchronization> synchronize
+    Func<ClientAgreement, DocumentSynchronization> synchronize,
+    IReadOnlyList<ILanguageRequest> requests
 )
 {
     private const int Incremental = 2;
@@ -105,18 +108,59 @@ internal sealed class LanguageServerSession(
 
                 break;
             case (SessionStage.Initialized, "shutdown"):
+                Cancel(_ => true);
                 _stage = SessionStage.ShutDown;
                 client.Respond(id, json => json.WriteNullValue());
 
                 break;
             case (SessionStage.Initialized, not "initialize"):
-                client.Refuse(id, ErrorCode.MethodNotFound, $"'{method}' is not supported");
+                Ask(id, method, parameters);
 
                 break;
             default:
                 client.Refuse(id, ErrorCode.InvalidRequest, $"'{method}' comes too late");
 
                 break;
+        }
+    }
+
+    private void Ask(RequestId id, string method, JsonValue parameters)
+    {
+        if (requests.FirstOrDefault(x => x.Method == method) is not { } request)
+        {
+            client.Refuse(id, ErrorCode.MethodNotFound, $"'{method}' is not supported");
+
+            return;
+        }
+
+        try
+        {
+            var question = request.Read(parameters, _agreement!);
+
+            if (_documents!.Find(question.Document) is { } document)
+            {
+                _documents.Ask(new PendingRequest(id, question, document, client));
+            }
+            else
+            {
+                client.Respond(id, json => json.WriteNullValue());
+            }
+        }
+        catch (MalformedMessageException exception)
+        {
+            client.Refuse(id, ErrorCode.InvalidParams, exception.Message);
+        }
+    }
+
+    private void Cancel(Func<PendingRequest, bool> isCancelled)
+    {
+        var withdrawn = _documents?.Withdraw(x =>
+            x is PendingRequest pending && isCancelled(pending)
+        );
+
+        foreach (var request in withdrawn?.Cast<PendingRequest>() ?? [])
+        {
+            request.Cancel();
         }
     }
 
@@ -144,6 +188,14 @@ internal sealed class LanguageServerSession(
                 WatchedFiles.Ask(client);
             }
 
+            if (method == "$/cancelRequest")
+            {
+                var cancelled = RequestId.From(parameters.Property("id"u8));
+                Cancel(x => x.Id == cancelled);
+
+                return;
+            }
+
             _documents?.Take(method, parameters);
         }
         catch (MalformedMessageException exception)
@@ -152,7 +204,7 @@ internal sealed class LanguageServerSession(
         }
     }
 
-    private static void WriteCapabilities(Utf8JsonWriter json, PositionEncoding encoding)
+    private void WriteCapabilities(Utf8JsonWriter json, PositionEncoding encoding)
     {
         json.WriteStartObject();
         json.WriteStartObject("capabilities"u8);
@@ -161,6 +213,12 @@ internal sealed class LanguageServerSession(
         json.WriteBoolean("openClose"u8, true);
         json.WriteNumber("change"u8, Incremental);
         json.WriteEndObject();
+
+        foreach (var request in requests)
+        {
+            request.Announce(json);
+        }
+
         json.WriteEndObject();
         json.WriteStartObject("serverInfo"u8);
         json.WriteString("name"u8, "goodb-language-server"u8);

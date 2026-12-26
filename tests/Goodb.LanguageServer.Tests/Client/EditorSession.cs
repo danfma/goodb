@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Goodb.LanguageServer.Requests;
 
 namespace Goodb.LanguageServer.Tests.Client;
 
@@ -14,7 +15,7 @@ internal sealed class EditorSession : IAsyncDisposable
 
     private int _reported;
 
-    private EditorSession(SampleProject project)
+    private EditorSession(SampleProject project, IReadOnlyList<ILanguageRequest>? requests)
     {
         Project = project;
         Client = new LanguageServerClient(_input.Writing, _output.Reading);
@@ -22,7 +23,7 @@ internal sealed class EditorSession : IAsyncDisposable
         _served = Task.Factory.StartNew(
             () =>
             {
-                var saidGoodbye = LanguageServerHost.Run(_input.Reading, _output.Writing);
+                var saidGoodbye = LanguageServerHost.Run(_input.Reading, _output.Writing, requests);
                 _output.Close();
 
                 return saidGoodbye;
@@ -39,15 +40,16 @@ internal sealed class EditorSession : IAsyncDisposable
 
     public string Encoding => Capabilities["positionEncoding"]!.GetValue<string>();
 
-    public static EditorSession Start(SampleProject project) => new(project);
+    public static EditorSession Start(SampleProject project) => new(project, requests: null);
 
     public static async Task<EditorSession> Open(
         SampleProject project,
         string[]? encodings = null,
-        bool watches = true
+        bool watches = true,
+        IReadOnlyList<ILanguageRequest>? requests = null
     )
     {
-        var session = new EditorSession(project);
+        var session = new EditorSession(project, requests);
         var capabilities = new JsonObject();
 
         if (encodings is not null)

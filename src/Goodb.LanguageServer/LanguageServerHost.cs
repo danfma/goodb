@@ -1,4 +1,5 @@
 using Goodb.LanguageServer.Protocol;
+using Goodb.LanguageServer.Requests;
 using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Storage;
 using Goodb.LanguageServer.Workspaces;
@@ -11,8 +12,15 @@ internal static class LanguageServerHost
     private const int InputBufferSize = 16 * 1024;
 
     /// <summary>Serves the client until it leaves.</summary>
+    /// <param name="input">What the client writes.</param>
+    /// <param name="output">What it reads.</param>
+    /// <param name="requests">The requests about documents that are taken; those of the server when none are given.</param>
     /// <returns>Whether it said that it would, with <c>shutdown</c>.</returns>
-    public static bool Run(Stream input, Stream output)
+    public static bool Run(
+        Stream input,
+        Stream output,
+        IReadOnlyList<ILanguageRequest>? requests = null
+    )
     {
         var client = new MessageWriter(output);
         var log = new ClientLog(client);
@@ -24,7 +32,8 @@ internal static class LanguageServerHost
             MessageQueue.Over(new MessageReader(buffered, log)),
             client,
             log,
-            diagnosing.Synchronize
+            diagnosing.Synchronize,
+            requests ?? []
         );
 
         var isGoodbye = session.Run();

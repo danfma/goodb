@@ -79,10 +79,7 @@ internal sealed class SavedProject
 
     /// <param name="open">The open documents, saved or not; those of other projects are passed over.</param>
     /// <param name="cancellationToken">Cancelled when what is asked here is of no use any more.</param>
-    public IReadOnlyList<DocumentDiagnosis> Diagnose(
-        IEnumerable<Document> open,
-        CancellationToken cancellationToken
-    )
+    public ProjectAnalysis Analyze(IEnumerable<Document> open, CancellationToken cancellationToken)
     {
         var documents = new Dictionary<DocumentUri, Document>(_files);
 
@@ -98,7 +95,7 @@ internal sealed class SavedProject
 
         var judged = _build.ChecksMigrations ? byRole[ProjectFileRole.Migration] : [];
 
-        return _diagnosis.Diagnose(
+        return _diagnosis.Analyze(
             [.. byRole[ProjectFileRole.Source]],
             [.. judged],
             cancellationToken
