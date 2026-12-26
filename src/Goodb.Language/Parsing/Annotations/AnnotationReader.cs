@@ -194,7 +194,7 @@ internal static class AnnotationReader
         return new AnnotationArgument(name, value.Text, kind);
     }
 
-    private static bool StartsAnnotation(Token token) =>
+    public static bool StartsAnnotation(Token token) =>
         token.Kind == TokenKind.Parameter || token is { Kind: TokenKind.Unknown, Text: "@" };
 
     private static bool NamesAnnotation(TokenStream tokens) =>

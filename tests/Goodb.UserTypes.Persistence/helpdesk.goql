@@ -122,6 +122,17 @@ query roster() {
   }
 }
 
+# Each value may be one that the base does not hold, so it is of the wider type.
+query wide_priorities() {
+  from m in Member
+  order by m.email
+  select {
+    whole = m.priority ?? 3000000000
+    real = m.priority ?? 1.5
+    either = m.email == "ada@example.org" ? 3000000000 : m.priority
+  }
+}
+
 query shaped() {
   from m in Member
   order by m.email
@@ -188,6 +199,16 @@ mutation drop_alias(id: MemberId, email: Email) {
 mutation pass_on(from: MemberId, to: MemberId, email: Email) {
   with old = (update Member m where m.id == from set { m.email = email } returning m.email)
   update Member m where m.id == to set { m.aliases += old } returning m.aliases
+}
+
+mutation report_to(boss: MemberId, email: Email, id: MemberId) {
+  with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
+  update Member m where m.id == id set { m.boss = renamed } returning m
+}
+
+mutation promote_all(boss: MemberId, email: Email, among: List<Email>, priority: Priority) {
+  with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
+  update Member m where m.email in among set { m.boss = renamed m.priority = priority }
 }
 
 mutation add_badge(id: BadgeId, member: MemberId, state: State, mail: Email, replaces: BadgeId) {

@@ -28,20 +28,26 @@ public interface IDatabaseConverter<TValue, TDatabase>
 - **FR-004** The generator looks no type up. It calls `global::Converter.FromDatabase` and `ToDatabase` directly, and
   writes, once for each conversion, a use of a method constrained to
   `IDatabaseConverter<TValue, TDatabase>`, so that the compiler demands the interface (`CS0311`). No reflection, boxing
-  or virtual call.
+  or virtual call. The two are public members of the converter, which the generated code calls by name, and not explicit
+  implementations of the interface.
 - **FR-005** Members of the scalar have the type of the user in entities, keys, foreign keys, the key type of a composite
   key, results, shapes, keys of maps and elements of sets of entities, `into`, `returning`, `with` bindings, and the
-  value of `Min` and `Max`. An optional one is `T?`, for a class and for a struct. Null never reaches the converter.
+  value of `Min` and `Max`. An optional one is `T?`, for a class and for a struct. Null never reaches the converter. What a
+  `with` binding holds is null only where the member that it returns is optional: its statement returns a row, or fails.
 - **FR-006** A parameter is declared with the name of the scalar (or an alias of it): `email: Email`,
   `optional email: Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
   without `@csharp` is still no parameter type. A parameter declared with the base stays of the base and binds as it did.
-- **FR-007** A list of a type of the user holds no null: one is refused when the statement is bound.
+- **FR-007** A list of a type of the user holds no null: one is refused when the statement is bound, and in a mutation with a
+  `with` before the first statement runs.
 - **FR-008** `??`, a conditional and a `let` keep the type of the user when every value they choose from is of that one
-  type or a literal. Anything computed (arithmetic, concatenation, a text function, `Sum`, `Average`, the call of a
-  function) has the type of the base.
+  type or a literal, and the result is of the base of that type. A result of a wider type, as `level ?? 3000000000` of a
+  scalar over `Int`, has that type, since the converter does not take all its values. Anything computed (arithmetic,
+  concatenation, a text function, `Sum`, `Average`, the call of a function) has the type of the base.
 - **FR-009** Nothing changes in the database: columns, DDL, migrations, comparisons, ordering, checks, defaults, and the
   literals of a unit are those of the base.
-- **FR-010** What `FromDatabase` or `ToDatabase` throws reaches the caller as it is.
+- **FR-010** What `FromDatabase` or `ToDatabase` throws reaches the caller as it is. Both are pure: the same input gives
+  the same output, with no other effect. One value may be converted more than once, as where the kind of a date is checked,
+  or a shared part compared (040), before it is bound.
 - **FR-011** A session value (041) declared with the scalar, or an alias of it, has the type of the user in the record of
   its module and where a unit selects it. The setting of the database, `@default` and policies have what `ToDatabase` gives.
 - **FR-012** An item of a `Map` of entities (047) has the types of its members: whole, by a member and as a shape. A
@@ -57,7 +63,7 @@ public interface IDatabaseConverter<TValue, TDatabase>
 | `ORM395` | A name of `@csharp` that is no qualified C# name.                                                     |
 | `ORM396` | A collection of values (member or parameter) whose element or key is a scalar with `@csharp`.         |
 | `ORM397` | A scalar declared by several files of a module, which do not agree on its base, C# type or converter. |
-| `ORM398` | A parameter of a scalar with `@csharp` after `skip` or `take`.                                        |
+| `ORM398` | A parameter of a scalar of an integer with `@csharp` after `skip` or `take`.                          |
 
 `ORM399` is not used. A member that shares a column of a reference (040) has to be of the same C# type and converter
 as the part that it holds, which the diagnostics of shared parts say.

@@ -185,7 +185,6 @@ internal static class CommandEmitter
         bool isCount,
         string local,
         IReadOnlyList<PolicedEntity> policed,
-        ConvertedValues converted,
         bool mayReturnNoRow = false
     )
     {
@@ -197,8 +196,7 @@ internal static class CommandEmitter
             statement,
             binds,
             UnitWriter.SessionName,
-            policed,
-            converted
+            policed
         );
 
         if (mayReturnNoRow)
@@ -252,12 +250,11 @@ internal static class CommandEmitter
         var cancellationToken = UnitSignature.CancellationToken(terminal);
 
         var w = OpenMethod(mutation);
-        var converted = ConvertedValues.OfMutation(mutation);
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitRequirements(w, [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal], policed);
 
-        EmitDateTimeGuards(w, mutation, converted);
+        EmitParameterGuards(w, mutation);
 
         // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
         SharedPartCheckWriter.Write(
@@ -268,8 +265,7 @@ internal static class CommandEmitter
                     .Append(mutation.Terminal)
                     .SelectMany(x => x.Checks)
                     .Where(x => !x.WaitsForABinding),
-            ],
-            converted
+            ]
         );
 
         w.Line(
@@ -285,7 +281,7 @@ internal static class CommandEmitter
         {
             var bound = ResultOf(step, methodName + "_" + name + "Result");
 
-            EmitChecksOfBindings(w, step, converted);
+            EmitChecksOfBindings(w, step);
 
             EmitCommandStep(
                 w,
@@ -297,12 +293,11 @@ internal static class CommandEmitter
                 bound.Materializer,
                 step.Result is null,
                 MethodScope.Identifier(name),
-                policed,
-                converted
+                policed
             );
         }
 
-        EmitChecksOfBindings(w, mutation.Terminal, converted);
+        EmitChecksOfBindings(w, mutation.Terminal);
 
         EmitCommandStep(
             w,
@@ -315,7 +310,6 @@ internal static class CommandEmitter
             mutation.Terminal.Result is null,
             MethodScope.Result,
             policed,
-            converted,
             terminal.MayReturnNoRow
         );
 
@@ -328,11 +322,8 @@ internal static class CommandEmitter
         return w.ToString().TrimEnd('\n');
     }
 
-    private static void EmitChecksOfBindings(
-        SourceWriter w,
-        PlannedCommand step,
-        ConvertedValues converted
-    ) => SharedPartCheckWriter.Write(w, [.. step.Checks.Where(x => x.WaitsForABinding)], converted);
+    private static void EmitChecksOfBindings(SourceWriter w, PlannedCommand step) =>
+        SharedPartCheckWriter.Write(w, [.. step.Checks.Where(x => x.WaitsForABinding)]);
 
     // Emits a method whose statement RETURNs rows, materialized per the result shape (entity / projection /
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).
@@ -351,11 +342,10 @@ internal static class CommandEmitter
         var mayReturnNoRow = command.MayReturnNoRow;
 
         var w = OpenMethod(mutation);
-        var converted = ConvertedValues.OfMutation(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitRequirements(w, [step], policed);
-        SharedPartCheckWriter.Write(w, step.Checks, converted);
-        EmitStatement(w, step.Statement, step.Binds, policed, converted);
+        SharedPartCheckWriter.Write(w, step.Checks);
+        EmitStatement(w, step.Statement, step.Binds, policed);
 
         if (mayReturnNoRow)
         {
@@ -385,13 +375,9 @@ internal static class CommandEmitter
     private static string FirstRow(string query, string cancellationToken) =>
         $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, {cancellationToken}).ConfigureAwait(false)";
 
-    // A bound date and time of the wrong kind is refused when its statement is bound; in a mutation with bindings
-    // the statements before it would already have run, so every one is checked first.
-    private static void EmitDateTimeGuards(
-        SourceWriter w,
-        PlannedMutation mutation,
-        ConvertedValues converted
-    )
+    // A bound date and time of the wrong kind, or a null in a list, is refused when its statement is
+    // bound; in a mutation with bindings the statements before it would already have run, so every one is checked first.
+    private static void EmitParameterGuards(SourceWriter w, PlannedMutation mutation)
     {
         var bound = new HashSet<string>(
             mutation
@@ -404,7 +390,7 @@ internal static class CommandEmitter
             System.StringComparer.Ordinal
         );
 
-        EmitKeyPartGuards(w, mutation, converted);
+        EmitKeyPartGuards(w, mutation);
 
         foreach (
             var parameter in mutation.Terminal.Command.Parameters.Where(x => bound.Contains(x.Name))
@@ -412,14 +398,14 @@ internal static class CommandEmitter
         {
             var name = MethodScope.Identifier(parameter.Name);
 
-            if (ValueConversion.Guard(parameter.DslType, name) is not { } guard)
-            {
-                continue;
-            }
-
             if (parameter.CSharp is { } type)
             {
                 EmitConvertedGuard(w, parameter, type);
+                continue;
+            }
+
+            if (ValueConversion.Guard(parameter.DslType, name) is not { } guard)
+            {
                 continue;
             }
 
@@ -436,7 +422,8 @@ internal static class CommandEmitter
         }
     }
 
-    // The kind is that of what the converter makes of the value, which is what is bound (045).
+    // The kind is that of what the converter makes of the value, which is what is bound (045). A list of any type is
+    // looked at: its statement would refuse a null only after those before it ran.
     private static void EmitConvertedGuard(
         SourceWriter w,
         QueryParameter parameter,
@@ -445,31 +432,39 @@ internal static class CommandEmitter
     {
         var name = MethodScope.Identifier(parameter.Name);
         var element = parameter.IsList ? "__element" : "__guard_" + parameter.Name;
-        var converted = ValueConversion.ToDatabase(type, element);
+
+        var guard = ValueConversion.Guard(
+            parameter.DslType,
+            ValueConversion.ToDatabase(type, element)
+        );
 
         if (parameter.IsList)
         {
             w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
             w.Open($"foreach (var __value in {name})");
             w.Open($"if (__value is {{ }} {element})");
-            w.Line($"{ValueConversion.Guard(parameter.DslType, converted)};");
-            w.Close();
-            w.Close();
 
-            return;
+            if (guard is not null)
+            {
+                w.Line($"{guard};");
+            }
+
+            w.Close();
+            w.Open("else");
+            w.Line($"{ValueConversion.RefusedNull};");
+            w.Close();
+            w.Close();
         }
-
-        w.Open($"if ({name} is {{ }} {element})");
-        w.Line($"{ValueConversion.Guard(parameter.DslType, converted)};");
-        w.Close();
+        else if (guard is not null)
+        {
+            w.Open($"if ({name} is {{ }} {element})");
+            w.Line($"{guard};");
+            w.Close();
+        }
     }
 
     // The values of a key are bound one by one, each with the type of its column.
-    private static void EmitKeyPartGuards(
-        SourceWriter w,
-        PlannedMutation mutation,
-        ConvertedValues converted
-    )
+    private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)
     {
         var guards = mutation
             .Bindings.Select(x => x.Step)
@@ -477,7 +472,7 @@ internal static class CommandEmitter
             .SelectMany(x => x.Binds)
             .Select(x =>
                 x.Input is ParameterInput { Part: not null } parameter
-                    ? ValueConversion.Guard(x.Type.Name, KeyPartValue(parameter, x, converted))
+                    ? ValueConversion.Guard(x.Type.Name, KeyPartValue(parameter))
                     : null
             )
             .OfType<string>()
@@ -489,14 +484,10 @@ internal static class CommandEmitter
         }
     }
 
-    private static string KeyPartValue(
-        ParameterInput parameter,
-        SqlBind bind,
-        ConvertedValues converted
-    ) =>
-        converted.Of(parameter) is null
-            ? BoundExpression.Parameter(parameter)
-            : BoundExpression.Of(bind, converted);
+    private static string KeyPartValue(ParameterInput parameter) =>
+        parameter.Converted is { } converted
+            ? ValueConversion.ToDatabase(converted.Type, BoundExpression.Parameter(parameter))
+            : BoundExpression.Parameter(parameter);
 
     private static SourceWriter OpenMethod(PlannedMutation mutation) =>
         new SourceWriter().Open(UnitSignature.Of(mutation));
@@ -505,8 +496,7 @@ internal static class CommandEmitter
         SourceWriter w,
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
-        IReadOnlyList<PolicedEntity> policed,
-        ConvertedValues converted
+        IReadOnlyList<PolicedEntity> policed
     ) =>
         PreparedStatementWriter.Write(
             w,
@@ -514,8 +504,7 @@ internal static class CommandEmitter
             statement,
             binds,
             UnitWriter.SessionName,
-            policed,
-            converted
+            policed
         );
 
     private static void EmitRequirements(
@@ -539,11 +528,10 @@ internal static class CommandEmitter
         var step = mutation.Terminal;
         var command = step.Command;
         var w = OpenMethod(mutation);
-        var converted = ConvertedValues.OfMutation(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitRequirements(w, [step], policed);
-        SharedPartCheckWriter.Write(w, step.Checks, converted);
-        EmitStatement(w, step.Statement, step.Binds, policed, converted);
+        SharedPartCheckWriter.Write(w, step.Checks);
+        EmitStatement(w, step.Statement, step.Binds, policed);
 
         w.Line(
                 $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {UnitSignature.CancellationToken(command)}).ConfigureAwait(false);"

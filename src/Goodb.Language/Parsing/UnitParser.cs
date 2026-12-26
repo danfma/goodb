@@ -2128,23 +2128,20 @@ internal sealed partial class UnitParser
         var type = new ValueCollectionType(
             written.Kind,
             TypeNamed(written.Name),
-            written.KeyType is { } key ? TypeNamed(key) : null
+            written.KeyType is { } writtenKey ? TypeNamed(writtenKey) : null
         );
 
-        var converted =
-            _moduleNames.CSharpOf(type.Element)
-            ?? (type.Key is { } keyName ? _moduleNames.CSharpOf(keyName) : null);
+        _isAbandoned |= _moduleNames.RefusedCSharpScalars.Any(x =>
+            x == type.Element || x == type.Key
+        );
 
-        if (converted is not null)
+        var key = type.Key is { } keyName ? _moduleNames.CSharpOf(keyName) : null;
+        var element = _moduleNames.CSharpOf(type.Element);
+
+        if (key is not null || element is not null)
         {
-            var isKey = converted.Scalar != type.Element;
-
-            Report(
-                isKey ? places.Key : places.Element,
-                DiagnosticDescriptors.CSharpTypeInCollection,
-                converted.Scalar,
-                converted.Base
-            );
+            RefuseInCollection(key, places.Key);
+            RefuseInCollection(element, places.Element);
         }
         else if (type.Key is { } keyType && !ValueCollectionType.KeyTypes.Contains(keyType))
         {
@@ -2175,6 +2172,15 @@ internal sealed partial class UnitParser
         DiagnosticDescriptor descriptor,
         params string[] args
     ) => _diagnostics.Add(new(descriptor, location, new EquatableArray<string>(args)));
+
+    // Each side of a map is said, as it is of a member.
+    private void RefuseInCollection(CSharpType? type, LocationInfo location)
+    {
+        if (type is not null)
+        {
+            Report(location, DiagnosticDescriptors.CSharpTypeInCollection, type.Scalar, type.Base);
+        }
+    }
 
     private void Unusable(
         string written,
@@ -2214,6 +2220,9 @@ internal sealed partial class UnitParser
                 EntityTypeLocation = LocationOf(Current),
             };
         }
+
+        // A scalar whose '@csharp' is refused gives up the unit, as a broken alias does.
+        _isAbandoned |= _moduleNames.RefusedCSharpScalars.Contains(dslType);
 
         if (clrType.Length == 0)
         {
@@ -3513,15 +3522,7 @@ internal sealed partial class UnitParser
         params string[] args
     ) => new(descriptor, LocationOf(token), new EquatableArray<string>(args));
 
-    private LocationInfo LocationOf(Token token) =>
-        new(
-            _filePath,
-            new TextSpan(token.Start, token.Length == 0 ? 1 : token.Length),
-            new LinePositionSpan(
-                new LinePosition(token.Line, token.Column),
-                new LinePosition(token.Line, token.Column + (token.Length == 0 ? 1 : token.Length))
-            )
-        );
+    private LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
 
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;

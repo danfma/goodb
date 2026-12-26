@@ -56,6 +56,7 @@ internal sealed class AliasResolution
         var module = resolution.Module(refused) with
         {
             CSharpScalars = converted,
+            RefusedCSharpScalars = resolution.RefusedCSharpScalars(files, converted),
             Functions = new EquatableArray<string>([
                 .. files
                     .SelectMany(x => x.Named)
@@ -122,62 +123,86 @@ internal sealed class AliasResolution
             _ => throw new System.NotSupportedException($"No type has the name of: {kind}"),
         };
 
-    // The scalars with a C# type, as the module has each: several files may declare one, and have to agree (045).
+    // The scalars with a C# type, as the module has each: several files may declare one, and have to agree (045). A
+    // declaration that its file refuses says nothing here.
     private EquatableArray<CSharpType> CSharpScalars(IReadOnlyList<FileDeclarations> files)
     {
-        var declared = files
-            .SelectMany((file, index) => file.Scalars.Select(x => (File: index, Scalar: x)))
-            .GroupBy(x => x.Scalar.Name);
-
         var converted = new List<CSharpType>();
 
-        foreach (var scalar in declared.OrderBy(x => x.Key, System.StringComparer.Ordinal))
-        {
-            var first = scalar.FirstOrDefault(x => x.Scalar.CSharp is not null);
+        var declared = files
+            .SelectMany((file, index) => file.Scalars.Select(x => (File: index, Scalar: x)))
+            .Where(x => !x.Scalar.IsCSharpRefused && BaseOf(x.Scalar) is not null)
+            .GroupBy(x => x.Scalar.Name)
+            .OrderBy(x => x.Key, System.StringComparer.Ordinal);
 
-            if (first.Scalar?.CSharp is not { } csharp)
+        foreach (var scalar in declared)
+        {
+            if (
+                scalar.Select(x => CSharpTypeOf(x.Scalar)).FirstOrDefault(x => x is not null)
+                is not { } type
+            )
             {
                 continue;
             }
 
-            var type = new CSharpType(
-                scalar.Key,
-                csharp.Type,
-                csharp.Converter,
-                BaseOf(first.Scalar)
-            );
-
-            var differing = scalar.Where(x =>
-                x.Scalar.CSharp is not { } other
-                || !type.Agrees(
-                    new CSharpType(scalar.Key, other.Type, other.Converter, BaseOf(x.Scalar))
-                )
-            );
-
-            foreach (var (file, other) in differing)
-            {
-                Report(
-                    file,
-                    DiagnosticDescriptors.CSharpTypeDisagreement,
-                    other.Location,
-                    scalar.Key
-                );
-            }
-
-            // A base that is no value type is reported where the scalar is declared.
-            if (TypeMap.TryMap(type.Base, out _))
-            {
-                converted.Add(type);
-            }
+            ReportDisagreements(type, scalar);
+            converted.Add(type);
         }
 
         return new EquatableArray<CSharpType>([.. converted]);
     }
 
-    private string BaseOf(ScalarDeclaration scalar) =>
-        _resolved.TryGetValue(scalar.Base, out var alias) && alias is not null
-            ? alias.Name
-            : scalar.Base;
+    // One that another file declares well has its type, as the units see it.
+    private EquatableArray<string> RefusedCSharpScalars(
+        IReadOnlyList<FileDeclarations> files,
+        EquatableArray<CSharpType> converted
+    ) =>
+        new([
+            .. files
+                .SelectMany(x => x.Scalars)
+                .Where(x => x.IsCSharpRefused || (x.CSharp is not null && BaseOf(x) is null))
+                .Select(x => x.Name)
+                .Except(converted.Select(x => x.Scalar))
+                .OrderBy(x => x, System.StringComparer.Ordinal),
+        ]);
+
+    private void ReportDisagreements(
+        CSharpType type,
+        IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
+    )
+    {
+        foreach (
+            var (file, scalar) in declarations.Where(x =>
+                !CSharpType.AreSame(type, CSharpTypeOf(x.Scalar))
+            )
+        )
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.CSharpTypeDisagreement,
+                scalar.Location,
+                scalar.Name
+            );
+        }
+    }
+
+    private CSharpType? CSharpTypeOf(ScalarDeclaration scalar) =>
+        scalar.CSharp is { } named && BaseOf(scalar) is { } type
+            ? new CSharpType(scalar.Name, named.Type, named.Converter, type)
+            : null;
+
+    // Null for what no scalar extends: a collection, an alias that is broken, what is no value type.
+    private string? BaseOf(ScalarDeclaration scalar)
+    {
+        var isAlias = _resolved.TryGetValue(scalar.Base, out var alias);
+
+        var name =
+            !isAlias ? scalar.Base
+            : alias is { IsCollection: false } ? alias.Name
+            : null;
+
+        return name is not null && TypeMap.TryMap(name, out _) ? name : null;
+    }
 
     private ModuleNames Module(IEnumerable<string> traits) =>
         new(

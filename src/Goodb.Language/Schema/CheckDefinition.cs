@@ -183,7 +183,7 @@ internal static class CheckDefinition
                     DiagnosticDescriptors.LiteralOfAnotherType,
                     literal.Location,
                     literal.Text,
-                    member.Alias ?? type,
+                    member.TypeName,
                     member.Name,
                     // A check has no word for true or false.
                     type == "Bool"

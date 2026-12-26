@@ -165,8 +165,7 @@ internal static class QueryEmitter
             plan.Statement,
             plan.Binds,
             UnitWriter.SessionName,
-            policed,
-            ConvertedValues.OfParameters(query.Parameters)
+            policed
         );
 
         writer

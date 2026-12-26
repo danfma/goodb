@@ -104,15 +104,12 @@ internal sealed class AssignmentTranslator(
     }
 
     // The input that binds one property of the key a parameter or a binding holds; null for any other value.
-    private static System.Func<ReferenceKeyPart, SqlInput>? KeyPartOf(CommandValue value) =>
+    private System.Func<ReferenceKeyPart, SqlInput>? KeyPartOf(CommandValue value) =>
         value.Kind switch
         {
-            CommandValueKind.Parameter => part => new ParameterInput(
-                value.Text,
-                ReadsValue: false,
-                part
-            ),
-            CommandValueKind.WithRef => part => new BindingInput(value.Text, part),
+            CommandValueKind.Parameter => part =>
+                scope.Unit.InputOfParameter(value.Text, readsValue: false, part),
+            CommandValueKind.WithRef => part => scope.Unit.InputOfBinding(value.Text, part),
             _ => null,
         };
 
@@ -385,11 +382,14 @@ internal sealed class AssignmentTranslator(
             Cast = ColumnCast.Of(target.Stored),
         };
 
-    private static SqlInput Input(CommandValue value, GoodbType type) =>
+    private SqlInput Input(CommandValue value, GoodbType type) =>
         value.Kind switch
         {
-            CommandValueKind.Parameter => new ParameterInput(value.Text, ReadsValue: false),
-            CommandValueKind.WithRef => new BindingInput(value.Text),
+            CommandValueKind.Parameter => scope.Unit.InputOfParameter(
+                value.Text,
+                readsValue: false
+            ),
+            CommandValueKind.WithRef => scope.Unit.InputOfBinding(value.Text),
             // The validator has refused a literal that is not of the type.
             _ => ConstantInput.Assigned(value.Text, type),
         };

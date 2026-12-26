@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -9,6 +10,10 @@ namespace Goodb.SourceGeneration.Emit;
 internal static class ValueConversion
 {
     internal const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
+
+    /// <summary>What refuses a null in a list of a type of the user, for which no converter is asked.</summary>
+    internal const string RefusedNull =
+        "throw new global::System.ArgumentException(\"Goodb: a list holds no null.\")";
 
     /// <summary>
     /// The expression that binds a value of a type of the user (045): what its converter makes of it, and NULL, which the
@@ -26,7 +31,8 @@ internal static class ValueConversion
         var database = dslType == "LocalDateTime" ? WallClock : type.DatabaseTypeName;
         var present = Bind(dslType, ToDatabase(type, "__present"));
 
-        return $"{value} switch {{ {{ }} __present => {present}, _ => ({database}?)null }}";
+        // One operand, whatever the caller writes around it.
+        return $"({value} switch {{ {{ }} __present => {present}, _ => ({database}?)null }})";
     }
 
     /// <summary>
@@ -39,7 +45,7 @@ internal static class ValueConversion
     public static string ListToDatabase(string values, CSharpType type) =>
         "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
         + $"{values}, static __element => __element is {{ }} __present ? {ToDatabase(type, "__present")} "
-        + ": throw new global::System.ArgumentException(\"Goodb: a list holds no null.\")))";
+        + $": {RefusedNull}))";
 
     /// <summary>The expression of what the converter makes of <paramref name="value"/>, which is there.</summary>
     public static string ToDatabase(CSharpType type, string value) =>

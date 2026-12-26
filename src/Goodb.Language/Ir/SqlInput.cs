@@ -6,33 +6,52 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Ir;
 
 /// <summary>
-/// A value a statement binds: its content, in no language. Two with the same content are equal, so that the uses of one
-/// value share one parameter.
+/// A value a statement binds: its content, in no language but for the C# type that the user names for it. Two with the
+/// same content are equal, so that the uses of one value share one parameter.
 /// </summary>
-internal abstract record SqlInput;
+/// <param name="Converted">
+/// What it is in C#, where that is a type of the user (045). Null for any other, and for what binds another input, which
+/// says it itself.
+/// </param>
+internal abstract record SqlInput(ConvertedValue? Converted = null);
+
+/// <summary>What a bound value is in C#, where that is a type of the user (045).</summary>
+/// <param name="Type">The type.</param>
+/// <param name="MayBeNull">Whether the expression may hold no value, which the converter is not given.</param>
+internal sealed record ConvertedValue(CSharpType Type, bool MayBeNull)
+{
+    /// <summary>What a value of <paramref name="type"/> is, or null where the user gives it none.</summary>
+    public static ConvertedValue? Of(CSharpType? type, bool mayBeNull) =>
+        type is null ? null : new ConvertedValue(type, mayBeNull);
+}
 
 /// <summary>A parameter of the unit.</summary>
 /// <param name="Name">The name it is declared with.</param>
 /// <param name="ReadsValue">
 /// Whether what is bound is the value that an optional parameter of a value type holds, which its clause has made sure of.
 /// </param>
+/// <param name="Converted">What the value, or the part of it that is bound, is in C# where the user gives it a type.</param>
 /// <param name="Part">The property of the composite key it holds that is bound; null for a value.</param>
-internal sealed record ParameterInput(string Name, bool ReadsValue, ReferenceKeyPart? Part = null)
-    : SqlInput;
+internal sealed record ParameterInput(
+    string Name,
+    bool ReadsValue,
+    ConvertedValue? Converted,
+    ReferenceKeyPart? Part
+) : SqlInput(Converted);
 
 /// <summary>The result of an earlier <c>with</c> binding of the mutation.</summary>
 /// <param name="Name">The name of the binding.</param>
+/// <param name="Converted">What the value, or the part of it that is bound, is in C# where the user gives it a type.</param>
 /// <param name="Part">The property of the composite key it holds that is bound; null for a binding of one value.</param>
-internal sealed record BindingInput(string Name, ReferenceKeyPart? Part = null) : SqlInput;
+internal sealed record BindingInput(string Name, ConvertedValue? Converted, ReferenceKeyPart? Part)
+    : SqlInput(Converted);
 
 /// <summary>A value that the session holds (041).</summary>
 /// <param name="RecordType">The generated record of the module, in full.</param>
 /// <param name="Property">The property of the record.</param>
-internal sealed record SessionInput(string RecordType, string Property) : SqlInput
-{
-    /// <summary>The C# type of the user that the property has (045), or null.</summary>
-    public CSharpType? CSharp { get; init; }
-}
+/// <param name="Converted">What the property is in C#, where the user gives it a type.</param>
+internal sealed record SessionInput(string RecordType, string Property, ConvertedValue? Converted)
+    : SqlInput(Converted);
 
 /// <summary>The one value that <c>+=</c> or <c>-=</c> gives a collection, bound as a collection of one (037).</summary>
 internal sealed record ElementInput(SqlInput Value) : SqlInput;
@@ -157,4 +176,7 @@ internal sealed record ReferenceKeyPart(string Property)
 {
     /// <summary>The C# type of the user that the property has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
+
+    /// <summary>What it is as a bound value. A key that is there has all its parts.</summary>
+    public ConvertedValue? Converted => ConvertedValue.Of(CSharp, mayBeNull: false);
 }

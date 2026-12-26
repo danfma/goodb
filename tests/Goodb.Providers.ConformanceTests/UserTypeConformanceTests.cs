@@ -178,6 +178,64 @@ public sealed class UserTypeConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_key_that_an_update_returns_goes_into_the_statement_after_it(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var carol = MemberId.From(Guid.NewGuid());
+        await session.AddPlainMember(carol, Email.From("carol@example.org"));
+
+        var moved = await session.ReportTo(Bob, Email.From("robert@example.org"), carol);
+
+        await Assert.That(moved!.BossId).IsEqualTo(Bob);
+    }
+
+    // The transaction of the caller goes on, so a statement that ran before the null was found would be kept.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_null_in_a_list_is_refused_before_the_first_statement(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        var renamed = Email.From("robert@example.org");
+
+        await Assert
+            .That(async () =>
+                await session.PromoteAll(Bob, renamed, [AdaMail, null!], Priority.From(1))
+            )
+            .Throws<ArgumentException>();
+
+        var changed = await session.MemberByEmail(renamed).ToListAsync();
+
+        await Assert.That(changed.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_value_that_the_base_does_not_hold_is_of_the_wider_type(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var priorities = await session.WidePriorities().ToListAsync();
+
+        await Assert
+            .That(priorities.Select(x => x.Whole).SequenceEqual([3_000_000_000L, 5L]))
+            .IsTrue();
+
+        await Assert.That(priorities.Select(x => (double)x.Real).SequenceEqual([1.5, 5])).IsTrue();
+
+        await Assert
+            .That(priorities.Select(x => x.Either).SequenceEqual([3_000_000_000L, 5L]))
+            .IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task An_optional_composite_key_filters_only_when_it_is_given(string provider)
     {
         await using var harness = await SeededAsync(provider);

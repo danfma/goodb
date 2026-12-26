@@ -13,7 +13,8 @@ internal sealed record SessionValueAccess(SessionValueModel Declared, string Rec
     public string Property => Naming.ToPascalCase(Declared.Name);
 
     /// <summary>What a statement binds of it.</summary>
-    public SessionInput Input => new(RecordType, Property) { CSharp = Declared.CSharp };
+    public SessionInput Input =>
+        new(RecordType, Property, ConvertedValue.Of(Declared.CSharp, mayBeNull: false));
 
     /// <summary>The name of the record of a module.</summary>
     public static string RecordName(string module) => Naming.ToPascalCase(module) + "SessionValues";

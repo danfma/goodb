@@ -355,9 +355,8 @@ internal sealed class ClausePlanner(
                 $"'{keyword}' takes an integer, and '{parameter.Name}' is {operand.Type.Name}"
             );
         }
-
         // The generated method refuses a negative number before it runs, which only a number can be asked (045).
-        if (
+        else if (
             context.Query.Parameters.FirstOrDefault(x => x.Name == parameter.Name) is
             { CSharp: not null } converted
         )

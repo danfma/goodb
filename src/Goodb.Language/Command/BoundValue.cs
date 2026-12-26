@@ -18,6 +18,9 @@ internal sealed record BoundValue(
     bool IsRowCount
 )
 {
+    /// <summary>The C# type of the user that the value has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+
     /// <summary>
     /// The value of a binding that runs <paramref name="command"/> on <paramref name="root"/>, or null when it
     /// returns a whole entity or a projection, which is not a value.
@@ -80,6 +83,9 @@ internal sealed record BoundValue(
             member.IsNullable,
             member.Name == root.Key?.Name || member.IsPrimary ? root : null,
             IsRowCount: false
-        );
+        )
+        {
+            CSharp = member.CSharp,
+        };
     }
 }

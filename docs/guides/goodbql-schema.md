@@ -485,14 +485,17 @@ public sealed class EmailConverter : IDatabaseConverter<Domain.Email, string>
 - The interface is demanded. A type that does not implement it, or implements it for another pair of types, is `CS0311` of
   the C# compiler, which names it. A `static class` cannot implement an interface: write a `sealed class`.
 - The converter may stand beside the persistence, so that the project of your domain needs no reference to Goodb.
-- The generated code calls `FromDatabase` and `ToDatabase` directly, without reflection or boxing.
+- The generated code calls `FromDatabase` and `ToDatabase` directly, without reflection or boxing. It calls them by name on
+  the converter, so they are public members of it, as above, and not explicit implementations of the interface.
+- Both are pure: the same input gives the same output, and nothing else happens. One value may be converted more than once.
 - A user's `enum` is a type like any other, as `State` above: its converter says the word that each value is stored as.
 
 ### Where The Type Is Used
 
 Members of the scalar have your type in entities, keys and foreign keys, the key type of a composite key, results, shapes,
 `into` records, `returning`, `with` bindings, `let`, and the value of `Min` and `Max`. An optional one is `Email?`, for a
-class and for a struct, and null never reaches the converter.
+class and for a struct, and null never reaches the converter. What a `with` binding holds is optional only where the member
+that it returns is.
 
 A unit of any file of the module declares a parameter with the name of the scalar (or an alias of it), and it then has your
 type: `email: Email`, `optional email: Email`, `ids: List<Email>`. A list holds no null: one is refused when the statement
@@ -507,7 +510,9 @@ the type of the column.
 
 In the database everything is that of the base: comparisons, ordering, checks, defaults, and the literals of a unit
 (`where t.state == "open"`). What is computed, such as arithmetic, a text function, `Sum`, `Average` or a function of the
-database, has the type of the base. `??` and a conditional keep your type when each value is of that type or a literal.
+database, has the type of the base. `??` and a conditional keep your type when each value is of that type or a literal, and
+the result is still of the base. With a literal beyond it, as in `u.level ?? 3000000000` where `Level` is over `Int`, the
+result is a `long`, not a `Level`.
 
 ### What Your Type Has To Do
 
@@ -523,7 +528,7 @@ database, has the type of the base. `??` and a conditional keep your type when e
 | `ORM395` | A name of `@csharp` that is no qualified C# name.                                                     |
 | `ORM396` | A collection of values (member or parameter) whose element or key is a scalar with `@csharp`.         |
 | `ORM397` | A scalar declared by several files of a module, which do not agree on its base, C# type or converter. |
-| `ORM398` | A parameter of a scalar with `@csharp` after `skip` or `take`.                                        |
+| `ORM398` | A parameter of a scalar of an integer with `@csharp` after `skip` or `take`.                          |
 
 The build does not look the types up, and neither does the language server: it says nothing of a type that does not exist.
 The C# compiler does.

@@ -34,14 +34,18 @@ internal sealed record AliasDeclaration(
 /// <summary>A scalar as a file declares it: what the session values (041) and the units (045) of the module need of it.</summary>
 /// <param name="Name">The scalar.</param>
 /// <param name="Base">The type it extends, as written.</param>
-/// <param name="CSharp">What <c>@csharp</c> says, or null without a usable one.</param>
+/// <param name="CSharp">What <c>@csharp</c> says, or null without one that the parser takes.</param>
 /// <param name="Location">Where the scalar is named.</param>
 internal sealed record ScalarDeclaration(
     string Name,
     string Base,
     DeclaredCSharpType? CSharp,
     LocationInfo Location
-);
+)
+{
+    /// <summary>Whether the parser refuses the <c>@csharp</c> of it, so that nothing is known of its C# type.</summary>
+    public bool IsCSharpRefused { get; init; }
+}
 
 /// <summary>
 /// The names that one file declares, read before any file of the module is: an alias may be declared after its use, and
@@ -70,8 +74,19 @@ internal sealed record FileDeclarations(
         var scalars = new List<ScalarDeclaration>();
         var depth = 0;
 
+        // Those in front of the declaration that comes, which only a scalar is asked for.
+        IReadOnlyList<Annotation> inFront = [];
+
         while (!tokens.IsAtEnd)
         {
+            if (depth == 0 && AnnotationReader.StartsAnnotation(tokens.Current))
+            {
+                inFront = AnnotationReader.Read(tokens);
+                continue;
+            }
+
+            var annotations = inFront;
+            inFront = [];
             var kind = tokens.Current.Kind;
 
             if (kind is TokenKind.LeftBrace or TokenKind.LeftParen)
@@ -102,7 +117,7 @@ internal sealed record FileDeclarations(
                     ReadName(tokens, DeclaredName.Entity, named);
                     break;
                 case "scalar":
-                    ReadScalar(tokens, named, scalars);
+                    inFront = ReadScalar(tokens, annotations, named, scalars);
                     break;
                 case "session":
                     ReadSession(tokens, sessions);
@@ -161,9 +176,11 @@ internal sealed record FileDeclarations(
         }
     }
 
-    // 'scalar Name extending Base …'; what is wrong with how it is written is the parsers' to say.
-    private static void ReadScalar(
+    // 'scalar Name extending Base …', with its annotations wherever the parser takes them. What is wrong with how it is
+    // written is the parsers' to say. Returns those of the declaration after it, where the ';' between them is missing.
+    private static List<Annotation> ReadScalar(
         TokenStream tokens,
+        IReadOnlyList<Annotation> inFront,
         List<NamedDeclaration> named,
         List<ScalarDeclaration> scalars
     )
@@ -174,34 +191,30 @@ internal sealed record FileDeclarations(
 
         if (!tokens.IsKeyword("extending") || tokens.Peek.Kind != TokenKind.Identifier)
         {
-            return;
+            return [];
         }
 
         tokens.Advance();
         var baseType = tokens.Advance().Text;
+        var (after, next) = LineAnnotations.ReadFollowing(tokens);
 
-        var annotation = beforeBase
-            .Concat(AnnotationReader.Read(tokens))
-            .FirstOrDefault(x => x.Name == AnnotationCatalog.CSharp);
+        var written = new LineAnnotations(inFront, [.. beforeBase, .. after])
+            .All.Where(x => x.Name == AnnotationCatalog.CSharp)
+            .ToList();
+
+        // Judged as the parser does, which says what is wrong; what is said to these tokens is read by nobody.
+        var csharp = DeclarationAnnotations
+            .Read(tokens, written, new AnnotationTarget(DeclarationKind.Scalar, scalar.Name))
+            .CSharp;
 
         scalars.Add(
-            new ScalarDeclaration(
-                scalar.Name,
-                baseType,
-                annotation is null ? null : CSharpOf(annotation),
-                scalar.Location
-            )
+            new ScalarDeclaration(scalar.Name, baseType, csharp, scalar.Location)
+            {
+                IsCSharpRefused = written.Count > 0 && csharp is null,
+            }
         );
-    }
 
-    // Null where the parser refuses it: the arguments are not those of '@csharp', or are no C# names.
-    private static DeclaredCSharpType? CSharpOf(Annotation annotation)
-    {
-        var positional = annotation.Arguments.Where(x => x.Name is null).ToList();
-
-        return annotation.Database is null && positional is [{ Kind: TokenKind.String }]
-            ? DeclarationAnnotations.ReadCSharp(annotation).Type
-            : null;
+        return next;
     }
 
     private static void ReadSession(TokenStream tokens, List<SessionDeclaration> sessions)

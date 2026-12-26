@@ -40,7 +40,7 @@ internal sealed class CollectionAssignmentTranslator(
         if (value.Kind == CommandValueKind.Parameter && Declared(value.Text) is { } parameter)
         {
             return IsOfThisCollection(parameter)
-                ? Bound(new ParameterInput(parameter.Name, ReadsValue: false))
+                ? Bound(scope.Unit.InputOfParameter(parameter.Name, readsValue: false))
                 : Mismatched(parameter);
         }
 
@@ -148,7 +148,7 @@ internal sealed class CollectionAssignmentTranslator(
                 return null;
             }
 
-            return Parameter(new ParameterInput(parameter.Name, ReadsValue: false), Type);
+            return Parameter(scope.Unit.InputOfParameter(parameter.Name, readsValue: false), Type);
         }
 
         if (Single(value, collection.Element) is not { } single)
@@ -194,7 +194,7 @@ internal sealed class CollectionAssignmentTranslator(
                 when scope.Unit.Bindings.TryGetValue(value.Text, out var binding)
                     && binding is { IsNullable: false }
                     && ValueFit.Holds(expected, binding.Type.Name):
-                return new BindingInput(value.Text);
+                return scope.Unit.InputOfBinding(value.Text);
 
             default:
                 Refuse(
@@ -218,7 +218,7 @@ internal sealed class CollectionAssignmentTranslator(
             && ValueFit.Holds(expected, parameter.DslType)
         )
         {
-            return new ParameterInput(parameter.Name, ReadsValue: false);
+            return scope.Unit.InputOfParameter(parameter.Name, readsValue: false);
         }
 
         Mismatched(parameter, expected, location);

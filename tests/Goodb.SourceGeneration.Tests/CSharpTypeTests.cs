@@ -10,6 +10,8 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>A scalar with <c>@csharp</c> has the type of the user wherever the generated C# had that of its base (045).</summary>
 public sealed class CSharpTypeTests
 {
+    private const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
+
     private const string Schema = """
         module app;
 
@@ -139,6 +141,9 @@ public sealed class CSharpTypeTests
             public enum Status { Open, Closed }
             public readonly record struct Stamp(System.DateTime Value);
             public readonly record struct Local(System.DateTime Value);
+            public readonly record struct Grade(short Value);
+            public readonly record struct Slot(System.TimeOnly Value);
+            public readonly record struct Ratio(double Value);
 
             public sealed record Code(string Value)
                 : Goodb.Abstractions.Mapping.IDatabaseConverter<Code, string>
@@ -168,6 +173,24 @@ public sealed class CSharpTypeTests
             {
                 public static Level FromDatabase(int value) => new(value);
                 public static int ToDatabase(Level value) => value.Value;
+            }
+
+            public sealed class GradeConverter : IDatabaseConverter<Grade, short>
+            {
+                public static Grade FromDatabase(short value) => new(value);
+                public static short ToDatabase(Grade value) => value.Value;
+            }
+
+            public sealed class SlotConverter : IDatabaseConverter<Slot, System.TimeOnly>
+            {
+                public static Slot FromDatabase(System.TimeOnly value) => new(value);
+                public static System.TimeOnly ToDatabase(Slot value) => value.Value;
+            }
+
+            public sealed class RatioConverter : IDatabaseConverter<Ratio, double>
+            {
+                public static Ratio FromDatabase(double value) => new(value);
+                public static double ToDatabase(Ratio value) => value.Value;
             }
 
             public sealed class StatusConverter : IDatabaseConverter<Status, string>
@@ -724,6 +747,338 @@ public sealed class CSharpTypeTests
         await Assert.That(entity).Contains("required global::Domain.Email Email");
     }
 
+    // The row that a binding returns is there, so the value it holds is null only where the member may be.
+    [Test]
+    [Arguments("status")]
+    [Arguments("id")]
+    [Arguments("level")]
+    [Arguments("email")]
+    [Arguments("code")]
+    [Arguments("seen")]
+    [Arguments("wall")]
+    public async Task Value_that_an_update_returns_to_a_binding_compiles(string member)
+    {
+        var schema =
+            Schema
+            + $$"""
+
+                mutation pass_on(from: UserId, to: UserId, email: Email) {
+                  with old = (update User u where u.id == from set { u.email = email } returning u.{{member}})
+                  update User u where u.id == to set { u.{{(
+                    member == "id" ? "boss" : member
+                )}} = old } returning u
+                }
+                """;
+
+        var errors = GeneratedCodeCompilation.Errors(schema, Domain);
+
+        await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+    }
+
+    // The reader of the base would read a value of a wider type, which it does not hold.
+    [Test]
+    public async Task Value_of_a_wider_type_than_the_base_is_of_that_type()
+    {
+        var errors = GeneratedCodeCompilation.Errors(
+            """
+            module app;
+
+            scalar Grade extending Short @csharp("Domain.Grade", converter: "App.GradeConverter");
+            scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter");
+
+            entity Paper { id: Int @primary; grade: Grade?; level: Level?; }
+
+            query graded() {
+              from p in Paper
+              let named = p.grade ?? 100000
+              select {
+                kept = p.grade ?? 1
+                chosen = p.id > 1 ? p.grade : 1
+                whole = p.grade ?? 100000
+                either = p.id > 1 ? p.grade : 100000
+                turned = p.id > 1 ? 100000 : p.grade
+                named = named
+                wide = p.level ?? 3000000000
+                real = p.level ?? 1.5
+              }
+            }
+            """,
+            Domain
+                + """
+                namespace Use
+                {
+                    using Domain;
+                    using Schema.App;
+
+                    public static class Uses
+                    {
+                        public static async System.Threading.Tasks.Task All(Goodb.Abstractions.Sessions.ISession session)
+                        {
+                            await foreach (var x in session.Graded())
+                            {
+                                Grade kept = x.Kept;
+                                Grade? chosen = x.Chosen;
+                                int whole = x.Whole;
+                                int? either = x.Either;
+                                int? turned = x.Turned;
+                                int named = x.Named;
+                                long wide = x.Wide;
+                                double real = (double)x.Real;
+                            }
+                        }
+                    }
+                }
+                """
+        );
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+    }
+
+    // The comparison casts, negates or reads a member of what each of the two values is converted to.
+    [Test]
+    [Arguments("Slot", "Time")]
+    [Arguments("Stamp", "DateTime")]
+    [Arguments("Local", "LocalDateTime")]
+    [Arguments("Ratio", "Double")]
+    [Arguments("Level", "Int")]
+    [Arguments("Email", "String")]
+    public async Task Value_of_a_binding_that_shares_a_part_is_compared(string scalar, string type)
+    {
+        var schema = $$"""
+            module app;
+
+            scalar Part extending {{type}} @csharp("Domain.{{scalar}}", converter: "App.{{scalar}}Converter");
+
+            @primary(part, number)
+            entity Room { part: Part; number: Int; }
+
+            entity Booking { id: Int @primary; part: Part; room: Room(part: part)?; label: String?; }
+
+            mutation book(id: Int, room: Room) {
+              with old = (update Booking b where b.id == 0 set { b.label = "a" } returning b.part)
+              insert Booking b { b.id = id b.part = old b.room = room } returning b
+            }
+            """;
+
+        var errors = GeneratedCodeCompilation.Errors(schema, Domain);
+
+        await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+    }
+
+    // A cast before it, or a member read after it, has to take the whole of it.
+    [Test]
+    public async Task Conversion_of_a_value_that_may_be_null_is_one_operand()
+    {
+        var generated = Filled.Generated(
+            Schema,
+            "query q(level: optional Level) { from u in User where u.level == level when level select u }"
+        );
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "(level switch { { } __present => global::App.LevelConverter.ToDatabase(__present), _ => (int?)null })"
+            );
+    }
+
+    [Test]
+    [Arguments("u.level.Length == 1", "not of a Level")]
+    [Arguments("u.level == \"a\"", "is not a value of type Level")]
+    [Arguments(
+        "u.level == u.email",
+        "a value of type Level cannot be compared with a value of type Email"
+    )]
+    public async Task Message_names_the_scalar_of_a_member(string condition, string expected)
+    {
+        var said = Filled.Diagnostics(
+            Schema,
+            $"query q() {{ from u in User where {condition} select u }}"
+        );
+
+        await Assert.That(said.Single()).Contains(expected);
+    }
+
+    // The key and the value of an entry are cast to the types of the map.
+    [Test]
+    [Arguments("u.meta[old] = \"ok\"")]
+    [Arguments("u.meta[\"last\"] = old")]
+    [Arguments("u.meta -= old")]
+    public async Task Value_of_a_binding_goes_into_an_entry_of_a_map(string assignment)
+    {
+        var schema =
+            Schema.Replace("boss: User?;", "boss: User?; meta: Map<String, String>;")
+            + $$"""
+
+                mutation note(from: UserId, to: UserId, code: Code) {
+                  with old = (update User u where u.id == from set { u.code = code } returning u.email)
+                  update User u where u.id == to set { {{assignment}} } returning u
+                }
+                """;
+
+        var errors = GeneratedCodeCompilation.Errors(schema, Domain);
+
+        await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+    }
+
+    // The parts of a key and the elements of a list are checked before the first statement runs, each once.
+    [Test]
+    public async Task Dates_that_are_converted_are_checked_once_before_the_first_statement()
+    {
+        const string schema = """
+            module app;
+
+            scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
+
+            @primary(at, number)
+            entity Slot { at: Local; number: Int; }
+
+            entity Booking { id: Int @primary; slot: Slot; label: String?; }
+
+            mutation book(id: Int, slot: Slot, walls: List<Local>) {
+              with old = (update Booking b where b.slot.at in walls set { b.label = "a" })
+              insert Booking b { b.id = id b.slot = slot } returning b
+            }
+            """;
+
+        var errors = GeneratedCodeCompilation.Errors(schema, Domain);
+        var body = Generated(schema, " Book(");
+        var guards = body[
+            ..body.IndexOf("JoinOrBeginTransactionAsync", System.StringComparison.Ordinal)
+        ];
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+
+        await Assert
+            .That(guards)
+            .Contains($"{WallClock}.From(global::App.LocalConverter.ToDatabase(slot.At));");
+
+        await Assert.That(guards).Contains("a list holds no null");
+        await Assert.That(body).DoesNotContain($"{WallClock}.From({WallClock}");
+    }
+
+    // What the parser refuses names no type: neither in the file that demands the converters, nor for the parameters of
+    // another file, nor against a file that names one.
+    [Test]
+    [Arguments("String @csharp(Domain)", "ORM109")]
+    [Arguments("String @csharp(\"Domain.Email\", converter: App)", "ORM109")]
+    [Arguments("String @csharp(\"Domain.Email\", using: \"App.A\")", "ORM109")]
+    [Arguments(
+        "String @csharp(\"Domain.Email\", converter: \"App.A\", converter: \"App.B\")",
+        "ORM109"
+    )]
+    [Arguments("String @csharp(\"Domain.Email\",)", "ORM109")]
+    [Arguments("String @csharp(\"Domain.Email\" converter)", "ORM001")]
+    [Arguments("String @csharp(\"Domain.class\")", "ORM395")]
+    [Arguments("Missing @csharp(\"Domain.Email\")", "ORM033")]
+    [Arguments("Tags @csharp(\"Domain.Email\")", "ORM033")]
+    public async Task Declaration_that_is_refused_names_no_type(string declared, string id)
+    {
+        var refused =
+            $"module app;\nalias Tags = List<String>;\nscalar Email extending {declared};";
+        const string units = """
+            module app;
+            entity User { id: Int @primary; email: String; }
+            query q(email: Email) { from u in User where u.email == email select u }
+            query some(emails: List<Email>) { from u in User where u.email in emails select u }
+            """;
+
+        // Refused for a type that is taken (ORM396), and nothing where the declaration is.
+        const string collections = """
+            module app;
+            query all(emails: Set<Email>, map: Map<Email, Int>) { from u in User select u }
+            """;
+
+        const string agreed = """
+            module app;
+            scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
+            """;
+
+        var alone = Run(refused, units, collections);
+        var beside = Run(refused, units, agreed);
+
+        var written = string.Join('\n', alone.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert.That(alone.Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+        await Assert.That(written).DoesNotContain("Demand<").And.DoesNotContain("global::Domain");
+        await Assert.That(beside.Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    // The old place is said once, and what is written there is read all the same (038).
+    [Test]
+    [Arguments(
+        "@csharp(\"Domain.Email\", converter: \"App.EmailConverter\") scalar Email extending String;"
+    )]
+    [Arguments(
+        "scalar Email @csharp(\"Domain.Email\", converter: \"App.EmailConverter\") extending String;"
+    )]
+    public async Task Annotation_in_another_place_is_the_only_error(string declared)
+    {
+        const string units = """
+            module app;
+            entity User { id: Int @primary; email: String; }
+            query q(email: Email) { from u in User where u.email == email select u }
+            """;
+
+        const string agreed = """
+            module app;
+            scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
+            """;
+
+        await Assert.That(Ids("module app;\n" + declared, units, agreed).Length).IsEqualTo(1);
+    }
+
+    // Without the ';' of the first scalar, what stands on the line after it belongs to the second.
+    [Test]
+    public async Task Annotation_of_the_next_scalar_is_not_of_the_one_before()
+    {
+        var ids = Ids(
+            """
+            module app;
+            scalar Name extending String
+            @csharp("Domain.Email") scalar Email extending String;
+            """,
+            """
+            module app;
+            scalar Name extending String;
+            """
+        );
+
+        await Assert.That(ids).DoesNotContain("ORM397");
+    }
+
+    [Test]
+    [Arguments("String", "ORM065")]
+    [Arguments("Long", "ORM398")]
+    public async Task Parameter_after_take_is_refused_once(string type, string id)
+    {
+        var ids = Ids(
+            $$"""
+            module app;
+            scalar Cursor extending {{type}} @csharp("A.Cursor");
+            entity User { id: Int @primary; }
+            query q(n: Cursor) { from u in User order by u.id take n select u }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo([id]);
+    }
+
+    [Test]
+    public async Task Map_of_two_types_of_the_user_is_refused_for_both()
+    {
+        var said = Filled.Diagnostics(
+            Schema,
+            "query q(map: Map<Code, Email>) { from u in User select u }"
+        );
+
+        await Assert.That(said.Length).IsEqualTo(2);
+        await Assert.That(said[0]).StartsWith("ORM396").And.Contains("Code");
+        await Assert.That(said[1]).StartsWith("ORM396").And.Contains("Email");
+    }
+
     private static string Generated(string schema, string containing) =>
         GeneratorTestHarness
             .CreateDriver([new TestAdditionalText("schema/app.goql", schema)])
@@ -732,18 +1087,14 @@ public sealed class CSharpTypeTests
             .GeneratedTrees.Select(x => x.ToString())
             .First(x => x.Contains(containing));
 
-    private static string[] Ids(params string[] files)
-    {
-        var driver = GeneratorTestHarness.CreateDriver([
-            .. files.Select((x, i) => new TestAdditionalText($"schema/app{i}.goql", x)),
-        ]);
+    private static string[] Ids(params string[] files) =>
+        [.. Run(files).Diagnostics.Select(x => x.Id)];
 
-        return
-        [
-            .. driver
-                .RunGenerators(CSharpCompilation.Create("Tests"))
-                .GetRunResult()
-                .Diagnostics.Select(x => x.Id),
-        ];
-    }
+    private static GeneratorDriverRunResult Run(params string[] files) =>
+        GeneratorTestHarness
+            .CreateDriver([
+                .. files.Select((x, i) => new TestAdditionalText($"schema/app{i}.goql", x)),
+            ])
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
 }

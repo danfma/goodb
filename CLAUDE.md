@@ -43,6 +43,10 @@ migrations activate it, and `apply` looks at all pending ones before the first r
 **Feature 044 – Column Types** (`specs/044-column-types/spec.md`): `@postgres::column_type("…")` gives the column of a `String`
 or a `Uuid` another PostgreSQL type; the C# type stays, the SQL casts what meets the column and never the column (`ORM390`–`394`, `ORM255`).
 
+**Feature 045 – C# Types** (`specs/045-csharp-types/spec.md`): `scalar Email extending String @csharp("Domain.Email", converter: "…");`
+gives a value a C# type of the user through an `IDatabaseConverter`, and the database keeps the base. Each `SqlInput` says what it is in
+C# (`Converted`); what is computed, or is of a wider type than the base, has no type of the user (`ORM395`–`398`).
+
 **Feature 039 – Language Server** (`specs/039-language-server/spec.md`): `goodb-language-server` shows the diagnostics
 of the build while `.goql` files and migrations are written, from `ProjectCheck.Run` and `MigrationCheck.Run`; in
 `.goql` files it also answers semantic tokens, definition and hover from the `NameIndex` that `ProjectCheck.Run` fills.

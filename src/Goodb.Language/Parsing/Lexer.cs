@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -72,6 +73,9 @@ internal readonly record struct Token(
     int Column
 )
 {
+    /// <summary>Where the token ends, when that is on another line than it starts, as of a text of several.</summary>
+    public LinePosition? EndOnAnotherLine { get; init; }
+
     /// <summary>
     /// Whether the token stands where a number of a schema does, with an exponent or not. A malformed one is reported
     /// by the parser of units, for a schema, and by the parser of migrations, and read as a number so that it has no
@@ -134,6 +138,9 @@ internal static class Lexer
                 i++;
             }
         }
+
+        LinePosition? EndAfter(int firstLine) =>
+            line == firstLine ? null : new LinePosition(line, column);
 
         while (i < text.Length)
         {
@@ -234,11 +241,10 @@ internal static class Lexer
 
                         var body = text.Substring(i, end - i);
 
-                        tokens.Add(
-                            new Token(TokenKind.SqlBody, body, i, body.Length, line, column)
-                        );
+                        var at = new Token(TokenKind.SqlBody, body, i, body.Length, line, column);
 
                         Advance(body.Length);
+                        tokens.Add(at with { EndOnAnotherLine = EndAfter(at.Line) });
                     }
 
                     continue;
@@ -433,6 +439,9 @@ internal static class Lexer
                         startLine,
                         startColumn
                     )
+                    {
+                        EndOnAnotherLine = EndAfter(startLine),
+                    }
                 );
                 continue;
             }

@@ -40,25 +40,6 @@ internal sealed record CSharpType(string Scalar, string Name, string Converter, 
         return parts.Length <= MostParts && System.Array.TrueForAll(parts, IsIdentifier);
     }
 
-    private static bool IsIdentifier(string part)
-    {
-        if (
-            part.Length == 0
-            || CSharpLexicalRules.IsReservedKeyword(part)
-            || !CSharpLexicalRules.IsIdentifierStartCharacter(part[0])
-        )
-        {
-            return false;
-        }
-
-        for (var i = 1; i < part.Length; i++)
-        {
-            if (!CSharpLexicalRules.IsIdentifierPartCharacter(part[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static bool IsIdentifier(string part) =>
+        CSharpLexicalRules.IsIdentifier(part) && !CSharpLexicalRules.IsReservedKeyword(part);
 }

@@ -220,10 +220,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        return Bind(access.Input, GoodbType.From(access.Declared.DslType)) with
-        {
-            Converted = access.Declared.CSharp,
-        };
+        return Bind(access.Input, GoodbType.From(access.Declared.DslType));
     }
 
     /// <summary>The session value that a member of an entity of <paramref name="module"/> takes by default.</summary>
@@ -851,9 +848,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ParameterExpression x
                 when unit.Parameters.FirstOrDefault(p => p.Name == x.Name)
                     is { IsList: false, IsOptional: false } declared
-                    && declared.DslType == type.Name => new ParameterInput(
+                    && declared.DslType == type.Name => unit.InputOfParameter(
                 x.Name,
-                ReadsValue: false
+                readsValue: false
             ),
             LiteralExpression x when WrittenKey.IsOf(x, type) => ConstantInput.Written(
                 x.Text,
@@ -1209,7 +1206,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     private Operand? KeyOf(QueryParameter declared) =>
         Held(
             KeyEntityOf(declared.Name)!,
-            part => new ParameterInput(declared.Name, ReadsValue: declared.IsOptional, part)
+            part => unit.InputOfParameter(declared.Name, readsValue: declared.IsOptional, part)
         )
             is { } held
             ? held with
@@ -1342,13 +1339,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         var isNullableValue = declared.IsOptional && !declared.IsList && !type.IsHeldByReference;
 
         return Bind(
-            new ParameterInput(declared.Name, ReadsValue: isNullableValue),
+            unit.InputOfParameter(declared.Name, readsValue: isNullableValue),
             type,
             declared.IsList
         ) with
         {
             Input = declared.Name,
-            Converted = declared.CSharp,
         };
     }
 
@@ -1432,7 +1428,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
             if (binding is { Entity: { } keyed })
             {
-                return Held(keyed, part => new BindingInput(segment.Text, part)) is { } parts
+                return Held(keyed, part => unit.InputOfBinding(segment.Text, part)) is { } parts
                     ? parts with
                     {
                         Input = segment.Text,
@@ -1442,7 +1438,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
             if (binding is { } held)
             {
-                return Bind(new BindingInput(segment.Text), held.Type) with
+                return Bind(unit.InputOfBinding(segment.Text), held.Type) with
                 {
                     Input = segment.Text,
                     CanBeNull = held.IsNullable,
@@ -1468,7 +1464,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     private Operand Bind(SqlInput input, GoodbType type, bool isList = false) =>
-        new(new ParamExpr(Number(input, type, isList), type), type);
+        new(new ParamExpr(Number(input, type, isList), type), type)
+        {
+            Converted = input.Converted?.Type,
+        };
 
     // A value under a condition that can be left out is bound at each use: its parameter may not be there for another.
     private int Number(SqlInput input, GoodbType type, bool isList)
@@ -1545,6 +1544,9 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
 {
     /// <summary>The entity whose composite key the binding holds, or null for a binding of one value.</summary>
     public CatalogEntity? Entity { get; init; }
+
+    /// <summary>The C# type of the user that the value has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
 }
 
 /// <summary>The columns of a composite reference that a name reads.</summary>
@@ -1627,4 +1629,32 @@ internal sealed record UnitContext(
     public bool HasMember(string name) =>
         Root.Model.Properties.Any(x => x.Name == name)
         || Root.Model.References.Any(x => x.Name == name);
+
+    /// <summary>What a statement binds of a parameter, or of one part of the key that it holds.</summary>
+    /// <param name="name">The parameter.</param>
+    /// <param name="readsValue">Whether it is optional and its clause has made sure that it holds a value.</param>
+    /// <param name="part">The part of the key; null for a value.</param>
+    public ParameterInput InputOfParameter(
+        string name,
+        bool readsValue,
+        ReferenceKeyPart? part = null
+    ) => new(name, readsValue, part is null ? ConvertedParameter(name) : part.Converted, part);
+
+    /// <summary>What a statement binds of a <c>with</c> binding, or of one part of the key that it holds.</summary>
+    /// <param name="name">The binding.</param>
+    /// <param name="part">The part of the key; null for a value.</param>
+    public BindingInput InputOfBinding(string name, ReferenceKeyPart? part = null) =>
+        new(name, part is null ? ConvertedBinding(name) : part.Converted, part);
+
+    // One of a type that there is not, which has its own error, is not among the parameters.
+    private ConvertedValue? ConvertedParameter(string name) =>
+        Parameters.FirstOrDefault(x => x.Name == name) is { } declared
+            ? ConvertedValue.Of(declared.CSharp, declared.IsOptional && !declared.IsList)
+            : null;
+
+    // The statement of a binding returns its row or fails, so what it holds is null only where the member may be.
+    private ConvertedValue? ConvertedBinding(string name) =>
+        Bindings.TryGetValue(name, out var binding) && binding is { } held
+            ? ConvertedValue.Of(held.CSharp, held.IsNullable)
+            : null;
 }

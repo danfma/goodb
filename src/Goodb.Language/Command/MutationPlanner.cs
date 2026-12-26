@@ -344,6 +344,7 @@ internal static class MutationPlanner
         BoundValue.Of(command, root) is { } value
             ? new BindingValue(GoodbType.From(value.DslType), value.IsNullable)
             {
+                CSharp = value.CSharp,
                 Entity =
                     value.KeyOf is { HasCompositeKey: true } keyed
                     && value.DslType == keyed.Model.Name

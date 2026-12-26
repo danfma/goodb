@@ -22,8 +22,8 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>Whether it is written in the unit, and so is of any C# type over its base.</summary>
     public bool IsLiteral { get; init; }
 
-    /// <summary>The type as a message names it: the alias a member was declared with, or the type itself.</summary>
-    public string TypeName => Member?.Alias ?? Type.Name;
+    /// <summary>The type as a message names it: as the member that it reads does, or the type itself.</summary>
+    public string TypeName => Member?.TypeName ?? Type.Name;
 
     /// <summary>Whether a row may have no value for it.</summary>
     public bool CanBeNull { get; init; }
@@ -37,10 +37,13 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     public CompositeValue? Key { get; init; }
 
     /// <summary>
-    /// The C# type of a value that is one or the other of two: theirs where both are of one, or one of them is a
-    /// literal (045).
+    /// The C# type of a value of <paramref name="type"/> that is one or the other of two (045): theirs where both are of
+    /// one, or one of them is a literal. A value of a wider type than the base is none that the converter takes.
     /// </summary>
-    public static CSharpType? CSharpOfEither(Operand first, Operand second) =>
+    public static CSharpType? CSharpOfEither(Operand first, Operand second, GoodbType type) =>
+        CSharpOfBoth(first, second) is { } common && common.Base == type.Name ? common : null;
+
+    private static CSharpType? CSharpOfBoth(Operand first, Operand second) =>
         first.IsLiteral ? second.CSharp
         : second.IsLiteral ? first.CSharp
         : first.CSharp is { } type && second.CSharp is { } other && type.Agrees(other) ? type
@@ -217,7 +220,7 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         var advice = literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
 
         // Where no type is expected, only a number beyond the range of its own type is refused.
-        var type = member?.Alias ?? (expected ?? LiteralTypes.NaturalType(literal.Text)).Name;
+        var type = member?.TypeName ?? (expected ?? LiteralTypes.NaturalType(literal.Text)).Name;
 
         Invalid(literal.Location, $"{written} is not a value of type {type}{advice}");
     }

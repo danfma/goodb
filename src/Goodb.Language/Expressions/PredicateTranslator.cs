@@ -396,7 +396,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return new Operand(sql, type)
         {
             CanBeNull = then.CanBeNull || otherwise.CanBeNull,
-            Converted = Operand.CSharpOfEither(then, otherwise),
+            Converted = Operand.CSharpOfEither(then, otherwise, type),
         };
     }
 
@@ -432,7 +432,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return new Operand(sql, type)
         {
             CanBeNull = value.CanBeNull && fallback.CanBeNull,
-            Converted = Operand.CSharpOfEither(value, fallback),
+            Converted = Operand.CSharpOfEither(value, fallback, type),
         };
     }
 

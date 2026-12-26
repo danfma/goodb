@@ -117,29 +117,21 @@ internal static class DeclarationAnnotations
         return new DeclaredColumnType(type, annotation.Location);
     }
 
-    /// <summary>
-    /// The type and the converter that a '@csharp' with its one text names, or the first of the two that is no C# name.
-    /// </summary>
-    internal static (DeclaredCSharpType? Type, string? FaultyName) ReadCSharp(Annotation annotation)
+    // Null once a name that is none of C# is said: that of the type, or of what converts it.
+    private static DeclaredCSharpType? CSharpTypeOf(TokenStream tokens, Annotation annotation)
     {
         var type = TextLiteral.DecodeSchema(annotation.Arguments.First(x => x.Name is null).Value);
         var converter = Named(annotation, AnnotationArguments.Converter) ?? type;
         var faulty = new[] { type, converter }.FirstOrDefault(x => !CSharpType.IsQualifiedName(x));
 
-        return faulty is null ? (new DeclaredCSharpType(type, converter), null) : (null, faulty);
-    }
-
-    // Null once a name that is none of C# is said.
-    private static DeclaredCSharpType? CSharpTypeOf(TokenStream tokens, Annotation annotation)
-    {
-        var (type, faulty) = ReadCSharp(annotation);
-
         if (faulty is not null)
         {
             tokens.Report(DiagnosticDescriptors.InvalidCSharpName, annotation.Location, faulty);
+
+            return null;
         }
 
-        return type;
+        return new DeclaredCSharpType(type, converter);
     }
 
     // Said here for a module; the names of an entity and its members are judged with its table.

@@ -41,6 +41,11 @@ internal sealed record ModuleNames(
     /// <summary>The scalars of the module that have a C# type of the user (045), in the order of their names.</summary>
     public EquatableArray<CSharpType> CSharpScalars { get; init; } = new([]);
 
+    /// <summary>
+    /// The scalars whose C# type is refused where they are declared (045), which is said there and nowhere that uses them.
+    /// </summary>
+    public EquatableArray<string> RefusedCSharpScalars { get; init; } = new([]);
+
     public static ModuleNames None { get; } =
         new(
             new EquatableArray<ModuleAlias>([]),
