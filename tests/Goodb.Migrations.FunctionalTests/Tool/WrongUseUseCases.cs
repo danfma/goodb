@@ -125,6 +125,34 @@ public sealed class WrongUseUseCases
         await Assert.That(run.Error).Contains("JSON migrations").Because(run.Transcript);
     }
 
+    // Such an assembly would otherwise leave its entities out, and 'create' would write that they are gone.
+    [Test]
+    public async Task A_build_that_registers_tables_without_the_text_of_its_files_is_refused()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", schema: null);
+
+        solution.Write(
+            "App/EarlierBuild.cs",
+            """
+            using System.Runtime.CompilerServices;
+            using Goodb.Abstractions.Migrations;
+
+            internal static class EarlierBuild
+            {
+                [ModuleInitializer]
+                internal static void Register() =>
+                    SchemaSnapshotRegistry.Register(new(1, ["app"], [new TableSnapshot("app", "t", [], [])]));
+            }
+            """
+        );
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("do not carry the text").Because(run.Transcript);
+    }
+
     // Never the default branch for a text that names none.
     [Test]
     [Arguments("")]
