@@ -26,10 +26,7 @@ internal sealed class MigrationCanceledException : OperationCanceledException
     )
     {
         var stayed =
-            ran.Count == 0
-                ? "No statement of the file ran."
-                : "These statements of the file ran and stay: "
-                    + string.Join(' ', ran.Select(x => x.Terminated));
+            ran.Count == 0 ? "No statement of the file ran." : MigrationRefusal.RanAndStay(ran);
 
         var interrupted = running is null
             ? string.Empty

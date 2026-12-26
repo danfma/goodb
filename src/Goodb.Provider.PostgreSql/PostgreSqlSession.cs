@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.PostgreSql;
 using Goodb.Provider.PostgreSql.Io;
 using Npgsql;
 
@@ -10,8 +11,7 @@ namespace Goodb.Provider.PostgreSql;
 /// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and its active transaction, if any.</summary>
 internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSession
 {
-    // "goodb" in ASCII. Every version has to take the same key, so it must not change.
-    private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
+    private const string SchemaLock = "SELECT pg_advisory_xact_lock(" + SchemaLockKey.Value + ")";
 
     private RunningCall _running;
 

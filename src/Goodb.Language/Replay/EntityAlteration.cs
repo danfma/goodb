@@ -131,10 +131,7 @@ internal sealed class EntityAlteration
 
         if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
         {
-            return Refuse(
-                location,
-                $"The column '{column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
-            );
+            return Refuse(location, ColumnHeld(column, name, holder));
         }
 
         if (RefuseKeptColumn(column, name, location))
@@ -265,10 +262,7 @@ internal sealed class EntityAlteration
 
         if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
         {
-            Refuse(
-                location,
-                $"The column '{column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
-            );
+            Refuse(location, ColumnHeld(column, name, holder));
 
             return true;
         }
@@ -276,6 +270,9 @@ internal sealed class EntityAlteration
         return RefuseKeptColumn(column, name, location)
             || RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location);
     }
+
+    private string ColumnHeld(string column, string member, string holder) =>
+        $"The column '{column}' of {_entity.Name}.{member} is that of '{holder}' at this point.";
 
     // Outside 'declare', a column takes a type that holds every value it has (031, "Members"). A reference to an entity
     // that is not there yet, or that has no key of one member, has no type to hold to.

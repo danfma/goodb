@@ -1,4 +1,5 @@
 using System.Text;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Applying;
@@ -31,6 +32,31 @@ internal readonly record struct HistorySchema
         return isKept
             ? new HistorySchema(name)
             : throw new ArgumentException($"'{name}' is no name for the schema of the history.");
+    }
+
+    /// <summary>
+    /// Why none of these migrations may run: one of them names this schema, which the replay alone knows of by its
+    /// default name (<c>ORM236</c>). Null when none does.
+    /// </summary>
+    public MigrationRefusal? RefusalOf(IEnumerable<PreparedMigration> migrations)
+    {
+        foreach (var migration in migrations)
+        {
+            foreach (var (schema, source) in migration.Schemas)
+            {
+                if (schema == Name)
+                {
+                    return MigrationRefusal.Of(
+                        DiagnosticDescriptors.StatementDoesNotFit,
+                        $"{source}: {migration.File.Label} names the database schema '{schema}', which "
+                            + $"{HistorySchemaRule.Holds}. Give the history another schema, or take that name out of "
+                            + "the migration if it was never applied."
+                    );
+                }
+            }
+        }
+
+        return null;
     }
 
     public static implicit operator string(HistorySchema self) => self.Name;

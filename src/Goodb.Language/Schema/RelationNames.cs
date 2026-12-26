@@ -26,32 +26,73 @@ internal sealed class RelationNames
         CreateTableStatement table
     ) => [.. Named(owner, entity, table).SelectMany(Take)];
 
-    /// <summary>
-    /// Takes names that no table that is created holds, as those of a kept table, each as a thing of its own.
-    /// </summary>
-    /// <returns>What another thing has of them, as <see cref="Add"/> says it.</returns>
-    public IReadOnlyList<DiagnosticInfo> Reserve(
+    /// <summary>Takes the name of a <c>unique</c> that stays over a column of a table that is not created.</summary>
+    /// <returns>What another thing has of it, as <see cref="Add"/> says it.</returns>
+    public IReadOnlyList<DiagnosticInfo> ReserveUniqueOverKeptColumn(
         int owner,
         TableRef table,
         string name,
-        bool isIndex,
-        NameCoverage coverage,
+        string column,
         string description
-    )
-    {
-        var scope = isIndex ? RelationScope.TableAndSchema : RelationScope.Table;
-
-        return Reserve(owner, table, name, scope, coverage, description);
-    }
+    ) =>
+        Reserve(
+            owner,
+            table,
+            name,
+            RelationScope.TableAndSchema,
+            NameCoverage.UniqueOver([column]),
+            description
+        );
 
     /// <summary>
-    /// Takes the name of a table that is not created, which its constraints may have, as with one that is.
+    /// Takes the names that the table of a kept entity has, which no statement would create, each as a thing of its
+    /// own. Its references are columns by then, so the constraints come from the declaration and not from a lowered
+    /// table. A kept table has no foreign key.
     /// </summary>
-    public IReadOnlyList<DiagnosticInfo> ReserveTable(
+    /// <returns>What another thing has of them, as <see cref="Add"/> says it.</returns>
+    public IReadOnlyList<DiagnosticInfo> ReserveKeptTable(
         int owner,
         TableRef table,
-        string description
-    ) => Reserve(owner, table, table.Name, RelationScope.Schema, NameCoverage.Table, description);
+        string entity,
+        bool hasPrimaryColumn,
+        IReadOnlyList<KeptConstraint> constraints
+    )
+    {
+        var problems = new List<DiagnosticInfo>(
+            Reserve(
+                owner,
+                table,
+                table.Name,
+                RelationScope.Schema,
+                NameCoverage.Table,
+                $"the table of the kept '{entity}'"
+            )
+        );
+
+        var description = $"a constraint of the kept '{entity}'";
+
+        // A key declared as a constraint of the entity has the name that the loop below finds.
+        if (HasColumnKey(hasPrimaryColumn, constraints.Select(x => x.Kind)))
+        {
+            problems.AddRange(
+                Reserve(
+                    owner,
+                    table,
+                    ConstraintNames.OfColumnKey(table.Name),
+                    ScopeOf(ConstraintIrKind.PrimaryKey),
+                    NameCoverage.Key,
+                    description
+                )
+            );
+        }
+
+        foreach (var (kind, name, coverage) in constraints)
+        {
+            problems.AddRange(Reserve(owner, table, name, ScopeOf(kind), coverage, description));
+        }
+
+        return problems;
+    }
 
     /// <summary>Gives back what <paramref name="owner"/> has taken.</summary>
     public void Remove(int owner)
@@ -149,16 +190,13 @@ internal sealed class RelationNames
             RelationScope.Schema
         );
 
-        if (
-            table.Columns.Any(x => x.PrimaryKey)
-            && constraints.All(x => x.Kind != ConstraintIrKind.PrimaryKey)
-        )
+        if (HasColumnKey(table.Columns.Any(x => x.PrimaryKey), constraints.Select(x => x.Kind)))
         {
             yield return Of(
                 ConstraintNames.OfColumnKey(name),
                 $"key {ownTable}",
                 $"the primary key of '{entity.Name}'",
-                RelationScope.TableAndSchema
+                ScopeOf(ConstraintIrKind.PrimaryKey)
             );
         }
 
@@ -173,15 +211,20 @@ internal sealed class RelationNames
                     constraint.Name,
                     $"unique {ownTable} {string.Join(",", constraint.Columns)}",
                     description,
-                    RelationScope.TableAndSchema
+                    ScopeOf(constraint.Kind)
                 ),
                 ConstraintIrKind.PrimaryKey => Of(
                     constraint.Name,
                     $"key {ownTable}",
                     description,
-                    RelationScope.TableAndSchema
+                    ScopeOf(constraint.Kind)
                 ),
-                _ => Of(constraint.Name, $"check {ownTable} {i}", description, RelationScope.Table),
+                _ => Of(
+                    constraint.Name,
+                    $"check {ownTable} {i}",
+                    description,
+                    ScopeOf(constraint.Kind)
+                ),
             };
 
             yield return relation with
@@ -200,6 +243,18 @@ internal sealed class RelationNames
             );
         }
     }
+
+    // A key that the column declares has a name of its own, unless a constraint of the table is the key.
+    private static bool HasColumnKey(
+        bool hasPrimaryColumn,
+        IEnumerable<ConstraintIrKind> constraints
+    ) => hasPrimaryColumn && constraints.All(x => x != ConstraintIrKind.PrimaryKey);
+
+    // A key and a 'unique' are indexes, whose names are those of the schema too.
+    private static RelationScope ScopeOf(ConstraintIrKind kind) =>
+        kind is ConstraintIrKind.Unique or ConstraintIrKind.PrimaryKey
+            ? RelationScope.TableAndSchema
+            : RelationScope.Table;
 
     [System.Flags]
     private enum RelationScope
@@ -269,3 +324,10 @@ internal sealed class RelationNames
             );
     }
 }
+
+/// <summary>A constraint of a table that is not created, as far as its name goes.</summary>
+internal readonly record struct KeptConstraint(
+    ConstraintIrKind Kind,
+    string Name,
+    NameCoverage Coverage
+);
