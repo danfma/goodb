@@ -88,9 +88,9 @@ public sealed class NestingLimitTests
     }
 
     [Test]
-    [Arguments("@check(#) entity B { @primary id: Int; }")]
-    [Arguments("entity B { id: Int @primary; @check(#) n: Int; }")]
-    [Arguments("@check(#) scalar C extending Int;")]
+    [Arguments("@check(#) entity B { id: Int @primary; }")]
+    [Arguments("entity B { id: Int @primary; n: Int @check(#); }")]
+    [Arguments("scalar C extending Int @check(#);")]
     public async Task A_check_nested_too_deeply_is_reported(string declaration)
     {
         var expression = Repeated("(", Huge) + "id > 0" + Repeated(")", Huge);

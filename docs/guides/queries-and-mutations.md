@@ -907,7 +907,7 @@ name of one before it is `ORM130`. A
 unit with a parameter or binding called `cancellationToken` takes its token as `__cancellationToken`.
 
 An entity member, or a reference to one entity, keeps its column when it is renamed:
-`@column("xmin_value") version: Int;`.
+`version: Int @column("xmin_value");`.
 `migration create` has nothing to write for such a rename, and lists a column that passes to another member: see
 [migrations](migrations.md#a-column-that-passes-to-another-member).
 

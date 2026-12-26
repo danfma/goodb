@@ -3,13 +3,13 @@
 module shop;
 // <- keyword.control
 //     ^ variable.other
-entity Line { @primary id: Uuid; order: Order; group: Int; tags: List<Tag>(order: [name desc]); }
+entity Line { id: Uuid @primary; order: Order; group: Int; tags: List<Tag>(order: [name desc]); }
 // <- keyword.control
 //     ^ entity.name.type
-//            ^ punctuation.definition.annotation
-//             ^ entity.name.function.decorator
-//                     ^ variable.other.property
-//                         ^ storage.type
+//            ^ variable.other.property
+//                ^ storage.type
+//                     ^ punctuation.definition.annotation
+//                      ^ entity.name.function.decorator
 //                               ^ variable.other.property
 //                                      ^ entity.name.type
 //                                             ^ variable.other.property
