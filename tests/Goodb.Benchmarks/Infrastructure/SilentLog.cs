@@ -24,7 +24,10 @@ internal sealed class SilentLog(LogLevel minimumLevel) : ILoggerFactory, ILogger
         TState state,
         Exception? exception,
         Func<TState, Exception?, string> formatter
-    ) { }
+    )
+    {
+        // Taken and dropped.
+    }
 
     public void Dispose() { }
 }
