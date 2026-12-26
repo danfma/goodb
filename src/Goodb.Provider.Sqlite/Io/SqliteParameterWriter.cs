@@ -24,7 +24,7 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
             {
                 DateTime instant => StoredText.Moment(UtcInstant.From(instant)),
                 WallClockDateTime wallClock => StoredText.Moment(wallClock),
-                TimeOnly time => StoredText.ToMicrosecond(time),
+                TimeOnly time => StoredPrecision.TimeOfDay(time),
                 _ => (object?)value ?? DBNull.Value,
             }
         );

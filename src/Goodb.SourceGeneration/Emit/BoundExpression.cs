@@ -42,19 +42,20 @@ internal static class BoundExpression
         return collection.IsMap ? Entries(collection, value) : Values(collection, value);
     }
 
-    private static string Values(ValueCollectionType collection, string values) =>
-        collection.Element switch
-        {
-            "LocalDateTime" => ValueConversion.WallClock
-                + (collection.IsSet ? ".FromSet(" : ".FromElements(")
-                + values
-                + ")",
-            "DateTime" when collection.IsSet =>
-                $"global::Goodb.Abstractions.Mapping.UtcInstant.Distinct({values})",
-            "Time" when collection.IsSet =>
-                $"global::Goodb.Abstractions.Mapping.StoredTime.Distinct({values})",
-            _ => values,
-        };
+    private static string Values(ValueCollectionType collection, string values)
+    {
+        var converted =
+            collection.Element == "LocalDateTime"
+                ? $"{ValueConversion.WallClock}.From({values})"
+                : values;
+
+        var isDistinctAsStored =
+            collection.IsSet && collection.Element is "DateTime" or "LocalDateTime" or "Time";
+
+        return isDistinctAsStored
+            ? $"global::Goodb.Abstractions.Mapping.StoredSet.Distinct({converted})"
+            : converted;
+    }
 
     private static string Entries(ValueCollectionType map, string entries)
     {

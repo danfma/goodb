@@ -7,6 +7,7 @@
   <!-- How a value is stored, which the providers share without making it public (037). -->
   <ItemGroup>
     <Compile Include="../StoredValues/*.cs" LinkBase="StoredValues" />
+    <Compile Include="../Goodb.Abstractions/Mapping/StoredPrecision.cs" LinkBase="StoredValues" />
   </ItemGroup>
 
   <ItemGroup>
