@@ -32,7 +32,12 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         var names = ProjectNames.Resolve([file]).Of(path);
         var said = new ParserNames(index, path, file.ModuleName);
         SchemaReader.ReadBesideUnits(path, text, convention, names, said);
-        UnitParser.Parse(path, text, names.Module, said);
+
+        // The units, which cost the most to read, only for what the schema side does not declare.
+        if (index.DeclarationOf(name) is null)
+        {
+            UnitParser.Parse(path, text, names.Module, said);
+        }
 
         if (index.DeclarationOf(name) is not { } span || span.End > text.Length)
         {
