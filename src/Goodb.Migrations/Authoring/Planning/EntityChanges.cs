@@ -169,7 +169,8 @@ internal sealed class EntityChanges
     {
         var isDeclared = _declared.Has(member.Name);
         var isStaged = IsStagedOverRows(member);
-        var isFilled = !isDeclared && !member.IsNullable && !isStaged && !HasEmptyForMissing(member);
+        var isFilled =
+            !isDeclared && !member.IsNullable && !isStaged && !HasEmptyForMissing(member);
 
         var text = isStaged
             ? Optional(member, hasDefault: false)

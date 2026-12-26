@@ -1,4 +1,5 @@
 using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
@@ -88,7 +89,7 @@ internal static class PhysicalLowering
             WithoutUntypedChecks(model, declaredHere, convention),
             entity.Schema,
             convention,
-            declaredHere
+            ReferenceTargets.Of(declaredHere)
         );
 
         var (columns, foreignKeys) = Resolved(model, lowered, references, convention);

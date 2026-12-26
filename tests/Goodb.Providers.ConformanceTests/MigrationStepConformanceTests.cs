@@ -128,6 +128,41 @@ public sealed class MigrationStepConformanceTests
     }
 
     [Test]
+    public async Task A_collection_of_values_is_added_kept_and_restored_over_rows()
+    {
+        await using var database = await AppliesAsync(
+            "create module app; create entity Item { @primary id: Int; tags: Set<String>; }",
+            "sql { INSERT INTO app.item (id, tags) VALUES (1, ARRAY['a', 'b']) }",
+            "alter entity Item { add sizes: List<Int>; add titles: Map<String, String>; }",
+            "alter entity Item { keep tags; keep titles; }",
+            "sql { INSERT INTO app.item (id) VALUES (2) }",
+            "alter entity Item { restore tags: Set<String>; restore titles: Map<String, String>; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, tags::text, sizes::text, titles::text FROM app.item ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["1|{a,b}|{}|{}", "2|{}|{}|{}"]);
+    }
+
+    [Test]
+    public async Task A_collection_of_values_is_renamed_and_dropped()
+    {
+        await using var database = await AppliesAsync(
+            "create module app; create entity Item { @primary id: Int; tags: Bag<Long>; old: Map<Int, Decimal>; }",
+            "sql { INSERT INTO app.item (id, tags) VALUES (1, ARRAY[3, 3]) }",
+            "alter entity Item { rename tags to labels; drop old; }"
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT id, labels::text FROM app.item"))
+            .IsEquivalentTo(["1|{3,3}"]);
+    }
+
+    [Test]
     public async Task A_kept_entity_loses_its_keys_and_comes_back_with_them()
     {
         await AppliesAsync(
