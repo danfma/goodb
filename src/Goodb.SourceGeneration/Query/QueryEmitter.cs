@@ -197,10 +197,7 @@ internal static class QueryEmitter
             {
                 var property = entity.Properties.First(p => p.Name == field.Name);
 
-                var read = ValueConversion.Read(
-                    property.DslType,
-                    $"reader.GetValue<{property.ClrType}>({i})"
-                );
+                var read = ColumnRead.FromRow(property.DslType, property.ClrType, i);
 
                 return property.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
             }

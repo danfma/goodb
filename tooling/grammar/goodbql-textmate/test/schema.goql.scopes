@@ -48,3 +48,17 @@ abstract entity Owned { }
 #                                ^ variable.other.property
 #                                      ^ keyword.control
 }
+
+@check(starts < ends && (price > 0 || !free))
+#      ^ variable.other.property
+#               ^ variable.other.property
+#                        ^ variable.other.property
+#                                      ^ variable.other.property
+entity Offer {
+  @primary id: Uuid;
+  @check(price > 0) price: Int;
+#        ^ variable.other.property
+  starts: Int;
+  ends: Int;
+  free: Bool;
+}

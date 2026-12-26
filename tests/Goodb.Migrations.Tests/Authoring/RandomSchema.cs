@@ -41,6 +41,9 @@ internal sealed record RandomSchema(
         "Bool",
         "Uuid",
         "Double",
+        "Set<String>",
+        "List<Int>",
+        "Map<String, Long>",
     ];
 
     public static RandomSchema Empty { get; } =

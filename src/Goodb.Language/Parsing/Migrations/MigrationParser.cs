@@ -42,17 +42,26 @@ internal sealed partial class MigrationParser
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly TokenStream _tokens;
     private readonly MemberParser _members;
+    private readonly CollectionMemberReader _collections;
+    private readonly ValueCollectionDeclaration _values;
     private bool _isWithoutTransaction;
 
     private MigrationParser(string path, string text)
     {
         _text = text;
         _tokens = new TokenStream(path, text, _diagnostics, readsSqlBodies: true);
-        _members = new MemberParser(
+        // A migration declares no scalar and has no alias.
+        var scalars = new Dictionary<string, ScalarTypeModel>();
+        _members = new MemberParser(_tokens, scalars, ModuleNames.None);
+
+        _collections = new CollectionMemberReader(
             _tokens,
-            new Dictionary<string, ScalarTypeModel>(),
-            ModuleNames.None
+            ModuleNames.None,
+            scalars,
+            new BrokenTypeUses()
         );
+
+        _values = new ValueCollectionDeclaration(_tokens, scalars);
     }
 
     public static MigrationFile Parse(string path, string text)

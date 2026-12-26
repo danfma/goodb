@@ -182,6 +182,9 @@ internal sealed record Assignment(
     LocationInfo Location
 )
 {
+    /// <summary>The key of <c>alias.map[key] = value</c> (037); null without one.</summary>
+    public CommandValue? Key { get; init; }
+
     /// <summary>Where <c>overwrite</c> stands before the assignment, or null without the word (029).</summary>
     public LocationInfo? Overwrite { get; init; }
 

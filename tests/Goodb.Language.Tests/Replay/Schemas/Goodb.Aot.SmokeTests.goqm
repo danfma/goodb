@@ -36,3 +36,12 @@ entity BasketLine {
   due: Date;
   price: Decimal;
 }
+create entity Drawer { @primary id: Int; }
+create entity Sticker {
+  @primary id: Int;
+  drawer: Drawer;
+  tags: Set<String>;
+  amounts: List<Decimal>;
+  seen: Map<String, DateTime>;
+  alarms: Set<Time>;
+}

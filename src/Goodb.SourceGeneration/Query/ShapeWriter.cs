@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -67,10 +68,7 @@ internal static class ShapeWriter
 
     private static string Row(RowRead value)
     {
-        var read = ValueConversion.Read(
-            value.Type,
-            $"reader.GetValue<{value.ClrType}>({value.Ordinal})"
-        );
+        var read = ColumnRead.FromRow(value.Type.Name, value.ClrType, value.Ordinal);
 
         return value.CanBeNull ? $"reader.IsNull({value.Ordinal}) ? null : {read}" : read;
     }
@@ -78,6 +76,16 @@ internal static class ShapeWriter
     private static string Element(ElementRead element)
     {
         var value = $"column{element.Column}[i]";
+
+        if (ValueCollectionType.Of(element.Type.Name) is { } collection)
+        {
+            var read = ColumnRead.FromText(collection, value + "!");
+
+            // Reached through an optional reference, there may be no collection to read.
+            return element.Presence == ColumnPresence.Optional
+                ? $"{value} is null ? null : {read}"
+                : read;
+        }
 
         return element.Presence switch
         {

@@ -67,6 +67,10 @@ in CI (`CI` set) nothing but `jq` may be.
 
 For full Tree-sitter testing alone, run `tree-sitter generate && tree-sitter test` inside the directory of each grammar.
 
+`goodbql-tree-sitter/test/highlight/schema.goql` is also a schema that the tests of the compiler and of the providers build.
+It has to be valid, and what it declares goes in `tests/Goodb.Language.Tests/Replay/Schemas/highlight.goqm` too. Run
+`Goodb.Language.Tests` and `Goodb.Providers.ConformanceTests` after a change to it.
+
 ### TextMate grammars
 
 In `goodbql-textmate/test/`, after `npm ci`:
@@ -79,6 +83,6 @@ In `goodbql-textmate/test/`, after `npm ci`:
   and the Tree-sitter grammar take it for. It needs the `tree-sitter` CLI. A difference that is left is listed, with its
   reason, in `differences.txt`.
 
-The two kinds of grammar differ in how they are finer, and the comparison takes these as agreeing: a `let` has a scope of
-its own in TextMate and is a `variable` to the queries, and the name of a group is a namespace to the one and a property
-to the other.
+The two kinds of grammar differ in how they are finer, and the comparison takes these as agreeing: a parameter and a `let`
+have a scope each in TextMate and are both `variable.special` to the queries, and the name of a group is a namespace to the
+one and a property to the other.

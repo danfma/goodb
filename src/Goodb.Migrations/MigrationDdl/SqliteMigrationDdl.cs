@@ -72,6 +72,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     // As the generator's SqliteRenderer.
     protected override string RenderColumnDefault(string literal) =>
         literal == Now ? "(strftime('%Y-%m-%d %H:%M:%f000', 'now'))"
+        : literal == ColumnDefaults.EmptyArray ? "'[]'"
         : literal.StartsWith('\'') ? literal
         : BareLiterals(literal);
 

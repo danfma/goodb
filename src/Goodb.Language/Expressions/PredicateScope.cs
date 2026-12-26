@@ -28,6 +28,20 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 {
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
 
+    /// <summary>Whether an expression names a collection of values (037), which has methods of its own.</summary>
+    public virtual bool IsValueCollection(Expression receiver) => false;
+
+    /// <summary>
+    /// The key sought in a <c>Map</c> whose keys are not the text of a value in SQL, bound as the text that names it; or
+    /// null after reporting why it cannot be.
+    /// </summary>
+    public virtual SqlExpr? MapKey(Expression key, GoodbType type)
+    {
+        Invalid(key.Location, $"a {type.Name} key is not sought here");
+
+        return null;
+    }
+
     /// <summary>Whether an expression here can aggregate a collection, which a message can then advise.</summary>
     protected virtual bool ReadsCollections => false;
 

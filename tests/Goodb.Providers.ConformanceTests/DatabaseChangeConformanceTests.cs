@@ -276,6 +276,32 @@ public sealed class DatabaseChangeConformanceTests
             ]);
     }
 
+    // The empty collection is the default of the column, so the rows that are there need no value (037).
+    [Test]
+    public async Task A_collection_of_values_is_added_to_a_table_with_rows()
+    {
+        var before = LoweredSchema.Of("module app; entity Item { @primary id: Int; }");
+
+        var after = LoweredSchema.Of(
+            "module app; entity Item { @primary id: Int; tags: Set<String>; titles: Map<String, String>; }"
+        );
+
+        await using var database = await ChangedDatabase.CreateAsync(before);
+        await database.ExecuteAsync("INSERT INTO app.item VALUES (1)");
+        var table = before.Table("Item");
+
+        await database.RunAsync(
+            new AddColumn(table, after.Column("Item", "tags")),
+            new AddColumn(table, after.Column("Item", "titles"))
+        );
+
+        await database.ShouldBeAsync(after);
+
+        await Assert
+            .That(await database.RowsAsync("SELECT tags::text, titles::text FROM app.item"))
+            .IsEquivalentTo(["{}|{}"]);
+    }
+
     [Test]
     public async Task A_required_column_without_a_value_is_refused_by_rows()
     {

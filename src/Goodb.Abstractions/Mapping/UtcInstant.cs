@@ -37,6 +37,18 @@ public readonly record struct UtcInstant
                 : value.ToUniversalTime()
         );
 
+    /// <summary>
+    /// The instants of a <c>Set</c> of values, once each: two values of one microsecond are one.
+    /// </summary>
+    /// <param name="values">UTC or local values.</param>
+    /// <returns>The distinct instants, in the order first met.</returns>
+    public static DateTime[] Distinct(IReadOnlyCollection<DateTime> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        return [.. values.Select(x => From(x).Value).Distinct()];
+    }
+
     /// <summary>The instant as a <see cref="DateTime"/>.</summary>
     /// <param name="self">The instant.</param>
     public static implicit operator DateTime(UtcInstant self) => self.Value;

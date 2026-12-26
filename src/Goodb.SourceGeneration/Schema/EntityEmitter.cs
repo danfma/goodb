@@ -101,10 +101,7 @@ internal static class EntityEmitter
         {
             var name = Naming.ToPascalCase(property.Name);
 
-            var read = ValueConversion.Read(
-                property.DslType,
-                $"reader.GetValue<{property.ClrType}>({ordinal})"
-            );
+            var read = ColumnRead.FromRow(property.DslType, property.ClrType, ordinal);
 
             writer.Line(
                 property.IsNullable

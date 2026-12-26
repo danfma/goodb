@@ -111,7 +111,7 @@ internal static class CommandEmitter
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
             var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-            var value = ValueConversion.Read(prop.DslType, $"reader.GetValue<{prop.ClrType}>(0)");
+            var value = ColumnRead.FromRow(prop.DslType, prop.ClrType, 0);
             var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
             return (clr, $"static reader => {read}", null);
         }
@@ -131,10 +131,7 @@ internal static class CommandEmitter
                 {
                     var prop = entity.Properties.First(x => x.Name == m);
 
-                    var read = ValueConversion.Read(
-                        prop.DslType,
-                        $"reader.GetValue<{prop.ClrType}>({i})"
-                    );
+                    var read = ColumnRead.FromRow(prop.DslType, prop.ClrType, i);
 
                     return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
                 }

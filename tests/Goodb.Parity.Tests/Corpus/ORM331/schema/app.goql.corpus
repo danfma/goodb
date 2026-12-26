@@ -1,0 +1,8 @@
+module app;
+
+@max_length(3) scalar Code extending String;
+
+entity Product {
+  @primary id: Long;
+  codes: Set<Code>;
+}

@@ -82,6 +82,48 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string ParameterCast(string dslType) => string.Empty;
 
+    protected override string RenderCollectionQuestion(
+        CollectionQuestionExpr question,
+        string column,
+        string sought
+    )
+    {
+        var collection = ValueCollectionType.Of(question.Type.Name)!;
+        var suffix = collection.Element == "Decimal" ? "_decimal" : string.Empty;
+
+        return question.Question switch
+        {
+            CollectionQuestion.Contains => $"goodb_contains{suffix}({column}, {sought})",
+            CollectionQuestion.ContainsKey => $"goodb_map_contains({column}, {sought})",
+            _ when collection.IsMap => $"goodb_map_count({column})",
+            _ => $"json_array_length({column})",
+        };
+    }
+
+    // SQLite has no operator for these; the provider registers the functions on every connection.
+    protected override string RenderCollectionChange(
+        CollectionChangeExpr change,
+        string column,
+        string operand,
+        string value
+    )
+    {
+        // A Decimal is one value however many zeros it is written with.
+        var suffix =
+            ValueCollectionType.Of(change.Type.Name)?.Element == "Decimal"
+                ? "_decimal"
+                : string.Empty;
+
+        return change.Operation switch
+        {
+            CollectionOperation.Union => $"goodb_union{suffix}({column}, {operand})",
+            CollectionOperation.Concat => $"goodb_concat({column}, {operand})",
+            CollectionOperation.Except => $"goodb_except{suffix}({column}, {operand})",
+            CollectionOperation.Put => $"goodb_map_put({column}, {operand}, {value})",
+            _ => $"goodb_map_remove({column}, {operand})",
+        };
+    }
+
     // A Decimal is TEXT, to keep its 28 digits; the provider registers this collation on every connection.
     protected override string RenderOperand(string sql, GoodbType type) =>
         type == GoodbType.Decimal ? sql + " COLLATE " + DecimalCollation : sql;
@@ -175,6 +217,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")
+        : literal == ColumnDefaults.EmptyArray ? "'[]'"
         // A text is left as it is, whatever it holds.
         : literal.StartsWith("'", System.StringComparison.Ordinal) ? literal
         : BareLiterals(literal);

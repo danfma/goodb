@@ -68,6 +68,18 @@ public sealed class MembershipConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_null_in_a_list_matches_no_row_and_keeps_the_others(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+        var one = Rows[0];
+
+        await Expect(session.SamplesInString([null!, one.Text]), Whole([one]));
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_list_is_matched_through_a_relationship(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

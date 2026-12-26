@@ -1,9 +1,9 @@
 query user_by_email(email: String, limit: optional Int) {
 # <- keyword
 #     ^ function
-#                   ^ variable.parameter
+#                   ^ variable.special
 #                          ^ type.builtin
-#                                  ^ variable.parameter
+#                                  ^ variable.special
 #                                         ^ keyword
   from u in User
 # ^ keyword
@@ -15,13 +15,13 @@ query user_by_email(email: String, limit: optional Int) {
 #       ^ variable
 #         ^ property
 #               ^ operator
-#                  ^ variable
+#                  ^ variable.special
 #                             ^ property
 #                                  ^ function
 #                                           ^ string
   take limit
 # ^ keyword
-#      ^ variable.parameter
+#      ^ variable.special
   select u { id, label = u.name } into app.UserRow
 # ^ keyword
 #        ^ variable
@@ -38,17 +38,18 @@ group users {
   mutation add(id: Uuid, key: DbKey) {
 # ^ keyword
 #          ^ function
-#              ^ variable.parameter
+#              ^ variable.special
 #                  ^ type.builtin
 #                             ^ type
     with first = (insert User n { overwrite id = id })
 #   ^ keyword
-#        ^ variable
+#        ^ variable.special
 #                 ^ keyword
 #                        ^ type
 #                             ^ variable
 #                                 ^ keyword
 #                                           ^ property
+#                                                ^ variable.special
     update User u where u.id == id set { u.name = "x" }
 #   ^ keyword
 #          ^ type
@@ -69,17 +70,18 @@ query members(minimum: Int) {
 #           ^ type
 #                       ^ property
   let score = a.words * 2
-#     ^ variable
+#     ^ variable.special
 #               ^ property
   where w?.address.city == "x" && score > minimum
 #          ^ property
 #                  ^ property
-#                                 ^ variable
+#                                 ^ variable.special
+#                                         ^ variable.special
   select a { title, points = score, tags: label, ids: writer.id, writer: { name } }
 #        ^ variable
 #            ^ property
 #                   ^ property
-#                            ^ variable
+#                            ^ variable.special
 #                                   ^ property
 #                                         ^ property
 #                                                     ^ property
@@ -95,5 +97,72 @@ mutation change(name: String) {
 #                                               ^ variable
 #                                                 ^ property
 #                                                      ^ operator
+#                                                        ^ variable.special
 #                                                             ^ property
+#                                                                    ^ variable.special
+}
+
+mutation add_book(isbn: String, author: Long) {
+#                 ^ variable.special
+#                               ^ variable.special
+  insert Book b {
+#             ^ variable
+    b.isbn = isbn
+#   ^ variable
+#     ^ property
+#            ^ variable.special
+    b.author = author
+#     ^ property
+#              ^ variable.special
+  }
+  returning b
+# ^ keyword
+#           ^ variable
+}
+
+query search(statuses: List<String>, text: optional String, offset: optional Int) {
+  from b in Book
+  where b.title.Contains(text) when text
+#         ^ property
+#               ^ function
+#                        ^ variable.special
+#                                   ^ variable.special
+  where b.status in statuses && b.title like "The %"
+#                ^ keyword
+#                   ^ variable.special
+#                            ^ operator
+#                                       ^ keyword
+  where (from r in b.reviews where r.stars > offset).Any(r => r.words > offset)
+#                                            ^ variable.special
+#                                                        ^ variable
+#                                                             ^ variable
+#                                                                       ^ variable.special
+  skip offset when offset
+#      ^ variable.special
+#                  ^ variable.special
+  select b
+#        ^ variable
+}
+
+mutation publish(id: Long, title: String) {
+  with book = (insert Book b { b.title = title.Trim() })
+#      ^ variable.special
+#                                        ^ variable.special
+#                                              ^ function
+  insert Order o { o.id = id o.book = book }
+#                                     ^ variable.special
+}
+
+query found_books(text: String) {
+  from a in Author
+  let found = (from b in a.books where b.title == text select b)
+#     ^ variable.special
+  where found.Any()
+#       ^ variable.special
+#             ^ function
+  select { total = found.Count(), size = text.Length }
+#                  ^ variable.special
+#                        ^ function
+#                                        ^ variable.special
+#                                             ^ property
 }

@@ -6,7 +6,7 @@ namespace Goodb.SourceGeneration.Emit;
 /// </summary>
 internal static class ValueConversion
 {
-    private const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
+    internal const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
 
     /// <summary>The expression that binds <paramref name="value"/> as a parameter.</summary>
     public static string Bind(string dslType, string value) =>

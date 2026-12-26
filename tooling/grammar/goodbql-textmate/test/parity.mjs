@@ -21,6 +21,7 @@ const textmateKinds = [
   ['comment.', 'comment'],
   ['string.', 'string'],
   ['keyword.control.', 'keyword'],
+  ['keyword.operator.word.', 'keyword'],
   ['keyword.operator.', 'operator'],
   ['variable.other.property.', 'property'],
   ['variable.other.constant.', 'let'],
@@ -39,7 +40,7 @@ const textmateKinds = [
 
 const treeKinds = {
   keyword: 'keyword', operator: 'operator', variable: 'variable', property: 'property', type: 'type',
-  'variable.parameter': 'parameter', 'type.builtin': 'builtin type', function: 'function', attribute: 'annotation',
+  'variable.special': 'value', 'type.builtin': 'builtin type', function: 'function', attribute: 'annotation',
   'function.builtin': 'builtin function', 'constant.builtin': 'constant', 'constant.builtin.boolean': 'constant',
   number: 'number', string: 'string', comment: 'comment', sql: 'sql',
 };
@@ -61,8 +62,8 @@ const textmateKind = scopes => {
   return 'none';
 };
 
-// What the highlight query captures in the file. Of the captures of one place the smallest wins, and of those the one of
-// the later pattern, as editors and 'tree-sitter highlight' do.
+// What the highlight query captures in the file. Of the captures of one place the smallest wins, and of those the last
+// of the later pattern, as editors and 'tree-sitter highlight' do.
 const captures = (language, file, scratch) => {
   const { tree, extra } = languages[language];
   const query = join(scratch, `${language}.scm`);
@@ -108,7 +109,7 @@ const treeKindAt = (found, row, start, end) => {
     }
 
     const isSmaller = best && isWithin(capture, best) && !isWithin(best, capture);
-    const isLater = best && isWithin(best, capture) && isWithin(capture, best) && capture.pattern > best.pattern;
+    const isLater = best && isWithin(best, capture) && isWithin(capture, best) && capture.pattern >= best.pattern;
 
     if (!best || isSmaller || isLater) {
       best = capture;
@@ -121,8 +122,8 @@ const treeKindAt = (found, row, start, end) => {
 // Both say the same: where one grammar has a finer scope than the captures of the other.
 const agree = (tree, textmate) =>
   tree === textmate
-  // A 'let' has a colour of its own; the queries have one capture for every name that is no parameter.
-  || (tree === 'variable' && textmate === 'let')
+  // The queries have one capture for every name of a value. TextMate knows a 'let' and a 'with' where they are declared.
+  || (tree === 'value' && ['parameter', 'let'].includes(textmate))
   // A group is a property of the session to the queries, and a namespace to a theme.
   || (tree === 'property' && textmate === 'group');
 

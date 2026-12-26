@@ -1,0 +1,111 @@
+==================
+A collection of values is declared, searched and changed (037)
+==================
+
+entity Product {
+  tags: Set<String>;
+  titles: Map<String, String>;
+}
+
+query tagged(tag: String) {
+  from p in Product where tag in p.tags select p
+}
+
+mutation title(id: Long, language: String, title: String) {
+  update Product p where p.id == id set { p.titles[language] = title p.titles -= language }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type))
+          (type_expression
+            (primitive_type))))))
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (membership_expression
+            (expression
+              (identifier))
+            (qualified_identifier
+              (identifier)
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier)))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (identifier)))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))))))

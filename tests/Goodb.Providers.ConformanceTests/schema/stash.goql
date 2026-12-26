@@ -1,0 +1,266 @@
+# Feature 037: a collection of values is a column of its owner.
+module stash;
+
+entity Shelf {
+  @primary id: Long;
+  crates: Set<Crate>;
+}
+
+entity Crate {
+  @primary id: Long;
+  shelf: Shelf;
+  tags: Set<String>;
+  @column("image_urls") images: List<String>;
+  marks: Bag<Int>;
+  titles: Map<String, String>;
+  flags: List<Bool>;
+  letters: Set<Char>;
+  bytes: List<Byte>;
+  shorts: List<Short>;
+  longs: Set<Long>;
+  amounts: List<Decimal>;
+  ids: Set<Uuid>;
+  instants: List<DateTime>;
+  clocks: Set<LocalDateTime>;
+  days: List<Date>;
+  times: List<Time>;
+  prices: Map<Int, Decimal>;
+  log: Map<DateTime, LocalDateTime>;
+  answers: Map<Bool, String>;
+  alarms: Set<Time>;
+}
+
+# The version counts every change of the row, those of its collections among them.
+entity Counter {
+  @primary id: Long;
+  @concurrency version: Int;
+  tags: Set<String>;
+}
+
+entity Note {
+  @primary id: Long;
+  crate: Crate?;
+}
+
+query crate(id: Long) { from c in Crate where c.id == id select c }
+
+query crate_labels(id: Long) { from c in Crate where c.id == id select c { id, tags, titles } }
+
+query crate_tags(id: Long) { from c in Crate where c.id == id select { t = c.tags, p = c.prices } }
+
+query crate_let(id: Long) {
+  from c in Crate
+  let t = c.tags
+  let clocks = c.clocks
+  where c.id == id
+  select { t = t, clocks = clocks }
+}
+
+query crate_into(id: Long) {
+  from c in Crate
+  where c.id == id
+  select { tags = c.tags, titles = c.titles } into Goodb.Providers.ConformanceTests.CrateLabelsDto
+}
+
+query note_crates() {
+  from n in Note
+  order by n.id
+  select n { id, crate: { id, tags, instants, titles } }
+}
+
+query shelf_notes(id: Long) {
+  from s in Shelf
+  where s.id == id
+  select { id = s.id, notes = (from n in Note order by n.id select { t = n.crate.tags, i = n.crate.images, m = n.crate.titles }) }
+}
+
+query crates_flag_keyed() { from c in Crate where c.answers.ContainsKey(true) order by c.id select c }
+
+mutation answer_crate(id: Long) { update Crate c where c.id == id set { c.answers[true] = "yes" } }
+
+mutation replace_alarms(id: Long, alarms: Set<Time>) { update Crate c where c.id == id set { c.alarms = alarms } }
+
+mutation add_alarms(id: Long, alarms: Set<Time>) { update Crate c where c.id == id set { c.alarms += alarms } }
+
+query shelf_crates(id: Long) {
+  from s in Shelf
+  where s.id == id
+  select s {
+    id,
+    crates: {
+      id, tags, images, marks, titles, flags, letters, bytes, shorts, longs, amounts, ids, instants, clocks, days,
+      times, prices, log
+    }
+  }
+}
+
+mutation add_shelf(id: Long) { insert Shelf s { s.id = id } }
+
+mutation add_crate(id: Long, shelf: Long) { insert Crate c { c.id = id c.shelf = shelf } returning c }
+
+mutation add_full_crate(
+  id: Long, shelf: Long, tags: Set<String>, images: List<String>, marks: Bag<Int>, titles: Map<String, String>,
+  flags: List<Bool>, letters: Set<Char>, bytes: List<Byte>, shorts: List<Short>, longs: Set<Long>,
+  amounts: List<Decimal>, ids: Set<Uuid>, instants: List<DateTime>, clocks: Set<LocalDateTime>,
+  days: List<Date>, times: List<Time>, prices: Map<Int, Decimal>, log: Map<DateTime, LocalDateTime>
+) {
+  insert Crate c {
+    c.id = id c.shelf = shelf c.tags = tags c.images = images c.marks = marks c.titles = titles c.flags = flags
+    c.letters = letters c.bytes = bytes c.shorts = shorts c.longs = longs c.amounts = amounts c.ids = ids
+    c.instants = instants c.clocks = clocks c.days = days c.times = times c.prices = prices c.log = log
+  }
+}
+
+mutation replace_tags(id: Long, tags: Set<String>) {
+  update Crate c where c.id == id set { c.tags = tags }
+  returning c.tags
+}
+
+mutation tag_crate(id: Long, tag: String) { update Crate c where c.id == id set { c.tags += tag } }
+
+mutation tag_crate_with(id: Long, tags: Set<String>) { update Crate c where c.id == id set { c.tags += tags } }
+
+mutation untag_crate(id: Long, tag: String) { update Crate c where c.id == id set { c.tags -= tag } }
+
+mutation untag_crate_of(id: Long, tags: Set<String>) { update Crate c where c.id == id set { c.tags -= tags } }
+
+mutation pin_crate(id: Long) {
+  update Crate c where c.id == id set { c.tags += "pinned" }
+  returning c
+}
+
+mutation replace_images(id: Long, images: List<String>) {
+  update Crate c where c.id == id set { c.images = images }
+}
+
+mutation replace_titles(id: Long, titles: Map<String, String>) {
+  update Crate c where c.id == id set { c.titles = titles }
+}
+
+mutation add_image(id: Long, image: String) { update Crate c where c.id == id set { c.images += image } }
+
+mutation add_images(id: Long, images: List<String>) { update Crate c where c.id == id set { c.images += images } }
+
+mutation remove_image(id: Long, image: String) { update Crate c where c.id == id set { c.images -= image } }
+
+mutation remove_images(id: Long, images: List<String>) {
+  update Crate c where c.id == id set { c.images -= images }
+}
+
+mutation mark_crate(id: Long, mark: Int) { update Crate c where c.id == id set { c.marks += mark } }
+
+mutation mark_crate_with(id: Long, marks: Bag<Int>) { update Crate c where c.id == id set { c.marks += marks } }
+
+mutation unmark_crate(id: Long, mark: Int) { update Crate c where c.id == id set { c.marks -= mark } }
+
+mutation add_amount(id: Long, amount: Decimal) { update Crate c where c.id == id set { c.amounts += amount } }
+
+mutation remove_amount(id: Long, amount: Decimal) {
+  update Crate c where c.id == id set { c.amounts -= amount }
+}
+
+mutation add_letter(id: Long, letter: Char) { update Crate c where c.id == id set { c.letters += letter } }
+
+mutation add_byte(id: Long, item: Byte) { update Crate c where c.id == id set { c.bytes += item } }
+
+mutation add_instant(id: Long, instant: DateTime) {
+  update Crate c where c.id == id set { c.instants += instant }
+}
+
+mutation remove_instant(id: Long, instant: DateTime) {
+  update Crate c where c.id == id set { c.instants -= instant }
+}
+
+mutation add_clock(id: Long, clock: LocalDateTime) {
+  update Crate c where c.id == id set { c.clocks += clock }
+}
+
+mutation title_crate(id: Long, language: String, title: String) {
+  update Crate c where c.id == id set { c.titles[language] = title }
+  returning c.titles
+}
+
+mutation untitle_crate(id: Long, language: String) {
+  update Crate c where c.id == id set { c.titles -= language }
+}
+
+mutation price_crate(id: Long, amount: Int, price: Decimal) {
+  update Crate c where c.id == id set { c.prices[amount] = price }
+}
+
+mutation log_crate(id: Long, at: DateTime, shown: LocalDateTime) {
+  update Crate c where c.id == id set { c.log[at] = shown }
+}
+
+mutation stock_crate(id: Long, shelf: Long, tags: Set<String>, tag: String) {
+  insert Crate c { c.id = id c.shelf = shelf c.tags = tags }
+  on conflict (c.id) update { c.tags += tag }
+  returning c.tags
+}
+
+mutation add_counter(id: Long) { insert Counter c { c.id = id } }
+
+mutation count_tag(id: Long, version: Int, tag: String) {
+  update Counter c where c.id == id && c.version == version set { c.tags += tag }
+}
+
+query counter(id: Long) { from c in Counter where c.id == id select c }
+
+query crates_tagged(tag: String) { from c in Crate where c.tags.Contains(tag) order by c.id select c }
+
+query crates_in(tag: String) { from c in Crate where tag in c.tags order by c.id select c }
+
+query crates_not_tagged(tag: String) { from c in Crate where tag not in c.tags order by c.id select c }
+
+query crates_pinned() { from c in Crate where "pinned" in c.tags order by c.id select c }
+
+query crates_let(tag: String) {
+  from c in Crate
+  let t = c.tags
+  where tag in t && t.Contains(tag)
+  order by c.id
+  select c
+}
+
+query crates_marked(mark: Int) { from c in Crate where c.marks.Contains(mark) order by c.id select c }
+
+query crates_of_shelf_tagged(id: Long, tag: String) {
+  from s in Shelf
+  where s.id == id
+  select { id = s.id, crates = (from c in s.crates where c.tags.Contains(tag) order by c.id select c { id }) }
+}
+
+query notes_tagged(tag: String) { from n in Note where tag in n.crate.tags order by n.id select n }
+
+query crates_amount(amount: Decimal) {
+  from c in Crate where c.amounts.Contains(amount) order by c.id select c
+}
+
+query crates_at(instant: DateTime, clock: LocalDateTime, day: Date, time: Time, id: Uuid) {
+  from c in Crate
+  where c.instants.Contains(instant) && c.clocks.Contains(clock) && c.days.Contains(day) && c.times.Contains(time)
+    && c.ids.Contains(id)
+  select c
+}
+
+query crates_flagged() { from c in Crate where c.flags.Contains(true) && c.bytes.Contains(7) select c }
+
+query crates_keyed(language: String) {
+  from c in Crate where c.titles.ContainsKey(language) order by c.id select c
+}
+
+query crates_priced(amount: Int) { from c in Crate where c.prices.ContainsKey(amount) order by c.id select c }
+
+query crates_logged(at: DateTime) { from c in Crate where c.log.ContainsKey(at) order by c.id select c }
+
+query crate_sizes() {
+  from c in Crate
+  order by c.id
+  select { tags = c.tags.Count(), images = c.images.Count(), titles = c.titles.Count(), tagged = c.tags.Contains("b") }
+}
+
+query crates_with_many(minimum: Int) {
+  from c in Crate where c.tags.Count() + c.titles.Count() >= minimum order by c.id select c
+}
+
+mutation drop_tagged(tag: String) { delete Crate c where c.tags.Contains(tag) }

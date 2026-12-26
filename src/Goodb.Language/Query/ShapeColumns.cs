@@ -137,9 +137,16 @@ internal sealed class ElementColumns : IShapeColumns
     private int Select(SqlExpr expression, ColumnType readAs, GoodbType? type = null)
     {
         var column = _expressions.Count;
-        _expressions.Add(expression);
+
+        // A collection of values travels as a text of its own inside a collection of entities.
+        var isCollection = type is { IsCollection: true };
+
+        _expressions.Add(
+            isCollection ? new CollectionTextExpr(expression, type!.Value) : expression
+        );
+
         _types.Add(type);
-        _readAs.Add(readAs);
+        _readAs.Add(isCollection ? readAs with { ClrType = "string" } : readAs);
 
         return column;
     }

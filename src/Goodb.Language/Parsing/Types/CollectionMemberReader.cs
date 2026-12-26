@@ -7,7 +7,23 @@ namespace Goodb.SourceGeneration.Parsing.Types;
 /// <summary>A collection member as its type says it, before its annotations.</summary>
 /// <param name="Reference">The member.</param>
 /// <param name="First">Where its type begins.</param>
-internal readonly record struct CollectionMember(ReferenceModel Reference, Token First);
+internal readonly record struct CollectionMember(ReferenceModel Reference, Token First)
+{
+    /// <summary>Whether a <c>?</c> follows a type inside of it, which only a collection of values takes to refuse.</summary>
+    public bool IsOptional { get; init; }
+
+    /// <summary>
+    /// The key of a map as written, a scalar still under its own name: a collection of values answers for its
+    /// constraints. Null for every other kind.
+    /// </summary>
+    public string? DeclaredKey { get; init; }
+
+    /// <summary>Where the key of a map is written, or null when an alias of the whole type says it.</summary>
+    public LocationInfo? KeyLocation { get; init; }
+
+    /// <summary>The alias of the whole collection type, or null when it is written out.</summary>
+    public string? WholeAlias { get; init; }
+}
 
 /// <summary>
 /// Reads the type of a collection member, written out or an alias of a collection (035), and the options in parentheses
@@ -23,7 +39,7 @@ internal sealed class CollectionMemberReader(
     /// <summary>The member whose collection type is written out, or none when it says nothing to keep.</summary>
     public CollectionMember? Read(Token nameToken)
     {
-        if (CollectionSyntax.Read(tokens) is not { } collection)
+        if (CollectionSyntax.Read(tokens, readsOptional: true) is not { } collection)
         {
             return null;
         }
@@ -55,7 +71,12 @@ internal sealed class CollectionMemberReader(
             element.Alias
         );
 
-        return new CollectionMember(reference, collection.First);
+        return new CollectionMember(reference, collection.First)
+        {
+            IsOptional = collection.IsOptional,
+            DeclaredKey = keyType,
+            KeyLocation = collection.Key is { } keyToken ? tokens.LocationOf(keyToken) : null,
+        };
     }
 
     /// <summary>The member whose type is an alias of a collection.</summary>
@@ -64,7 +85,11 @@ internal sealed class CollectionMemberReader(
         var written = tokens.Advance();
         var reference = CollectionOf(nameToken, written, alias.Collection, alias.Alias);
 
-        return new CollectionMember(reference, written);
+        return new CollectionMember(reference, written)
+        {
+            DeclaredKey = alias.Collection.KeyType,
+            WholeAlias = alias.Alias,
+        };
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -284,7 +285,11 @@ internal static class SchemaValidator
         {
             foreach (var c in p.Constraints)
             {
-                if (!AppliesTo(c.Kind, GoodbType.From(p.DslType)))
+                if (OfOneValue(c, entity) is { } collection)
+                {
+                    diagnostics.Add(collection);
+                }
+                else if (!AppliesTo(c.Kind, GoodbType.From(p.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, p));
                 }
@@ -297,13 +302,24 @@ internal static class SchemaValidator
                     diagnostics.AddRange(ArgumentProblems(c, p));
                 }
 
-                CheckCondition(c, entity.Name, members, diagnostics);
+                if (OfOneValue(c, entity) is null)
+                {
+                    CheckCondition(c, entity.Name, members, diagnostics);
+                }
             }
         }
 
         // Entity-level: the members named (ORM031) + the references of a check.
         foreach (var c in entity.Constraints)
         {
+            // What names a collection of values is refused for that alone.
+            if (OfOneValue(c, entity) is { } collection)
+            {
+                diagnostics.Add(collection);
+
+                continue;
+            }
+
             if (ConstraintArguments.ShapeProblem(c) is { } shape)
             {
                 diagnostics.Add(shape);
@@ -346,6 +362,29 @@ internal static class SchemaValidator
         }
 
         return diagnostics;
+    }
+
+    // A constraint speaks of one value, and a collection of values is none, whether it is named in the members of a
+    // constraint of the entity or in the expression of a check (037).
+    private static DiagnosticInfo? OfOneValue(ConstraintModel constraint, EntityModel entity)
+    {
+        var named = constraint
+            .Targets.Concat(
+                constraint
+                    .Check?.DescendantsAndSelf()
+                    .OfType<NameExpression>()
+                    .Select(x => x.Segments[0].Text)
+                    ?? []
+            )
+            .FirstOrDefault(x => entity.Properties.Any(p => p.Name == x && p.IsValueCollection));
+
+        return named is null
+            ? null
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.ConstraintOfOneValue,
+                constraint.Location,
+                new EquatableArray<string>(["'@" + KindName(constraint.Kind) + "'", named])
+            );
     }
 
     // A key of one reference would give the entity no key that another could refer to.

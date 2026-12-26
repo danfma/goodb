@@ -63,6 +63,18 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             BitExpr b => b with { Left = Next(b.Left), Right = Next(b.Right) },
             ComplementExpr c => c with { Operand = Next(c.Operand) },
             CastExpr c => c with { Operand = Next(c.Operand) },
+            CollectionTextExpr c => c with { Operand = Next(c.Operand) },
+            CollectionQuestionExpr c => c with
+            {
+                Column = Next(c.Column),
+                Sought = c.Sought is null ? null : Next(c.Sought),
+            },
+            CollectionChangeExpr c => c with
+            {
+                Column = Next(c.Column),
+                Operand = Next(c.Operand),
+                Value = c.Value is null ? null : Next(c.Value),
+            },
             FitExpr f => f with { Operand = Next(f.Operand) },
             ByteRangeExpr b => b with { Operand = Next(b.Operand) },
             ConcatExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },

@@ -62,6 +62,14 @@ for query in highlights injections; do
   same "goodbql-migration-tree-sitter/src/$query.scm" "../zed-goodbql/languages/goodbql-migration/$query.scm"
 done
 
+# A query file stands alone, so that of migrations repeats how the names of a '@check' are captured.
+of_checks() {
+  grep '^(argument (expression ' "$1/src/highlights.scm" || fail "$1 has no rule for the names of a '@check'"
+}
+
+[ "$(of_checks goodbql-tree-sitter)" = "$(of_checks goodbql-migration-tree-sitter)" ] \
+  || fail "the queries of the names of a '@check' differ between schemas and migrations"
+
 echo "✓ the extensions have the grammars and queries of this folder"
 
 # A TextMate grammar stands alone, so that of migrations repeats what a type, a text and a number are.

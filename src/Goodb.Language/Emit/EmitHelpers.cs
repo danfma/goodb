@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -34,8 +35,22 @@ internal static class TypeMap
     };
 
     /// <summary>Attempts to map a GoodbQL value type to a CLR type.</summary>
-    public static bool TryMap(string dslType, out string clrType) =>
-        Map.TryGetValue(dslType, out clrType!);
+    public static bool TryMap(string dslType, out string clrType)
+    {
+        if (Map.TryGetValue(dslType, out clrType!))
+        {
+            return true;
+        }
+
+        if (ValueCollectionType.Of(dslType) is { } collection)
+        {
+            clrType = collection.ClrType;
+
+            return true;
+        }
+
+        return false;
+    }
 
     // GoodbQL value type → SQL column type is now per-dialect (005 D6); each
     // Ir.Dialects.ISqlDialectRenderer.TypeName owns its mapping. The DDL IR carries the GoodbQL type.

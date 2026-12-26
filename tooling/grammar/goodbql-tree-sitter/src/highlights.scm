@@ -6,8 +6,35 @@
 ; Generic identifier fallback (aliases, values, references)
 (identifier) @variable
 
-; Members: what follows a dot, and a name that can only be one. A name alone in an expression is a parameter, a `let` or
-; a `with` binding, which only the language server tells apart.
+; A name alone in an expression holds a value: it is a parameter, a `let` or a `with` binding, which only the language server
+; tells apart. The theme that Zed comes with gives `variable.parameter` the color of `property`, so the last capture, which
+; Zed tries first, is another. A theme that has `variable` and not `variable.special` gives the color of `variable`.
+(expression (identifier) @variable.parameter @variable.special)
+
+; What a member is read of, and what is given back whole, is taken for a row. It may be a `let` instead (`select score`, or
+; `owner.name` where `owner` is a `let` of a row), which only the language server tells apart.
+(member_expression . (expression (identifier) @variable))
+(select_clause (expression (identifier) @variable))
+(returning_clause (expression (identifier) @variable))
+
+; A row has no methods, and `Length` is taken for that of a text: what they are read of is a value (`published.Any()`,
+; `title.Trim()`). A row with a member called `Length` is read wrong.
+(call_expression function: (member_expression . (expression (identifier) @variable.parameter @variable.special)))
+((member_expression . (expression (identifier) @variable.parameter @variable.special) (identifier) @property)
+  (#eq? @property "Length"))
+
+; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use, and a
+; name under more than eight operators is taken for a value. The queries of migrations repeat this block.
+(argument (expression (identifier) @property))
+(argument (expression (_ (expression (identifier) @property))))
+(argument (expression (_ (expression (_ (expression (identifier) @property))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))))))))
+
+; Members: what follows a dot, and a name that can only be one.
 (member_expression (expression) (identifier) @property)
 (qualified_identifier (identifier) (identifier) @property)
 (shape_field . (expression (identifier) @property) .)
@@ -75,6 +102,8 @@
 
 ; Operators
 (binary_operator) @operator
+((binary_operator) @keyword
+  (#eq? @keyword "like"))
 "!" @operator
 "=" @operator
 "+=" @operator
@@ -127,13 +156,13 @@
 (member_declaration name: (identifier) @property)
 (shape_field name: (identifier) @property)
 
-; Parameters: where a name can only be one. Elsewhere a name alone is a parameter or a `with` binding, which the
-; syntax does not tell apart.
-(parameter name: (identifier) @variable.parameter)
-(when_clause (identifier) @variable.parameter)
-(lambda_expression parameter: (identifier) @variable.parameter)
-(page_bound (identifier) @variable.parameter)
-(membership_expression (identifier) @variable.parameter)
+; Names of values where they are not an expression: declared, or in a place that takes nothing else.
+(parameter name: (identifier) @variable.parameter @variable.special)
+(let_clause name: (identifier) @variable.parameter @variable.special)
+(with_clause "with" . (identifier) @variable.parameter @variable.special)
+(when_clause (identifier) @variable.parameter @variable.special)
+(page_bound (identifier) @variable.parameter @variable.special)
+(membership_expression (identifier) @variable.parameter @variable.special)
 
 ; Punctuation
 [

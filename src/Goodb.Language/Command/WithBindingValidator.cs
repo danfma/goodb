@@ -71,6 +71,12 @@ internal sealed class WithBindingValidator(
 
         if (member is not null)
         {
+            // The translator types what a collection of values takes, item by item.
+            if (member.IsValueCollection)
+            {
+                return true;
+            }
+
             return value.Fits(member)
                 || Mismatch(
                     assignment,

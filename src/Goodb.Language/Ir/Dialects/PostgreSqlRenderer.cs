@@ -90,8 +90,80 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         {
             "Json" => "::jsonb",
             "JsonText" => "::json",
+            _ when ValueCollectionType.Of(dslType) is not null => "::"
+                + TypeName(GoodbType.From(dslType)),
             _ => string.Empty,
         };
+
+    // '@>' and '?' are what a GIN index of the column serves.
+    protected override string RenderCollectionQuestion(
+        CollectionQuestionExpr question,
+        string column,
+        string sought
+    )
+    {
+        var collection = ValueCollectionType.Of(question.Type.Name)!;
+
+        return question.Question switch
+        {
+            CollectionQuestion.Contains => "("
+                + column
+                + " @> ARRAY[CAST("
+                + sought
+                + " AS "
+                + TypeName(GoodbType.From(collection.Element))
+                + ")])",
+            CollectionQuestion.ContainsKey => "(" + column + " ? CAST(" + sought + " AS text))",
+            _ when collection.IsMap => "CASE WHEN "
+                + column
+                + " IS NOT NULL THEN CAST((SELECT count(*) FROM jsonb_object_keys("
+                + column
+                + ")) AS integer) END",
+            _ => "cardinality(" + column + ")",
+        };
+    }
+
+    // Each is one expression over the stored column, which an update that waited for another computes again from the
+    // row that the other left, so neither loses the items of the other.
+    protected override string RenderCollectionChange(
+        CollectionChangeExpr change,
+        string column,
+        string operand,
+        string value
+    ) =>
+        change.Operation switch
+        {
+            CollectionOperation.Union => column
+                + " || "
+                + Unnested(operand, "NOT (\"__e\" = ANY(" + column + "))"),
+            CollectionOperation.Concat => column + " || " + operand,
+            CollectionOperation.Except => Unnested(column, "NOT (\"__e\" = ANY(" + operand + "))"),
+            CollectionOperation.Put => column
+                + " || jsonb_build_object("
+                + operand
+                + "::text, "
+                + value
+                + "::jsonb)",
+            _ => column + " - " + operand + "::text",
+        };
+
+    // The items of an array that meet the condition, in their order.
+    private static string Unnested(string array, string condition) =>
+        "ARRAY(SELECT \"__e\" FROM unnest("
+        + array
+        + ") WITH ORDINALITY AS \"__u\"(\"__e\", \"__n\") WHERE "
+        + condition
+        + " ORDER BY \"__n\")";
+
+    // A timestamptz is written in the time zone of the session, so the instants are first made the time of UTC.
+    protected override string RenderCollectionText(string sql, GoodbType type) =>
+        ValueCollectionType.Of(type.Name) is { IsMap: false, Element: "DateTime" }
+            ? "to_jsonb(CASE WHEN "
+                + sql
+                + " IS NOT NULL THEN ARRAY(SELECT \"e\" AT TIME ZONE 'UTC' FROM unnest("
+                + sql
+                + ") WITH ORDINALITY AS \"u\"(\"e\", \"n\") ORDER BY \"n\") END)"
+            : "to_jsonb(" + sql + ")";
 
     // PostgreSQL would compute two smallint as one and a real with an integer in double precision, so the operands
     // are first made of the type C# gives the result.
@@ -314,8 +386,18 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         ["JsonText"] = "json",
     };
 
-    public override string TypeName(string dslType) =>
-        SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
+    public override string TypeName(string dslType)
+    {
+        if (ValueCollectionType.Of(dslType) is { } collection)
+        {
+            return collection.IsMap ? "jsonb" : TypeName(collection.Element) + "[]";
+        }
+
+        return SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
+    }
+
+    protected override string RenderFilled(string literal) =>
+        literal == ColumnDefaults.EmptyArray ? "'{}'" : literal;
 
     private static string Like(LikePiece piece) =>
         piece.Kind switch

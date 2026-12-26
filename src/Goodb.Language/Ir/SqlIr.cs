@@ -313,6 +313,65 @@ internal sealed record ComplementExpr(SqlExpr Operand) : SqlExpr;
 /// <summary>A number of type <paramref name="From"/> used as one of type <paramref name="To"/>.</summary>
 internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
 
+/// <summary>What <c>+=</c>, <c>-=</c> and <c>[key] =</c> do to the column of a collection of values (037).</summary>
+internal enum CollectionOperation
+{
+    /// <summary>Adds what a <c>Set</c> does not hold.</summary>
+    Union,
+
+    /// <summary>Appends to a <c>List</c> or a <c>Bag</c>.</summary>
+    Concat,
+
+    /// <summary>Removes every item that is equal to one of the operand.</summary>
+    Except,
+
+    /// <summary>Sets one item of a <c>Map</c>.</summary>
+    Put,
+
+    /// <summary>Removes one item of a <c>Map</c>.</summary>
+    RemoveKey,
+}
+
+/// <summary>What is asked of a collection of values (037).</summary>
+internal enum CollectionQuestion
+{
+    Contains,
+    ContainsKey,
+    Count,
+}
+
+/// <summary>A question about the column of a collection of values.</summary>
+/// <param name="Question">What is asked.</param>
+/// <param name="Column">The stored collection.</param>
+/// <param name="Sought">The value or the key sought; null for <c>Count</c>.</param>
+/// <param name="Type">The type of the column.</param>
+internal sealed record CollectionQuestionExpr(
+    CollectionQuestion Question,
+    SqlExpr Column,
+    SqlExpr? Sought,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary>The column of a collection of values as a statement leaves it.</summary>
+/// <param name="Operation">What is done.</param>
+/// <param name="Column">The stored collection.</param>
+/// <param name="Operand">The values added or removed, or the key.</param>
+/// <param name="Value">The value put at the key; null for the other operations.</param>
+/// <param name="Type">The type of the column.</param>
+internal sealed record CollectionChangeExpr(
+    CollectionOperation Operation,
+    SqlExpr Column,
+    SqlExpr Operand,
+    SqlExpr? Value,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary>
+/// A collection of values as one JSON text, which is how it travels as an element of a collection of entities: the
+/// arrays of PostgreSQL that differ in length make no array of arrays (037).
+/// </summary>
+internal sealed record CollectionTextExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;
+
 /// <summary>
 /// A whole number of type <paramref name="From"/> where it is compared as <paramref name="To"/>, a type whose values
 /// it cannot all be told from without being told how. <paramref name="IsComputed"/> says whether it, or what it is

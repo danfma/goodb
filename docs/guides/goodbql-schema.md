@@ -967,6 +967,48 @@ query invoice_discounts(id: Long) {
 Through a reference a row cannot be twice in a collection, so a `Bag<T>` holds what a `Set<T>` holds. It is a list without an
 order: it compares nothing and asks for no key.
 
+## Collections Of Values
+
+A collection whose element is a value, not an entity, is **one column of the table of its owner**:
+
+```goql
+entity Product {
+  @primary id: Long;
+  tags: Set<String>;
+  @column("image_urls") images: List<String>;
+  titles: Map<String, String>;
+}
+```
+
+| | PostgreSQL | SQLite | In C# |
+| --- | --- | --- | --- |
+| `Set<V>` | array (`text[]`) | JSON text | `IReadOnlySet<V>`, compared by value (texts by ordinal) |
+| `List<V>`, `Bag<V>` | array | JSON text | `IReadOnlyList<V>`, in the order of the array |
+| `Map<K, V>` | `jsonb` | JSON text | `IReadOnlyDictionary<K, V>` |
+
+The member is in the entity and in every shape that takes it. The column is `NOT NULL` and its default in the database is the
+empty collection, so adding the member to a table with rows needs no value.
+
+**Types.** An element or a value of a `Map` is a `String`, `Char`, `Byte`, `Short`, `Int`, `Long`, `Decimal`, `Bool`, `Uuid`,
+`DateTime`, `LocalDateTime`, `Date` or `Time`, an alias of one, or a scalar without constraints over one. A key of a `Map` is any
+of these but `Decimal`, because `1.5` and `1.50` are one key in C# and two in JSON. `Float`, `Double`, `Json` and `JsonText` are
+refused (`ORM330`).
+
+**What a column cannot say.** Neither database checks the items of a column. So a scalar with constraints is not an element
+(`ORM331`), and the member takes no `@primary`, `@unique`, `@concurrency`, `@generated`, `@default` or constraint (`ORM332`);
+`@column` works. An optional element or collection does not exist yet (`ORM333`), and neither do the options `key`, `order`,
+`index` and `owner`, which say nothing about values (`ORM300`).
+
+**When not to use one.** Use an entity with a table of its own when:
+
+- the collection can grow large: every change writes the whole column again, and SQLite reads it whole to search it;
+- an item refers to a row: there is no foreign key;
+- an item has a rule, such as a length, a range or being unique among the rows: there is no constraint;
+- you need to sort, group or join by the items.
+
+**Texts.** PostgreSQL refuses a text with `\u0000`, here as in a column of its own. Writing a text with half of
+a surrogate pair fails on both databases, as in a column of its own.
+
 ## Current Sample
 
 ```goql
