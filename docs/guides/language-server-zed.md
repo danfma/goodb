@@ -1,6 +1,7 @@
 # The language server in Zed
 
-It shows the diagnostics of the build in `.goql` files and migrations while they are written.
+It shows the diagnostics of the build in `.goql` files and migrations while they are written, and colors the names of
+`.goql` files by what they are.
 
 Nothing of it is published yet, so both the server and the extension come from a clone of the repository.
 
@@ -57,3 +58,25 @@ entity User {
 
 `Nobody` is underlined with the message of the build. When nothing happens, **zed: open language server logs** shows
 what the server wrote, and the status bar why it did not start.
+
+## 4. Turn on the colors of the server
+
+Zed does not use the colors of a language server until you ask it to. Add this to your settings, or to the project's
+`.zed/settings.json`:
+
+```json
+{ "languages": { "GoodbQL": { "semantic_tokens": "combined" } } }
+```
+
+`combined` lays what the server knows over the highlighting of the extension: a name that the server does not resolve,
+and everything that is not a name, keeps the color it had. Do not choose `full`, which turns the highlighting of the
+extension off. If the colors do not change, run **editor: restart language server**.
+
+In the query below, `next` is the value of a `let` and takes the color of one, also in `select next`, where the
+highlighting alone takes it for the alias of a row:
+
+```
+from b in Book
+let next = b.owner.name
+select next
+```
