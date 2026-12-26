@@ -13,28 +13,64 @@ internal sealed class ReferenceTargets
 {
     private ReferenceTargets(IReadOnlyList<EntityModel> entities) => Entities = entities;
 
+    // The columns of the references whose target no longer says them, by the member.
+    private IReadOnlyDictionary<string, IReadOnlyList<ReferenceColumn>> Kept { get; init; } =
+        new Dictionary<string, IReadOnlyList<ReferenceColumn>>();
+
     public IReadOnlyList<EntityModel> Entities { get; }
 
     /// <summary>The entity with a table that a reference reaches, or null.</summary>
     public EntityModel? Target(ReferenceModel reference) =>
         Entities.FirstOrDefault(x => !x.IsTemplate && x.Name == reference.TargetEntity);
 
-    /// <summary>The columns of a to-one reference, each with the part of the key that it holds.</summary>
+    /// <summary>
+    /// The columns of a to-one reference of <paramref name="owner"/>, each with what it holds, those that it shares with
+    /// the owner included.
+    /// </summary>
     public IReadOnlyList<ReferenceColumn> ColumnsOf(
+        EntityModel owner,
         ReferenceModel reference,
         NamingConvention convention
     ) =>
-        KeyColumns.OfReference(
-            reference,
-            Target(reference),
-            x => x,
-            (_, x) => Target(x),
-            convention
-        );
+        Kept.TryGetValue(reference.Name, out var kept)
+            ? kept
+            : KeyColumns.OfReference(
+                owner,
+                reference,
+                Target(reference),
+                x => x,
+                (_, x) => Target(x),
+                convention
+            );
+
+    /// <summary>What is wrong with the shared parts of a reference that reaches its target, or null.</summary>
+    public SharedProblem? SharedProblemOf(
+        EntityModel owner,
+        ReferenceModel reference,
+        NamingConvention convention
+    ) =>
+        Target(reference) is { } referred
+            ? KeyColumns.SharedProblemOf(
+                owner,
+                reference,
+                referred,
+                x => x,
+                (_, x) => Target(x),
+                convention
+            )
+            : null;
 
     /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
     public EntityKey KeyOf(EntityModel entity, NamingConvention convention) =>
         KeyColumns.Of(entity, x => x, (_, x) => Target(x), convention);
+
+    /// <summary>
+    /// The targets of the references of one kept entity, which have the columns that they had when it was kept.
+    /// </summary>
+    public static ReferenceTargets OfKept(
+        IReadOnlyList<EntityModel> entities,
+        IReadOnlyDictionary<string, IReadOnlyList<ReferenceColumn>> kept
+    ) => new(entities) { Kept = kept };
 
     public static ReferenceTargets Of(IReadOnlyList<EntityModel> entities) => new(entities);
 }

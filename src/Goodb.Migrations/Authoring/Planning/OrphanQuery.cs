@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -15,17 +18,24 @@ internal static class OrphanQuery
     /// <param name="child">The entity of the reference.</param>
     /// <param name="member">The reference.</param>
     /// <param name="parent">The entity that it refers to, which has a key.</param>
+    /// <param name="convention">The naming convention.</param>
     public static IReadOnlyList<string> WarningOf(
         EntityShape child,
         MemberShape member,
-        EntityShape parent
+        EntityShape parent,
+        NamingConvention convention
     )
     {
+        var reference = child.Model.References.First(x => x.Name == member.Name);
+
         // Each column of the reference, with the column of the key that it holds.
         var pairs =
-            member.Parts.Count == 0
+            member.Parts.Count == 0 && member.Shared.Count == 0
                 ? [(member.Column, Referenced: parent.Member(parent.Key[0])!.Column)]
-                : member.Parts.Select(x => (x.Column, x.Referenced)).ToList();
+                : child
+                    .Targets.ColumnsOf(child.Model, reference, convention)
+                    .Select(x => (x.Column, x.Referenced))
+                    .ToList();
 
         var named = string.Join(", ", pairs.Select(x => $"\"{x.Column}\""));
 

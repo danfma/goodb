@@ -103,8 +103,35 @@ internal sealed class ReplayedSchemaRules
             entity.QualifiedName,
             entity.IsKept,
             _database.TableOf(entity),
-            key
+            key,
+            SharedParts(entity)
         );
+    }
+
+    // What a reference that shares parts reads of its target beyond the columns of the key: the members of the key, and
+    // those of each 'unique', with what each of them holds.
+    private string SharedParts(ReplayedEntity entity) =>
+        string.Join(
+            ";",
+            entity
+                .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                .Select(x => x.Targets.AsEnumerable())
+                .Prepend(EntityColumns.KeyMemberNames(entity.Model))
+                .Select(x => string.Join(",", x.Select(y => PartOf(entity, y))))
+        );
+
+    // A value is held by one of its type, and a reference by one to the same entity.
+    private string PartOf(ReplayedEntity entity, string member)
+    {
+        if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } property)
+        {
+            return $"{member}:{property.DslType}:{property.IsNullable}";
+        }
+
+        var reference = entity.Model.References.FirstOrDefault(x => x.Name == member);
+        var target = _database.References.TargetOf(entity, member);
+
+        return $"{member}:{target?.Id}:{reference?.IsRequired}";
     }
 
     private static void CheckReferences(ReplayedMigration migration, List<ReplayedEntity> live)
@@ -145,7 +172,8 @@ internal sealed class ReplayedSchemaRules
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
         var targets = Targets(entity).Where(x => x != entity).ToList();
-        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model)).ToList();
+        var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
+        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
         var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention);
 
         if (problems.Count == 0)
@@ -316,7 +344,12 @@ internal sealed class ReplayedSchemaRules
     // The constraints of a kept entity whose names its table has.
     private List<KeptConstraint> KeptConstraints(ReplayedEntity entity)
     {
-        var targets = _database.References.TargetsOf(entity, entity.Model);
+        var now = _database.References.TargetsOf(entity, entity.Model);
+
+        var targets = entity.Kept is { } left
+            ? KeptColumns.TargetsOf(now.Entities, left.References)
+            : now;
+
         var kept = new List<KeptConstraint>();
         var position = 0;
 
@@ -365,9 +398,7 @@ internal sealed class ReplayedSchemaRules
                 EntityColumns.ValueColumn(owner, _database.Convention),
             ]),
             ConstraintKind.Unique => NameCoverage.UniqueOver(
-                constraint.Targets.SelectMany(x =>
-                    entity.ColumnsOf(x, targets, _database.Convention)
-                )
+                entity.ConstraintColumns(constraint.Targets, targets, _database.Convention)
             ),
             _ => NameCoverage.ItsOwn(position),
         };
@@ -410,5 +441,6 @@ internal readonly record struct TargetSignature(
     QualifiedEntityName Name,
     bool IsKept,
     Ir.TableRef Table,
-    (string Type, string Column)? Key
+    (string Type, string Column)? Key,
+    string Uniques
 );

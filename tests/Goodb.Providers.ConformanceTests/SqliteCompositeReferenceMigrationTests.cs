@@ -148,6 +148,44 @@ public sealed class SqliteCompositeReferenceMigrationTests
             .IsEquivalentTo(["10|1|2", "11|3|1"]);
     }
 
+    // The new table takes the name of one that gives it up two statements later, so that all three go as one change, and
+    // it is written before the names of the seat are exchanged.
+    [Test]
+    public async Task A_table_that_comes_with_an_exchange_of_names_refers_to_the_right_parts()
+    {
+        const string Change = """
+            create @table("hall.ticket") entity Pass { id: Int @primary; seat: Seat; }
+            alter entity Seat { rename row to aside; rename column to row; rename aside to column; alter row: Decimal; }
+            alter @table("hall.old_ticket") entity Ticket;
+            """;
+
+        await using var database = await WithRowsAsync();
+        await GivesAsync(database, Change);
+    }
+
+    // The ticket never follows its seat to the other module: until it drops the reference, the schema has no such key and
+    // the database keeps it.
+    [Test]
+    public async Task A_key_between_two_modules_is_kept_under_the_new_names()
+    {
+        const string Change = """
+            create module theatre;
+            rename entity hall.Seat to theatre.Seat;
+            alter entity theatre.Seat { rename column to number; }
+            alter entity hall.Ticket { add price: Int?; }
+            alter entity hall.Ticket { alter price: Decimal?; }
+            sql { CREATE TABLE seen AS SELECT "table", "from", "to" FROM pragma_foreign_key_list('hall.ticket'); }
+            alter entity hall.Ticket { drop seat; }
+            """;
+
+        await using var database = await WithRowsAsync();
+        await database.AppliesAsync(Hall, Change);
+
+        await Assert
+            .That(await database.RowsAsync("SELECT * FROM seen ORDER BY 1, 2"))
+            .IsEquivalentTo(["theatre.seat|seat_number|number", "theatre.seat|seat_row|row"]);
+    }
+
     // A table that refers to itself has its own names when it is made again.
     [Test]
     public async Task A_key_to_its_own_table_is_followed_through_an_exchange_of_names()

@@ -279,7 +279,19 @@ internal sealed record ReferenceModel(
 
     /// <summary>Whether an option was written and refused, which may be the one the collection needs.</summary>
     public bool IsOptionRefused { get; init; }
+
+    /// <summary>
+    /// The members of the target that members of the owner hold, as <c>Student(tenant_id: tenant_id)</c> says; none for
+    /// a reference that has columns of its own alone.
+    /// </summary>
+    public EquatableArray<SharedPart> Shared { get; init; }
 }
+
+/// <summary>A member of the target of a reference that a member of its owner holds (040).</summary>
+/// <param name="Part">The member of the target.</param>
+/// <param name="Member">The member of the owner.</param>
+/// <param name="Location">Where the pair is written.</param>
+internal sealed record SharedPart(string Part, string Member, LocationInfo Location);
 
 /// <summary>The order of a <c>List</c>.</summary>
 /// <param name="Members">The members of the element, the first deciding first.</param>

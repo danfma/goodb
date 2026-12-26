@@ -80,20 +80,8 @@ internal static class KeptColumns
 
         var convention = migration.Database.Convention;
         var targets = migration.Database.References.TargetsOf(entity, entity.Model);
-        var columns = targets.ColumnsOf(reference, convention);
-        var isComposite = columns.Count > 1;
-
-        var parts = columns
-            .Select(x => new KeptPart(
-                x.Column,
-                isComposite ? x.Referenced : string.Empty,
-                x.DslType,
-                isComposite ? x.Suffix(convention) : string.Empty
-            )
-            {
-                ColumnType = x.ColumnType,
-            })
-            .ToList();
+        // A column that the reference shares stays with the member that holds it.
+        var parts = PartsOf(entity.Model, reference, targets, convention);
 
         return new KeptColumn(
             entity.Module.Name,
@@ -112,8 +100,43 @@ internal static class KeptColumns
             Referenced = parts[0].Referenced,
             Suffix = parts[0].Suffix,
             More = new EquatableArray<KeptPart>([.. parts.Skip(1)]),
+            Held = targets.ColumnsOf(entity.Model, reference, convention),
         };
     }
+
+    /// <summary>The columns that a reference has of its own, each with the part of a key of several that it holds.</summary>
+    public static List<KeptPart> PartsOf(
+        EntityModel owner,
+        ReferenceModel reference,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
+    {
+        var isComposite =
+            targets.Target(reference) is { } target && EntityColumns.HasCompositeKey(target);
+
+        return
+        [
+            .. targets
+                .ColumnsOf(owner, reference, convention)
+                .Own()
+                .Select(x => new KeptPart(
+                    x.Column,
+                    isComposite ? x.Referenced : string.Empty,
+                    x.DslType,
+                    isComposite ? x.Suffix(convention) : string.Empty
+                )
+                {
+                    ColumnType = x.ColumnType,
+                }),
+        ];
+    }
+
+    /// <summary>The targets of the references of a kept entity, which have the columns that they had when it was kept.</summary>
+    public static ReferenceTargets TargetsOf(
+        IReadOnlyList<EntityModel> entities,
+        IEnumerable<KeptColumn> references
+    ) => ReferenceTargets.OfKept(entities, references.ToDictionary(x => x.Member, x => x.Held));
 
     // The names of each 'unique' over the member alone, which stay with its column.
     private static EquatableArray<string> UniquesOverAlone(

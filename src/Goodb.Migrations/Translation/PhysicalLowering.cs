@@ -84,7 +84,9 @@ internal static class PhysicalLowering
         var references = ReferencesOf(entity, model, targets);
         var declaredHere = DeclaredWith(model, references, targets, convention);
 
-        var referred = ReferenceTargets.Of(declaredHere);
+        var referred = entity.KeptReferences is { } left
+            ? KeptColumns.TargetsOf(declaredHere, left)
+            : ReferenceTargets.Of(declaredHere);
 
         var lowered = TableLowering.BuildCreateTable(
             WithoutUntypedChecks(model, referred, convention),
@@ -101,7 +103,7 @@ internal static class PhysicalLowering
             convention
         );
 
-        var held = PartsOf(references, targets, referred, convention);
+        var held = PartsOf(model, references, targets, referred, convention);
 
         var declared = lowered with
         {
@@ -127,7 +129,11 @@ internal static class PhysicalLowering
             [.. FoldedConstraints.DeclaredBy(declared), .. UniquesOf(kept)],
             entity.IsKept
                 ? new HashSet<string>()
-                : references.Select(x => x.Member.Name).ToHashSet(),
+                : references
+                    .Select(x => x.Member)
+                    .Where(x => HasWhatItRefersTo(model, x, referred, convention))
+                    .Select(x => x.Name)
+                    .ToHashSet(),
             foreignKeys
         )
         {
@@ -137,14 +143,15 @@ internal static class PhysicalLowering
 
     // The part of the key that each column of a reference to a key of several holds, by the column.
     private static Dictionary<string, (string Part, EquatableArray<MemberKey> Path)> PartsOf(
+        EntityModel model,
         IReadOnlyList<StateReference> references,
         Targets targets,
         ReferenceTargets referred,
         NamingConvention convention
     ) =>
         references
-            .Select(x => (x.Target, Columns: referred.ColumnsOf(x.Member, convention)))
-            .Where(x => x.Columns.Count > 1)
+            .Where(x => IsPartOfAKey(x, referred))
+            .Select(x => (x.Target, Columns: referred.ColumnsOf(model, x.Member, convention).Own()))
             .SelectMany(x =>
                 x.Columns.Select(column =>
                     (
@@ -155,6 +162,24 @@ internal static class PhysicalLowering
                 )
             )
             .ToDictionary(x => x.Column, x => (x.Referenced, x.Path));
+
+    // Whether what a reference holds is part of a key of several columns, whatever of it the owner shares.
+    private static bool IsPartOfAKey(StateReference reference, ReferenceTargets referred) =>
+        reference.Frozen is { } kept
+            ? kept.Referenced.Length > 0
+            : referred.Target(reference.Member) is { } target
+                && EntityColumns.HasCompositeKey(target);
+
+    // Whether the target has the constraint over what a reference shares of it, which a migration may take away before
+    // the reference goes, or give later: without it there is no foreign key.
+    private static bool HasWhatItRefersTo(
+        EntityModel model,
+        ReferenceModel member,
+        ReferenceTargets referred,
+        NamingConvention convention
+    ) =>
+        referred.SharedProblemOf(model, member, convention)
+            is not { Kind: SharedProblemKind.NoUnique };
 
     // Each member of the path in the entity that has it; none when an entity of the path is not there.
     private static EquatableArray<MemberKey> MembersAlong(
@@ -217,6 +242,9 @@ internal static class PhysicalLowering
             named.Add(model.Name);
         }
 
+        // What names a member of a target is read with it, whichever of them is stood in for first.
+        var referring = ReachedFrom(model, references, targets);
+
         var pending = new Queue<(string Name, StateEntity? Target, KeptColumn? Frozen)>(
             references.Select(x => (x.Member.TargetEntity, x.Target?.Entity, x.Frozen))
         );
@@ -230,7 +258,7 @@ internal static class PhysicalLowering
                 continue;
             }
 
-            var standIn = StandIn(name, target?.Model, frozen);
+            var standIn = StandIn(name, target?.Model, frozen, referring);
             declared.Add(standIn);
 
             foreach (var part in EntityColumns.ToOne(standIn))
@@ -241,6 +269,43 @@ internal static class PhysicalLowering
         }
 
         return declared;
+    }
+
+    // The model and each entity that its references lead to, through any number of them.
+    private static List<EntityModel> ReachedFrom(
+        EntityModel model,
+        IReadOnlyList<StateReference> references,
+        Targets targets
+    )
+    {
+        var reached = new List<EntityModel> { model };
+        var seen = new HashSet<int>();
+
+        var pending = new Queue<StateEntity>(
+            references.Select(x => x.Target?.Entity).OfType<StateEntity>()
+        );
+
+        while (pending.Count > 0)
+        {
+            var next = pending.Dequeue();
+
+            if (!seen.Add(next.Id))
+            {
+                continue;
+            }
+
+            reached.Add(next.Model);
+
+            foreach (var part in EntityColumns.ToOne(next.Model))
+            {
+                if (targets.Of(next.Name, part) is { Entity: var there })
+                {
+                    pending.Enqueue(there);
+                }
+            }
+        }
+
+        return reached;
     }
 
     // The columns of the references typed by the keys they are really of, and the foreign keys to the targets that are
@@ -257,26 +322,32 @@ internal static class PhysicalLowering
         var foreignKeys = new List<PhysicalForeignKey>();
         var awaited = new List<PhysicalForeignKey>();
 
-        foreach (var (member, frozen, target) in references)
+        foreach (var reference in references)
         {
-            var parts = referred.ColumnsOf(member, convention);
+            var (member, frozen, target) = reference;
+            var parts = referred.ColumnsOf(model, member, convention);
+            var own = parts.Own();
+            var isComposite = IsPartOfAKey(reference, referred) || own.Count > 1;
             var hasKey = target is { Entity: var found } && EntityColumns.HasIdentity(found.Model);
 
-            if (hasKey && target is { Entity: var there, IsThere: var isThere })
+            if (
+                hasKey
+                && target is { Entity: var there, IsThere: var isThere }
+                && HasWhatItRefersTo(model, member, referred, convention)
+            )
             {
                 (isThere ? foreignKeys : awaited).Add(
-                    ForeignKeyOf(model, member.Name, parts, there, convention)
+                    ForeignKeyOf(model, member, parts, there, convention)
                 );
             }
 
-            foreach (var part in parts)
+            foreach (var part in own)
             {
                 var at = columns.FindIndex(x => x.Name == part.Column);
 
-                var was =
-                    parts.Count == 1
-                        ? frozen?.Parts.FirstOrDefault()
-                        : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced);
+                var was = !isComposite
+                    ? frozen?.Parts.FirstOrDefault()
+                    : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced);
 
                 if ((hasKey ? part.DslType : was?.Type) is { } type)
                 {
@@ -294,7 +365,7 @@ internal static class PhysicalLowering
 
     private static PhysicalForeignKey ForeignKeyOf(
         EntityModel model,
-        string member,
+        ReferenceModel member,
         IReadOnlyList<ReferenceColumn> parts,
         StateEntity target,
         NamingConvention convention
@@ -311,11 +382,14 @@ internal static class PhysicalLowering
         );
 
         return new PhysicalForeignKey(
-            member,
+            member.Name,
             definition,
             target.Id,
-            EntityColumns.KeyMemberNames(target.Model)
-        );
+            [.. EntityColumns.KeyMemberNames(target.Model).Union(member.Shared.Select(x => x.Part))]
+        )
+        {
+            SharedMembers = [.. member.Shared.Select(x => x.Member)],
+        };
     }
 
     private static IEnumerable<ConstraintDef> UniquesOf(IEnumerable<KeptColumn> kept) =>
@@ -357,9 +431,14 @@ internal static class PhysicalLowering
         );
     }
 
-    private static EntityModel StandIn(string name, EntityModel? target, KeptColumn? frozen) =>
+    private static EntityModel StandIn(
+        string name,
+        EntityModel? target,
+        KeptColumn? frozen,
+        IEnumerable<EntityModel> referring
+    ) =>
         target is not null && EntityColumns.HasIdentity(target)
-            ? DeclarationRules.KeyOnly(target)
+            ? DeclarationRules.KeyOnly(target, referring)
             : KeptKeys.WithKeyOf(
                 new EntityModel(
                     name,

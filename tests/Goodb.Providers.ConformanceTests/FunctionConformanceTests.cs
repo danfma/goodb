@@ -186,7 +186,9 @@ public sealed class FunctionConformanceTests
             return
             [
                 FormattableString.Invariant($"{scalars}"),
-                FormattableString.Invariant($"{fractions}"),
+                FormattableString.Invariant(
+                    $"{fractions.Single} {fractions.Double} {fractions.Exact} {fractions.WidenedLong} {fractions.WidenedExact} {fractions.Literal}"
+                ),
                 $"{moments.Instant == instant} {moments.Instant?.Kind} {moments.WallClock == wallClock}",
                 FormattableString.Invariant($"{moments.Date:O} {moments.Time:O}"),
                 $"{moments.Json} {moments.Exact}",
@@ -196,7 +198,7 @@ public sealed class FunctionConformanceTests
         string[] expected =
         [
             $"SameScalarsResult {{ Text = it's, Letter = c, Tiny = 200, Short = 3, Whole = 4, Long = 5000000000, Flag = True, Key = {key} }}",
-            "SameFractionsResult { Single = 1.5, Double = 2.25, Exact = 3.75, WidenedLong = 7, WidenedExact = 7, Literal = 1.5 }",
+            "1.5 2.25 3.75 7 7 1.5",
             "True Utc True",
             "2026-01-02 03:04:00.0000000",
             "[1] [1,  2]",

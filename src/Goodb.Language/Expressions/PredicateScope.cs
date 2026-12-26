@@ -28,8 +28,30 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     public CompositeValue? Key { get; init; }
 }
 
-/// <summary>A composite key as an expression reads it: the entity whose key it is, and each column of it.</summary>
-internal sealed record CompositeValue(CatalogEntity Entity, IReadOnlyList<Operand> Parts);
+/// <summary>
+/// A key of several columns as an expression reads it: the entity whose key it is, each column of it, and what each one
+/// holds, as the column of the table of the entity that it matches.
+/// </summary>
+internal sealed record CompositeValue(
+    CatalogEntity Entity,
+    IReadOnlyList<Operand> Parts,
+    IReadOnlyList<string> Held
+)
+{
+    /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
+    public Operand? Part(string held)
+    {
+        for (var i = 0; i < Held.Count; i++)
+        {
+            if (Held[i] == held)
+            {
+                return Parts[i];
+            }
+        }
+
+        return null;
+    }
+}
 
 /// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
 internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)

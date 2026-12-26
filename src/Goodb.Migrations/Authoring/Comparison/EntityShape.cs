@@ -94,6 +94,9 @@ internal sealed record MemberShape(
     /// </summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    /// <summary>The parts that members of the owner hold, as they are written; none for most references.</summary>
+    public EquatableArray<string> Shared { get; init; } = new([]);
+
     public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
 }
 

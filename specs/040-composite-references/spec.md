@@ -74,10 +74,49 @@ with several columns. A rename of the reference or of a part of the key renames 
 A member that stays and is held by other columns than it was is a change for `declare`.
 The columns that are kept do not follow a rename of a part of the key: restore them under the name the part had.
 
+## A reference that shares members of its owner
+
+```goql
+@unique(tenant_id, id)
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student: Student(tenant_id: tenant_id);   // FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
+}
+```
+
+Before the colon, a member of the target; after it, the member of the owner that holds it. PostgreSQL does not apply row
+level security when it checks a foreign key, so only a key that includes the tenant stops a row from pointing at a row of
+another tenant.
+
+- What is referred to is the primary key of the target and the members named. Names that are all in the primary key: the
+  foreign key goes to it. Otherwise the target needs a `@unique` over exactly the primary key and them, in any order, and
+  the foreign key follows the order of that constraint.
+- The members not named get a column each. At least one has to remain.
+- The member of the owner has the type of the part, is required, is neither `@generated` nor `@concurrency`, may come from
+  a trait or an `abstract entity`, may be shared by several references, and may be a required reference when the part is
+  a reference to the same entity. A part that is optional is not shared.
+- `Student(tenant_id: tenant_id)?`: only the columns of the reference are optional. With them null there is no reference,
+  and the shared columns are read as null through it (`CASE WHEN own IS NOT NULL`).
+- `e.student = p` writes only the columns of the reference. The shared parts of a key parameter are not used.
+- Every join, navigation, collection, shape, order and comparison uses all the pairs. `owner:` and the other options of a
+  collection are unchanged.
+- A collection option written on a reference whose target has no member of that name stays `ORM300`.
+- Migrations: `.goml` reads the same form. A target with a key of one member only has its foreign key replaced when a
+  reference starts or stops sharing. When the primary key holds the shared member the columns change, and `create` leaves
+  it to `declare`; without `declare` it is `ORM236`. An entity that is kept keeps the columns and the constraints of its
+  references as they were, whatever its targets become, and the rules of shared parts are asked of it again by `restore`.
+  When the part that its column holds has another name by then, `restore` needs `declare` (`ORM236`). While a migration
+  leaves the target without the `@unique`, the reference keeps its columns and has no foreign key.
+
 ## Not done, and left open
 
-Sharing a column between the key of the owner and a reference, and referring to a `@unique` instead of the primary key,
-are not decided. The list of pairs does not forbid either.
+Referring to a `@unique` that does not include the primary key is not decided.
 
 ## Diagnostics
 
@@ -88,3 +127,8 @@ are not decided. The list of pairs does not forbid either.
 | `ORM341` | `@column` on a reference of several columns |
 | `ORM342` | a composite reference or key where one value is expected, or compared with a key of another entity |
 | `ORM343` | an entity with the name of the key type of another one, in its namespace |
+| `ORM350` | a shared part that the target does not have |
+| `ORM351` | a member of the owner that cannot hold the part |
+| `ORM352` | shared parts outside the primary key without a `@unique` over them and it |
+| `ORM353` | every member of the key is shared, so the reference has no column of its own |
+| `ORM354` | shared parts that cannot be read, `?` before the parentheses included |

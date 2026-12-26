@@ -54,7 +54,7 @@ internal static class EntityEmitter
 
         foreach (var reference in EntityColumns.ToOne(entity))
         {
-            foreach (var column in targets.ColumnsOf(reference, convention))
+            foreach (var column in targets.ColumnsOf(entity, reference, convention).Own())
             {
                 var fkClr = EntityKeyProperties.ClrType(column.DslType);
 
@@ -130,7 +130,7 @@ internal static class EntityEmitter
 
         foreach (var reference in EntityColumns.ToOne(entity))
         {
-            foreach (var column in targets.ColumnsOf(reference, convention))
+            foreach (var column in targets.ColumnsOf(entity, reference, convention).Own())
             {
                 var fkClr = EntityKeyProperties.ClrType(column.DslType);
 

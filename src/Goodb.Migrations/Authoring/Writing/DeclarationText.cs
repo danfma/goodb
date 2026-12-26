@@ -65,7 +65,15 @@ internal static class DeclarationText
 
             var optional = isNullable ?? !reference.IsRequired;
 
-            return new MemberText($"{member}: {reference.TargetEntity}{Mark(optional)}", column);
+            var shared =
+                reference.Shared.Count == 0
+                    ? string.Empty
+                    : $"({string.Join(", ", reference.Shared.Select(x => $"{x.Part}: {x.Member}"))})";
+
+            return new MemberText(
+                $"{member}: {reference.TargetEntity}{shared}{Mark(optional)}",
+                column
+            );
         }
 
         var property = entity.Properties.First(x => x.Name == member);

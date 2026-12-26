@@ -295,12 +295,13 @@ internal sealed class EntityAlteration
         var columns = restored.References.FirstOrDefault(x => x.Name == name) is { } reference
             ? Database
                 .References.TargetsOf(_entity, restored)
-                .ColumnsOf(reference, Database.Convention)
+                .ColumnsOf(restored, reference, Database.Convention)
+                .Own()
             : [];
 
         var parts = kept.Parts.ToList();
 
-        if (parts.Count == 1 && columns.Count <= 1)
+        if (parts.Count == 1 && columns.Count <= 1 && parts[0].Referenced.Length == 0)
         {
             return RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location)
                 || RefuseColumnType(
@@ -391,7 +392,7 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        if (from == to && !IsOfLaterEntity(model, name))
+        if (from == to && !IsOfLaterEntity(model, name) && HoldsWhatItDid(model, name))
         {
             return false;
         }
@@ -406,6 +407,31 @@ internal sealed class EntityAlteration
 
         return true;
     }
+
+    // Whether the member has a column for the same parts of the key as before: one that it starts to share is held by the
+    // owner, and one that it no longer shares would have no value. What cannot be shared yet is told at the end.
+    private bool HoldsWhatItDid(EntityModel model, string name)
+    {
+        var reference = model.References.FirstOrDefault(x => x.Name == name);
+        var targets = Database.References.TargetsOf(_entity, model);
+
+        return reference is null
+            || targets.SharedProblemOf(model, reference, Database.Convention)
+                is { HoldsColumns: false }
+            || OwnParts(Model, name).SetEquals(OwnParts(model, name));
+    }
+
+    private HashSet<string> OwnParts(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is { } reference
+            ?
+            [
+                .. Database
+                    .References.TargetsOf(_entity, model)
+                    .ColumnsOf(model, reference, Database.Convention)
+                    .Own()
+                    .Select(x => x.Referenced),
+            ]
+            : [];
 
     // Whether only the key of what comes later says if the member is held by other columns: it had a column of its own,
     // or already waits for one.
@@ -510,10 +536,25 @@ internal sealed class EntityAlteration
         Rekey(_migration.ReferenceFills, from, to);
         Rekey(_migration.LaterKeys, from, to);
         Replace(model, location);
+        RenameShared(from, to, location);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
         _entity.Traces[to] = _migration.Trace(location, "named");
 
         return true;
+    }
+
+    // Those that name the member as a part of what they refer to go on naming it.
+    private void RenameShared(string from, string to, LocationInfo location)
+    {
+        foreach (var (owner, member) in Database.References.Of(_entity))
+        {
+            var renamed = owner.Model.WithPartRenamed(member, from, to);
+
+            if (renamed != owner.Model)
+            {
+                Database.Replace(owner, renamed, Database.Touch(location));
+            }
+        }
     }
 
     private bool Keep(KeepMember change)

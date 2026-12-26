@@ -39,17 +39,25 @@ internal sealed record ElementKeyPath(
                 continue;
             }
 
-            // Only the members of the key count, so the convention of the column names does not.
+            // Only the members of what is referred to count, so the convention of the column names does not.
             if (
                 entities.Target(element, reference) is not { } target
-                || entities.KeyOf(target, NamingConvention.Verbatim)
-                    is not { Problem: KeyProblem.None } key
+                || entities.KeyOf(target, NamingConvention.Verbatim).Problem != KeyProblem.None
             )
             {
                 return null;
             }
 
-            paths.Add(new ElementKeyPath(name, [.. key.Columns.Select(x => x.Path.ToList())]));
+            paths.Add(
+                new ElementKeyPath(
+                    name,
+                    [
+                        .. entities
+                            .ColumnsOf(element, reference, NamingConvention.Verbatim)
+                            .Select(x => x.Path.ToList()),
+                    ]
+                )
+            );
         }
 
         return paths;

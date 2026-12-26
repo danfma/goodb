@@ -241,3 +241,33 @@ query reversed_addresses() {
   from a in Account
   select { address = reversed(a.address), feeling = reversed(a.feeling) }
 }
+
+@table("column_pupils")
+@primary(tenant, id)
+entity Pupil {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  id: Uuid @postgres::column_type("text");
+  name: String;
+}
+
+@table("column_seats")
+entity Seating {
+  id: Int @primary;
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  pupil: Pupil(tenant: tenant)?;
+}
+
+mutation add_pupil(tenant: Uuid, id: Uuid, name: String) {
+  insert Pupil p { p.tenant = tenant, p.id = id, p.name = name }
+}
+
+mutation add_seating(id: Int, tenant: Uuid, pupil: Pupil) {
+  insert Seating s { s.id = id, s.tenant = tenant, s.pupil = pupil }
+}
+
+query seatings_of(pupil: Pupil) {
+  from s in Seating
+  where s.pupil == pupil
+  order by s.pupil
+  select s { id, pupil: { id, name } }
+}

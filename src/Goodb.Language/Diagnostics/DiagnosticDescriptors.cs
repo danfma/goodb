@@ -1257,6 +1257,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A shared part that is no member of the target (040).</summary>
+    public static readonly DiagnosticDescriptor UnknownSharedPart = new(
+        id: "ORM350",
+        title: "Shared part that the target does not have",
+        messageFormat: "Reference '{0}' targets '{1}', which has no member '{2}' that a column holds",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member of the owner that cannot hold a part of what is referred to (040).</summary>
+    public static readonly DiagnosticDescriptor UnfitSharedMember = new(
+        id: "ORM351",
+        title: "Member that cannot hold a shared part",
+        messageFormat: "Reference '{0}' cannot take '{2}' of '{1}' from '{3}': {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Parts outside the primary key that no @unique holds with it (040).</summary>
+    public static readonly DiagnosticDescriptor SharedPartWithoutUnique = new(
+        id: "ORM352",
+        title: "Shared parts without a unique constraint",
+        messageFormat: "Reference '{0}' refers to '{1}' by more than its primary key; add {2} to '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Every member of the key is shared (040).</summary>
+    public static readonly DiagnosticDescriptor NoColumnOfItsOwn = new(
+        id: "ORM353",
+        title: "Reference without a column of its own",
+        messageFormat: "Reference '{0}' names every member of the key of '{1}', so no column is left for it to hold; leave one out",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Shared parts that say nothing (040).</summary>
+    public static readonly DiagnosticDescriptor UnreadableSharedParts = new(
+        id: "ORM354",
+        title: "Shared parts that cannot be read",
+        messageFormat: "Reference '{0}' to '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration could not be parsed (031).</summary>
     public static readonly DiagnosticDescriptor MigrationSyntaxError = new(
         id: "ORM230",

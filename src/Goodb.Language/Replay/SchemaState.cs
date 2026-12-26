@@ -90,6 +90,12 @@ internal sealed record KeptColumn(
     /// <summary>The columns after the first, of a reference to a key of several.</summary>
     public EquatableArray<KeptPart> More { get; init; } = new([]);
 
+    /// <summary>
+    /// The columns that the reference had when it was kept, in the order of the key, those that its owner holds among
+    /// them. A kept entity changes no member, so that they are its columns until it is restored or dropped.
+    /// </summary>
+    public IReadOnlyList<ReferenceColumn> Held { get; init; } = [];
+
     /// <summary>Every column that the member left, each with the part of the key that it holds.</summary>
     public IEnumerable<KeptPart> Parts =>
         More.Prepend(new KeptPart(Column, Referenced, Type, Suffix) { ColumnType = ColumnType });

@@ -690,7 +690,7 @@ internal sealed class SchemaParser
             }
         }
 
-        if (_members.ReadType(nameToken) is not { } signature)
+        if (_members.ReadType(nameToken, entity) is not { } signature)
         {
             _tokens.SkipStatement();
 

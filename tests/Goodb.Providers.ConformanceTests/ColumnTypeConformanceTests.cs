@@ -209,6 +209,22 @@ public sealed class ColumnTypeConformanceTests
     }
 
     [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_shared_part_of_a_key_is_compared_as_its_column(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPupil(Grace, Ada, "ada");
+        await session.AddSeating(1, Grace, new PupilKey(Grace, Ada));
+
+        var seated = await session.SeatingsOf(new PupilKey(Grace, Ada)).SingleAsync();
+
+        await Assert.That(seated.Id).IsEqualTo(1);
+        await Assert.That(seated.Pupil!.Name).IsEqualTo("ada");
+    }
+
+    [Test]
     public async Task A_key_in_a_text_column_is_found_through_its_index()
     {
         await using var harness = await ProviderHarness.CreateExplainingPostgresAsync();

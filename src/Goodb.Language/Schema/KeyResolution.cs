@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>Which rule of shared parts a reference breaks (040).</summary>
+internal enum SharedProblemKind
+{
+    /// <summary>A part that is no member of the target with a column.</summary>
+    UnknownPart,
+
+    /// <summary>A member of the owner that cannot hold the part.</summary>
+    UnfitMember,
+
+    /// <summary>The target has no <c>@unique</c> over its key and the parts.</summary>
+    NoUnique,
+
+    /// <summary>Every member of the key is shared, so the reference has no column of its own.</summary>
+    NothingLeft,
+
+    /// <summary>A part and the member that holds it have two column types (044).</summary>
+    TwoColumnTypes,
+
+    /// <summary>Parts that are written in a way that says nothing.</summary>
+    Unreadable,
+
+    /// <summary>A collection option written on a reference: no member of the target has that name.</summary>
+    CollectionOption,
+}
+
+/// <summary>Why the shared parts of a reference cannot be held.</summary>
+/// <param name="Kind">The rule.</param>
+/// <param name="Location">Where it is broken.</param>
+/// <param name="Said">What the message says, after the name of the reference and that of its target.</param>
+internal sealed record SharedProblem(
+    SharedProblemKind Kind,
+    LocationInfo Location,
+    EquatableArray<string> Said
+)
+{
+    /// <summary>
+    /// Whether the reference has its shared columns all the same, as when only a type differs or the target has no
+    /// constraint over them, which a migration passes through between the statement of the target and that of the owner.
+    /// </summary>
+    public bool HoldsColumns { get; init; }
+}
+
+/// <summary>The columns of a reference, with what is wrong with its shared parts.</summary>
+internal sealed record ResolvedReference(
+    IReadOnlyList<ReferenceColumn> Columns,
+    SharedProblem? Problem = null
+);
+
+/// <summary>
+/// The columns of keys and of references, as one walk over the entities: what is followed is held, so that a key or a
+/// reference that leads back to itself ends.
+/// </summary>
+internal sealed class KeyResolution<TEntity>(
+    Func<TEntity, EntityModel> model,
+    Func<TEntity, ReferenceModel, TEntity?> target,
+    NamingConvention convention
+)
+    where TEntity : class
+{
+    private readonly List<TEntity> _keys = [];
+    private readonly HashSet<(TEntity Owner, string Member)> _references = [];
+
+    public EntityKey KeyOf(TEntity entity)
+    {
+        var declared = model(entity);
+
+        if (EntityColumns.SingleKey(declared) is { } single)
+        {
+            return EntityKey.Of([
+                new KeyColumn(
+                    EntityColumns.ValueColumn(single, convention),
+                    single.DslType,
+                    new EquatableArray<string>([single.Name]),
+                    new EquatableArray<string>([single.Name])
+                )
+                {
+                    ColumnType = single.ColumnType,
+                },
+            ]);
+        }
+
+        var members = EntityColumns.KeyMemberNames(declared);
+
+        // A key of one reference is no key that another could hold.
+        if (members.Count < 2)
+        {
+            return EntityKey.Without(KeyProblem.Missing);
+        }
+
+        _keys.Add(entity);
+
+        try
+        {
+            return CompositeKey(entity, declared, members);
+        }
+        finally
+        {
+            _keys.RemoveAt(_keys.Count - 1);
+        }
+    }
+
+    public ResolvedReference ColumnsOf(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity? referred
+    ) =>
+        ColumnsOf(
+            owner,
+            reference,
+            referred,
+            referred is null ? EntityKey.Without(KeyProblem.Missing) : KeyOf(referred)
+        );
+
+    // With the key at hand: asking for it again at each level of a key doubles the work at each.
+    private ResolvedReference ColumnsOf(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity? referred,
+        EntityKey key
+    )
+    {
+        if (reference.Shared.Count == 0 || referred is null || key.Problem != KeyProblem.None)
+        {
+            return new ResolvedReference(Plain(reference, key));
+        }
+
+        if (!_references.Add((owner, reference.Name)))
+        {
+            var first = reference.Shared[0];
+
+            return new ResolvedReference(
+                Plain(reference, key),
+                new SharedProblem(
+                    SharedProblemKind.UnfitMember,
+                    first.Location,
+                    new EquatableArray<string>([
+                        first.Part,
+                        first.Member,
+                        "it is held through this reference itself",
+                    ])
+                )
+            );
+        }
+
+        try
+        {
+            return new SharedReference<TEntity>(this, model, target, convention).Resolve(
+                owner,
+                reference,
+                referred,
+                key
+            );
+        }
+        finally
+        {
+            _references.Remove((owner, reference.Name));
+        }
+    }
+
+    /// <summary>The columns of a reference that shares nothing: one for each column of the key.</summary>
+    public IReadOnlyList<ReferenceColumn> Plain(ReferenceModel reference, EntityKey key)
+    {
+        if (!key.IsComposite)
+        {
+            var single = key.Columns.Count > 0 ? key.Columns[0] : null;
+
+            return
+            [
+                new ReferenceColumn(
+                    EntityColumns.ForeignKeyColumn(reference, convention),
+                    single?.Column ?? "id",
+                    single?.DslType ?? "Uuid",
+                    single?.Path ?? new EquatableArray<string>(["id"]),
+                    new EquatableArray<string>([reference.Name, "id"])
+                )
+                {
+                    ColumnType = single?.ColumnType,
+                },
+            ];
+        }
+
+        return [.. key.Columns.Select(x => OfPart(reference, x))];
+    }
+
+    /// <summary>The column that a reference to a key of several has for one of its parts.</summary>
+    public ReferenceColumn OfPart(ReferenceModel reference, KeyColumn part) =>
+        new(
+            string.Join(
+                "_",
+                part.Names.Prepend(reference.Name)
+                    .Select(n => NamingConventions.Resolve(n, null, convention))
+            ),
+            part.Column,
+            part.DslType,
+            part.Path,
+            new EquatableArray<string>([reference.Name, .. part.Names])
+        )
+        {
+            ColumnType = part.ColumnType,
+        };
+
+    private EntityKey CompositeKey(
+        TEntity entity,
+        EntityModel declared,
+        IReadOnlyList<string> members
+    )
+    {
+        var columns = new List<KeyColumn>();
+
+        foreach (var member in members)
+        {
+            if (declared.Properties.FirstOrDefault(x => x.Name == member) is { } property)
+            {
+                Add(
+                    columns,
+                    new KeyColumn(
+                        EntityColumns.ValueColumn(property, convention),
+                        property.DslType,
+                        new EquatableArray<string>([member]),
+                        new EquatableArray<string>([member])
+                    )
+                    {
+                        ColumnType = property.ColumnType,
+                    }
+                );
+            }
+            else if (
+                EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == member) is { } reference
+            )
+            {
+                var next = target(entity, reference);
+
+                if (next is null)
+                {
+                    return EntityKey.Without(KeyProblem.Unreachable);
+                }
+
+                if (_keys.Contains(next))
+                {
+                    return EntityKey.Without(KeyProblem.Cycle);
+                }
+
+                var key = KeyOf(next);
+
+                if (key.Problem != KeyProblem.None)
+                {
+                    return key.Problem == KeyProblem.Missing
+                        ? EntityKey.Without(KeyProblem.Unreachable)
+                        : key;
+                }
+
+                foreach (var column in ColumnsOf(entity, reference, next, key).Columns)
+                {
+                    // A shared column is that of the member that holds it, which the key may name too.
+                    Add(
+                        columns,
+                        new KeyColumn(
+                            column.Column,
+                            column.DslType,
+                            column.IsShared
+                                ? column.HolderPath
+                                : new EquatableArray<string>([member, .. column.Path]),
+                            column.Names
+                        )
+                        {
+                            ColumnType = column.ColumnType,
+                        }
+                    );
+                }
+            }
+            else
+            {
+                return EntityKey.Without(KeyProblem.Missing);
+            }
+
+            if (columns.Count > KeyColumns.MaxColumns)
+            {
+                return EntityKey.Without(KeyProblem.TooWide);
+            }
+        }
+
+        return EntityKey.Of(columns);
+    }
+
+    private static void Add(List<KeyColumn> columns, KeyColumn column)
+    {
+        if (columns.All(x => x.Column != column.Column))
+        {
+            columns.Add(column);
+        }
+    }
+}

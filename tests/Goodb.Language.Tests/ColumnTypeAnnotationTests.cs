@@ -124,6 +124,21 @@ public sealed class ColumnTypeAnnotationTests
         await Assert.That(Ids(schema)).IsEqualTo("ORM393");
     }
 
+    [Test]
+    [Arguments("", "@postgres::column_type(\"text\")", "ORM394")]
+    [Arguments("@postgres::column_type(\"text\")", "", "ORM394")]
+    [Arguments("@postgres::column_type(\"text\")", "@postgres::column_type(\"text\")", "")]
+    public async Task A_shared_column_has_one_type(string ofPart, string ofMember, string ids)
+    {
+        var schema = Read(
+            $"module d; @primary(tenant, id) entity Student {{ tenant: Uuid {ofPart}; id: Int; }} "
+                + $"entity Enrollment {{ id: Int @primary; tenant: Uuid {ofMember}; "
+                + "student: Student(tenant: tenant); }"
+        );
+
+        await Assert.That(Ids(schema)).IsEqualTo(ids);
+    }
+
     private static string Member(string dslType, string type) =>
         $"module d; entity E {{ id: Int @primary; a: {dslType} @postgres::column_type(\"{type}\"); }}";
 

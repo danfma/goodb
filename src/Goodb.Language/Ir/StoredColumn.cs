@@ -17,6 +17,7 @@ internal sealed record StoredColumn(DatabaseColumnType? ColumnType, GoodbType Va
         {
             ColumnExpr x => new StoredColumn(x.ColumnType, x.Type, x.IsKey),
             GroupExpr x => Of(x.Inner),
+            GuardedExpr x => Of(x.Value),
             ScalarExpr { Block.Items: [ExpressionItem item, ..] } => Of(item.Expr),
             AggregateExpr
             {

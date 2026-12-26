@@ -104,6 +104,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         )
         && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
         && Matches(provider, "seats", await Seats(session), "2/10:00Utc 1:1,2 1/1,2 none")
+        && Matches(provider, "loans", await Loans(session), "mine none")
         && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
         && Matches(
             provider,
@@ -362,6 +363,33 @@ static async Task<string> Seats(ISession session)
     }
 
     read.Append(await session.GetAsync<Seat>(new SeatKey(row, 4)) is null ? "none" : "some");
+
+    return read.ToString();
+}
+
+// Two tenants have a locker of the same number: a loan takes that of its own tenant, and one without a locker reads none.
+static async Task<string> Loans(ISession session)
+{
+    var tenant = Random.Shared.Next(1, int.MaxValue - 1);
+    var lent = Random.Shared.Next();
+    var reserved = Random.Shared.Next();
+
+    await session.AddLocker(tenant, 7, "mine");
+    await session.AddLocker(tenant + 1, 7, "theirs");
+    await session.Lend(lent, tenant, new LockerKey(tenant + 1, 7));
+    await session.Reserve(reserved, tenant);
+
+    var read = new StringBuilder();
+
+    await foreach (var loan in session.LoanById(lent))
+    {
+        read.Append(loan.Locker?.Label ?? "none").Append(' ');
+    }
+
+    await foreach (var loan in session.LoanById(reserved))
+    {
+        read.Append(loan.Locker?.Label ?? "none");
+    }
 
     return read.ToString();
 }
