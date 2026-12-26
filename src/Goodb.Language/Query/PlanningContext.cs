@@ -115,7 +115,7 @@ internal sealed class PlanningContext(
             block.Distinct
             && block
                 .Items.OfType<ExpressionItem>()
-                .Any(x => x.DistinctAs is { IsComparable: false });
+                .Any(x => x.ValueType is { IsComparable: false });
 
         if (comparesNone)
         {

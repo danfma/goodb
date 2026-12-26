@@ -1116,8 +1116,8 @@ entity Invoice {
 
 - The key of the element ends the order, so two elements that agree in every member named still come in the same order on every
   read. An element without a primary key cannot be in a `List` (`ORM181`).
-- A member is a value member of the element of any type but `Bool`, `Json` and `JsonText` (`ORM176`). References are not members
-  to order by.
+- A member is a value member of the element of any type but `Bool`, `Bytes`, `Json` and `JsonText` (`ORM176`). References are
+  not members to order by.
 - Values order as in a query's [`order by`](queries-and-mutations.md#order): a missing value first when ascending and last when
   descending, texts by the collation of the database.
 - A shape does not have to select the members that order: the statement uses them all the same.
@@ -1231,7 +1231,7 @@ query invoice_discounts(id: Long) {
 `invoice.Discounts["SPRING"].Amount` reads one. A shape that leaves `code` out, as here, has it as the key and not in the element.
 
 - The member is a required value member of the element whose type is `K`; a custom scalar counts as its base (`ORM178`). `K` is
-  any type a primary key takes: every value type but `Json` and `JsonText` (`ORM180`).
+  any type a primary key takes: every value type but `Bytes`, `Json` and `JsonText` (`ORM180`).
 - One owner cannot have two elements under one key, so a primary key or a `@unique` of the element has to be made of the member,
   the reference to the owner, or both (`ORM179`, which shows the `@unique` to write).
 - Texts are compared by .NET by ordinal. The order in which a dictionary is enumerated is not specified.
@@ -1271,8 +1271,8 @@ has, SQLite in the order they were inserted. Do not depend on either; sort the e
 
 **Types.** An element or a value of a `Map` is a `String`, `Char`, `Byte`, `Short`, `Int`, `Long`, `Decimal`, `Bool`, `Uuid`,
 `DateTime`, `LocalDateTime`, `Date` or `Time`, an alias of one, or a scalar without constraints over one. A key of a `Map` is any
-of these but `Decimal`, because `1.5` and `1.50` are one key in C# and two in JSON. `Float`, `Double`, `Json` and `JsonText` are
-refused (`ORM330`).
+of these but `Decimal`, because `1.5` and `1.50` are one key in C# and two in JSON. `Float`, `Double`, `Bytes`, `Json`
+and `JsonText` are refused (`ORM330`).
 
 **What a column cannot say.** Neither database checks the items of a column. So a scalar with constraints is not an element
 (`ORM331`), and the member takes no `@primary`, `@unique`, `@concurrency`, `@generated`, `@default` or constraint (`ORM332`);

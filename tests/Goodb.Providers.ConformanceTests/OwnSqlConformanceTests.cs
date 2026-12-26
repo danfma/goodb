@@ -106,6 +106,7 @@ public sealed class OwnSqlConformanceTests
             .SingleOrDefaultAsync();
 
         await Assert.That(written).IsEqualTo(1);
+
         await Assert.That(free).IsEqualTo(new Job(2, null));
     }
 

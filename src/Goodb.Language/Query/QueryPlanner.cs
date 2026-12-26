@@ -282,7 +282,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         [
             .. columns.Select(x => new ExpressionItem(x)
             {
-                DistinctAs = values.Contains(x.Column) ? x.Type : null,
+                ValueType = values.Contains(x.Column) ? x.Type : null,
             }),
         ];
     }

@@ -41,4 +41,5 @@ create entity Upload {
   digest: Bytes @unique;
   previous: Bytes?;
   shelf: Shelf;
+  replaced: Upload?;
 }

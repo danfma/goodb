@@ -25,6 +25,7 @@ public sealed class GoodbTypeTests
     [Arguments("LocalDateTime")]
     [Arguments("Date")]
     [Arguments("Time")]
+    [Arguments("Bytes")]
     [Arguments("Json")]
     [Arguments("JsonText")]
     public async Task A_type_is_held_by_reference_where_its_CSharp_type_is_one(string name)
@@ -33,6 +34,8 @@ public sealed class GoodbTypeTests
 
         await Assert.That(isMapped).IsTrue();
 
-        await Assert.That(GoodbType.From(name).IsHeldByReference).IsEqualTo(clrType is "string");
+        await Assert
+            .That(GoodbType.From(name).IsHeldByReference)
+            .IsEqualTo(clrType is "string" or "byte[]");
     }
 }

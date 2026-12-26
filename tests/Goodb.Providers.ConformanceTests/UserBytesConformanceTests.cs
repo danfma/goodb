@@ -62,6 +62,24 @@ public sealed class UserBytesConformanceTests
         await Assert.That(uploads[1].Previous).IsEqualTo(changed);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task It_comes_through_an_optional_reference_of_a_collection(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.ReplaceUpload(1, 2);
+
+        var shelf = (await session.ShelfReplacements(1).ToListAsync()).Single();
+        var uploads = shelf.Uploads.OrderBy(x => x.Id).ToList();
+
+        await Assert.That(uploads[0].Replaced!.Digest).IsEqualTo(Second);
+        await Assert.That(uploads[0].Replaced!.Previous).IsEqualTo(Empty);
+        await Assert.That(uploads[1].Replaced).IsNull();
+    }
+
     private static async Task<ProviderHarness> SeededAsync(string provider)
     {
         var harness = await ProviderHarness.CreateAsync(provider);

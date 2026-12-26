@@ -65,7 +65,8 @@ A reference is a foreign key, and the provider turns `foreign_keys` on for every
 ## Requirements
 
 - .NET 10+.
-- **SQLite 3.35+** (for `RETURNING`); `bundle_e_sqlite3` ships a newer build.
+- **SQLite 3.35+** (for `RETURNING`), and 3.41+ where a query takes a `List<Bytes>` (for `unhex`); `bundle_e_sqlite3` ships a
+  newer build.
 
 ## Dialect differences vs PostgreSQL (same authored DQL, different SQL)
 

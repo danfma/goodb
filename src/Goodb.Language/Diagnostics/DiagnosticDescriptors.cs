@@ -37,7 +37,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Use a GoodbQL value type such as String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, LocalDateTime, Date, Time, Json, or JsonText (PascalCase; the old lowercase names were removed)."
+        description: "Use a GoodbQL value type such as String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, LocalDateTime, Date, Time, Bytes, Json, or JsonText (PascalCase; the old lowercase names were removed)."
     );
 
     /// <summary>A query selects an entity that is not defined in any schema of the same module.</summary>

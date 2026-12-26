@@ -578,7 +578,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         IReadOnlyList<SqlSelectItem>? told
     )
     {
-        var item = new ExpressionItem(value) { DistinctAs = valueType };
+        var item = new ExpressionItem(value) { ValueType = valueType };
 
         if (!rows.Stages.Current.IsPaged && !rows.IsDistinct)
         {
@@ -671,7 +671,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 items.Add(
                     new ExpressionItem(PredicateTranslator.Output(operand), ValueName + items.Count)
                     {
-                        DistinctAs = operand.Type,
+                        ValueType = operand.Type,
                     }
                 );
             }

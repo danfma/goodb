@@ -34,6 +34,9 @@ internal readonly record struct GoodbType
     /// <summary>Whether values are a run of bytes, which C# holds as a <c>byte[]</c> (054).</summary>
     public bool IsBinary => Name == "Bytes";
 
+    /// <summary>Whether a value of the type can be written in GoodbQL. Bytes only come as a parameter.</summary>
+    public bool HasLiteral => !IsBinary;
+
     /// <summary>Whether C# holds a value of the type by reference, so that an optional one has no <c>Value</c>.</summary>
     public bool IsHeldByReference => Name == "String" || IsJson || IsBinary;
 
@@ -64,8 +67,6 @@ internal readonly record struct GoodbType
     public bool CanOrderList => IsSortable && Name != "Bool";
 
     public static GoodbType Byte { get; } = new("Byte");
-
-    public static GoodbType Bytes { get; } = new("Bytes");
 
     public static GoodbType Char { get; } = new("Char");
 

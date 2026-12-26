@@ -12,7 +12,8 @@ namespace Goodb.Provider.Sqlite;
 /// <c>Microsoft.Data.Sqlite.Core</c> with the static <c>e_sqlite3</c> bundle and initializes the native
 /// provider explicitly via <see cref="SQLitePCL.Batteries_V2.Init"/> (no reflective auto-discovery —
 /// mirroring the Npgsql-slim discipline, research D11). Supports file and shared in-memory databases; no
-/// Docker. Minimum engine: SQLite 3.35 (for <c>RETURNING</c>); the bundle ships a newer build.
+/// Docker. Minimum engine: SQLite 3.35 (for <c>RETURNING</c>), and 3.41 where a query takes a
+/// <c>List&lt;Bytes&gt;</c> (for <c>unhex</c>); the bundle ships a newer build.
 /// </summary>
 public static class GoodbSqlite
 {

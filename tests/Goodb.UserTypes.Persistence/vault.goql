@@ -13,6 +13,7 @@ entity Upload {
   digest: Digest @unique;
   previous: Digest?;
   shelf: Shelf;
+  replaced: Upload?;
 }
 
 mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
@@ -35,6 +36,10 @@ mutation succeed(id: Int, next: Int, digest: Digest) {
   update Upload u where u.id == next set { u.previous = written }
 }
 
+mutation replace_upload(id: Int, replaced: Int) {
+  update Upload u where u.id == id set { u.replaced = replaced }
+}
+
 query upload_by_digest(digest: Digest) { from u in Upload where u.digest == digest select u }
 
 query uploads_of(digests: List<Digest>) {
@@ -54,4 +59,11 @@ query shelf_uploads(id: Int) {
   from s in Shelf
   where s.id == id
   select s { id, uploads: { id, digest, previous } }
+}
+
+# A required digest that is there only where the upload it belongs to is.
+query shelf_replacements(id: Int) {
+  from s in Shelf
+  where s.id == id
+  select s { id, uploads: { id, replaced: { digest, previous } } }
 }

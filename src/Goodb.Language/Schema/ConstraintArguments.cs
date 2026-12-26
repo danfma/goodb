@@ -149,11 +149,9 @@ internal static class ConstraintArguments
                 && RealLiteral.IsInRange(argument.Value, dslType),
             "String" or "Char" => argument.IsString,
             "Bool" => !argument.IsString && argument.Value is "true" or "false",
-            // No literal is bytes.
-            "Bytes" => false,
             "Json" or "JsonText" => argument.IsString
                 && JsonDocumentText.IsValid(argument.Value, dslType),
-            _ => true,
+            _ => GoodbType.From(dslType).HasLiteral,
         };
 
     public static string HowToWrite(string dslType) =>

@@ -62,6 +62,7 @@ public sealed class BytesMigrationConformanceTests
             .IsEqualTo(string.Empty);
 
         await Assert.That(project.WritesNothingMore(Second)).IsTrue();
+
         await Assert.That(MigrationScript.Write(second.Sequence, "1").Script!).Contains("bytea");
     }
 

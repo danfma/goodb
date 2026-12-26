@@ -55,7 +55,7 @@ internal sealed class RowColumns : IShapeColumns
     public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
         var type = GoodbType.From(member.DslType);
-        var ordinal = Select(new ExpressionItem(column) { DistinctAs = type }, width: 1);
+        var ordinal = Select(new ExpressionItem(column) { ValueType = type }, width: 1);
 
         return new RowRead(ordinal, type, ReadAs(member), presence == ColumnPresence.Optional)
         {
@@ -71,7 +71,7 @@ internal sealed class RowColumns : IShapeColumns
         CSharpType? converted = null
     )
     {
-        var ordinal = Select(new ExpressionItem(value) { DistinctAs = type }, width: 1);
+        var ordinal = Select(new ExpressionItem(value) { ValueType = type }, width: 1);
 
         return new RowRead(ordinal, type, clrType, presence == ColumnPresence.Optional)
         {
@@ -144,7 +144,7 @@ internal sealed class ElementColumns : IShapeColumns
 
     /// <summary>The columns as the select list of the elements.</summary>
     public IReadOnlyList<SqlSelectItem> Items =>
-        [.. _expressions.Select((x, i) => new ExpressionItem(x) { DistinctAs = _types[i] })];
+        [.. _expressions.Select((x, i) => new ExpressionItem(x) { ValueType = _types[i] })];
 
     public ResultValue ReadValue(
         SqlExpr value,

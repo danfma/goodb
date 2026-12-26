@@ -551,10 +551,10 @@ internal abstract record SqlSelectItem;
 internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem
 {
     /// <summary>
-    /// The type of the value, where rows are told apart by it, and of each column of a collection, which SQLite needs to
-    /// send a <c>Bytes</c> in JSON (054). Null where neither asks.
+    /// The type of the value. A <c>distinct</c> tells rows apart by it, and SQLite sends a column of a collection in
+    /// JSON as it says (054). Null for a column that is no value of its own, such as the key of a reference.
     /// </summary>
-    public GoodbType? DistinctAs { get; init; }
+    public GoodbType? ValueType { get; init; }
 }
 
 /// <summary>

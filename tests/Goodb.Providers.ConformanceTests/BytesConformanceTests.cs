@@ -96,6 +96,7 @@ public sealed class BytesConformanceTests
             .ToListAsync();
 
         var none = await session.AttachmentsIn([]).ToListAsync();
+
         var emptyListed = await session.AttachmentsIn([Empty]).ToListAsync();
         var twins = await session.AttachmentTwins(3).ToListAsync();
 
@@ -129,6 +130,7 @@ public sealed class BytesConformanceTests
             .ToListAsync();
 
         var records = await session.AttachmentRecords().ToListAsync();
+
         var sizes = await session.DistinctPreviews().ToListAsync();
 
         await Assert.That(replaced!.Preview!.SequenceEqual(Edges)).IsTrue();
@@ -204,6 +206,7 @@ public sealed class BytesConformanceTests
             .IsTrue();
 
         await Assert.That(await session.GetAsync<Attachment>(99)).IsNull();
+
         await Assert.That(async () => await session.SetCode(1, [1])).Throws<DbException>();
         await Assert.That(async () => await session.SetCode(1, [1, 2, 3])).Throws<DbException>();
         await Assert.That(async () => await session.SetTag(1, [])).Throws<DbException>();

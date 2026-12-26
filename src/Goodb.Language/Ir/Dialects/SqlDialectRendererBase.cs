@@ -756,7 +756,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 Enumerable
                     .Range(0, items.Count)
                     .Where(x => !ordered.Contains(x))
-                    .Select(x => ElementOrder(x, items[x].DistinctAs ?? GoodbType.String))
+                    .Select(x => ElementOrder(x, items[x].ValueType ?? GoodbType.String))
             );
         }
         else if (block.OrderBy.Count > 0)
@@ -884,7 +884,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderItem(ExpressionItem item, bool distinct, bool numbered)
     {
         var sql =
-            distinct && item.DistinctAs is { } type
+            distinct && item.ValueType is { } type
                 ? RenderOperand(RenderExpr(item.Expr, numbered), type)
                 : RenderExpr(item.Expr, numbered);
 

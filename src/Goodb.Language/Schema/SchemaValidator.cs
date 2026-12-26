@@ -517,8 +517,7 @@ internal static class SchemaValidator
             ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length =>
                 type.IsText || type.IsBinary,
             ConstraintKind.Regex => type.IsText,
-            // A list of values is written as literals, which bytes have none of.
-            ConstraintKind.OneOf => type.IsComparable && !type.IsBinary,
+            ConstraintKind.OneOf => type.IsComparable && type.HasLiteral,
             ConstraintKind.Max
             or ConstraintKind.Min
             or ConstraintKind.MaxExclusive

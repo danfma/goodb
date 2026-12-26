@@ -1120,6 +1120,7 @@ internal static class ValueTypes
         "LocalDateTime",
         "Date",
         "Time",
+        "Bytes",
         "Json",
         "JsonText",
     ];

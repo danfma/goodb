@@ -95,9 +95,7 @@ internal static class ShapeWriter
         {
             ColumnPresence.Always => ValueConversion.Read(element.Type, value),
             ColumnPresence.Optional => ValueConversion.Read(element.Type, value, isNullable: true),
-            _ => element.Type.IsHeldByReference
-                ? value + "!"
-                : ValueConversion.Read(element.Type, value + "!.Value"),
+            _ => ValueConversion.Read(element.Type, Present(element, value)),
         };
     }
 
@@ -114,13 +112,14 @@ internal static class ShapeWriter
             return $"{value} switch {{ {{ }} __present => {present}, _ => ({converted.TypeName}?)null }}";
         }
 
-        var held =
-            element.Presence == ColumnPresence.Always ? value
-            : element.ClrType == "string" ? value + "!"
-            : value + "!.Value";
+        var held = element.Presence == ColumnPresence.Always ? value : Present(element, value);
 
         return ValueConversion.FromDatabase(converted, ValueConversion.Read(element.Type, held));
     }
+
+    // A value that is there because its owner is.
+    private static string Present(ElementRead element, string value) =>
+        element.Type.IsHeldByReference ? value + "!" : value + "!.Value";
 
     private static string Construct(Construction construction)
     {

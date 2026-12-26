@@ -52,6 +52,8 @@ entity Attachment {
   required column has no literal to fill the rows that exist with; it is added as optional, or filled from another
   member.
 - **FR-012**: The language server, both grammars and the Zed pins know the name.
+- **FR-013**: The guides say how a session runs SQL written by hand, with what it does not check, and which names of PostgreSQL
+  are syntax and no functions of the schema. Both came up while bytes were read by hand, and `OwnSqlConformanceTests` holds them.
 
 ## Out of scope
 

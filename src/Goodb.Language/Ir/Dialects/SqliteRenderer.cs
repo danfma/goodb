@@ -415,7 +415,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                 "json_group_array("
                 + Transported(
                     elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)),
-                    ((ExpressionItem)collection.Rows.Items[i]).DistinctAs
+                    ((ExpressionItem)collection.Rows.Items[i]).ValueType
                 )
                 + order
                 + ")"
