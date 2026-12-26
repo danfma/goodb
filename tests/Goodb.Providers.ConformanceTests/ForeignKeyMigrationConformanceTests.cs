@@ -14,7 +14,8 @@ public sealed class ForeignKeyMigrationConformanceTests
 {
     private const string Constraints =
         "SELECT conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) "
-        + "FROM pg_constraint WHERE contype = 'f' ORDER BY 1";
+        + "FROM pg_constraint WHERE contype = 'f' "
+        + "AND conrelid::regclass::text NOT LIKE 'isolation.%' ORDER BY 1";
 
     [Test]
     public async Task A_first_migration_creates_the_foreign_keys_of_schema_creation()
@@ -51,7 +52,7 @@ public sealed class ForeignKeyMigrationConformanceTests
 
         try
         {
-            MigrationRunner.Create(SchemaSnapshotRegistry.Current!, directory, "init");
+            MigrationRunner.Create(ArtifactSchema.Current, directory, "init");
             await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
 
             var result = await MigrationRunner.ApplyAsync(dataSource, directory);

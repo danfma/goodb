@@ -37,15 +37,18 @@ internal static class SchemaValidator
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred))
         );
+
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => FilledMemberRules.Problems(x, sessions))
         );
+
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(
                 entities,
                 x => PolicyRules.Problems(x, referred, convention, sessions)
             )
         );
+
         diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(

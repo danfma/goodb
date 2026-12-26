@@ -113,7 +113,7 @@ internal sealed class AssignedValueValidator(
     {
         var parameter = command.Parameters.FirstOrDefault(x => x.Name == assignment.Value.Text);
 
-        if (parameter is null || Holds(assigned, parameter.DslType))
+        if (parameter is null || ValueFit.Holds(assigned, parameter.DslType))
         {
             return null;
         }
@@ -202,19 +202,6 @@ internal sealed class AssignedValueValidator(
 
         return reference is null ? null : entities.Target(root, reference)?.KeyType;
     }
-
-    // The member's own type, or a narrower number of the same family, which loses nothing on either database.
-    public static bool Holds(string memberType, string valueType) =>
-        memberType == valueType
-        || (memberType, valueType)
-            is
-                ("Short", "Byte")
-                or
-                ("Int", "Byte" or "Short")
-                or
-                ("Long", "Byte" or "Short" or "Int")
-                or
-                ("Double", "Float");
 
     // How a literal of the type is written, for the diagnostic.
     private static string Written(string dslType) =>

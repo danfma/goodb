@@ -561,6 +561,7 @@ internal sealed class EntityAlteration
 
         var left = Model.Policies.ToList();
         left.Remove(found);
+
         Replace(
             Model with
             {

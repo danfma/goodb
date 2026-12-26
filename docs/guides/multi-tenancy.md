@@ -82,8 +82,11 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA school GRANT SELECT, INSERT, UPDATE, DELETE O
 Run `ALTER DEFAULT PRIVILEGES` as the role that will create the tables. Grant no `TRUNCATE`: policies do not apply to it.
 
 The first use of a policed entity in a data source asks the database and **throws** when the role is not held, when the
-table has no policy of the expected name, or when another permissive policy of the table applies to the role (PostgreSQL
-would join them with `OR`). A good answer is kept for the life of the data source: a policy dropped later, or a role
+table has no policy of the expected name, when that policy is not the one of the schema, or when another permissive
+policy of the table applies to the role (PostgreSQL would join them with `OR`). Goodb knows its own policy by the comment
+it writes on it, which holds the condition: after a change of the condition, migrate, or the program refuses to run. It
+does not compare the expression that the database holds, so an `ALTER POLICY` by hand that keeps the comment is not
+noticed. A good answer is kept for the life of the data source: a policy dropped later, or a role
 given `BYPASSRLS` later, is not noticed until the program starts again.
 
 The refusal of a role that no policy holds can be turned off, for a tool that has to see every tenant:

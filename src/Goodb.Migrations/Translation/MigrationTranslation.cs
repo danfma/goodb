@@ -120,10 +120,8 @@ internal sealed class MigrationTranslation
             changes
         );
 
-        migration.Add(
-            unit.Statement,
-            changes.InOrder().Concat(PoliciesRemovedBy(unit.Statement, after))
-        );
+        migration.Add(unit.Statement, changes.InOrder().Concat(PoliciesRemovedBy(unit.Statement)));
+
         _tables = after;
     }
 
@@ -151,12 +149,20 @@ internal sealed class MigrationTranslation
 
         var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
 
+        if (PolicyComparison.BringsGuard(_tables, after))
+        {
+            migration.Refuse(
+                unit,
+                "'declare' writes no policy and no session default: make that change outside 'declare'"
+            );
+        }
+
         foreach (var drop in DropsOf(declare, _tables, after, MemberOrigins.Of(unit)))
         {
             migration.Add(declare, [new DropStated(drop)]);
         }
 
-        migration.Add(declare, PoliciesRemovedBy(declare, after));
+        migration.Add(declare, PoliciesRemovedBy(declare));
 
         foreach (var block in blocks)
         {
@@ -169,10 +175,7 @@ internal sealed class MigrationTranslation
     }
 
     // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
-    private static IEnumerable<DropStated> PoliciesRemovedBy(
-        ChangeStatement statement,
-        IReadOnlyList<PhysicalTable> after
-    )
+    private static IEnumerable<DropStated> PoliciesRemovedBy(ChangeStatement statement)
     {
         var alterations = statement switch
         {

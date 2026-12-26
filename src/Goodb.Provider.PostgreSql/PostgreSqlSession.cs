@@ -24,6 +24,8 @@ internal sealed class PostgreSqlSession(
 
     public DialectId Dialect => DialectId.PostgreSql;
 
+    public bool HoldsPolicies => true;
+
     // BEGIN travels with the next statement, so this call has ended before anyone could dispose the session. The one
     // that still runs on a disposed session is another, and nothing must begin beside it.
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)

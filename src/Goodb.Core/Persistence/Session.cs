@@ -35,7 +35,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         where TValues : class, ISessionValues => values.Of<TValues>();
 
     public void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
-        values.Require(tables, db.Dialect);
+        values.Require(tables, db.HoldsPolicies);
 
     public IAsyncEnumerable<TResult> QueryAsync<TResult>(
         CompiledQuery<TResult> query,

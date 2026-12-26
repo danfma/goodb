@@ -32,6 +32,7 @@ internal static class PostgreSqlChangeSql
             [
                 One(Renderer.EnableRowSecurity(x.Table), source),
                 One(Renderer.CreatePolicy(x.Table, x.Policy), source),
+                One(Renderer.CommentOnPolicy(x.Table, x.Policy), source),
             ],
             DropPolicy x => Drop(x, source),
             DropTable x => [One($"DROP TABLE {Renderer.QualifyTable(x.Table)}", source)],

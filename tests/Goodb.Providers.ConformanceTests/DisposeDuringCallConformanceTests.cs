@@ -148,6 +148,7 @@ public sealed class DisposeDuringCallConformanceTests
         await scene.ReleaseAsync();
 
         // The query gets its row, and finds the session disposed when it asks for the next one.
+
         await Assert
             .That(async () => await abandoned.Single().WaitAsync(Patience))
             .Throws<ObjectDisposedException>();
@@ -182,6 +183,7 @@ public sealed class DisposeDuringCallConformanceTests
         await AssertTakesNoCallAsync(session);
 
         // The transaction was rolled back with the session: a commit says so, and a rollback has nothing left to do.
+
         await Assert
             .That(async () => await session.CommitAsync())
             .Throws<ObjectDisposedException>();
@@ -300,6 +302,7 @@ public sealed class DisposeDuringCallConformanceTests
         await using var scene = await Scene.CreateAsync();
         await using var dataSource = NpgsqlDataSource.Create(scene.ConnectionString);
         var connection = await dataSource.OpenConnectionAsync();
+
         var session = new PostgreSqlSession(
             connection,
             [],

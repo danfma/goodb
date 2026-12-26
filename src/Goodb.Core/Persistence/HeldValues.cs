@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 
@@ -44,9 +43,23 @@ internal sealed class HeldValues
             );
         }
 
-        ISessionValues[] kept = [.. records];
+        var kept = records.ToArray();
+        var settings = kept.SelectMany(x => x.Settings).ToArray();
 
-        return new HeldValues(kept, [.. kept.SelectMany(x => x.Settings)]);
+        // Two assemblies can each name a setting; the one set last would win for the tables of both.
+        var isAmbiguous = settings
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .Any(x => x.Select(y => y.Value).Distinct(StringComparer.Ordinal).Count() > 1);
+
+        if (isAmbiguous)
+        {
+            throw new ArgumentException(
+                "Two records give one setting of the database different values.",
+                nameof(records)
+            );
+        }
+
+        return new HeldValues(kept, settings);
     }
 
     public TValues Of<TValues>()
@@ -58,13 +71,13 @@ internal sealed class HeldValues
         );
 
     /// <summary>Refuses the tables whose policy the session cannot hold, before anything is sent.</summary>
-    public void Require(IReadOnlyList<PolicedTable> tables, DialectId dialect)
+    public void Require(IReadOnlyList<PolicedTable> tables, bool holdsPolicies)
     {
         ArgumentNullException.ThrowIfNull(tables);
 
         foreach (var table in tables)
         {
-            if (table.HoldsEverywhere && dialect != DialectId.PostgreSql)
+            if (table.HoldsEverywhere && !holdsPolicies)
             {
                 throw new NotSupportedException(
                     $"'{table.Entity}' has a '@policy', which this database cannot hold. Write '@postgres::policy' "

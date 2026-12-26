@@ -16,7 +16,8 @@ public sealed class SchemaMigrationConformanceTests
     private const string PostgresConstraints =
         "SELECT conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) "
         + "FROM pg_constraint WHERE contype IN ('c', 'u', 'p') AND conrelid <> 0 "
-        + "AND conrelid::regclass::text <> 'goodb_migration_history' ORDER BY 1";
+        + "AND conrelid::regclass::text <> 'goodb_migration_history' "
+        + "AND conrelid::regclass::text NOT LIKE 'isolation.%' ORDER BY 1";
 
     private const string SqliteTables =
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'contacts.contact'";
@@ -26,7 +27,7 @@ public sealed class SchemaMigrationConformanceTests
     {
         await using var created = await ProviderHarness.CreateAsync("postgres");
         await using var migrated = await MigratedDatabase.CreateAsync();
-        migrated.Capture(SchemaSnapshotRegistry.Current!);
+        migrated.Capture(ArtifactSchema.Current);
 
         var result = await migrated.ApplyAsync();
 
@@ -75,9 +76,7 @@ public sealed class SchemaMigrationConformanceTests
 
         try
         {
-            return MigrationRunner
-                .Create(SchemaSnapshotRegistry.Current!, directory, "init")
-                .Migration!;
+            return MigrationRunner.Create(ArtifactSchema.Current, directory, "init").Migration!;
         }
         finally
         {

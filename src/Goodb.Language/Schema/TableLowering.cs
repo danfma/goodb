@@ -27,6 +27,7 @@ internal static class TableLowering
     )
     {
         var tableRef = EntityTables.Of(entity, schema, convention);
+
         var ddlColumns = entity
             .Properties.Select(p => ValueColumn(p, convention, sessions))
             .ToList();
@@ -52,6 +53,7 @@ internal static class TableLowering
         }
 
         var members = EntityColumns.ConstraintMembers(entity, targets, convention);
+
         var table = new CreateTableStatement(
             tableRef,
             ddlColumns,

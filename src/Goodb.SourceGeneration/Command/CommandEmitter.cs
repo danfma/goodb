@@ -182,6 +182,7 @@ internal static class CommandEmitter
     )
     {
         var stmtVar = MethodScope.Statement + suffix;
+
         PreparedStatementWriter.Write(
             w,
             stmtVar,

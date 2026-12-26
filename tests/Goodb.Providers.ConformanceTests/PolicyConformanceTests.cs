@@ -360,6 +360,28 @@ public sealed class PolicyConformanceTests
             .Throws<InvalidOperationException>();
     }
 
+    // As the record of another assembly would be, whose setting is named alike.
+    private sealed record SouthernValues : ISessionValues
+    {
+        public IReadOnlyList<SessionSetting> Settings =>
+            [SessionSetting.Of("Isolation.Tenant_Id", South)];
+    }
+
+    [Test]
+    public async Task Two_records_that_give_one_setting_different_values_are_refused()
+    {
+        await using var school = await IsolatedSchool.CreateAsync();
+
+        await Assert
+            .That(async () =>
+                await school.Sessions.OpenSessionAsync([
+                    IsolatedSchool.ValuesOf(North),
+                    new SouthernValues(),
+                ])
+            )
+            .Throws<ArgumentException>();
+    }
+
     [Test]
     public async Task A_role_that_no_policy_holds_is_refused()
     {
@@ -406,6 +428,60 @@ public sealed class PolicyConformanceTests
             .That(async () => await ListAsync(session.IsolatedPupils()))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("does not have row level security");
+    }
+
+    // A table that existed is left as it is, so the policy of its name may be the one of an older schema.
+    [Test]
+    [Arguments("USING (true)")]
+    [Arguments("USING (tenant_id IS NOT NULL)")]
+    public async Task A_policy_of_the_same_name_with_another_condition_is_refused(string rule)
+    {
+        await using var school = await SeededAsync();
+
+        await school.ExecuteAsOwnerAsync(
+            $"DROP POLICY pupil_policy ON isolation.pupil; CREATE POLICY pupil_policy ON isolation.pupil {rule}"
+        );
+
+        await AssertPupilsRefusedAsync(school, "is not the one of this schema");
+    }
+
+    [Test]
+    [Arguments("AS RESTRICTIVE")]
+    [Arguments("FOR SELECT")]
+    [Arguments("TO pg_monitor")]
+    public async Task A_policy_that_does_not_govern_every_statement_of_the_role_is_refused(
+        string narrowed
+    )
+    {
+        await using var school = await SeededAsync();
+
+        // The comment and the condition stay as Goodb wrote them.
+        await school.ExecuteAsOwnerAsync(
+            $"""
+            DO $$
+            DECLARE rule text; mark text;
+            BEGIN
+              SELECT pg_get_expr(polqual, polrelid), obj_description(oid, 'pg_policy') INTO rule, mark
+                FROM pg_policy WHERE polrelid = 'isolation.pupil'::regclass AND polname = 'pupil_policy';
+              DROP POLICY pupil_policy ON isolation.pupil;
+              EXECUTE format('CREATE POLICY pupil_policy ON isolation.pupil {narrowed} USING (%s)', rule);
+              EXECUTE format('COMMENT ON POLICY pupil_policy ON isolation.pupil IS %L', mark);
+            END $$
+            """
+        );
+
+        await AssertPupilsRefusedAsync(school, "is not the one of this schema");
+    }
+
+    private static async Task AssertPupilsRefusedAsync(IsolatedSchool school, string message)
+    {
+        await using var sessions = GoodbPostgres.CreateSessionFactory(school.ApplicationConnection);
+        await using var session = await sessions.OpenSessionAsync(IsolatedSchool.ValuesOf(North));
+
+        await Assert
+            .That(async () => await ListAsync(session.IsolatedPupils()))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining(message);
     }
 
     [Test]

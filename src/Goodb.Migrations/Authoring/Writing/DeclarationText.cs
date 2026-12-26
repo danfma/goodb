@@ -36,6 +36,7 @@ internal static class DeclarationText
     public static string OfPolicy(PolicyModel policy)
     {
         var prefix = policy.HoldsEverywhere ? string.Empty : "postgres::";
+
         var name = policy.SqlName is null
             ? string.Empty
             : $", name: {GoodbqlText.Quoted(policy.SqlName)}";

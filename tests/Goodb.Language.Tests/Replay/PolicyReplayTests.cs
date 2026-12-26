@@ -25,6 +25,7 @@ public class PolicyReplayTests
 
         await Assert.That(module.Sessions.Single().Setting).IsEqualTo("app.tenant_id");
         await Assert.That(module.Entities.Single().Policies.Count).IsEqualTo(1);
+
         await Assert
             .That(sql)
             .Contains("DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid");
@@ -44,6 +45,7 @@ public class PolicyReplayTests
         );
 
         await Assert.That(added.Modules.Single().Entities.Single().Policies.Count).IsEqualTo(2);
+
         await Assert
             .That(removed.Modules.Single().Entities.Single().Policies.Single().HoldsEverywhere)
             .IsTrue();
@@ -90,6 +92,7 @@ public class PolicyReplayTests
         var module = state.Modules.Single();
 
         await Assert.That(module.Sessions.Single().Setting).IsEqualTo("school.tenant_id");
+
         await Assert
             .That(
                 Replayed.Said(

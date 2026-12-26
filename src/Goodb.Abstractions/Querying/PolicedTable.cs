@@ -8,10 +8,12 @@ namespace Goodb.Abstractions.Querying;
 /// Whether a database without policies has to refuse the table: <c>@policy</c>, and not <c>@postgres::policy</c>.
 /// </param>
 /// <param name="Values">The record of the session values that its policy reads.</param>
+/// <param name="Comment">What Goodb writes on the policy of the database, which says its condition.</param>
 public sealed record PolicedTable(
     string Table,
     string Entity,
     string Policy,
     bool HoldsEverywhere,
-    Type Values
+    Type Values,
+    string Comment
 );

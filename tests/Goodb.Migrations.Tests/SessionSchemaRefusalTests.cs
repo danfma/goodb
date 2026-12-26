@@ -43,6 +43,7 @@ public class SessionSchemaRefusalTests
             directory.Migrations,
             "create"
         );
+
         var written = MigrationRunner.Create(
             Schema(readsSession: false),
             directory.Migrations,

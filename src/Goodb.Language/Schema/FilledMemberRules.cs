@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
@@ -114,7 +113,7 @@ internal static class FilledMemberRules
             // A default takes no conversion: the column holds what the database computes for it.
             : value.IsNow && member.DslType != NativeFunction.Now.Type.Name
                 ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
-            : session is not null && !AssignedValueValidator.Holds(member.DslType, session.DslType)
+            : session is not null && !ValueFit.Holds(member.DslType, session.DslType)
                 ? $"'session::{session.Name}' is a '{session.DslType}', and this is a '{member.TypeName}'"
             : null;
 

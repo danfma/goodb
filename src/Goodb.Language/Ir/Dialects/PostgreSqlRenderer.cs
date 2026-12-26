@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -79,9 +80,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         var condition = CheckSqlWriter.Write(policy.Condition, PostgreSqlCheckSql.Instance);
 
         return "CREATE POLICY "
-            + Quote(policy.Name)
-            + " ON "
-            + QualifyTable(table)
+            + PolicyTarget(table, policy)
             + " USING ("
             + condition
             + ") WITH CHECK ("
@@ -89,8 +88,33 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             + ")";
     }
 
+    /// <summary>The statement that writes <see cref="PolicyComment"/> on a policy that was created.</summary>
+    public string CommentOnPolicy(TableRef table, PolicyDef policy) =>
+        "COMMENT ON POLICY "
+        + PolicyTarget(table, policy)
+        + " IS '"
+        + PolicyComment(policy).Replace("'", "''")
+        + "'";
+
+    /// <summary>
+    /// What Goodb writes on a policy of its own, by which the policy of the database is known to be the one of the
+    /// schema. The parts of the condition are in one order, whatever the order in which they were declared.
+    /// </summary>
+    public static string PolicyComment(PolicyDef policy)
+    {
+        var parts = Conjuncts(policy.Condition)
+            .Select(x => CheckSqlWriter.Write(x, PostgreSqlCheckSql.Instance))
+            .OrderBy(x => x, StringComparer.Ordinal);
+
+        return "goodb: " + string.Join(" AND ", parts);
+    }
+
     protected override string RenderAddPolicy(AddPolicyStatement add) =>
-        EnableRowSecurity(add.Table) + "; " + CreatePolicy(add.Table, add.Policy);
+        EnableRowSecurity(add.Table)
+        + "; "
+        + CreatePolicy(add.Table, add.Policy)
+        + "; "
+        + CommentOnPolicy(add.Table, add.Policy);
 
     // A default takes no subquery.
     protected override string SessionDefault(SessionExpr value) =>
@@ -434,4 +458,12 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
                 ? "\\" + piece.Character
                 : piece.Character.ToString(),
         };
+
+    private string PolicyTarget(TableRef table, PolicyDef policy) =>
+        Quote(policy.Name) + " ON " + QualifyTable(table);
+
+    private static IEnumerable<SqlExpr> Conjuncts(SqlExpr condition) =>
+        condition is LogicalExpr { Operator: LogicalOperator.And } both
+            ? Conjuncts(both.Left).Concat(Conjuncts(both.Right))
+            : [condition];
 }

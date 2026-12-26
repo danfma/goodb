@@ -43,6 +43,29 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(await SeenAsync(database, "app.note", "app", tenant: null)).IsEmpty();
     }
 
+    // The SQL of a person would be trusted to have written the policy, and the database would keep the wider one.
+    [Test]
+    [Arguments(
+        "alter entity Note { add @postgres::policy(level <= 3 && tenant_id == session::tenant_id); }"
+    )]
+    [Arguments("alter session tenant_id: Uuid @setting(\"app.other\");")]
+    public async Task A_declare_that_asks_for_a_policy_is_refused(string change)
+    {
+        var directory = LanguageMigrations.Directory(
+            Created,
+            "module app; declare { " + change + " } run { sql { SELECT 1; } }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+
+        var report = await applier.ApplyAsync(directory, allowDestructive: true);
+
+        await Assert
+            .That(report.Refusal?.Message ?? string.Empty)
+            .Contains("'declare' writes no policy");
+    }
+
     [Test]
     public async Task A_policy_that_is_added_narrows()
     {

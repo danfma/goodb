@@ -65,7 +65,7 @@ internal sealed record SessionFile(
 internal static class SessionResolution
 {
     private static readonly Regex Setting = new(
-        @"^[A-Za-z_][A-Za-z0-9_$]*(\.[A-Za-z_][A-Za-z0-9_$]*)+$",
+        @"^[A-Za-z_][A-Za-z0-9_$]*(\.[A-Za-z_][A-Za-z0-9_$]*)+\z",
         RegexOptions.CultureInvariant
     );
 

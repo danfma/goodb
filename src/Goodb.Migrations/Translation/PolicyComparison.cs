@@ -1,4 +1,5 @@
 using Goodb.Migrations.Changes;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Translation;
 
@@ -30,6 +31,39 @@ internal static class PolicyComparison
         if (will is not null)
         {
             changes.Add(ChangePhase.AddedPolicies, new AddPolicy(after.Table, will));
+        }
+    }
+
+    /// <summary>
+    /// Whether some table is to have a policy or a session default that no table had, which only statements of
+    /// Goodb's own write.
+    /// </summary>
+    public static bool BringsGuard(
+        IReadOnlyList<PhysicalTable> before,
+        IReadOnlyList<PhysicalTable> after
+    )
+    {
+        var had = GuardsOf(before).ToList();
+
+        return GuardsOf(after).Any(x => !had.Remove(x));
+    }
+
+    private static IEnumerable<object> GuardsOf(IReadOnlyList<PhysicalTable> tables)
+    {
+        foreach (var table in tables)
+        {
+            if (table.Declared.Policy is { } policy)
+            {
+                yield return PostgreSqlRenderer.PolicyComment(policy);
+            }
+
+            foreach (var column in table.Columns)
+            {
+                if (column.Definition.SessionDefault is { } value)
+                {
+                    yield return value;
+                }
+            }
         }
     }
 

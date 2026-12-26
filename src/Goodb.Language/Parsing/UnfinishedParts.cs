@@ -26,7 +26,15 @@ internal sealed record UnfinishedParts(bool Parameters, CutShortEnd? End)
 /// Where the path that ends it starts, when the last part of the path may be the name of a method without its
 /// <c>(</c>.
 /// </param>
-internal sealed record CutShortEnd(int From, int OperandFrom, int? PathFrom)
+/// <param name="SessionFrom">
+/// Where the word <c>session</c> that ends it starts, when its <c>::</c> and name may be what is to follow.
+/// </param>
+internal sealed record CutShortEnd(
+    int From,
+    int OperandFrom,
+    int? PathFrom,
+    int? SessionFrom = null
+)
 {
     /// <summary>What was written last, as a whole expression of a clause or of a value.</summary>
     public static CutShortEnd Of(Expression expression, int from)
@@ -50,7 +58,12 @@ internal sealed record CutShortEnd(int From, int OperandFrom, int? PathFrom)
         // The alias, a member and the name that may be a method.
         var path = last is NameExpression { Segments.Count: > 2 } x ? x.Location : null;
 
-        return new CutShortEnd(from, operandFrom, path?.TextSpan.Start);
+        var session = last
+            is NameExpression { Segments: [{ Text: SessionExpression.Library }] } word
+            ? word.Location
+            : null;
+
+        return new CutShortEnd(from, operandFrom, path?.TextSpan.Start, session?.TextSpan.Start);
     }
 
     /// <summary>What was written last where only its <c>when</c> may be to follow: it is no operand of anything.</summary>

@@ -20,6 +20,12 @@ public interface IDbSession : IAsyncDisposable
     /// <summary>The dialect this session executes — generated code selects its SQL variant by this (005 FR-003).</summary>
     DialectId Dialect { get; }
 
+    /// <summary>
+    /// Whether the database holds the policy of a table (041). A provider that does not say so is refused the tables
+    /// whose policy has to hold everywhere.
+    /// </summary>
+    bool HoldsPolicies => false;
+
     /// <summary>Begins a transaction that the following statements run inside. Without one, each commits on its own.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the transaction has begun.</returns>

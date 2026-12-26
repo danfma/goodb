@@ -74,6 +74,7 @@ internal static class EntityBindingEmitter
         EmitCreateTableSql(writer, createTable);
         EmitForeignKeySql(writer, createTable);
         EmitMaterialize(writer, entity);
+
         EmitSelectByKey(
             writer,
             @namespace,
@@ -108,7 +109,8 @@ internal static class EntityBindingEmitter
             .Line(
                 $"internal static readonly {Abs}.Querying.PolicedTable Policed = new("
                     + $"{Quote(table)}, {Quote(createTable.Entity!)}, {Quote(policy.Name)}, "
-                    + $"{(policy.HoldsEverywhere ? "true" : "false")}, typeof({values}));"
+                    + $"{(policy.HoldsEverywhere ? "true" : "false")}, typeof({values}), "
+                    + $"{Quote(PostgreSqlRenderer.PolicyComment(policy))});"
             )
             .Line()
             .Line($"public string AddPolicySql({DialectId} dialect) =>");

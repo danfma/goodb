@@ -20,12 +20,17 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
                (SELECT string_agg(p.polname::text, ', ') FROM pg_policy p
                  WHERE p.polrelid = c.oid AND p.polname <> $2 AND p.polpermissive
                    AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
-                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'MEMBER') END))
+                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'MEMBER') END)),
+               EXISTS (SELECT 1 FROM pg_policy p
+                 WHERE p.polrelid = c.oid AND p.polname = $2 AND p.polpermissive AND p.polcmd = '*'
+                   AND obj_description(p.oid, 'pg_policy') = $3
+                   AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
+                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'USAGE') END))
           FROM pg_class c
          WHERE c.oid = to_regclass($1)
         """;
 
-    private readonly ConcurrentDictionary<(string Table, string Policy), bool> _held = new();
+    private readonly ConcurrentDictionary<(string Table, string Comment), bool> _held = new();
 
     public async ValueTask EnsureHeldAsync(
         NpgsqlConnection connection,
@@ -36,13 +41,13 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
     {
         foreach (var table in tables)
         {
-            if (_held.ContainsKey((table.Table, table.Policy)))
+            if (_held.ContainsKey((table.Table, table.Comment)))
             {
                 continue;
             }
 
             await AskAsync(connection, transaction, table, cancellationToken).ConfigureAwait(false);
-            _held[(table.Table, table.Policy)] = true;
+            _held[(table.Table, table.Comment)] = true;
         }
     }
 
@@ -56,6 +61,7 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
         await using var command = new NpgsqlCommand(Question, connection, transaction);
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Table });
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Policy });
+        command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Comment });
 
         await using var reader = await command
             .ExecuteReaderAsync(cancellationToken)
@@ -75,6 +81,15 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
             throw new InvalidOperationException(
                 $"The table {table.Table} of '{table.Entity}' does not have row level security with the policy "
                     + $"\"{table.Policy}\". Apply the schema or the migrations that create it."
+            );
+        }
+
+        if (!reader.GetBoolean(5))
+        {
+            throw new InvalidOperationException(
+                $"The policy \"{table.Policy}\" of {table.Table} is not the one of this schema, or does not govern "
+                    + $"every statement of the role '{role}'. A table that exists is not changed by applying the "
+                    + "schema: migrate it, or drop the policy and create it again."
             );
         }
 

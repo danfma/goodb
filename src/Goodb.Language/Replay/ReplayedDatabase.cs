@@ -76,6 +76,7 @@ internal sealed class ReplayedDatabase
     public void KeepModule(ReplayedModule module, string since)
     {
         module.Become(module.Name, module.Schema, since);
+
         _kept.SetModule(
             module.Order,
             new KeptModule(module.Name, module.Schema, since)

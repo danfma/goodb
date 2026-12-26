@@ -78,7 +78,8 @@ row that exists gets no value from such a default: a migration that adds a requi
 
 For each module with a session value the generator writes `{Module}SessionValues`, a sealed record whose properties are
 all `required`. `ISessionFactory.OpenSessionAsync(values)` (or a list, for several modules) fixes them for the life of
-the session. An empty text or `null` is refused: the database would read it as no value.
+the session. An empty text or `null` is refused: the database would read it as no value. So are two records that give one setting two
+values.
 
 - A session with values sends them with `set_config(name, value, true)` in front of **every** statement, in one batch
   with it, so in the same round trip and the same transaction. Outside an explicit transaction the batch is its own
@@ -96,6 +97,9 @@ in a data source asks the database, and **throws** when
 - `row_security_active` is false for the role (unless the option
   `DangerouslyAllowRoleThatBypassesPolicies` is set), saying which role it is and how to make one;
 - the table has no policy of the expected name, which would read as no rows;
+- the policy of that name is not the one of the schema: not permissive, not for all commands, not for the role, or
+  without the comment that Goodb writes on its own policies (`goodb: <condition>`). A table that existed keeps the
+  policy it had, which may be wider than that of the schema;
 - another permissive policy of the table applies to the role, which would widen it.
 
 The answer is kept for the data source once it is good.
@@ -135,6 +139,8 @@ In the engine of the Goodb Migration Language (031):
   its policy dropped and created again around the change, in that transaction, which holds the table locked.
 - A table whose last policy is removed has row security turned off, unless a policy that Goodb did not write is left.
   A `remove @policy` has to be allowed as a `drop` is (`allowDestructive`).
+- `declare` is refused when it asks for a policy or a session default that no table had: its SQL is that of a person,
+  and Goodb writes neither.
 - `create` writes what narrows: a new table with its policy, a policy added to an entity. It never removes or changes a
   policy by itself: it writes that as a comment to be decided, as it does with a `drop`. The same holds for a session
   value that goes, or changes while something reads it, and for a member that a policy that stays reads. Drift is what
