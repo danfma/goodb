@@ -477,7 +477,6 @@ public sealed class MigrationStepConformanceTests
 
     // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
     // drops, is not to run.
-
     [Test]
     [Arguments("create entity app.X { @primary id: Int; @primary a: Int; }")]
     [Arguments("create @primary(id, a) entity app.X { @primary id: Int; a: Int; }")]

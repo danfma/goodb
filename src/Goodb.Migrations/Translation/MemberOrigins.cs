@@ -111,25 +111,6 @@ internal sealed class MemberOrigins
         }
     }
 
-    private static void Move(
-        Dictionary<(string Module, string Name), int> entities,
-        string from,
-        string to
-    )
-    {
-        foreach (var (name, id) in entities.Where(x => x.Key.Module == from).ToList())
-        {
-            entities.Remove(name);
-            entities[(to, name.Name)] = id;
-        }
-    }
-
-    private static Dictionary<(string Module, string Name), int> IdsByName(SchemaState state) =>
-        state
-            .Identities.Select(x => (Key: (x.Module, x.Entity), x.Id))
-            .Concat(state.Entities.Select(x => (Key: (x.Module, x.Entity.Name), x.Id)))
-            .ToDictionary(x => x.Key, x => x.Id);
-
     private void Read(int entity, MemberChange change)
     {
         switch (change)
@@ -177,4 +158,23 @@ internal sealed class MemberOrigins
             _fills[new(entity, member.Name)] = value;
         }
     }
+
+    private static void Move(
+        Dictionary<(string Module, string Name), int> entities,
+        string from,
+        string to
+    )
+    {
+        foreach (var (name, id) in entities.Where(x => x.Key.Module == from).ToList())
+        {
+            entities.Remove(name);
+            entities[(to, name.Name)] = id;
+        }
+    }
+
+    private static Dictionary<(string Module, string Name), int> IdsByName(SchemaState state) =>
+        state
+            .Identities.Select(x => (Key: (x.Module, x.Entity), x.Id))
+            .Concat(state.Entities.Select(x => (Key: (x.Module, x.Entity.Name), x.Id)))
+            .ToDictionary(x => x.Key, x => x.Id);
 }
