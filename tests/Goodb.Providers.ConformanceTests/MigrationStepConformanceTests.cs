@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Translation;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -206,9 +207,11 @@ public sealed class MigrationStepConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory.Sequence);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
         await Assert.That(report.Refusal.Message).Contains("SELECT child.*");
@@ -373,7 +376,11 @@ public sealed class MigrationStepConformanceTests
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
-        var applier = new MigrationApplier(database.DataSource, "1");
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
 
         var refused = await applier.ApplyAsync(directory.Sequence);
 
@@ -439,7 +446,11 @@ public sealed class MigrationStepConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory);
 
         await Assert.That(report.Refusal?.Message).IsNull();
 
@@ -564,10 +575,11 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(texts);
         var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence,
-            allowDestructive: true
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory.Sequence, allowDestructive: true);
 
         await Assert.That(report.Refusal?.Message).IsNull();
         await ShouldHoldAsync(directory, database.ConnectionString);

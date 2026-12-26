@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -66,7 +67,11 @@ public sealed class MigrationPathConformanceTests
     private static async Task<string?> FailureOfAsync(MigrationPath path)
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var applier = new MigrationApplier(database.DataSource, "1");
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
         var migrations = path.Directory.Sequence.Migrations;
 
         for (var i = 0; i < migrations.Count; i++)

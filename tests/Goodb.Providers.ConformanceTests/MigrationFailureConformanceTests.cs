@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using Goodb.Provider.PostgreSql;
 using Goodb.SourceGeneration.Ir;
@@ -186,7 +187,9 @@ public sealed class MigrationFailureConformanceTests
         ]);
 
         await database.ApplyAsync(sequence.Migrations[0]);
-        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
+            .Script!;
         await database.RunWithPsqlAsync(script, stopsAtAnError: true);
 
         var errors = await database.RunWithPsqlAsync(script, stopsAtAnError: true);
@@ -233,9 +236,11 @@ public sealed class MigrationFailureConformanceTests
         ];
 
         var applying = Task.Run(async () =>
-            await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
-                MigrationSequence.Of(migrations)
-            )
+            await new MigrationApplier(
+                PostgreSqlMigrationDatabase.Instance,
+                dataSource,
+                ToolVersion
+            ).ApplyAsync(MigrationSequence.Of(migrations))
         );
 
         await database.WaitUntilAsync(Sleeping);
@@ -418,7 +423,13 @@ public sealed class MigrationFailureConformanceTests
         await holder.BeginAsync();
         await holder.LockSchemaAsync();
         await database.ExecuteAsync($"ALTER DATABASE {name} SET statement_timeout = '300ms'");
-        var script = MigrationScript.Write(MigrationSequence.Of([Initial()]), ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(
+                PostgreSqlMigrationDatabase.Instance,
+                MigrationSequence.Of([Initial()]),
+                ToolVersion
+            )
+            .Script!;
 
         var scripted = Task.Run(() => database.RunWithPsqlAsync(script, stopsAtAnError: true));
         await Task.Delay(TimeSpan.FromSeconds(1.5));
@@ -446,9 +457,11 @@ public sealed class MigrationFailureConformanceTests
         await database.ApplyAsync(Initial());
 
         var applying = Task.Run(async () =>
-            await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
-                MigrationSequence.Of([Initial(), SlowToCommit()])
-            )
+            await new MigrationApplier(
+                PostgreSqlMigrationDatabase.Instance,
+                dataSource,
+                ToolVersion
+            ).ApplyAsync(MigrationSequence.Of([Initial(), SlowToCommit()]))
         );
 
         await database.WaitUntilAsync(Sleeping);

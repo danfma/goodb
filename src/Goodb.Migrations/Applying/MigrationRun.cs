@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Goodb.Abstractions.Providers;
-using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes;
 
 namespace Goodb.Migrations.Applying;
@@ -35,15 +34,14 @@ internal sealed record RunOutcome
 
 /// <summary>Runs one migration on the session that holds the lock of the database, and records it.</summary>
 internal sealed class MigrationRun(
-    DatabaseLock held,
-    HistoryTable history,
+    IRunLock held,
+    IHistoryRecords history,
+    IStatementExecution statements,
     PreparedMigration migration,
     IReadOnlyList<string> applied,
     string toolVersion
 )
 {
-    private const string ReadStringsAsStandard = "standard_conforming_strings = on";
-
     private const string LockGivenUp =
         "The run no longer holds the lock of the database: a migration before it gave it up, as with "
         + "pg_advisory_unlock_all(). Run apply again.";
@@ -77,7 +75,7 @@ internal sealed class MigrationRun(
         }
         catch (DbException failure)
         {
-            return MigrationRefusal.Failed(migration, null, failure, [], applied);
+            return Failed(null, failure, []);
         }
     }
 
@@ -90,7 +88,8 @@ internal sealed class MigrationRun(
 
         try
         {
-            await ExecuteAsync("SET LOCAL " + ReadStringsAsStandard, cancellationToken)
+            await statements
+                .ReadStringsAsStandardAsync(Session, forTransactionOnly: true, cancellationToken)
                 .ConfigureAwait(false);
 
             await history.CreateIfMissingAsync(Session, cancellationToken).ConfigureAwait(false);
@@ -100,7 +99,9 @@ internal sealed class MigrationRun(
             {
                 running = statement;
 
-                await ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
+                await statements
+                    .ExecuteAsync(Session, statement, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -109,9 +110,7 @@ internal sealed class MigrationRun(
         {
             await UndoAsync().ConfigureAwait(false);
 
-            return RunOutcome.Refused(
-                MigrationRefusal.Failed(migration, running, failure, [], applied)
-            );
+            return RunOutcome.Refused(Failed(running, failure, []));
         }
         catch
         {
@@ -131,7 +130,7 @@ internal sealed class MigrationRun(
 
             return RunOutcome.Applied;
         }
-        catch (DbException failure) when (IsUnanswered(failure))
+        catch (DbException failure) when (statements.IsUnanswered(failure))
         {
             return RunOutcome.NotAnswered(failure, []);
         }
@@ -139,9 +138,7 @@ internal sealed class MigrationRun(
         {
             await UndoAsync().ConfigureAwait(false);
 
-            return RunOutcome.Refused(
-                MigrationRefusal.Failed(migration, null, failure, [], applied)
-            );
+            return RunOutcome.Refused(Failed(null, failure, []));
         }
     }
 
@@ -152,7 +149,8 @@ internal sealed class MigrationRun(
 
         try
         {
-            await ExecuteAsync("SET " + ReadStringsAsStandard, cancellationToken)
+            await statements
+                .ReadStringsAsStandardAsync(Session, forTransactionOnly: false, cancellationToken)
                 .ConfigureAwait(false);
 
             await history.CreateIfMissingAsync(Session, cancellationToken).ConfigureAwait(false);
@@ -162,7 +160,9 @@ internal sealed class MigrationRun(
                 cancellationToken.ThrowIfCancellationRequested();
                 running = statement;
 
-                await ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
+                await statements
+                    .ExecuteAsync(Session, statement, cancellationToken)
+                    .ConfigureAwait(false);
                 ran.Add(statement);
                 running = null;
 
@@ -177,9 +177,7 @@ internal sealed class MigrationRun(
         }
         catch (DbException failure)
         {
-            return RunOutcome.Refused(
-                MigrationRefusal.Failed(migration, running, failure, ran, applied)
-            );
+            return RunOutcome.Refused(Failed(running, failure, ran));
         }
         catch (OperationCanceledException cancellation)
         {
@@ -200,9 +198,7 @@ internal sealed class MigrationRun(
         catch (DbException failure)
         {
             // The record was not sent, so it is known not to be there.
-            return RunOutcome.Refused(
-                MigrationRefusal.Failed(migration, null, failure, ran, applied)
-            );
+            return RunOutcome.Refused(Failed(null, failure, ran));
         }
 
         try
@@ -211,33 +207,18 @@ internal sealed class MigrationRun(
 
             return RunOutcome.Applied;
         }
-        catch (DbException failure) when (IsUnanswered(failure))
+        catch (DbException failure) when (statements.IsUnanswered(failure))
         {
             return RunOutcome.NotAnswered(failure, ran);
         }
         catch (DbException failure)
         {
-            return RunOutcome.Refused(
-                MigrationRefusal.Failed(migration, null, failure, ran, applied)
-            );
+            return RunOutcome.Refused(Failed(null, failure, ran));
         }
     }
 
     private ValueTask RecordAsync(CancellationToken cancellationToken) =>
         history.RecordAsync(Session, migration, RecordedBy.Apply, toolVersion, cancellationToken);
-
-    private async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken) =>
-        await Session
-            .ExecuteAsync(new PreparedStatement(sql), cancellationToken)
-            .ConfigureAwait(false);
-
-    private async ValueTask ExecuteAsync(
-        ChangeSql statement,
-        CancellationToken cancellationToken
-    ) =>
-        await Session
-            .ExecuteAsync(VerbatimStatement.Of(statement.Sql), cancellationToken)
-            .ConfigureAwait(false);
 
     // Not with the token of the call, which may be what stopped it. A rollback that cannot be run, as on a broken
     // connection, is done by the server, and must not take the place of what failed.
@@ -253,12 +234,9 @@ internal sealed class MigrationRun(
         }
     }
 
-    /// <summary>
-    /// No answer of the server, or one that says the connection ends (08, 57P): what was sent may have been done.
-    /// 08P01 is among them, which a proxy says of a server it lost.
-    /// </summary>
-    public static bool IsUnanswered(DbException failure) =>
-        failure.SqlState is not { } state
-        || state.StartsWith("08", StringComparison.Ordinal)
-        || state.StartsWith("57P", StringComparison.Ordinal);
+    private MigrationRefusal Failed(
+        ChangeSql? statement,
+        DbException failure,
+        IReadOnlyList<ChangeSql> ran
+    ) => MigrationRefusal.Failed(migration, statement, failure, statements, ran, applied);
 }

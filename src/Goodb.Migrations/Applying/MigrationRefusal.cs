@@ -2,7 +2,6 @@ using System.Data.Common;
 using System.Globalization;
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying;
 
@@ -131,12 +130,14 @@ internal sealed record MigrationRefusal(string Code, string Message)
     /// <param name="migration">The migration.</param>
     /// <param name="statement">The statement that failed; null when the failure is of none of the migration's.</param>
     /// <param name="failure">What the database says.</param>
+    /// <param name="statements">The database that it ran on.</param>
     /// <param name="ran">The statements that ran and stay.</param>
     /// <param name="applied">The migrations that were applied before it, in this run.</param>
     public static MigrationRefusal Failed(
         PreparedMigration migration,
         ChangeSql? statement,
         DbException failure,
+        IStatementExecution statements,
         IReadOnlyList<ChangeSql> ran,
         IReadOnlyList<string> applied
     )
@@ -161,20 +162,16 @@ internal sealed record MigrationRefusal(string Code, string Message)
             parts.Add("SQL: " + statement.Sql);
         }
 
-        // The server refuses a '$1' that is given no value with 08P01, which does not name it, and which of a
-        // connection says that nobody knows.
-        var asksForAValue =
-            statement is { IsAsWritten: true }
-            && SqlBlockScanner.RefersToACallerParameter(statement.Sql);
+        var missingValue = statement is null ? null : statements.MissingValueNote(statement);
 
-        if (asksForAValue)
+        if (missingValue is not null)
         {
-            parts.Add("Note: a sql block is given no value for '$1', or for any such number.");
+            parts.Add(missingValue);
         }
 
         if (!migration.RunsInTransaction)
         {
-            if (statement is not null && !asksForAValue && MigrationRun.IsUnanswered(failure))
+            if (statement is not null && missingValue is null && statements.IsUnanswered(failure))
             {
                 parts.Add("Whether it took effect is not known: the server did not say.");
             }

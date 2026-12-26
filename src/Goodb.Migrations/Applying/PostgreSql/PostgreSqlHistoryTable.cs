@@ -7,14 +7,14 @@ using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Applying;
+namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
 /// The table <c>migration_history</c> of a database, in a schema of its own and always named with it (031). Reading it
 /// takes no lock and creates nothing; who writes to it holds the lock of the database, and gives the session and the
 /// transaction.
 /// </summary>
-internal sealed class HistoryTable
+internal sealed class PostgreSqlHistoryTable : IHistoryRecords
 {
     public const string Name = "migration_history";
 
@@ -43,7 +43,7 @@ internal sealed class HistoryTable
 
     private readonly TableRef _table;
 
-    public HistoryTable(HistorySchema schema)
+    public PostgreSqlHistoryTable(HistorySchema schema)
     {
         _schema = schema;
         _table = new TableRef(schema, Name);
@@ -114,9 +114,9 @@ internal sealed class HistoryTable
     }
 
     /// <exception cref="InvalidOperationException">The session is not of PostgreSQL.</exception>
-    public static HistoryTable Of(IDbSession session, HistorySchema schema) =>
+    public static PostgreSqlHistoryTable Of(IDbSession session, HistorySchema schema) =>
         session.Dialect == DialectId.PostgreSql
-            ? new HistoryTable(schema)
+            ? new PostgreSqlHistoryTable(schema)
             : throw new InvalidOperationException(
                 $"Migrations are applied to PostgreSQL only; this is {session.Dialect}."
             );
@@ -226,7 +226,6 @@ internal sealed class HistoryTable
             .ConfigureAwait(false);
     }
 
-    /// <summary>Removes the record of a migration; false when there is none.</summary>
     public async ValueTask<bool> ForgetAsync(
         IDbSession session,
         string name,

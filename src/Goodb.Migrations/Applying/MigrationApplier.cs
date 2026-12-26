@@ -14,11 +14,12 @@ internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefus
 }
 
 /// <summary>
-/// Applies to a PostgreSQL database the migrations that its history does not have, in order, each in a transaction
+/// Applies to a database the migrations that its history does not have, in order, each in a transaction
 /// with its record (031, piece G). All of them run on the session that holds the lock of the database, which is made
 /// clean before each.
 /// </summary>
 internal sealed class MigrationApplier(
+    IMigrationDatabase database,
     IDataSource dataSource,
     string toolVersion,
     HistorySchema? historySchema = null
@@ -47,11 +48,11 @@ internal sealed class MigrationApplier(
             return new ApplyReport(applied, clash);
         }
 
-        await using var held = await DatabaseLock
-            .TakeAsync(dataSource, cancellationToken)
+        await using var held = await database
+            .LockAsync(dataSource, cancellationToken)
             .ConfigureAwait(false);
 
-        var history = HistoryTable.Of(held.Session, _historySchema);
+        var history = database.HistoryOf(held.Session, _historySchema);
 
         var reading = await history
             .ReadAsync(held.Session, cancellationToken)
@@ -89,7 +90,14 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, barred) { Warnings = warnings };
             }
 
-            var run = new MigrationRun(held, history, migration, applied, toolVersion);
+            var run = new MigrationRun(
+                held,
+                history,
+                database.Statements,
+                migration,
+                applied,
+                toolVersion
+            );
             var outcome = await run.RunAsync(cancellationToken).ConfigureAwait(false);
 
             if (outcome.Refusal is not null)
@@ -135,7 +143,7 @@ internal sealed class MigrationApplier(
     // With a new connection, and not with the token of the call: the run is over, and this says how it ended.
     // Null when the history cannot be read, which says nothing of the record.
     private async ValueTask<bool?> IsRecordedAsync(
-        HistoryTable history,
+        IHistoryRecords history,
         PreparedMigration migration
     )
     {

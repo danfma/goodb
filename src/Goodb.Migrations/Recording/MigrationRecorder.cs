@@ -23,6 +23,7 @@ internal sealed record RecordingReport(IReadOnlyList<string> Migrations, Migrati
 /// </summary>
 internal sealed class MigrationRecorder(
     TranslatedDirectory directory,
+    IMigrationDatabase database,
     IDataSource dataSource,
     string toolVersion,
     HistorySchema? historySchema = null
@@ -57,11 +58,11 @@ internal sealed class MigrationRecorder(
             return new RecordingReport([], barred);
         }
 
-        await using var held = await DatabaseLock
-            .TakeAsync(dataSource, cancellationToken)
+        await using var held = await database
+            .LockAsync(dataSource, cancellationToken)
             .ConfigureAwait(false);
 
-        var history = HistoryTable.Of(held.Session, _historySchema);
+        var history = database.HistoryOf(held.Session, _historySchema);
 
         var reading = await history
             .ReadAsync(held.Session, cancellationToken)
@@ -123,11 +124,11 @@ internal sealed class MigrationRecorder(
             return new RecordingReport([], barred);
         }
 
-        await using var held = await DatabaseLock
-            .TakeAsync(dataSource, cancellationToken)
+        await using var held = await database
+            .LockAsync(dataSource, cancellationToken)
             .ConfigureAwait(false);
 
-        var history = HistoryTable.Of(held.Session, _historySchema);
+        var history = database.HistoryOf(held.Session, _historySchema);
 
         var reading = await history
             .ReadAsync(held.Session, cancellationToken)
@@ -172,11 +173,11 @@ internal sealed class MigrationRecorder(
     {
         var name = FileOf(migration)?.FileName.Name.Value ?? migration;
 
-        await using var held = await DatabaseLock
-            .TakeAsync(dataSource, cancellationToken)
+        await using var held = await database
+            .LockAsync(dataSource, cancellationToken)
             .ConfigureAwait(false);
 
-        var history = HistoryTable.Of(held.Session, _historySchema);
+        var history = database.HistoryOf(held.Session, _historySchema);
 
         var reading = await history
             .ReadAsync(held.Session, cancellationToken)
@@ -277,7 +278,7 @@ internal sealed class MigrationRecorder(
 
     private async ValueTask RecordAsync(
         IDbSession session,
-        HistoryTable history,
+        IHistoryRecords history,
         IReadOnlyList<ReadMigration> migrations,
         RecordedBy how,
         CancellationToken cancellationToken
