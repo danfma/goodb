@@ -67,6 +67,17 @@ internal static class ModuleStatements
 
         database.RenameModule(module, statement.To.Name, database.Touch(statement.Location));
 
+        // A setting without '@setting' follows the name of its module, and may then be that of another value.
+        if (
+            migration.RefuseForEach(
+                SessionRules.ProblemsOfValues(database),
+                statement.To.Location
+            )
+        )
+        {
+            return false;
+        }
+
         return !RefuseKeptTableOf(migration, module, statement);
     }
 

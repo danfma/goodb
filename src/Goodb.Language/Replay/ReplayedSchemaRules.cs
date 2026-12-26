@@ -166,7 +166,8 @@ internal sealed class ReplayedSchemaRules
         var targets = Targets(entity).Where(x => x != entity).ToList();
         var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
         var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
-        var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention);
+        var sessions = entity.Module.SessionValues;
+        var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention, sessions);
 
         if (problems.Count == 0)
         {
@@ -175,7 +176,7 @@ internal sealed class ReplayedSchemaRules
 
         // With a target of which nothing can be said: what stays is about the entity alone.
         var sound = stubs.Select(DeclarationRules.WithAPlainKey).ToList();
-        var own = DeclarationRules.ProblemsOf(entity.Model, sound, _database.Convention);
+        var own = DeclarationRules.ProblemsOf(entity.Model, sound, _database.Convention, sessions);
 
         foreach (var problem in problems)
         {
@@ -189,7 +190,8 @@ internal sealed class ReplayedSchemaRules
                                 DeclarationRules.ProblemsOf(
                                     entity.Model,
                                     [.. sound.Select((x, j) => i == j ? stubs[i] : x)],
-                                    _database.Convention
+                                    _database.Convention,
+                                    sessions
                                 )
                             )
                     )
@@ -291,7 +293,7 @@ internal sealed class ReplayedSchemaRules
             _database.SchemaOf(entity.Module),
             _database.Convention,
             ReferenceTargets.Of(declared),
-            []
+            entity.Module.SessionValues
         );
     }
 

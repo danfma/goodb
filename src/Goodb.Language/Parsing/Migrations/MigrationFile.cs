@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -63,7 +64,23 @@ internal sealed record CreateEntity(
     EquatableArray<ConstraintModel> Constraints,
     EquatableArray<MigrationMember> Members,
     LocationInfo Location
-) : StructuralStatement(Location);
+) : StructuralStatement(Location)
+{
+    /// <summary>The policies that stand over it (041).</summary>
+    public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
+}
+
+/// <summary><c>create session</c> (041), in the module of the scope.</summary>
+internal sealed record CreateSession(SessionDeclaration Session, LocationInfo Location)
+    : StructuralStatement(Location);
+
+/// <summary><c>alter session</c>, which restates the value whole.</summary>
+internal sealed record AlterSession(SessionDeclaration Session, LocationInfo Location)
+    : StructuralStatement(Location);
+
+/// <summary><c>drop session name;</c></summary>
+internal sealed record DropSession(string Name, LocationInfo Location)
+    : StructuralStatement(Location);
 
 /// <summary><c>alter module</c>.</summary>
 /// <param name="Module">The module.</param>
@@ -165,6 +182,14 @@ internal sealed record DropMember(MemberName Member, LocationInfo Location)
 
 /// <summary><c>add @primary(…);</c>, <c>add @unique(…);</c> or <c>add @check(…);</c>.</summary>
 internal sealed record AddEntityAnnotation(ConstraintModel Constraint, LocationInfo Location)
+    : MemberChange(Location);
+
+/// <summary><c>add @policy(…);</c> or <c>add @postgres::policy(…);</c> (041).</summary>
+internal sealed record AddPolicy(PolicyModel Policy, LocationInfo Location)
+    : MemberChange(Location);
+
+/// <summary><c>remove @policy(…);</c>, which names the policy by what it says.</summary>
+internal sealed record RemovePolicy(PolicyModel Policy, LocationInfo Location)
     : MemberChange(Location);
 
 /// <summary><c>remove @primary(…);</c></summary>

@@ -100,3 +100,18 @@ entity Coupon {
   id: Uuid @primary;
   code: String @unique;
 }
+
+# What a session holds, and what PostgreSQL holds a row to: each shop reads its own notes.
+session shop_id: Uuid;
+session reader_level: Int @setting("legacy.reader_level");
+
+@postgres::policy(shop_id == session::shop_id)
+trait ShopOwned { shop_id: Uuid @default(session::shop_id); }
+
+# A second policy narrows the one of the trait.
+@postgres::policy(level <= session::reader_level, name: "shop_note_policy")
+entity ShopNote extending ShopOwned {
+  id: Uuid @primary;
+  level: Int;
+  text: String;
+}

@@ -22,6 +22,17 @@ internal static class EntityStatements
 
         var database = migration.Database;
         var model = WithoutRepeatedTargets(migration, Declared(migration, statement));
+        var targets = ReferenceTargets.Of([model, .. module.Live.Values]);
+
+        if (
+            migration.RefuseForEach(
+                SessionRules.ProblemsOf(model, targets, database.Convention, module.SessionValues),
+                statement.Entity.Location
+            )
+        )
+        {
+            return false;
+        }
 
         if (database.KeptHolding(database.TableOf(module, model)) is { } kept)
         {
@@ -273,7 +284,10 @@ internal static class EntityStatements
             Constraints: statement.Constraints,
             SchemaOverride: statement.Schema,
             NameLocation: statement.Entity.Location
-        );
+        )
+        {
+            Policies = statement.Policies,
+        };
 
         // Each name once, so that the members of many entities are read in a time that grows with them.
         var names = new HashSet<string>(System.StringComparer.Ordinal);

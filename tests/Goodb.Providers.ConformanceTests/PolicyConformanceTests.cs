@@ -130,13 +130,16 @@ public sealed class PolicyConformanceTests
     public async Task An_update_returns_and_counts_the_rows_of_the_tenant()
     {
         await using var school = await SeededAsync();
-        await using var session = await school.OpenAsync(North);
 
-        var renamed = await session.IsolatedRename(1, "first");
-        var returned = await session.IsolatedRenameReturning(1, "again");
+        await using (var session = await school.OpenAsync(North))
+        {
+            var renamed = await session.IsolatedRename(1, "first");
+            var returned = await session.IsolatedRenameReturning(1, "again");
 
-        await Assert.That(renamed).IsEqualTo(1);
-        await Assert.That(returned).IsEqualTo("again");
+            await Assert.That(renamed).IsEqualTo(1);
+            await Assert.That(returned).IsEqualTo("again");
+        }
+
         await AssertSouthReadsItsOwnAsync(school);
     }
 

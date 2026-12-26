@@ -166,25 +166,13 @@ internal sealed record FileDeclarations(
 
     private static void ReadSession(TokenStream tokens, List<SessionDeclaration> sessions)
     {
-        if (SessionSyntax.Read(tokens) is not { Type: { } type } session)
+        if (
+            SessionSyntax.Read(tokens) is { } session
+            && SessionDeclaration.Of(session, tokens) is { } declared
+        )
         {
-            return;
+            sessions.Add(declared);
         }
-
-        var setting = session
-            .Annotations.Where(x => x.Name == AnnotationCatalog.Setting && x.Arguments.Count > 0)
-            .Select(x => TextLiteral.DecodeSchema(x.Arguments[0].Value))
-            .FirstOrDefault();
-
-        sessions.Add(
-            new SessionDeclaration(
-                session.Name.Text,
-                type.Text,
-                session.IsOptional,
-                setting,
-                tokens.LocationOf(session.Name)
-            )
-        );
     }
 
     private static void ReadName(

@@ -89,6 +89,8 @@ internal sealed class EntityAlteration
             RenameMember rename => Rename(rename),
             KeepMember keep => Keep(keep),
             AddEntityAnnotation added => Annotate(added),
+            AddPolicy added => Guard(added),
+            RemovePolicy removed => Unguard(removed),
             _ => Removal.Apply(change),
         };
 
@@ -130,7 +132,9 @@ internal sealed class EntityAlteration
         var columns = ColumnsOf(model, name);
 
         if (
-            RefuseHeld(Model, columns, name, location) || RefuseKeptColumns(columns, name, location)
+            RefuseHeld(Model, columns, name, location)
+            || RefuseKeptColumns(columns, name, location)
+            || RefuseSessionReads(model, location)
         )
         {
             return false;
@@ -168,7 +172,10 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        if (RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location))
+        if (
+            RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location)
+            || RefuseSessionReads(model, location)
+        )
         {
             return false;
         }
@@ -209,7 +216,9 @@ internal sealed class EntityAlteration
 
         var model = Model.With(change.Member.Parsed);
 
-        if (RefuseRestoring(change, kept, target, model))
+        if (
+            RefuseRestoring(change, kept, target, model) || RefuseSessionReads(model, location)
+        )
         {
             return false;
         }
@@ -376,7 +385,10 @@ internal sealed class EntityAlteration
 
         var model = Model.Renamed(from, to);
 
-        if (RefuseKeptColumns(ColumnsOf(model, to), to, location))
+        if (
+            RefuseKeptColumns(ColumnsOf(model, to), to, location)
+            || RefuseSessionReads(model, location)
+        )
         {
             return false;
         }
@@ -423,7 +435,10 @@ internal sealed class EntityAlteration
             );
         }
 
-        if (_migration.RefuseForEach(ProblemsOfKeeping(name), _entity.Touched.Location!))
+        if (
+            RefuseSessionReads(Without(name), location)
+            || _migration.RefuseForEach(ProblemsOfKeeping(name), _entity.Touched.Location!)
+        )
         {
             return false;
         }
@@ -448,7 +463,12 @@ internal sealed class EntityAlteration
 
     private List<DiagnosticInfo> ProblemsOfKeeping(string name) =>
         Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? DeclarationRules.ProblemsOfKept(Model, property, Database.Convention)
+            ? DeclarationRules.ProblemsOfKept(
+                Model,
+                property,
+                Database.Convention,
+                _entity.Module.SessionValues
+            )
             : DeclarationRules.ProblemsOfKept(
                 Model,
                 Model.References.First(x => x.Name == name),
@@ -473,6 +493,10 @@ internal sealed class EntityAlteration
                 location,
                 $"{_entity.Name}.{name} is part of the primary key; a change of key is written with 'declare'."
             );
+        }
+        else if (RefuseSessionReads(Without(name), location))
+        {
+            return false;
         }
         else
         {
@@ -503,6 +527,58 @@ internal sealed class EntityAlteration
 
         return true;
     }
+
+    private bool Guard(AddPolicy change)
+    {
+        var model = Model with
+        {
+            Policies = new EquatableArray<PolicyModel>([.. Model.Policies, change.Policy]),
+        };
+
+        if (RefuseSessionReads(model, change.Location))
+        {
+            return false;
+        }
+
+        Replace(model, change.Location);
+
+        return true;
+    }
+
+    // By what it says, since a policy has no name of its own.
+    private bool Unguard(RemovePolicy change)
+    {
+        var removed = change.Policy;
+
+        var found = Model.Policies.FirstOrDefault(x =>
+            x.Database == removed.Database
+            && x.Condition.IsSameAs(removed.Condition)
+            && (removed.SqlName is null || removed.SqlName == x.SqlName)
+        );
+
+        if (found is null)
+        {
+            return Refuse(change.Location, $"{_entity.Name} has no such policy to remove.");
+        }
+
+        var left = Model.Policies.ToList();
+        left.Remove(found);
+        Replace(Model with { Policies = new EquatableArray<PolicyModel>([.. left]) }, change.Location);
+
+        return true;
+    }
+
+    // A policy or a session default that the entity as changed could not be made with.
+    private bool RefuseSessionReads(EntityModel model, LocationInfo location) =>
+        _migration.RefuseForEach(
+            SessionRules.ProblemsOf(
+                model,
+                Database.References.TargetsOf(_entity, model),
+                Database.Convention,
+                _entity.Module.SessionValues
+            ),
+            location
+        );
 
     private bool IsOfTheKey(string member) => EntityColumns.KeyMemberNames(Model).Contains(member);
 

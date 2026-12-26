@@ -1,0 +1,104 @@
+using System.Linq;
+
+namespace Goodb.Language.Tests.Replay;
+
+/// <summary>Session values and policies in the migration language (041).</summary>
+public class PolicyReplayTests
+{
+    private const string Created = """
+        create module app;
+        create session tenant_id: Uuid;
+
+        create @postgres::policy(tenant_id == session::tenant_id)
+        entity Note {
+          id: Uuid @primary;
+          tenant_id: Uuid @default(session::tenant_id);
+          level: Int;
+        }
+        """;
+
+    [Test]
+    public async Task A_created_entity_holds_its_policy_and_its_session_default()
+    {
+        var sql = Replayed.Sql(Replayed.State(Created));
+        var module = Replayed.State(Created).Modules.Single();
+
+        await Assert.That(module.Sessions.Single().Setting).IsEqualTo("app.tenant_id");
+        await Assert.That(module.Entities.Single().Policies.Count).IsEqualTo(1);
+        await Assert.That(sql).Contains("DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid");
+    }
+
+    [Test]
+    public async Task A_policy_is_added_and_removed_by_its_condition_and_database()
+    {
+        var added = Replayed.State(
+            Created,
+            "module app;\nalter entity Note { add @postgres::policy(level <= 3 && tenant_id == session::tenant_id); }"
+        );
+
+        var removed = Replayed.State(
+            Created,
+            "module app;\nalter entity Note { remove @postgres::policy(tenant_id == session::tenant_id); add @policy(tenant_id == session::tenant_id); }"
+        );
+
+        await Assert.That(added.Modules.Single().Entities.Single().Policies.Count).IsEqualTo(2);
+        await Assert.That(removed.Modules.Single().Entities.Single().Policies.Single().HoldsEverywhere).IsTrue();
+    }
+
+    [Test]
+    [Arguments("alter entity Note { remove @policy(tenant_id == session::tenant_id); }")]
+    [Arguments("alter entity Note { remove @postgres::policy(level <= 3); }")]
+    public async Task A_removal_of_a_policy_that_is_not_there_is_refused(string change)
+    {
+        var said = Replayed.Said(Created, "module app;\n" + change);
+
+        await Assert.That(said).Contains("ORM236");
+    }
+
+    [Test]
+    [Arguments("drop session tenant_id;", "ORM236")]
+    [Arguments("alter entity Note { keep tenant_id; }", "ORM")]
+    [Arguments("alter entity Note { drop tenant_id; }", "ORM")]
+    [Arguments("create session other: Uuid @setting(\"app.tenant_id\");", "ORM355")]
+    [Arguments("create session tenant_id: Uuid;", "ORM236")]
+    [Arguments("alter session missing: Uuid;", "ORM236")]
+    [Arguments("alter session tenant_id: String;", "ORM")]
+    [Arguments("alter @postgres::policy(level <= 3) entity Note { }", "ORM230")]
+    public async Task What_would_leave_a_policy_without_its_parts_is_refused(
+        string change,
+        string expected
+    )
+    {
+        var said = Replayed.Said(Created, "module app;\n" + change);
+
+        await Assert.That(said).Contains(expected);
+    }
+
+    [Test]
+    public async Task A_renamed_member_is_renamed_in_the_policy_and_a_renamed_module_changes_the_setting()
+    {
+        var state = Replayed.State(
+            Created,
+            "module app;\nalter entity Note { rename tenant_id to owner_id; }",
+            "rename module app to school;"
+        );
+
+        var module = state.Modules.Single();
+
+        await Assert.That(module.Sessions.Single().Setting).IsEqualTo("school.tenant_id");
+        await Assert.That(Replayed.Said(Created, "module app;\nalter entity Note { rename tenant_id to owner_id; }"))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task A_session_that_nothing_reads_is_dropped()
+    {
+        var state = Replayed.State(
+            "create module app;\ncreate session clearance: Int;",
+            "module app;\nalter session clearance: Long @setting(\"legacy.clearance\");",
+            "module app;\ndrop session clearance;"
+        );
+
+        await Assert.That(state.Modules.Single().Sessions.Count).IsEqualTo(0);
+    }
+}

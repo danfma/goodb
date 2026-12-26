@@ -878,3 +878,17 @@ create entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_
 create entity Tenant { id: Int @primary; }
 create @unique(holder, id) entity Club { id: Int @primary; holder: Tenant; name: String; }
 create entity Membership { id: Int @primary; holder: Tenant; club: Club(holder: holder); }
+create module isolation;
+create session tenant_id: Uuid;
+create session clearance: Int;
+create @postgres::policy(tenant_id == session::tenant_id)
+@unique(tenant_id, id)
+entity Lesson { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; title: String; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@unique(tenant_id, id)
+entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; name: String; credits: Int; }
+create @postgres::policy(tenant_id == session::tenant_id)
+entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; pupil: Pupil(tenant_id: tenant_id); lesson: Lesson(tenant_id: tenant_id); grade: Int; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(level <= session::clearance)
+entity Secret { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; level: Int; text: String; }

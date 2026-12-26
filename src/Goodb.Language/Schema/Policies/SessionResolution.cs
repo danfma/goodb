@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 
@@ -20,7 +21,30 @@ internal sealed record SessionDeclaration(
     bool IsOptional,
     string? Setting,
     LocationInfo Location
-);
+)
+{
+    /// <summary>The declaration that was read, or null for one that names no type.</summary>
+    public static SessionDeclaration? Of(SessionSyntax syntax, TokenStream tokens)
+    {
+        if (syntax.Type is not { } type)
+        {
+            return null;
+        }
+
+        var setting = syntax
+            .Annotations.Where(x => x.Name == AnnotationCatalog.Setting && x.Arguments.Count > 0)
+            .Select(x => TextLiteral.DecodeSchema(x.Arguments[0].Value))
+            .FirstOrDefault();
+
+        return new SessionDeclaration(
+            syntax.Name.Text,
+            type.Text,
+            syntax.IsOptional,
+            setting,
+            tokens.LocationOf(syntax.Name)
+        );
+    }
+}
 
 /// <summary>What a session value of one file needs of it to be judged.</summary>
 /// <param name="FilePath">The file.</param>

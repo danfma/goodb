@@ -7,7 +7,7 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 internal sealed partial class MigrationParser
 {
     private const string Removals =
-        "@unique(members), @primary(members), @check(name: \"…\"), @table or 'constraint \"…\"' after 'remove'";
+        "@unique(members), @primary(members), @check(name: \"…\"), @policy(…), @table or 'constraint \"…\"' after 'remove'";
 
     private List<MemberChange> ReadChanges(string entity)
     {
@@ -69,7 +69,7 @@ internal sealed partial class MigrationParser
             case "remove":
                 _tokens.Advance();
 
-                return ReadRemoval(location);
+                return ReadRemoval(entity, location);
             default:
                 Expected("'add', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove'");
                 SkipRestOfBlock();
@@ -93,7 +93,7 @@ internal sealed partial class MigrationParser
         if (annotations.Count != 1)
         {
             Expected(
-                "a member, or one of '@primary(…)', '@unique(…)' and '@check(…)', after 'add'"
+                "a member, or one of '@primary(…)', '@unique(…)', '@check(…)' and '@policy(…)', after 'add'"
             );
             SkipRestOfBlock();
 
@@ -116,6 +116,11 @@ internal sealed partial class MigrationParser
         }
 
         ExpectEnd();
+
+        if (declared.Policies.Count == 1)
+        {
+            return new AddPolicy(declared.Policies[0], location);
+        }
 
         return declared.Constraints.Count == 1
             ? new AddEntityAnnotation(declared.Constraints[0], location)
@@ -327,7 +332,7 @@ internal sealed partial class MigrationParser
         return new MemberName(name.Text, _tokens.LocationOf(name));
     }
 
-    private MemberChange? ReadRemoval(LocationInfo location)
+    private MemberChange? ReadRemoval(string entity, LocationInfo location)
     {
         if (_tokens.IsKeyword("constraint"))
         {
@@ -346,6 +351,11 @@ internal sealed partial class MigrationParser
             return null;
         }
 
+        if (annotations[0] is { Name: AnnotationCatalog.Policy, IsMalformed: false })
+        {
+            return ReadRemovedPolicy(entity, annotations, location);
+        }
+
         var removal = annotations[0].IsMalformed ? null : RemovalOf(annotations[0], location);
 
         if (removal is null && !annotations[0].IsMalformed)
@@ -360,6 +370,26 @@ internal sealed partial class MigrationParser
         ExpectEnd();
 
         return removal;
+    }
+
+    // The annotation as it was declared, since a policy has no name of its own to be removed by.
+    private RemovePolicy? ReadRemovedPolicy(
+        string entity,
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    )
+    {
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.Entity, entity)
+        );
+
+        ExpectEnd();
+
+        return declared.Policies.Count == 1
+            ? new RemovePolicy(declared.Policies[0], location)
+            : null;
     }
 
     private RemoveConstraintByName? ReadRemovedConstraint(LocationInfo location)
