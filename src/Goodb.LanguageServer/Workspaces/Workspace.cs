@@ -34,10 +34,12 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
 
         var owners = state.Open.ToDictionary(x => x.Uri, OwnerOf);
         var analyses = AnalyzeProjects(state, owners, changes, cancellationToken);
+
         var alone = AnalyzeAlone(
             state.Open.Where(x => owners[x.Uri] is Owner.None),
             cancellationToken
         );
+
         var failed = state
             .Open.Select(x =>
                 owners[x.Uri] is Owner.Unknown unknown ? FailedAnalysis([x], unknown.Failure) : null

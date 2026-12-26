@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Units;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Query;

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Protocol;
 using Goodb.LanguageServer.Workspaces;
+using Goodb.SourceGeneration.Hovers;
 using Goodb.SourceGeneration.Names;
 
 namespace Goodb.LanguageServer.Requests.Hovers;

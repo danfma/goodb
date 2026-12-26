@@ -167,7 +167,8 @@ internal sealed class SavedProject
         // Only what may be the same name has the disk asked, which is at every analysis.
         var candidates = _files.Keys.Where(x => MayBeOneName(x.Path, path)).ToList();
 
-        if (candidates.Count == 0 || _store.Read(path).Text is not { } text)
+        // A file that is listed by this very name is no other spelling of one.
+        if (candidates.Count == 0 || _store.Lists(path) || _store.Read(path).Text is not { } text)
         {
             return null;
         }

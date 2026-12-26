@@ -70,6 +70,7 @@ internal sealed class ProjectDiagnosis
             sourceProblems
         );
         (_migrations, _migrationProblems) = (migrations, migrationProblems);
+
         _last = new ProjectAnalysis(
             [
                 .. DiagnosisOf(sources, sourceProblems, SourcePathOf),

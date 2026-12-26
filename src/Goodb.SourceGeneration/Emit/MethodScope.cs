@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Units;
 
 namespace Goodb.SourceGeneration.Emit;
 

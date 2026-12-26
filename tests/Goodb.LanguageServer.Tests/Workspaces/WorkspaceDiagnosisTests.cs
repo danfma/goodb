@@ -223,6 +223,23 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(Told()).Contains("ORM013");
     }
 
+    [Test]
+    public async Task A_new_file_with_the_text_of_another_is_its_own()
+    {
+        const string first = "/shop/sim.goql";
+        const string second = "/shop/n\u00e3o.goql";
+        _disk.Files[first] = Entity;
+        var diagnosis = NewDiagnosis();
+        var state = Opened(first, Entity);
+        diagnosis.Run(state, CancellationToken.None);
+        Told();
+
+        _disk.Files[second] = Entity;
+        diagnosis.Run(state.WithChanged([Change(second)]), CancellationToken.None);
+
+        await Assert.That(Told()).Contains("ORM013");
+    }
+
     // A client may open as GoodbQL what has no name of one, as a file that was never saved.
     [Test]
     public async Task A_document_that_is_not_named_as_a_source_is_judged_alone()

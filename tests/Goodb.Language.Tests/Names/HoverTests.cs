@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Hovers;
 using Goodb.SourceGeneration.Projects;
 
 namespace Goodb.SourceGeneration.Names;
@@ -172,6 +173,64 @@ public sealed class HoverTests
                 )
             )
             .IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    [Arguments("id: Uuid @primary; /* about id\n   more */\n", null)]
+    [Arguments("id: Uuid @primary;\n    /* about\n       name */\n", "about\nname")]
+    [Arguments("/* a */ id: Uuid @primary; /* b */\n", null)]
+    public async Task The_comment_above_takes_no_code(string above, string? comment)
+    {
+        var schema = $"module shop;\nentity Item {{\n    {above}    label: String;\n}}\n";
+
+        await Assert.That(HoverOn(schema, "label:").Comment).IsEqualTo(comment);
+    }
+
+    [Test]
+    public async Task A_let_that_was_refused_has_no_type()
+    {
+        var units = """
+            module shop;
+            query broken() {
+                from c in Customer
+                let wrong = c.nothing
+                select c
+            }
+            """;
+
+        await Assert.That(HoverOn(units, "wrong =").Type).IsNull();
+    }
+
+    // The build refuses a name that two other modules declare, and so the hover names no column of either.
+    [Test]
+    public async Task A_collection_of_an_ambiguous_entity_names_no_column()
+    {
+        List<ProjectFile> files =
+        [
+            new("/sample/a.goql", "module a;\nentity Part { id: Uuid @primary; owner: Box; }\n"),
+            new("/sample/b.goql", "module b;\nentity Part { id: Uuid @primary; owner: Box; }\n"),
+            new(
+                "/sample/c.goql",
+                "module c;\nentity Box { id: Uuid @primary; parts: Set<Part>; }\n"
+            ),
+        ];
+        var names = new NameIndex();
+        var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+        var name = names.At(
+            "/sample/c.goql",
+            files[2].Text.IndexOf("parts", StringComparison.Ordinal)
+        )!;
+
+        var hover = Hovering.Of(
+            project,
+            names,
+            name,
+            x => files.First(f => f.Path == x).Text,
+            NamingConvention.SnakeCase
+        )!;
+
+        await Assert.That(project.Diagnostics).IsNotEmpty();
+        await Assert.That(Told(hover.Places)).IsEqualTo(string.Empty);
     }
 
     private static string Told(IReadOnlyList<MemberPlace> places) =>

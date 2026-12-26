@@ -1,4 +1,5 @@
 using System.Text;
+using Goodb.SourceGeneration.Hovers;
 using Goodb.SourceGeneration.Names;
 
 namespace Goodb.LanguageServer.Requests.Hovers;
