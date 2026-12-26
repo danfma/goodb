@@ -135,7 +135,11 @@ internal sealed class LanguageServerSession(
 
         try
         {
-            var question = request.Read(parameters, _agreement!);
+            var question = request.Read(
+                DocumentParameters.ReadIdentifier(parameters),
+                parameters,
+                _agreement!.Encoding
+            );
 
             if (_documents!.Find(question.Document) is { } document)
             {
@@ -169,6 +173,12 @@ internal sealed class LanguageServerSession(
         try
         {
             _agreement = ClientAgreement.With(parameters);
+
+            foreach (var request in requests)
+            {
+                request.Agree(parameters);
+            }
+
             _documents = synchronize(_agreement);
             _stage = SessionStage.Initialized;
             client.Respond(id, json => WriteCapabilities(json, _agreement.Encoding));

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Protocol;
-using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Workspaces;
 
 namespace Goodb.LanguageServer.Requests.SemanticTokens;
@@ -12,6 +11,9 @@ namespace Goodb.LanguageServer.Requests.SemanticTokens;
 /// </summary>
 internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollower
 {
+    // Set before the thread that answers starts.
+    private bool _isRefreshOffered;
+
     // Of the thread that answers alone.
     private readonly Dictionary<DocumentUri, Answered> _answered = [];
     private int _refreshes;
@@ -29,10 +31,21 @@ internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollowe
         capabilities.WriteEndObject();
     }
 
-    public IDocumentQuestion Read(JsonValue parameters, ClientAgreement agreement) =>
-        new Question(this, DocumentParameters.ReadIdentifier(parameters), agreement.Encoding);
+    public void Agree(JsonValue initialization) =>
+        _isRefreshOffered = initialization
+            .Property("capabilities"u8)
+            .Property("workspace"u8)
+            .Property("semanticTokens"u8)
+            .Property("refreshSupport"u8)
+            .IsTrue;
 
-    public void Follow(WorkspaceSnapshot snapshot, ClientAgreement agreement, MessageWriter client)
+    public IDocumentQuestion Read(
+        DocumentUri document,
+        JsonValue parameters,
+        PositionEncoding encoding
+    ) => new Question(this, document, encoding);
+
+    public void Follow(WorkspaceSnapshot snapshot, MessageWriter client)
     {
         var isStale = false;
 
@@ -45,7 +58,7 @@ internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollowe
             }
             else
             {
-                var now = SemanticTokenData.Of(source, agreement.Encoding);
+                var now = EncodedTokens.Of(source, answered.Encoding);
                 isStale |= !now.AsSpan().SequenceEqual(answered.Data);
             }
         }
@@ -58,13 +71,9 @@ internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollowe
         // It asks for every document again.
         _answered.Clear();
 
-        if (agreement.RefreshesTokens)
+        if (_isRefreshOffered)
         {
-            client.Request(
-                $"goodb/tokens/{++_refreshes}",
-                "workspace/semanticTokens/refresh",
-                parameters => parameters.WriteNullValue()
-            );
+            client.Request($"goodb/tokens/{++_refreshes}", "workspace/semanticTokens/refresh");
         }
     }
 
@@ -80,7 +89,7 @@ internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollowe
         json.WriteEndArray();
     }
 
-    private sealed record Answered(Document Document, int[] Data);
+    private sealed record Answered(Document Document, PositionEncoding Encoding, int[] Data);
 
     private sealed class Question(
         SemanticTokensRequest request,
@@ -92,8 +101,8 @@ internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollowe
 
         public Action<Utf8JsonWriter> Answer(AnalyzedSource source)
         {
-            var data = SemanticTokenData.Of(source, encoding);
-            request._answered[document] = new Answered(source.Document, data);
+            var data = EncodedTokens.Of(source, encoding);
+            request._answered[document] = new Answered(source.Document, encoding, data);
 
             return json =>
             {

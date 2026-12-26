@@ -149,6 +149,65 @@ public sealed class NameIndexTests
             );
     }
 
+    [Test]
+    public async Task A_binding_declared_twice_is_reported_as_it_is_without_an_index()
+    {
+        List<ProjectFile> files =
+        [
+            new("/sample/schema.goql", Schema),
+            new(
+                "/sample/units.goql",
+                """
+                module app;
+                mutation add(name: String, id: Uuid) {
+                  with a = (insert User u { u.id = id, u.name = name })
+                  with a = (insert User v { v.id = id, v.name = name })
+                  insert Book b { b.id = id, b.title = name, b.code = name, b.owner = a }
+                }
+                """
+            ),
+        ];
+
+        var told = ProjectCheck.Run(files, RepositoryProjects.Settings, new NameIndex());
+
+        await Assert
+            .That(string.Join(" ", told.Diagnostics.Select(x => x.Descriptor.Id)))
+            .IsEqualTo(
+                string.Join(
+                    " ",
+                    ProjectCheck
+                        .Run(files, RepositoryProjects.Settings)
+                        .Diagnostics.Select(x => x.Descriptor.Id)
+                )
+            );
+    }
+
+    [Test]
+    public async Task A_scalar_is_declared_where_it_is_and_not_at_an_entity_of_its_name()
+    {
+        List<ProjectFile> files =
+        [
+            new(
+                "/sample/a.goql",
+                "module a;\nscalar Ticket extending String;\nentity X { @primary id: Uuid; c: Ticket; }\n"
+            ),
+            new("/sample/b.goql", "module b;\nentity Ticket { @primary id: Uuid; }\n"),
+        ];
+        var names = new NameIndex();
+
+        ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        await Assert
+            .That(
+                names
+                    .Of("/sample/a.goql")
+                    .Where(x => x.Kind == NameKind.Scalar)
+                    .Select(x => Path.GetFileName(x.Declaration!.FilePath))
+                    .Distinct()
+            )
+            .IsEquivalentTo(["a.goql"]);
+    }
+
     private static string Index(string units, string? schemaOnly = null)
     {
         var files = new List<ProjectFile> { new("/sample/schema.goql", Schema) };

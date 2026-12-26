@@ -720,6 +720,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 NameKind.Member,
                 reference.NameLocation
             );
+
             var isLast = i == segments.Count - 1;
 
             if (isLast == (reference.Kind == ReferenceKind.Ref))

@@ -52,6 +52,20 @@ public sealed class RequestTests : IDisposable
     }
 
     [Test]
+    public async Task A_follower_that_fails_does_not_cost_the_analysis()
+    {
+        await using var session = await EditorSession.Open(
+            new SampleProject(),
+            requests: [new ThrowingFollower(), _request]
+        );
+        session.Send("units.goql", Samples.Unit);
+
+        var answer = await Ask(session, "units.goql");
+
+        await Assert.That(answer["result"]?.GetValue<string>()).IsEqualTo(Samples.Unit);
+    }
+
+    [Test]
     public async Task A_request_without_a_document_is_refused()
     {
         await using var session = await Open();

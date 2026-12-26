@@ -247,6 +247,7 @@ internal static class AnnotationReader
     {
         var library = tokens.Advance();
         tokens.Advance();
+
         tokens.Said?.Word(
             tokens.LocationBetween(library, tokens.Current),
             library.Text + "::" + tokens.Current.Text,

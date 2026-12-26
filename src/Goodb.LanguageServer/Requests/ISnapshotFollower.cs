@@ -1,5 +1,4 @@
 using Goodb.LanguageServer.Protocol;
-using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Workspaces;
 
 namespace Goodb.LanguageServer.Requests;
@@ -11,5 +10,5 @@ namespace Goodb.LanguageServer.Requests;
 internal interface ISnapshotFollower
 {
     /// <summary>Looks at each analysis, on the thread that answers, and tells the client what it has to ask again.</summary>
-    void Follow(WorkspaceSnapshot snapshot, ClientAgreement agreement, MessageWriter client);
+    void Follow(WorkspaceSnapshot snapshot, MessageWriter client);
 }

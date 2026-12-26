@@ -135,7 +135,7 @@ internal sealed class DiagnosisThread : IDisposable
         {
             _snapshot = _diagnosis.Run(state, cancellationToken);
             Remember(wasCancelled: false, state);
-            _analyzed?.Invoke(_snapshot);
+            Tell(_snapshot);
         }
         catch (OperationCanceledException)
         {
@@ -147,6 +147,19 @@ internal sealed class DiagnosisThread : IDisposable
             _diagnosis.StartOver();
             _snapshot = WorkspaceSnapshot.Empty;
             Remember(wasCancelled: false, state);
+        }
+    }
+
+    // One that fails to look at an analysis says nothing about the analysis, which stays.
+    private void Tell(WorkspaceSnapshot snapshot)
+    {
+        try
+        {
+            _analyzed?.Invoke(snapshot);
+        }
+        catch (Exception exception)
+        {
+            _log.Write($"A request failed to follow an analysis: {exception}");
         }
     }
 
