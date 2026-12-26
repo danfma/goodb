@@ -364,7 +364,8 @@ public sealed class MigrationCommandConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
 
         var reading = TranslatedDirectory.From(
-            Files([Base, "alter entity app.C { add a: Int = todo; }"])
+            Files([Base, "alter entity app.C { add a: Int = todo; }"]),
+            PostgreSqlChangeWriter.Instance
         );
 
         var directory = reading.Directory!;
@@ -476,7 +477,9 @@ public sealed class MigrationCommandConformanceTests
                 );
             }
 
-            var read = TranslatedDirectory.Read(directory.FullName).Directory!;
+            var read = TranslatedDirectory
+                .Read(directory.FullName, PostgreSqlChangeWriter.Instance)
+                .Directory!;
             var report = await new MigrationApplier(
                 PostgreSqlMigrationDatabase.Instance,
                 database.DataSource,

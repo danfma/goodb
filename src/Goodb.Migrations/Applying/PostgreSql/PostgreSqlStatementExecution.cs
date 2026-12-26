@@ -11,7 +11,7 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
 {
     public const string ReadStringsAsStandard = "standard_conforming_strings = on";
 
-    public async ValueTask ReadStringsAsStandardAsync(
+    public async ValueTask PrepareSessionAsync(
         IDbSession session,
         bool forTransactionOnly,
         CancellationToken cancellationToken

@@ -10,13 +10,10 @@ internal sealed record Settlement(bool IsApplied, MigrationRefusal? Refusal);
 
 /// <summary>
 /// A commit, or a record without a transaction, that the server did not answer: only the history, asked on another
-/// connection, can say what became of it. The session of the lock is lost with the answer.
+/// connection, can say what became of it. The session of the lock is lost with the answer, so who asks has given the
+/// lock up first: the pool may have no other connection.
 /// </summary>
-internal sealed class UnansweredCommit(
-    IDataSource dataSource,
-    IRunLock held,
-    IHistoryRecords history
-)
+internal sealed class UnansweredCommit(IDataSource dataSource, IHistoryRecords history)
 {
     /// <param name="migration">The migration whose answer was lost.</param>
     /// <param name="unanswered">What the client got instead.</param>
@@ -29,9 +26,6 @@ internal sealed class UnansweredCommit(
         bool isLast
     )
     {
-        // The connection is given back first: the pool may have no other.
-        await held.DisposeAsync().ConfigureAwait(false);
-
         var isRecorded = await IsRecordedAsync(migration).ConfigureAwait(false);
 
         if (isRecorded != true)

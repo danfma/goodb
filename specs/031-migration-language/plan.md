@@ -68,6 +68,19 @@ gets its own position and diagnostic types; C# emission stays in the generator.
    `@default` the generator already writes it into the SQL as each provider stores it (`ColumnDefaults`, `RenderFilled`,
    029). Data statements use that.
 
+## What piece I still meets
+
+The ports of `Applying` hold what PostgreSQL does today. SQLite needs more of them, and other parts are still PostgreSQL:
+
+- `IChangeWriter` writes all the SQL before a database is opened. SQLite has to look at the real table to choose between
+  altering it in place and rebuilding it, and a refused statement has to lead to the rebuild: running one whole migration
+  has to move behind a port, with the `foreign_key_check` before its commit and the SQL that the history records.
+- `IRunLock` is a lock of a session that lives through several transactions and can be asked about. SQLite has no
+  advisory lock: what takes its place is to be decided.
+- `ORM244` is told from the SQLSTATE of the failure, and `HistorySchema` holds the name rules of PostgreSQL.
+- Outside `Applying`: the translation (`MigrationTranslation`, `ConstraintComparison`, `SchemaOutline`), `status`'s
+  comparison, and `baseline`, which looks with `PostgreSqlTableLookup`.
+
 ## Phases
 
 In the specification: [Phases](spec.md#phases), with the files, types and tests of pieces A, C, D and E. Each piece is

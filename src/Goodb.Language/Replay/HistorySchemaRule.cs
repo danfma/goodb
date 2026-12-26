@@ -19,25 +19,25 @@ internal static class HistorySchemaRule
     public const string Holds = "holds the history of migrations";
 
     /// <summary>
-    /// Whether what was put somewhere since the last time this was asked has its tables there. Only that is looked at,
-    /// so that the rule costs what the statements touch and not the schema after each of them.
+    /// Whether one of these, which a statement put somewhere, has its tables there. Only they are looked at, so that the
+    /// rule costs what the statements touch and not the schema after each of them.
     /// </summary>
-    public static bool IsBrokenBy(ReplayedDatabase database)
-    {
-        var (modules, entities) = database.TakePlaced();
-
-        return modules.Any(x =>
-                database.Module(x.Name) == x
-                && x.KeptSince is null
-                && database.SchemaOf(x) == DefaultSchema
-            )
-            || entities.Any(x =>
-                !x.IsDropped
-                && !x.IsKept
-                && x.Module.KeptSince is null
-                && x.Model.SchemaOverride == DefaultSchema
-            );
-    }
+    public static bool IsBrokenBy(
+        ReplayedDatabase database,
+        IReadOnlyList<ReplayedModule> modules,
+        IReadOnlyList<ReplayedEntity> entities
+    ) =>
+        modules.Any(x =>
+            database.Module(x.Name) == x
+            && x.KeptSince is null
+            && database.SchemaOf(x) == DefaultSchema
+        )
+        || entities.Any(x =>
+            !x.IsDropped
+            && !x.IsKept
+            && x.Module.KeptSince is null
+            && x.Model.SchemaOverride == DefaultSchema
+        );
 
     /// <summary>
     /// What a replay that found nothing else wrong has to be told of the first statement that did it. Also when a later
