@@ -56,11 +56,15 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
         }
     }
 
+    /// <summary>Takes it that the schema is there, as one that another statement creates.</summary>
+    public void TakeAsMade(string schema) => _made.Add(schema);
+
     /// <summary>Takes it that these schemas are there, as after SQL that a person wrote.</summary>
     public void Take(SchemaState state, IEnumerable<PhysicalTable> tables)
     {
         _made.UnionWith(tables.Select(x => x.Table.Schema!));
         _made.UnionWith(ModulesOf(state).Select(x => x.Schema));
+        _made.UnionWith(state.Extensions.Select(x => x.Schema));
     }
 
     private void Ensure(string schema, OrderedChanges changes)
@@ -84,7 +88,8 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
 
         var isShared =
             ModulesOf(unit.Before).Any(x => x.Name != rename.From.Name && x.Schema == from)
-            || before.Any(x => x.Table.Schema == from && x.Module != rename.From.Name);
+            || before.Any(x => x.Table.Schema == from && x.Module != rename.From.Name)
+            || unit.Before.Extensions.Any(x => x.Schema == from);
 
         if (from == to || from == Always || isShared || _made.Contains(to) || !_made.Contains(from))
         {
@@ -120,7 +125,8 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
         var isUsed =
             schema == Always
             || after.Any(x => x.Table.Schema == schema)
-            || ModulesOf(unit.After).Any(x => x.Schema == schema);
+            || ModulesOf(unit.After).Any(x => x.Schema == schema)
+            || unit.After.Extensions.Any(x => x.Schema == schema);
 
         if (!isUsed && _made.Remove(schema))
         {

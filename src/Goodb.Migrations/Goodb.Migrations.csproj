@@ -6,6 +6,11 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\PostgreSql\SchemaLockKey.cs" Link="Shared\SchemaLockKey.cs" />
+    <Compile Include="..\Shared\PostgreSql\ExtensionCatalog.cs" Link="Shared\ExtensionCatalog.cs" />
+    <Compile Include="..\Shared\PostgreSql\ExtensionCheck.cs" Link="Shared\ExtensionCheck.cs" />
+    <Compile Include="..\Shared\PostgreSql\ExtensionProblem.cs" Link="Shared\ExtensionProblem.cs" />
+    <Compile Include="..\Shared\PostgreSql\ExtensionNeed.cs" Link="Shared\ExtensionNeed.cs" />
+    <Compile Include="..\Shared\PostgreSql\PostgreSqlText.cs" Link="Shared\PostgreSqlText.cs" />
   </ItemGroup>
 
   <ItemGroup>

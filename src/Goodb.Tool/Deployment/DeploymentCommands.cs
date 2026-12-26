@@ -1,31 +1,48 @@
 using System;
+using System.Data.Common;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
+using Goodb.Migrations.Files;
+using Goodb.Migrations.Status;
 using Goodb.Tool.CommandLine;
+using Goodb.Tool.CompiledSchema;
 using Goodb.Tool.Databases;
 using Goodb.Tool.Folders;
 using Goodb.Tool.Presentation;
+using Goodb.Tool.Projects;
 
 namespace Goodb.Tool.Deployment;
 
 /// <summary>The commands that bring a database up to the migrations: <c>apply</c> and <c>script</c>.</summary>
 internal static class DeploymentCommands
 {
-    /// <summary>Apply pending migrations to the database. Works from the migration files alone: no project.</summary>
+    /// <summary>
+    /// Apply pending migrations to the database. Works from the migration files alone; with a project it then says which
+    /// declared functions the database does not have.
+    /// </summary>
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="allowDestructive">Allow applying migrations that drop data.</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
+    /// <param name="project">A .csproj or its folder (default: the one project of the current folder, if any).</param>
+    /// <param name="noBuild">Read the assembly that is there instead of building the project.</param>
+    /// <param name="configuration">Build configuration of the project.</param>
+    /// <param name="framework">Target framework, for a project that has several.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> ApplyAsync(
         string? connection = null,
         bool allowDestructive = false,
         string? migrationsDir = null,
         string? historySchema = null,
+        string? project = null,
+        bool noBuild = false,
+        string? configuration = null,
+        string? framework = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -51,16 +68,57 @@ internal static class DeploymentCommands
         if (report.Refusal is { } refusal)
         {
             ProblemPresenter.Show(refusal);
-
-            return 1;
         }
-
-        if (report.Applied.Count == 0)
+        else if (report.Applied.Count == 0)
         {
             Console.WriteLine("Already up to date.");
         }
 
-        return 0;
+        var request = new ProjectRequest(project, noBuild, configuration, framework);
+        await WarnOfMissingFunctionsAsync(target, directory, request, cancellationToken);
+
+        return report.Refusal is null ? 0 : 1;
+    }
+
+    // 043: what the project declares of functions and the database lacks. It is a warning, and so is every reason for
+    // which it cannot be said.
+    private static async Task WarnOfMissingFunctionsAsync(
+        DatabaseTarget target,
+        ReadableDirectory directory,
+        ProjectRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            if (!request.IsGiven && !ProjectFile.IsInCurrentFolder())
+            {
+                return;
+            }
+
+            var sources = ProjectSchema.Read(await ProjectBuild.OfAsync(request, Console.Error));
+
+            var missing = await new MigrationStatusReader(
+                directory,
+                target.Database
+            ).MissingFunctionsAsync(target.DataSource, sources, cancellationToken);
+
+            ProblemPresenter.Warn(
+                missing.Select(x => "the database does not have the function " + x)
+            );
+        }
+        catch (Exception exception)
+            when (exception
+                    is CommandFailedException
+                        or DbException
+                        or IOException
+                        or UnauthorizedAccessException
+            )
+        {
+            ProblemPresenter.Warn([
+                $"the declared functions were not looked for: {exception.Message}",
+            ]);
+        }
     }
 
     /// <summary>Write the SQL of migrations for one database, to be run by another tool. Needs no database.</summary>

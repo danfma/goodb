@@ -40,6 +40,12 @@ internal sealed record MigrationStatus
     /// <summary>False without a connection: then nothing is known of what is pending or diverged.</summary>
     public bool IsDatabaseLookedAt { get; init; }
 
+    /// <summary>
+    /// The functions that the project declares and the database does not have (043); none without a database or a
+    /// project.
+    /// </summary>
+    public IReadOnlyList<string> MissingFunctions { get; init; } = [];
+
     /// <summary>What the migrations keep, as the files say.</summary>
     public IReadOnlyList<string> Kept { get; init; } = [];
 

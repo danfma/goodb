@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -61,7 +62,12 @@ internal sealed record ChangeLine(
 
         if (Annotations.Count < 2 || indent + whole.Length <= LineWidth)
         {
-            return [Aside is null ? whole : $"{whole.PadRight(AsideColumn)}// {OneLine(Aside)}"];
+            return
+            [
+                Aside is null
+                    ? whole
+                    : $"{whole.PadRight(Math.Max(AsideColumn, whole.Length + 1))}// {OneLine(Aside)}",
+            ];
         }
 
         var wrapped = Annotations

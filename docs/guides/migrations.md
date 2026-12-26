@@ -240,6 +240,47 @@ not run again.
 SQLite changes a table in place where `ALTER TABLE` can, and rebuilds it otherwise, keeping the rows. It refuses a rebuild
 that would lose a column, a view or a trigger that the files do not know (`ORM249`).
 
+## Extensions
+
+`create` writes the [extensions](goodbql-schema.md#extensions-of-postgresql) of the schema before the modules and tables, in
+the order of their declarations:
+
+```
+create postgres::extension unaccent @schema("public");
+```
+
+| Statement | Does |
+| --- | --- |
+| `create postgres::extension x @schema("s");` | Activates it, creating the schema when it is missing |
+| `alter postgres::extension x @schema("s");` | Moves it (`ALTER EXTENSION … SET SCHEMA`) |
+| `keep postgres::extension x;` | Records that it left the schema; the database keeps it |
+| `restore postgres::extension x;` | Takes a kept one back |
+| `drop postgres::extension x;` | Removes it; `apply` needs `--allow-destructive` |
+
+An extension that leaves the schema is not dropped: `create` writes `keep`, with the `drop` as a comment beside it, and
+`status` lists it as kept. SQLite passes over all of them.
+
+Before it runs the first pending migration, `apply` looks at every extension that they name:
+
+| Found | Then |
+| --- | --- |
+| Not active, may be created | Creates it in the transaction of its migration |
+| Active in the schema declared | Nothing to do, also for a role without the right to create extensions |
+| Active in another schema | Refuses (`ORM252`): write `@schema`, or move it with `ALTER EXTENSION … SET SCHEMA` |
+| No right to create it | Refuses (`ORM253`) before anything is changed, with the command for an administrator |
+| Not on the server, or it requires one that is not active | Refuses (`ORM254`): install it on the server, or declare what it requires |
+
+The owner of a trusted extension cannot move it: that is `ORM253` too. A server with rules of its own may refuse what the
+catalogue allows; `apply` then says the error of the database with the same code, and the migration is rolled back. A
+`script` carries the same guards, and stops at an extension that is active elsewhere.
+
+## Functions That Are Missing
+
+On PostgreSQL, `status` says which [functions that the schema declares](goodbql-schema.md#functions-of-the-database) the
+database does not have, by name and types of the parameters, and `status --check` fails for them. It asks the database to
+resolve each call, without running it, so it needs the project and a connection. `apply` ends by saying the same as a
+warning when it has a project: that of `--project`, or one in the current folder.
+
 ## Scripts For Another Tool
 
 ```bash
@@ -278,7 +319,7 @@ goodb migration status --check
 ```
 
 Without a connection it looks at the files and, when there is a project, for drift. It ends with 1 when something diverged,
-and with `--check` also when something is pending or drifts, or when drift could not be looked at. `status` only reads: it
+and with `--check` also when something is pending or drifts, when a declared function is missing, or when drift could not be looked at. `status` only reads: it
 takes no lock and creates no table, so it answers while an `apply` runs. Nor does it create a SQLite file that is not
 there: of a path it warns, and says that everything is pending; of a `file:` URI or `|DataDirectory|` it fails. It compares the history with the files, not the
 tables with the files, so what `sql` or a hand changed goes unseen.

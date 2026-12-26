@@ -59,7 +59,7 @@ internal static class TokenLegend
             NameKind.Annotation => Of("decorator"),
             // The words 'Set', 'List', 'Bag' and 'Map' have no style of their own in the queries, and a database has two:
             // one before an annotation, and one before the name of a function.
-            NameKind.CollectionType or NameKind.Database => null,
+            NameKind.CollectionType or NameKind.Database or NameKind.Extension => null,
             _ => throw new NotSupportedException($"Unknown kind of name: {name.Kind}"),
         };
 

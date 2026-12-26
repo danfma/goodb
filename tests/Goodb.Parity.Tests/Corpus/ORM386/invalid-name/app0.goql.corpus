@@ -1,0 +1,3 @@
+module app;
+
+postgres::extension "" @schema("public");

@@ -6,6 +6,7 @@ using Goodb.Migrations.Authoring.Planning.Blocking;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -20,6 +21,7 @@ internal sealed class MigrationPlanner
     private readonly ReplayedSchema _replayed;
     private readonly SchemaShape _project;
     private readonly NamingConvention _convention;
+    private readonly ExtensionLines _extensions;
     private readonly SchemaMatch _match;
     private readonly Blockage _blockage;
     private readonly KeyRedefinitions _keys;
@@ -31,10 +33,12 @@ internal sealed class MigrationPlanner
     private MigrationPlanner(
         ReplayedSchema replayed,
         SchemaShape project,
-        NamingConvention convention
+        NamingConvention convention,
+        ExtensionLines extensions
     )
     {
         _convention = convention;
+        _extensions = extensions;
         _replayed = replayed;
         _project = project;
         (_match, _blockage) = BlockedEntities.Of(replayed, project);
@@ -50,13 +54,15 @@ internal sealed class MigrationPlanner
     public static MigrationPlan Plan(
         SchemaState state,
         SchemaShape project,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<DatabaseExtension> extensions
     )
     {
         var planner = new MigrationPlanner(
             new ReplayedSchema(state, convention),
             project,
-            convention
+            convention,
+            new ExtensionLines(state.Extensions, extensions)
         );
 
         planner.WriteAll();
@@ -76,6 +82,12 @@ internal sealed class MigrationPlanner
 
     private void WriteAll()
     {
+        // Before the modules and the tables, which may need what an extension brings.
+        foreach (var line in _extensions.Declared)
+        {
+            _migration.Add(line);
+        }
+
         WriteModules();
 
         // A kept entity that comes back under another table frees the one it had, for one that moves or is created.
@@ -373,6 +385,11 @@ internal sealed class MigrationPlanner
 
     private void WriteKept()
     {
+        foreach (var line in _extensions.Kept)
+        {
+            _migration.Add(line);
+        }
+
         var kept = Kept();
 
         foreach (var entity in kept.Where(x => !IsReferrerOfRedefined(x)))

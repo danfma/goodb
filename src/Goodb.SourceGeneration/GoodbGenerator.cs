@@ -249,7 +249,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var source = SchemaSnapshotEmitter.Emit(tables, schemaSources);
+                var source = SchemaSnapshotEmitter.Emit(
+                    tables,
+                    schemaSources,
+                    ProjectExtensions.Of(allSchemas.Where(x => x.IsValid))
+                );
 
                 if (source is not null)
                 {

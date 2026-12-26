@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
@@ -22,6 +23,9 @@ internal sealed record SchemaModel(
 {
     /// <summary>The functions of the database that the file declares (042).</summary>
     public EquatableArray<DatabaseFunction> Functions { get; init; } = new([]);
+
+    /// <summary>The extensions of the database that the file declares (043).</summary>
+    public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
 
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }

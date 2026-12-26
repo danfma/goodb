@@ -117,7 +117,8 @@ public class SchemaEqualityTests
         var plan = MigrationPlanner.Plan(
             state,
             SchemaShape.Of(project.Modules, Convention),
-            Convention
+            Convention,
+            []
         );
 
         var identities = project

@@ -75,7 +75,8 @@ internal static class HistoryCommands
         Tell(status, readsSchema);
 
         var isBehind =
-            status.Standing.HasFlag(Standing.Pending)
+            status.MissingFunctions.Count > 0
+            || status.Standing.HasFlag(Standing.Pending)
             || status.Standing.HasFlag(Standing.Drift)
             || !status.IsDriftLookedAt;
 
@@ -219,6 +220,12 @@ internal static class HistoryCommands
         }
 
         ProblemPresenter.Show(status.ProjectProblems);
+
+        if (status.MissingFunctions.Count > 0)
+        {
+            Console.WriteLine("Missing functions (declared, not in the database):");
+            TellLines(status.MissingFunctions);
+        }
 
         if (!readsSchema)
         {

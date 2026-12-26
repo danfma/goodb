@@ -32,7 +32,8 @@ internal static class EntityDeclarations
             .Concat(DisagreeingOnSchema(schemas))
             .Concat(SharingATable(schemas, convention))
             .Concat(DifferingInCaseAlone(schemas, convention))
-            .Concat(RelationNameRules.Problems(schemas, convention));
+            .Concat(RelationNameRules.Problems(schemas, convention))
+            .Concat(ProjectExtensions.Clashes(schemas));
 
     /// <summary>ORM013 for each entity a module declares more than once, naming the files.</summary>
     public static IEnumerable<DiagnosticInfo> Repeated(IEnumerable<SchemaModel> schemas) =>

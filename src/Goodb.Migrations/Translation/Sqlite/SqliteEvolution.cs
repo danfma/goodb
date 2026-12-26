@@ -2,6 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -60,6 +61,13 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
         return new UnitChanges(changes, null);
     }
+
+    // SQLite has no extensions.
+    public IReadOnlyList<DatabaseChange> Extend(
+        ExtensionStatement statement,
+        SchemaState before,
+        IReadOnlyList<string> laterSchemas
+    ) => [];
 
     public IReadOnlyList<DatabaseChange> PutOff(IReadOnlyList<PhysicalTable> tables) => [];
 

@@ -1061,16 +1061,52 @@ identifier**: nothing of it is SQL.
 
 ### Creating The Function
 
-Goodb does not create the function and does not compare it: a migration creates it, in a `sql` block of
-[`migration create`](migrations.md)'s file or of one written by hand.
+Goodb does not create the function and does not compare it. A function of an extension comes with the
+[extension](#extensions-of-postgresql), which the schema declares:
+
+```goql
+module app;
+
+postgres::extension unaccent @schema("public");
+
+function unaccent(value: String): String = "public.unaccent";
+```
+
+One that no extension brings is created by a migration, in a `sql` block of [`migration create`](migrations.md)'s file or of
+one written by hand:
 
 ```
 postgres::sql {
-  CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
+  CREATE FUNCTION public.initials(value text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT left(value, 1) $$;
 }
 ```
 
 A function that is not there is an error of the database, and the exception of the provider reaches the caller as it is.
+[`migration status`](migrations.md#functions-that-are-missing) says which declared functions the database does not have.
+
+## Extensions Of PostgreSQL
+
+A schema declares the extensions that its database needs, at the level of a module:
+
+```goql
+module app;
+
+postgres::extension unaccent @schema("public");
+postgres::extension "uuid-ossp";
+```
+
+- The name is quoted when it is no identifier. Without `@schema` the schema is `public`. The name and the schema are
+  identifiers, always written quoted in SQL: nothing of them is SQL.
+- An extension belongs to the database, not to the module. Declared twice with one schema it is one; with two schemas the
+  build fails and names both places (`ORM387`).
+- The database is written: without `postgres::`, or with `sqlite::`, the build fails (`ORM385`). SQLite passes over
+  extensions.
+- `extension` is not a reserved word: a member may have that name.
+- No version is declared, and nothing is created with `CASCADE`: declare what an extension requires, before it.
+- Types of extensions cannot be columns.
+
+[Migrations](migrations.md#extensions) activate them, and so does `GoodbPostgres.EnsureCreatedAsync`, which throws
+`InvalidOperationException` where `apply` refuses.
 
 ### On SQLite
 

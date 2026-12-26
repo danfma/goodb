@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language — extensions of PostgreSQL (043)
+
+- A schema declares `postgres::extension name @schema("s");`, and migrations have `create`, `alter`, `keep`, `restore` and
+  `drop postgres::extension`. New errors: `ORM385` to `ORM387`, and the refusals `ORM252` to `ORM254`.
+- `migration status` says which declared functions the database does not have, and `--check` fails for them. `apply` has
+  `--project`, `--no-build`, `--configuration` and `--framework`, for the same warning.
+
+### Grammar — extensions of PostgreSQL (043)
+
+- Tree-sitter: `extension_definition` and `extension_name` in schemas; `create_extension`, `alter_extension` and the
+  disposals in migrations. TextMate highlights the same words.
+
 ### Language — annotations after the type, and `.goml` (038, breaking)
 
 - A member, a `scalar` and a `module` take their annotations after their type or name: `id: Uuid @primary;`,

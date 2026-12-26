@@ -1,9 +1,11 @@
+using System;
 using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -204,7 +206,11 @@ internal sealed partial class UnitParser
             }
             else if (IsKeyword("function") && Peek().Kind == TokenKind.Identifier)
             {
-                SkipFunction();
+                SkipDeclaration();
+            }
+            else if (StartsExtension(_pos))
+            {
+                SkipDeclaration();
             }
             else if (Current.Kind != TokenKind.EndOfFile)
             {
@@ -275,10 +281,19 @@ internal sealed partial class UnitParser
         }
     }
 
-    // What a function is, the SchemaParser reads; no unit is in it.
-    private void SkipFunction()
+    // 'database::extension', or 'extension' and a name (043), which the SchemaParser reads.
+    private bool StartsExtension(int index)
     {
-        _pos++; // 'function'
+        // The last token is the end of the file, which starts and follows nothing.
+        Token At(int at) => _tokens[Math.Min(at, _tokens.Count - 1)];
+
+        return ExtensionWord.Starts(At(index), At(index + 1), At(index + 2));
+    }
+
+    // What a function or an extension is, the SchemaParser reads; no unit is in it.
+    private void SkipDeclaration()
+    {
+        _pos++; // the first word of the declaration
 
         while (
             Current.Kind is not (TokenKind.Semicolon or TokenKind.EndOfFile)
@@ -600,6 +615,11 @@ internal sealed partial class UnitParser
     private bool StartsDeclaration(int index, int depth)
     {
         var token = _tokens[index];
+
+        if (depth == 0 && StartsExtension(index))
+        {
+            return true;
+        }
 
         // Words that 035 added stay names, so they begin a declaration only before a name.
         if (token.Kind == TokenKind.Identifier && token.Text is "alias" or "trait" or "function")

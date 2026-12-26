@@ -1,7 +1,7 @@
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using static Goodb.Migrations.Changes.PostgreSql.ConstraintCatalog;
-using static Goodb.Migrations.Changes.PostgreSql.PostgreSqlText;
+using static Goodb.PostgreSql.PostgreSqlText;
 
 namespace Goodb.Migrations.Changes.PostgreSql;
 

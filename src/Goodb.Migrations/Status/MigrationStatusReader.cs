@@ -3,6 +3,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Files;
+using Goodb.Migrations.Functions;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Status;
@@ -30,9 +31,49 @@ internal sealed class MigrationStatusReader(
     {
         var ofFiles = OfFiles(project);
 
-        return dataSource is null
-            ? ofFiles
-            : await WithDatabaseAsync(ofFiles, dataSource, cancellationToken).ConfigureAwait(false);
+        if (dataSource is null)
+        {
+            return ofFiles;
+        }
+
+        var looked = await WithDatabaseAsync(ofFiles, dataSource, cancellationToken)
+            .ConfigureAwait(false);
+
+        return project is null
+            ? looked
+            : looked with
+            {
+                MissingFunctions = await MissingFunctionsAsync(
+                        dataSource,
+                        project,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false),
+            };
+    }
+
+    /// <summary>The functions of the database that the project declares and the database does not have.</summary>
+    public async ValueTask<IReadOnlyList<string>> MissingFunctionsAsync(
+        IDataSource dataSource,
+        IReadOnlyList<SchemaSource> project,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var declared = FunctionsOfProject.Of(project);
+
+        if (declared.Count == 0)
+        {
+            return [];
+        }
+
+        await using var session = await dataSource
+            .OpenAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return await database
+            .FunctionsOf(session)
+            .MissingAsync(declared, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     // What 'create' would write itself, so that there is drift exactly when it would write something.
@@ -134,6 +175,9 @@ internal sealed class MigrationStatusReader(
     private static IReadOnlyList<string> KeptOf(SchemaState state) =>
         [
             .. state.KeptModules.Select(x => $"module {x.Name}, since {x.Since}"),
+            .. state
+                .Extensions.Where(x => x.KeptSince is not null)
+                .Select(x => $"extension {x.Name}, since {x.KeptSince}"),
             .. state.Entities.Select(x => $"entity {x.Module}.{x.Entity.Name}, since {x.Since}"),
             .. state.Columns.Select(x =>
                 $"column {x.Column} of {x.Module}.{x.Entity} (member {x.Member}), since {x.Since}"

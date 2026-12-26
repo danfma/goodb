@@ -1666,6 +1666,66 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An extension is written without <c>postgres::</c>, or with another database (043).</summary>
+    public static readonly DiagnosticDescriptor ExtensionWithoutItsDatabase = new(
+        id: "ORM385",
+        title: "Extension without its database",
+        messageFormat: "{0}: extensions are of PostgreSQL alone; write 'postgres::extension'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A declaration of an extension cannot be read or used (043).</summary>
+    public static readonly DiagnosticDescriptor InvalidExtensionDeclaration = new(
+        id: "ORM386",
+        title: "Invalid extension declaration",
+        messageFormat: "Extension '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>One extension is declared with two database schemas (043).</summary>
+    public static readonly DiagnosticDescriptor ExtensionSchemaDisagreement = new(
+        id: "ORM387",
+        title: "One extension with two schemas",
+        messageFormat: "Extension '{0}' is declared with two schemas: {1}; give one",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An extension is active in another schema than the one declared, or cannot be moved (043).</summary>
+    public static readonly DiagnosticDescriptor ExtensionElsewhere = new(
+        id: "ORM252",
+        title: "Extension in another schema",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The role that applies has no right to create, move or drop an extension (043).</summary>
+    public static readonly DiagnosticDescriptor ExtensionNotAllowed = new(
+        id: "ORM253",
+        title: "No right over an extension",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An extension, or one that it requires, is not there to be created (043).</summary>
+    public static readonly DiagnosticDescriptor ExtensionNotAvailable = new(
+        id: "ORM254",
+        title: "Extension that the server does not have",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

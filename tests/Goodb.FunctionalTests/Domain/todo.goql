@@ -1,5 +1,14 @@
 module todo;
 
+// 043: EnsureCreatedAsync activates it before the tables.
+postgres::extension unaccent;
+
+function unaccent(value: String): String = "public.unaccent";
+
+query without_accents(value: String) {
+  select unaccent(value)
+}
+
 # Feature 012 custom scalar: constraints declared here are inherited by every member typed `TodoTitle`.
 scalar TodoTitle extending String @min_length(1) @max_length(200);
 

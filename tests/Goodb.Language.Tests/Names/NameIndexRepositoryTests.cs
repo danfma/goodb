@@ -18,6 +18,7 @@ public sealed class NameIndexRepositoryTests
         "extending",
         "function",
         "group",
+        "extension",
         "query",
         "mutation",
         "from",

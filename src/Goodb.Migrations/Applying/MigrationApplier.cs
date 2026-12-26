@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.SourceGeneration.Diagnostics;
 
@@ -76,6 +77,14 @@ internal sealed class MigrationApplier(
         var pending = plan.Migrations;
         IReadOnlyList<string> warnings = [.. plan.Warnings, .. pending.SelectMany(x => x.Notes)];
 
+        var lacking = await LackingAsync(held.Session, pending, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (lacking is not null)
+        {
+            return new ApplyReport(applied, lacking) { Warnings = warnings };
+        }
+
         foreach (var migration in pending)
         {
             var barred =
@@ -132,6 +141,29 @@ internal sealed class MigrationApplier(
         }
 
         return new ApplyReport(applied, null) { Warnings = warnings };
+    }
+
+    // What the database lacks for the pending migrations, asked before the first of them runs (043).
+    private async ValueTask<MigrationRefusal?> LackingAsync(
+        IDbSession session,
+        IReadOnlyList<PreparedMigration> pending,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await database
+                .RefusalBeforeAsync(session, pending, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (DbException failure)
+        {
+            return MigrationRefusal.NotApplied(
+                pending[0],
+                $"The database could not be asked about what the migrations need: {failure.Message}",
+                []
+            );
+        }
     }
 
     // What became of a migration whose commit was not answered, for which the lock is given up first; null when it was

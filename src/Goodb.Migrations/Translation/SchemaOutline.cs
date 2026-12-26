@@ -32,6 +32,11 @@ internal static class SchemaOutline
             state
                 .Modules.Select(x => $"module {x.ModuleName}")
                 .Concat(counted)
+                .Concat(
+                    state.Extensions.Select(x =>
+                        $"{(x.KeptSince is null ? "" : "kept ")}extension {x.Name} in {x.Schema}"
+                    )
+                )
                 .Concat(state.Entities.Select(x => $"kept entity {x.Module}.{x.Entity.Name}"))
                 .Concat(state.Columns.Select(x => $"kept member {x.Module}.{x.Entity}.{x.Member}"))
                 .Concat(tables.SelectMany(x => LinesOf(x, database))),

@@ -55,7 +55,8 @@ internal static class Schemas
             .Plan(
                 Replayed([.. before]),
                 SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
-                NamingConvention.SnakeCase
+                NamingConvention.SnakeCase,
+                project.Extensions
             )
             .Text;
 

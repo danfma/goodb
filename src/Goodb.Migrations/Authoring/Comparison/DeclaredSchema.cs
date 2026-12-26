@@ -5,6 +5,8 @@ using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -23,6 +25,12 @@ internal sealed record DeclaredSchema(
 {
     public bool HasErrors => Diagnostics.Any(x => x.IsError);
 
+    /// <summary>The extensions that the files declare (043), each once; none with an error.</summary>
+    public IReadOnlyList<DatabaseExtension> Extensions { get; init; } = [];
+
+    /// <summary>The functions of the database that the modules declare (042); none with an error.</summary>
+    public IReadOnlyList<(string Module, DatabaseFunction Function)> Functions { get; init; } = [];
+
     public static DeclaredSchema Read(
         IReadOnlyList<SchemaSource> sources,
         NamingConvention convention
@@ -37,10 +45,21 @@ internal sealed record DeclaredSchema(
         var files = SchemaReader.ReadAll(ordered, convention);
         var diagnostics = Problems(files, ordered, convention).ToList();
 
-        return new DeclaredSchema(
-            diagnostics.Any(x => x.IsError) ? [] : Merged(files),
-            diagnostics
-        );
+        if (diagnostics.Any(x => x.IsError))
+        {
+            return new DeclaredSchema([], diagnostics);
+        }
+
+        return new DeclaredSchema(Merged(files), diagnostics)
+        {
+            Extensions = ProjectExtensions.Of(files),
+            Functions =
+            [
+                .. ProjectFunctions
+                    .InOrder(files)
+                    .SelectMany(x => x.Functions.Select(f => (x.ModuleName, f))),
+            ],
+        };
     }
 
     private static IEnumerable<DiagnosticInfo> Problems(

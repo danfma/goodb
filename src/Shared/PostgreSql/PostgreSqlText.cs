@@ -1,6 +1,8 @@
-namespace Goodb.Migrations.Changes.PostgreSql;
+namespace Goodb.PostgreSql;
 
-/// <summary>Text that goes into a statement of PostgreSQL: a literal, and a block of PL/pgSQL.</summary>
+/// <summary>
+/// Text that goes into a statement of PostgreSQL: an identifier, a literal, and a block of PL/pgSQL.
+/// </summary>
 internal static class PostgreSqlText
 {
     /// <summary>A block of PL/pgSQL, between dollar quotes that nothing in it closes.</summary>
@@ -15,6 +17,8 @@ internal static class PostgreSqlText
 
         return $"DO {tag} {body} {tag}";
     }
+
+    public static string Identifier(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
 
     public static string Literal(string text) => "'" + text.Replace("'", "''") + "'";
 }

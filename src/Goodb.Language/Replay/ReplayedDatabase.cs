@@ -39,6 +39,10 @@ internal sealed class ReplayedDatabase
     private int _order;
     private int _sequence;
 
+    // Immutable, so that a snapshot keeps what it saw. In the order of the names, whatever the order of the statements.
+    private ImmutableSortedDictionary<string, ReplayedExtension> _extensions =
+        ImmutableSortedDictionary.Create<string, ReplayedExtension>(StringComparer.Ordinal);
+
     public ReplayedDatabase(NamingConvention convention) => Convention = convention;
 
     public NamingConvention Convention { get; }
@@ -53,6 +57,15 @@ internal sealed class ReplayedDatabase
 
     /// <summary>What the qualified name of an entity that no longer has it was last through.</summary>
     public Dictionary<QualifiedEntityName, Trace> Gone { get; } = [];
+
+    /// <summary>The extension of that name, live or kept.</summary>
+    public ReplayedExtension? Extension(string name) =>
+        _extensions.TryGetValue(name, out var extension) ? extension : null;
+
+    public void SetExtension(ReplayedExtension extension) =>
+        _extensions = _extensions.SetItem(extension.Name, extension);
+
+    public void RemoveExtension(string name) => _extensions = _extensions.Remove(name);
 
     public ReplayedEntity? Find(QualifiedEntityName name) =>
         Module(name.Module) is { } module
@@ -341,6 +354,8 @@ internal sealed class ReplayedDatabase
         var keptModules = _kept.Modules;
         var bindings = _references.ById;
 
+        var extensions = _extensions;
+
         return new SchemaState(
             new OnDemandList<SchemaModel>(() => modules.Select(x => x.Model)),
             new OnDemandList<KeptColumn>(() => columns.Values),
@@ -352,6 +367,7 @@ internal sealed class ReplayedDatabase
             Targets = new OnDemandList<ReferenceTarget>(() =>
                 TargetsOf(modules.SelectMany(x => x.Identities), entities.Values, bindings)
             ),
+            Extensions = new OnDemandList<ReplayedExtension>(() => extensions.Values),
         };
     }
 

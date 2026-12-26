@@ -43,4 +43,9 @@ internal interface IStatementExecution
 
     /// <summary>What to say of a statement that asks for a value which nothing gives it, or null.</summary>
     string? MissingValueNote(ChangeSql statement);
+
+    /// <summary>
+    /// The refusal of its own that a failure of a statement is, or null when it is told as any failure.
+    /// </summary>
+    MigrationRefusal? RefusalOf(ChangeSql statement, DbException failure) => null;
 }

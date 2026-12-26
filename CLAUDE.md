@@ -38,6 +38,9 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
+migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
+
 **Feature 039 – Language Server** (`specs/039-language-server/spec.md`): `goodb-language-server` shows the diagnostics
 of the build while `.goql` files and migrations are written, from `ProjectCheck.Run` and `MigrationCheck.Run`; no rule
 is written in it, and it says no less than the generator in the projects whose settings it reads. The Zed extension

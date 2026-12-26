@@ -2,6 +2,8 @@ using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
@@ -51,5 +53,17 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
     public string? MissingValueNote(ChangeSql statement) =>
         statement.IsAsWritten && SqlBlockScanner.RefersToACallerParameter(statement.Sql)
             ? "Note: a sql block is given no value for '$1', or for any such number."
+            : null;
+
+    public MigrationRefusal? RefusalOf(ChangeSql statement, DbException failure) =>
+        statement is ExtensionChangeSql { Need: var need }
+        && ExtensionProblem.OfFailure(
+            need,
+            failure.SqlState,
+            failure.Message,
+            ExtensionRefusals.Again
+        )
+            is { } problem
+            ? ExtensionRefusals.Of(problem)
             : null;
 }

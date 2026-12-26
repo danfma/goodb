@@ -63,8 +63,10 @@ module.exports = grammar(goodbql, {
     _structural_statement: $ => choice(
       $.create_module,
       $.create_entity,
+      $.create_extension,
       $.alter_module,
       $.alter_entity,
+      $.alter_extension,
       $.rename_module,
       $.rename_entity,
       $.disposal_statement,
@@ -76,6 +78,11 @@ module.exports = grammar(goodbql, {
     create_module: $ => seq(
       'create', 'module', field('name', $.identifier), optional($._annotations), $._end,
     ),
+
+    // Extensions of PostgreSQL (043).
+    create_extension: $ => seq('create', $.extension_name, optional($._annotations), $._end),
+
+    alter_extension: $ => seq('alter', $.extension_name, optional($._annotations), $._end),
 
     create_entity: $ => seq(
       'create',
@@ -121,6 +128,7 @@ module.exports = grammar(goodbql, {
       choice(
         seq('module', field('name', $.identifier)),
         seq('entity', $.entity_name),
+        $.extension_name,
       ),
       $._end,
     ),

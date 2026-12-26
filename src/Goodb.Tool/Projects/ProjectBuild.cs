@@ -12,14 +12,22 @@ internal static class ProjectBuild
     private const string NetCore = ".NETCoreApp";
 
     /// <summary>Builds the project, unless told not to, and asks MSBuild where the assemblies are.</summary>
-    public static async Task<BuiltProject> OfAsync(ProjectRequest asked)
+    /// <param name="asked">The project and how to build it.</param>
+    /// <param name="progress">
+    /// Where it says that it builds; standard output when not given. A command whose output is its result gives
+    /// standard error.
+    /// </param>
+    public static async Task<BuiltProject> OfAsync(
+        ProjectRequest asked,
+        TextWriter? progress = null
+    )
     {
         var project = ProjectFile.From(asked.Project);
         var request = await ForOneFrameworkAsync(project, asked);
 
         if (!request.NoBuild)
         {
-            await BuildAsync(project, request);
+            await BuildAsync(project, request, progress ?? Console.Out);
         }
 
         var built = await new ProjectEvaluation(project, request).LocateAsync();
@@ -74,7 +82,11 @@ internal static class ProjectBuild
         }
     }
 
-    private static async Task BuildAsync(ProjectFile project, ProjectRequest request)
+    private static async Task BuildAsync(
+        ProjectFile project,
+        ProjectRequest request,
+        TextWriter progress
+    )
     {
         var arguments = new List<string>
         {
@@ -97,7 +109,7 @@ internal static class ProjectBuild
             arguments.AddRange(["--framework", request.Framework]);
         }
 
-        await Console.Out.WriteLineAsync($"Building {project.Name}...");
+        await progress.WriteLineAsync($"Building {project.Name}...");
         var build = await DotnetCli.RunAsync(project, arguments);
 
         if (build.ExitCode != 0)

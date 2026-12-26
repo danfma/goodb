@@ -16,11 +16,19 @@ internal sealed class MigrationTranslation
     private readonly IDatabaseTranslation _database;
     private readonly IDatabaseEvolution _evolution;
 
+    // Every statement of an extension of the migrations, in their order, to tell where each is moved afterwards.
+    private readonly IReadOnlyList<ExtensionStatement> _extensions;
+
     // The tables of the state that the last unit left.
     private IReadOnlyList<PhysicalTable> _tables = [];
 
-    private MigrationTranslation(NamingConvention convention, IDatabaseTranslation database)
+    private MigrationTranslation(
+        NamingConvention convention,
+        IDatabaseTranslation database,
+        IReadOnlyList<ExtensionStatement> extensions
+    )
     {
+        _extensions = extensions;
         _convention = convention;
         _database = database;
         _evolution = database.Begin(convention);
@@ -37,7 +45,14 @@ internal sealed class MigrationTranslation
         IDatabaseTranslation database
     )
     {
-        var translation = new MigrationTranslation(convention, database);
+        var extensions = replay.Steps.Select(x => x.Statement).OfType<ExtensionStatement>();
+
+        var translation = new MigrationTranslation(
+            convention,
+            database,
+            [.. extensions.Distinct()]
+        );
+
         var steps = replay.Steps.ToLookup(x => x.File.Path);
 
         return [.. files.Select(x => translation.Translate(x, [.. steps[x.Path]]))];
@@ -55,6 +70,17 @@ internal sealed class MigrationTranslation
                 PutOff(migration);
                 Run(migration, units[i]);
             }
+            else if (units[i].Statement is ExtensionStatement extension)
+            {
+                // It changes no table.
+                var changes = _evolution.Extend(
+                    extension,
+                    units[i].Before,
+                    LaterSchemasOf(extension)
+                );
+
+                migration.Add(extension, changes, _tables, _tables);
+            }
             else
             {
                 var after = Join(units, i);
@@ -66,6 +92,18 @@ internal sealed class MigrationTranslation
 
         return migration.Result();
     }
+
+    // Where the statements after this one move it, until one drops it.
+    private IReadOnlyList<string> LaterSchemasOf(ExtensionStatement statement) =>
+        [
+            .. _extensions
+                .SkipWhile(x => !ReferenceEquals(x, statement))
+                .Skip(1)
+                .Where(x => x.Extension.Name == statement.Extension.Name)
+                .TakeWhile(x => x is not DropExtension)
+                .OfType<AlterExtension>()
+                .Select(x => x.Schema),
+        ];
 
     // Takes into the unit at that place those after it while its tables have one name twice, and gives its tables:
     // statements that only make sense together, as two entities that exchange their tables, go as one.

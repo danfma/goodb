@@ -37,11 +37,15 @@ public static class GoodbPostgres
 
     /// <summary>
     /// Applies the generated initial schema (CREATE SCHEMA + CREATE TABLE for every registered entity)
-    /// to the target database (spec FR-020/FR-045). Idempotent.
+    /// to the target database (spec FR-020/FR-045), after activating the extensions that the schema declares (043).
+    /// Idempotent.
     /// </summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the schema has been applied.</returns>
+    /// <exception cref="System.InvalidOperationException">
+    /// An extension cannot be activated (<c>ORM252</c> to <c>ORM254</c>); nothing was changed.
+    /// </exception>
     public static async ValueTask EnsureCreatedAsync(
         string connectionString,
         CancellationToken cancellationToken = default
@@ -49,6 +53,9 @@ public static class GoodbPostgres
     {
         await using var dataSource = CreateDataSource(connectionString);
         await using var db = await dataSource.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await SchemaInitializer.EnsureCreatedAsync(db, cancellationToken).ConfigureAwait(false);
+
+        await SchemaInitializer
+            .EnsureCreatedAsync(db, DeclaredExtensions.ActivateAsync, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

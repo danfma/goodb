@@ -31,7 +31,16 @@ internal sealed record SchemaState(
     /// of its name to show up is not among them.
     /// </summary>
     public IReadOnlyList<ReferenceTarget> Targets { get; init; } = [];
+
+    /// <summary>The extensions of the database (043), live and kept, in the order of their names.</summary>
+    public IReadOnlyList<ReplayedExtension> Extensions { get; init; } = [];
 }
+
+/// <summary>An extension of PostgreSQL that the migrations activated.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Schema">The database schema of its objects.</param>
+/// <param name="KeptSince">The migration that kept it, or null while it is live.</param>
+internal sealed record ReplayedExtension(string Name, string Schema, string? KeptSince = null);
 
 /// <summary>What a reference of a live entity means.</summary>
 /// <param name="Owner">The entity of the reference.</param>

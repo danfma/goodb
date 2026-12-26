@@ -39,7 +39,7 @@ internal sealed class CreateRounds
     public string? Create(DeclaredSchema project)
     {
         var target = SchemaShape.Of(project.Modules, NamingConvention.SnakeCase);
-        var plan = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase);
+        var plan = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase, []);
 
         if (plan.Text.Length == 0)
         {
@@ -66,7 +66,7 @@ internal sealed class CreateRounds
 
         _state = replay.Final;
 
-        var again = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase);
+        var again = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase, []);
 
         // A file that leaves nothing out leaves nothing for a second create. One with a 'todo;' is refused until a
         // person has written what it says, and what was blocked may then be written.

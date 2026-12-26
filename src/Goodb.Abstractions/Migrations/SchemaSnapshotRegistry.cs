@@ -32,6 +32,22 @@ public static class SchemaSnapshotRegistry
         }
     }
 
+    /// <summary>
+    /// The extensions that the registered schemas declare (043), each once, without what <see cref="Current"/> asks of
+    /// their tables.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Two registrations give one extension two schemas.</exception>
+    public static IReadOnlyList<ExtensionSnapshot> Extensions
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return ExtensionsOf(Registered);
+            }
+        }
+    }
+
     /// <summary>An empty snapshot (the "before" for the very first migration / a fresh database).</summary>
     public static SchemaSnapshot Empty { get; } =
         new(SchemaVersion: 1, Schemas: new List<string>(), Tables: new List<TableSnapshot>());
@@ -90,6 +106,25 @@ public static class SchemaSnapshotRegistry
         return new SchemaSnapshot(snapshots.Max(x => x.SchemaVersion), schemas, tables)
         {
             Sources = sources,
+            Extensions = ExtensionsOf(snapshots),
         };
+    }
+
+    // In the order of the registrations, which within one assembly is that of its declarations.
+    private static List<ExtensionSnapshot> ExtensionsOf(IReadOnlyList<SchemaSnapshot> snapshots)
+    {
+        var extensions = snapshots.SelectMany(x => x.Extensions).Distinct().ToList();
+
+        var twice = extensions
+            .GroupBy(x => x.Name, StringComparer.Ordinal)
+            .Where(x => x.Count() > 1)
+            .Select(x => x.Key)
+            .ToList();
+
+        return twice.Count == 0
+            ? extensions
+            : throw new InvalidOperationException(
+                "Assemblies give two schemas to the extension " + string.Join(", ", twice) + "."
+            );
     }
 }

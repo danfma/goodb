@@ -58,7 +58,8 @@ public sealed class BranchStoryUseCases
                 "Applied: 0001_create_shop",
                 "Applied: 0002_add_mobile",
                 "Applied: 0003_add_nickname",
-            ]);
+            ])
+            .Because(whole.Transcript);
 
         var done = await davi.StatusAsync("--check");
         await Assert.That(done.Output).Contains("State: UpToDate").Because(done.Transcript);
