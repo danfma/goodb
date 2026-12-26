@@ -958,7 +958,9 @@ The number is never stored: a developer who applied `0002_add_email` and then re
 
 - Applied name with another hash: refused (`ORM240`).
 - Applied name that no file has: refused (`ORM241`). If a file has the same hash under another name, the message says it was
-  renamed and what to run (`mark old --forget`, `mark new --applied`).
+  renamed and what to run (`mark old --forget`, then `mark new --applied`, in this order). `mark --applied` refuses a
+  history that would not replay (`ORM250`), so a migration recorded later that needs it is forgotten first and marked again
+  last.
 - **Order.** After a rebase, this database may have `add_email` already and get `add_phone` (now before it) later. The
   replay checked file order, not this one. So `apply` first replays in **this database's order** (history by position, then
   pending) and refuses with `ORM242` if that fails or ends in another schema than file order. Data statements and `sql` that run in

@@ -203,6 +203,7 @@ internal sealed class MigrationApplier(
         return renamed is null
             ? "it is ahead of this directory"
             : $"'{renamed.File.Label}' has its content under another name; run 'goodb migration mark {missing.Name} "
-                + $"--forget' and 'goodb migration mark {renamed.File.Name.Value} --applied'";
+                + $"--forget' and 'goodb migration mark {renamed.File.Name.Value} --applied'; "
+                + "a migration recorded later that needs it is forgotten before, and marked again after";
     }
 }

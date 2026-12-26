@@ -146,8 +146,9 @@ internal sealed class MigrationRecorder(
         if (ProblemOfRecording(found, reading.Records) is { } problem)
         {
             return Refused(
-                $"{found.FileName.Label} cannot come next in this history: {problem}. Mark first the migrations it "
-                    + "needs; forget those that need it, and mark them after it."
+                $"{found.FileName.Label} cannot come next in this history: {problem}. If this database already has "
+                    + "what the migrations it needs do, mark those first; if not, run them first. If one that is recorded "
+                    + "needs it, forget that one, and mark it again after it."
             );
         }
 

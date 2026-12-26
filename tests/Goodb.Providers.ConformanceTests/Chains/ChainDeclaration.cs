@@ -15,6 +15,9 @@ namespace Goodb.Providers.ConformanceTests.Chains;
 /// </summary>
 internal sealed class ChainDeclaration
 {
+    /// <summary>What the SQL says when the rows repeat what several required members have to tell apart.</summary>
+    public const string NoValuesLeft = "the chain has no values left for these rows";
+
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
     private readonly StringBuilder _sql = new();
@@ -275,9 +278,17 @@ internal sealed class ChainDeclaration
             {
                 var columns = string.Join(", ", unique.Columns.Select(Renderer.Quote));
 
+                var emptied = unique.Columns.FirstOrDefault(x =>
+                    !IsRequired(table, table.Columns.First(y => y.Definition.Name == x).Definition)
+                );
+
+                var remedy = emptied is null
+                    ? $"RAISE EXCEPTION '{NoValuesLeft}'"
+                    : $"UPDATE {name} SET {Renderer.Quote(emptied)} = NULL";
+
                 Line(
                     $"DO $check$ BEGIN IF EXISTS (SELECT 1 FROM {name} GROUP BY {columns} HAVING count(*) > 1 AND num_nulls({columns}) = 0) "
-                        + $"THEN UPDATE {name} SET {Renderer.Quote(unique.Columns[0])} = NULL; END IF; END $check$;"
+                        + $"THEN {remedy}; END IF; END $check$;"
                 );
             }
         }

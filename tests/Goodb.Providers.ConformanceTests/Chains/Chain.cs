@@ -207,12 +207,19 @@ internal sealed partial class Chain : IDisposable
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    // What no person can help: the rows do not satisfy what 'create' says they may not, or a required unique Bool has
-    // more rows than it has values.
+    // What no person can help: the rows do not satisfy what 'create' says they may not, a required unique Bool has more
+    // rows than it has values, or rows repeat what several required members have to tell apart.
     private static bool IsOfTheRows(MigrationRefusal refusal, string written, string completed) =>
         (refusal.Code == "ORM244" && Warning().IsMatch(written))
+        || refusal.Message.Contains(ChainDeclaration.NoValuesLeft, StringComparison.Ordinal)
         || Column().Match(refusal.Message) is { Success: true } column
-            && Regex.IsMatch(completed, $@"@unique[^;\n]*\b{column.Groups["name"].Value}: Bool\b");
+            && completed.Split('\n').Any(x => IsUniqueBool(x, column.Groups["name"].Value));
+
+    // The column has the name of its member, or the one that '@column' gives it.
+    private static bool IsUniqueBool(string line, string column) =>
+        line.Contains("@unique", StringComparison.Ordinal)
+        && Regex.IsMatch(line, @": Bool\b")
+        && Regex.IsMatch(line, $@"\b{column}: |@column\(""{column}""\)");
 
     [GeneratedRegex("(?:column|has rows with no) \"(?<name>\\w+)\"")]
     private static partial Regex Column();
