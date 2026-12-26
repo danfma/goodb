@@ -135,6 +135,21 @@ public sealed class SemanticTokensTests
         await Assert.That(tokens).Contains("Any=method t=variable t=variable.readonly");
     }
 
+    // Names are kept of the open documents alone: one that is opened after the analysis has to be analyzed again, also
+    // when its text is the one that was read from the disk.
+    [Test]
+    public async Task A_file_that_is_opened_with_the_text_it_has_on_the_disk_has_its_tokens()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send("units.goql", Units);
+        await Tokens(session, "units.goql");
+
+        session.Send("schema.goql", Schema);
+
+        await Assert.That(await Tokens(session, "schema.goql")).Contains("User=type");
+    }
+
     [Test]
     public async Task A_name_that_is_not_resolved_has_no_token()
     {
