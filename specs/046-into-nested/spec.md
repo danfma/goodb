@@ -66,7 +66,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
 - **FR-010**: A shape of a `Set` still selects the key of its elements (`ORM303`), with or without `into`.
 - **FR-011**: The type of the user says the key by having it: the set compares the elements by the properties that are named as
   the members of the key, in PascalCase (`Id`; for a key with a reference, `Owner.Id`). Nothing is declared. A type without the
-  property is a C# error in the generated comparer (`CS1061`). Its own `Equals` is not used by the set.
+  property is a C# error in the generated comparer (`CS0117`, `CS1061`). Its own `Equals` is not used by the set.
 - **FR-012**: The type may be a class, a record or a struct.
 
 ### Groups and `returning`

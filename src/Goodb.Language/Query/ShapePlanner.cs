@@ -20,6 +20,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     private readonly List<CollectionDeclaration> _collectionDeclarations = [];
     private readonly List<string> _lists = [];
     private readonly HashSet<LocationInfo> _plannedQueries = [];
+    private readonly HashSet<LocationInfo> _refusedQueries = [];
 
     private NamingConvention Convention => context.Convention;
 
@@ -181,6 +182,12 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 return null;
             }
 
+            // A query that a 'let' names is planned for each member that reads it; what refuses its 'into' is said once.
+            if (_refusedQueries.Contains(rows.Query.Location))
+            {
+                return null;
+            }
+
             var elements = new ElementColumns();
             var joins = new List<SqlJoin>();
             var type = GroupName.NestedTypeName(recordType, name);
@@ -190,6 +197,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
             if (element is not { } planned || context.Errors > errorsBefore)
             {
+                if (select.Targets.Any())
+                {
+                    _refusedQueries.Add(rows.Query.Location);
+                }
+
                 return null;
             }
 
@@ -235,15 +247,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         List<SqlJoin> joins
     )
     {
-        // A query that a 'let' names is planned once for each member that reads it, and is refused once.
-        var isFirst = _plannedQueries.Add(rows.Query!.Location);
+        _plannedQueries.Add(rows.Query!.Location);
 
         if (select is { Into: { } target, Shape: null, Composition: null })
         {
-            if (isFirst)
-            {
-                context.Report(DiagnosticDescriptors.IntoWithoutObject, target.Location);
-            }
+            context.Report(DiagnosticDescriptors.IntoWithoutObject, target.Location);
 
             // Nothing is planned of it, so that what is wrong here is all that is said.
             context.IsUnreadable = true;

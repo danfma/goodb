@@ -12,12 +12,12 @@ internal static class KeyComparer
     // What 'HashCode.Combine' takes at once.
     private const int MostCombined = 8;
 
-    private const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
+    public const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
 
     /// <summary>
     /// The comparer of two elements of a type of the user (046), which may be a class or a struct: only lambdas take
-    /// either without saying which. An element is never null; the patterns let a class be asked about null. A key is
-    /// never null either, whatever the type declares its properties as.
+    /// either without saying which. An element and its key are never null, whatever the type declares; the patterns let
+    /// both be asked about it.
     /// </summary>
     public static string OfUserType(
         string recordType,
@@ -25,16 +25,25 @@ internal static class KeyComparer
         IReadOnlyList<ElementKeyPath> key
     )
     {
-        var paths = key.SelectMany(PropertiesOf).Select(x => x.Replace(".", "!.") + "!").ToList();
-        var equal = string.Join(" && ", paths.Select(x => $"a.{x}.Equals(b.{x})"));
-        var hash = HashOf([.. paths.Select(x => "element." + x)]);
+        var paths = key.SelectMany(PropertiesOf).ToList();
+
+        // A pattern takes each value out of what may be null without boxing it, and asks for no nullable warning.
+        var equal = string.Join(
+            " && ",
+            paths.Select(
+                (x, i) =>
+                    $"x is {Holding(x, "a" + i)} && y is {Holding(x, "b" + i)} && a{i}.Equals(b{i})"
+            )
+        );
+
+        var hash = HashOf([.. paths.Select(x => "element." + x.Replace(".", "!.") + "!")]);
 
         var writer = new SourceWriter()
             .Line(
                 $"private static readonly {EqualityComparer}<{userType}> {MethodScope.KeyComparerPrefix + recordType} ="
             )
             .Line($"    {EqualityComparer}<{userType}>.Create(")
-            .Line($"        static (x, y) => x is {{ }} a && y is {{ }} b && {equal},")
+            .Line($"        static (x, y) => {equal},")
             .Line($"        static element => {hash});");
 
         return writer.ToString().TrimEnd('\n');
@@ -81,6 +90,20 @@ internal static class KeyComparer
             : path.TargetPaths.Select(x =>
                 string.Join(".", x.Prepend(path.Member).Select(Naming.ToPascalCase))
             );
+
+    // The pattern that names what is at the end of a path, as '{ Owner: { Id: { } a0 } }'.
+    private static string Holding(string path, string name)
+    {
+        var members = path.Split('.');
+        var pattern = $"{{ {members[members.Length - 1]}: {{ }} {name} }}";
+
+        for (var i = members.Length - 2; i >= 0; i--)
+        {
+            pattern = $"{{ {members[i]}: {pattern} }}";
+        }
+
+        return pattern;
+    }
 
     private static string HashOf(IReadOnlyList<string> values)
     {

@@ -194,7 +194,7 @@ public sealed class IntoShapeTests
         var units = Query("select o { items: { id, quantity } into Domain.Item }");
 
         await Assert.That(Errors(units, $"namespace Domain;\n{type}")).IsEmpty();
-        await Assert.That(Generated(units)).Contains("a.Id!.Equals(b.Id!)");
+        await Assert.That(Generated(units)).Contains("a0.Equals(b0)");
     }
 
     [Test]
@@ -211,7 +211,7 @@ public sealed class IntoShapeTests
             }
             """;
 
-        await Assert.That(Errors(units, type)).IsEquivalentTo(["CS1061"]);
+        await Assert.That(Errors(units, type)).IsEquivalentTo(["CS0117", "CS1061"]);
     }
 
     [Test]
@@ -401,7 +401,47 @@ public sealed class IntoShapeTests
     }
 
     [Test]
-    public async Task A_member_called_into_after_a_comma_is_a_member_still()
+    public async Task No_record_of_the_result_is_held_where_the_root_names_a_type()
+    {
+        const string schema = """
+            module app;
+
+            entity A { id: Int @primary; }
+
+            entity AllResult { id: Int @primary; }
+            """;
+
+        const string units = """
+            query all() {
+              from a in A
+              select a { id } into Domain.Row
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_refused_into_after_one_member_in_a_let_that_two_members_read()
+    {
+        var units = Query(
+            """
+            let found = (from o2 in Order select o2 { notes: text into Domain.Item })
+              select { one = found, other = found }
+            """
+        );
+
+        var diagnostics = Diagnostics(units);
+
+        await Assert
+            .That(diagnostics.Count(x => x.StartsWith("ORM400 ", System.StringComparison.Ordinal)))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("select a { b: { id }, into }")]
+    [Arguments("select a { b: { id } into }")]
+    public async Task A_member_called_into_that_no_name_follows_is_a_member_still(string select)
     {
         const string schema = """
             module app;
@@ -411,10 +451,10 @@ public sealed class IntoShapeTests
             entity B { id: Int @primary; }
             """;
 
-        const string units = """
+        var units = $$"""
             query all() {
               from a in A
-              select a { b: { id }, into }
+              {{select}}
             }
             """;
 
