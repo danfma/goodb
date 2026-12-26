@@ -47,7 +47,7 @@ internal sealed record CatalogEntity(
 /// </summary>
 internal sealed class EntityCatalog(ProjectEntities project, string unitNamespace)
 {
-    private readonly Dictionary<DeclaredEntity, CatalogEntity> _seen = new();
+    private readonly Dictionary<ProjectEntity, CatalogEntity> _seen = new();
 
     /// <summary>
     /// How many times what was asked for was an entity that lacks members for a broken alias or a refused trait: what
@@ -122,7 +122,7 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
             );
     }
 
-    private CatalogEntity Seen(DeclaredEntity declared)
+    private CatalogEntity Seen(ProjectEntity declared)
     {
         if (!_seen.TryGetValue(declared, out var seen))
         {
