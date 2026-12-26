@@ -179,6 +179,50 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(string.Join(",", _disk.Listed)).IsEqualTo("/shop");
     }
 
+    // Written decomposed on the disk, and composed by the client: one file where the disk takes both for one name.
+    private const string Decomposed = "/shop/cafe\u0301/cafe\u0301.goql";
+
+    private const string Composed = "/shop/caf\u00e9/caf\u00e9.goql";
+
+    private const string Entity = "module menu;\nentity Dish {\n  id: Uuid @primary;\n}\n";
+
+    [Test]
+    public async Task A_file_whose_accents_the_client_writes_otherwise_counts_once()
+    {
+        _disk.IgnoresNormalization = true;
+        _disk.Files[Decomposed] = Entity;
+        var diagnosis = NewDiagnosis();
+        var state = Opened(Composed, Entity);
+
+        diagnosis.Run(state, CancellationToken.None);
+        var opened = Told();
+        _disk.Files[Decomposed] = Entity + "// saved\n";
+        diagnosis.Run(
+            state
+                .With(Document(Composed, 2, Entity + "// saved\n"))
+                .WithChanged([Change(Composed)]),
+            CancellationToken.None
+        );
+        var saved = Told();
+        diagnosis.Run(state.Without(DocumentUri.OfFile(Composed)), CancellationToken.None);
+
+        await Assert.That(opened).IsEqualTo("caf\u00e9.goql@1=");
+        await Assert.That(saved).IsEqualTo("caf\u00e9.goql@2=");
+        await Assert.That(Told()).DoesNotContain("ORM013");
+    }
+
+    // Where the two names are two files, they are two declarations.
+    [Test]
+    public async Task Two_files_that_differ_in_their_accents_alone_are_two()
+    {
+        _disk.Files[Decomposed] = Entity;
+        _disk.Files[Composed] = Entity;
+
+        NewDiagnosis().Run(Opened(Composed, Entity), CancellationToken.None);
+
+        await Assert.That(Told()).Contains("ORM013");
+    }
+
     // A client may open as GoodbQL what has no name of one, as a file that was never saved.
     [Test]
     public async Task A_document_that_is_not_named_as_a_source_is_judged_alone()
