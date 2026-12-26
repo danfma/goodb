@@ -120,6 +120,17 @@ public sealed class DatabaseSqlBlockTests
         await Assert.That(Blocks(file)).IsEqualTo(databases);
     }
 
+    [Test]
+    public async Task Says_at_remove_that_a_module_removes_its_schema_alone()
+    {
+        var file = Parse("alter module m { remove @table; }");
+
+        await Assert.That(Places(file)).IsEqualTo("ORM230(1,18)");
+        await Assert
+            .That(Messages(file))
+            .IsEqualTo("expected 'remove @schema;' but found 'remove'");
+    }
+
     private static string Blocks(MigrationFile file) =>
         string.Join(
             " ",

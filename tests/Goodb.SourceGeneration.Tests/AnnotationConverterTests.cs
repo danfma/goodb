@@ -284,6 +284,7 @@ public sealed class AnnotationConverterTests
 
             var (before, after) =
                 databases == "both" ? ("sql", "sql") : ($"sql({databases})", $"{databases}::sql");
+
             old.Append(before).Append(" {").Append(body).Append("}\nsql(sqlite) { }\n");
             expected.Append(after).Append(" {").Append(body).Append("}\nsqlite::sql { }\n");
         }
@@ -292,6 +293,30 @@ public sealed class AnnotationConverterTests
 
         await Assert.That(cases).IsNotEmpty();
         await Assert.That(converted).IsEqualTo(expected.ToString());
+    }
+
+    // 'sql' is a name like any other: what follows 'extending' opens the body of an entity.
+    [Test]
+    [Arguments(
+        "schema.goql",
+        "entity E extending sql { @primary id: Int; }",
+        "entity E extending sql { id: Int @primary; }"
+    )]
+    [Arguments(
+        "Tests.cs",
+        "var a = \"entity E extending Audited, sql { @primary id: Int; }\";",
+        "var a = \"entity E extending Audited, sql { id: Int @primary; }\";"
+    )]
+    public async Task Takes_no_body_of_an_entity_for_one_of_SQL(
+        string name,
+        string old,
+        string expected
+    )
+    {
+        var (exitCode, converted) = Convert(name, old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     [Test]

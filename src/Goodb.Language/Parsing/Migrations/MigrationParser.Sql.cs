@@ -31,7 +31,8 @@ internal sealed partial class MigrationParser
             _tokens.Report(
                 DiagnosticDescriptors.UnknownDatabase,
                 _tokens.LocationOf(database),
-                database.Text
+                database.Text,
+                DatabaseName.Listed()
             );
 
             SkipRestOfBlock();
@@ -59,7 +60,7 @@ internal sealed partial class MigrationParser
         || (
             _tokens.Current.Kind == TokenKind.Identifier
             && _tokens.Peek.Kind != TokenKind.DoubleColon
-            && DatabaseNames.Has(_tokens.Current.Text)
+            && DatabaseName.Named(_tokens.Current.Text) is not null
         );
 
     // ORM105, with what to write in its place; the block is not read.
@@ -83,7 +84,7 @@ internal sealed partial class MigrationParser
             if (token.Kind == TokenKind.Identifier)
             {
                 named |= SqlBlockHeader.Named(token.Text) ?? 0;
-                namesAnother |= !DatabaseNames.Has(token.Text);
+                namesAnother |= DatabaseName.Named(token.Text) is null;
             }
         }
 

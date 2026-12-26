@@ -383,7 +383,7 @@ internal sealed partial class MigrationParser
             return false;
         }
 
-        _tokens.Advance();
+        var remove = _tokens.Advance();
         var removed = AnnotationReader.Read(_tokens);
 
         // None is left of one that is already reported.
@@ -394,7 +394,11 @@ internal sealed partial class MigrationParser
 
         if (removed is not [{ Text: "@" + AnnotationCatalog.Schema }])
         {
-            Expected("'remove @schema;'");
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                _tokens.LocationOf(remove),
+                $"expected 'remove @schema;' but found '{remove.Text}'"
+            );
 
             return false;
         }
@@ -780,7 +784,7 @@ internal sealed partial class MigrationParser
                 || StatementWords.Contains(_tokens.Current.Text)
                 || (
                     _tokens.Peek.Kind == TokenKind.DoubleColon
-                    && DatabaseNames.Has(_tokens.Current.Text)
+                    && DatabaseName.Named(_tokens.Current.Text) is not null
                 )
                 || ChangeWords.Contains(_tokens.Current.Text),
             _ => false,
