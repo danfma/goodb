@@ -67,7 +67,7 @@ internal sealed partial class BuildProperties
         var depth = 0;
         var from = 0;
 
-        foreach (Match tag in ChooseTag().Matches(text))
+        foreach (var tag in ChooseTag().Matches(text).Cast<Match>())
         {
             var closes = tag.Value.StartsWith("</", StringComparison.Ordinal);
 

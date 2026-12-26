@@ -88,6 +88,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     {
         _disk.Projects.Add("/bad");
         _disk.Files["/bad/schema.goql"] = Samples.Schema;
+
         _disk.OnList = x =>
         {
             if (x == "/bad")
@@ -111,6 +112,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     public async Task A_project_that_failed_is_loaded_again_by_the_next_diagnosis()
     {
         var fails = true;
+
         _disk.OnList = _ =>
         {
             if (fails)
@@ -136,6 +138,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     {
         _disk.Files["/shop/wrong.goql"] = Samples.Unit.Replace("in Customer", "in Nobody");
         var fails = false;
+
         _disk.OnList = _ =>
         {
             if (fails)
