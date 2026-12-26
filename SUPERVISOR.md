@@ -3,10 +3,9 @@
 ## State
 
 - `integration/night` is at `3a963244`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`, `42-ports-for-sqlite`. `night/ports-integrated` is there too: SQLite can begin.
-- Draft pull request to `main`: #7. Its CI at `d3adf6e4` is green (the `build` job took 21 minutes, where the whole took 13 before); that of `3a963244` has not been looked at: the next run does.
-- Parked: nothing. Waiting for the owner: nothing.
+- Draft pull request to `main`: #7. Its CI at `3a963244` is green.
+- **Parked**: `43-definition-and-hover`, as `night/parked-43-definition-and-hover` (`95331a59`). It works and its checks are green; `backend-reviewer` refused it four times, the last three for style alone, and the limit is three rounds. **For the owner**: bring it in, or not (see its section).
 - Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
-- Before `039-definition` comes in: the points under "For 43" of `41-semantic-tokens`.
 - Before `031-i-sqlite` and `031-h-commands` come in: the points for each under `42-ports-for-sqlite`.
 - In the own queue: `CommitAsync` on a connection that already fell.
 
@@ -362,3 +361,71 @@ The one commit after it changes a word of `measure.py`, which ran after that.
 
 1. `MigrationFile.IsValid` counts warnings too: a warning of the parser would give an empty replay without an error. The parser has none today.
 2. From the follow-ups of `31-engine-order`: 1 is 3 above; 2 to 5 stand as they were.
+
+## 43-definition-and-hover: go to definition and hover (039, third slice)
+
+**Parked, not in `integration/night`**: `night/parked-43-definition-and-hover`, last commit `95331a59`, linear, directly over `3a963244`. It has the 20 commits of `039-definition` that were new, rebased, and five of the integration.
+
+**Why.** `backend-reviewer` refused it in four rounds, and a branch still refused after three is parked. No round found a defect of behaviour that blocks:
+
+| Round | Commit | What blocked |
+| --- | --- | --- |
+| 1 | `efeb2940` | one blank line |
+| 2 | `d07e452f` | four declarations without `var` |
+| 3 | `20411a80` | two more of those and blank lines, in a test |
+| 4 | `d81bb8d0` | three blank lines in a test, one `foreach` with its type written |
+
+Each round found lines that the one before had not named. `95331a59` corrects those of the fourth, and **no reviewer has read it**. No other task of the table stands on this branch, so nothing waits for it.
+
+**Changed in the integration**
+
+- The base had gained the functions of the database and queries without `from`: a call and the module before it go to the declaration, a hover shows it, and such a query has its signature from `UnitSignature`, which its emitter uses too. The points "For 43" of `41-semantic-tokens` are answered.
+- A project that failed with none of its documents open was forgotten until one was opened.
+- A document whose project failed, and whose project file is then gone without a word of the client, had no problems, tokens nor hovers for a round.
+- A folder that the client writes with a last `/` was not taken for the folder of its own project.
+- What a reference means by a name, and the type of a `with`, were derived twice.
+
+**Verification**, everything green in one run at `d81bb8d0`:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 841 (+33) |
+| `Goodb.Migrations.Tests` | 317 |
+| `Goodb.LanguageServer.Tests` | 157 (+56) |
+| `Goodb.Parity.Tests` | 217 |
+| `Goodb.SourceGeneration.Tests` | 3354 (+1) |
+| `Goodb.Providers.ConformanceTests` | 1385 |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+At `95331a59` (one `foreach` of the server and three blank lines) only these ran again, green: both builds, the 157 tests of the server, format, CSharpier, the AOT publication of the server and its smoke test.
+
+**Claims of the report tried**, by undoing the core of six together: 8 tests failed (relative patterns, folders that cannot be listed, names with accents or in another case, the end with the client, the columns of a hover). The two last corrections of the integration were tried without the fix too: their tests fail.
+
+**Measured** at `efeb2940` (AOT, `linux-arm64`, medians): 8,301,344 bytes, 198,744 more than before the branch; `initialize` 4.6 ms; a definition 0.2 ms; a hover 0.5 to 2.9 ms, the worst of 20 11.1 ms (the limit is 20). An edit until its problem, 40 of each taking turns with other work on the machine: an entity 101 ms (104 before the branch), a unit 107 ms (100 before). **The limit of 100 ms is passed, as it was before.** Whether the 7 ms of the unit are of the branch or noise is not known.
+
+**Not run**: Zed; macOS and Windows; the benchmarks; the CI on x64, since the branch is in no pull request.
+
+**Reviewers**: `architecture-reviewer` approved with remarks, and approved `efeb2940`; it did not read what came after. `backend-reviewer`: above. Its 8,737 random changes of files gave no exception.
+
+**Decisions**
+
+- Parked by the rule, though what was left is style: the rule makes no exception for it.
+- No brief was put in the own queue to try again: that would only start the count of rounds anew.
+- From round 1 on, the packages and AOT were verified in a second worktree beside the suite of migrations, with the same checks.
+
+**For the owner**: to bring it in, while `integration/night` is still at `3a963244`: `git push origin origin/night/parked-43-definition-and-hover:integration/night`, a fast-forward. Once other branches are in, it has to be rebased and verified again.
+
+**Follow-ups**
+
+1. The limit of an edit, as in `41-semantic-tokens`; measure the unit again on a quiet machine.
+2. A closed project that always fails is loaded again at each diagnosis, and its failure logged each time.
+3. `WrittenDeclaration` has the rules of comments and strings of the `Lexer` a second time.
+4. `NameIndex` keeps a type or a signature in one string; `UnitSignature` makes `Units` and `Query`/`Command` depend on each other.
+5. `DiskSight.Sees` reads as a question and registers watchers. "Is below this folder" is written in five places.
+6. Reported by the worker, not reproduced here: long chains of `alias`, `extending` or `let` take quadratic time (134 s for 100,000 aliases); `Goodb.Spatial.PostgreSql.Tests` has no tests.
