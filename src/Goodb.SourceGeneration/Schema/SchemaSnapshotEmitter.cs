@@ -96,7 +96,7 @@ internal static class SchemaSnapshotEmitter
         foreach (var c in t.Columns)
         {
             sb.AppendLine(
-                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(DefaultOf(c))}){ColumnMarks(c)},"
+                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){ColumnMarks(c)},"
             );
         }
 
@@ -160,12 +160,6 @@ internal static class SchemaSnapshotEmitter
 
         return uncast == CheckSql(constraint) ? null : uncast;
     }
-
-    // A 'Uuid' in a text is written in lower case (044).
-    private static string? DefaultOf(ColumnDef column) =>
-        column.Default is { } value
-            ? ColumnCasts.LiteralFor(column.ColumnType, column.DslType, value)
-            : null;
 
     private static string ColumnMarks(ColumnDef column)
     {

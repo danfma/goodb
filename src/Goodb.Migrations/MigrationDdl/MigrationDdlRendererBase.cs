@@ -216,11 +216,15 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
         if (c.Default is not null)
         {
-            sql += " DEFAULT " + RenderColumnDefault(c.Default);
+            sql += " DEFAULT " + ColumnDefaultOf(c);
         }
 
         return sql;
     }
+
+    /// <summary>The default that a column is created with.</summary>
+    protected virtual string ColumnDefaultOf(ColumnSnapshot column) =>
+        RenderColumnDefault(column.Default!);
 
     protected virtual string ColumnTypeName(ColumnSnapshot column) =>
         SchemaRenderer.TypeName(column.DslType);

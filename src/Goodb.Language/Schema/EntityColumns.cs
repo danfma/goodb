@@ -23,6 +23,10 @@ internal static class EntityColumns
     /// <summary>Whether the primary key is of several members, which have a column each or more.</summary>
     public static bool HasCompositeKey(EntityModel entity) => KeyMemberNames(entity).Count > 1;
 
+    /// <summary>Whether the member is the primary key, or one of its parts.</summary>
+    internal static bool IsOfKey(EntityModel entity, string member) =>
+        KeyMemberNames(entity).Contains(member);
+
     /// <summary>The single (to-one) references, in declaration order — each backs a column.</summary>
     internal static IEnumerable<ReferenceModel> ToOne(EntityModel entity) =>
         entity.References.Where(r => r.Kind == ReferenceKind.Ref);

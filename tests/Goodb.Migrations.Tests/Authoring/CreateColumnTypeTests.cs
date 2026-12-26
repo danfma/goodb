@@ -61,4 +61,26 @@ public class CreateColumnTypeTests
 
         await Assert.That(written).Contains("a: String @postgres::column_type(\"inet\");");
     }
+
+    [Test]
+    public async Task A_kept_reference_comes_back_to_a_key_of_a_shorter_column_by_declare()
+    {
+        const string Key = "id: String @primary @postgres::column_type(\"varchar(20)\"); ";
+
+        var written = Created(
+            [
+                "create module m; create entity Owner { "
+                    + Key
+                    + "} "
+                    + "create entity Item { id: Int @primary; owner: Owner?; }",
+                "module m; alter entity Item { keep owner; }",
+                "module m; declare { alter entity Owner { alter id: String @primary "
+                    + "@postgres::column_type(\"varchar(8)\"); } } run {}",
+            ],
+            "module m; entity Owner { id: String @primary @postgres::column_type(\"varchar(8)\"); } "
+                + "entity Item { id: Int @primary; owner: Owner?; }"
+        );
+
+        await Assert.That(written).Contains("declare {");
+    }
 }

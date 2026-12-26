@@ -86,14 +86,18 @@ internal sealed class ChangeColumnType : ColumnChange
         var (from, to) = (before.DslType.Name, after.DslType.Name);
         var changes = from != to || before.ColumnType != after.ColumnType;
 
-        if (
-            !changes
-            || !TypeWidening.Allows(from, to)
-            || !ColumnTypeChange.Allows(to, before.ColumnType, after.ColumnType)
-        )
+        if (!changes || !TypeWidening.Allows(from, to))
         {
             throw new ArgumentException(
                 $"A column of {from} does not widen to {to}: the change is written with 'declare'."
+            );
+        }
+
+        if (!ColumnTypeChange.Allows(to, before.ColumnType, after.ColumnType))
+        {
+            throw new ArgumentException(
+                $"A column of {ColumnTypeChange.Named(from, before.ColumnType)} type does not take "
+                    + $"{ColumnTypeChange.Named(to, after.ColumnType)} type: the change is written with 'declare'."
             );
         }
 

@@ -622,7 +622,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         )
         {
             ColumnType = property.ColumnType,
-            IsKey = property.IsPrimary,
+            IsKey = EntityColumns.IsOfKey(owner.Entity.Model, property.Name),
         };
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>

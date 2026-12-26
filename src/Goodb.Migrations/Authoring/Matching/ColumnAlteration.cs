@@ -24,29 +24,43 @@ internal static class ColumnAlteration
     /// <param name="kept">The column.</param>
     /// <param name="member">The member of the project.</param>
     /// <param name="keyType">The type that the key of its target has, when it is a reference.</param>
-    public static bool Allows(KeptColumn kept, MemberShape member, string? keyType) =>
+    /// <param name="keyColumnType">The column type of that key, when it has one.</param>
+    public static bool Allows(
+        KeptColumn kept,
+        MemberShape member,
+        string? keyType,
+        DatabaseColumnType? keyColumnType
+    ) =>
         (kept.Target is not null) == member.IsReference
         && (
             member.IsReference
-                ? kept.Target!.Name == member.Type && Holds(kept, member, keyType)
+                ? kept.Target!.Name == member.Type && Holds(kept, member, keyType, keyColumnType)
                 : TypeWidening.Allows(kept.Type, member.Type)
                     && ColumnTypeChange.Allows(member.Type, kept.ColumnType, member.ColumnType)
         );
 
     // Whether each kept column comes back to a part of the key of a type that takes its values.
-    private static bool Holds(KeptColumn kept, MemberShape member, string? keyType)
+    private static bool Holds(
+        KeptColumn kept,
+        MemberShape member,
+        string? keyType,
+        DatabaseColumnType? keyColumnType
+    )
     {
         if (member.Parts.Count == 0)
         {
             return kept.More.Count == 0
                 && keyType is not null
-                && TypeWidening.Allows(kept.Type, keyType);
+                && TypeWidening.Allows(kept.Type, keyType)
+                && ColumnTypeChange.Allows(keyType, kept.ColumnType, keyColumnType);
         }
 
         return kept.Parts.Count() == member.Parts.Count
             && member.Parts.All(x =>
                 kept.Parts.Any(y =>
-                    y.Referenced == x.Referenced && TypeWidening.Allows(y.Type, x.Type)
+                    y.Referenced == x.Referenced
+                    && TypeWidening.Allows(y.Type, x.Type)
+                    && ColumnTypeChange.Allows(x.Type, y.ColumnType, x.ColumnType)
                 )
             );
     }

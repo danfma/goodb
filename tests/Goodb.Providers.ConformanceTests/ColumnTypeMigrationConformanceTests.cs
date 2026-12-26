@@ -129,6 +129,41 @@ public sealed class ColumnTypeMigrationConformanceTests
             .IsEqualTo(string.Empty);
     }
 
+    [Test]
+    public async Task A_default_of_a_uuid_in_text_is_in_lower_case_after_the_rows_are_filled()
+    {
+        const string Created = "create module moved; create entity Item { id: Int @primary; }";
+
+        const string Added = """
+            module moved;
+            alter entity Item {
+              add owner: Uuid @default("0F000000-0000-4000-8000-00000000000F") @postgres::column_type("text")
+                = "0A000000-0000-4000-8000-00000000000A";
+            }
+            """;
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
+
+        await applier.ApplyAsync(Directory(Created), allowDestructive: true);
+        await ExecuteAsync(database, "INSERT INTO moved.item (id) VALUES (1)");
+        await applier.ApplyAsync(Directory(Created, Added), allowDestructive: true);
+        await ExecuteAsync(database, "INSERT INTO moved.item (id) VALUES (2)");
+
+        await Assert
+            .That(
+                await ScalarAsync(
+                    database,
+                    "SELECT string_agg(owner, ' ' ORDER BY id) FROM moved.item"
+                )
+            )
+            .IsEqualTo("0a000000-0000-4000-8000-00000000000a 0f000000-0000-4000-8000-00000000000f");
+    }
+
     private static async Task ExecuteAsync(AppliedDatabase database, string sql)
     {
         await using var connection = new NpgsqlConnection(database.ConnectionString);

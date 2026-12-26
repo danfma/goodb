@@ -71,6 +71,7 @@ internal sealed class ListOrder(
         return columns.Select(x =>
         {
             var type = GoodbType.From(x.DslType);
+
             var column = (SqlExpr)
                 new ColumnExpr(alias, x.Column, type) { ColumnType = x.ColumnType };
 

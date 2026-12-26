@@ -126,8 +126,8 @@ internal static class PostgreSqlChangeSql
             var alterColumn = $"ALTER TABLE {table} ALTER COLUMN {Renderer.Quote(change.Column)}";
 
             yield return One(
-                change.Definition.Default is { } standing
-                    ? $"{alterColumn} SET DEFAULT {Renderer.DefaultExpression(standing)}"
+                change.Definition.Default is not null
+                    ? $"{alterColumn} SET DEFAULT {Renderer.ColumnDefaultOf(change.Definition)}"
                     : $"{alterColumn} DROP DEFAULT",
                 source
             );

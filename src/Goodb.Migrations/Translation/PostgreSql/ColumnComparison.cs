@@ -178,13 +178,15 @@ internal sealed class ColumnComparison
 
     private ColumnLiteral? FillOf(string member, ColumnDef column) =>
         _origins.Fill(new(_after.Id, member), column.DslType.Name) is { } fill
-            ? ColumnLiteral.From(ColumnCasts.LiteralFor(column.ColumnType, column.DslType, fill))
+            ? ColumnLiteral.From(
+                PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.DslType, fill)
+            )
             : null;
 
     // A default as the column holds it, which for a 'Uuid' in a text is in lower case.
     private static string? DefaultOf(ColumnDef column) =>
         column.Default is { } value
-            ? ColumnCasts.LiteralFor(column.ColumnType, column.DslType, value)
+            ? PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.DslType, value)
             : null;
 
     private static bool IsRetyped(ColumnPair pair) =>

@@ -41,6 +41,10 @@ internal sealed record EntityShape(
     /// <summary>The type of the key when it is of one member, which a reference of one column takes; else null.</summary>
     public string? SingleKeyType => Key.Count == 1 ? Member(Key[0])!.Type : null;
 
+    /// <summary>The column type of that key; null for that of its type, or without such a key.</summary>
+    public DatabaseColumnType? SingleKeyColumnType =>
+        Key.Count == 1 ? Member(Key[0])!.ColumnType : null;
+
     /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);

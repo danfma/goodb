@@ -240,7 +240,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         )
         {
             ColumnType = property.ColumnType,
-            IsKey = property.IsPrimary,
+            IsKey = EntityColumns.IsOfKey(root.Model, property.Name),
         };
 
     // Each column of a value says its type, which distinct rows are told apart as.

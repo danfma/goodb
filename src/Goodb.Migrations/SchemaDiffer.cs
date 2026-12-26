@@ -378,7 +378,7 @@ public static class SchemaDiffer
                 var table = QualifiedTableName.Of(after);
 
                 ops.Add(
-                    new SetDefaultOperation(table.Schema, table.Name, c.Name, c.Default)
+                    new SetDefaultOperation(table.Schema, table.Name, c.Name, SetDefaultOf(c))
                     {
                         IsNameExplicit = table.IsExplicit,
                     }
@@ -550,4 +550,10 @@ public static class SchemaDiffer
                 && Before.Columns.All(b => b.Name != x.Name)
             );
     }
+
+    // Only PostgreSQL runs a change of default, and it keeps a 'Uuid' in a text in lower case (044).
+    private static string? SetDefaultOf(ColumnSnapshot column) =>
+        column is { ColumnType: not null, DslType: "Uuid" }
+            ? column.Default?.ToLowerInvariant()
+            : column.Default;
 }

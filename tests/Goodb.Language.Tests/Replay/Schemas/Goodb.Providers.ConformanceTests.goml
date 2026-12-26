@@ -891,7 +891,7 @@ entity Account {
   address: String? @postgres::column_type("inet");
   feeling: String? @postgres::column_type("mood");
   legacy: Uuid? @postgres::column_type("char(36)");
-  external: Uuid? @postgres::column_type("text");
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
   nickname: String? @postgres::column_type("varchar(8)");
   code: String @postgres::column_type("char(4)") @default("ab") @max_length(4);
   native: Uuid?;

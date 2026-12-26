@@ -6,7 +6,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// The casts of PostgreSQL between what a statement holds and columns that <c>@postgres::column_type</c> typed (044). A
 /// column is never cast to be compared, so that its index is used; what meets it is.
 /// </summary>
-internal static class ColumnCasts
+internal static class PostgreSqlColumnCasts
 {
     /// <summary>
     /// The casts that two operands of a comparison take. Between a column and a value, the value takes that of the
@@ -78,7 +78,7 @@ internal static class ColumnCasts
 
     /// <summary>A column read as text, as a function of texts takes it.</summary>
     public static string ReadAsText(string sql, DatabaseColumnType? columnType) =>
-        columnType is { } type && type.Sql != "text" ? sql + "::text" : sql;
+        columnType is { IsText: false } ? sql + "::text" : sql;
 
     /// <summary>A literal that is compared with the column, or stored in it.</summary>
     public static string LiteralFor(
@@ -88,7 +88,7 @@ internal static class ColumnCasts
     ) => columnType is not null && valueType.Name == "Uuid" ? sql.ToLowerInvariant() : sql;
 
     private static string Lowered(string sql, SqlExpr expression, SqlExpr other) =>
-        expression is LiteralExpr && StoredColumn.Of(other) is { } column
+        expression is LiteralExpr or FilledExpr && StoredColumn.Of(other) is { } column
             ? LiteralFor(column.ColumnType, column.ValueType, sql)
             : sql;
 }

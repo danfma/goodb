@@ -34,10 +34,20 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     protected override string RenderColumnDefault(string literal) =>
         literal == ColumnDefaults.EmptyArray ? "'{}'" : literal;
 
-    // As the generator's PostgreSqlRenderer.
     protected override string ColumnTypeName(ColumnSnapshot column) =>
         column.ColumnType ?? base.ColumnTypeName(column);
 
+    // A 'Uuid' in a text is written in lower case (044).
+    protected override string ColumnDefaultOf(ColumnSnapshot column)
+    {
+        var written = base.ColumnDefaultOf(column);
+
+        return column is { ColumnType: not null, DslType: "Uuid" }
+            ? written.ToLowerInvariant()
+            : written;
+    }
+
+    // As the generator's PostgreSqlRenderer.
     protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
         (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
 

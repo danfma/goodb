@@ -9,7 +9,11 @@ internal sealed partial class PostgreSqlRenderer
         column.ColumnType?.Sql ?? base.ColumnTypeName(column);
 
     public override string ColumnDefaultOf(ColumnDef column) =>
-        ColumnCasts.LiteralFor(column.ColumnType, column.DslType, base.ColumnDefaultOf(column));
+        PostgreSqlColumnCasts.LiteralFor(
+            column.ColumnType,
+            column.DslType,
+            base.ColumnDefaultOf(column)
+        );
 
     protected override (string Left, string Right) RenderSides(
         SqlExpr left,
@@ -20,7 +24,7 @@ internal sealed partial class PostgreSqlRenderer
     {
         var (one, other) = base.RenderSides(left, right, type, numbered);
 
-        return ColumnCasts.Sides(left, one, right, other);
+        return PostgreSqlColumnCasts.Sides(left, one, right, other);
     }
 
     // The list travels as one array, of the type of the column.
@@ -38,7 +42,7 @@ internal sealed partial class PostgreSqlRenderer
             + (membership.Negated ? " <> ALL(" : " = ANY(")
             + placeholder
             + "::"
-            + ColumnCasts.TypeOf(column)
+            + PostgreSqlColumnCasts.TypeOf(column)
             + "[])";
     }
 
@@ -47,14 +51,14 @@ internal sealed partial class PostgreSqlRenderer
         {
             ParamValue { Cast: { } cast } x => Placeholder(x.Index) + "::" + cast.Sql,
             ComputedValue { Cast: { } cast } x => Stored(x.Expr, cast),
-            FilledValue { Cast: { } cast } x => ColumnCasts.LiteralFor(
+            FilledValue { Cast: { } cast } x => PostgreSqlColumnCasts.LiteralFor(
                 cast.Type,
                 cast.ValueType,
                 base.RenderValue(x)
             ),
             ComputedValue x
                 when StoredColumn.Of(x.Expr) is { ColumnType: { } type } source
-                    && type.Sql != TypeName(source.ValueType.Name) => ColumnCasts.Cast(
+                    && type.Sql != TypeName(source.ValueType.Name) => PostgreSqlColumnCasts.Cast(
                 RenderExpr(x.Expr),
                 x.Expr,
                 TypeName(source.ValueType.Name)
@@ -71,15 +75,15 @@ internal sealed partial class PostgreSqlRenderer
 
         var read = TypeName(column.ValueType.Name);
 
-        return type.Sql == read ? null : ColumnCasts.Cast(sql, expression, read);
+        return type.Sql == read ? null : PostgreSqlColumnCasts.Cast(sql, expression, read);
     }
 
     protected override string RenderAsText(SqlExpr expression, bool numbered)
     {
         var sql = RenderExpr(expression, numbered);
 
-        return StoredColumn.Of(expression) is { ColumnType: { } type } && type.Sql != "text"
-            ? ColumnCasts.Cast(sql, expression, "text")
+        return StoredColumn.Of(expression) is { ColumnType: { IsText: false } }
+            ? PostgreSqlColumnCasts.Cast(sql, expression, "text")
             : sql;
     }
 
@@ -90,7 +94,7 @@ internal sealed partial class PostgreSqlRenderer
         return
             StoredColumn.Of(whole) is { ColumnType: { } type } column
             && StoredColumn.Of(branch)?.ColumnType != type
-            ? ColumnCasts.Cast(sql, branch, ColumnCasts.TypeOf(column))
+            ? PostgreSqlColumnCasts.Cast(sql, branch, PostgreSqlColumnCasts.TypeOf(column))
             : sql;
     }
 
@@ -100,6 +104,6 @@ internal sealed partial class PostgreSqlRenderer
 
         return StoredColumn.Of(value)?.ColumnType == cast.Type
             ? sql
-            : ColumnCasts.Cast(sql, value, cast.Sql);
+            : PostgreSqlColumnCasts.Cast(sql, value, cast.Sql);
     }
 }

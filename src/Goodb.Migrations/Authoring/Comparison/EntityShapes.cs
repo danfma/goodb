@@ -93,7 +93,10 @@ internal static class EntityShapes
                             x.Referenced,
                             x.DslType,
                             x.Suffix(convention)
-                        )),
+                        )
+                        {
+                            ColumnType = x.ColumnType,
+                        }),
                 ])
                 : new EquatableArray<KeptPart>([]),
             // In the order of their parts: the order of the key is that of a constraint of the target.

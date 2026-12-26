@@ -253,6 +253,24 @@ public sealed class ColumnTypeConformanceTests
         await Assert.That(note).Contains("Index Scan");
     }
 
+    [Test]
+    public async Task Between_two_columns_the_one_outside_the_key_is_converted()
+    {
+        await using var harness = await ProviderHarness.CreateExplainingPostgresAsync();
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAdaAsync(session);
+
+        await session.PupilsOfAccounts().ToListAsync();
+
+        var plan = await PlanOfAsync(
+            harness,
+            @"""a""\.""external""::varchar\(36\) = ""p""\.""tenant""",
+            "column_"
+        );
+
+        await Assert.That(plan).IsNotEqualTo("no plan logged");
+    }
+
     private static Task<Account> AddAdaAsync(ISession session) =>
         session
             .AddAccount(Ada, "Ada@example.org", "10.0.0.1", "calm", Legacy, External, "ada")

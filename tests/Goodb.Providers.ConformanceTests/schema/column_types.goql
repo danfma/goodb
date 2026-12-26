@@ -15,7 +15,7 @@ entity Account {
   address: Address?;
   feeling: Feeling?;
   legacy: Uuid? @postgres::column_type("char(36)");
-  external: Uuid? @postgres::column_type("text");
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
   nickname: String? @postgres::column_type("varchar(8)");
   code: String @postgres::column_type("char(4)") @default("ab") @max_length(4);
   native: Uuid?;
@@ -270,4 +270,11 @@ query seatings_of(pupil: Pupil) {
   where s.pupil == pupil
   order by s.pupil
   select s { id, pupil: { id, name } }
+}
+
+# The key is not the side that is converted, or its index is lost.
+query pupils_of_accounts() {
+  from a in Account
+  join p in Pupil on a.external == p.tenant
+  select { name = p.name }
 }

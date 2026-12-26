@@ -47,6 +47,27 @@ internal readonly record struct DatabaseColumnType
             _ => Name,
         };
 
+    /// <summary>Whether it is <c>text</c> itself, which what reads text takes as it is.</summary>
+    public bool IsText => Sql == "text";
+
+    /// <summary>Whether it is a text of any length.</summary>
+    public bool IsUnboundedText => Name is "text" or "varchar" && Modifiers.Length == 0;
+
+    /// <summary>Whether it is a string of characters, whose length counts them.</summary>
+    public bool IsCharacters => Name is "varchar" or "char" or "character";
+
+    /// <summary>The <c>n</c> of <c>(n)</c>; null for none or for <c>(n,m)</c>.</summary>
+    public int? Length =>
+        Modifiers.Length > 2
+        && int.TryParse(
+            Modifiers.Substring(1, Modifiers.Length - 2),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var length
+        )
+            ? length
+            : null;
+
     /// <summary>The type written as <paramref name="text"/>, or null when it names none.</summary>
     public static DatabaseColumnType? From(string text)
     {
@@ -85,24 +106,6 @@ internal readonly record struct DatabaseColumnType
             },
             _ => false,
         };
-
-    /// <summary>Whether it is a text of any length.</summary>
-    public bool IsUnboundedText => Name is "text" or "varchar" && Modifiers.Length == 0;
-
-    /// <summary>Whether it is a string of characters, whose length counts them.</summary>
-    public bool IsCharacters => Name is "varchar" or "char" or "character";
-
-    /// <summary>The <c>n</c> of <c>(n)</c>; null for none or for <c>(n,m)</c>.</summary>
-    public int? Length =>
-        Modifiers.Length > 2
-        && int.TryParse(
-            Modifiers.Substring(1, Modifiers.Length - 2),
-            NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out var length
-        )
-            ? length
-            : null;
 
     public override string ToString() => Sql;
 }

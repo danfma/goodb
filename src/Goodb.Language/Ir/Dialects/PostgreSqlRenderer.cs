@@ -87,7 +87,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     // PostgreSQL has a native regex match operator, so a `regex` constraint becomes a CHECK.
     protected override string RenderPattern(string column, PatternCondition pattern) =>
-        ColumnCasts.ReadAsText(Quote(column), pattern.ColumnType)
+        PostgreSqlColumnCasts.ReadAsText(Quote(column), pattern.ColumnType)
         + " ~ '"
         + pattern.Pattern.Replace("'", "''")
         + "'";

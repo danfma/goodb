@@ -255,7 +255,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             )
             {
                 ColumnType = path.Member.ColumnType,
-                IsKey = path.Member.IsPrimary,
+                IsKey = EntityColumns.IsOfKey(path.Owner, path.Member.Name),
             },
             type,
             path.Member
@@ -463,6 +463,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Columns.Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
+
                 var column = (SqlExpr)
                     new ColumnExpr(qualifier, x.Column, type) { ColumnType = x.ColumnType };
 
