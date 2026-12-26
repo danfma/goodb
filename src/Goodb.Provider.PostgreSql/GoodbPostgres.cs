@@ -27,6 +27,50 @@ public static class GoodbPostgres
     public static ISessionFactory CreateSessionFactory(NpgsqlDataSource dataSource) =>
         new SessionFactory(CreateDataSource(dataSource));
 
+    /// <summary>Creates a session factory with options, as for logging the SQL.</summary>
+    /// <param name="connectionString">The PostgreSQL connection string.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(
+        string connectionString,
+        SessionOptions options
+    ) => new SessionFactory(CreateDataSource(connectionString, options));
+
+    /// <summary>Creates a session factory with options over a data source of the driver.</summary>
+    /// <param name="dataSource">
+    /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
+    /// </param>
+    /// <param name="options">The options.</param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(
+        NpgsqlDataSource dataSource,
+        SessionOptions options
+    ) => new SessionFactory(CreateDataSource(dataSource, options));
+
+    /// <summary>
+    /// Creates a data source as <see cref="CreateDataSource(string)"/> does, with options. Given to
+    /// <see cref="EnsureCreatedAsync(IDataSource, CancellationToken)"/>, its statements are logged too.
+    /// </summary>
+    /// <param name="connectionString">The PostgreSQL connection string.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(string connectionString, SessionOptions options)
+    {
+        // Before the data source of the driver is built, which nothing would dispose.
+        ArgumentNullException.ThrowIfNull(options);
+
+        return ConfiguredDataSource.Over(CreateDataSource(connectionString), options);
+    }
+
+    /// <summary>Creates a data source as <see cref="CreateDataSource(NpgsqlDataSource)"/> does, with options.</summary>
+    /// <param name="dataSource">The data source of the driver, which stays the caller's to dispose.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(
+        NpgsqlDataSource dataSource,
+        SessionOptions options
+    ) => ConfiguredDataSource.Over(CreateDataSource(dataSource), options);
+
     /// <summary>
     /// Creates a session factory over a data source of the driver, with what it asks of the policies of the database (041).
     /// </summary>

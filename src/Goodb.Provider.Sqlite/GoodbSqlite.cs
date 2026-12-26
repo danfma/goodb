@@ -36,6 +36,60 @@ public static class GoodbSqlite
         Action<SqliteConnection> configureConnection
     ) => new SessionFactory(CreateDataSource(connectionString, configureConnection));
 
+    /// <summary>Creates a session factory with options, as for logging the SQL.</summary>
+    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(
+        string connectionString,
+        SessionOptions options
+    ) => new SessionFactory(CreateDataSource(connectionString, options));
+
+    /// <summary>Creates a session factory with options, whose connections the program configures.</summary>
+    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="configureConnection">Run on each connection that is opened for a session.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(
+        string connectionString,
+        Action<SqliteConnection> configureConnection,
+        SessionOptions options
+    ) => new SessionFactory(CreateDataSource(connectionString, configureConnection, options));
+
+    /// <summary>
+    /// Creates a data source with options. Given to <see cref="EnsureCreatedAsync(IDataSource, CancellationToken)"/>, its
+    /// statements are logged too.
+    /// </summary>
+    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(string connectionString, SessionOptions options)
+    {
+        // Before the data source is created, which may hold a connection that nothing would close.
+        ArgumentNullException.ThrowIfNull(options);
+
+        return ConfiguredDataSource.Over(CreateDataSource(connectionString), options);
+    }
+
+    /// <summary>Creates a data source with options, whose connections the program configures.</summary>
+    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="configureConnection">Run on each connection that is opened.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(
+        string connectionString,
+        Action<SqliteConnection> configureConnection,
+        SessionOptions options
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return ConfiguredDataSource.Over(
+            CreateDataSource(connectionString, configureConnection),
+            options
+        );
+    }
+
     /// <summary>Creates a data source whose connections the program configures.</summary>
     /// <param name="connectionString">The SQLite connection string.</param>
     /// <param name="configureConnection">Run on each connection that is opened.</param>

@@ -31,7 +31,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
         _postgres = postgres;
     }
 
-    public ISessionFactory Factory { get; }
+    public ISessionFactory Factory { get; private set; }
 
     /// <summary>For what another tool would do with the same database.</summary>
     public string ConnectionString { get; }
@@ -80,6 +80,26 @@ internal sealed class ProviderHarness : IAsyncDisposable
             await harness.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The same store behind a factory that logs every statement when <paramref name="logged"/> says so.
+    /// </summary>
+    public static async Task<ProviderHarness> CreateAsync(string provider, bool logged)
+    {
+        var harness = await CreateAsync(provider);
+        var options = RecordedLog.OptionsWhen(logged);
+
+        ISessionFactory factory =
+            provider == "postgres"
+                ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, options)
+                : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, options);
+
+        // A database in memory goes with its last connection, so the first factory is disposed after the new one is there.
+        await harness.Factory.DisposeAsync();
+        harness.Factory = factory;
+
+        return harness;
     }
 
     /// <summary>A database with no table, for what someone else created by hand.</summary>

@@ -23,6 +23,11 @@
     <PackageVersion Include="NetTopologySuite" Version="2.5.0" />
   </ItemGroup>
 
+  <!-- The abstractions only: the application brings the logging it wants (050). -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
   <!-- SQLite provider (AOT-friendly: Microsoft.Data.Sqlite.Core + the static e_sqlite3 bundle, explicit
        Batteries_V2.Init). Core 10.0.16 pins SQLitePCLRaw.core 2.1.14, so the bundle matches that line. -->
   <ItemGroup>

@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Sessions;
+using Goodb.Core.Persistence;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using Microsoft.Data.Sqlite;
@@ -14,12 +15,16 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
 {
     private readonly DirectoryInfo _directory;
 
-    private SqliteFileDatabase(DirectoryInfo directory, string connectionString)
+    private SqliteFileDatabase(
+        DirectoryInfo directory,
+        string connectionString,
+        SessionOptions sessionOptions
+    )
     {
         _directory = directory;
         ConnectionString = connectionString;
-        Factory = GoodbSqlite.CreateSessionFactory(connectionString);
-        DataSource = GoodbSqlite.CreateDataSource(connectionString);
+        Factory = GoodbSqlite.CreateSessionFactory(connectionString, sessionOptions);
+        DataSource = GoodbSqlite.CreateDataSource(connectionString, sessionOptions);
     }
 
     public string ConnectionString { get; }
@@ -29,14 +34,21 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
     /// <summary>For statements that no generated unit writes.</summary>
     public IDataSource DataSource { get; }
 
-    public static async Task<SqliteFileDatabase> CreateAsync(string options = "")
+    public static async Task<SqliteFileDatabase> CreateAsync(
+        string options = "",
+        bool logged = false
+    )
     {
         var directory = Directory.CreateTempSubdirectory("goodb-lock-");
 
         var connectionString =
             $"Data Source={Path.Combine(directory.FullName, "db.sqlite")};{options}";
 
-        var database = new SqliteFileDatabase(directory, connectionString);
+        var database = new SqliteFileDatabase(
+            directory,
+            connectionString,
+            RecordedLog.OptionsWhen(logged)
+        );
         await GoodbSqlite.EnsureCreatedAsync(connectionString);
 
         return database;

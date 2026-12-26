@@ -10,14 +10,16 @@ namespace Goodb.Providers.ConformanceTests;
 /// Explicit transactions (017): each unit commits on its own unless the caller began a transaction, which
 /// every call on the session then joins. Asserted identically on PostgreSQL and SQLite.
 /// </summary>
-public sealed class TransactionConformanceTests
+[Arguments(false)]
+[Arguments(true)]
+public sealed class TransactionConformanceTests(bool logged)
 {
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
     public async Task Unit_outside_a_transaction_commits_on_its_own(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var id = Guid.NewGuid();
         await using var writer = await harness.Factory.OpenSessionAsync();
 
@@ -31,7 +33,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Disposing_without_commit_rolls_back_every_call(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var (first, second, after) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await using var session = await harness.Factory.OpenSessionAsync();
 
@@ -54,7 +56,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Commit_persists_and_the_session_can_begin_again(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var (committed, rolledBack) = (Guid.NewGuid(), Guid.NewGuid());
         await using var session = await harness.Factory.OpenSessionAsync();
 
@@ -82,7 +84,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Second_transaction_on_the_same_session_is_refused(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         await using var session = await harness.Factory.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
 
@@ -98,7 +100,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Disposing_the_session_rolls_back_its_active_transaction(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var id = Guid.NewGuid();
         var session = await harness.Factory.OpenSessionAsync();
         var transaction = await session.BeginTransactionAsync();
@@ -116,7 +118,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Transaction_with_a_failed_call_cannot_be_committed(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var id = Guid.NewGuid();
         await using var session = await harness.Factory.OpenSessionAsync();
 
@@ -137,7 +139,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task With_block_outside_a_transaction_is_all_or_nothing(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var (kept, lost, article) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.CreateAuthorWithArticle(kept, "Ada", article, "Notes");
@@ -157,7 +159,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task With_block_joins_the_active_transaction(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var (kept, dropped) = (Guid.NewGuid(), Guid.NewGuid());
         await using var session = await harness.Factory.OpenSessionAsync();
 
@@ -181,7 +183,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Joined_part_left_without_commit_forbids_the_outer_commit(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var id = Guid.NewGuid();
         await using var session = await harness.Factory.OpenSessionAsync();
 
@@ -205,7 +207,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Joined_commit_fails_when_the_outer_can_no_longer_commit(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var id = Guid.NewGuid();
         await using var session = await harness.Factory.OpenSessionAsync();
         await using var outer = await session.BeginTransactionAsync();
@@ -224,7 +226,7 @@ public sealed class TransactionConformanceTests
     [Arguments("sqlite")]
     public async Task Every_read_by_key_sees_the_latest_write(string provider)
     {
-        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var harness = await ProviderHarness.CreateAsync(provider, logged);
         var id = Guid.NewGuid();
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.CreateWidget(id, "counted", 1);
@@ -249,7 +251,7 @@ public sealed class TransactionConformanceTests
     [Test]
     public async Task Two_sessions_hold_independent_transactions()
     {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         var (kept, dropped) = (Guid.NewGuid(), Guid.NewGuid());
         await using var first = await harness.Factory.OpenSessionAsync();
         await using var second = await harness.Factory.OpenSessionAsync();

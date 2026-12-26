@@ -12,7 +12,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// A second call on a PostgreSQL transaction while its commit waits is refused by the driver. The commit goes on, so
 /// the transaction stays what it is: it ends when the commit says how.
 /// </summary>
-public sealed class CommitInFlightConformanceTests
+[Arguments(false)]
+[Arguments(true)]
+public sealed class CommitInFlightConformanceTests(bool logged)
 {
     // A trigger that runs at the commit waits for this lock, which another connection holds.
     private const int Gate = 7;
@@ -22,7 +24,7 @@ public sealed class CommitInFlightConformanceTests
     [Arguments(true)]
     public async Task Refused_rollback_leaves_the_transaction_to_the_commit(bool commitFails)
     {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         await using var gate = await HoldCommitsAsync(harness, commitFails);
         await using var session = await harness.Factory.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
@@ -54,7 +56,7 @@ public sealed class CommitInFlightConformanceTests
     [Arguments(true)]
     public async Task Refused_second_commit_leaves_the_transaction_to_the_first(bool commitFails)
     {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         await using var gate = await HoldCommitsAsync(harness, commitFails);
         await using var session = await harness.Factory.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
@@ -79,9 +81,12 @@ public sealed class CommitInFlightConformanceTests
     [Test]
     public async Task Refused_second_commit_leaves_the_port_its_transaction()
     {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         await using var gate = await HoldCommitsAsync(harness, commitFails: false);
-        await using var dataSource = GoodbPostgres.CreateDataSource(harness.ConnectionString);
+        await using var dataSource = GoodbPostgres.CreateDataSource(
+            harness.ConnectionString,
+            RecordedLog.OptionsWhen(logged)
+        );
         await using var db = await dataSource.OpenAsync();
         await db.BeginAsync();
         var id = Guid.NewGuid();
@@ -112,11 +117,12 @@ public sealed class CommitInFlightConformanceTests
     [Arguments(true)]
     public async Task Disposing_the_session_leaves_the_connection_to_the_commit(bool commitFails)
     {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         await using var gate = await HoldCommitsAsync(harness, commitFails);
 
         await using var factory = GoodbPostgres.CreateSessionFactory(
-            harness.ConnectionString + ";Maximum Pool Size=1;Timeout=5"
+            harness.ConnectionString + ";Maximum Pool Size=1;Timeout=5",
+            RecordedLog.OptionsWhen(logged)
         );
 
         var session = await factory.OpenSessionAsync();
@@ -139,7 +145,7 @@ public sealed class CommitInFlightConformanceTests
     [Test]
     public async Task Rollback_refused_during_a_query_discards_the_transaction()
     {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         await using var session = await harness.Factory.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
         var (inside, after) = (Guid.NewGuid(), Guid.NewGuid());

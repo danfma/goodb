@@ -11,7 +11,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// A second call on a SQLite session while another one of it has not ended. A session is not for that: the
 /// second call has to say so, and must not take anything from the first.
 /// </summary>
-public sealed class SqliteConcurrentCallTests
+[Arguments(false)]
+[Arguments(true)]
+public sealed class SqliteConcurrentCallTests(bool logged)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
@@ -39,7 +41,7 @@ public sealed class SqliteConcurrentCallTests
     [Arguments(SecondCall.Commit)]
     public async Task Session_in_the_middle_of_a_write_refuses_another_call(SecondCall second)
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         await using var session = await database.DataSource.OpenAsync();
@@ -85,7 +87,7 @@ public sealed class SqliteConcurrentCallTests
     [Arguments(SecondCall.Commit)]
     public async Task Session_that_is_waiting_to_begin_refuses_another_call(SecondCall second)
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         await database.SeedAsync(Guid.NewGuid());
         await using var holder = await database.DataSource.OpenAsync();
         await using var session = await database.DataSource.OpenAsync();
@@ -111,7 +113,7 @@ public sealed class SqliteConcurrentCallTests
     [Test]
     public async Task Session_in_a_transaction_refuses_to_begin_another()
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         await using var session = await database.DataSource.OpenAsync();
@@ -130,7 +132,7 @@ public sealed class SqliteConcurrentCallTests
     [Test]
     public async Task Session_disposed_in_a_transaction_gives_the_disposed_error()
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
         await session.DisposeAsync();
@@ -150,7 +152,7 @@ public sealed class SqliteConcurrentCallTests
     [NotInParallel]
     public async Task Disposing_a_session_at_any_point_of_a_wait_gives_the_disposed_error()
     {
-        await using var database = await SqliteFileDatabase.CreateAsync("Pooling=False");
+        await using var database = await SqliteFileDatabase.CreateAsync("Pooling=False", logged);
         await database.SeedAsync(Guid.NewGuid());
         await using var reading = await database.HoldReadLockAsync();
         var failures = new HashSet<string>();
@@ -174,7 +176,7 @@ public sealed class SqliteConcurrentCallTests
     [Arguments(true)]
     public async Task Disposing_a_session_waits_for_the_statement_of_a_write(bool inTransaction)
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         var session = await database.DataSource.OpenAsync();
@@ -232,7 +234,7 @@ public sealed class SqliteConcurrentCallTests
         bool inTransaction
     )
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         await using var session = await database.DataSource.OpenAsync();

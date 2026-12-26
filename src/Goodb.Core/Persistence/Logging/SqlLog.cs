@@ -1,0 +1,18 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
+using Microsoft.Extensions.Logging;
+
+namespace Goodb.Core.Persistence.Logging;
+
+/// <summary>The log of one data source: where it writes, and whether with the values of parameters.</summary>
+internal sealed class SqlLog(ILogger logger, bool withValues)
+{
+    public ILogger Logger => logger;
+
+    /// <summary>Whether any entry would be written. When none would, nothing is done for the log.</summary>
+    public bool IsListening => logger.IsEnabled(LogLevel.Debug) || logger.IsEnabled(LogLevel.Error);
+
+    /// <summary>The entry that the statement will have, started at <paramref name="started"/>.</summary>
+    public StatementEntry Entry(PreparedStatement statement, DialectId dialect, long started) =>
+        new(this, statement, new BoundParameters(dialect, withValues), started);
+}

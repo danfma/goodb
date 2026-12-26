@@ -16,7 +16,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// waiting and leaves its <c>await using</c>. The pool has one connection: the next session opens only when that one
 /// came back.
 /// </summary>
-public sealed class DisposeDuringCallConformanceTests
+[Arguments(false)]
+[Arguments(true)]
+public sealed class DisposeDuringCallConformanceTests(bool logged)
 {
     // Held by another connection, so that the second row of a query waits for it.
     private const int RowGate = 8;
@@ -52,7 +54,7 @@ public sealed class DisposeDuringCallConformanceTests
         bool inTransaction
     )
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
 
         if (inTransaction)
@@ -86,7 +88,7 @@ public sealed class DisposeDuringCallConformanceTests
         Waiting waiting
     )
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
         await session.BeginAsync();
         var running = await scene.StartAsync(session, waiting);
@@ -114,7 +116,7 @@ public sealed class DisposeDuringCallConformanceTests
         bool commit
     )
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         await using var session = await scene.DataSource.OpenAsync();
         await session.BeginAsync();
         var running = await scene.StartAsync(session, waiting);
@@ -136,8 +138,11 @@ public sealed class DisposeDuringCallConformanceTests
     [Arguments(true)]
     public async Task Caller_that_stops_waiting_leaves_no_connection_behind(bool inTransaction)
     {
-        await using var scene = await Scene.CreateAsync();
-        await using var factory = GoodbPostgres.CreateSessionFactory(scene.ConnectionString);
+        await using var scene = await Scene.CreateAsync(logged);
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            scene.ConnectionString,
+            RecordedLog.OptionsWhen(logged)
+        );
         await scene.HoldTableAsync();
         var abandoned = new List<Task>();
 
@@ -161,7 +166,7 @@ public sealed class DisposeDuringCallConformanceTests
     [Test]
     public async Task Disposed_session_takes_no_further_call_while_the_last_one_runs()
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
         await session.BeginAsync();
         var running = await scene.StartAsync(session, Waiting.Write);
@@ -200,7 +205,7 @@ public sealed class DisposeDuringCallConformanceTests
         bool inTransaction
     )
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
 
         if (inTransaction)
@@ -231,7 +236,7 @@ public sealed class DisposeDuringCallConformanceTests
         bool inTransaction
     )
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
 
         if (inTransaction)
@@ -257,7 +262,7 @@ public sealed class DisposeDuringCallConformanceTests
     [Test]
     public async Task Next_row_asked_while_a_refused_rollback_reads_the_answer_leaves_it_alone()
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
         await session.BeginAsync();
         var rows = await scene.StartReadingTwoRowsAsync(session);
@@ -283,7 +288,7 @@ public sealed class DisposeDuringCallConformanceTests
     [Test]
     public async Task Begin_has_ended_when_it_returns()
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         var session = await scene.DataSource.OpenAsync();
         scene.Relay.Stall();
 
@@ -299,7 +304,7 @@ public sealed class DisposeDuringCallConformanceTests
     [Test]
     public async Task Commit_answers_with_its_result_when_closing_the_connection_fails()
     {
-        await using var scene = await Scene.CreateAsync();
+        await using var scene = await Scene.CreateAsync(logged);
         await using var dataSource = NpgsqlDataSource.Create(scene.ConnectionString);
         var connection = await dataSource.OpenConnectionAsync();
 
@@ -418,9 +423,9 @@ public sealed class DisposeDuringCallConformanceTests
 
         public string ConnectionString { get; }
 
-        public static async Task<Scene> CreateAsync()
+        public static async Task<Scene> CreateAsync(bool logged)
         {
-            var harness = await ProviderHarness.CreateAsync("postgres");
+            var harness = await ProviderHarness.CreateAsync("postgres", logged);
 
             await harness.ExecuteAsync(
                 "INSERT INTO catalog.widget (id, name, quantity) VALUES (gen_random_uuid(), 'one', 1)"
@@ -437,7 +442,7 @@ public sealed class DisposeDuringCallConformanceTests
             return new Scene(
                 harness,
                 relay,
-                GoodbPostgres.CreateDataSource(connectionString),
+                GoodbPostgres.CreateDataSource(connectionString, RecordedLog.OptionsWhen(logged)),
                 connectionString,
                 holder
             );

@@ -11,7 +11,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// A SQLite session disposed while one of its calls has not ended. A commit that waits is in
 /// <see cref="SqliteLockTests"/>.
 /// </summary>
-public sealed class SqliteDisposeDuringCallTests
+[Arguments(false)]
+[Arguments(true)]
+public sealed class SqliteDisposeDuringCallTests(bool logged)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
@@ -36,7 +38,7 @@ public sealed class SqliteDisposeDuringCallTests
     [Arguments(Waiting.Begin)]
     public async Task Disposing_the_session_gives_up_the_call_that_waits_for_a_lock(Waiting waiting)
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         var session = await database.DataSource.OpenAsync();
@@ -71,7 +73,7 @@ public sealed class SqliteDisposeDuringCallTests
     [Test]
     public async Task Disposing_the_session_waits_for_the_first_step_of_a_query()
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         await database.SeedAsync(Guid.NewGuid());
         var session = await database.DataSource.OpenAsync();
         var holder = await HoldAsync(database, "BEGIN EXCLUSIVE");
@@ -96,7 +98,7 @@ public sealed class SqliteDisposeDuringCallTests
         bool inTransaction
     )
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         await database.SeedAsync(Guid.NewGuid());
         var session = await database.DataSource.OpenAsync();
 
@@ -130,7 +132,7 @@ public sealed class SqliteDisposeDuringCallTests
     [Test]
     public async Task Rollback_and_schema_lock_have_ended_when_they_return()
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         await using var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
 
@@ -146,7 +148,7 @@ public sealed class SqliteDisposeDuringCallTests
     [Arguments(true)]
     public async Task Disposed_session_stays_so(bool inTransaction)
     {
-        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         var session = await database.DataSource.OpenAsync();
