@@ -127,6 +127,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             name,
             let.IsLambda ? NameKind.LambdaValue : NameKind.Let
         );
+
         _names = _names.With(name, let);
     }
 

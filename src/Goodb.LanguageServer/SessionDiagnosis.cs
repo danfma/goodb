@@ -33,7 +33,7 @@ internal sealed class SessionDiagnosis(
         _thread = DiagnosisThread.Start(
             diagnosis,
             log,
-            snapshot => followers.ForEach(x => x.Follow(snapshot, agreement, client))
+            snapshot => followers.ForEach(x => x.Follow(snapshot, client))
         );
 
         return new DocumentSynchronization(_thread, agreement.Encoding, agreement.WatchesDisk);

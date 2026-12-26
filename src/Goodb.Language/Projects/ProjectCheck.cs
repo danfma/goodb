@@ -143,6 +143,7 @@ internal static class ProjectCheck
             .Select(x =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
                 if (index?.Wants(x.Path) is true)
                 {
                     index.Read(x.Path, x.Text);

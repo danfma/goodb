@@ -104,6 +104,16 @@ internal sealed class ProjectEntities
     public IReadOnlyDictionary<string, DeclaredEntity>? Named(string name) =>
         _tables.TryGetValue(name, out var byModule) ? byModule : null;
 
+    /// <summary>
+    /// The entity with a table that the module means by the name: its own, or the only one of the name; null when it
+    /// means none, or more than one.
+    /// </summary>
+    public DeclaredEntity? Meant(string name, string module) =>
+        Named(name) is not { } byModule ? null
+        : byModule.TryGetValue(module, out var own) ? own
+        : byModule.Count == 1 ? byModule.Values.First()
+        : null;
+
     /// <summary>The abstract entity or trait that the module declares by the name, if any.</summary>
     public DeclaredEntity? Template(string module, string name) =>
         _templates.TryGetValue((module, name), out var template) ? template : null;

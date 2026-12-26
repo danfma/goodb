@@ -137,6 +137,7 @@ internal static class MutationPlanner
 
         var bindings = new Dictionary<string, BindingValue?>(System.StringComparer.Ordinal);
         var errorsBefore = ErrorCount(diagnostics);
+        var bindingLocations = BindingLocationsOf(terminal, names);
 
         foreach (var (name, command) in Steps(terminal))
         {
@@ -157,10 +158,7 @@ internal static class MutationPlanner
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
                     AliasLocation = command.AliasLocation,
-                    BindingLocations = terminal.Bindings.ToDictionary(
-                        x => x.Name,
-                        x => x.NameLocation!
-                    ),
+                    BindingLocations = bindingLocations,
                     Names = names,
                 },
                 diagnostics
@@ -209,6 +207,25 @@ internal static class MutationPlanner
         }
 
         return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    // Where each 'with' is declared, which only an index of names asks. A name declared twice (ORM130) is planned too.
+    private static Dictionary<string, LocationInfo> BindingLocationsOf(
+        CommandModel terminal,
+        NameIndex? names
+    )
+    {
+        var locations = new Dictionary<string, LocationInfo>(System.StringComparer.Ordinal);
+
+        if (names is not null)
+        {
+            foreach (var binding in terminal.Bindings)
+            {
+                locations[binding.Name] = binding.NameLocation!;
+            }
+        }
+
+        return locations;
     }
 
     // What 'on conflict … update' writes; empty without one.

@@ -58,17 +58,7 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
     {
-        if (project.Named(name) is not { } byModule)
-        {
-            return null;
-        }
-
-        var declared =
-            byModule.TryGetValue(module, out var own) ? own
-            : byModule.Count == 1 ? byModule.Values.First()
-            : null;
-
-        if (declared is null)
+        if (project.Meant(name, module) is not { } declared)
         {
             return null;
         }

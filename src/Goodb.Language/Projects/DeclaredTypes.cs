@@ -39,28 +39,27 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
                         .FirstOrDefault(x => x.Name == written && x.Kind == DeclaredName.Entity)
             );
 
-        return declared is null
-            ? null
-            : (KindOf(declared.Kind), EntityOf(module, written)?.NameLocation ?? declared.Location);
-    }
-
-    /// <summary>The entity, abstract entity or trait that a module means by a name.</summary>
-    public EntityModel? EntityOf(string module, string name)
-    {
-        if (entities.Template(module, name) is { } template)
-        {
-            return template.Model;
-        }
-
-        if (entities.Named(name) is not { } byModule)
+        if (declared is null)
         {
             return null;
         }
 
-        return byModule.TryGetValue(module, out var own) ? own.Model
-            : byModule.Count == 1 ? byModule.Values.First().Model
-            : null;
+        // An entity of another module may have the name of a scalar, and says nothing about where the scalar is.
+        var location =
+            declared.Kind == DeclaredName.Scalar
+                ? declared.Location
+                : EntityOf(module, written)?.NameLocation ?? declared.Location;
+
+        return (KindOf(declared.Kind), location);
     }
+
+    /// <summary>The entity, abstract entity or trait that a module means by a name.</summary>
+    public EntityModel? EntityOf(string module, string name) =>
+        (
+            entities.Template(module, name)
+            ?? entities.Repeated(module, name)
+            ?? entities.Meant(name, module)
+        )?.Model;
 
     private static NameKind KindOf(DeclaredName kind) =>
         kind switch

@@ -4,7 +4,7 @@ using Goodb.LanguageServer.Workspaces;
 namespace Goodb.LanguageServer.Requests.SemanticTokens;
 
 /// <summary>The tokens of a document as LSP writes them: five numbers each, placed after the one before.</summary>
-internal static class SemanticTokenData
+internal static class EncodedTokens
 {
     public static int[] Of(AnalyzedSource source, PositionEncoding encoding)
     {

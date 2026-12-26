@@ -2,7 +2,6 @@ using System.Text.Json;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Protocol;
 using Goodb.LanguageServer.Requests;
-using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Workspaces;
 
 namespace Goodb.LanguageServer.Tests.Requests;
@@ -23,10 +22,14 @@ internal sealed class TextRequest : ILanguageRequest, IDisposable
     public void Announce(Utf8JsonWriter capabilities) =>
         capabilities.WriteBoolean("testTextProvider"u8, true);
 
-    public IDocumentQuestion Read(JsonValue parameters, ClientAgreement agreement) =>
+    public IDocumentQuestion Read(
+        DocumentUri document,
+        JsonValue parameters,
+        PositionEncoding encoding
+    ) =>
         new Question(
             this,
-            DocumentParameters.ReadIdentifier(parameters),
+            document,
             parameters.Property("mode"u8) is { IsText: true } mode ? mode.Text() : null
         );
 
