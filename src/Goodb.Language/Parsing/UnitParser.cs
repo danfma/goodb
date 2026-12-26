@@ -2739,9 +2739,9 @@ internal sealed partial class UnitParser
                 return false;
             }
 
-            CommandValue? key = null;
+            var (isKeyRead, key) = ParseKeyOfItem();
 
-            if (Current.Kind == TokenKind.LeftBracket && !TryParseKey(out key))
+            if (!isKeyRead)
             {
                 return false;
             }
@@ -2776,13 +2776,19 @@ internal sealed partial class UnitParser
         return Expect(TokenKind.RightBrace, "'}' to close the assignment block") && isWhole;
     }
 
-    // The '[key]' of 'alias.map[key] = value'.
-    private bool TryParseKey(out CommandValue? key)
+    // The '[key]' of 'alias.map[key] = value': read when there is none, and not when it is written wrong.
+    private (bool IsRead, CommandValue? Key) ParseKeyOfItem()
     {
-        _pos++;
-        key = ParseValue();
+        if (Current.Kind != TokenKind.LeftBracket)
+        {
+            return (true, null);
+        }
 
-        return key is not null && Expect(TokenKind.RightBracket, "']' after the key");
+        _pos++;
+        var key = ParseValue();
+        var isRead = key is not null && Expect(TokenKind.RightBracket, "']' after the key");
+
+        return (isRead, key);
     }
 
     // The word is read by where it is: before the alias of an assignment, so a member, a parameter and an alias may

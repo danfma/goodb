@@ -420,11 +420,20 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 x.Name,
                 ReadsValue: false
             ),
-            LiteralExpression x
-                when LiteralTypes.CanBeAssigned(x.Text, x.Kind == LiteralKind.Text, type)
-                    && type != GoodbType.Bool => ConstantInput.Written(x.Text, type),
+            LiteralExpression x when IsKeyConstant(x, type) => ConstantInput.Written(x.Text, type),
             _ => null,
         };
+
+    // 'true' and 'false' are the constants of a Bool, and of nothing else.
+    private static bool IsKeyConstant(LiteralExpression literal, GoodbType type)
+    {
+        if (type == GoodbType.Bool)
+        {
+            return literal.Kind == LiteralKind.Boolean;
+        }
+
+        return LiteralTypes.CanBeAssigned(literal.Text, literal.Kind == LiteralKind.Text, type);
+    }
 
     public override Operand? Aggregate(CallExpression call) =>
         Collections is null ? RefuseCollection(call) : Collections.Aggregate(call);
