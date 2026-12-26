@@ -158,7 +158,7 @@ internal sealed partial class MigrationParser
             return ReadValueCollection(entity, name, annotations);
         }
 
-        if (_members.ReadType(name) is not { } signature)
+        if (_members.ReadType(name, entity) is not { } signature)
         {
             SkipRestOfBlock();
 

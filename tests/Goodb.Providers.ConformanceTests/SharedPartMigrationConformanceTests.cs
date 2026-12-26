@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Migrations;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Planning;
 using Goodb.SourceGeneration.Emit;
@@ -78,10 +79,11 @@ public sealed class SharedPartMigrationConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence,
-            allowDestructive: true
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory, allowDestructive: true);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
     }
@@ -386,10 +388,11 @@ public sealed class SharedPartMigrationConformanceTests
         var directory = Directory(texts);
         var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence,
-            allowDestructive: true
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory, allowDestructive: true);
 
         await Assert.That(report.Refusal?.Message).IsNull();
 

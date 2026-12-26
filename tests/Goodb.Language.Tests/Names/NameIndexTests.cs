@@ -172,6 +172,28 @@ public sealed class NameIndexTests
             );
     }
 
+    // 040: the first of a pair is of the target, also through an alias of it, and the second of the owner.
+    [Test]
+    public async Task The_parts_that_a_reference_shares_are_named()
+    {
+        var names = Index(
+            """
+            alias Pupil = Student;
+            @primary(school, id) entity Student { id: Int; school: Int; }
+            entity Enrollment { id: Int @primary; tenant: Int; student: Pupil(school: tenant)?; }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "Pupil:Alias Student:Entity primary:Annotation school:Member id:Member "
+                    + "Student:Entity id:Member Int:ValueType school:Member Int:ValueType "
+                    + "Enrollment:Entity id:Member Int:ValueType primary:Annotation tenant:Member Int:ValueType "
+                    + "student:Member Pupil:Alias school:Member tenant:Member"
+            );
+    }
+
     [Test]
     public async Task A_function_of_the_database_and_its_calls_are_named()
     {
