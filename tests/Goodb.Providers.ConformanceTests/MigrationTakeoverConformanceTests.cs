@@ -23,6 +23,7 @@ public sealed class MigrationTakeoverConformanceTests
         + "WHERE connamespace = 'app'::regnamespace ORDER BY 1";
 
     private const string One = "create module app; create entity A { id: Int @primary; }";
+
     private const string Alone =
         "CREATE SCHEMA app; CREATE TABLE app.a (id integer CONSTRAINT a_pkey PRIMARY KEY)";
 

@@ -30,6 +30,7 @@ public sealed class DeploymentOptionUseCases
         var elsewhere = await run.StatusAsync();
 
         await Assert.That(there.Output).Contains("State: UpToDate").Because(there.Transcript);
+
         await Assert
             .That(elsewhere.Output)
             .Contains("State: Pending")
@@ -55,14 +56,14 @@ public sealed class DeploymentOptionUseCases
             RedirectStandardError = true,
         };
 
-        string[] arguments =
-        [
+        var arguments = new[]
+        {
             Repository.ToolAssembly,
             "migration",
             "apply",
             "--connection",
             database.ConnectionString,
-        ];
+        };
 
         foreach (var argument in arguments)
         {
