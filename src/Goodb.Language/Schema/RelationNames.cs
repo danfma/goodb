@@ -192,10 +192,12 @@ internal sealed class RelationNames
 
         foreach (var key in table.ForeignKeys ?? [])
         {
+            var columns = string.Join(",", key.Columns.Select(x => x.Column));
+
             yield return Of(
                 key.Name,
-                $"foreign key {ownTable} {key.Column}",
-                $"the foreign key of '{entity.Name}' over '{key.Column}'",
+                $"foreign key {ownTable} {columns}",
+                $"the foreign key of '{entity.Name}' over '{columns}'",
                 RelationScope.Table
             );
         }

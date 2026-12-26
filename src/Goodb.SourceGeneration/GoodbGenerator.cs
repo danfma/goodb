@@ -179,7 +179,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
                 // types it.
-                var refPkDslTypes = EntityColumns.KeyTypes(schema.Reachable);
+                var targets = ReferenceTargets.Of(schema.Reachable);
 
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
                 // no type and no table.
@@ -194,7 +194,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)
                             .HintName(shared),
-                        EntityEmitter.Emit(@namespace, entity, refPkDslTypes)
+                        EntityEmitter.Emit(@namespace, entity, targets, generatorConfig.Naming)
                     );
 
                     productionContext.AddSource(
@@ -205,6 +205,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             @namespace,
                             entity,
                             createTable,
+                            targets,
                             generatorConfig.Naming
                         )
                     );

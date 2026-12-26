@@ -25,6 +25,11 @@ internal sealed record ModuleNames(
     /// <summary>The module of a file that names none.</summary>
     public const string UnnamedModule = "Goodb.Generated";
 
+    /// <summary>
+    /// The names of the entities of every module, which a parameter may be typed by (040); in the order of the names.
+    /// </summary>
+    public EquatableArray<string> Entities { get; init; } = new([]);
+
     public static ModuleNames None { get; } =
         new(
             new EquatableArray<ModuleAlias>([]),

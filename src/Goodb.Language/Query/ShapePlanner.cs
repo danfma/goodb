@@ -430,7 +430,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         joins.Add(
             ReferenceJoin.Create(
-                reference,
+                Entities.ColumnsOf(owner.Entity, reference, Convention),
                 owner.Alias,
                 alias,
                 target.Model,
@@ -448,8 +448,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             );
         }
 
-        var key = EntityColumns.SingleKey(target.Model)!;
-        var isAbsent = columns.IsAbsent(ColumnOf(child, key), key.ClrType);
+        // A row that is not there has no first column of its key.
+        var key = Entities.KeyOf(target, Convention).Columns[0];
+
+        var isAbsent = columns.IsAbsent(
+            new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType)),
+            EntityKeyProperties.ClrType(key.DslType)
+        );
         var construct = Construct(type, node.Children, child, columns, joins);
 
         return (new NamedResultType(type, IsNullable: true), new PresentValue(isAbsent, construct));
@@ -477,19 +482,16 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 (ResultValue)Construct(type, node.Children, element, elementColumns, elementJoins)
             );
 
-        var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
+        var owned = Entities.ColumnsOf(target, backlink, Convention);
 
-        var belongsToOwner = new ComparisonExpr(
-            new ColumnExpr(
-                source.Alias,
-                EntityColumns.ForeignKeyColumn(backlink, Convention),
-                GoodbType.From(ownerKey.DslType)
-            ),
-            ComparisonOperator.Equal,
-            ColumnOf(owner, ownerKey),
-            GoodbType.From(ownerKey.DslType)
-        );
+        var belongsToOwner = new OwnedCollection(
+            target,
+            reference,
+            backlink,
+            owner.Alias,
+            owned
+        ).Correlation(source.Alias!);
 
         var key = KeyOf(reference, element, elementColumns);
 

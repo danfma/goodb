@@ -78,7 +78,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (owned is not null)
         {
-            stages.Current.Where.Add(owned.Correlation(alias, context.Convention));
+            stages.Current.Where.Add(owned.Correlation(alias));
 
             // The elements of a List come in its order (030), which the keys of the query go before.
             stages.SourceOrder = new ListOrder(
@@ -585,8 +585,15 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             // Its key tells a row that is absent from one whose values are all null.
             if (!reference.IsRequired)
             {
-                var key = EntityColumns.SingleKey(target.Model)!;
-                values.Add(Name([.. member, Segment(key.Name, node.Location)], node.Location));
+                // The first value of the key tells it, however far into the key it is.
+                var key = context.Entities.KeyOf(target, context.Convention).Columns[0];
+
+                values.Add(
+                    Name(
+                        [.. member, .. key.Path.Select(x => Segment(x, node.Location))],
+                        node.Location
+                    )
+                );
             }
 
             values.AddRange(ShapeValues(node.Children, target, member));
@@ -718,7 +725,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 isRoot: row.IsRoot && alias == row.SqlAlias
             );
 
-            if (EntityColumns.SingleKey(target.Model) is null)
+            if (!EntityColumns.HasIdentity(target.Model))
             {
                 context.Report(
                     DiagnosticDescriptors.JoinWithoutSingleKey,
@@ -734,7 +741,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             {
                 scope.Joins.Add(
                     ReferenceJoin.Create(
-                        reference,
+                        context.Entities.ColumnsOf(owner, reference, context.Convention),
                         alias,
                         next,
                         target.Model,
@@ -774,7 +781,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return null;
         }
 
-        if (EntityColumns.SingleKey(owner.Model) is not { } key)
+        if (!EntityColumns.HasIdentity(owner.Model))
         {
             context.Report(
                 DiagnosticDescriptors.JoinWithoutSingleKey,
@@ -790,7 +797,13 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (backlinks.Count == 1)
         {
-            return new OwnedCollection(target, collection, backlinks[0], ownerAlias, key);
+            return new OwnedCollection(
+                target,
+                collection,
+                backlinks[0],
+                ownerAlias,
+                context.Entities.ColumnsOf(target, backlinks[0], context.Convention)
+            );
         }
 
         // An 'owner:' that names nothing, or was not read, is reported with the schema.

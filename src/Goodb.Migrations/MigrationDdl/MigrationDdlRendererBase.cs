@@ -160,10 +160,10 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
         var addition = new ForeignKeyAddition(
             table,
-            constraint.Columns[0],
+            constraint.Columns,
             constraint.Name,
             QualifyTable(QualifiedTableName.Of(references)),
-            references.Column
+            references.Columns
         );
 
         return new MigrationStatement(sql, operation, addition);
@@ -237,7 +237,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 + KeyClauses.ForeignKey(
                     c.Columns.Select(Quote),
                     QualifyTable(QualifiedTableName.Of(c.References!)),
-                    Quote(c.References!.Column)
+                    c.References!.Columns.Select(Quote)
                 ),
             _ => prefix,
         };

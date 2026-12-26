@@ -106,8 +106,11 @@ internal static class DerivedNames
     {
         foreach (var key in table.Before.ForeignKeys ?? [])
         {
-            var column = Renamed(table.Columns, key.Column);
-            var after = table.After.ForeignKeys?.FirstOrDefault(x => x.Column == column);
+            var columns = key.Columns.Select(x => Renamed(table.Columns, x.Column)).ToList();
+
+            var after = table.After.ForeignKeys?.FirstOrDefault(x =>
+                x.Columns.Select(y => y.Column).SequenceEqual(columns)
+            );
 
             if (after is not null && after.Name != key.Name)
             {

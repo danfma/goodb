@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -36,7 +37,12 @@ internal sealed record CatalogEntity(
     /// The type of the column that refers to this entity: the key's, or <c>Uuid</c> when no single member is the
     /// key, as the DDL declares it.
     /// </summary>
-    public string KeyType => Key?.DslType ?? KeyTypeWithoutKey;
+    public string KeyType => HasCompositeKey ? Model.Name : Key?.DslType ?? KeyTypeWithoutKey;
+
+    /// <summary>
+    /// Whether the key has several members, and so is a value of its own type, which is named by the entity.
+    /// </summary>
+    public bool HasCompositeKey => EntityColumns.HasCompositeKey(Model);
 }
 
 /// <summary>
@@ -101,6 +107,24 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// </summary>
     public string KeyTypeOf(CatalogEntity owner, ReferenceModel reference) =>
         Target(owner, reference)?.KeyType ?? CatalogEntity.KeyTypeWithoutKey;
+
+    /// <summary>The columns of a to-one reference of <paramref name="owner"/>, each with what it holds.</summary>
+    public IReadOnlyList<ReferenceColumn> ColumnsOf(
+        CatalogEntity owner,
+        ReferenceModel reference,
+        NamingConvention convention
+    ) =>
+        KeyColumns.OfReference(
+            reference,
+            Target(owner, reference),
+            x => x.Model,
+            Target,
+            convention
+        );
+
+    /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
+    public EntityKey KeyOf(CatalogEntity entity, NamingConvention convention) =>
+        KeyColumns.Of(entity, x => x.Model, Target, convention);
 
     /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
     public DiagnosticInfo Unresolved(string unitName, string name, LocationInfo location)

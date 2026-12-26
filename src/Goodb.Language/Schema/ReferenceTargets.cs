@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -19,6 +21,27 @@ internal sealed class ReferenceTargets
 
     /// <summary>The type of the key of each entity that has one, by its name.</summary>
     public IReadOnlyDictionary<string, string> KeyTypes { get; }
+
+    /// <summary>The entity with a table that a reference reaches, or null.</summary>
+    public EntityModel? Target(ReferenceModel reference) =>
+        Entities.FirstOrDefault(x => !x.IsTemplate && x.Name == reference.TargetEntity);
+
+    /// <summary>The columns of a to-one reference, each with the part of the key that it holds.</summary>
+    public IReadOnlyList<ReferenceColumn> ColumnsOf(
+        ReferenceModel reference,
+        NamingConvention convention
+    ) =>
+        KeyColumns.OfReference(
+            reference,
+            Target(reference),
+            x => x,
+            (_, x) => Target(x),
+            convention
+        );
+
+    /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
+    public EntityKey KeyOf(EntityModel entity, NamingConvention convention) =>
+        KeyColumns.Of(entity, x => x, (_, x) => Target(x), convention);
 
     public static ReferenceTargets Of(IReadOnlyList<EntityModel> entities) => new(entities);
 }

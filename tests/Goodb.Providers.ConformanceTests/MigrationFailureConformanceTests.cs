@@ -159,7 +159,11 @@ public sealed class MigrationFailureConformanceTests
     public async Task A_foreign_key_to_a_table_that_is_gone_is_removed_if_it_is_there()
     {
         await using var database = await CreateAsync();
-        var key = new ForeignKeyDef("item_owner_fkey", "a", new("app", "gone"), "id");
+        var key = new ForeignKeyDef(
+            "item_owner_fkey",
+            new([new("a", "id")]),
+            new("app", "gone")
+        );
 
         var report = await database.ApplyAsync(
             Initial(),

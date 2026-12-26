@@ -1,3 +1,16 @@
 module app;
-@primary(n, z) entity K { n: Int; }
-entity U { id: Int @primary; k: K; }
+
+entity Keyless {
+  n: Int;
+}
+
+@primary(a, k)
+entity Pair {
+  a: Int;
+  k: Keyless;
+}
+
+entity Use {
+  id: Int @primary;
+  pair: Pair;
+}

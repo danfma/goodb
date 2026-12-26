@@ -132,6 +132,23 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     private bool LetReadsRow(string name) =>
         _names.Lets.TryGetValue(name, out var let) && let.ReadsRow;
 
+    public override bool IsKey(Expression expression) =>
+        expression switch
+        {
+            ParameterExpression x => unit.Parameters.Any(p =>
+                p.Name == x.Name && p.EntityTypeLocation is not null
+            ),
+            NameExpression { Segments.Count: 1 } x => IsKeyName(x.Segments[0].Text),
+            NameExpression x => Row(x.Segments[0].Text) is { } row
+                && ColumnsAlong(row, x.Segments) is { IsOneValue: false },
+            _ => false,
+        };
+
+    private bool IsKeyName(string name) =>
+        Let(name) is { } let
+            ? let.Value?.Key is not null
+            : unit.Bindings.TryGetValue(name, out var binding) && binding?.Entity is not null;
+
     public override Operand? Name(NameExpression name)
     {
         var first = name.Segments[0];
@@ -153,10 +170,16 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
+        if (ColumnsAlong(row, name.Segments) is { } held)
+        {
+            return Read(held, row);
+        }
+
         var path = NavigationPath.Resolve(
             row.Entity,
             [.. name.Segments.Skip(1).Select(x => x.Text)],
             unit.Entities,
+            unit.Convention,
             out var failure
         );
 
@@ -183,7 +206,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             };
         }
 
-        var alias = JoinPath.Add(path, row, Joins, unit.Convention);
+        var alias = JoinPath.Add(path.Hops, row, Joins, unit.Convention);
 
         var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
 
@@ -200,6 +223,139 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         )
         {
             CanBeNull = path.Member.IsNullable || path.MayBeAbsent || row.IsOptional,
+        };
+    }
+
+    // What a name reads from the columns of a composite reference, which the row that refers holds itself (040): all
+    // of them, those of a part that is a reference, or one. Null for any other name.
+    private HeldColumns? ColumnsAlong(RowSymbol row, EquatableArray<NameSegment> segments)
+    {
+        var owner = row.Entity;
+        var hops = new List<NavigationHop>();
+
+        for (var i = 1; i < segments.Count; i++)
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == segments[i].Text
+            );
+
+            if (reference is null || unit.Entities.Target(owner, reference) is not { } target)
+            {
+                return null;
+            }
+
+            var columns = unit.Entities.ColumnsOf(owner, reference, unit.Convention);
+            var rest = segments.Skip(i + 1).Select(x => x.Text).ToList();
+
+            if (columns.Count > 1)
+            {
+                var under = columns
+                    .Where(x =>
+                        x.Path.Count >= rest.Count && x.Path.Take(rest.Count).SequenceEqual(rest)
+                    )
+                    .ToList();
+
+                if (under.Count > 0)
+                {
+                    return Held(hops, reference, target, rest, under);
+                }
+            }
+
+            hops.Add(new NavigationHop(reference, target.Model, target.DefaultSchema, columns));
+            owner = target;
+        }
+
+        return null;
+    }
+
+    // Follows the path into the key, to the value or the entity that the columns under it hold.
+    private HeldColumns? Held(
+        IReadOnlyList<NavigationHop> hops,
+        ReferenceModel reference,
+        CatalogEntity target,
+        IReadOnlyList<string> path,
+        List<ReferenceColumn> columns
+    )
+    {
+        var entity = target;
+        PropertyModel? member = null;
+
+        foreach (var name in path)
+        {
+            if (entity.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+            {
+                member = property;
+
+                continue;
+            }
+
+            var next = entity.Model.References.FirstOrDefault(x => x.Name == name);
+
+            if (next is null || unit.Entities.Target(entity, next) is not { } found)
+            {
+                return null;
+            }
+
+            entity = found;
+        }
+
+        // A part that refers to an entity with a key of one member is that key, and no key of several.
+        var isOneValue = member is not null || columns.Count == 1 && !entity.HasCompositeKey;
+
+        return new HeldColumns(hops, reference, entity, columns, member, isOneValue);
+    }
+
+    private Operand Read(HeldColumns held, RowSymbol row)
+    {
+        var alias =
+            held.Hops.Count == 0
+                ? row.SqlAlias
+                : JoinPath.Add(held.Hops, row, Joins, unit.Convention);
+        var qualifier = QualifiesRoot || !row.IsRoot || held.Hops.Count > 0 ? alias : null;
+
+        var mayBeAbsent =
+            row.IsOptional
+            || !held.Reference.IsRequired
+            || held.Hops.Any(x => !x.Reference.IsRequired);
+
+        var parts = held
+            .Columns.Select(x =>
+            {
+                var type = GoodbType.From(x.DslType);
+
+                return new Operand(new ColumnExpr(qualifier, x.Column, type), type, held.Member)
+                {
+                    CanBeNull = mayBeAbsent,
+                };
+            })
+            .ToList();
+
+        return held.IsOneValue
+            ? parts[0]
+            : new Operand(parts[0].Sql, GoodbType.From(held.Entity.Model.Name))
+            {
+                CanBeNull = mayBeAbsent,
+                Key = new CompositeValue(held.Entity, parts),
+            };
+    }
+
+    // The parts of a key that a parameter or a binding holds, each bound by itself.
+    private Operand Held(CatalogEntity entity, System.Func<ReferenceKeyPart, SqlInput> input)
+    {
+        var parts = unit
+            .Entities.KeyOf(entity, unit.Convention)
+            .Columns.Select(x =>
+            {
+                var type = GoodbType.From(x.DslType);
+                var property = string.Concat(x.Names.Select(Naming.ToPascalCase));
+
+                return Bind(input(new ReferenceKeyPart(property)), type);
+            })
+            .ToList();
+
+        return new Operand(parts[0].Sql, GoodbType.From(entity.Model.Name))
+        {
+            Key = new CompositeValue(entity, parts),
         };
     }
 
@@ -274,7 +430,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
     }
 
-    // A column that every row of the entity has a value in: its key, else any required member, of a key of several.
+    // A column that every row of the entity has a value in: its key, else any required member.
     private (string Column, string Type)? PresenceColumn(CatalogEntity entity)
     {
         var property =
@@ -291,10 +447,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             if (
                 reference is { IsRequired: true, Kind: ReferenceKind.Ref }
                 && unit.Entities.Target(entity, reference) is { } target
-                && EntityColumns.SingleKey(target.Model) is { } key
+                && EntityColumns.HasIdentity(target.Model)
             )
             {
-                return (EntityColumns.ForeignKeyColumn(reference, unit.Convention), key.DslType);
+                var first = unit.Entities.ColumnsOf(entity, reference, unit.Convention)[0];
+
+                return (first.Column, first.DslType);
             }
         }
 
@@ -561,6 +719,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 row.Entity,
                 [.. segments.Skip(1).Select(x => x.Text)],
                 unit.Entities,
+                unit.Convention,
                 out _
             )
                 is null;
@@ -574,12 +733,18 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Any(x =>
                 x.Segments.Count > 2
                 && unit.Root.Model.References.Any(r => r.Name == x.Segments[1].Text)
+                // The columns of a composite reference are read from the row itself.
+                && !(
+                    Row(x.Segments[0].Text) is { IsRoot: true } row
+                    && ColumnsAlong(row, x.Segments) is { Hops.Count: 0 }
+                )
             );
 
     public override Operand? Parameter(ParameterExpression parameter) =>
         Declared(parameter) switch
         {
             null => null,
+            { EntityTypeLocation: not null } declared => KeyOf(declared),
             { IsList: true } => Refuse(
                 parameter,
                 $"'{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
@@ -593,6 +758,16 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             null => null,
             { IsList: false } declared => Refuse(parameter, NotAList(declared)),
             var declared => Bound(declared),
+        };
+
+    // The name was found when the parameters of the unit were typed.
+    private Operand KeyOf(QueryParameter declared) =>
+        Held(
+            unit.Entities.Find(declared.DslType, unit.Root.Module)!,
+            part => new ParameterInput(declared.Name, ReadsValue: declared.IsOptional, part)
+        ) with
+        {
+            Input = declared.Name,
         };
 
     private static string NotAList(QueryParameter declared) =>
@@ -787,6 +962,14 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         if (unit.Bindings.TryGetValue(segment.Text, out var binding))
         {
+            if (binding is { Entity: { } keyed })
+            {
+                return Held(keyed, part => new BindingInput(segment.Text, part)) with
+                {
+                    Input = segment.Text,
+                };
+            }
+
             if (binding is { } held)
             {
                 return Bind(new BindingInput(segment.Text), held.Type) with
@@ -872,7 +1055,27 @@ internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool Re
 }
 
 /// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>
-internal sealed record BindingValue(GoodbType Type, bool IsNullable);
+internal sealed record BindingValue(GoodbType Type, bool IsNullable)
+{
+    /// <summary>The entity whose composite key the binding holds, or null for a binding of one value.</summary>
+    public CatalogEntity? Entity { get; init; }
+}
+
+/// <summary>The columns of a composite reference that a name reads.</summary>
+/// <param name="Hops">The references followed to the row that holds them.</param>
+/// <param name="Reference">The composite reference.</param>
+/// <param name="Entity">The entity that the columns are read as a key of, or that declares the value.</param>
+/// <param name="Columns">The columns read.</param>
+/// <param name="Member">The value member, when the name ends at one.</param>
+/// <param name="IsOneValue">Whether it is one value, and no key of several columns.</param>
+internal sealed record HeldColumns(
+    IReadOnlyList<NavigationHop> Hops,
+    ReferenceModel Reference,
+    CatalogEntity Entity,
+    IReadOnlyList<ReferenceColumn> Columns,
+    PropertyModel? Member,
+    bool IsOneValue
+);
 
 /// <summary>What a unit declares, for the expressions written in it.</summary>
 /// <param name="Name">The unit, as diagnostics name it.</param>

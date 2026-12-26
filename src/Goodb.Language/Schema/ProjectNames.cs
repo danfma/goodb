@@ -22,7 +22,18 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
     /// <summary>The names of every module, from what each file declares, in the order the files are given.</summary>
     public static ProjectNames Resolve(IEnumerable<FileDeclarations> files)
     {
-        var resolved = files
+        var given = files.ToList();
+
+        var entities = new EquatableArray<string>([
+            .. given
+                .SelectMany(x => x.Named)
+                .Where(x => x.Kind == DeclaredName.Entity)
+                .Select(x => x.Name)
+                .Distinct()
+                .OrderBy(x => x, System.StringComparer.Ordinal),
+        ]);
+
+        var resolved = given
             .Select((File, Index) => (File, Index))
             .OrderBy(x => x.File.FilePath, System.StringComparer.Ordinal)
             .GroupBy(x => x.File.ModuleName)
@@ -35,7 +46,7 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
                     .Zip(ordered, (names, x) => (Names: names, x.Index));
             })
             .OrderBy(x => x.Index)
-            .Select(x => x.Names);
+            .Select(x => x.Names with { Module = x.Names.Module with { Entities = entities } });
 
         return new ProjectNames(new EquatableArray<FileNames>([.. resolved]));
     }

@@ -83,16 +83,18 @@ internal static class PhysicalLowering
     {
         var model = Complete(entity.Model);
         var references = ReferencesOf(entity, model, targets);
-        var declaredHere = DeclaredWith(model, references, convention);
+        var declaredHere = DeclaredWith(model, references, entity.Module, targets, convention);
+
+        var referred = ReferenceTargets.Of(declaredHere);
 
         var lowered = TableLowering.BuildCreateTable(
-            WithoutUntypedChecks(model, declaredHere, convention),
+            WithoutUntypedChecks(model, referred, convention),
             entity.Schema,
             convention,
-            ReferenceTargets.Of(declaredHere)
+            referred
         );
 
-        var (columns, foreignKeys) = Resolved(model, lowered, references, convention);
+        var (columns, foreignKeys) = Resolved(model, lowered, references, referred, convention);
 
         var declared = lowered with
         {
@@ -134,31 +136,58 @@ internal static class PhysicalLowering
                 )),
         ];
 
-    // The model with what its references are lowered against: one stand-in for each name, enough to type the column,
-    // which is then set from what it really is.
+    // The model with what its references are lowered against: one stand-in for each name, enough to type the columns,
+    // which are then set from what they really are. A composite key may hold references, whose targets are followed.
     private static List<EntityModel> DeclaredWith(
         EntityModel model,
         IReadOnlyList<StateReference> references,
+        string module,
+        Targets targets,
         NamingConvention convention
     )
     {
         // In the middle of a migration an entity may refer to itself before it has a key, as when the key itself
         // becomes that reference and a later statement drops the entity.
-        var hasKey = EntityColumns.SingleKey(model) is not null;
+        var hasKey = EntityColumns.HasIdentity(model);
+        var declared = new List<EntityModel>();
+        var named = new HashSet<string>(StringComparer.Ordinal);
 
-        var standIns = references
-            .Where(x => !hasKey || x.Member.TargetEntity != model.Name)
-            .GroupBy(x => x.Member.TargetEntity)
-            .Select(x =>
-                StandIn(
-                    x.Key,
-                    x.First().Target?.Entity.Model,
-                    x.First().Frozen?.Type ?? "Uuid",
-                    convention
-                )
-            );
+        if (hasKey)
+        {
+            declared.Add(model);
+        }
 
-        return hasKey ? standIns.Prepend(model).ToList() : standIns.ToList();
+        if (hasKey)
+        {
+            named.Add(model.Name);
+        }
+
+        var pending = new Queue<(string Name, EntityModel? Target, string KeyType)>(
+            references.Select(x =>
+                (x.Member.TargetEntity, x.Target?.Entity.Model, x.Frozen?.Type ?? "Uuid")
+            )
+        );
+
+        while (pending.Count > 0)
+        {
+            var (name, target, keyType) = pending.Dequeue();
+
+            if (!named.Add(name))
+            {
+                continue;
+            }
+
+            var standIn = StandIn(name, target, keyType, convention);
+            declared.Add(standIn);
+
+            foreach (var part in EntityColumns.ToOne(standIn))
+            {
+                var there = targets.Of(module, part.TargetEntity);
+                pending.Enqueue((part.TargetEntity, there?.Entity.Model, "Uuid"));
+            }
+        }
+
+        return declared;
     }
 
     // The columns of the references typed by the keys they are really of, and the foreign keys to the targets that are
@@ -167,31 +196,31 @@ internal static class PhysicalLowering
         EntityModel model,
         CreateTableStatement lowered,
         IReadOnlyList<StateReference> references,
+        ReferenceTargets referred,
         NamingConvention convention
     )
     {
-        var members = lowered.Columns.Select(x => x.Member!).ToList();
         var columns = lowered.Columns.ToList();
         var foreignKeys = new List<PhysicalForeignKey>();
 
         foreach (var (member, frozen, target) in references)
         {
-            var at = members.IndexOf(member.Name);
+            var parts = referred.ColumnsOf(member, convention);
+            var hasKey = target is { Entity: var found } && EntityColumns.HasIdentity(found.Model);
 
-            var key = target is { Entity: var referred }
-                ? EntityColumns.SingleKey(referred.Model)
-                : null;
-
-            if (key is not null && target is { IsThere: true, Entity: var there })
+            if (hasKey && target is { IsThere: true, Entity: var there })
             {
-                foreignKeys.Add(
-                    ForeignKeyOf(model, member.Name, columns[at].Name, there, key, convention)
-                );
+                foreignKeys.Add(ForeignKeyOf(model, member.Name, parts, there, convention));
             }
 
-            if ((key?.DslType ?? frozen?.Type) is { } type)
+            foreach (var part in parts)
             {
-                columns[at] = columns[at] with { DslType = GoodbType.From(type) };
+                var at = columns.FindIndex(x => x.Name == part.Column);
+
+                if ((hasKey ? part.DslType : frozen?.Type) is { } type)
+                {
+                    columns[at] = columns[at] with { DslType = GoodbType.From(type) };
+                }
             }
         }
 
@@ -201,22 +230,27 @@ internal static class PhysicalLowering
     private static PhysicalForeignKey ForeignKeyOf(
         EntityModel model,
         string member,
-        string column,
+        IReadOnlyList<ReferenceColumn> parts,
         StateEntity target,
-        PropertyModel key,
         NamingConvention convention
     )
     {
         var table = EntityTables.NameOf(model, convention);
 
         var definition = new ForeignKeyDef(
-            ConstraintNames.Of($"{table}_{column}", "fkey"),
-            column,
-            TableRefOf(target, convention),
-            EntityColumns.ValueColumn(key, convention)
+            ForeignKeys.NameOf(table, parts),
+            new EquatableArray<ForeignKeyColumn>([
+                .. parts.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
+            ]),
+            TableRefOf(target, convention)
         );
 
-        return new PhysicalForeignKey(member, definition, target.Id, key.Name);
+        return new PhysicalForeignKey(
+            member,
+            definition,
+            target.Id,
+            EntityColumns.KeyMemberNames(target.Model)
+        );
     }
 
     // Of several over one column the database keeps one, the first.
@@ -244,15 +278,11 @@ internal static class PhysicalLowering
     // statement of the file takes it away with.
     private static EntityModel WithoutUntypedChecks(
         EntityModel model,
-        IReadOnlyList<EntityModel> declared,
+        ReferenceTargets referred,
         NamingConvention convention
     )
     {
-        var members = EntityColumns.ConstraintMembers(
-            model,
-            EntityColumns.KeyTypes(declared),
-            convention
-        );
+        var members = EntityColumns.ConstraintMembers(model, referred, convention);
 
         return model.WithoutConstraints(
             (constraint, _) =>
@@ -268,7 +298,7 @@ internal static class PhysicalLowering
         string keyType,
         NamingConvention convention
     ) =>
-        target is not null && EntityColumns.SingleKey(target) is not null
+        target is not null && EntityColumns.HasIdentity(target)
             ? DeclarationRules.KeyOnly(target)
             : DeclarationRules.WithAPlainKey(
                 new EntityModel(

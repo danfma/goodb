@@ -144,12 +144,14 @@ internal sealed record ConstraintDef(
     public bool IsNameWritten { get; init; }
 }
 
-/// <summary>A foreign key over one column, with the default delete rule of the database (024).</summary>
+/// <summary>A column of a foreign key and the column of the key that it holds.</summary>
+internal sealed record ForeignKeyColumn(string Column, string Referenced);
+
+/// <summary>A foreign key, with the default delete rule of the database (024, 040).</summary>
 internal sealed record ForeignKeyDef(
     string Name,
-    string Column,
-    TableRef References,
-    string ReferencedColumn
+    EquatableArray<ForeignKeyColumn> Columns,
+    TableRef References
 );
 
 /// <summary>

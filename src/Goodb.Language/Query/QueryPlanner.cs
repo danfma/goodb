@@ -209,8 +209,9 @@ internal sealed class QueryPlanner(PlanningContext context)
     private List<ColumnExpr> EntityExpressions(string? alias) =>
         EntityColumns.InSelectOrder(
             root.Model,
+            x => context.Entities.ColumnsOf(root, x, context.Convention),
             property => RootColumn(alias, property),
-            reference => RootColumn(alias, reference)
+            (_, column) => new ColumnExpr(alias, column.Column, GoodbType.From(column.DslType))
         );
 
     private ColumnExpr RootColumn(string? alias, PropertyModel property) =>
@@ -218,14 +219,6 @@ internal sealed class QueryPlanner(PlanningContext context)
             alias,
             EntityColumns.ValueColumn(property, context.Convention),
             GoodbType.From(property.DslType)
-        );
-
-    // A reference holds the key of its target.
-    private ColumnExpr RootColumn(string? alias, ReferenceModel reference) =>
-        new(
-            alias,
-            EntityColumns.ForeignKeyColumn(reference, context.Convention),
-            GoodbType.From(context.Entities.KeyTypeOf(root, reference))
         );
 
     // Each column of a value says its type, which distinct rows are told apart as.

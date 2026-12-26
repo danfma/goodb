@@ -296,9 +296,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + Quote(foreignKey.Name)
         + " "
         + KeyClauses.ForeignKey(
-            [Quote(foreignKey.Column)],
+            foreignKey.Columns.Select(x => Quote(x.Column)),
             QualifyTable(foreignKey.References),
-            Quote(foreignKey.ReferencedColumn)
+            foreignKey.Columns.Select(x => Quote(x.Referenced))
         );
 
     public string ConstraintDefinition(ConstraintDef constraint)

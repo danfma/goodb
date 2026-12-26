@@ -55,7 +55,11 @@ internal static class SchemaReader
         NamingConvention convention
     ) =>
         schema.IsValid
-            ? schema.Diagnostics.Concat(ColumnNameRules.Problems(schema.Entities, convention))
+            ? schema.Diagnostics.Concat(ColumnNameRules.Problems(
+                schema.Entities,
+                ReferenceTargets.Of(schema.Entities),
+                convention
+            ))
             : schema.Diagnostics;
 
     /// <summary>

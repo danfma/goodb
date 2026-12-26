@@ -361,11 +361,7 @@ internal sealed class ReplayedSchemaRules
 
     // Those that the entity means, which CheckReferences has found to be in its module.
     private List<ReplayedEntity> Targets(ReplayedEntity entity) =>
-        EntityColumns
-            .ToOne(entity.Model)
-            .Select(x => _database.References.TargetOf(entity, x.Name)!)
-            .Distinct()
-            .ToList();
+        [.. _database.References.Reached(entity)];
 
     private static SchemaModel Alone(ReplayedEntity entity) =>
         new(

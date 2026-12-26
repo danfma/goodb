@@ -139,6 +139,9 @@ internal enum ReturningKind
 
     /// <summary><c>returning alias.field</c> — a single scalar value.</summary>
     Scalar,
+
+    /// <summary>The columns of a composite key, which a <c>with</c> binding holds; never written (040).</summary>
+    Key,
 }
 
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for

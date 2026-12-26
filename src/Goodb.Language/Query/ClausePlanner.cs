@@ -78,7 +78,7 @@ internal sealed class ClausePlanner(
         {
             RefuseOptional(term.Key, "order by");
 
-            if (translator.Read(term.Key) is not { } key)
+            if (translator.ReadWhole(term.Key) is not { } key)
             {
                 continue;
             }
@@ -90,7 +90,7 @@ internal sealed class ClausePlanner(
                     "'order by' takes a value of the row, not a fixed one"
                 );
             }
-            else if (!key.Type.IsSortable)
+            else if (key.Key is null && !key.Type.IsSortable)
             {
                 context.Diagnostics.Add(
                     ValueComparison.Unsortable(
@@ -102,8 +102,14 @@ internal sealed class ClausePlanner(
                 );
             }
 
-            stages.Current.OrderBy.Add(
-                new SqlOrderExpr(key.Sql, term.Descending, key.Type, key.CanBeNull)
+            // A composite key orders by each of its columns, in the order of the key.
+            stages.Current.OrderBy.AddRange(
+                (key.Key?.Parts ?? [key]).Select(x => new SqlOrderExpr(
+                    x.Sql,
+                    term.Descending,
+                    x.Type,
+                    x.CanBeNull
+                ))
             );
         }
     }
@@ -132,7 +138,7 @@ internal sealed class ClausePlanner(
         var bound = scope.BindCount;
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
-        var value = new PredicateTranslator(scope).Read(clause.Value);
+        var value = new PredicateTranslator(scope).ReadWhole(clause.Value);
 
         if (value is not null && count == 0)
         {
@@ -151,8 +157,10 @@ internal sealed class ClausePlanner(
     private Operand Held(LetClause clause, Operand value, int count)
     {
         // Another name of a value that is written where it is read would write it wherever that name is read.
+        // A composite key is several values, which are written where they are read.
         var isWritten =
-            clause.Value.Unwrapped is LiteralExpression or ParameterExpression
+            value.Key is not null
+            || clause.Value.Unwrapped is LiteralExpression or ParameterExpression
             || clause.Value.Unwrapped is NameExpression && (count < 2 || IsSingleTerm(value.Sql));
 
         if (isWritten)

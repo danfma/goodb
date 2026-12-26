@@ -57,11 +57,38 @@ internal static class SchemaFill
         IReadOnlyList<SqlAssignment> written
     )
     {
-        var type = GoodbType.From(entities.KeyTypeOf(root, reference));
-        var name = EntityColumns.ForeignKeyColumn(reference, convention);
-        var column = new ColumnExpr(Alias: null, name, type);
+        var columns = entities.ColumnsOf(root, reference, convention);
 
-        if (written.FirstOrDefault(x => x.Column == name) is not { } assigned)
+        SqlExpr? condition = null;
+
+        foreach (var part in columns)
+        {
+            var type = GoodbType.From(part.DslType);
+            var column = new ColumnExpr(Alias: null, part.Column, type);
+            var of = Grouped(OfColumn(column, type, reference.IsRequired, written), columns.Count);
+
+            condition = condition is null
+                ? of
+                : new LogicalExpr(LogicalOperator.And, condition, of);
+        }
+
+        return condition!;
+    }
+
+    // A condition of one column is written as it is; several that are joined keep their parentheses.
+    private static SqlExpr Grouped(SqlExpr condition, int columns) =>
+        columns > 1 && condition is LogicalExpr { Operator: LogicalOperator.Or }
+            ? new GroupExpr(condition)
+            : condition;
+
+    private static SqlExpr OfColumn(
+        ColumnExpr column,
+        GoodbType type,
+        bool isRequired,
+        IReadOnlyList<SqlAssignment> written
+    )
+    {
+        if (written.FirstOrDefault(x => x.Column == column.Column) is not { } assigned)
         {
             return new IsNullExpr(column, Negated: false);
         }
@@ -69,7 +96,7 @@ internal static class SchemaFill
         var value = Expression(assigned.Value, type);
         var same = new ComparisonExpr(column, ComparisonOperator.Equal, value, type);
 
-        if (reference.IsRequired)
+        if (isRequired)
         {
             return same;
         }

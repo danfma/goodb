@@ -110,7 +110,7 @@ internal sealed class ShapeValidator(
                 );
             }
 
-            return EntityColumns.SingleKey(target.Model) is null
+            return !EntityColumns.HasIdentity(target.Model)
                 ? ReportMissingKey(node, target.Model)
                 : Validate(node.Children, target, nestedType, isElement);
         }
@@ -132,7 +132,7 @@ internal sealed class ShapeValidator(
         }
 
         // The elements refer to their owner by its key.
-        if (EntityColumns.SingleKey(entity.Model) is null)
+        if (!EntityColumns.HasIdentity(entity.Model))
         {
             return ReportMissingKey(node, entity.Model);
         }
