@@ -38,6 +38,23 @@ public class CreatePolicyTests
             .Contains("create session tenant_id: Uuid @setting(\"legacy.tenant\");");
     }
 
+    // The tenant of a database that several modules divide among them.
+    [Test]
+    public async Task Several_modules_may_read_one_setting()
+    {
+        const string setting = "session tenant_id: Uuid @setting(\"app.tenant\");";
+
+        var text = Schemas.Created(
+            [],
+            $"module app; {setting} {Tenant} entity Note {{ id: Int @primary; {Member} }}",
+            $"module shop; {setting} {Tenant} entity Item {{ id: Int @primary; {Member} }}"
+        );
+
+        await Assert
+            .That(text.Split("create session tenant_id: Uuid @setting(\"app.tenant\");").Length)
+            .IsEqualTo(3);
+    }
+
     [Test]
     public async Task A_policy_that_is_added_runs()
     {

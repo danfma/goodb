@@ -59,8 +59,9 @@ internal sealed record SessionFile(
 );
 
 /// <summary>
-/// The session values of every module (041), and what is wrong with them. Two that name one setting are refused, since
-/// the value of one would be what the other reads.
+/// The session values of every module (041), and what is wrong with them. Two of a module that name one setting are
+/// refused, since the value of one would be what the other reads. Several modules may read one setting, as the tenant of
+/// them all: a session that is opened with their records refuses values that differ.
 /// </summary>
 internal static class SessionResolution
 {
@@ -115,7 +116,7 @@ internal static class SessionResolution
                 var refused =
                     taken.RefusalOfName(file, declared)
                     ?? RefusalOfType(declared, type)
-                    ?? taken.RefusalOfSetting(setting);
+                    ?? taken.RefusalOfSetting(file, setting, type!);
 
                 if (refused is null)
                 {
@@ -191,7 +192,10 @@ internal static class SessionResolution
     // What the declarations judged so far have taken, which a later one may not take again.
     private sealed class TakenNames
     {
-        private readonly HashSet<string> _settings = new(System.StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<(string Module, string Type)>> _settings = new(
+            System.StringComparer.OrdinalIgnoreCase
+        );
+
         private readonly HashSet<(string, string)> _names = new();
         private readonly HashSet<(string, string)> _properties = new();
         private readonly Dictionary<string, string> _folders = new(System.StringComparer.Ordinal);
@@ -221,7 +225,7 @@ internal static class SessionResolution
             return null;
         }
 
-        public string? RefusalOfSetting(string setting)
+        public string? RefusalOfSetting(SessionFile file, string setting, string type)
         {
             if (!Setting.IsMatch(setting))
             {
@@ -229,10 +233,28 @@ internal static class SessionResolution
                     + "and '$' joined by '.'";
             }
 
-            return _settings.Add(setting)
-                ? null
-                : $"the setting '{setting}' is that of another session value; the value of one would be what "
-                    + "the other reads";
+            if (!_settings.TryGetValue(setting, out var uses))
+            {
+                _settings[setting] = [(file.Module, type)];
+
+                return null;
+            }
+
+            if (uses.Any(x => x.Module == file.Module))
+            {
+                return $"the setting '{setting}' is that of another session value of the module; the value of one "
+                    + "would be what the other reads";
+            }
+
+            if (uses[0].Type != type)
+            {
+                return $"the setting '{setting}' is a '{uses[0].Type}' in the module '{uses[0].Module}', and one "
+                    + "setting has one type";
+            }
+
+            uses.Add((file.Module, type));
+
+            return null;
         }
     }
 }

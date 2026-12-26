@@ -10,6 +10,9 @@
   `@policy(condition)` has to hold on every database, so SQLite refuses it. New diagnostics: `ORM355` to `ORM361`.
 - Migrations have `create`, `alter` and `drop session`, and `add` and `remove @policy(…)`; removing one needs
   `--allow-destructive`.
+- `ORM360` and `ORM361` compare columns: a tenant that is a reference (`shop: Shop`, in the policy, in the key or shared by
+  another reference) no longer gives a warning that has no answer.
+- Several modules may read one setting of the database, when their session values have one type.
 
 ### Grammar — session values (041)
 
@@ -36,6 +39,10 @@
   SQLite connection is now `SqliteOptions.ConfigureConnection`. `Goodb.Core` now depends on
   `Microsoft.Extensions.Logging.Abstractions`.
 - `IDataSource`, `IDbSession`, `ISession` and `ISessionFactory` have no member with a default: whoever wraps them implements every one.
+
+### Tool — a migration written by hand (031)
+
+- `goodb migration lock` adds the lines of files that come after all those of the lock. It asked to run itself.
 
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 

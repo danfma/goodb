@@ -33,7 +33,13 @@ internal sealed record MigrationSet(
     EquatableArray<DiagnosticInfo> Diagnostics
 )
 {
-    private const string RebaseOrLock = "Run 'goodb migration rebase' or 'lock'.";
+    private const string Rebase = "Run 'goodb migration rebase'.";
+
+    /// <summary>
+    /// The files that come after all those of the lock and have no line in it, as one written by hand has none:
+    /// <c>goodb migration lock</c> adds them. Empty when the lock and the directory disagree in more than that.
+    /// </summary>
+    public EquatableArray<NumberedMigration> Added { get; init; } = new([]);
 
     /// <summary>
     /// What is wrong with migrations that were written under another naming convention than <paramref name="convention"/>,
@@ -79,9 +85,7 @@ internal sealed record MigrationSet(
         var numbered = named.Files;
         var diagnostics = named.Unnamed.ToList();
 
-        diagnostics.AddRange(
-            NumberedMigrations.SharingNumbers(numbered, "Run 'goodb migration rebase'.")
-        );
+        diagnostics.AddRange(NumberedMigrations.SharingNumbers(numbered, Rebase));
 
         // A file without a number may be the one that a gap misses.
         if (numbered.Count == migrations.Count)
@@ -94,9 +98,11 @@ internal sealed record MigrationSet(
         var files = new EquatableArray<NumberedMigration>([.. numbered]);
         var read = TheLock(migrations, locks, diagnostics);
 
+        var added = read is not null && isInOrder ? AddedTo(read, numbered) : [];
+
         if (read is not null && isInOrder)
         {
-            CheckNames(read, numbered, diagnostics);
+            CheckNames(read, numbered, added, diagnostics);
             CheckHashes(read, numbered, diagnostics);
         }
 
@@ -105,7 +111,21 @@ internal sealed record MigrationSet(
             read,
             read is not null && isInOrder ? new ReplayableMigrations(files, read.Convention) : null,
             new EquatableArray<DiagnosticInfo>([.. diagnostics])
-        );
+        )
+        {
+            Added = new EquatableArray<NumberedMigration>([.. added]),
+        };
+    }
+
+    private static IReadOnlyList<NumberedMigration> AddedTo(
+        MigrationLock read,
+        IReadOnlyList<NumberedMigration> files
+    )
+    {
+        var listed = read.Entries.Select(x => x.Name);
+        var first = files.Take(read.Entries.Count).Select(x => x.FileName.Name);
+
+        return first.SequenceEqual(listed) ? [.. files.Skip(read.Entries.Count)] : [];
     }
 
     // The one lock of the directory, read; null, with what says why, when there is none that reads.
@@ -197,9 +217,11 @@ internal sealed record MigrationSet(
     private static void CheckNames(
         MigrationLock read,
         IReadOnlyList<NumberedMigration> files,
+        IReadOnlyList<NumberedMigration> added,
         List<DiagnosticInfo> diagnostics
     )
     {
+        var toList = added.Count > 0 ? "Run 'goodb migration lock' to add it." : Rebase;
         var listed = new HashSet<MigrationName>(read.Entries.Select(x => x.Name));
         var present = new HashSet<MigrationName>(files.Select(x => x.FileName.Name));
         var unlisted = files.Where(x => !listed.Contains(x.FileName.Name)).ToList();
@@ -209,7 +231,7 @@ internal sealed record MigrationSet(
             unlisted.Select(x =>
                 Mismatch(
                     read.End,
-                    $"{MigrationLock.FileName} does not list {x.FileName.Label}. {RebaseOrLock}"
+                    $"{MigrationLock.FileName} does not list {x.FileName.Label}. {toList}"
                 )
             )
         );
@@ -218,7 +240,7 @@ internal sealed record MigrationSet(
             fileless.Select(x =>
                 Mismatch(
                     x.Location,
-                    $"{MigrationLock.FileName} lists '{x.Name}', which no file has. {RebaseOrLock}"
+                    $"{MigrationLock.FileName} lists '{x.Name}', which no file has. {Rebase}"
                 )
             )
         );
@@ -249,7 +271,7 @@ internal sealed record MigrationSet(
             Mismatch(
                 moved.entry.Location,
                 $"{MigrationLock.FileName} lists '{moved.entry.Name}' where {moved.file.FileName.Label} is. "
-                    + RebaseOrLock
+                    + Rebase
             )
         );
     }

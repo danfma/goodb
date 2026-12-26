@@ -1019,7 +1019,7 @@ this database's order, since a statement's SQL depends on what stands before it.
 | `migration status [--check]` | `UpToDate`, or each of `Pending`, `Drift`, `Diverged` that holds; lists kept | Database for pending and diverged; project for drift |
 | `migration script --provider p [--from n] [--to n] [--allow-destructive]` | SQL for one database | Files only |
 | `migration rebase [--onto ref] [--move name]` | Renumbers after another branch; with `--move`, puts one migration after all the others, without Git | Files, Git |
-| `migration lock` | Rewrites the hashes of the lock | Files |
+| `migration lock` | Rewrites the hashes of the lock, and adds the lines of files that come after all of its own | Files |
 | `migration baseline [--through n]` | Records as applied, for a database that has its tables | Database |
 | `migration mark n --applied \| --forget` | Records, or forgets, one migration without running it | Database |
 
@@ -1258,7 +1258,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM231` | Two files with one number | yes | `0002_add_email and 0002_add_phone both have number 2. Run 'goodb migration rebase'.` |
 | `ORM232` | Gap | yes | `There is no migration 3: 0002_add_email is followed by 0004_tidy.` |
 | `ORM233` | Name twice | yes | `0002_add_phone and 0003_add_phone have one name. Rename the one that is not applied.` |
-| `ORM234` | Lock and directory disagree | yes | `migrations.lock does not list 0003_tidy. Run 'goodb migration rebase' or 'lock'.` |
+| `ORM234` | Lock and directory disagree | yes | `migrations.lock does not list 0003_tidy. Run 'goodb migration lock' to add it.` |
 | `ORM235` | Stale hash (warning) | warning | `0003_tidy changed since its line was written. Run 'goodb migration lock'.` |
 | `ORM236` | Statement does not fit the schema at that point | yes | `0004_x.goml(3): Customer has no member 'fax'; 0002_add_email dropped it at line 6.` `0005_y.goml(2): Order.coupon still refers to Coupon; keep or drop it first.` |
 | `ORM237` | `todo` left | yes | `0005_key.goml(7): write what this has to do, in place of 'todo'.` |
@@ -1892,9 +1892,10 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
   taken away again if the lock cannot be replaced. A machine that stops between the two leaves a migration that the lock
   does not list (`ORM234`): delete that file and run `create` again.
 - **`--empty`** writes `module x;` with the first module that the migrations give, and an empty file when there is none yet.
-- **`migration lock`** replaces the stale hashes in their lines and keeps every other byte. A lock that is missing, or that
-  names other files than the directory, is `ORM234` and is left as it is: it adds no line and makes no lock. For a lock
-  that is missing the message says to restore the file from version control.
+- **`migration lock`** replaces the stale hashes in their lines and keeps every other byte. It adds the lines of files that
+  come after all those of the lock, as one written by hand does. A lock that is missing, or that disagrees with the
+  directory in more than that, is `ORM234` and is left as it is. For a lock that is missing the message says to restore the
+  file from version control.
 
 ### Piece H
 

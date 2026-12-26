@@ -37,7 +37,8 @@ rows in silence where the program forgot something.
 - The types are `String Char Byte Short Int Long Float Double Decimal Bool Uuid DateTime LocalDateTime Date Time`, an
   `alias` of one, or a `scalar` over one (whose constraints are not held on the session value). No `?`, no `Json`, no
   `JsonText`, no collection.
-- Two session values may not name one setting, whatever the case of its letters, since PostgreSQL does not tell
+- Two session values of one module may not name one setting, and those of several modules may when they have one type,
+  whatever the case of its letters, since PostgreSQL does not tell
   settings apart by case. Two values of one module may not give one C# property.
 - The declarations of a module stand in files of one folder, since the generated record has one namespace.
 - `session::name` is a value of that type. It is allowed in `@policy`, `@default` and units, and refused in `@check`.

@@ -59,7 +59,6 @@ public class LockHashRewriterTests
     }
 
     [Test]
-    [Arguments("goodb-migrations 1 naming=snake_case\n")]
     [Arguments("goodb-migrations 1 naming=snake_case\nother STALE 1\n")]
     [Arguments("goodb-migrations 1 naming=snake_case\none STALE 1\nmore STALE 1\n")]
     public async Task A_lock_that_names_other_files_is_ORM234_and_left(string lines)
@@ -67,6 +66,46 @@ public class LockHashRewriterTests
         using var directory = new TemporaryDirectory();
         var text = lines.Replace("STALE", Stale);
         directory.Put("0001_one.goml", "create module m;\n");
+        directory.Put("migrations.lock", text);
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM234");
+        await Assert.That(directory.Text("migrations.lock")).IsEqualTo(text);
+    }
+
+    // Written by hand, with no 'create --empty' first.
+    [Test]
+    public async Task Files_after_those_of_the_lock_get_their_lines()
+    {
+        using var directory = new TemporaryDirectory();
+        const string header = "goodb-migrations 1 naming=snake_case\n";
+        directory.Put("0001_one.goml", "create module m;\n");
+        directory.Put("0002_two.goml", "module m;\n");
+        directory.Put("0003_three.goml", "module m;\n# later\n");
+        directory.Put("migrations.lock", header + $"one {Stale} 1\n");
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
+        await Assert
+            .That(directory.Text("migrations.lock"))
+            .IsEqualTo(
+                header
+                    + $"one {HashOf("create module m;\n")} 1\n"
+                    + $"two {HashOf("module m;\n")} 1\n"
+                    + $"three {HashOf("module m;\n# later\n")} 1\n"
+            );
+    }
+
+    // Which of the two comes first is what a rebase settles.
+    [Test]
+    public async Task A_file_before_one_of_the_lock_is_ORM234_and_the_lock_is_left()
+    {
+        using var directory = new TemporaryDirectory();
+        var text = $"goodb-migrations 1 naming=snake_case\ntwo {HashOf("module m;\n")} 1\n";
+        directory.Put("0001_one.goml", "create module m;\n");
+        directory.Put("0002_two.goml", "module m;\n");
         directory.Put("migrations.lock", text);
 
         var result = Rewrite(directory);

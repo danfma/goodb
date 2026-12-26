@@ -146,7 +146,7 @@ To throw the database of this guide away: `docker rm -f planner-db`. To remove t
 | `status [--check]` | Says `UpToDate`, or each of `Pending`, `Drift` and `Diverged` that holds | The files, and the project for drift | For pending and diverged |
 | `script --provider p [--from n] [--to n] [--allow-destructive]` | Writes the SQL for `postgres` or `sqlite` | The files | No |
 | `rebase [--onto ref] [--move name]` | Numbers the migrations of a branch after those of another | The files and Git | No |
-| `lock` | Writes the hashes of the files into the lock | The files | No |
+| `lock` | Writes the hashes of the files into the lock, and the lines of files added after the last | The files | No |
 | `baseline [--through n]` | Records as applied, for a database that has its tables | The files | Yes |
 | `mark <number or name> --applied \| --forget` | Records, or forgets, one migration without running it | The files | Yes |
 
@@ -205,7 +205,8 @@ you edit it as you need:
 After editing a file, run `goodb migration lock`. A stale hash is a warning (`ORM235`). What protects an **applied** migration
 is the hash in the history of the database: a changed one is refused (`ORM240`).
 
-`migration create --empty --name fill_titles` writes a file with the next number, to be written by hand.
+`migration create --empty --name fill_titles` writes a file with the next number, to be written by hand. For a file that you
+made yourself, with the next number in its name, `goodb migration lock` adds the line.
 
 ## References That Share Members
 

@@ -57,6 +57,9 @@ Take the tenant from what you have authenticated, never from what the request sa
 life of the session; open another session for another tenant. A program with session values in several modules passes a
 list of records.
 
+Modules of one database may read one setting: declare `session tenant_id: Uuid @setting("app.tenant_id");` in each, with
+the same type. `OpenSessionAsync` then refuses two records that give it different values.
+
 A session without values **throws**, before anything is sent, on a unit that touches a policed entity or uses
 `session::`, and on `GetAsync` of such an entity. It does not give an empty result.
 
@@ -68,7 +71,9 @@ A tenant may be kept in a column of [another type](goodbql-schema.md#column-type
 and Goodb casts it where it meets the column.
 
 An `insert` that leaves out a member with `@default(session::name)` writes the value of the session. A key of another tenant,
-given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent.
+given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent. An `update` that
+does not say the tenant can only compare the key with the row: the statement throws the same exception, and
+[its transaction cannot be committed](queries-and-mutations.md#a-key-of-another-owner).
 
 ## The Roles
 
@@ -118,6 +123,18 @@ entity Student extending TenantOwned {
 entity Mark extending TenantOwned {
   id: Uuid @primary;
   student: Student(tenant_id: tenant_id);
+}
+```
+
+The tenant may be a reference itself, and part of the key. The policy names the reference, which stands for the key that it
+holds; `shop.id` is not accepted there:
+
+```goql
+@postgres::policy(shop == session::shop_id)
+@primary(shop, id)
+entity Shelf {
+  shop: Shop;
+  id: Uuid;
 }
 ```
 

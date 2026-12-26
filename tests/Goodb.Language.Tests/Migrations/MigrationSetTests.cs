@@ -196,7 +196,20 @@ public sealed class MigrationSetTests
             .That(Said(set))
             .IsEqualTo(
                 "ORM234 migrations.lock(3,1): migrations.lock does not list 0002_tidy. "
-                    + "Run 'goodb migration rebase' or 'lock'."
+                    + "Run 'goodb migration lock' to add it."
+            );
+    }
+
+    [Test]
+    public async Task Refuses_a_file_before_one_that_the_lock_lists()
+    {
+        var set = Read(Locked("tidy"), "0001_create_shop", "0002_tidy");
+
+        await Assert
+            .That(Said(set))
+            .IsEqualTo(
+                "ORM234 migrations.lock(3,1): migrations.lock does not list 0001_create_shop. "
+                    + "Run 'goodb migration rebase'."
             );
     }
 
@@ -209,7 +222,7 @@ public sealed class MigrationSetTests
             .That(Said(set))
             .IsEqualTo(
                 "ORM234 migrations.lock(3,1): migrations.lock lists 'tidy', which no file has. "
-                    + "Run 'goodb migration rebase' or 'lock'."
+                    + "Run 'goodb migration rebase'."
             );
     }
 
@@ -227,7 +240,7 @@ public sealed class MigrationSetTests
             .That(Said(set))
             .IsEqualTo(
                 "ORM234 migrations.lock(3,1): migrations.lock lists 'tidy' where 0002_add_email is. "
-                    + "Run 'goodb migration rebase' or 'lock'."
+                    + "Run 'goodb migration rebase'."
             );
     }
 

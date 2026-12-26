@@ -87,14 +87,14 @@ internal static class CheckDefinition
             {
                 Invalid(
                     name.Location,
-                    "relationship navigation is not allowed in a check expression"
+                    "relationship navigation is not allowed in a check expression" + InsteadOf(name)
                 );
 
                 return null;
             }
 
             var segment = name.Segments[0];
-            var member = members.FirstOrDefault(x => x.Name == segment.Text);
+            var member = MemberOf(segment);
 
             if (member is null)
             {
@@ -126,6 +126,15 @@ internal static class CheckDefinition
 
             return new Operand(read, type, member);
         }
+
+        // A reference of one column is the key that a path through it is most often written for.
+        private string InsteadOf(NameExpression path) =>
+            MemberOf(path.Segments[0]) is { } member && !EntityColumns.IsSeveralColumns(member)
+                ? $"; '{member.Name}' alone is the key that the reference holds"
+                : "";
+
+        private PropertyModel? MemberOf(NameSegment segment) =>
+            members.FirstOrDefault(x => x.Name == segment.Text);
 
         public override Operand? Parameter(ParameterExpression parameter)
         {

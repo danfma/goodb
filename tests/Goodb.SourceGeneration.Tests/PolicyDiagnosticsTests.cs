@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -64,6 +65,31 @@ public sealed class PolicyDiagnosticsTests
     public async Task An_invalid_session_value_reports_ORM355(string declarations)
     {
         await Assert.That(Ids("module school;\n" + declarations)).Contains("ORM355");
+    }
+
+    [Test]
+    [Arguments("session tenant: Uuid @setting(\"app.tenant_id\");", 0)]
+    [Arguments("session tenant: Uuid @setting(\"App.Tenant_Id\");", 0)]
+    [Arguments("session tenant: Int @setting(\"app.tenant_id\");", 1)]
+    public async Task Several_modules_may_read_one_setting_of_one_type(
+        string declaration,
+        int refusals
+    )
+    {
+        var ids = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/school.goql",
+                    "module school;\nsession tenant_id: Uuid @setting(\"app.tenant_id\");"
+                ),
+                new TestAdditionalText("schema/shop.goql", "module shop;\n" + declaration)
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .Results.SelectMany(x => x.Diagnostics)
+            .Select(x => x.Id);
+
+        await Assert.That(ids).IsEquivalentTo(Enumerable.Repeat("ORM355", refusals));
     }
 
     [Test]
@@ -210,5 +236,89 @@ public sealed class PolicyDiagnosticsTests
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM361"]);
+    }
+
+    // The tenant is a reference of each entity, and part of its key.
+    private const string Shop =
+        "@postgres::policy(id == session::tenant_id)\nentity Shop { id: Uuid @primary; }\n";
+
+    private const string ShopPolicy = "@postgres::policy(shop == session::tenant_id)\n";
+
+    private const string Shelf =
+        ShopPolicy + "@primary(shop, id)\nentity Shelf { shop: Shop; id: Uuid; }\n";
+
+    [Test]
+    public async Task A_reference_that_is_the_compared_member_is_not_warned_of()
+    {
+        var ids = Ids(Tenant + Shop + Shelf);
+
+        await Assert.That(ids).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_reference_that_shares_a_compared_reference_is_not_warned_of()
+    {
+        var ids = Ids(
+            Tenant
+                + Shop
+                + Shelf
+                + ShopPolicy
+                + "@primary(shop, id)\n"
+                + "entity Box { shop: Shop; id: Uuid; shelf: Shelf(shop: shop); }"
+        );
+
+        await Assert.That(ids).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_reference_that_does_not_share_a_compared_reference_reports_ORM360()
+    {
+        var ids = Ids(
+            Tenant
+                + Shop
+                + Shelf
+                + ShopPolicy
+                + "@primary(shop, id)\n"
+                + "entity Box { shop: Shop; id: Uuid; shelf: Shelf; }"
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM360"]);
+    }
+
+    [Test]
+    [Arguments("@unique(shelf, label)", new string[0])]
+    [Arguments("@unique(shop, label)", new string[0])]
+    [Arguments("@unique(label)", new[] { "ORM361" })]
+    public async Task A_unique_value_is_told_apart_by_the_columns_of_its_references(
+        string unique,
+        string[] expected
+    )
+    {
+        var ids = Ids(
+            Tenant
+                + Shop
+                + Shelf
+                + ShopPolicy
+                + "@primary(shop, id)\n"
+                + unique
+                + "\nentity Box { shop: Shop; id: Uuid; label: String; shelf: Shelf(shop: shop); }"
+        );
+
+        await Assert.That(ids).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task A_policy_that_goes_through_a_reference_says_what_to_write()
+    {
+        var refused = Diagnostics(
+            Tenant
+                + "entity Shop { id: Uuid @primary; }\n"
+                + "@postgres::policy(shop.id == session::tenant_id)\n"
+                + "entity Shelf { id: Uuid @primary; shop: Shop; }"
+        );
+
+        await Assert
+            .That(refused.Select(x => x.GetMessage(CultureInfo.InvariantCulture)).Single())
+            .Contains("'shop' alone is the key that the reference holds");
     }
 }

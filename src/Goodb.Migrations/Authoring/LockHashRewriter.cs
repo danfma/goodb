@@ -6,8 +6,8 @@ using Goodb.SourceGeneration.Migrations.Files;
 namespace Goodb.Migrations.Authoring;
 
 /// <summary>
-/// <c>goodb migration lock</c> (specs/031): rewrites the hashes of the lock that are stale, and nothing else of it. A
-/// lock that disagrees with the directory in more than that is told and left.
+/// <c>goodb migration lock</c> (specs/031): rewrites the hashes of the lock that are stale, and adds the lines of the
+/// files that come after all of its own. A lock that disagrees with the directory in more than that is told and left.
 /// </summary>
 internal sealed class LockHashRewriter
 {
@@ -17,7 +17,8 @@ internal sealed class LockHashRewriter
 
     public AuthoringResult Rewrite()
     {
-        var files = _directory.Read();
+        var given = _directory.Read();
+        var files = WithAdded(given, MigrationSet.Read(given));
         var set = MigrationSet.Read(files);
         var errors = set.Diagnostics.Where(x => x.IsError).ToList();
 
@@ -29,7 +30,7 @@ internal sealed class LockHashRewriter
         var text = files.First(x => x.Path == read.Path).Text;
         var rewritten = WithHashes(text, read, set.Files.ToList());
 
-        if (rewritten == text)
+        if (rewritten == given.First(x => x.Path == read.Path).Text)
         {
             return new AuthoringResult([]);
         }
@@ -38,6 +39,30 @@ internal sealed class LockHashRewriter
 
         return new AuthoringResult([], read.Path);
     }
+
+    // The files as they are once the lock has a line for each of those that were added.
+    private static IReadOnlyList<MigrationDirectoryFile> WithAdded(
+        IReadOnlyList<MigrationDirectoryFile> files,
+        MigrationSet set
+    ) =>
+        set.Lock is { } read
+            ?
+            [
+                .. files.Select(x =>
+                    x.Path == read.Path ? x with { Text = WithLines(x.Text, read, set.Added) } : x
+                ),
+            ]
+            : files;
+
+    private static string WithLines(
+        string text,
+        MigrationLock read,
+        IEnumerable<NumberedMigration> added
+    ) =>
+        added.Aggregate(
+            text,
+            (written, x) => LockText.WithLine(written, read.Convention, x.FileName.Name, x.Text)
+        );
 
     // Each line stays as it is around its hash, with its end and whatever stands before the first one.
     private static string WithHashes(
