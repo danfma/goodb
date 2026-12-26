@@ -1,11 +1,9 @@
 using System.Globalization;
-using Goodb.Abstractions.Mapping;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
-using Goodb.StoredValues;
 
 namespace Goodb.Migrations.Changes.PostgreSql;
 
@@ -26,8 +24,14 @@ internal static class PostgreSqlBoundLiteral
             ElementInput x => "ARRAY["
                 + Scalar(x.Value, ValueCollectionType.Of(type)!.Element)
                 + "]",
-            MapKeyInput x => Text(BoundValue.As(x.Value, x.Type.Name, KeyText.Instance), type),
-            MapValueInput x => Text(BoundValue.As(x.Value, x.Type.Name, JsonText.Instance), type),
+            MapKeyInput x => Text(
+                StatementConstant.As(x.Value, x.Type.Name, MapKeyText.Instance),
+                type
+            ),
+            MapValueInput x => Text(
+                StatementConstant.As(x.Value, x.Type.Name, JsonValueText.Instance),
+                type
+            ),
             _ => Scalar(bind.Input, type),
         };
     }
@@ -54,18 +58,4 @@ internal static class PostgreSqlBoundLiteral
         Renderer.ParameterCast(type).Length > 0
             ? PostgreSqlText.Literal(text)
             : PostgreSqlText.Literal(text) + "::" + Renderer.TypeName(type);
-
-    private sealed class KeyText : IValueText
-    {
-        public static readonly KeyText Instance = new();
-
-        public string Of<T>(T value) => ValueCollectionJson.Key(value);
-    }
-
-    private sealed class JsonText : IValueText
-    {
-        public static readonly JsonText Instance = new();
-
-        public string Of<T>(T value) => ValueCollectionJson.Value(value);
-    }
 }

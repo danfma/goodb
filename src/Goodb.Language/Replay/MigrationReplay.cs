@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Replay;
 /// <param name="Final">The schema after the last one; only that of a replay without errors is complete.</param>
 /// <param name="Steps">What was applied, in order: see <see cref="ReplayStep"/>.</param>
 /// <param name="Diagnostics">
-/// <c>ORM236</c>, <c>ORM237</c> and the errors of a schema that the replay finds, the schema of the history among them;
+/// <c>ORM236</c>, <c>ORM237</c>, <c>ORM239</c> and the errors of a schema that the replay finds, the schema of the history among them;
 /// those of the parser when a file is not valid, and then nothing was replayed.
 /// </param>
 internal sealed record ReplayResult(

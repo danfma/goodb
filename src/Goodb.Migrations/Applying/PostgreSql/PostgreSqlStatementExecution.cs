@@ -32,6 +32,13 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
         CancellationToken cancellationToken
     )
     {
+        // A block before it may have set how a string literal is read, and a data statement holds some.
+        if (statement is DataSql)
+        {
+            await PrepareSessionAsync(session, forTransactionOnly: true, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var rows = await session
             .ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql), cancellationToken)
             .ConfigureAwait(false);

@@ -47,6 +47,9 @@ internal sealed partial class MigrationParser
     private readonly ValueCollectionDeclaration _values;
     private bool _isWithoutTransaction;
 
+    // Reads the data statements over a copy of the tokens, made once when the first one is met.
+    private UnitParser? _units;
+
     private MigrationParser(string path, string text)
     {
         _text = text;

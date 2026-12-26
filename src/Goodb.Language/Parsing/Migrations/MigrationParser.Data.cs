@@ -5,9 +5,6 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 // The data statements, which the parser of mutations reads over the tokens of this one (031, "Data statements").
 internal sealed partial class MigrationParser
 {
-    // Made for the first one of a file: it reads a copy of the tokens, once for all of them.
-    private UnitParser? _units;
-
     private DataStatement? ReadData()
     {
         var keyword = _tokens.Current;

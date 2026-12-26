@@ -1,11 +1,12 @@
 using System.Globalization;
 using Goodb.Abstractions.Mapping;
 using Goodb.SourceGeneration.Ir;
+using Goodb.StoredValues;
 
 namespace Goodb.Migrations.Changes;
 
 /// <summary>The constant of a data statement as the value that the generated code would bind.</summary>
-internal static class BoundValue
+internal static class StatementConstant
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -49,4 +50,20 @@ internal static class BoundValue
 internal interface IValueText
 {
     string Of<T>(T value);
+}
+
+/// <summary>The text that names a value as the key of a <c>Map</c>, on every database.</summary>
+internal sealed class MapKeyText : IValueText
+{
+    public static readonly MapKeyText Instance = new();
+
+    public string Of<T>(T value) => ValueCollectionJson.Key(value);
+}
+
+/// <summary>The JSON of a value, on every database.</summary>
+internal sealed class JsonValueText : IValueText
+{
+    public static readonly JsonValueText Instance = new();
+
+    public string Of<T>(T value) => ValueCollectionJson.Value(value);
 }

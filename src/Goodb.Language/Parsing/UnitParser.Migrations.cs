@@ -17,15 +17,12 @@ internal sealed record ParsedData(
 // 031, "Data statements": the statement of a mutation on its own, over the tokens of a migration.
 internal sealed partial class UnitParser
 {
-    private bool _isOfAMigration;
-
     /// <summary>A parser of the data statements of a migration, over a copy of its tokens.</summary>
     public static UnitParser OverMigration(
         string filePath,
         string source,
         IReadOnlyList<Token> tokens
-    ) =>
-        new(filePath, source, [.. tokens], ModuleNames.None, said: null) { _isOfAMigration = true };
+    ) => new(filePath, source, [.. tokens], ModuleNames.None, said: null, isOfAMigration: true);
 
     /// <summary>Reads the <c>insert</c>, <c>update</c> or <c>delete</c> that starts at <paramref name="position"/>.</summary>
     public ParsedData ReadData(int position)
@@ -34,6 +31,7 @@ internal sealed partial class UnitParser
         _end = null;
         _diagnostics.Clear();
         _names.Clear();
+        BeginUnit();
         DeclareScope();
 
         // The word names the statement in the messages of the rules, as a mutation's name does.

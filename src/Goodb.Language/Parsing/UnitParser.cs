@@ -82,6 +82,9 @@ internal sealed partial class UnitParser
     private bool _leavesParametersOut;
     private CutShortEnd? _end;
 
+    // Whether what is read is a data statement of a migration (031).
+    private readonly bool _isOfAMigration;
+
     // Only a query reads queries in parentheses.
     private bool _inQuery;
     private int _parentheses;
@@ -94,9 +97,11 @@ internal sealed partial class UnitParser
         string source,
         List<Token> tokens,
         ModuleNames names,
-        ParserNames? said
+        ParserNames? said,
+        bool isOfAMigration = false
     )
     {
+        _isOfAMigration = isOfAMigration;
         _said = said;
         _moduleNames = names;
         _names.Reserve(names.Functions);
@@ -501,6 +506,13 @@ internal sealed partial class UnitParser
         }
     }
 
+    // Forgets what the unit before it left.
+    private void BeginUnit()
+    {
+        _isAbandoned = false;
+        _leavesParametersOut = false;
+    }
+
     // Parses one unit. One that has an error is skipped whole, wherever its parser stopped, and the syntax errors
     // that follow from its first one are dropped.
     private void ParseUnit(List<QueryModel> queries, List<CommandModel> commands, bool inGroup)
@@ -508,8 +520,7 @@ internal sealed partial class UnitParser
         var start = _pos;
         var reported = _diagnostics.Count;
         var (queried, written) = (queries.Count, commands.Count);
-        _isAbandoned = false;
-        _leavesParametersOut = false;
+        BeginUnit();
         _end = null;
         _names.Clear();
         _said?.EndUnit();

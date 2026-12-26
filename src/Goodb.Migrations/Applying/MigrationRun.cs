@@ -21,14 +21,14 @@ internal sealed record RunOutcome
     /// <summary>The rows of its data statements, in their order.</summary>
     public IReadOnlyList<AffectedRows> Rows { get; private init; } = [];
 
-    public static RunOutcome Applied(IReadOnlyList<AffectedRows> rows) =>
-        new(null, null) { Rows = rows };
-
     /// <summary>Why it was not applied, or null.</summary>
     public MigrationRefusal? Refusal { get; }
 
     /// <summary>What left unsaid whether it was applied, or null.</summary>
     public Unanswered? Lost { get; }
+
+    public static RunOutcome Applied(IReadOnlyList<AffectedRows> rows) =>
+        new(null, null) { Rows = rows };
 
     public static RunOutcome Refused(MigrationRefusal refusal) => new(refusal, null);
 

@@ -101,6 +101,12 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
         foreach (var statement in migration.Statements)
         {
             Line(script, statement.Terminated);
+
+            // As apply does before a data statement, whose literals a block may have set to be read otherwise.
+            if (statement.IsAsWritten)
+            {
+                Line(script, SetStringsAsStandard);
+            }
         }
 
         if (migration.RunsInTransaction)

@@ -36,36 +36,18 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
         SchemaState state
     )
     {
-        _entities ??= new ProjectEntities(
-            state.Modules,
-            new ProjectSettings(null, null, database.Convention, new EquatableArray<FileLink>([]))
-        );
-
+        var entities = EntitiesOf(state);
         var command = statement.Command;
         var module = migration.Scope ?? OnlyModuleOf(state);
-        var root = RootOf(command.RootEntity, module);
+        var root = RootOf(command.RootEntity, module, entities);
 
-        if (root is not null && !_complete.Contains(root))
+        if (root is not null && !IsComplete(migration, root))
         {
-            if (!rules.CheckReached(migration, root))
-            {
-                return null;
-            }
-
-            _complete.Add(root);
+            return null;
         }
 
-        var judged = MutationJudge.Judge(
-            new CommandFile(
-                module,
-                migration.Path,
-                new EquatableArray<CommandModel>([command]),
-                new EquatableArray<DiagnosticInfo>([])
-            ),
-            _entities
-        );
-
-        var fits = Report(migration, judged.Diagnostics, command, root);
+        var judged = Judged(migration, command, module, entities);
+        var fits = Report(migration, judged.Diagnostics, command, module, root);
 
         if (!fits || judged.Mutations is not [var mutation])
         {
@@ -77,25 +59,63 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
             : null;
     }
 
-    private static string OnlyModuleOf(SchemaState state) =>
-        state.Modules.Count == 1 ? state.Modules[0].ModuleName : ModuleNames.UnnamedModule;
+    private ProjectEntities EntitiesOf(SchemaState state) =>
+        _entities ??= new ProjectEntities(
+            state.Modules,
+            new ProjectSettings(null, null, database.Convention, new EquatableArray<FileLink>([]))
+        );
 
-    private ReplayedEntity? RootOf(string name, string module) =>
-        _entities!.Meant(name, module) is { } declared
+    private ReplayedEntity? RootOf(string name, string module, ProjectEntities entities) =>
+        entities.Meant(name, module) is { } declared
         && database.Module(declared.Module) is { } found
         && found.Entities.TryGetValue(declared.Model.Name, out var entity)
             ? entity
             : null;
+
+    // Whether the entity and all it reaches by references can be planned over.
+    private bool IsComplete(ReplayedMigration migration, ReplayedEntity root)
+    {
+        if (_complete.Contains(root))
+        {
+            return true;
+        }
+
+        if (!rules.CheckReached(migration, root))
+        {
+            return false;
+        }
+
+        _complete.Add(root);
+
+        return true;
+    }
+
+    private static JudgedMutations Judged(
+        ReplayedMigration migration,
+        CommandModel command,
+        string module,
+        ProjectEntities entities
+    ) =>
+        MutationJudge.Judge(
+            new CommandFile(
+                module,
+                migration.Path,
+                new EquatableArray<CommandModel>([command]),
+                new EquatableArray<DiagnosticInfo>([])
+            ),
+            entities
+        );
 
     // Every error of a mutation is ORM239 here, at its place; the first says also where a name it misses went.
     private bool Report(
         ReplayedMigration migration,
         IReadOnlyList<DiagnosticInfo> diagnostics,
         CommandModel command,
+        string module,
         ReplayedEntity? root
     )
     {
-        var gone = WhereItWent(command, root);
+        var gone = WhereItWent(command, module, root);
         var fits = true;
 
         foreach (var diagnostic in diagnostics)
@@ -109,6 +129,7 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
 
             var message =
                 fits && gone is not null ? $"{diagnostic.Message}; {gone}" : diagnostic.Message;
+
             fits = false;
 
             Report(migration, diagnostic.Location ?? command.RootLocation!, message);
@@ -131,14 +152,11 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
         );
 
     // The last statement that took the entity, or a member the command names, from where it was.
-    private string? WhereItWent(CommandModel command, ReplayedEntity? root)
+    private string? WhereItWent(CommandModel command, string module, ReplayedEntity? root)
     {
         if (root is null)
         {
-            return database
-                .Gone.Where(x => x.Key.Entity == command.RootEntity)
-                .Select(x => $"'{command.RootEntity}': {x.Value}")
-                .FirstOrDefault();
+            return WhereTheEntityWent(command.RootEntity, module);
         }
 
         var members = command
@@ -155,6 +173,22 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
             .Where(x => !HasMember(root.Model, x) && root.Traces.ContainsKey(x))
             .Select(x => $"'{x}': {root.Traces[x]}")
             .FirstOrDefault();
+    }
+
+    private static string OnlyModuleOf(SchemaState state) =>
+        state.Modules.Count == 1 ? state.Modules[0].ModuleName : ModuleNames.UnnamedModule;
+
+    // That of the module in force; else the one of that name in another module, told with its module.
+    private string? WhereTheEntityWent(string name, string module)
+    {
+        if (database.Gone.TryGetValue(QualifiedEntityName.From(module, name), out var here))
+        {
+            return $"'{name}': {here}";
+        }
+
+        var others = database.Gone.Where(x => x.Key.Entity == name).ToList();
+
+        return others is [var only] ? $"'{only.Key}': {only.Value}" : null;
     }
 
     private static bool HasMember(EntityModel entity, string name) =>

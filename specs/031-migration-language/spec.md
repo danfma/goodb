@@ -1770,14 +1770,14 @@ annotations; `Lexer.cs` (one token for the body of `sql`; `//` came with A). `GL
 scanner for the end and emits one token. `sql {` and `database::sql {` begin a block; `sql {` anywhere but after `entity`, `module` or a
 `.`: `create entity sql {` is an entity, `sql: String;` a member. So a `;` forgotten before a block is one error, and the
 SQL is not read as GoodbQL. A constraint annotation may be repeated on a member here
-(no `ORM107`). Collections of entities are refused. `insert`, `update` and `delete` are `ORM230` with the advice to use `sql`. The
+(no `ORM107`). Collections of entities are refused. `insert`, `update` and `delete` are [data statements](#data-statements). The
 parser records `todo`; reporting it (`ORM237`) is E's. `ORM247` is the parser's: only `sql` blocks without a transaction,
 one statement in each. `@schema` or `@table` given and removed by one
 statement is `ORM230`. A parser error does not stop at the first statement.
 
 **Must not change**: what any `.goql` file gives.
 
-**Tests.** `Goodb.Language.Tests`: each production of [the grammar](#grammar); every migration in this text parses, but for the data statements, which are `ORM230`; the
+**Tests.** `Goodb.Language.Tests`: each production of [the grammar](#grammar); every migration in this text parses; the
 scanner, each row of its table for each dialect, the two disagreement examples, unterminated forms at their line; every
 diagnostic with line and column. Conformance:
 a body with each quoting form, cut by the scanner, runs unchanged on the database it names.

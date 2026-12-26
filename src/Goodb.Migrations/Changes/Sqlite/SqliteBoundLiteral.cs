@@ -23,17 +23,25 @@ internal static class SqliteBoundLiteral
         return bind.Input switch
         {
             ElementInput x => Quoted(
-                BoundValue.As(x.Value, ValueCollectionType.Of(type)!.Element, ArrayText.Instance)
+                StatementConstant.As(
+                    x.Value,
+                    ValueCollectionType.Of(type)!.Element,
+                    ArrayText.Instance
+                )
             ),
-            MapKeyInput x => Quoted(BoundValue.As(x.Value, x.Type.Name, KeyText.Instance)),
-            MapValueInput x => Quoted(BoundValue.As(x.Value, x.Type.Name, JsonValueText.Instance)),
+            MapKeyInput x => Quoted(
+                StatementConstant.As(x.Value, x.Type.Name, MapKeyText.Instance)
+            ),
+            MapValueInput x => Quoted(
+                StatementConstant.As(x.Value, x.Type.Name, JsonValueText.Instance)
+            ),
             InstantConstant x => SqliteRenderer.BareLiterals(InstantLiteral.Sql(x.Ticks)),
             LocalDateTimeConstant x => SqliteRenderer.BareLiterals(
                 LocalDateTimeLiteral.Sql(x.Ticks)
             ),
             DateConstant x => SqliteRenderer.BareLiterals(DateLiteral.Sql(x.Value)),
             TimeConstant x => SqliteRenderer.BareLiterals(TimeLiteral.Sql(x.Ticks)),
-            var x => BoundValue.As(x, type, LiteralText.Instance),
+            var x => StatementConstant.As(x, type, LiteralText.Instance),
         };
     }
 
@@ -80,19 +88,5 @@ internal static class SqliteBoundLiteral
         public static readonly ArrayText Instance = new();
 
         public string Of<T>(T value) => ValueCollectionJson.Array<T>([value]);
-    }
-
-    private sealed class KeyText : IValueText
-    {
-        public static readonly KeyText Instance = new();
-
-        public string Of<T>(T value) => ValueCollectionJson.Key(value);
-    }
-
-    private sealed class JsonValueText : IValueText
-    {
-        public static readonly JsonValueText Instance = new();
-
-        public string Of<T>(T value) => ValueCollectionJson.Value(value);
     }
 }

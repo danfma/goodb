@@ -270,6 +270,39 @@ public sealed class DataStatementConformanceTests
             .Contains("The data statements of 0002_m2 did not run.");
     }
 
+    [Test]
+    public async Task A_sql_block_before_it_does_not_change_how_a_text_is_read()
+    {
+        await using var applied = await AppliedDatabase.CreateAsync();
+        await using var scripted = await AppliedDatabase.CreateAsync();
+        var directory = Directory(Customers, BackslashAfterSql);
+
+        var report = await new MigrationApplier(
+            applied.DataSource,
+            AppliedDatabase.ToolVersion
+        ).ApplyAsync(directory);
+
+        var script = MigrationScript.Write(directory.Sequence, AppliedDatabase.ToolVersion);
+
+        await scripted.RunWithPsqlAsync(script.Script!, stopsAtAnError: true);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        foreach (var database in new[] { applied, scripted })
+        {
+            await Assert
+                .That((await database.RowsAsync("SELECT mail FROM app.customer"))[0])
+                .IsEqualTo("a\\nb");
+        }
+    }
+
+    private const string BackslashAfterSql = """
+        module app;
+
+        postgres::sql { SET standard_conforming_strings = off }
+        insert Customer c { c.id = 1 c.mail = "a\\nb" }
+        """;
+
     private const string Customers = """
         module app;
 
