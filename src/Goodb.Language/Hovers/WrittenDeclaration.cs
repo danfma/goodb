@@ -168,6 +168,7 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
 
         var isClosed =
             comment.Length >= 4 && comment.EndsWith("*/", System.StringComparison.Ordinal);
+
         var body = comment.Substring(2, comment.Length - (isClosed ? 4 : 2));
 
         return string.Join("\n", Lines(body).Select(x => x.Trim().TrimStart('*').Trim())).Trim();
