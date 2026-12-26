@@ -196,6 +196,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         if (row.SqlAlias == Joining && IsReferencedKey(path))
         {
             SayMembers(name.Segments, path);
+
             var foreignKey = EntityColumns.ForeignKeyColumn(
                 path.Hops[0].Reference,
                 unit.Convention
@@ -872,7 +873,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 segment.Location,
                 segment.Text,
                 NameKind.Binding,
-                unit.BindingLocations.TryGetValue(segment.Text, out var declared) ? declared : null
+                unit.BindingLocations?.TryGetValue(segment.Text, out var declared) is true
+                    ? declared
+                    : null
             );
 
             if (binding is { } held)
@@ -999,9 +1002,8 @@ internal sealed record UnitContext(
     public IReadOnlyDictionary<string, BindingValue?> Bindings { get; init; } =
         new Dictionary<string, BindingValue?>();
 
-    /// <summary>Where each binding in scope is declared.</summary>
-    public IReadOnlyDictionary<string, LocationInfo> BindingLocations { get; init; } =
-        new Dictionary<string, LocationInfo>();
+    /// <summary>Where each binding in scope is declared, when <see cref="Names"/> is told.</summary>
+    public IReadOnlyDictionary<string, LocationInfo>? BindingLocations { get; init; }
 
     /// <summary>Where the alias of the row is declared.</summary>
     public LocationInfo? AliasLocation { get; init; }

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
@@ -14,6 +13,9 @@ namespace Goodb.SourceGeneration.Projects;
 /// <param name="entities">The entities of every module.</param>
 internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, ProjectEntities entities)
 {
+    private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, NameHolder>> _holders =
+        ProjectNames.HoldersByModule(files);
+
     public (NameKind Kind, LocationInfo? Declaration)? TypeOf(string module, string written)
     {
         if (TypeMap.TryMap(written, out _))
@@ -21,38 +23,21 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
             return (NameKind.ValueType, null);
         }
 
-        var ofModule = files.Where(x => x.ModuleName == module).ToList();
+        var entity = EntityOf(module, written);
 
-        if (ofModule.SelectMany(x => x.Aliases).FirstOrDefault(x => x.Name == written) is { } alias)
+        if (
+            _holders.TryGetValue(module, out var ofModule)
+            && ofModule.TryGetValue(written, out var holder)
+        )
         {
-            return (NameKind.Alias, alias.Location);
+            // An entity of another module may have the name of a scalar, and says nothing about where the scalar is.
+            return holder.Kind is NameKind.Alias or NameKind.Scalar
+                ? (holder.Kind, holder.Location)
+                : (holder.Kind, entity?.NameLocation ?? holder.Location);
         }
 
-        // The name of a function is of no type. What another module declares is reached only by the name of an entity.
-        var declared =
-            ofModule
-                .SelectMany(x => x.Named)
-                .FirstOrDefault(x => x.Name == written && x.Kind != DeclaredName.Function)
-            ?? (
-                EntityOf(module, written) is null
-                    ? null
-                    : files
-                        .SelectMany(x => x.Named)
-                        .FirstOrDefault(x => x.Name == written && x.Kind == DeclaredName.Entity)
-            );
-
-        if (declared is null)
-        {
-            return null;
-        }
-
-        // An entity of another module may have the name of a scalar, and says nothing about where the scalar is.
-        var location =
-            declared.Kind == DeclaredName.Scalar
-                ? declared.Location
-                : EntityOf(module, written)?.NameLocation ?? declared.Location;
-
-        return (KindOf(declared.Kind), location);
+        // What another module declares is reached only by the name of an entity.
+        return entity is null ? null : (NameKind.Entity, entity.NameLocation);
     }
 
     /// <summary>The entity, abstract entity or trait that a module means by a name.</summary>
@@ -62,13 +47,4 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
             ?? entities.Repeated(module, name)
             ?? entities.Meant(name, module)
         )?.Model;
-
-    private static NameKind KindOf(DeclaredName kind) =>
-        kind switch
-        {
-            DeclaredName.Entity => NameKind.Entity,
-            DeclaredName.Scalar => NameKind.Scalar,
-            DeclaredName.Trait => NameKind.Trait,
-            _ => throw new System.NotSupportedException($"Unknown declaration: {kind}"),
-        };
 }

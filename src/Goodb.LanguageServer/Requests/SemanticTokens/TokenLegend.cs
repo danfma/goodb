@@ -36,7 +36,7 @@ internal static class TokenLegend
             NameKind.LambdaValue when name.Location == name.Declaration => Of("variable"),
 
             // The queries color the module of a call as a member, and its declaration as a variable.
-            NameKind.Module when name.Declaration is null => null,
+            NameKind.Module when name.Location != name.Declaration => null,
             NameKind.Module => Of("namespace"),
             NameKind.Entity
             or NameKind.Trait

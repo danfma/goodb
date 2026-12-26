@@ -5,8 +5,9 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Names;
 
 /// <summary>
-/// What a parser of one file says of the names it reads, and what it keeps of the declarations to say it: a parser tells
-/// a parameter, a binding and the alias of a row apart where it reads them.
+/// What a parser of one file says of the names it reads. Of the declarations it keeps those that hold for a whole unit:
+/// the parameters, the bindings and the row of a command. Those of a query are in the <see cref="NamesInScope"/> of the
+/// parser, and end with it.
 /// </summary>
 /// <param name="index">Where the names go.</param>
 /// <param name="filePath">The file that is read.</param>
@@ -40,20 +41,40 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     }
 
     /// <summary>A member written after the alias of a row, as <c>u.name</c>.</summary>
-    public void MemberAfter(string alias, Token member)
+    public void MemberAfter(string alias, Token member, NamesInScope scope)
     {
-        if (_entities.TryGetValue(alias, out var entity))
+        var entity =
+            scope.Find(alias) is { } row ? row.Entity
+            : _entities.TryGetValue(alias, out var written) ? written
+            : null;
+
+        if (entity is not null)
         {
             MemberOf(entity, TokenLocation.Of(filePath, member), member.Text);
         }
     }
 
-    /// <summary>A use of what <see cref="Introduce(Token, NameKind)"/> declared; nothing when it declared none of the name.</summary>
-    public void Use(Token name) => Use(name.Text, TokenLocation.Of(filePath, name));
+    /// <summary>
+    /// A use of what <see cref="Introduce(Token, NameKind)"/> declared, or before it of a name of the query; nothing
+    /// when neither has the name.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="scope">The names of the query, where one of them may stand.</param>
+    public void Use(Token name, NamesInScope? scope = null) =>
+        Use(name.Text, TokenLocation.Of(filePath, name), scope);
 
-    public void Use(string name, LocationInfo location)
+    public void Use(string name, LocationInfo location, NamesInScope? scope)
     {
-        if (_declared.TryGetValue(name, out var declared))
+        if (scope?.Find(name) is { } ofQuery)
+        {
+            // Whether a lambda is over rows or values is known only to what resolves it, which says it then.
+            if (ofQuery.Origin != NameOrigin.Lambda)
+            {
+                var kind = ofQuery.Origin == NameOrigin.Let ? NameKind.Let : NameKind.RowAlias;
+                index.Add(location, name, kind, ofQuery.Location);
+            }
+        }
+        else if (_declared.TryGetValue(name, out var declared))
         {
             index.Add(location, name, declared.Kind, declared.At);
         }

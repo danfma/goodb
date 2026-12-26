@@ -39,4 +39,14 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
 
         return new ProjectNames(new EquatableArray<FileNames>([.. resolved]));
     }
+
+    /// <summary>What has each name of a type, by module.</summary>
+    public static IReadOnlyDictionary<
+        string,
+        IReadOnlyDictionary<string, NameHolder>
+    > HoldersByModule(IEnumerable<FileDeclarations> files) =>
+        files
+            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+            .GroupBy(x => x.ModuleName)
+            .ToDictionary(x => x.Key, x => AliasResolution.HoldersOf([.. x]));
 }

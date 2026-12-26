@@ -329,7 +329,7 @@ internal sealed class ExpressionParser(
         if (Current.Kind == TokenKind.Parameter || (!inCheck && StartsName()))
         {
             var name = Current.Text;
-            said?.Use(Current);
+            said?.Use(Current, names);
             var parameter = new ParameterExpression(name, Take());
 
             return ReportAfterMembership(
@@ -646,7 +646,7 @@ internal sealed class ExpressionParser(
         }
 
         var mark = names?.Mark ?? 0;
-        names?.Introduce(name.Text, NameOrigin.Lambda);
+        names?.Introduce(new ScopedName(name.Text, NameOrigin.Lambda));
         var body = ParseChoice();
         names?.ForgetSince(mark);
 
@@ -662,7 +662,7 @@ internal sealed class ExpressionParser(
             case TokenKind.LeftParen:
                 return ParseGroup();
             case TokenKind.Parameter:
-                said?.Use(token);
+                said?.Use(token, names);
 
                 return new ParameterExpression(token.Text, Take());
             case TokenKind.String:
@@ -778,6 +778,7 @@ internal sealed class ExpressionParser(
         }
 
         var name = Current.Text;
+
         said?.Word(
             TokenLocation.Between(filePath, library, Current),
             library.Text + "::" + name,
@@ -952,7 +953,8 @@ internal sealed class ExpressionParser(
         // What follows the name of a parameter is read as what follows any value.
         if (parameterNames.Contains(first.Text))
         {
-            said?.Use(first);
+            said?.Use(first, names);
+
             return new ParameterExpression(first.Text, Take());
         }
 

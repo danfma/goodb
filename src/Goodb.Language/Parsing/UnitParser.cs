@@ -499,6 +499,7 @@ internal sealed partial class UnitParser
         _isAbandoned = false;
         _leavesParametersOut = false;
         _end = null;
+        _names.Clear();
         _said?.EndUnit();
 
         ParseDeclaredUnit(queries, commands, inGroup);
@@ -711,8 +712,6 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        _names.Clear();
-
         if (IsKeyword("select"))
         {
             return ParseCallSelection(name, nameLocation, parameters);
@@ -862,7 +861,15 @@ internal sealed partial class UnitParser
 
         var mark = _names.Mark;
         var body = new BlockBody();
-        _names.Introduce(alias, NameOrigin.Row);
+
+        _names.Introduce(
+            new ScopedName(
+                alias,
+                NameOrigin.Row,
+                location,
+                source.Count == 1 ? source[0].Text : null
+            )
+        );
 
         while (
             Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile)
@@ -1070,7 +1077,7 @@ internal sealed partial class UnitParser
         }
 
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
-        _names.Introduce(name.Text, NameOrigin.Let);
+        _names.Introduce(new ScopedName(name.Text, NameOrigin.Let, LocationOf(name)));
 
         return true;
     }
@@ -1108,7 +1115,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        _said?.Introduce(alias, NameKind.RowAlias, entity.Text);
+        _said?.Declare(alias, NameKind.RowAlias);
         _pos++;
 
         if (!ExpectKeyword("on"))
@@ -1117,7 +1124,10 @@ internal sealed partial class UnitParser
         }
 
         var first = Current;
-        _names.Introduce(alias.Text, NameOrigin.Row);
+
+        _names.Introduce(
+            new ScopedName(alias.Text, NameOrigin.Row, LocationOf(alias), entity.Text)
+        );
 
         if (ParseExpression() is not { } condition)
         {
@@ -1227,7 +1237,7 @@ internal sealed partial class UnitParser
         if (isPath)
         {
             // The row whose collection is read.
-            _said?.Use(Current);
+            _said?.Use(Current, _names);
         }
 
         var first = isPath ? new NameSegment(Current.Text, LocationOf(Current)) : SourceEntity();
@@ -1237,7 +1247,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        _said?.Introduce(aliasToken, NameKind.RowAlias, isPath ? string.Empty : first.Text);
+        _said?.Declare(aliasToken, NameKind.RowAlias);
         var source = new List<NameSegment> { first };
         _pos++;
 
@@ -2428,7 +2438,7 @@ internal sealed partial class UnitParser
 
         if (first == subjectAlias)
         {
-            _said?.Use(Current);
+            _said?.Use(Current, _names);
         }
 
         _pos++; // alias
@@ -2444,7 +2454,7 @@ internal sealed partial class UnitParser
 
         if (first == subjectAlias)
         {
-            _said?.MemberAfter(first, Current);
+            _said?.MemberAfter(first, Current, _names);
         }
 
         _pos++;
@@ -2511,7 +2521,7 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.LeftBrace)
         {
             var selectedAlias = Current.Text;
-            _said?.Use(Current);
+            _said?.Use(Current, _names);
             _pos++; // alias
 
             if (selectedAlias != alias)
@@ -2550,7 +2560,7 @@ internal sealed partial class UnitParser
 
             if (value is NameExpression { Segments.Count: 1 } single)
             {
-                _said?.Use(single.Segments[0].Text, single.Segments[0].Location);
+                _said?.Use(single.Segments[0].Text, single.Segments[0].Location, _names);
             }
 
             return
@@ -2566,7 +2576,7 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Identifier)
         {
             var selected = Current.Text;
-            _said?.Use(Current);
+            _said?.Use(Current, _names);
             _pos++;
 
             if (selected != alias)
@@ -2926,7 +2936,7 @@ internal sealed partial class UnitParser
         }
 
         var selected = Current.Text;
-        _said?.Use(Current);
+        _said?.Use(Current, _names);
         _pos++;
         if (selected != alias)
         {
@@ -3131,7 +3141,7 @@ internal sealed partial class UnitParser
     // The value of a binding, by its name.
     private CommandValue Referred(NameSegment binding)
     {
-        _said?.Use(binding.Text, binding.Location);
+        _said?.Use(binding.Text, binding.Location, _names);
 
         return new CommandValue(CommandValueKind.WithRef, binding.Text, binding.Location);
     }

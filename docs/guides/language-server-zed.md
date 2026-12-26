@@ -72,11 +72,12 @@ Zed does not use the colors of a language server until you ask it to. Add this t
 and everything that is not a name, keeps the color it had. Do not choose `full`, which turns the highlighting of the
 extension off. If the colors do not change, run **editor: restart language server**.
 
-In the query below, `next` is the value of a `let` and takes the color of one, also in `select next`, where the
+In the query below, `owner` is the value of a `let` and takes the color of one, also in `select owner`, where the
 highlighting alone takes it for the alias of a row:
 
 ```
-from b in Book
-let next = b.owner.name
-select next
+query longest_name() {
+  from u in User
+  select { longest = (from b in Book let owner = b.owner.name select owner).Max() }
+}
 ```

@@ -17,11 +17,13 @@ namespace Goodb.SourceGeneration.Names;
 internal sealed class NameIndex(System.Func<string, bool>? wants = null)
 {
     private readonly Dictionary<string, string> _texts = new(System.StringComparer.Ordinal);
+
     private readonly Dictionary<string, SortedDictionary<int, Name>> _files = new(
         System.StringComparer.Ordinal
     );
 
     private readonly List<(LocationInfo Location, string Written, string Module)> _types = [];
+
     private readonly List<(
         LocationInfo Location,
         string Written,

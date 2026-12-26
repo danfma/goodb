@@ -215,6 +215,72 @@ public sealed class NameIndexTests
     }
 
     [Test]
+    [Arguments(
+        "query q() { from b in Book let n = (from x in User select x.name).Count() let x = b.title select { n, y = (from z in Book select x).Max() } }",
+        "x:RowAlias@1 x:RowAlias@1 x:Let@3 x:Let@3"
+    )]
+    [Arguments(
+        "query q() { from u in User select { n = (from x in Book select x.title).Count(), m = u.books.Any(x => (from t in x.owner.books select t).Any()) } }",
+        "x:RowAlias@1 x:RowAlias@1 x:LambdaParameter@3 x:LambdaParameter@3"
+    )]
+    [Arguments(
+        "query q() { from u in User select { n = (from x in Book select x).Count(), m = (from x in User select x).Count() } }",
+        "x:RowAlias@1 x:RowAlias@1 x:RowAlias@3 x:RowAlias@3"
+    )]
+    [Arguments(
+        "query q() { from u in User select { longest = (from b in Book let x = b.owner.name select x).Max() } }",
+        "x:Let@1 x:Let@1"
+    )]
+    public async Task A_name_used_again_after_its_query_is_what_is_declared_then(
+        string units,
+        string expected
+    )
+    {
+        List<ProjectFile> files =
+        [
+            new("/sample/schema.goql", Schema),
+            new("/sample/units.goql", "module app;\n" + units),
+        ];
+        var names = new NameIndex();
+        var text = files[1].Text;
+
+        var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        var uses = names
+            .Of("/sample/units.goql")
+            .Where(x =>
+                text.Substring(x.Location.TextSpan.Start, x.Location.TextSpan.Length) == "x"
+            )
+            .ToList();
+
+        await Assert.That(project.Diagnostics).IsEmpty();
+        await Assert
+            .That(
+                string.Join(
+                    " ",
+                    uses.Select(x =>
+                        $"x:{x.Kind}@{uses.FindIndex(u => u.Location == x.Declaration) + 1}"
+                    )
+                )
+            )
+            .IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task An_alias_whose_name_an_entity_has_names_nothing()
+    {
+        var names = Index(
+            """
+            alias Shelf = User;
+            entity Shelf { id: Uuid @primary; }
+            query all() { from s in Shelf select { s.id } }
+            """
+        );
+
+        await Assert.That(names).EndsWith("all:Query s:RowAlias Shelf:Entity s:RowAlias id:Member");
+    }
+
+    [Test]
     public async Task A_binding_declared_twice_is_reported_as_it_is_without_an_index()
     {
         List<ProjectFile> files =

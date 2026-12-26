@@ -210,19 +210,21 @@ internal static class MutationPlanner
     }
 
     // Where each 'with' is declared, which only an index of names asks. A name declared twice (ORM130) is planned too.
-    private static Dictionary<string, LocationInfo> BindingLocationsOf(
+    private static Dictionary<string, LocationInfo>? BindingLocationsOf(
         CommandModel terminal,
         NameIndex? names
     )
     {
+        if (names is null)
+        {
+            return null;
+        }
+
         var locations = new Dictionary<string, LocationInfo>(System.StringComparer.Ordinal);
 
-        if (names is not null)
+        foreach (var binding in terminal.Bindings)
         {
-            foreach (var binding in terminal.Bindings)
-            {
-                locations[binding.Name] = binding.NameLocation!;
-            }
+            locations[binding.Name] = binding.NameLocation!;
         }
 
         return locations;

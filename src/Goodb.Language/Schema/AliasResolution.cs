@@ -2,9 +2,15 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>What has a name in a module, of those that a type can be.</summary>
+/// <param name="Kind">What it is.</param>
+/// <param name="Location">Where it is declared; the first place, when several files declare it.</param>
+internal sealed record NameHolder(NameKind Kind, LocationInfo Location);
 
 /// <summary>
 /// The aliases of one module (035): which names are taken, what each alias comes to, and what is wrong with them, each
@@ -69,6 +75,49 @@ internal sealed class AliasResolution
                 )
         );
     }
+
+    /// <summary>
+    /// What has each name of the module. It is apart from <see cref="Of"/>, whose result has no locations so that a
+    /// build reads nothing again when they change.
+    /// </summary>
+    /// <param name="files">The files of one module, in the order of their paths.</param>
+    public static IReadOnlyDictionary<string, NameHolder> HoldersOf(
+        IReadOnlyList<FileDeclarations> files
+    )
+    {
+        var resolution = new AliasResolution();
+        resolution.ClaimNames(files);
+        resolution.ClaimAliases(files);
+        var holders = new Dictionary<string, NameHolder>(System.StringComparer.Ordinal);
+
+        foreach (var named in files.SelectMany(x => x.Named))
+        {
+            if (
+                !holders.ContainsKey(named.Name)
+                && resolution._declared.TryGetValue(named.Name, out var kind)
+                && kind == named.Kind
+            )
+            {
+                holders[named.Name] = new NameHolder(KindOf(kind), named.Location);
+            }
+        }
+
+        foreach (var (name, (_, _, alias)) in resolution._aliases.Select(x => (x.Key, x.Value)))
+        {
+            holders[name] = new NameHolder(NameKind.Alias, alias.Location);
+        }
+
+        return holders;
+    }
+
+    private static NameKind KindOf(DeclaredName kind) =>
+        kind switch
+        {
+            DeclaredName.Entity => NameKind.Entity,
+            DeclaredName.Scalar => NameKind.Scalar,
+            DeclaredName.Trait => NameKind.Trait,
+            _ => throw new System.NotSupportedException($"No type has the name of: {kind}"),
+        };
 
     private ModuleNames Module(IEnumerable<string> traits) =>
         new(

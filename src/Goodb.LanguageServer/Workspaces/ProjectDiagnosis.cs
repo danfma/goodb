@@ -94,6 +94,7 @@ internal sealed class ProjectDiagnosis
                 // Requests are of open documents, and one that is opened or closed is another document.
                 var open = sources.Where(x => x.IsOpen).Select(SourcePathOf).ToHashSet();
                 var names = new NameIndex(open.Contains);
+
                 var project = ProjectCheck.Run(
                     [.. sources.Select(x => new ProjectFile(SourcePathOf(x), x.Text.Content))],
                     _settings,

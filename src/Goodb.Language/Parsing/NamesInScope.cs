@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -10,6 +11,18 @@ internal enum NameOrigin
     Lambda,
 }
 
+/// <summary>A name that is in scope.</summary>
+/// <param name="Text">The name.</param>
+/// <param name="Origin">What brought it.</param>
+/// <param name="Location">Where it is declared; <see langword="null"/> for the parameter of a lambda.</param>
+/// <param name="Entity">For a row of an entity, the entity as it was written.</param>
+internal readonly record struct ScopedName(
+    string Text,
+    NameOrigin Origin,
+    LocationInfo? Location = null,
+    string? Entity = null
+);
+
 /// <summary>
 /// The names a query writes bare where the parser stands: the aliases of its rows, its <c>let</c> values and the
 /// arguments of the lambdas around. A name stands for one thing, in the query and in those inside it.
@@ -19,7 +32,7 @@ internal sealed class NamesInScope
     /// <summary>Why a name of a unit cannot be that of a function of the module (042).</summary>
     public const string TakenByFunction = "a function of the module has it";
 
-    private readonly List<(string Name, NameOrigin Origin)> _names = [];
+    private readonly List<ScopedName> _names = [];
     private readonly HashSet<string> _functions = new(System.StringComparer.Ordinal);
 
     /// <summary>Where the scope is now, to forget later what was introduced after it.</summary>
@@ -28,27 +41,37 @@ internal sealed class NamesInScope
     /// <summary>The names that the functions of the module have (042), which stay taken in every unit.</summary>
     public void Reserve(IEnumerable<string> functions) => _functions.UnionWith(functions);
 
-    public void Introduce(string name, NameOrigin origin) => _names.Add((name, origin));
+    public void Introduce(ScopedName name) => _names.Add(name);
 
     public void ForgetSince(int mark) => _names.RemoveRange(mark, _names.Count - mark);
 
     public void Clear() => _names.Clear();
 
-    public bool IsRow(string name) => _names.Contains((name, NameOrigin.Row));
+    public bool IsRow(string name) =>
+        _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Row);
 
-    public bool IsLet(string name) => _names.Contains((name, NameOrigin.Let));
+    public bool IsLet(string name) =>
+        _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Let);
+
+    /// <summary>What a name stands for here, or <see langword="null"/> when the query introduced none of it.</summary>
+    public ScopedName? Find(string name)
+    {
+        var index = _names.FindLastIndex(x => x.Text == name);
+
+        return index < 0 ? null : _names[index];
+    }
 
     /// <summary>Why <paramref name="name"/> cannot be introduced again, or <see langword="null"/>.</summary>
     public string? TakenBecause(string name)
     {
-        foreach (var (taken, origin) in _names)
+        foreach (var taken in _names)
         {
-            if (taken != name)
+            if (taken.Text != name)
             {
                 continue;
             }
 
-            return origin switch
+            return taken.Origin switch
             {
                 NameOrigin.Row => "a row of the query has it",
                 NameOrigin.Let => "a 'let' of the query has it",
