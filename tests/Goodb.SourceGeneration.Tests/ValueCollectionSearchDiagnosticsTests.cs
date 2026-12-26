@@ -64,4 +64,22 @@ public sealed class ValueCollectionSearchDiagnosticsTests
 
         await Assert.That(string.Join('\n', diagnostics)).Contains(said);
     }
+
+    // The operators a GIN index serves; the conformance tests show that it does.
+    [Test]
+    [Arguments("p.tags.Contains(\"a\")", "\"tags\" @> ARRAY[CAST(")]
+    [Arguments("\"a\" in p.tags", "\"tags\" @> ARRAY[CAST(")]
+    [Arguments("p.titles.ContainsKey(\"a\")", "\"titles\" ? CAST(")]
+    public async Task PostgreSql_searches_with_the_operator_of_a_gin_index(
+        string condition,
+        string written
+    )
+    {
+        var generated = Filled.Generated(
+            Schema,
+            $"query q() {{ from p in Product where {condition} select p }}"
+        );
+
+        await Assert.That(generated).Contains(written);
+    }
 }

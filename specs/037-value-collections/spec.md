@@ -59,7 +59,8 @@ Each on PostgreSQL and SQLite.
 ### Declaration
 
 - **FR-001**: The element of a `Set`, `List` or `Bag`, and the value of a `Map`, MAY be `String`, `Char`, `Byte`, `Short`, `Int`,
-  `Long`, `Decimal`, `Bool`, `Uuid`, `DateTime`, `LocalDateTime`, `Date` or `Time`, or a scalar without constraints or an alias
+  `Long`, `Decimal`, `Bool`, `Uuid`, `DateTime`, `LocalDateTime`, `Date` or `Time`, or a scalar without constraints or an
+  alias
   that stands for one of them. An alias of a whole collection (035) works as written out.
 - **FR-002**: The key of a `Map` MAY be any of these but `Decimal`: `1.5` and `1.50` are one key in C# and two in JSON.
 - **FR-003**: `Float` and `Double` are refused: SQLite holds a collection as JSON, which has no NaN and no infinity. `Json` and
@@ -81,7 +82,8 @@ Each on PostgreSQL and SQLite.
   `IReadOnlyDictionary<K, V>`.
 - **FR-011**: A `Set` of values is a `KeyedSet<V>` over the array that is read, comparing by value, texts by ordinal; the index is
   built at the first search (034 FR-011).
-- **FR-012**: A `Time` of a `Set` is kept to the microsecond and once. A `DateTime` is kept to the microsecond, as in a column of its own. Two keys of a `Map` parameter that are one value at
+- **FR-012**: A `Time` of a `Set` is kept to the microsecond and once. A `DateTime` is kept to the microsecond, as in a
+  column of its own. Two keys of a `Map` parameter that are one value at
   that precision are refused when the parameter is bound; two such elements of a `Set` are written once.
 - **FR-013**: A text with `\u0000` is refused by PostgreSQL, as in a column of its own; SQLite keeps it, in an element and in a
   key. A text with an unpaired surrogate MUST NOT be written as another text: both databases
@@ -96,7 +98,8 @@ Each on PostgreSQL and SQLite.
   convert into each other. A parameter of a collection type MUST NOT be `optional`.
 - **FR-016**: A whole collection is assigned a parameter and nothing else.
 - **FR-017**: `+=` and `-=` take one value of the element type or a parameter of the same collection type (not on a `Map`, whose
-  `-=` takes a key). On a `Set`, `+=` adds only what is not there. On a `List` or a `Bag` it appends, and `-=` removes every item
+  `-=` takes a key). On a `Set`, `+=` adds only what is not there. On a `List` or a `Bag` it appends, and `-=` removes
+  every item
   that is equal.
 - **FR-018**: `p.titles[key] = value` sets one item and `p.titles -= key` removes one, whether or not the key was there. `key` and
   `value` are parameters or constants.
@@ -113,7 +116,8 @@ Each on PostgreSQL and SQLite.
 - **FR-024**: The key of `ContainsKey` is a parameter or a constant, or a member when the key is a `String`, a `Char` or a whole
   number.
 - **FR-025**: `==` and `!=` between collections, `order by` one, `select distinct` of one, and one as a key of a collection or a
-  primary key fail the build (`ORM041` or the rule of the place). No other method of a collection of entities exists for values.
+  primary key fail the build (`ORM041` or the rule of the place). No other method of a collection of entities exists for
+  values.
 
 ### Schema
 
