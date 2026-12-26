@@ -1,17 +1,18 @@
 using System.Data.Common;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
-/// <summary>A row that has no parent by one of its columns.</summary>
+/// <summary>A row that has no parent by one of its foreign keys.</summary>
 /// <param name="Table">The table of the row.</param>
 /// <param name="Parent">The table that it refers to.</param>
-/// <param name="Column">The column that refers to it.</param>
+/// <param name="Columns">The columns that refer to it, in the order of the key.</param>
 /// <param name="Row">
 /// The number of the row, or null in a table whose rows have none, where it cannot be told from another.
 /// </param>
-internal sealed record SqliteOrphan(string Table, string Parent, string Column, long? Row);
+internal sealed record SqliteOrphan(string Table, string Parent, string Columns, long? Row);
 
 /// <summary>
 /// The check of the foreign keys before a migration commits, which SQLite does not make of itself: they are off while a
@@ -26,9 +27,10 @@ internal static class SqliteForeignKeyCheck
     /// orphaned.
     /// </summary>
     public const string Orphans =
-        "SELECT DISTINCT c.\"table\" AS child, c.parent AS parent, coalesce(f.\"from\", '') AS via, "
-        + "c.\"rowid\" AS number FROM pragma_foreign_key_check AS c "
-        + "LEFT JOIN pragma_foreign_key_list(c.\"table\", 'main') AS f ON f.id = c.fkid AND f.seq = 0";
+        "SELECT DISTINCT c.\"table\" AS child, c.parent AS parent, "
+        + "coalesce((SELECT group_concat(f.\"from\", ', ') FROM (SELECT \"from\" "
+        + "FROM pragma_foreign_key_list(c.\"table\", 'main') WHERE id = c.fkid ORDER BY seq) AS f), '') AS via, "
+        + "c.\"rowid\" AS number FROM pragma_foreign_key_check AS c";
 
     /// <summary>Each foreign key to a table that is not there, as a person reads it.</summary>
     public const string MissingTables =
@@ -79,24 +81,31 @@ internal static class SqliteForeignKeyCheck
             return;
         }
 
-        var keys = await catalog
+        var columns = await catalog
             .RowsAsync(
-                "SELECT \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1, 'main') "
-                    + "WHERE \"table\" = @p2 AND \"from\" = @p3 ORDER BY id",
-                static x => (From: x.GetValue<string>(0), To: x.GetValue<string>(1)),
+                "SELECT id, \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1, 'main') "
+                    + "WHERE \"table\" = @p2 ORDER BY id, seq",
+                static x =>
+                    (
+                        Key: x.GetValue<long>(0),
+                        Pair: new ForeignKeyColumn(x.GetValue<string>(1), x.GetValue<string>(2))
+                    ),
                 cancellationToken,
                 refused.Table,
-                refused.Parent,
-                refused.Column
+                refused.Parent
             )
             .ConfigureAwait(false);
 
-        var queries = keys.Select(x => Query(refused, x.From, x.To));
+        var queries = columns
+            .GroupBy(x => x.Key, x => x.Pair)
+            .Where(x => string.Join(", ", x.Select(y => y.Column)) == refused.Columns)
+            .Select(x => Query(refused, [.. x]));
+
         var child = Renderer.Quote(refused.Table);
 
         throw new StatementRefusedException(
             DiagnosticDescriptors.ExistingRowsRefuse,
-            $"{child} has rows whose {Renderer.Quote(refused.Column)} matches no row of {Renderer.Quote(refused.Parent)}. "
+            $"{child} has rows whose {Quoted(refused.Columns)} matches no row of {Renderer.Quote(refused.Parent)}. "
                 + string.Join(" ", queries)
         );
     }
@@ -119,14 +128,27 @@ internal static class SqliteForeignKeyCheck
         }
     }
 
-    private static string Query(SqliteOrphan orphan, string from, string to)
+    // A row with a column of the key that holds no value refers to nothing.
+    private static string Query(SqliteOrphan orphan, IReadOnlyList<ForeignKeyColumn> key)
     {
-        var (column, key) = ($"child.{Renderer.Quote(from)}", $"parent.{Renderer.Quote(to)}");
+        var pairs = key.Select(x =>
+                (
+                    Own: $"child.{Renderer.Quote(x.Column)}",
+                    Referred: $"parent.{Renderer.Quote(x.Referenced)}"
+                )
+            )
+            .ToList();
 
         return $"SELECT child.* FROM {Renderer.Quote(orphan.Table)} AS child LEFT JOIN "
-            + $"{Renderer.Quote(orphan.Parent)} AS parent ON {key} = {column} "
-            + $"WHERE {column} IS NOT NULL AND {key} IS NULL;";
+            + $"{Renderer.Quote(orphan.Parent)} AS parent ON "
+            + string.Join(" AND ", pairs.Select(x => $"{x.Referred} = {x.Own}"))
+            + " WHERE "
+            + string.Join(" AND ", pairs.Select(x => $"{x.Own} IS NOT NULL"))
+            + $" AND {pairs[0].Referred} IS NULL;";
     }
+
+    private static string Quoted(string columns) =>
+        string.Join(", ", columns.Split(", ").Select(Renderer.Quote));
 
     // A key to a table that is not there is found by no row, and makes every write to its table fail.
     private static async ValueTask RefuseMissingTablesAsync(

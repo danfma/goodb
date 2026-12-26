@@ -1,0 +1,222 @@
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.Sqlite;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Features 031 and 040 on SQLite: the migrations over references to composite keys. The seats share their row or their
+/// column, so that a statement that leaves a part out takes another one.
+/// </summary>
+public sealed class SqliteCompositeReferenceMigrationTests
+{
+    private const string Hall = """
+        create module hall;
+        create @primary(row, column) entity Seat { row: Int; column: Int; }
+        create entity Ticket { id: Int @primary; seat: Seat; }
+        """;
+
+    private const string Rows = """
+        INSERT INTO "hall.seat" ("row", "column") VALUES (1, 1), (1, 2), (2, 1);
+        INSERT INTO "hall.ticket" (id, seat_row, seat_column) VALUES (10, 1, 2), (11, 2, 1);
+        """;
+
+    private static async Task<SqliteAppliedDatabase> WithRowsAsync()
+    {
+        var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Hall);
+        await database.ExecuteAsync(Rows);
+
+        return database;
+    }
+
+    private static async Task GivesAsync(SqliteAppliedDatabase database, params string[] changes)
+    {
+        string[] migrations = [Hall, .. changes];
+        await database.AppliesAsync(migrations);
+
+        await Assert.That(await database.DifferenceAsync(migrations)).IsEmpty();
+
+        await Assert
+            .That(await database.RowsAsync("SELECT count(*) FROM pragma_foreign_key_check"))
+            .IsEquivalentTo(["0"]);
+    }
+
+    [Test]
+    [Arguments("alter entity Ticket { rename seat to place; }", "place_row", "place_column")]
+    [Arguments("alter entity Seat { rename column to number; }", "seat_row", "seat_number")]
+    [Arguments(
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }",
+        "seat_column",
+        "seat_row"
+    )]
+    [Arguments("alter entity Ticket { add note: String?; }", "seat_row", "seat_column")]
+    [Arguments("rename entity Seat to Chair;", "seat_row", "seat_column")]
+    public async Task A_change_keeps_the_pairs_of_the_reference(
+        string change,
+        string row,
+        string column
+    )
+    {
+        await using var database = await WithRowsAsync();
+
+        await GivesAsync(database, change);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    $"SELECT id, \"{row}\", \"{column}\" FROM \"hall.ticket\" ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    // The table of the reference is rebuilt before or after that of the key takes its new name.
+    [Test]
+    [Arguments("alter level: Int @default(2);", "")]
+    [Arguments("", "alter level: Int @default(2);")]
+    [Arguments("alter level: Int @default(2);", "alter level: Int @default(2);")]
+    public async Task A_rebuild_beside_a_renamed_part_keeps_the_rows(string ofSeat, string ofTicket)
+    {
+        await using var database = await WithRowsAsync();
+
+        await GivesAsync(
+            database,
+            "alter entity Seat { add level: Int @default(1); } alter entity Ticket { add level: Int @default(1); }",
+            $"alter entity Ticket {{ rename id to number; {ofTicket} }} "
+                + $"alter entity Seat {{ rename column to number; {ofSeat} }}"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT number, seat_row, seat_number FROM \"hall.ticket\" ORDER BY number"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    // A part of a part, whose names both change in the file in which a table is rebuilt.
+    [Test]
+    public async Task A_key_of_two_levels_is_followed_through_its_renames()
+    {
+        const string Deep = """
+            create module hall;
+            create @primary(row, column) entity Seat { row: Int; column: Int; }
+            create @primary(seat, day) entity Booking { seat: Seat; day: Int; level: Int @default(1); }
+            create entity CheckIn { id: Int @primary; booking: Booking?; }
+            """;
+
+        const string Change = """
+            alter entity Booking { rename seat to place; alter level: Int @default(2); }
+            alter entity Seat { rename row to line; }
+            """;
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Deep);
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO "hall.seat" ("row", "column") VALUES (1, 2), (2, 1);
+            INSERT INTO "hall.booking" (seat_row, seat_column, day) VALUES (1, 2, 3), (2, 1, 3);
+            INSERT INTO "hall.check_in" (id, booking_seat_row, booking_seat_column, booking_day) VALUES (7, 1, 2, 3), (8, NULL, NULL, NULL);
+            """
+        );
+
+        await database.AppliesAsync(Deep, Change);
+
+        await Assert.That(await database.DifferenceAsync(Deep, Change)).IsEmpty();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, booking_place_line, booking_place_column, booking_day FROM \"hall.check_in\" ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["7|1|2|3", "8|NULL|NULL|NULL"]);
+    }
+
+    [Test]
+    public async Task A_reference_that_comes_and_goes_leaves_the_rows()
+    {
+        await using var database = await WithRowsAsync();
+
+        await GivesAsync(
+            database,
+            "alter entity Ticket { add other: Seat?; }",
+            "alter entity Ticket { drop seat; }"
+        );
+
+        await Assert
+            .That(await database.DataAsync("hall.ticket"))
+            .IsEquivalentTo(["10|NULL|NULL", "11|NULL|NULL"]);
+    }
+
+    [Test]
+    public async Task A_reference_that_is_kept_and_restored_has_its_values()
+    {
+        await using var database = await WithRowsAsync();
+
+        await GivesAsync(
+            database,
+            "alter entity Ticket { keep seat; }",
+            "alter entity Ticket { restore seat: Seat; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, seat_row, seat_column FROM \"hall.ticket\" ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    // Each part of the key is there, and no seat has the two.
+    [Test]
+    public async Task A_block_that_leaves_a_row_without_its_seat_is_refused()
+    {
+        await using var database = await WithRowsAsync();
+        var before = await database.EverythingAsync();
+
+        var report = await database.ApplyAsync(
+            Hall,
+            "sqlite::sql { INSERT INTO \"hall.ticket\" (id, seat_row, seat_column) VALUES (12, 2, 2) }"
+        );
+
+        await Assert.That(report.Refusal?.Message).Contains("\"seat_row\", \"seat_column\"");
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+
+        var message = report.Refusal!.Message;
+        var query = message[message.IndexOf("SELECT", StringComparison.Ordinal)..];
+
+        await database.ExecuteAsync(
+            "PRAGMA foreign_keys = OFF; INSERT INTO \"hall.ticket\" (id, seat_row, seat_column) VALUES (12, 2, 2)"
+        );
+
+        await Assert.That(await database.RowsAsync(query)).IsEquivalentTo(["12|2|2"]);
+    }
+
+    [Test]
+    public async Task A_script_drops_the_key_of_the_reference()
+    {
+        const string Dropped = "alter entity Ticket { drop seat; }";
+
+        var script = MigrationScript
+            .Write(
+                SqliteMigrationDatabase.Instance,
+                SqliteDirectory(Hall, Dropped).Sequence,
+                SqliteAppliedDatabase.ToolVersion,
+                allowDestructive: true
+            )
+            .Script!;
+
+        await using var scripted = SqliteAppliedDatabase.Create();
+
+        await Assert.That(await scripted.RunScriptAsync(script)).IsEmpty();
+        await Assert.That(await scripted.DifferenceAsync(Hall, Dropped)).IsEmpty();
+    }
+}

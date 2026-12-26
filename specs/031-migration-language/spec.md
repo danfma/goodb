@@ -1084,6 +1084,7 @@ transaction:
 | Drop the column of a reference | yes | that statement, then `DROP COLUMN` (alone, `DROP COLUMN` is refused while the key names the column) |
 | Remove a foreign key that has no name | **no** (`no such constraint`) | rebuild |
 | Add a foreign key to a column that exists | **no** (syntax error) | rebuild |
+| Add a foreign key of several columns (040) | **no**: `ADD COLUMN` takes the key of its column alone | rebuild |
 | Add or remove a primary key or `unique`; change a type; change or drop a default; drop a column that a `unique` or the key names | **no** (`constraint may not be dropped`) | rebuild |
 | Add a column with `std::now()` | only while the table is empty | `apply` looks, and rebuilds otherwise |
 

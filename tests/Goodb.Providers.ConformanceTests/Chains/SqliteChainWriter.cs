@@ -281,7 +281,9 @@ internal sealed class SqliteChainWriter : IChainWriter
 
         foreach (var key in table.ForeignKeys)
         {
-            var column = table.Columns.First(x => x.Definition.Name == key.Definition.Columns[0].Column);
+            var column = table.Columns.First(x =>
+                x.Definition.Name == key.Definition.Columns[0].Column
+            );
             var quoted = Renderer.Quote(column.Definition.Name);
             var target = $"zz_new{key.TargetId}";
             var referenced = Renderer.Quote(key.Definition.Columns[0].Referenced);

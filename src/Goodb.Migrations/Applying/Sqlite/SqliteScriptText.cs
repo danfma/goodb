@@ -192,7 +192,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
                 Guard(
                     script,
                     $"EXISTS ({KeysOf(alteration.Table, step)})",
-                    $"{alteration.Table} has no foreign key of {step.Column}"
+                    $"{alteration.Table} has no foreign key of {string.Join(", ", step.KeyColumns!)}"
                 );
             }
             else if (step.Kind == SqliteStepKind.DropCheck)
@@ -211,7 +211,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
                 Guard(
                     script,
                     $"NOT EXISTS ({KeysOf(alteration.Table, step)})",
-                    $"{step.Name} is not the foreign key of {step.Column} alone"
+                    $"{step.Name} is not the foreign key of {string.Join(", ", step.KeyColumns!)} alone"
                 );
             }
             else if (step.Kind == SqliteStepKind.DropCheck)
@@ -225,10 +225,16 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         }
     }
 
-    private static string KeysOf(string table, SqliteStep step) =>
-        $"SELECT 1 FROM pragma_foreign_key_list({Literal(table)}) WHERE lower(\"from\") = "
-        + $"{Literal(SqliteNameComparer.Fold(step.Column!))} AND lower(\"table\") = "
-        + Literal(SqliteNameComparer.Fold(step.Target!));
+    // The keys to the target that are over those columns and no other.
+    private static string KeysOf(string table, SqliteStep step)
+    {
+        var columns = step.KeyColumns!.Select(x => Literal(SqliteNameComparer.Fold(x))).ToList();
+        var isOfTheKey = $"lower(\"from\") IN ({string.Join(", ", columns)})";
+
+        return $"SELECT 1 FROM pragma_foreign_key_list({Literal(table)}) WHERE lower(\"table\") = "
+            + $"{Literal(SqliteNameComparer.Fold(step.Target!))} GROUP BY id "
+            + $"HAVING count(*) = {columns.Count} AND sum({isOfTheKey}) = {columns.Count}";
+    }
 
     // How many checks of a name there are, as Goodb writes them. One that is written in another way is not counted, so the
     // script stops; and so it does when what was dropped was not the one that was.
