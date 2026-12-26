@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Language — session values and policies (041)
+
+- `session tenant_id: Uuid;` declares a value that a session holds, read as `session::tenant_id` in `@default`, policies and
+  units, and given with `OpenSessionAsync(new SchoolSessionValues { TenantId = … })`.
+- `@postgres::policy(condition)` in front of an `entity`, an `abstract entity` or a `trait` is a row level security policy;
+  `@policy(condition)` has to hold on every database, so SQLite refuses it. New diagnostics: `ORM355` to `ORM361`.
+- Migrations have `create`, `alter` and `drop session`, and `add` and `remove @policy(…)`; removing one needs
+  `--allow-destructive`.
+
+### Grammar — session values (041)
+
+- Tree-sitter: `session` declarations in schemas and migrations, and `session::name`. TextMate highlights the same words. The
+  Zed extension pins it, as version 0.5.0.
+
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
 - A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.
