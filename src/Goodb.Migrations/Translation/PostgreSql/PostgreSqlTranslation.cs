@@ -27,6 +27,10 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
     public string Written(TableRef table, ConstraintDef constraint) =>
         PostgreSqlRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));
 
+    public string? Written(PolicyDef policy) => PostgreSqlRenderer.PolicyComment(policy);
+
+    public string? SettingOf(string name) => name;
+
     // A table or an index of one schema, or a column or a constraint of one table.
     public bool NamesClash(IReadOnlyList<PhysicalTable> tables)
     {

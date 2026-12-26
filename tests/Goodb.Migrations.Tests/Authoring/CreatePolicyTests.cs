@@ -121,6 +121,7 @@ public class CreatePolicyTests
             .Contains("// alter session tenant_id: Uuid @setting(\"legacy.tenant\");");
 
         await Assert.That(Lines(gone)).Contains("// drop session tenant_id;");
+
         await Assert.That(Running(gone).Any(x => x.Contains("drop session"))).IsFalse();
     }
 

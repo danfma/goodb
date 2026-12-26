@@ -309,6 +309,7 @@ public sealed class DisposeDuringCallConformanceTests
             [],
             new PolicyCheck(new PostgreSqlPolicyOptions())
         );
+
         await session.BeginAsync();
         await session.ExecuteAsync(SetQuantity(9));
         var failed = false;

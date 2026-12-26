@@ -69,6 +69,7 @@ public sealed class PolicyMigrationConformanceTests
         var report = await database.ApplyAsync(created);
 
         await Assert.That(report.Refusal?.Message).Contains("has a '@policy'");
+
         await Assert
             .That(await database.RowsAsync("SELECT sql FROM sqlite_schema WHERE name = 'app.note'"))
             .IsEmpty();
@@ -137,7 +138,9 @@ public sealed class PolicyMigrationConformanceTests
         await Assert
             .That(await SeenAsync(database, "school.memo", "school", North))
             .IsEqualTo("1,2");
+
         await Assert.That(await SeenAsync(database, "school.memo", "school", South)).IsEqualTo("3");
+
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("memo.memo_policy");
     }
 

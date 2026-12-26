@@ -136,6 +136,7 @@ What is compared:
 | `@concurrency` | As a mark of its own: it gives `DEFAULT 0` as `@default(0)` does, but data statements treat it otherwise |
 | Constraints | By what they say (kind, members, expression) and by the name the database has for them, written or derived |
 | Collections of entities (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded. So neither are their options (`@order_by` and `@key` before [034](../034-collections/spec.md)). A collection of values ([037](../037-value-collections/spec.md)) is a column, and is compared as one |
+| Session values and policies ([041](../041-policies/spec.md)) | By name, type and setting, and by the name and condition of the policy, as the database holds them |
 | Kept things | Left out of the comparison, listed by `status`. They have [no foreign key](#keep-restore-drop) |
 
 A derived name comes from the table, the columns and the kind, never from the order of declarations (`booking_check` for
@@ -1210,7 +1211,8 @@ schema at that point** is missing; lists constraints it does not find by name, a
 columns (nothing will remove them: `remove constraint "…"` in a new migration does); does not compare types; and says that
 data and `sql` statements in those files did not run. A kept table or column that is missing is listed and does not
 refuse: a database made of a schema has none. A `unique` that the database folded into another is
-[not looked for](#the-check-the-design-stands-on).
+[not looked for](#the-check-the-design-stands-on). A table that its policy does not hold is listed
+([041](../041-policies/spec.md)).
 
 **Names from older versions of Goodb.** A database may hold a key or `unique` under another name than the files derive.
 PostgreSQL SQL therefore looks a constraint up **by name, and a primary key, `unique` or foreign key also by kind and

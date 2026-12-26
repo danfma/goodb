@@ -29,6 +29,13 @@ public sealed class PolicyReachConformanceTests
         return list;
     }
 
+    private static async Task RefusedAsync(string state, Func<Task> write)
+    {
+        var refused = await Assert.That(write).Throws<PostgresException>();
+
+        await Assert.That(refused!.SqlState).IsEqualTo(state);
+    }
+
     private static CrateKey CrateOf(Guid tenant, int level = 1) => new(tenant, 1, level);
 
     private static async Task<IsolatedSchool> SeededAsync()
@@ -150,10 +157,13 @@ public sealed class PolicyReachConformanceTests
         await Assert
             .That(joined.Select(x => x.Label))
             .IsEquivalentTo(ValuesOf("north 1", "north 2"));
+
         await Assert.That(joined.Select(x => x.Id).Distinct().Single()).IsEqualTo(1);
+
         await Assert
             .That(leftJoined.Select(x => $"{x.Label}:{x.Note}"))
             .IsEquivalentTo(ValuesOf("north 1:parcel 1", "north 2:parcel 1"));
+
         await Assert.That(noted).IsEmpty();
     }
 
@@ -185,6 +195,7 @@ public sealed class PolicyReachConformanceTests
         var peeked = await ListAsync(session.ReachPeeked());
 
         await Assert.That(shouted).IsEmpty();
+
         await Assert
             .That(peeked.Select(x => x.Label))
             .IsEquivalentTo(ValuesOf("north 1", "north 2"));
@@ -205,10 +216,13 @@ public sealed class PolicyReachConformanceTests
         await Assert.That(changed).IsEqualTo(0);
         await Assert.That(shrunk).IsNull();
         await Assert.That(first!.TenantId).IsEqualTo(North);
+
         await Assert
             .That((await ListAsync(session.ReachCrates())).Select(x => x.Label))
             .IsEquivalentTo(ValuesOf("NORTH 1", "NORTH 2"));
+
         await Assert.That(emptied).IsEqualTo(0);
+
         await AssertSouthUntouchedAsync(school, before);
     }
 
@@ -236,15 +250,20 @@ public sealed class PolicyReachConformanceTests
         var tags = new HashSet<string> { "planted" };
         var prices = new Dictionary<string, decimal>();
 
-        await Assert
-            .That(async () => await session.ReachAddCrate(South, 2, 1, "planted", 1, tags, prices))
-            .Throws<PostgresException>();
-        await Assert
-            .That(async () => await session.ReachPut(South, 1, 1, "planted", 1, tags, prices))
-            .Throws<PostgresException>();
-        await Assert
-            .That(async () => await session.ReachAddBoth(South, 2, 1, 2, tags, prices))
-            .Throws<PostgresException>();
+        await RefusedAsync(
+            PostgresErrorCodes.InsufficientPrivilege,
+            async () => await session.ReachAddCrate(South, 2, 1, "planted", 1, tags, prices)
+        );
+
+        await RefusedAsync(
+            PostgresErrorCodes.InsufficientPrivilege,
+            async () => await session.ReachPut(South, 1, 1, "planted", 1, tags, prices)
+        );
+
+        await RefusedAsync(
+            PostgresErrorCodes.InsufficientPrivilege,
+            async () => await session.ReachAddBoth(South, 2, 1, 2, tags, prices)
+        );
 
         await AssertSouthUntouchedAsync(school, before);
     }
@@ -271,11 +290,10 @@ public sealed class PolicyReachConformanceTests
         await using var session = await school.OpenAsync(North);
 
         // The foreign key holds the tenant of the row, so the north has no such crate to point to.
-        await Assert
-            .That(async () =>
-                await session.ReachAddParcel(2, 9, new CrateKey(North, 9, 9), "planted")
-            )
-            .Throws<PostgresException>();
+        await RefusedAsync(
+            PostgresErrorCodes.ForeignKeyViolation,
+            async () => await session.ReachAddParcel(2, 9, new CrateKey(North, 9, 9), "planted")
+        );
 
         await AssertSouthUntouchedAsync(school, before);
     }
@@ -351,9 +369,10 @@ public sealed class PolicyReachConformanceTests
         await Assert.That(own.Label).IsEqualTo("north 1");
 
         // The parcel of the south holds the id alone, which the insert conflicts with.
-        await Assert
-            .That(async () => await session.ReachPutParcel(101, 1, CrateOf(North), "taken"))
-            .Throws<PostgresException>();
+        await RefusedAsync(
+            PostgresErrorCodes.InsufficientPrivilege,
+            async () => await session.ReachPutParcel(101, 1, CrateOf(North), "taken")
+        );
 
         var ignored = await session.ReachPutParcelOnce(101, 1, CrateOf(North), "taken");
 
@@ -376,6 +395,7 @@ public sealed class PolicyReachConformanceTests
             new HashSet<string>(),
             new Dictionary<string, decimal>()
         );
+
         var moved = await session.ReachMoveStock(North, 1, from: 1, to: 2);
         var dropped = await session.ReachDrop(South, 101);
 

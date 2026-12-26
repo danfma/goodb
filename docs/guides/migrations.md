@@ -313,6 +313,29 @@ The owner of a trusted extension cannot move it: that is `ORM253` too. A server 
 catalogue allows; `apply` then says the error of the database with the same code, and the migration is rolled back. A
 `script` carries the same guards, and stops at an extension that is active elsewhere.
 
+## Session Values And Policies
+
+`create` writes the [session values and policies](multi-tenancy.md) of the schema: a session value before what reads it, and
+a policy in front of the entity it holds.
+
+```
+create session tenant_id: Uuid;
+
+create @postgres::policy(tenant_id == session::tenant_id)
+entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }
+```
+
+| Statement | Does |
+| --- | --- |
+| `create session x: T @setting("a.b");` | Declares the value; without `@setting`, the setting takes the name of the module and of the value |
+| `alter session x: T @setting("a.b");` | States the value again, whole; what reads it is written again |
+| `drop session x;` | Removes it, once nothing reads it |
+| `alter entity E { add @postgres::policy(…); }` | Joins the condition to the policy of the table with `AND` |
+| `alter entity E { remove @postgres::policy(…); }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
+
+`create` writes by itself only what narrows. A policy that leaves the schema or changes is a comment in the file, for you to
+decide. SQLite passes over `@postgres::policy`, and refuses the migration that brings a `@policy`.
+
 ## Functions That Are Missing
 
 On PostgreSQL, `status` says which [functions that the schema declares](goodbql-schema.md#functions-of-the-database) the

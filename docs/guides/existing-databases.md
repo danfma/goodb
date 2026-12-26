@@ -127,6 +127,11 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
 - It **lists**, without refusing, the constraints that it does not find by name, such as a foreign key that is there under
   another name, or is not there at all. No later migration creates them. A later migration that renames or removes a `check`,
   a `unique` or a key looks for it by name (a `unique` or a key also by its columns), and fails when it finds none.
+- It **lists** too, without refusing, each table that the policy of its entity does not hold: the policy is missing, is not
+  the one of the schema, or row level security is off. The program refuses to run over such a table. Run the statements of
+  that policy that `goodb migration script` gives, after dropping one of that name if it is there. It does not look at the
+  roles of the policy, nor at the other policies of the table: the program does, when it starts to use the table. See
+  [multi-tenancy](multi-tenancy.md#migrations).
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 

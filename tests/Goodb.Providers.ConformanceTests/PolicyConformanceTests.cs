@@ -177,10 +177,12 @@ public sealed class PolicyConformanceTests
     public async Task A_query_without_from_gives_the_values_of_the_session()
     {
         await using var school = await IsolatedSchool.CreateAsync();
+
         await school.ExecuteAsOwnerAsync(
             "CREATE OR REPLACE FUNCTION public.goodb_same(value uuid) RETURNS uuid "
                 + "LANGUAGE sql IMMUTABLE AS 'SELECT value'"
         );
+
         await using var session = await school.OpenAsync(South);
 
         var who = (await ListAsync(session.IsolatedWho())).Single();
@@ -249,6 +251,7 @@ public sealed class PolicyConformanceTests
 
             await Assert.That(await school.LeftOnConnectionAsync()).IsEqualTo(("", backend));
         }
+
         await AssertSouthReadsItsOwnAsync(school);
     }
 
@@ -273,6 +276,7 @@ public sealed class PolicyConformanceTests
 
             await Assert.That(await school.LeftOnConnectionAsync()).IsEqualTo(("", backend));
         }
+
         await AssertSouthReadsItsOwnAsync(school);
     }
 
@@ -419,9 +423,11 @@ public sealed class PolicyConformanceTests
     public async Task A_policy_that_has_to_hold_everywhere_is_refused_on_SQLite_before_a_statement()
     {
         await using var database = await ProviderHarness.CreateAsync("sqlite");
+
         await using var session = await database.Factory.OpenSessionAsync(
             IsolatedSchool.ValuesOf(North)
         );
+
         var table = new PolicedTable(
             "isolation_pupil",
             "isolation.Pupil",

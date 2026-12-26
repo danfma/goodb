@@ -157,6 +157,7 @@ public sealed class PolicyEmitTests
             );
 
         await Assert.That(binding).Contains("DEFAULT NULLIF(current_setting('app.actor', true)");
+
         await Assert.That(binding).DoesNotContain("FORCE ROW LEVEL SECURITY");
     }
 

@@ -118,7 +118,7 @@ internal sealed class MigrationRecorder(
 
         return new RecordingReport([.. recorded.Select(x => x.FileName.Label)], null)
         {
-            Notes = [.. findings.Notes, .. notRun],
+            Notes = [.. findings.Notes, .. PoliciesLacking(findings.Lacking, recorded), .. notRun],
         };
     }
 
@@ -291,6 +291,22 @@ internal sealed class MigrationRecorder(
         return $"'{_script.For(run[0].FileName.Number, run[^1].FileName.Number, drops)}'";
     }
 
+    // The program refuses to run over such a table, so the person is told what makes it right.
+    private IEnumerable<string> PoliciesLacking(
+        IReadOnlyList<LackingPolicy> lacking,
+        IReadOnlyList<ReadMigration> recorded
+    ) =>
+        lacking.Count == 0
+            ? []
+            :
+            [
+                .. lacking.Select(x =>
+                    $"{x.Table} is not held by the policy \"{x.Name}\" of the schema."
+                ),
+                "The program refuses to run over a table without its policy: run the statements of the policies that "
+                    + $"{ScriptOf(recorded)} gives, after dropping one of that name if it is there.",
+            ];
+
     // What 'apply' refuses for what the files say is not recorded either.
     private MigrationRefusal? BarredFrom(IReadOnlyList<ReadMigration> recorded)
     {
@@ -333,6 +349,7 @@ internal sealed class MigrationRecorder(
 
         var missing = new List<string>();
         var notes = new List<string>();
+        var lacking = new List<LackingPolicy>();
 
         foreach (var table in PhysicalLowering.TablesOf(state, [], _directory.Convention))
         {
@@ -347,9 +364,10 @@ internal sealed class MigrationRecorder(
 
             missing.AddRange(findings.Missing);
             notes.AddRange(findings.Notes);
+            lacking.AddRange(findings.Lacking);
         }
 
-        return new TableFindings(missing, notes);
+        return new TableFindings(missing, notes) { Lacking = lacking };
     }
 
     private async ValueTask RecordAsync(

@@ -71,7 +71,7 @@ internal sealed class HeldValues
         return new HeldValues(kept, settings);
     }
 
-    public TValues Of<TValues>()
+    public TValues RecordOf<TValues>()
         where TValues : class, ISessionValues =>
         _records.OfType<TValues>().FirstOrDefault()
         ?? throw new InvalidOperationException(

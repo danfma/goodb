@@ -1,3 +1,4 @@
+using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
@@ -66,7 +67,8 @@ internal static class PostgreSqlChangeSql
     {
         var table = Renderer.QualifyTable(change.Table);
 
-        yield return One($"DROP POLICY {Renderer.Quote(change.Name)} ON {table}", source);
+        // A database taken over by 'baseline' or 'mark' may be without it. One of another name that it has stays, and holds.
+        yield return One($"DROP POLICY IF EXISTS {Renderer.Quote(change.Name)} ON {table}", source);
 
         if (change.IsReplaced)
         {
@@ -75,16 +77,17 @@ internal static class PostgreSqlChangeSql
 
         // Row security stays while a policy that somebody else wrote still needs it.
         yield return One(
-            $"""
-            DO $goodb$ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = '{table.Replace(
-                    "'",
-                    "''"
-                )}'::regclass) THEN
-                    ALTER TABLE {table} DISABLE ROW LEVEL SECURITY;
-                END IF;
-            END $goodb$
-            """,
+            PostgreSqlText.Block(
+                $"""
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = {PostgreSqlText.Literal(
+                    table
+                )}::regclass) THEN
+                        ALTER TABLE {table} DISABLE ROW LEVEL SECURITY;
+                    END IF;
+                END
+                """
+            ),
             source
         );
     }

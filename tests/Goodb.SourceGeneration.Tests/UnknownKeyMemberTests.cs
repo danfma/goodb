@@ -44,6 +44,7 @@ public sealed class UnknownKeyMemberTests
             .Results.Single();
 
         await Assert.That(result.Exception).IsNull();
+
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM031");
     }
 }

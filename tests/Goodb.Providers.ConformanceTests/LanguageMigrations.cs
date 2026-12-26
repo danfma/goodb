@@ -51,6 +51,10 @@ internal static class LanguageMigrations
     public static PreparedDirectory SqliteDirectory(params string[] texts) =>
         Read(Files(texts), SqliteMigrationDatabase.Instance);
 
+    public static PreparedDirectory SqliteDirectory(
+        params (string Name, string Text)[] migrations
+    ) => Read(Named(migrations), SqliteMigrationDatabase.Instance);
+
     private static PreparedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files) =>
         Read(files, PostgreSqlMigrationDatabase.Instance);
 

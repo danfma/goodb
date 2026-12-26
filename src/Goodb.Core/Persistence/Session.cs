@@ -32,7 +32,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     }
 
     public TValues SessionValues<TValues>()
-        where TValues : class, ISessionValues => values.Of<TValues>();
+        where TValues : class, ISessionValues => values.RecordOf<TValues>();
 
     public void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
         values.Require(tables, db.HoldsPolicies);

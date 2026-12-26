@@ -1,18 +1,20 @@
 using System.Collections.Concurrent;
 using Goodb.Abstractions.Querying;
+using Goodb.PostgreSql;
 using Npgsql;
 
 namespace Goodb.Provider.PostgreSql;
 
 /// <summary>
 /// Asks the database whether its policies hold the role that connects (041), once for each table of a data source that
-/// is found to be held. What is not held is asked again, so that a repair is seen.
+/// is found to be held: what somebody undoes by hand after that is not seen until the program starts again. What is not
+/// held is asked again, so that a repair is seen.
 /// </summary>
 internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
 {
     // row_security_active is false for a superuser, a role with BYPASSRLS and, without FORCE, the owner. Permissive
     // policies are joined with OR, so another one that applies to the role would widen what Goodb's allows.
-    private const string Question = """
+    private static readonly string Question = $"""
         SELECT current_user::text,
                c.relrowsecurity,
                row_security_active(c.oid),
@@ -22,8 +24,7 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
                    AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
                                 WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'MEMBER') END)),
                EXISTS (SELECT 1 FROM pg_policy p
-                 WHERE p.polrelid = c.oid AND p.polname = $2 AND p.polpermissive AND p.polcmd = '*'
-                   AND obj_description(p.oid, 'pg_policy') = $3
+                 WHERE p.polrelid = c.oid AND p.polname = $2 AND {PolicyCatalog.IsWritten("$3")}
                    AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
                                 WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'USAGE') END))
           FROM pg_class c
@@ -80,7 +81,8 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
         {
             throw new InvalidOperationException(
                 $"The table {table.Table} of '{table.Entity}' does not have row level security with the policy "
-                    + $"\"{table.Policy}\". Apply the schema or the migrations that create it."
+                    + $"\"{table.Policy}\". Apply the schema or the migrations that create it; for a "
+                    + "table that was there before them, run the statements of the policy that 'goodb migration script' gives."
             );
         }
 

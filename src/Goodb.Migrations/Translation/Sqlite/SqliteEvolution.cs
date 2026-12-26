@@ -24,17 +24,14 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
     // The tables that the database has, by what their entity is.
     private readonly Dictionary<int, SqliteShape> _tables = [];
 
+    // The tables are taken as they become also when there is no SQL: a person may record the migration without running it,
+    // and those that come after it start from there.
     public UnitChanges Change(
         ReplayUnit unit,
         IReadOnlyList<PhysicalTable> before,
         IReadOnlyList<PhysicalTable> after
     )
     {
-        if (UnheldPolicyOf(after) is { } unheld)
-        {
-            return new UnitChanges([], unheld);
-        }
-
         var origins = MemberOrigins.Of(unit);
         var will = after.ToDictionary(x => x.Id);
         var dropped = _tables.Keys.Where(x => !will.ContainsKey(x)).Order().ToList();
@@ -57,6 +54,8 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
             if (problem is not null)
             {
+                TakeAsMade(unit.After, after);
+
                 return new UnitChanges(changes, problem);
             }
 
@@ -70,7 +69,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             _tables[shape.Table.Id] = shape;
         }
 
-        return new UnitChanges(changes, null);
+        return new UnitChanges(changes, UnheldPolicyOf(before, after));
     }
 
     // SQLite has no extensions.
@@ -93,15 +92,26 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
     }
 
     // SQLite has no row level security: a table whose policy has to hold everywhere would be open to every row.
-    private static string? UnheldPolicyOf(IReadOnlyList<PhysicalTable> tables)
+    // Only the change that brings the policy is refused, not every one after it.
+    private static string? UnheldPolicyOf(
+        IReadOnlyList<PhysicalTable> before,
+        IReadOnlyList<PhysicalTable> after
+    )
     {
-        var guarded = tables.FirstOrDefault(x => x.Declared.Policy is { HoldsEverywhere: true });
+        var known = before.Where(HasPolicyOfEveryDatabase).Select(x => x.Id).ToHashSet();
+
+        var guarded = after.FirstOrDefault(x =>
+            HasPolicyOfEveryDatabase(x) && !known.Contains(x.Id)
+        );
 
         return guarded is null
             ? null
             : $"\"{guarded.Table.Name}\" has a '@policy', which SQLite cannot hold; write "
                 + "'@postgres::policy' if SQLite may keep its rows without it";
     }
+
+    private static bool HasPolicyOfEveryDatabase(PhysicalTable table) =>
+        table.Declared.Policy is { HoldsEverywhere: true };
 
     private DropSqliteTable Drop(int table)
     {

@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Translation;
@@ -32,6 +33,14 @@ internal static class SchemaOutline
             state
                 .Modules.Select(x => $"module {x.ModuleName}")
                 .Concat(counted)
+                .Concat(
+                    state.Modules.SelectMany(module =>
+                        module.Sessions.Select(x =>
+                            $"session {module.ModuleName}.{x.Name}: {x.DslType}, "
+                            + $"setting {database.SettingOf(x.Setting) ?? "none"}"
+                        )
+                    )
+                )
                 .Concat(
                     state.Extensions.Select(x =>
                         $"{(x.KeptSince is null ? "" : "kept ")}extension {x.Name} in {x.Schema}"
@@ -67,7 +76,7 @@ internal static class SchemaOutline
             var optionality = column.NotNull ? "required" : "optional";
 
             yield return $"member {entity}.{member}: column {column.Name}, {column.DslType}, {optionality}, "
-                + $"default {column.Default ?? "none"}{(column.IsGenerated ? ", generated" : "")}";
+                + $"default {DefaultOf(column, database)}{(column.IsGenerated ? ", generated" : "")}";
         }
 
         foreach (var constraint in database.ConstraintsKept(table))
@@ -83,5 +92,15 @@ internal static class SchemaOutline
 
             yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}";
         }
+
+        if (table.Declared.Policy is { } policy && database.Written(policy) is { } written)
+        {
+            yield return $"policy of {entity}: {policy.Name}, {written}";
+        }
     }
+
+    private static string DefaultOf(ColumnDef column, IDatabaseTranslation database) =>
+        column.SessionDefault is { } session && database.SettingOf(session.Setting) is { } setting
+            ? $"the setting {setting}"
+            : column.Default ?? "none";
 }

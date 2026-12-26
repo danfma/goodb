@@ -106,6 +106,7 @@ public static class SchemaInitializer
         {
             await ExecuteAsync(db, binding.AddForeignKeysSql(db.Dialect), cancellationToken)
                 .ConfigureAwait(false);
+
             await ExecuteAsync(db, binding.AddPolicySql(db.Dialect), cancellationToken)
                 .ConfigureAwait(false);
         }

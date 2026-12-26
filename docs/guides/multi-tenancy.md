@@ -129,14 +129,15 @@ The `goodb migration` command writes and applies session values and policies:
 - `create` never removes or changes a policy by itself. It writes that as a comment for you to decide.
 - `remove @postgres::policy(…);` is destructive: `apply` needs `--allow-destructive`.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
-- `status` compares the schema with the migrations, not with the database. `baseline` and `mark` run nothing: a database
-  that has the tables but not the policies is refused at the first use of the entity.
+- `status` compares the schema with the migrations, not with the database. `baseline` runs nothing, and
+  lists the tables that their policy does not hold. `mark` looks at nothing. Either way, such a table is refused at the
+  first use of the entity.
 
 ## SQLite
 
 | The entity has | What happens on SQLite |
 | --- | --- |
-| `@policy` | applying the schema, applying a migration and running a unit over it are refused, with an error that names `@postgres::policy` |
+| `@policy` | applying the schema, applying the migration that brings the policy and running a unit over it are refused, with an error that names `@postgres::policy` |
 | `@postgres::policy` | everything runs, **without the isolation** |
 | both | refused, as with `@policy` |
 

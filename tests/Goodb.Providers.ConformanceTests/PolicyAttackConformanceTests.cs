@@ -290,6 +290,7 @@ public sealed class PolicyAttackConformanceTests
             .That(async () =>
             {
                 await using var session = await OpenBranchAsync(school, string.Empty);
+
                 await ListAsync(session.StallList());
             })
             .Throws<ArgumentException>();
@@ -299,9 +300,11 @@ public sealed class PolicyAttackConformanceTests
     public async Task A_session_value_that_PostgreSQL_cannot_hold_fails_the_statement()
     {
         await using var school = await IsolatedSchool.CreateAsync();
+
         await school.ExecuteAsOwnerAsync(
             "INSERT INTO stalls.stall (id, branch, name) VALUES (1, 'south', 's')"
         );
+
         await using var session = await OpenBranchAsync(school, "south\0north");
 
         await Assert
@@ -321,6 +324,7 @@ public sealed class PolicyAttackConformanceTests
             .Throws<PostgresException>();
 
         await Assert.That(taken!.SqlState).IsEqualTo(PostgresErrorCodes.UniqueViolation);
+
         await Assert.That(taken.ToString()).DoesNotContain("pupil 101");
         await Assert.That(taken.ToString()).DoesNotContain(South.ToString());
     }

@@ -362,6 +362,7 @@ internal static class AnnotationReader
         tokens.Advance(); // 'session'
         tokens.Advance(); // '::'
         var value = tokens.Advance();
+
         var written = SessionExpression.Prefix + value.Text;
         tokens.Said?.Word(value, NameKind.SessionValue);
 

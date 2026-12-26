@@ -28,6 +28,12 @@ internal interface IDatabaseTranslation
     /// <summary>A constraint as the database is told it, with its name, its columns and what it says.</summary>
     string Written(TableRef table, ConstraintDef constraint);
 
+    /// <summary>What the database is told of a policy (041); null for one that holds none.</summary>
+    string? Written(PolicyDef policy);
+
+    /// <summary>The setting of the database that holds a session value (041); null for one that has no settings.</summary>
+    string? SettingOf(string name);
+
     /// <summary>
     /// Whether two things have one name in these tables, as the database names things: a state between statements that
     /// only make sense together.

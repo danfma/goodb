@@ -73,6 +73,13 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             notes.AddRange(ConstraintsLacking(real, table, quoted));
         }
 
+        if (isLive && table.Declared.Policy is { HoldsEverywhere: true })
+        {
+            notes.Add(
+                $"{quoted} has a '@policy', which SQLite cannot hold: the program refuses to run over it."
+            );
+        }
+
         return new TableFindings(missing, notes);
     }
 

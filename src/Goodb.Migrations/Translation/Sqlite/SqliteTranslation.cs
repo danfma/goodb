@@ -25,6 +25,10 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     public string Written(TableRef table, ConstraintDef constraint) =>
         SqliteRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));
 
+    public string? Written(PolicyDef policy) => null;
+
+    public string? SettingOf(string name) => null;
+
     // Tables are names of the database and columns names of their table, both without regard to the case of letters.
     // A constraint has no name that another could not have.
     public bool NamesClash(IReadOnlyList<PhysicalTable> tables)

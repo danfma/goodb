@@ -51,6 +51,7 @@ public sealed class PolicyWaysInTests
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM358"]);
+
         await Assert
             .That(diagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture))
             .Contains("'@sqlite::policy' is refused");

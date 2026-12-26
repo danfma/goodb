@@ -2,6 +2,8 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
+using Goodb.PostgreSql;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -38,6 +40,13 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (k.conkey) "
         + OfTable
         + "AND k.contype = 'f' AND a.attname = $3::name";
+
+    private static readonly string Policy =
+        "SELECT p.polname::text FROM pg_catalog.pg_policy p "
+        + "JOIN pg_catalog.pg_class c ON c.oid = p.polrelid "
+        + OfTable
+        + "AND p.polname = $3::name AND c.relrowsecurity "
+        + $"AND {PolicyCatalog.IsWritten("$4")}";
 
     /// <inheritdoc/>
     public async ValueTask<TableFindings> LookForAsync(
@@ -91,7 +100,11 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             );
         }
 
-        return new TableFindings(missing, notes);
+        var lacking = isLive
+            ? await PolicyLackingAsync(looked, table, cancellationToken).ConfigureAwait(false)
+            : [];
+
+        return new TableFindings(missing, notes) { Lacking = lacking };
     }
 
     private async ValueTask<bool> IsThereAsync(
@@ -166,6 +179,28 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         }
 
         return notes;
+    }
+
+    // A policy of another condition, or that Goodb did not write, is not that of the schema.
+    private async ValueTask<IReadOnlyList<LackingPolicy>> PolicyLackingAsync(
+        LookedTable table,
+        PhysicalTable expected,
+        CancellationToken cancellationToken
+    )
+    {
+        if (expected.Declared.Policy is not { } policy)
+        {
+            return [];
+        }
+
+        var found = await FoundAsync(
+                Policy,
+                [table.Schema, table.Name, policy.Name, PostgreSqlRenderer.PolicyComment(policy)],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return found.Count == 0 ? [new LackingPolicy(table.ToString(), policy.Name)] : [];
     }
 
     private async ValueTask<IReadOnlyList<string>> FoundAsync(

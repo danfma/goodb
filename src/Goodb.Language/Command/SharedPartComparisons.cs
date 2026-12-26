@@ -106,7 +106,8 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     {
         var given = written.FirstOrDefault(x => x.Column == claim.Column)?.Value;
 
-        // Every parameter of a command that is assigned as it is comes from the caller: itself, a binding or a literal.
+        // Every parameter of a command that is assigned as it is comes from the caller: itself, a binding, a literal or a
+        // value of the session (041), which is how a key of another tenant is refused.
         if (claim.Input is { } input && given is ParamValue parameter)
         {
             LeaveToCSharp(claim, input, parameter);

@@ -15,6 +15,7 @@ namespace Goodb.SourceGeneration.Replay;
 internal sealed class ReplayedModule
 {
     private ModuleVersion? _version;
+
     private ImmutableSortedDictionary<string, ReplayedSession> _sessions =
         ImmutableSortedDictionary.Create<string, ReplayedSession>(StringComparer.Ordinal);
 
