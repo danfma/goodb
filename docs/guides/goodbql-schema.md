@@ -1008,6 +1008,9 @@ entity Product {
 The member is in the entity and in every shape that takes it. The column is `NOT NULL` and its default in the database is the
 empty collection, so adding the member to a table with rows needs no value.
 
+**The order of a `Map`.** The order of its entries is not kept: PostgreSQL gives them in the order of its own that `jsonb`
+has, SQLite in the order they were inserted. Do not depend on either; sort the entries in C# where the order matters.
+
 **Types.** An element or a value of a `Map` is a `String`, `Char`, `Byte`, `Short`, `Int`, `Long`, `Decimal`, `Bool`, `Uuid`,
 `DateTime`, `LocalDateTime`, `Date` or `Time`, an alias of one, or a scalar without constraints over one. A key of a `Map` is any
 of these but `Decimal`, because `1.5` and `1.50` are one key in C# and two in JSON. `Float`, `Double`, `Json` and `JsonText` are
