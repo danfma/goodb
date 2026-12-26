@@ -1,3 +1,4 @@
+using System;
 using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,10 +19,19 @@ public static class GoodbPostgres
     public static ISessionFactory CreateSessionFactory(string connectionString) =>
         new SessionFactory(CreateDataSource(connectionString));
 
+    /// <summary>Creates a session factory over a data source of the driver that the application configured.</summary>
+    /// <param name="dataSource">
+    /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
+    /// </param>
+    /// <returns>A session factory.</returns>
+    public static ISessionFactory CreateSessionFactory(NpgsqlDataSource dataSource) =>
+        new SessionFactory(CreateDataSource(dataSource));
+
     /// <summary>
     /// Creates an AOT-safe PostgreSQL <see cref="IDataSource"/> over the Npgsql slim builder
     /// (<see cref="NpgsqlSlimDataSourceBuilder"/>) — no dynamic JSON, no reflection-based mapping
-    /// (research §2).
+    /// (research §2). <c>SSL Mode</c> means what it means to Npgsql: without one, the connection is encrypted
+    /// when the server offers it.
     /// </summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
     /// <returns>An open-able data source.</returns>
@@ -29,8 +39,34 @@ public static class GoodbPostgres
     {
         var builder = new NpgsqlSlimDataSourceBuilder(connectionString);
         builder.EnableArrays(); // collections travel as one array per column
+        builder.EnableTransportSecurity(); // without it, "prefer" connects in clear text and says nothing
 
-        return new PostgreSqlDataSource(builder.Build(), NamesTimeLimit(connectionString));
+        return new PostgreSqlDataSource(
+            builder.Build(),
+            NamesTimeLimit(connectionString),
+            ownsDataSource: true
+        );
+    }
+
+    /// <summary>
+    /// Creates an <see cref="IDataSource"/> over a data source of the driver that the application configured, for what
+    /// a connection string does not say, such as certificates and passwords that change, or to share its connections.
+    /// </summary>
+    /// <param name="dataSource">
+    /// The data source, which stays the caller's to dispose. One built with <see cref="NpgsqlSlimDataSourceBuilder"/> needs
+    /// <see cref="NpgsqlSlimDataSourceBuilder.EnableArrays"/>, and
+    /// <see cref="NpgsqlSlimDataSourceBuilder.EnableTransportSecurity"/> to encrypt.
+    /// </param>
+    /// <returns>An open-able data source.</returns>
+    public static IDataSource CreateDataSource(NpgsqlDataSource dataSource)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+
+        return new PostgreSqlDataSource(
+            dataSource,
+            NamesTimeLimit(dataSource.ConnectionString),
+            ownsDataSource: false
+        );
     }
 
     // Read from the text: the driver answers its default for a limit that is not written.
@@ -61,6 +97,24 @@ public static class GoodbPostgres
     )
     {
         await using var dataSource = CreateDataSource(connectionString);
+        await EnsureCreatedAsync(dataSource, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies the generated initial schema, as <see cref="EnsureCreatedAsync(string, CancellationToken)"/> does, over a
+    /// data source that stays open.
+    /// </summary>
+    /// <param name="dataSource">A data source of this provider, as the sessions are opened from.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the schema has been applied.</returns>
+    /// <exception cref="System.InvalidOperationException">
+    /// An extension cannot be activated (<c>ORM252</c> to <c>ORM254</c>); nothing was changed.
+    /// </exception>
+    public static async ValueTask EnsureCreatedAsync(
+        IDataSource dataSource,
+        CancellationToken cancellationToken = default
+    )
+    {
         await using var db = await dataSource.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await SchemaInitializer

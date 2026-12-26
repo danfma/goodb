@@ -4,6 +4,23 @@ A session is a connection that runs your queries and mutations. It is stateless:
 every read, `GetAsync` included, goes to the database. Two reads of the same key are two statements and two instances; keep the
 first one if you need it again. Opening a session does not begin a transaction.
 
+## Connecting To PostgreSQL
+
+`GoodbPostgres.CreateSessionFactory` takes a connection string, or a data source of Npgsql that you configured, for what a
+string does not say, such as a certificate, a password that changes, or connections that are shared with other code:
+
+```csharp
+await using var dataSource = new NpgsqlDataSourceBuilder(connectionString).Build();
+await using var factory = GoodbPostgres.CreateSessionFactory(dataSource);
+```
+
+- The data source stays yours: disposing the factory does not dispose it.
+- `GoodbPostgres.EnsureCreatedAsync` takes the result of `GoodbPostgres.CreateDataSource(dataSource)`.
+- `NpgsqlSlimDataSourceBuilder` leaves features out. Call `EnableArrays()` on it, which collections need, and
+  `EnableTransportSecurity()` to encrypt.
+- With a connection string, `SSL Mode` means what it means to Npgsql: without one, the connection is encrypted when the server
+  offers it, and is not when it does not. Use `SSL Mode=VerifyFull` where it has to be.
+
 ## One Unit, One Commit
 
 Outside a transaction, each unit commits on its own as soon as it completes:
