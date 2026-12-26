@@ -103,21 +103,43 @@ public sealed class NarrowingTests
     }
 
     [Test]
-    public async Task A_member_is_not_held_by_the_key_of_an_entity_that_comes_later()
+    [Arguments("alter seat: Late;", "seat")]
+    [Arguments("alter room: Late;", "room")]
+    [Arguments("alter n: Late;", "n")]
+    [Arguments("alter n: Late; rename n to m;", "m")]
+    [Arguments("alter n: Sooner; alter n: Late;", "n")]
+    public async Task A_member_is_not_held_by_the_key_of_an_entity_that_comes_later(
+        string changes,
+        string member
+    )
     {
         await Assert
             .That(
                 Replayed.Said(
                     Hall,
-                    "module hall;alter entity Ticket { alter seat: Late; } create @primary(a, b) entity Late { a: Int; b: Int; }"
+                    $"module hall;alter entity Ticket {{ {changes} }} create @primary(a, b) entity Late {{ a: Int; b: Int; }}"
                 )
             )
-            .Contains("Ticket.seat would be held by other columns than it is");
+            .Contains(
+                $"Ticket.{member} would be held by other columns than it is; write it with 'declare'."
+            );
     }
 
     [Test]
     [Arguments("alter entity Ticket { alter seat: Seat?; }")]
     [Arguments("alter entity Ticket { alter room: Room?; }")]
+    [Arguments(
+        "alter entity Ticket { alter room: Late; } create entity Late { id: Int @primary; }"
+    )]
+    [Arguments(
+        "alter entity Ticket { alter n: Late; alter n: Int; } create @primary(a, b) entity Late { a: Int; b: Int; }"
+    )]
+    [Arguments(
+        "alter entity Ticket { alter n: Late; drop n; } create @primary(a, b) entity Late { a: Int; b: Int; }"
+    )]
+    [Arguments(
+        "declare { alter entity Ticket { alter n: Late; } create @primary(a, b) entity Late { a: Int; b: Int; } } run { sql { SELECT 1 } }"
+    )]
     [Arguments("declare { alter entity Ticket { alter seat: Stool; } } run { sql { SELECT 1 } }")]
     public async Task A_member_that_keeps_its_key_and_a_change_in_declare_are_taken(
         string migration

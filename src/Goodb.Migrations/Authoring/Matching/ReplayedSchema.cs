@@ -86,26 +86,6 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             .. state.Entities.Where(x => x.Module == module).Select(WithoutGone),
         ];
 
-    // A kept entity without its references to entities that were dropped: a new one of the name is not what they mean,
-    // and a key that has one of them can be held no more.
-    private static EntityModel WithoutGone(KeptEntity kept)
-    {
-        var gone = kept
-            .References.Where(x => x.Target!.Entity is null)
-            .Select(x => x.Member)
-            .ToHashSet();
-
-        return kept.Entity with
-        {
-            References = new EquatableArray<ReferenceModel>([
-                .. kept.Entity.References.Where(x => !gone.Contains(x.Name)),
-            ]),
-            Constraints = new EquatableArray<ConstraintModel>([
-                .. kept.Entity.Constraints.Where(x => !x.Targets.Any(gone.Contains)),
-            ]),
-        };
-    }
-
     /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>
     public ModuleShape Moved(ModuleShape module, ModuleShape? project)
     {
@@ -126,4 +106,24 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     /// <summary>The database schema that a module has, whatever its entities are.</summary>
     public string SchemaOf(string module) =>
         EntityTables.SchemaOf(module, AnnotatedSchemaOf(module), convention);
+
+    // A kept entity without its references to entities that were dropped: a new one of the name is not what they mean,
+    // and a key that has one of them can be held no more.
+    private static EntityModel WithoutGone(KeptEntity kept)
+    {
+        var gone = kept
+            .References.Where(x => x.Target!.Entity is null)
+            .Select(x => x.Member)
+            .ToHashSet();
+
+        return kept.Entity with
+        {
+            References = new EquatableArray<ReferenceModel>([
+                .. kept.Entity.References.Where(x => !gone.Contains(x.Name)),
+            ]),
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. kept.Entity.Constraints.Where(x => !x.Targets.Any(gone.Contains)),
+            ]),
+        };
+    }
 }
