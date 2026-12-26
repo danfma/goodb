@@ -1,5 +1,4 @@
 using Goodb.LanguageServer.Documents;
-using Goodb.LanguageServer.Projects;
 using Goodb.LanguageServer.Protocol;
 using Goodb.LanguageServer.Workspaces;
 
@@ -42,7 +41,7 @@ internal sealed class DocumentSynchronization(
 
                 break;
             case "workspace/didChangeWatchedFiles":
-                TakeDiskChanges(DocumentParameters.ReadDiskChanges(parameters));
+                _state = _state.WithChanged(DocumentParameters.ReadDiskChanges(parameters));
 
                 break;
         }
@@ -78,19 +77,6 @@ internal sealed class DocumentSynchronization(
             _state = _state.HandedOver();
             _diagnosed = _state;
         }
-    }
-
-    // A file that is read by its name has the disk read again; of another only its coming or going may matter.
-    private void TakeDiskChanges(List<DiskChange> changes)
-    {
-        if (changes.Any(x => WatchedNames.Holds(x.Uri.Path)))
-        {
-            _state = _state.WithChangedDisk();
-        }
-
-        _state = _state.WithMoved([
-            .. changes.Where(x => x.HasMoved && !WatchedNames.Holds(x.Uri.Path)).Select(x => x.Uri),
-        ]);
     }
 
     private void Change(JsonValue parameters)
