@@ -1,0 +1,89 @@
+using Goodb.LanguageServer.Documents;
+using Goodb.LanguageServer.Protocol;
+using Goodb.LanguageServer.Workspaces;
+
+namespace Goodb.LanguageServer.Sessions;
+
+/// <summary>Keeps the documents as the client has them, by its notifications.</summary>
+/// <param name="diagnosis">Diagnoses what changes.</param>
+/// <param name="encoding">What the client counts characters in.</param>
+/// <param name="isDiskWatched">Whether the client tells when a file changes on the disk.</param>
+internal sealed class DocumentSynchronization(
+    DiagnosisThread diagnosis,
+    PositionEncoding encoding,
+    bool isDiskWatched
+)
+{
+    private WorkspaceState _state = WorkspaceState.Empty;
+    private WorkspaceState _diagnosed = WorkspaceState.Empty;
+
+    /// <summary>Takes a notification; one that is not about documents changes nothing.</summary>
+    /// <exception cref="MalformedMessageException">It lacks something, or is about a document that is not open.</exception>
+    public void Take(string method, JsonValue parameters)
+    {
+        switch (method)
+        {
+            case "textDocument/didOpen":
+                _state = Unwatched(_state.With(DocumentParameters.ReadDocument(parameters)));
+
+                break;
+            case "textDocument/didChange":
+                Change(parameters);
+
+                break;
+            case "textDocument/didClose":
+                _state = Unwatched(_state.Without(DocumentParameters.ReadIdentifier(parameters)));
+
+                break;
+            case "workspace/didChangeWatchedFiles":
+                if (DocumentParameters.ReadChangedFiles(parameters).Any(WatchedFiles.Holds))
+                {
+                    _state = _state.WithChangedDisk();
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Has what changed diagnosed.</summary>
+    public void Diagnose()
+    {
+        if (_state != _diagnosed)
+        {
+            diagnosis.Take(_state);
+            _state = _state.HandedOver();
+            _diagnosed = _state;
+        }
+    }
+
+    private void Change(JsonValue parameters)
+    {
+        var uri = DocumentParameters.ReadIdentifier(parameters);
+
+        var document =
+            _state.Find(uri) ?? throw new MalformedMessageException($"'{uri.Value}' is not open");
+
+        try
+        {
+            _state = _state.With(
+                document.With(
+                    DocumentParameters.ReadVersion(parameters),
+                    DocumentParameters.ReadChanges(parameters),
+                    encoding
+                )
+            );
+        }
+        catch (MalformedMessageException)
+        {
+            // The client's text is not known any more, and the next edit would be over another one. Until it is opened
+            // again the document counts as closed.
+            _state = _state.Without(uri);
+
+            throw;
+        }
+    }
+
+    // A client that does not tell of the disk is about to look at a file, or just left one: a good time to look too.
+    private WorkspaceState Unwatched(WorkspaceState state) =>
+        isDiskWatched ? state : state.WithChangedDisk();
+}

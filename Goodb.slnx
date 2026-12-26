@@ -8,6 +8,7 @@
     <Project Path="src\Goodb.Abstractions\Goodb.Abstractions.csproj" />
     <Project Path="src\Goodb.Core\Goodb.Core.csproj" />
     <Project Path="src/Goodb.Language/Goodb.Language.csproj" />
+    <Project Path="src/Goodb.LanguageServer/Goodb.LanguageServer.csproj" />
     <Project Path="src\Goodb.Migrations\Goodb.Migrations.csproj" />
     <Project Path="src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
     <Project Path="src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
@@ -21,6 +22,7 @@
     <Project Path="tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj" />
     <Project Path="tests/Goodb.Language.AotSmokeTests/Goodb.Language.AotSmokeTests.csproj" />
     <Project Path="tests/Goodb.Language.Tests/Goodb.Language.Tests.csproj" />
+    <Project Path="tests/Goodb.LanguageServer.Tests/Goodb.LanguageServer.Tests.csproj" />
     <Project Path="tests/Goodb.Parity.Tests/Goodb.Parity.Tests.csproj" />
     <Project Path="tests/Goodb.Migrations.Tests/Goodb.Migrations.Tests.csproj" />
     <Project Path="tests/Goodb.Migrations.FunctionalTests/Goodb.Migrations.FunctionalTests.csproj" />
