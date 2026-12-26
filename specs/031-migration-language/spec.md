@@ -1135,6 +1135,29 @@ indexes and triggers, and would silently lose those made by hand. What the perso
 
 For a **new** database, `apply` to an empty file does everything, and that file is what is shipped.
 
+### What was left open, and how SQLite reads it
+
+Where the text above did not decide, the reading that cannot lose anything was taken:
+
+- **Every migration in a transaction runs with foreign keys off**, not only one that rebuilds: a `sql` block may rebuild a
+  table by hand, and with them on its `DROP TABLE` would delete the rows that cascade from it. They are checked before the
+  commit: a row without its parent refuses (`ORM244`), but for one that was there before the migration, in a table that
+  nothing rebuilt. So a `sql` `DELETE` that counts on `ON DELETE CASCADE` is refused, not done. A migration
+  `without transaction` runs with them on.
+- **A `drop` of a table is guarded as a rebuild is**: a column that the files do not have, or a view or a trigger of
+  another table that refers to it, refuses (`ORM249`). A rebuild refuses such a trigger too.
+- **A constraint that is dropped by name is checked**: what `DROP CONSTRAINT` took away must be that foreign key alone,
+  or the statement is undone and the table rebuilt (SQLite takes the first constraint of a name, which may be a `check`).
+  Where a `check` that goes shares its name with another constraint, the table is rebuilt.
+- **`remove constraint` is never scripted** (`ORM243`): it removes what is there, which a script cannot look for.
+- A rebuild keeps the row id of each row and the highest number that a `@generated` key has given. What `ANALYZE` measured
+  is not kept.
+- **The lock of a run** is the file `<database>.goodb-lock`, held open without sharing, which the system gives up with the
+  process; it is left behind. A database in memory is locked within its process. `status` takes no lock.
+- **The history** is `goodb_migration_history`; under another name for its schema, `<name>_migration_history`. A table of
+  that name that lacks its columns is refused (`ORM246`), also when it is empty.
+- A table without a column is not created until a later statement gives it one.
+
 ## `baseline`
 
 For a database that already has its tables: records the migrations up to `--through` (default: the first) as applied, without
