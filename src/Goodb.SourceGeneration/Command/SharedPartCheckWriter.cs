@@ -12,13 +12,17 @@ internal static class SharedPartCheckWriter
         "global::Goodb.Abstractions.Sessions.SharedPartMismatchException";
     private const string Instant = "global::Goodb.Abstractions.Mapping.UtcInstant";
 
-    public static void Write(SourceWriter writer, IReadOnlyList<SharedPartCheck> checks)
+    public static void Write(
+        SourceWriter writer,
+        IReadOnlyList<SharedPartCheck> checks,
+        ConvertedValues converted
+    )
     {
         foreach (var check in checks)
         {
             var name = check.Name;
 
-            writer.Open($"if ({Differs(check)})");
+            writer.Open($"if ({Differs(check, converted)})");
 
             writer.Line(
                 $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
@@ -29,10 +33,10 @@ internal static class SharedPartCheckWriter
     }
 
     // Two values differ when the database would hold two: a date and time to the microsecond.
-    private static string Differs(SharedPartCheck check)
+    private static string Differs(SharedPartCheck check, ConvertedValues converted)
     {
-        var claimed = BoundExpression.Of(check.Claimed);
-        var held = BoundExpression.Of(check.Held);
+        var claimed = BoundExpression.Of(check.Claimed, converted);
+        var held = BoundExpression.Of(check.Held, converted);
 
         return check.Claimed.Type.Name switch
         {

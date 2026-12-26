@@ -42,6 +42,13 @@ internal static class AnnotationPlacement
             return $"'@{definition.Name}' does not go on a session value, which takes '@setting(\"…\")'";
         }
 
+        if (definition.Name == AnnotationCatalog.CSharp)
+        {
+            return target.Kind == DeclarationKind.Scalar
+                ? null
+                : "'@csharp' goes on a 'scalar', whose C# type it names";
+        }
+
         if (definition.Name == AnnotationCatalog.Schema)
         {
             return target.Kind is DeclarationKind.Module or DeclarationKind.Extension

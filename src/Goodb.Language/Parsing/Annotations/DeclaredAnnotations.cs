@@ -24,7 +24,15 @@ internal sealed record DeclaredAnnotations(
 
     /// <summary>The type that <c>@postgres::column_type</c> gives the column (044), and where it stands.</summary>
     public DeclaredColumnType? ColumnType { get; init; }
+
+    /// <summary>What <c>@csharp</c> says of a scalar (045), or null.</summary>
+    public DeclaredCSharpType? CSharp { get; init; }
 }
 
 /// <summary>A column type as declared.</summary>
 internal sealed record DeclaredColumnType(DatabaseColumnType Type, LocationInfo Location);
+
+/// <summary>The C# names that <c>@csharp</c> gives.</summary>
+/// <param name="Type">The type of the user.</param>
+/// <param name="Converter">What converts it, which is the type where no converter is named.</param>
+internal sealed record DeclaredCSharpType(string Type, string Converter);

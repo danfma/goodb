@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Schema;
+
 namespace Goodb.SourceGeneration.Emit;
 
 /// <summary>
@@ -7,6 +9,45 @@ namespace Goodb.SourceGeneration.Emit;
 internal static class ValueConversion
 {
     internal const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
+
+    /// <summary>
+    /// The expression that binds a value of a type of the user (045): what its converter makes of it, and NULL, which the
+    /// converter is not given, where it may hold no value.
+    /// </summary>
+    public static string Bind(string dslType, string value, ConvertedValue converted)
+    {
+        var type = converted.Type;
+
+        if (!converted.MayBeNull)
+        {
+            return Bind(dslType, ToDatabase(type, value));
+        }
+
+        var database = dslType == "LocalDateTime" ? WallClock : type.DatabaseTypeName;
+        var present = Bind(dslType, ToDatabase(type, "__present"));
+
+        return $"{value} switch {{ {{ }} __present => {present}, _ => ({database}?)null }}";
+    }
+
+    /// <summary>
+    /// The values of a list of a type of the user, as its converter makes them. A list of one holds no null.
+    /// </summary>
+    public static string BindList(string dslType, string values, CSharpType type) =>
+        Bind(dslType, ListToDatabase(values, type));
+
+    /// <summary>The array of what the converter makes of each of <paramref name="values"/>.</summary>
+    public static string ListToDatabase(string values, CSharpType type) =>
+        "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
+        + $"{values}, static __element => __element is {{ }} __present ? {ToDatabase(type, "__present")} "
+        + ": throw new global::System.ArgumentException(\"Goodb: a list holds no null.\")))";
+
+    /// <summary>The expression of what the converter makes of <paramref name="value"/>, which is there.</summary>
+    public static string ToDatabase(CSharpType type, string value) =>
+        $"{type.ConverterName}.ToDatabase({value})";
+
+    /// <summary>The expression for the value of a type of the user that <paramref name="read"/> gives (045).</summary>
+    public static string FromDatabase(CSharpType type, string read) =>
+        $"{type.ConverterName}.FromDatabase({read})";
 
     /// <summary>The expression that binds <paramref name="value"/> as a parameter.</summary>
     public static string Bind(string dslType, string value) =>

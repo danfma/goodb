@@ -138,7 +138,7 @@ public sealed class CommandEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record CreateWidgetResult(global::System.Guid Id, string Name);"
+                "public sealed partial record CreateWidgetResult(global::System.Guid Id, string Name);"
             );
         await Assert
             .That(generated)

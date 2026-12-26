@@ -44,6 +44,13 @@
 
 - `goodb migration lock` adds the lines of files that come after all those of the lock. It asked to run itself.
 
+### Language — C# types of your own (045)
+
+- `scalar X extending Base @csharp("Type", converter: "Converter")`: the generated code has the type of the user where it had
+  that of the base, through `Goodb.Abstractions.Mapping.IDatabaseConverter<TValue, TDatabase>`. The database does not change.
+  New errors: `ORM395` to `ORM398`.
+- The generated result records are `partial`, as the entities are.
+
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
 - A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.

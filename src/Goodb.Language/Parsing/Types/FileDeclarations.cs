@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
@@ -18,9 +19,6 @@ internal enum DeclaredName
 /// <summary>A name that a file declares.</summary>
 internal sealed record NamedDeclaration(DeclaredName Kind, string Name, LocationInfo Location);
 
-/// <summary>A scalar of a file and the type it extends, as written.</summary>
-internal sealed record ScalarBase(string Name, string Base);
-
 /// <summary>An alias as a file declares it.</summary>
 /// <param name="Name">The name that is given.</param>
 /// <param name="Type">The type that it names, as written, or null for an alias that is not finished.</param>
@@ -30,6 +28,18 @@ internal sealed record AliasDeclaration(
     string Name,
     TypeReference? Type,
     bool IsOptional,
+    LocationInfo Location
+);
+
+/// <summary>A scalar as a file declares it: what the session values (041) and the units (045) of the module need of it.</summary>
+/// <param name="Name">The scalar.</param>
+/// <param name="Base">The type it extends, as written.</param>
+/// <param name="CSharp">What <c>@csharp</c> says, or null without a usable one.</param>
+/// <param name="Location">Where the scalar is named.</param>
+internal sealed record ScalarDeclaration(
+    string Name,
+    string Base,
+    DeclaredCSharpType? CSharp,
     LocationInfo Location
 );
 
@@ -47,8 +57,8 @@ internal sealed record FileDeclarations(
     /// <summary>The session values that the file declares (041).</summary>
     public EquatableArray<SessionDeclaration> Sessions { get; init; } = new([]);
 
-    /// <summary>The scalars of the file with their base, which a session value may be typed by.</summary>
-    public EquatableArray<ScalarBase> Scalars { get; init; } = new([]);
+    /// <summary>The scalars of the file, which a session value and a parameter may be typed by (041, 045).</summary>
+    public EquatableArray<ScalarDeclaration> Scalars { get; init; } = new([]);
 
     public static FileDeclarations Read(string filePath, string text)
     {
@@ -57,7 +67,7 @@ internal sealed record FileDeclarations(
         var aliases = new List<AliasDeclaration>();
         var named = new List<NamedDeclaration>();
         var sessions = new List<SessionDeclaration>();
-        var scalars = new List<ScalarBase>();
+        var scalars = new List<ScalarDeclaration>();
         var depth = 0;
 
         while (!tokens.IsAtEnd)
@@ -117,7 +127,7 @@ internal sealed record FileDeclarations(
         )
         {
             Sessions = new EquatableArray<SessionDeclaration>([.. sessions]),
-            Scalars = new EquatableArray<ScalarBase>([.. scalars]),
+            Scalars = new EquatableArray<ScalarDeclaration>([.. scalars]),
         };
     }
 
@@ -151,21 +161,47 @@ internal sealed record FileDeclarations(
         }
     }
 
+    // 'scalar Name extending Base …'; what is wrong with how it is written is the parsers' to say.
     private static void ReadScalar(
         TokenStream tokens,
         List<NamedDeclaration> named,
-        List<ScalarBase> scalars
+        List<ScalarDeclaration> scalars
     )
     {
         ReadName(tokens, DeclaredName.Scalar, named);
-        var name = named[named.Count - 1].Name;
-        AnnotationReader.Read(tokens);
+        var scalar = named[named.Count - 1];
+        var beforeBase = AnnotationReader.Read(tokens);
 
-        if (tokens.IsKeyword("extending") && tokens.Peek.Kind == TokenKind.Identifier)
+        if (!tokens.IsKeyword("extending") || tokens.Peek.Kind != TokenKind.Identifier)
         {
-            tokens.Advance();
-            scalars.Add(new ScalarBase(name, tokens.Advance().Text));
+            return;
         }
+
+        tokens.Advance();
+        var baseType = tokens.Advance().Text;
+
+        var annotation = beforeBase
+            .Concat(AnnotationReader.Read(tokens))
+            .FirstOrDefault(x => x.Name == AnnotationCatalog.CSharp);
+
+        scalars.Add(
+            new ScalarDeclaration(
+                scalar.Name,
+                baseType,
+                annotation is null ? null : CSharpOf(annotation),
+                scalar.Location
+            )
+        );
+    }
+
+    // Null where the parser refuses it: the arguments are not those of '@csharp', or are no C# names.
+    private static DeclaredCSharpType? CSharpOf(Annotation annotation)
+    {
+        var positional = annotation.Arguments.Where(x => x.Name is null).ToList();
+
+        return annotation.Database is null && positional is [{ Kind: TokenKind.String }]
+            ? DeclarationAnnotations.ReadCSharp(annotation).Type
+            : null;
     }
 
     private static void ReadSession(TokenStream tokens, List<SessionDeclaration> sessions)

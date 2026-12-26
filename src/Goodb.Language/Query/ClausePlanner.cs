@@ -229,6 +229,7 @@ internal sealed class ClausePlanner(
         {
             Sql = new ColumnExpr(alias, clause.Name, StoredColumn.TypeOf(value.Sql, value.Type)),
             Member = null,
+            Converted = value.CSharp,
             Input = null,
         };
     }
@@ -352,6 +353,21 @@ internal sealed class ClausePlanner(
             scope.Invalid(
                 parameter.Location,
                 $"'{keyword}' takes an integer, and '{parameter.Name}' is {operand.Type.Name}"
+            );
+        }
+
+        // The generated method refuses a negative number before it runs, which only a number can be asked (045).
+        if (
+            context.Query.Parameters.FirstOrDefault(x => x.Name == parameter.Name) is
+            { CSharp: not null } converted
+        )
+        {
+            context.Report(
+                DiagnosticDescriptors.CSharpTypeAsRowCount,
+                parameter.Location,
+                keyword,
+                converted.Name,
+                converted.DslType
             );
         }
 

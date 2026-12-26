@@ -1,0 +1,21 @@
+create module helpdesk;
+
+create entity Member {
+  id: Uuid @primary;
+  email: String @unique;
+  priority: Int?;
+  seen: DateTime?;
+  boss: Member?;
+  aliases: List<String>;
+}
+
+create @primary(code, number)
+entity Ticket {
+  code: String @max_length(3);
+  number: Int;
+  owner: Member;
+  state: String @one_of("open", "closed");
+  title: String;
+}
+
+create entity Note { id: Int @primary; ticket: Ticket; }

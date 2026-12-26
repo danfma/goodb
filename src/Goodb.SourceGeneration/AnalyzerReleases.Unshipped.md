@@ -187,6 +187,10 @@ ORM391  | GoodbQL | Error    | Column type of SQLite
 ORM392  | GoodbQL | Error    | Invalid column type
 ORM393  | GoodbQL | Error    | Column type that does not fit
 ORM394  | GoodbQL | Error    | Two column types for one column
+ORM395  | GoodbQL | Error    | Invalid C# name
+ORM396  | GoodbQL | Error    | Type of the user in a collection of values
+ORM397  | GoodbQL | Error    | One scalar with two C# types
+ORM398  | GoodbQL | Error    | Type of the user as a number of rows
 ORM400  | GoodbQL | Error    | 'into' after one member
 ORM401  | GoodbQL | Error    | 'into' that builds nothing
 ORM405  | GoodbQL | Error    | Item of a map that cannot be read

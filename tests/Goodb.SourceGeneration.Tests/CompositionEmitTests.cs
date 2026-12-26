@@ -61,7 +61,9 @@ public sealed class CompositionEmitTests
 
         await Assert
             .That(generated)
-            .Contains("public sealed record FeedItemResult(string Headline, string AuthorName);");
+            .Contains(
+                "public sealed partial record FeedItemResult(string Headline, string AuthorName);"
+            );
 
         await Assert
             .That(generated)

@@ -10,7 +10,11 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="ClrType">Its type, with <c>?</c> for a member that was declared optional.</param>
 /// <param name="DslType">The GoodbQL type of the column.</param>
 /// <param name="Column">The column.</param>
-internal sealed record KeyProperty(string Name, string ClrType, string DslType, string Column);
+internal sealed record KeyProperty(string Name, string ClrType, string DslType, string Column)
+{
+    /// <summary>The C# type of the user that the value has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+}
 
 /// <summary>The properties of an entity that are its primary key, in the order of the key (040).</summary>
 internal static class EntityKeyProperties
@@ -37,7 +41,10 @@ internal static class EntityKeyProperties
                     single.IsNullable ? single.ClrType + "?" : single.ClrType,
                     single.DslType,
                     EntityColumns.ValueColumn(single, convention)
-                ),
+                )
+                {
+                    CSharp = single.CSharp,
+                },
             ];
         }
 
@@ -64,10 +71,13 @@ internal static class EntityKeyProperties
 
             return new KeyProperty(
                 column.Property,
-                declared?.ClrType ?? ClrType(column.DslType),
+                declared?.ClrType ?? column.CSharp?.TypeName ?? ClrType(column.DslType),
                 column.DslType,
                 column.Column
-            );
+            )
+            {
+                CSharp = column.CSharp,
+            };
         }
     }
 }

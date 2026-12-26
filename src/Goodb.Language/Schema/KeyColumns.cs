@@ -23,6 +23,9 @@ internal sealed record KeyColumn(
 
     public StoredType Stored => StoredType.Of(DslType, ColumnType);
 
+    /// <summary>The C# type of the user that the value has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+
     /// <summary>The property of the key type that holds the column, as <c>Row</c>.</summary>
     public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
 
@@ -63,6 +66,9 @@ internal sealed record ReferenceColumn(
     /// reference itself.
     /// </summary>
     public string? Holder { get; init; }
+
+    /// <summary>The C# type of the user that the value has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
 
     /// <summary>The members from the owner to the value of a shared column; none for a column of the reference.</summary>
     public EquatableArray<string> HolderPath { get; init; }

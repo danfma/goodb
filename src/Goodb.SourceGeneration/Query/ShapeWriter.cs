@@ -37,7 +37,7 @@ internal static class ShapeWriter
     {
         var members = record.Members.Select(x => $"{Type(x.Type)} {Naming.ToPascalCase(x.Name)}");
 
-        return $"public sealed record {record.Name}({string.Join(", ", members)});";
+        return $"public sealed partial record {record.Name}({string.Join(", ", members)});";
     }
 
     private static string Type(ResultType type) =>
@@ -67,7 +67,7 @@ internal static class ShapeWriter
 
     private static string Row(RowRead value)
     {
-        var read = ColumnRead.FromRow(value.Type.Name, value.ClrType, value.Ordinal);
+        var read = ColumnRead.FromRow(value.Type.Name, value.ClrType, value.Ordinal, value.CSharp);
 
         return value.CanBeNull ? $"reader.IsNull({value.Ordinal}) ? null : {read}" : read;
     }
@@ -86,6 +86,11 @@ internal static class ShapeWriter
                 : read;
         }
 
+        if (element.CSharp is { } converted)
+        {
+            return ConvertedElement(element, converted, value);
+        }
+
         return element.Presence switch
         {
             ColumnPresence.Always => ValueConversion.Read(element.Type, value),
@@ -94,6 +99,27 @@ internal static class ShapeWriter
                 ? value + "!"
                 : ValueConversion.Read(element.Type, value + "!.Value"),
         };
+    }
+
+    // A value of a type of the user (045). The converter is given no NULL.
+    private static string ConvertedElement(ElementRead element, CSharpType converted, string value)
+    {
+        if (element.Presence == ColumnPresence.Optional)
+        {
+            var present = ValueConversion.FromDatabase(
+                converted,
+                ValueConversion.Read(element.Type, "__present")
+            );
+
+            return $"{value} switch {{ {{ }} __present => {present}, _ => ({converted.TypeName}?)null }}";
+        }
+
+        var held =
+            element.Presence == ColumnPresence.Always ? value
+            : element.ClrType == "string" ? value + "!"
+            : value + "!.Value";
+
+        return ValueConversion.FromDatabase(converted, ValueConversion.Read(element.Type, held));
     }
 
     private static string Construct(Construction construction)

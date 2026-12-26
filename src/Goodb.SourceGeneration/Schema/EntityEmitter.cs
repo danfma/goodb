@@ -56,7 +56,7 @@ internal static class EntityEmitter
         {
             foreach (var column in targets.ColumnsOf(entity, reference, convention).Own())
             {
-                var fkClr = EntityKeyProperties.ClrType(column.DslType);
+                var fkClr = column.CSharp?.TypeName ?? EntityKeyProperties.ClrType(column.DslType);
 
                 writer.Line(
                     reference.IsRequired
@@ -118,7 +118,12 @@ internal static class EntityEmitter
         {
             var name = Naming.ToPascalCase(property.Name);
 
-            var read = ColumnRead.FromRow(property.DslType, property.ClrType, ordinal);
+            var read = ColumnRead.FromRow(
+                property.DslType,
+                property.ClrType,
+                ordinal,
+                property.CSharp
+            );
 
             writer.Line(
                 property.IsNullable
@@ -132,12 +137,9 @@ internal static class EntityEmitter
         {
             foreach (var column in targets.ColumnsOf(entity, reference, convention).Own())
             {
-                var fkClr = EntityKeyProperties.ClrType(column.DslType);
+                var fkClr = column.CSharp?.TypeName ?? EntityKeyProperties.ClrType(column.DslType);
 
-                var read = ValueConversion.Read(
-                    column.DslType,
-                    $"reader.GetValue<{fkClr}>({ordinal})"
-                );
+                var read = ColumnRead.FromRow(column.DslType, fkClr, ordinal, column.CSharp);
 
                 writer.Line(
                     reference.IsRequired

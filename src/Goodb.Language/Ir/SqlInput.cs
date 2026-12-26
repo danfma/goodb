@@ -149,4 +149,8 @@ internal sealed record SqlBind(
 
 /// <summary>One property of a composite key that a parameter or a binding holds (040).</summary>
 /// <param name="Property">The property of the key type.</param>
-internal sealed record ReferenceKeyPart(string Property);
+internal sealed record ReferenceKeyPart(string Property)
+{
+    /// <summary>The C# type of the user that the property has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+}

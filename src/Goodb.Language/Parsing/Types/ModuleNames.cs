@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -36,6 +37,9 @@ internal sealed record ModuleNames(
 
     /// <summary>The session values of the module (041).</summary>
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
+
+    /// <summary>The scalars of the module that have a C# type of the user (045), in the order of their names.</summary>
+    public EquatableArray<CSharpType> CSharpScalars { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(

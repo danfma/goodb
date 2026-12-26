@@ -51,8 +51,11 @@ internal sealed class AliasResolution
             .Where(x => x.Kind == DeclaredName.Trait)
             .Select(x => x.Name);
 
+        var converted = resolution.CSharpScalars(files);
+
         var module = resolution.Module(refused) with
         {
+            CSharpScalars = converted,
             Functions = new EquatableArray<string>([
                 .. files
                     .SelectMany(x => x.Named)
@@ -118,6 +121,63 @@ internal sealed class AliasResolution
             DeclaredName.Trait => NameKind.Trait,
             _ => throw new System.NotSupportedException($"No type has the name of: {kind}"),
         };
+
+    // The scalars with a C# type, as the module has each: several files may declare one, and have to agree (045).
+    private EquatableArray<CSharpType> CSharpScalars(IReadOnlyList<FileDeclarations> files)
+    {
+        var declared = files
+            .SelectMany((file, index) => file.Scalars.Select(x => (File: index, Scalar: x)))
+            .GroupBy(x => x.Scalar.Name);
+
+        var converted = new List<CSharpType>();
+
+        foreach (var scalar in declared.OrderBy(x => x.Key, System.StringComparer.Ordinal))
+        {
+            var first = scalar.FirstOrDefault(x => x.Scalar.CSharp is not null);
+
+            if (first.Scalar?.CSharp is not { } csharp)
+            {
+                continue;
+            }
+
+            var type = new CSharpType(
+                scalar.Key,
+                csharp.Type,
+                csharp.Converter,
+                BaseOf(first.Scalar)
+            );
+
+            var differing = scalar.Where(x =>
+                x.Scalar.CSharp is not { } other
+                || !type.Agrees(
+                    new CSharpType(scalar.Key, other.Type, other.Converter, BaseOf(x.Scalar))
+                )
+            );
+
+            foreach (var (file, other) in differing)
+            {
+                Report(
+                    file,
+                    DiagnosticDescriptors.CSharpTypeDisagreement,
+                    other.Location,
+                    scalar.Key
+                );
+            }
+
+            // A base that is no value type is reported where the scalar is declared.
+            if (TypeMap.TryMap(type.Base, out _))
+            {
+                converted.Add(type);
+            }
+        }
+
+        return new EquatableArray<CSharpType>([.. converted]);
+    }
+
+    private string BaseOf(ScalarDeclaration scalar) =>
+        _resolved.TryGetValue(scalar.Base, out var alias) && alias is not null
+            ? alias.Name
+            : scalar.Base;
 
     private ModuleNames Module(IEnumerable<string> traits) =>
         new(

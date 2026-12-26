@@ -57,7 +57,11 @@ internal abstract record ResultValue;
 /// <param name="ClrType">The type it is read as.</param>
 /// <param name="CanBeNull">Whether a NULL is no value.</param>
 internal sealed record RowRead(int Ordinal, GoodbType Type, string ClrType, bool CanBeNull)
-    : ResultValue;
+    : ResultValue
+{
+    /// <summary>The C# type of the user that what is read becomes (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+}
 
 /// <summary>Whether a column of the row is NULL, which says that what it is the key of is absent.</summary>
 internal sealed record RowIsNull(int Ordinal) : ResultValue;
@@ -72,7 +76,11 @@ internal sealed record ElementRead(
     GoodbType Type,
     string ClrType,
     ColumnPresence Presence
-) : ResultValue;
+) : ResultValue
+{
+    /// <summary>The C# type of the user that what is read becomes (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+}
 
 /// <summary>Whether a column of a collection is NULL at the current element.</summary>
 internal sealed record ElementIsNull(int Column) : ResultValue;

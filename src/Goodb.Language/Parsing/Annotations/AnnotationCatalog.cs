@@ -38,6 +38,7 @@ internal static class AnnotationCatalog
     public const string Policy = "policy";
     public const string Setting = "setting";
     public const string ColumnType = "column_type";
+    public const string CSharp = "csharp";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -77,6 +78,7 @@ internal static class AnnotationCatalog
             Databases: [DatabaseName.PostgreSql],
             Refusal: new(DiagnosticDescriptors.SqliteColumnType)
         ),
+        new(CSharp, null, IsArgumentRequired: true),
     ];
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>

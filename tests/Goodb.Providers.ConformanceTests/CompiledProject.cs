@@ -102,7 +102,7 @@ internal sealed class CompiledProject
 
         var compilation = CSharpCompilation.Create(
             "Compiled." + Path.GetFileName(project),
-            [],
+            ConvertersOf(project),
             platform.Split(Path.PathSeparator).Select(x => MetadataReference.CreateFromFile(x)),
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
@@ -139,6 +139,21 @@ internal sealed class CompiledProject
         assembly.Position = 0;
 
         return assembly;
+    }
+
+    // The bindings of a schema with types of the user call the converters, which the project declares (045).
+    private static IReadOnlyList<SyntaxTree> ConvertersOf(string project)
+    {
+        var converters = Directory
+            .EnumerateFiles(Path.Combine(RepositorySchemas.Root, project), "*.cs")
+            .Select(File.ReadAllText)
+            .Where(x => x.Contains(": IDatabaseConverter<", StringComparison.Ordinal))
+            .Select(x => CSharpSyntaxTree.ParseText(x, Language))
+            .ToList();
+
+        return converters.Count == 0
+            ? []
+            : [CSharpSyntaxTree.ParseText("global using System;", Language), .. converters];
     }
 
     // Loads the assemblies of Goodb again, with what they keep in static fields; all else is shared with the tests.

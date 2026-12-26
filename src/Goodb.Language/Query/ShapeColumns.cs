@@ -29,7 +29,13 @@ internal interface IShapeColumns
     ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence);
 
     /// <summary>Selects a value and returns how it is read.</summary>
-    ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, ColumnPresence presence);
+    ResultValue ReadValue(
+        SqlExpr value,
+        GoodbType type,
+        string clrType,
+        ColumnPresence presence,
+        CSharpType? converted = null
+    );
 
     /// <summary>Selects a reference's key and returns what tells whether the reference is absent.</summary>
     ResultValue IsAbsent(SqlExpr key, string clrType);
@@ -51,20 +57,31 @@ internal sealed class RowColumns : IShapeColumns
         var type = GoodbType.From(member.DslType);
         var ordinal = Select(new ExpressionItem(column) { DistinctAs = type }, width: 1);
 
-        return new RowRead(ordinal, type, member.ClrType, presence == ColumnPresence.Optional);
+        return new RowRead(ordinal, type, ReadAs(member), presence == ColumnPresence.Optional)
+        {
+            CSharp = member.CSharp,
+        };
     }
 
     public ResultValue ReadValue(
         SqlExpr value,
         GoodbType type,
         string clrType,
-        ColumnPresence presence
+        ColumnPresence presence,
+        CSharpType? converted = null
     )
     {
         var ordinal = Select(new ExpressionItem(value) { DistinctAs = type }, width: 1);
 
-        return new RowRead(ordinal, type, clrType, presence == ColumnPresence.Optional);
+        return new RowRead(ordinal, type, clrType, presence == ColumnPresence.Optional)
+        {
+            CSharp = converted,
+        };
     }
+
+    // The C# type that the column of a member is read as, which a type of the user is converted from.
+    public static string ReadAs(PropertyModel member) =>
+        member.CSharp?.DatabaseTypeName ?? member.ClrType;
 
     public ResultValue IsAbsent(SqlExpr key, string clrType) =>
         new RowIsNull(Select(new ExpressionItem(key), width: 1));
@@ -96,11 +113,14 @@ internal sealed class ElementColumns : IShapeColumns
 
     public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
-        var clrType = member.ClrType;
+        var clrType = RowColumns.ReadAs(member);
         var type = GoodbType.From(member.DslType);
         var readAs = new ColumnType(clrType, presence != ColumnPresence.Always);
 
-        return new ElementRead(Select(column, readAs, type), type, clrType, presence);
+        return new ElementRead(Select(column, readAs, type), type, clrType, presence)
+        {
+            CSharp = member.CSharp,
+        };
     }
 
     /// <summary>The key of a map, which is selected once though the element may show the member too.</summary>
@@ -109,14 +129,19 @@ internal sealed class ElementColumns : IShapeColumns
         var selected = _expressions.IndexOf(column);
         var type = GoodbType.From(member.DslType);
 
+        var clrType = RowColumns.ReadAs(member);
+
         return new ElementRead(
             selected < 0
-                ? Select(column, new ColumnType(member.ClrType, IsNullable: false), type)
+                ? Select(column, new ColumnType(clrType, IsNullable: false), type)
                 : selected,
             type,
-            member.ClrType,
+            clrType,
             ColumnPresence.Always
-        );
+        )
+        {
+            CSharp = member.CSharp,
+        };
     }
 
     /// <summary>The columns as the select list of the elements.</summary>
@@ -127,7 +152,8 @@ internal sealed class ElementColumns : IShapeColumns
         SqlExpr value,
         GoodbType type,
         string clrType,
-        ColumnPresence presence
+        ColumnPresence presence,
+        CSharpType? converted = null
     )
     {
         var column = Select(
@@ -136,7 +162,7 @@ internal sealed class ElementColumns : IShapeColumns
             type
         );
 
-        return new ElementRead(column, type, clrType, presence);
+        return new ElementRead(column, type, clrType, presence) { CSharp = converted };
     }
 
     public ResultValue IsAbsent(SqlExpr key, string clrType) =>

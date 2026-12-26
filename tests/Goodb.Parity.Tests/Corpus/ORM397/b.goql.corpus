@@ -1,0 +1,3 @@
+module d;
+
+scalar Email extending String @csharp("Domain.Other");

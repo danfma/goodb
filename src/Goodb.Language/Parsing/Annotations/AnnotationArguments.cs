@@ -9,6 +9,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 internal static class AnnotationArguments
 {
     private const string Name = "name";
+    public const string Converter = "converter";
 
     /// <summary><see langword="null"/> when the arguments are those the annotation takes there.</summary>
     public static string? Fault(
@@ -36,6 +37,7 @@ internal static class AnnotationArguments
         var accepted =
             definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? Name
             : definition.Name == AnnotationCatalog.Table ? AnnotationCatalog.Schema
+            : definition.Name == AnnotationCatalog.CSharp ? Converter
             : null;
 
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
@@ -62,7 +64,11 @@ internal static class AnnotationArguments
                 return $"'{argument.Name}:' is written twice";
             }
 
-            if (argument.Kind != TokenKind.String || argument.Value.Length == 0)
+            // An empty converter is no C# name, which is said as that (ORM395).
+            if (
+                argument.Kind != TokenKind.String
+                || (argument.Value.Length == 0 && argument.Name != Converter)
+            )
             {
                 return $"'{argument.Name}:' takes a text, as in {argument.Name}: \"…\"";
             }
@@ -134,6 +140,12 @@ internal static class AnnotationArguments
         )
         {
             return "a type is a text";
+        }
+
+        // Whether the text is a C# name is judged when it is read (ORM395).
+        if (definition.Name == AnnotationCatalog.CSharp)
+        {
+            return positional.All(x => x.Kind == TokenKind.String) ? null : "a C# type is a text";
         }
 
         // '@column', '@schema' and '@table' take database names.

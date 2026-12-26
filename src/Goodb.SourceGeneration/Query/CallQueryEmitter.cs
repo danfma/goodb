@@ -41,7 +41,8 @@ internal static class CallQueryEmitter
             plan.Statement,
             plan.Binds,
             UnitWriter.SessionName,
-            policed
+            policed,
+            ConvertedValues.OfParameters(query.Parameters)
         );
 
         writer
@@ -66,7 +67,7 @@ internal static class CallQueryEmitter
 
         var members = plan.Values.Select(x => $"{x.ClrType} {Naming.ToPascalCase(x.Name)}");
 
-        return $"public sealed record {UnitSignature.ResultType(query, plan)}({string.Join(", ", members)});";
+        return $"public sealed partial record {UnitSignature.ResultType(query, plan)}({string.Join(", ", members)});";
     }
 
     private static string Materializer(QueryModel query, PlannedCallQuery plan)

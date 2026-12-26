@@ -1,0 +1,12 @@
+module d;
+
+scalar Size extending Int @csharp("Domain.Size");
+
+entity User { id: Int @primary; }
+
+query q(size: Size) {
+  from u in User
+  order by u.id
+  take size
+  select u
+}

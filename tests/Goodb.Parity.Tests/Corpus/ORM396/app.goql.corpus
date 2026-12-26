@@ -1,0 +1,7 @@
+module d;
+
+scalar Email extending String @csharp("Domain.Email");
+
+entity User { id: Int @primary; mails: Set<Email>; }
+
+query q(mails: Set<Email>) { from u in User select u }

@@ -1,0 +1,69 @@
+# Feature 045 — Types of the user in C#
+
+A `scalar` may name a C# type of the user, and the generated code then has that type where it had the type of the base.
+The database does not change.
+
+```goodbql
+scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
+scalar Code extending String @max_length(3) @csharp("App.Code");   # the type is its own converter
+```
+
+```csharp
+namespace Goodb.Abstractions.Mapping;
+
+public interface IDatabaseConverter<TValue, TDatabase>
+{
+    static abstract TValue FromDatabase(TDatabase value);
+    static abstract TDatabase ToDatabase(TValue value);
+}
+```
+
+## Requirements
+
+- **FR-001** `@csharp("Type")` and `@csharp("Type", converter: "Converter")` go on a `scalar` and nowhere else, and take
+  no database. Without `converter:`, the converter is the type.
+- **FR-002** The names are qualified C# names, written as `into` writes them, without `global::`, type arguments or `?`.
+  A part that is no identifier, or is a reserved word of C#, is `ORM395`.
+- **FR-003** `TDatabase` is the C# type of the base of the scalar. For a `LocalDateTime` it is `System.DateTime`.
+- **FR-004** The generator looks no type up. It calls `global::Converter.FromDatabase` and `ToDatabase` directly, and
+  writes, once for each conversion, a use of a method constrained to
+  `IDatabaseConverter<TValue, TDatabase>`, so that the compiler demands the interface (`CS0311`). No reflection, boxing
+  or virtual call.
+- **FR-005** Members of the scalar have the type of the user in entities, keys, foreign keys, the key type of a composite
+  key, results, shapes, keys of maps and elements of sets of entities, `into`, `returning`, `with` bindings, and the
+  value of `Min` and `Max`. An optional one is `T?`, for a class and for a struct. Null never reaches the converter.
+- **FR-006** A parameter is declared with the name of the scalar (or an alias of it): `email: Email`,
+  `optional email: Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
+  without `@csharp` is still no parameter type. A parameter declared with the base stays of the base and binds as it did.
+- **FR-007** A list of a type of the user holds no null: one is refused when the statement is bound.
+- **FR-008** `??`, a conditional and a `let` keep the type of the user when every value they choose from is of that one
+  type or a literal. Anything computed (arithmetic, concatenation, a text function, `Sum`, `Average`, the call of a
+  function) has the type of the base.
+- **FR-009** Nothing changes in the database: columns, DDL, migrations, comparisons, ordering, checks, defaults, and the
+  literals of a unit are those of the base.
+- **FR-010** What `FromDatabase` or `ToDatabase` throws reaches the caller as it is.
+
+## What is refused
+
+| Number   | What                                                                                                 |
+|----------|------------------------------------------------------------------------------------------------------|
+| `ORM395` | A name of `@csharp` that is no qualified C# name.                                                     |
+| `ORM396` | A collection of values (member or parameter) whose element or key is a scalar with `@csharp`.         |
+| `ORM397` | A scalar declared by several files of a module, which do not agree on its base, C# type or converter. |
+| `ORM398` | A parameter of a scalar with `@csharp` after `skip` or `take`.                                        |
+
+`ORM399` is not used. A member that shares a column of a reference (040) has to be of the same C# type and converter
+as the part that it holds, which the diagnostics of shared parts say.
+
+## Decisions
+
+- A collection of values is refused (`ORM396`) and not converted: each of its operations is one statement over the stored
+  value, and each would need the conversion of every element and key of its own.
+- The interface is in `Goodb.Abstractions.Mapping`, the namespace of the other types about mapping.
+- The check of types of the units stays that of the base. GoodbQL does not tell two scalars of one base apart.
+- The generated result records are `partial`, as the entities are.
+
+## Out of scope
+
+- The language server does not read C#: it says nothing of a type that is not there.
+- A converter of a whole entity, or of a type without a scalar.

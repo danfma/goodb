@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Goodb.Testing.PostgreSql\Goodb.Testing.PostgreSql.csproj" />
+    <!-- The types of a domain without Goodb, and the persistence that converts them (045). -->
+    <ProjectReference Include="..\Goodb.UserTypes.Persistence\Goodb.UserTypes.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Language\Goodb.Language.csproj" />

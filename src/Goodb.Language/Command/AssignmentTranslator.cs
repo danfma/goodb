@@ -131,7 +131,7 @@ internal sealed class AssignmentTranslator(
         {
             if (key.FirstOrDefault(x => x.Column == column.Referenced) is { } part)
             {
-                var input = keyPart(new ReferenceKeyPart(part.Property));
+                var input = keyPart(new ReferenceKeyPart(part.Property) { CSharp = part.CSharp });
                 Claim(reference, column, columns, input, copied: null);
             }
         }
@@ -170,7 +170,7 @@ internal sealed class AssignmentTranslator(
                 x.Column,
                 new ParamValue(
                     scope.Add(
-                        input(new ReferenceKeyPart(x.KeyProperty)),
+                        input(new ReferenceKeyPart(x.KeyProperty) { CSharp = x.CSharp }),
                         GoodbType.From(x.DslType)
                     ),
                     null

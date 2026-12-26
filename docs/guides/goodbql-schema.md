@@ -451,6 +451,76 @@ Errors: `ORM390` no database before it, `ORM391` `@sqlite::column_type`, `ORM392
 that does not keep the values of the member (a collection of values of such a `scalar` too), `ORM394` a member that says
 another type than its `scalar`.
 
+## Types Of Your Own In C#
+
+A `scalar` may name a C# type of yours. The generated code then has that type wherever it had the type of the base. The
+database does not change: the column, its constraints and the migrations are those of the base.
+
+```goodbql
+scalar Email extending String @csharp("Domain.Email", converter: "App.Persistence.EmailConverter");
+scalar State extending String @one_of("open", "closed") @csharp("Domain.TicketState", converter: "App.Persistence.StateConverter");
+scalar Code extending String @max_length(3) @csharp("App.Persistence.Code");   # the type is its own converter
+```
+
+The first argument names the type, and `converter:` the class that converts it; without `converter:`, the type converts
+itself. Both are full names of public types, without `global::`, type arguments or `?` (`ORM395`). `@csharp` goes on a
+`scalar` only, with no database before it.
+
+The converter implements `IDatabaseConverter<TValue, TDatabase>` of `Goodb.Abstractions.Mapping`, where `TDatabase` is the
+C# type of the base in the table of [Value Types](#value-types):
+
+```csharp
+using Goodb.Abstractions.Mapping;
+
+namespace App.Persistence;
+
+public sealed class EmailConverter : IDatabaseConverter<Domain.Email, string>
+{
+    public static Domain.Email FromDatabase(string value) => Domain.Email.From(value);
+
+    public static string ToDatabase(Domain.Email value) => value.Value;
+}
+```
+
+- The interface is demanded. A type that does not implement it, or implements it for another pair of types, is `CS0311` of
+  the C# compiler, which names it. A `static class` cannot implement an interface: write a `sealed class`.
+- The converter may stand beside the persistence, so that the project of your domain needs no reference to Goodb.
+- The generated code calls `FromDatabase` and `ToDatabase` directly, without reflection or boxing.
+- A user's `enum` is a type like any other, as `State` above: its converter says the word that each value is stored as.
+
+### Where The Type Is Used
+
+Members of the scalar have your type in entities, keys and foreign keys, the key type of a composite key, results, shapes,
+`into` records, `returning`, `with` bindings, `let`, and the value of `Min` and `Max`. An optional one is `Email?`, for a
+class and for a struct, and null never reaches the converter.
+
+A unit of any file of the module declares a parameter with the name of the scalar (or an alias of it), and it then has your
+type: `email: Email`, `optional email: Email`, `ids: List<Email>`. A list holds no null: one is refused when the statement
+is bound. A parameter declared with the base, such as `email: String`, stays a `string` and is bound as it is.
+
+In the database everything is that of the base: comparisons, ordering, checks, defaults, and the literals of a unit
+(`where t.state == "open"`). What is computed, such as arithmetic, a text function, `Sum`, `Average` or a function of the
+database, has the type of the base. `??` and a conditional keep your type when each value is of that type or a literal.
+
+### What Your Type Has To Do
+
+- A type that is a key, an element of a `Set` or the key of a `Map` compares with `Equals` and `GetHashCode`, so it has to
+  have value equality, as a `record` has. A class that compares by reference makes two entities of one row differ.
+- What `FromDatabase` or `ToDatabase` throws reaches the caller as it is. A value in the table that your type refuses, such
+  as one that another program wrote, throws when it is read.
+
+### What Is Refused
+
+| Number   | What                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| `ORM395` | A name of `@csharp` that is no qualified C# name.                                                     |
+| `ORM396` | A collection of values (member or parameter) whose element or key is a scalar with `@csharp`.         |
+| `ORM397` | A scalar declared by several files of a module, which do not agree on its base, C# type or converter. |
+| `ORM398` | A parameter of a scalar with `@csharp` after `skip` or `take`.                                        |
+
+The build does not look the types up, and neither does the language server: it says nothing of a type that does not exist.
+The C# compiler does.
+
 ## JSON
 
 Two types hold a JSON document. Both are `string` in C#, and both take any valid document:

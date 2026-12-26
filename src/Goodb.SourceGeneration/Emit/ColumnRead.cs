@@ -12,19 +12,29 @@ internal static class ColumnRead
     private const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
 
     /// <summary>The expression that reads the column of the row at <paramref name="ordinal"/>, which is not NULL.</summary>
-    public static string FromRow(string dslType, string clrType, int ordinal) =>
-        ValueCollectionType.Of(dslType) switch
-        {
-            null => ValueConversion.Read(dslType, $"reader.GetValue<{clrType}>({ordinal})"),
-            { IsMap: true } map => Entries(
-                map,
-                $"reader.GetMap<{map.KeyClrType}, {map.ElementClrType}>({ordinal})"
-            ),
-            { } collection => Values(
-                collection,
-                $"reader.GetArray<{collection.ElementClrType}>({ordinal})"
-            ),
-        };
+    public static string FromRow(
+        string dslType,
+        string clrType,
+        int ordinal,
+        CSharpType? converted = null
+    ) =>
+        converted is not null
+            ? ValueConversion.FromDatabase(
+                converted,
+                FromRow(dslType, converted.DatabaseTypeName, ordinal)
+            )
+            : ValueCollectionType.Of(dslType) switch
+            {
+                null => ValueConversion.Read(dslType, $"reader.GetValue<{clrType}>({ordinal})"),
+                { IsMap: true } map => Entries(
+                    map,
+                    $"reader.GetMap<{map.KeyClrType}, {map.ElementClrType}>({ordinal})"
+                ),
+                { } collection => Values(
+                    collection,
+                    $"reader.GetArray<{collection.ElementClrType}>({ordinal})"
+                ),
+            };
 
     /// <summary>
     /// The expression for the collection that an <paramref name="element"/> of a column holds, as one of a collection of

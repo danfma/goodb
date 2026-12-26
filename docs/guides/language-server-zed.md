@@ -70,6 +70,9 @@ server logs**).
   lists its files, which the server does not read, so it says nothing of that project, neither diagnostics nor colors.
 - Several `.csproj` in one folder: only the first by name counts for the server.
 
+It does not read C# either: it says nothing of a type that a [`@csharp`](goodbql-schema.md#types-of-your-own-in-c)
+annotation names and that does not exist. The build does.
+
 ## 4. Turn on the colors of the server
 
 Zed does not use the colors of a language server until you ask it to. Add this to your settings, or to the project's

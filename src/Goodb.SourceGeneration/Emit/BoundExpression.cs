@@ -7,24 +7,35 @@ namespace Goodb.SourceGeneration.Emit;
 /// <summary>Writes what a statement binds as the C# expression of the generated method.</summary>
 internal static class BoundExpression
 {
-    public static string Of(SqlBind bind) =>
+    public static string Of(SqlBind bind, ConvertedValues converted) =>
         bind.Input switch
         {
-            MapKeyInput x => OfEntry(x.Value, x.Type),
-            MapValueInput x => OfEntry(x.Value, x.Type),
+            MapKeyInput x => OfEntry(x.Value, x.Type, converted),
+            MapValueInput x => OfEntry(x.Value, x.Type, converted),
             var input => ValueCollectionType.Of(bind.Type.Name) is { } collection
-                ? Collection(collection, input, bind)
-                : ValueConversion.Bind(bind.Type, Value(input, bind.Type)),
+                ? Collection(collection, input, bind, converted)
+            : bind.IsList && converted.Of(input) is { } list
+                ? ValueConversion.BindList(bind.Type, Value(input, bind.Type), list.Type)
+            : One(input, bind.Type, converted),
         };
 
     // The key or the value of one entry. The writer stores by the type it infers, which has to be that of the map
     // whatever the type of what is bound.
-    private static string OfEntry(SqlInput input, GoodbType type) =>
-        $"({ClrTypeOf(type)}){One(input, type)}";
+    private static string OfEntry(SqlInput input, GoodbType type, ConvertedValues converted) =>
+        $"({ClrTypeOf(type)}){One(input, type, converted)}";
 
     // One value of the type, as the writer of a single value takes it.
-    private static string One(SqlInput input, GoodbType type) =>
-        ValueConversion.Bind(type, Value(input, type));
+    private static string One(SqlInput input, GoodbType type, ConvertedValues converted) =>
+        converted.Of(input) is { } value
+            ? ValueConversion.Bind(type, Source(input, type), value)
+            : ValueConversion.Bind(type, Value(input, type));
+
+    // What holds a value of a type of the user. An optional one is left as it is, a class or a struct, which the
+    // conversion asks whether it is there. The part of an optional key is read from the key that is there.
+    private static string Source(SqlInput input, GoodbType type) =>
+        input is ParameterInput parameter
+            ? Parameter(parameter, keepsNullable: parameter.Part is null)
+            : Value(input, type);
 
     private static string Value(SqlInput input, GoodbType type) =>
         input switch
@@ -38,22 +49,45 @@ internal static class BoundExpression
         };
 
     /// <summary>The expression of what a parameter binds: itself, or one property of the key it holds.</summary>
-    public static string Parameter(ParameterInput input) =>
-        Of(MethodScope.Identifier(input.Name) + (input.ReadsValue ? ".Value" : ""), input.Part);
+    public static string Parameter(ParameterInput input, bool keepsNullable = false) =>
+        Of(
+            MethodScope.Identifier(input.Name)
+                + (input.ReadsValue && !keepsNullable ? ".Value" : ""),
+            input.Part
+        );
 
     // The value itself, or one property of the key it holds.
     private static string Of(string value, ReferenceKeyPart? part) =>
         part is null ? value : value + "." + part.Property;
 
     // A collection in the form its writer takes: its values as they are, but for those the writer of one value converts.
-    private static string Collection(ValueCollectionType collection, SqlInput input, SqlBind bind)
+    private static string Collection(
+        ValueCollectionType collection,
+        SqlInput input,
+        SqlBind bind,
+        ConvertedValues converted
+    )
     {
-        var value = input is ElementInput single
-            ? $"new {collection.ElementClrType}[] {{ {Value(single.Value, GoodbType.From(collection.Element))} }}"
-            : Value(input, bind.Type);
+        var value = input switch
+        {
+            ElementInput single =>
+                $"new {collection.ElementClrType}[] {{ {Element(single.Value, GoodbType.From(collection.Element), converted)} }}",
+            // A list of a type of the user that goes into a collection of its base.
+            _ when converted.Of(input) is { } list => ValueConversion.ListToDatabase(
+                Value(input, bind.Type),
+                list.Type
+            ),
+            _ => Value(input, bind.Type),
+        };
 
         return collection.IsMap ? Entries(collection, value) : Values(collection, value);
     }
+
+    // The one value that a collection takes, before what the collection does to its values.
+    private static string Element(SqlInput input, GoodbType type, ConvertedValues converted) =>
+        converted.Of(input) is { } value
+            ? ValueConversion.ToDatabase(value.Type, Source(input, type))
+            : Value(input, type);
 
     private static string Values(ValueCollectionType collection, string values)
     {

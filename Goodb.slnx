@@ -29,6 +29,8 @@
     <Project Path="tests/Goodb.Migrations.FunctionalTests/Goodb.Migrations.FunctionalTests.csproj" />
     <Project Path="tests/Goodb.Provider.PostgreSql.Tests/Goodb.Provider.PostgreSql.Tests.csproj" />
     <Project Path="tests/Goodb.Providers.ConformanceTests/Goodb.Providers.ConformanceTests.csproj" />
+    <Project Path="tests/Goodb.UserTypes.Domain/Goodb.UserTypes.Domain.csproj" />
+    <Project Path="tests/Goodb.UserTypes.Persistence/Goodb.UserTypes.Persistence.csproj" />
     <Project Path="tests/Goodb.SourceGeneration.Tests/Goodb.SourceGeneration.Tests.csproj" />
     <Project Path="tests/Goodb.Spatial.PostgreSql.Tests/Goodb.Spatial.PostgreSql.Tests.csproj" />
     <Project Path="tests/Goodb.Testing.PostgreSql/Goodb.Testing.PostgreSql.csproj" />

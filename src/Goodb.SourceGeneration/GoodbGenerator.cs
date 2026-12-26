@@ -104,6 +104,21 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Select(static (all, _) => ProjectNames.Resolve(all))
             .WithTrackingName(TrackingNames.ProjectNames);
 
+        // 045: the compiler demands the interface of every converter that a scalar names, used or not.
+        context.RegisterSourceOutput(
+            projectNames.Select(
+                static (names, _) =>
+                    ConverterDemandWriter.Emit(names.Files.SelectMany(x => x.Module.CSharpScalars))
+            ),
+            static (productionContext, source) =>
+            {
+                if (source is not null)
+                {
+                    productionContext.AddSource("__GoodbConverters.g.cs", source);
+                }
+            }
+        );
+
         var namedFiles = files
             .Combine(projectNames)
             .Select(static (pair, _) => new NamedFile(pair.Left, pair.Right.Of(pair.Left.Path)));

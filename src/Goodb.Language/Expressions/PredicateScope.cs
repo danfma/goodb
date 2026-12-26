@@ -13,6 +13,15 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The parameter or binding the value comes from, if it is one.</summary>
     public string? Input { get; init; }
 
+    /// <summary>The C# type of the user of a value that reads no member, as a parameter or a <c>Max</c> (045).</summary>
+    public CSharpType? Converted { get; init; }
+
+    /// <summary>The C# type of the user that the value has, or null for that of the type.</summary>
+    public CSharpType? CSharp => Converted ?? Member?.CSharp;
+
+    /// <summary>Whether it is written in the unit, and so is of any C# type over its base.</summary>
+    public bool IsLiteral { get; init; }
+
     /// <summary>The type as a message names it: the alias a member was declared with, or the type itself.</summary>
     public string TypeName => Member?.Alias ?? Type.Name;
 
@@ -26,6 +35,16 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// The columns, when it is a composite key (040) and no one value: <see cref="Sql"/> is then that of the first.
     /// </summary>
     public CompositeValue? Key { get; init; }
+
+    /// <summary>
+    /// The C# type of a value that is one or the other of two: theirs where both are of one, or one of them is a
+    /// literal (045).
+    /// </summary>
+    public static CSharpType? CSharpOfEither(Operand first, Operand second) =>
+        first.IsLiteral ? second.CSharp
+        : second.IsLiteral ? first.CSharp
+        : first.CSharp is { } type && second.CSharp is { } other && type.Agrees(other) ? type
+        : null;
 }
 
 /// <summary>

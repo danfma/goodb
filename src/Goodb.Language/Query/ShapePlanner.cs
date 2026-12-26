@@ -168,13 +168,16 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return null;
         }
 
+        var converted = operand.CSharp;
+
         return (
-            new NamedResultType(clrType, operand.CanBeNull),
+            new NamedResultType(converted?.TypeName ?? clrType, operand.CanBeNull),
             columns.ReadValue(
                 PredicateTranslator.Output(operand),
                 operand.Type,
-                clrType,
-                operand.CanBeNull ? ColumnPresence.Optional : ColumnPresence.Always
+                converted?.DatabaseTypeName ?? clrType,
+                operand.CanBeNull ? ColumnPresence.Optional : ColumnPresence.Always,
+                converted
             )
         );
     }

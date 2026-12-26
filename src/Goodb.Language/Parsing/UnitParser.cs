@@ -2131,7 +2131,22 @@ internal sealed partial class UnitParser
             written.KeyType is { } key ? TypeNamed(key) : null
         );
 
-        if (type.Key is { } keyType && !ValueCollectionType.KeyTypes.Contains(keyType))
+        var converted =
+            ConvertedScalar(type.Element)
+            ?? (type.Key is { } keyName ? ConvertedScalar(keyName) : null);
+
+        if (converted is not null)
+        {
+            var isKey = converted.Scalar != type.Element;
+
+            Report(
+                isKey ? places.Key : places.Element,
+                DiagnosticDescriptors.CSharpTypeInCollection,
+                converted.Scalar,
+                converted.Base
+            );
+        }
+        else if (type.Key is { } keyType && !ValueCollectionType.KeyTypes.Contains(keyType))
         {
             Unusable(keyType, "a key", name, ValueCollectionType.KeyTypes, places.Key);
         }
@@ -2186,6 +2201,9 @@ internal sealed partial class UnitParser
         string? written = null
     )
     {
+        // A scalar with '@csharp' is a parameter type, and the parameter is then of its base (045).
+        var converted = ConvertedScalar(dslType);
+        dslType = converted?.Base ?? dslType;
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
 
         // The name of an entity, which the rules of the unit look for.
@@ -2202,13 +2220,21 @@ internal sealed partial class UnitParser
             Error($"unknown parameter type '{written ?? dslType}'");
         }
 
+        clrType = converted?.TypeName ?? clrType;
+
         if (isList)
         {
             clrType = $"global::System.Collections.Generic.IReadOnlyList<{clrType}>";
         }
 
-        return new QueryParameter(name, dslType, clrType, isOptional, isList);
+        return new QueryParameter(name, dslType, clrType, isOptional, isList)
+        {
+            CSharp = converted,
+        };
     }
+
+    private CSharpType? ConvertedScalar(string name) =>
+        _moduleNames.CSharpScalars.FirstOrDefault(x => x.Scalar == name);
 
     // What a type name means. A broken alias gives up the unit.
     private AliasMeaning ResolveOrAbandon(string written)

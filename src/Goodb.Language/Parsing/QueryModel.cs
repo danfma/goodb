@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -310,6 +311,12 @@ internal sealed record QueryParameter(
 
     /// <summary>The module whose entity of that name the parameter holds a key of; null for any other parameter.</summary>
     public string? KeyModule { get; init; }
+
+    /// <summary>
+    /// The C# type of the user that the scalar it is declared with gives it (045), or null. <see cref="DslType"/> is
+    /// then the base of the scalar.
+    /// </summary>
+    public CSharpType? CSharp { get; init; }
 }
 
 /// <summary>An order-by term.</summary>

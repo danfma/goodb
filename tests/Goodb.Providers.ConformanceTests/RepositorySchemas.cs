@@ -14,6 +14,9 @@ internal static class RepositorySchemas
     /// <summary>This project, whose bindings are in the process already.</summary>
     public const string Conformance = "tests/Goodb.Providers.ConformanceTests";
 
+    /// <summary>A library that the tests use, so that its bindings are in the process beside those of this project.</summary>
+    private const string LoadedBeside = "tests/Goodb.UserTypes.Persistence";
+
     public static string Root { get; } = FindRoot();
 
     public static IReadOnlyList<string> Projects { get; } =
@@ -23,11 +26,18 @@ internal static class RepositorySchemas
     public static IReadOnlyList<string> FilesOf(string project) =>
         [.. Files().Where(x => ProjectOf(x) == project)];
 
-    public static DatabaseTables Lower(string project)
+    public static DatabaseTables Lower(string project) => LowerFiles(FilesOf(project));
+
+    /// <summary>
+    /// The tables of every binding that is in the process of the conformance tests, which is what its
+    /// <c>EnsureCreatedAsync</c> creates.
+    /// </summary>
+    public static DatabaseTables LowerInProcess() =>
+        LowerFiles([.. FilesOf(Conformance), .. FilesOf(LoadedBeside)]);
+
+    private static DatabaseTables LowerFiles(IReadOnlyList<string> paths)
     {
-        var files = FilesOf(project)
-            .Select(x => (x, File.ReadAllText(Path.Combine(Root, x))))
-            .ToList();
+        var files = paths.Select(x => (x, File.ReadAllText(Path.Combine(Root, x)))).ToList();
 
         var modules = SchemaReader.ReadAll(files, NamingConvention.SnakeCase);
 

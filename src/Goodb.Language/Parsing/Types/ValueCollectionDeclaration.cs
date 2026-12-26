@@ -323,6 +323,13 @@ internal sealed class ValueCollectionDeclaration(
     {
         var type = scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
 
+        if (scalar is { CSharp: not null })
+        {
+            tokens.Report(DiagnosticDescriptors.CSharpTypeInCollection, location, written, type);
+
+            return null;
+        }
+
         if (scalar is { Constraints.Count: > 0 })
         {
             tokens.Report(

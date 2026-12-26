@@ -2036,6 +2036,46 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A name of <c>@csharp</c> that C# has no such name for (045).</summary>
+    public static readonly DiagnosticDescriptor InvalidCSharpName = new(
+        id: "ORM395",
+        title: "Invalid C# name",
+        messageFormat: "'{0}' is no C# name of a type; write it with its namespace, as 'Domain.Email', without 'global::', type arguments or '?'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A collection of values of a scalar with <c>@csharp</c> (045).</summary>
+    public static readonly DiagnosticDescriptor CSharpTypeInCollection = new(
+        id: "ORM396",
+        title: "Type of the user in a collection of values",
+        messageFormat: "'{0}' has a C# type of its own ('@csharp'), which a collection of values does not hold yet: write '{1}' there, or make the elements an entity",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two files of a module that declare one scalar with different C# types (045).</summary>
+    public static readonly DiagnosticDescriptor CSharpTypeDisagreement = new(
+        id: "ORM397",
+        title: "One scalar with two C# types",
+        messageFormat: "Scalar '{0}' is declared with another base, C# type or converter in another file of its module; give one",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter of a scalar with <c>@csharp</c> after <c>skip</c> or <c>take</c> (045).</summary>
+    public static readonly DiagnosticDescriptor CSharpTypeAsRowCount = new(
+        id: "ORM398",
+        title: "Type of the user as a number of rows",
+        messageFormat: "'{0}' takes a number of rows, and '{1}' has a C# type of its own ('@csharp'); declare it as '{2}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

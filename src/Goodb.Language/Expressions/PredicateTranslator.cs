@@ -393,7 +393,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ArithmeticTranslator.Widened(otherwise, type)
         );
 
-        return new Operand(sql, type) { CanBeNull = then.CanBeNull || otherwise.CanBeNull };
+        return new Operand(sql, type)
+        {
+            CanBeNull = then.CanBeNull || otherwise.CanBeNull,
+            Converted = Operand.CSharpOfEither(then, otherwise),
+        };
     }
 
     private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)
@@ -425,7 +429,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ArithmeticTranslator.Widened(fallback, type)
         );
 
-        return new Operand(sql, type) { CanBeNull = value.CanBeNull && fallback.CanBeNull };
+        return new Operand(sql, type)
+        {
+            CanBeNull = value.CanBeNull && fallback.CanBeNull,
+            Converted = Operand.CSharpOfEither(value, fallback),
+        };
     }
 
     // Two values that have to be of one type: a literal takes it from the other one.
@@ -505,6 +513,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             {
                 Sql = new NotExpr(operand.Sql),
                 Member = null,
+                Converted = null,
                 Input = null,
             };
     }

@@ -3,7 +3,9 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
 using Goodb.Testing.PostgreSql;
 using Npgsql;
 using TUnit.Assertions;
@@ -24,7 +26,7 @@ public sealed class LoweringConformanceTests
     [MethodDataSource(nameof(Projects))]
     public async Task The_statements_are_those_the_bindings_run(string project)
     {
-        var database = RepositorySchemas.Lower(project);
+        var database = TablesOf(project);
 
         foreach (var dialect in Enum.GetValues<DialectId>())
         {
@@ -135,7 +137,12 @@ public sealed class LoweringConformanceTests
         $"Data Source=lowering_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
 
     private static IReadOnlyList<string> StatementsOf(string project, DialectId dialect) =>
-        RepositorySchemas.Statements(RepositorySchemas.Lower(project), RendererOf(dialect));
+        RepositorySchemas.Statements(TablesOf(project), RendererOf(dialect));
+
+    private static DatabaseTables TablesOf(string project) =>
+        project == RepositorySchemas.Conformance
+            ? RepositorySchemas.LowerInProcess()
+            : RepositorySchemas.Lower(project);
 
     private static ISqlDialectRenderer RendererOf(DialectId dialect) =>
         DialectRenderers.All.Single(x => x.EnumMember == dialect.ToString());

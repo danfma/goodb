@@ -62,7 +62,7 @@ public sealed class ProjectionEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record WidgetNamesResult(global::System.Guid Id, string Name);"
+                "public sealed partial record WidgetNamesResult(global::System.Guid Id, string Name);"
             );
 
         // Emitted inside a C# 14 extension block (FR-058) — receiver `session`, no `this` parameter.

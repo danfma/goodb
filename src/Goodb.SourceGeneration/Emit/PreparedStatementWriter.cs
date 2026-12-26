@@ -27,7 +27,8 @@ internal static class PreparedStatementWriter
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
         string session,
-        IReadOnlyList<PolicedEntity> policed
+        IReadOnlyList<PolicedEntity> policed,
+        ConvertedValues converted
     )
     {
         var initializer = SessionRequirements.Initializer(
@@ -36,11 +37,11 @@ internal static class PreparedStatementWriter
 
         if (IsConditional(statement))
         {
-            WriteComposed(writer, variable, statement, binds, session, initializer);
+            WriteComposed(writer, variable, statement, binds, session, initializer, converted);
         }
         else
         {
-            WriteFixed(writer, variable, statement, binds, session, initializer);
+            WriteFixed(writer, variable, statement, binds, session, initializer, converted);
         }
     }
 
@@ -54,7 +55,8 @@ internal static class PreparedStatementWriter
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
         string session,
-        string initializer
+        string initializer,
+        ConvertedValues converted
     )
     {
         writer.Line($"var {variable} = new {Statement}(");
@@ -64,7 +66,7 @@ internal static class PreparedStatementWriter
         for (var i = 0; i < binds.Count; i++)
         {
             writer.Line(
-                $"        __writer.{Method(binds[i])}({i + 1}, {BoundExpression.Of(binds[i])});"
+                $"        __writer.{Method(binds[i])}({i + 1}, {BoundExpression.Of(binds[i], converted)});"
             );
         }
 
@@ -77,7 +79,8 @@ internal static class PreparedStatementWriter
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
         string session,
-        string initializer
+        string initializer,
+        ConvertedValues converted
     )
     {
         var dialects = DialectRenderers
@@ -117,7 +120,7 @@ internal static class PreparedStatementWriter
             }
         }
 
-        WriteValues(writer, variable, values, session, initializer);
+        WriteValues(writer, variable, values, session, initializer, converted);
     }
 
     // What decides which pieces are written, and when.
@@ -234,7 +237,8 @@ internal static class PreparedStatementWriter
         string variable,
         IReadOnlyList<BoundHere> values,
         string session,
-        string initializer
+        string initializer,
+        ConvertedValues converted
     )
     {
         writer.Open($"var {variable} = new {Statement}(__sql.ToString(), __writer =>");
@@ -242,7 +246,7 @@ internal static class PreparedStatementWriter
 
         foreach (var (bind, dialect) in values)
         {
-            var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind)});";
+            var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind, converted)});";
             var conditions = new List<string>();
 
             if (dialect is not null)

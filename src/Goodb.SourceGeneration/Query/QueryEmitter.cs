@@ -165,7 +165,8 @@ internal static class QueryEmitter
             plan.Statement,
             plan.Binds,
             UnitWriter.SessionName,
-            policed
+            policed,
+            ConvertedValues.OfParameters(query.Parameters)
         );
 
         writer
@@ -194,7 +195,7 @@ internal static class QueryEmitter
             return $"{clr} {Naming.ToPascalCase(field)}";
         });
 
-        return $"public sealed record {resultType}({string.Join(", ", fields)});";
+        return $"public sealed partial record {resultType}({string.Join(", ", fields)});";
     }
 
     private static string BuildProjectionMaterializer(
@@ -208,7 +209,12 @@ internal static class QueryEmitter
             {
                 var property = entity.Properties.First(p => p.Name == field.Name);
 
-                var read = ColumnRead.FromRow(property.DslType, property.ClrType, i);
+                var read = ColumnRead.FromRow(
+                    property.DslType,
+                    property.ClrType,
+                    i,
+                    property.CSharp
+                );
 
                 return property.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
             }

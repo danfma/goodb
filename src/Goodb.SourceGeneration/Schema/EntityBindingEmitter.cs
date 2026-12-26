@@ -270,10 +270,9 @@ internal static class EntityBindingEmitter
 
         if (key.Count == 1)
         {
-            var value = ValueConversion.Bind(
-                key[0].DslType,
-                $"({EntityKeyProperties.ClrType(key[0].DslType)})key"
-            );
+            var held = key[0].CSharp?.TypeName ?? EntityKeyProperties.ClrType(key[0].DslType);
+
+            var value = Bound(key[0], $"({held})key");
 
             writer.Line($"    writer => writer.Write(1, {value})){initializer};");
         }
@@ -283,7 +282,7 @@ internal static class EntityBindingEmitter
 
             for (var i = 0; i < key.Count; i++)
             {
-                var value = ValueConversion.Bind(key[i].DslType, $"__key.{key[i].Name}");
+                var value = Bound(key[i], $"__key.{key[i].Name}");
                 writer.Line($"        writer.Write({i + 1}, {value});");
             }
 
@@ -294,6 +293,12 @@ internal static class EntityBindingEmitter
     }
 
     private static ColumnExpr ReadOf(ColumnDef column) => new(null, column.Name, column.Stored);
+
+    // A key is there, so that a value of a type of the user needs no test for NULL (045).
+    private static string Bound(KeyProperty part, string value) =>
+        part.CSharp is { } type
+            ? ValueConversion.Bind(part.DslType, value, new ConvertedValue(type, MayBeNull: false))
+            : ValueConversion.Bind(part.DslType, value);
 
     private static string Quote(string text) =>
         "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

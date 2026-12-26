@@ -1,0 +1,175 @@
+# Feature 045: every member has a type of the user; the columns are those of the bases.
+module helpdesk;
+
+scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
+scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
+scalar Number extending Int @csharp("Goodb.UserTypes.Domain.TicketNumber", converter: "Goodb.UserTypes.Persistence.TicketNumberConverter");
+scalar Priority extending Int @csharp("Goodb.UserTypes.Domain.Priority", converter: "Goodb.UserTypes.Persistence.PriorityConverter");
+scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter");
+scalar State extending String @one_of("open", "closed") @csharp("Goodb.UserTypes.Domain.TicketState", converter: "Goodb.UserTypes.Persistence.TicketStateConverter");
+scalar Code extending String @max_length(3) @csharp("Goodb.UserTypes.Persistence.TicketCode");
+
+entity Member {
+  id: MemberId @primary;
+  email: Email @unique;
+  priority: Priority?;
+  seen: Visit?;
+  boss: Member?;
+  aliases: List<String>;
+  tickets: Set<Ticket>;
+}
+
+@primary(code, number)
+entity Ticket {
+  code: Code;
+  number: Number;
+  owner: Member;
+  state: State;
+  title: String;
+}
+
+entity Note {
+  id: Int @primary;
+  ticket: Ticket;
+}
+
+mutation add_member(id: MemberId, email: Email, priority: Priority, seen: Visit, boss: MemberId) {
+  insert Member m {
+    m.id = id
+    m.email = email
+    m.priority = priority
+    m.seen = seen
+    m.boss = boss
+  } returning m
+}
+
+mutation add_plain_member(id: MemberId, email: Email) {
+  insert Member m { m.id = id m.email = email } returning m
+}
+
+mutation rename_member(id: MemberId, email: Email) {
+  update Member m
+  where m.id == id
+  set { m.email = email }
+  returning m.email
+}
+
+mutation add_ticket(code: Code, number: Number, owner: MemberId, state: State) {
+  insert Ticket t {
+    t.code = code
+    t.number = number
+    t.owner = owner
+    t.state = state
+    t.title = "ticket"
+  } returning t
+}
+
+mutation open_account(id: MemberId, email: Email, code: Code, number: Number) {
+  with member = (insert Member m { m.id = id m.email = email } returning m.id)
+  insert Ticket t { t.code = code t.number = number t.owner = member t.state = "open" t.title = "first" } returning t
+}
+
+mutation add_note(id: Int, key: Ticket) {
+  insert Note n { n.id = id n.ticket = key } returning n
+}
+
+query member_by_id(id: MemberId) { from m in Member where m.id == id select m }
+
+query member_by_email(email: Email) { from m in Member where m.email == email select m }
+
+query members_in(emails: List<Email>, priorities: List<Priority>) {
+  from m in Member
+  where m.email in emails || m.priority in priorities
+  order by m.email
+  select { email = m.email }
+}
+
+query search(email: optional Email, priority: optional Priority, seen: optional Visit) {
+  from m in Member
+  where m.email == email when email
+  where m.priority == priority when priority
+  where m.seen == seen when seen
+  order by m.email
+  select { email = m.email }
+}
+
+query roster() {
+  from m in Member
+  order by m.email
+  select {
+    m.id
+    m.email
+    priority = m.priority ?? 1
+    seen = m.seen
+    boss = m.boss.id
+    senior = m.boss.email ?? m.email
+  }
+}
+
+query shaped() {
+  from m in Member
+  order by m.email
+  select m { email, priority, boss: { email }, tickets: { code, number, state, title } }
+}
+
+query cards() {
+  from m in Member
+  order by m.email
+  select m {
+    email,
+    priority,
+    boss: { email } into Goodb.UserTypes.Domain.BossCard
+  } into Goodb.UserTypes.Domain.MemberCard
+}
+
+query ranges(id: MemberId) {
+  from m in Member
+  where m.id == id
+  select {
+    highest = (from other in Member select other.priority).Max(),
+    lowest = (from other in Member select other.priority).Min(),
+    first = (from t in Ticket select t.number).Min()
+  }
+}
+
+query greetings() {
+  from m in Member
+  let mail = m.email
+  order by mail
+  select { mail = mail }
+}
+
+query tickets_in_states(states: List<State>) {
+  from t in Ticket
+  where t.state in states
+  order by t.number
+  select t
+}
+
+query tickets_in_state(state: State) {
+  from t in Ticket
+  where t.state == state
+  order by t.number
+  select { number = t.number }
+}
+
+query notes_of(key: Ticket) { from n in Note where n.ticket == key select n }
+
+query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
+
+mutation set_aliases(id: MemberId, emails: List<Email>) {
+  update Member m where m.id == id set { m.aliases = emails } returning m.aliases
+}
+
+mutation add_aliases(id: MemberId, emails: List<Email>) {
+  update Member m where m.id == id set { m.aliases += emails } returning m.aliases
+}
+
+mutation drop_alias(id: MemberId, email: Email) {
+  update Member m where m.id == id set { m.aliases -= email } returning m.aliases
+}
+
+mutation pass_on(from: MemberId, to: MemberId, email: Email) {
+  with old = (update Member m where m.id == from set { m.email = email } returning m.email)
+  update Member m where m.id == to set { m.aliases += old } returning m.aliases
+}

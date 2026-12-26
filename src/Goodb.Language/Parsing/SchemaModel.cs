@@ -118,6 +118,9 @@ internal sealed record ScalarTypeModel(
 {
     /// <summary>The PostgreSQL type of the column of a member of this type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
+
+    /// <summary>The C# type that <c>@csharp</c> gives the members (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
 }
 
 /// <summary>A declared entity.</summary>
@@ -182,8 +185,11 @@ internal sealed record PropertyModel(
     /// <summary>The alias that the type is written with, or null (035).</summary>
     public string? Alias { get; init; }
 
+    /// <summary>The C# type of the user that the scalar of the member gives it (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+
     /// <summary>The type as a message names it.</summary>
-    public string TypeName => Alias ?? DslType;
+    public string TypeName => Alias ?? CSharp?.Scalar ?? DslType;
 
     /// <summary>Whether the member is a collection of values, which is one column (037).</summary>
     public bool IsValueCollection => GoodbType.From(DslType).IsCollection;

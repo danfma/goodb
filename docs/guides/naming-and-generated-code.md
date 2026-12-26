@@ -118,6 +118,28 @@ query user_contacts(since: DateTime) {
 
 That projection is not a partially-loaded `User`.
 
+The records of the results are `partial`, as the entities are, so a project may add members to them. Declare the part in the
+generated namespace of the module. An `extension` block of C# 14 adds members without a part, also from another project:
+
+```csharp
+namespace MyApp.Schema.App;
+
+public sealed partial record UserContactsResult
+{
+    public string Label => $"{Id}: {Email}";
+}
+
+public static class UserContactsExtensions
+{
+    extension(UserContactsResult contact)
+    {
+        public bool IsExample => contact.Email.EndsWith("@example.org", StringComparison.Ordinal);
+    }
+}
+```
+
+A member may have the type of the user that a [scalar with `@csharp`](goodbql-schema.md#types-of-your-own-in-c) names.
+
 ## Mutation Results
 
 Mutation result inference depends on the command and optional `returning` shape:

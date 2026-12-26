@@ -238,7 +238,9 @@ public sealed class CollectionOrderTests
                 "global::System.Collections.Generic.IReadOnlyDictionary<string, ReadResultItems> Items"
             );
 
-        await Assert.That(generated).Contains("sealed record ReadResultItems(int Position);");
+        await Assert
+            .That(generated)
+            .Contains("sealed partial record ReadResultItems(int Position);");
         await Assert.That(generated).DoesNotContain("array_agg(\"items\".\"code\" ORDER BY");
         await Assert.That(Filled.CompileErrors(schema, Units)).IsEmpty();
     }

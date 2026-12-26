@@ -1,0 +1,5 @@
+module d;
+
+scalar Email extending String @csharp("Domain.Email");
+
+entity User { id: Int @primary; email: Email; }

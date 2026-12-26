@@ -297,6 +297,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             Sql = new ComplementExpr(operand.Sql),
             Type = operand.Type.Promoted(GoodbType.Int)!.Value,
             Member = null,
+            Converted = null,
             Constant = operand.Constant is { } value ? WholeConstant.Complemented(value) : null,
         };
     }

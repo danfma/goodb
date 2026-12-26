@@ -222,6 +222,7 @@ internal sealed class SharedReference<TEntity>(
         )
         {
             ColumnType = member.ColumnType,
+            CSharp = member.CSharp,
             Holder = pair.Member,
             HolderPath = new EquatableArray<string>([pair.Member]),
         };
@@ -231,7 +232,7 @@ internal sealed class SharedReference<TEntity>(
             return taken;
         }
 
-        if (member.DslType != part.DslType)
+        if (member.DslType != part.DslType || !CSharpType.AreSame(member.CSharp, part.CSharp))
         {
             return Unfit(
                 $"'{pair.Member}' is a {member.TypeName} and '{pair.Part}' a {part.TypeName}"
@@ -348,6 +349,7 @@ internal sealed class SharedReference<TEntity>(
             )
             {
                 ColumnType = holding.ColumnType,
+                CSharp = holding.CSharp,
                 Holder = holding.Holder ?? pair.Member,
                 HolderPath = holding.IsShared
                     ? holding.HolderPath

@@ -91,11 +91,11 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record ArticleCardResult(string Title, ArticleCardResultWriter Writer);"
+                "public sealed partial record ArticleCardResult(string Title, ArticleCardResultWriter Writer);"
             );
         await Assert
             .That(generated)
-            .Contains("public sealed record ArticleCardResultWriter(string Name);");
+            .Contains("public sealed partial record ArticleCardResultWriter(string Name);");
 
         // JOIN-flattened SELECT (PostgreSQL): root scalar, nested scalar; INNER JOIN.
         await Assert
@@ -134,12 +134,12 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record ArticleTagsResult(string Title, global::System.Collections.Generic.IReadOnlySet<ArticleTagsResultTags> Tags);"
+                "public sealed partial record ArticleTagsResult(string Title, global::System.Collections.Generic.IReadOnlySet<ArticleTagsResultTags> Tags);"
             );
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record ArticleTagsResultTags(global::System.Guid Id, string Label, int Votes);"
+                "public sealed partial record ArticleTagsResultTags(global::System.Guid Id, string Label, int Votes);"
             );
 
         // PostgreSQL: one typed array per column.
@@ -324,7 +324,9 @@ public sealed class ShapeEmitTests
             );
         await Assert
             .That(generated)
-            .Contains("public sealed record CompaniesResult(string Writer, string? Editor);");
+            .Contains(
+                "public sealed partial record CompaniesResult(string Writer, string? Editor);"
+            );
     }
 
     [Test]

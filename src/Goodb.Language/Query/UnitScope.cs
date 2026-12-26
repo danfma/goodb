@@ -613,7 +613,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
-                return Bind(input(new ReferenceKeyPart(x.Property)), type);
+                return Bind(input(new ReferenceKeyPart(x.Property) { CSharp = x.CSharp }), type);
             })
             .ToList();
 
@@ -1351,11 +1351,15 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         ) with
         {
             Input = declared.Name,
+            Converted = declared.CSharp,
         };
     }
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
-        Bind(ConstantInput.Written(literal.Text, type), type);
+        Bind(ConstantInput.Written(literal.Text, type), type) with
+        {
+            IsLiteral = true,
+        };
 
     // A text that is no Uuid, date, time or document is told the form of one.
     public override void Refused(

@@ -234,10 +234,12 @@ internal sealed class MemberParser
                 $"Member '{name}'"
             );
 
+            var converted = signature.Scalar?.CSharp;
+
             var property = new PropertyModel(
                 name,
                 signature.ValueType,
-                clrType,
+                converted?.TypeName ?? clrType,
                 signature.IsNullable,
                 constraints.Any(x => x.Kind == ConstraintKind.Primary),
                 constraints.Any(x => x.Kind == ConstraintKind.Concurrency),
@@ -250,6 +252,7 @@ internal sealed class MemberParser
                 Default = declared.Default,
                 ColumnType = ColumnTypes.Of(_tokens, name, signature.Scalar, ownType, declared),
                 Alias = signature.Alias?.Alias,
+                CSharp = converted,
             };
 
             return new ValueMember(property);

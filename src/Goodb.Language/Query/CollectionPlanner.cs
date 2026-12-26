@@ -546,7 +546,12 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var sql = PredicateTranslator.Output(value);
         var block = Aggregated(rows, joins, function, sql, value.Type, type, told);
 
-        return new Operand(new ScalarExpr(block), type) { CanBeNull = call.Method != "Sum" };
+        return new Operand(new ScalarExpr(block), type)
+        {
+            CanBeNull = call.Method != "Sum",
+            // The greatest and the least are values of those compared, and keep their C# type (045).
+            Converted = call.Method is "Min" or "Max" ? value.CSharp : null,
+        };
     }
 
     // What a sum and its like are made of: the body of the lambda, or else the value the query selects.

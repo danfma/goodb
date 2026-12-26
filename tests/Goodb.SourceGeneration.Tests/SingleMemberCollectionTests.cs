@@ -52,7 +52,7 @@ public sealed class SingleMemberCollectionTests
         await Assert.That(Filled.Diagnostics(Schema, units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, units)).IsEmpty();
         await Assert.That(generated).Contains("global::System.Collections.Generic." + type);
-        await Assert.That(generated).DoesNotContain("sealed record ReadResultLines");
+        await Assert.That(generated).DoesNotContain("record ReadResultLines");
     }
 
     [Test]

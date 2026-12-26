@@ -276,6 +276,7 @@ internal sealed class KeyResolution<TEntity>(
                 )
                 {
                     ColumnType = single?.ColumnType,
+                    CSharp = single?.CSharp,
                 },
             ];
         }
@@ -298,6 +299,7 @@ internal sealed class KeyResolution<TEntity>(
         )
         {
             ColumnType = part.ColumnType,
+            CSharp = part.CSharp,
         };
 
     private EntityKey WalkKey(TEntity entity)
@@ -315,6 +317,7 @@ internal sealed class KeyResolution<TEntity>(
                 )
                 {
                     ColumnType = single.ColumnType,
+                    CSharp = single.CSharp,
                 },
             ]);
         }
@@ -369,6 +372,7 @@ internal sealed class KeyResolution<TEntity>(
                     )
                     {
                         ColumnType = property.ColumnType,
+                        CSharp = property.CSharp,
                     }
                 );
             }
@@ -421,6 +425,7 @@ internal sealed class KeyResolution<TEntity>(
                         )
                         {
                             ColumnType = column.ColumnType,
+                            CSharp = column.CSharp,
                         }
                     );
                 }

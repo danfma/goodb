@@ -63,7 +63,7 @@ public sealed class MappingSurfaceTests
         await Assert
             .That(string.Join(' ', exported))
             .IsEqualTo(
-                "ITypeBindingRegistry ITypeBinding`1 StoredSet UtcInstant WallClockDateTime"
+                "IDatabaseConverter`2 ITypeBindingRegistry ITypeBinding`1 StoredSet UtcInstant WallClockDateTime"
             );
     }
 

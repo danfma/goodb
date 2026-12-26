@@ -482,3 +482,31 @@ query typed_loan(id: Int) {
   where l.id == id
   select l { id, locker: { label } into Goodb.Aot.SmokeTests.TypedLocker } into Goodb.Aot.SmokeTests.TypedLoan
 }
+
+# Feature 045: types of the user, a struct over Int as a key, a class that is its own converter and an enum.
+scalar ParcelId extending Int @csharp("Goodb.Aot.SmokeTests.ParcelId", converter: "Goodb.Aot.SmokeTests.ParcelIdConverter");
+scalar Tracking extending String @csharp("Goodb.Aot.SmokeTests.Tracking");
+scalar Speed extending String @csharp("Goodb.Aot.SmokeTests.Speed", converter: "Goodb.Aot.SmokeTests.SpeedConverter");
+
+entity Parcel {
+  id: ParcelId @primary;
+  tracking: Tracking @unique;
+  speed: Speed?;
+}
+
+mutation send_parcel(id: ParcelId, tracking: Tracking, speed: Speed) {
+  insert Parcel p { p.id = id p.tracking = tracking p.speed = speed } returning p
+}
+
+query parcels(ids: List<ParcelId>, speed: optional Speed) {
+  from p in Parcel
+  where p.id in ids
+  where p.speed == speed when speed
+  order by p.id
+  select {
+    p.id
+    p.tracking
+    p.speed
+    last = (from other in Parcel select other.id).Max()
+  }
+}

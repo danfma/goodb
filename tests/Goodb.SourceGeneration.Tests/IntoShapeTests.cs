@@ -123,7 +123,7 @@ public sealed class IntoShapeTests
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record OrderResult(global::Domain.Named Customer, OrderResultReferrer? Referrer);"
+                "public sealed partial record OrderResult(global::Domain.Named Customer, OrderResultReferrer? Referrer);"
             );
         await Assert.That(generated).Contains("record OrderResultReferrer(string Name)");
         await Assert.That(generated).DoesNotContain("record OrderResultCustomer");

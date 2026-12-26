@@ -1,0 +1,264 @@
+using System.Data.Common;
+using Goodb.UserTypes.Domain;
+using Goodb.UserTypes.Persistence;
+using Goodb.UserTypes.Persistence.Helpdesk;
+using Microsoft.Data.Sqlite;
+using Npgsql;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// 045: the members of the helpdesk have the types of a domain that has no Goodb, and the databases hold the values of
+/// the bases.
+/// </summary>
+public sealed class UserTypeConformanceTests
+{
+    private static readonly MemberId Ada = MemberId.From(
+        new Guid("11111111-1111-1111-1111-111111111111")
+    );
+
+    private static readonly MemberId Bob = MemberId.From(
+        new Guid("22222222-2222-2222-2222-222222222222")
+    );
+
+    private static readonly Email AdaMail = Email.From("ada@example.org");
+    private static readonly Email BobMail = Email.From("bob@example.org");
+
+    private static readonly Visit Seen = Visit.From(
+        new DateTime(2026, 3, 1, 10, 30, 0, DateTimeKind.Utc)
+    );
+
+    private static readonly TicketCode Ops = new("OPS");
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Entities_are_written_and_read_with_the_types_of_the_user(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var ada = (await session.MemberById(Ada).ToListAsync()).Single();
+        var bob = (await session.MemberByEmail(BobMail).ToListAsync()).Single();
+
+        await Assert.That(ada.Email).IsEqualTo(AdaMail);
+        await Assert.That(ada.Priority).IsNull();
+        await Assert.That(ada.Seen).IsNull();
+        await Assert.That(ada.BossId).IsNull();
+        await Assert.That(bob.Id).IsEqualTo(Bob);
+        await Assert.That(bob.Priority).IsEqualTo(Priority.From(5));
+        await Assert.That(bob.Seen).IsEqualTo(Seen);
+        await Assert.That(bob.BossId).IsEqualTo(Ada);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Parameters_lists_and_optional_ones_are_converted(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var listed = await session.MembersIn([AdaMail], [Priority.From(5)]).ToListAsync();
+        var everyone = await session.Search(null, null, null).ToListAsync();
+        var found = await session.Search(BobMail, Priority.From(5), Seen).ToListAsync();
+        var missed = await session.Search(null, Priority.From(9), null).ToListAsync();
+
+        await Assert.That(listed.Select(x => x.Email).SequenceEqual([AdaMail, BobMail])).IsTrue();
+        await Assert.That(everyone.Select(x => x.Email).SequenceEqual([AdaMail, BobMail])).IsTrue();
+        await Assert.That(found.Single().Email).IsEqualTo(BobMail);
+        await Assert.That(missed).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Compositions_shapes_and_into_records_have_them(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var roster = await session.Roster().ToListAsync();
+        var shaped = await session.Shaped().ToListAsync();
+        var cards = await session.Cards().ToListAsync();
+        var greetings = await session.Greetings().ToListAsync();
+
+        await Assert.That(roster[0].Priority).IsEqualTo(Priority.From(1));
+        await Assert.That(roster[0].Boss).IsNull();
+        await Assert.That(roster[0].Senior).IsEqualTo(AdaMail);
+        await Assert.That(roster[1].Priority).IsEqualTo(Priority.From(5));
+        await Assert.That(roster[1].Seen).IsEqualTo(Seen);
+        await Assert.That(roster[1].Boss).IsEqualTo(Ada);
+        await Assert.That(roster[1].Senior).IsEqualTo(AdaMail);
+
+        await Assert.That(shaped[0].Boss).IsNull();
+        await Assert.That(shaped[0].Tickets.Single().Code).IsEqualTo(Ops);
+        await Assert.That(shaped[0].Tickets.Single().Number).IsEqualTo(TicketNumber.From(1));
+        await Assert.That(shaped[0].Tickets.Single().State).IsEqualTo(TicketState.Open);
+        await Assert.That(shaped[1].Boss!.Email).IsEqualTo(AdaMail);
+
+        await Assert.That(cards[0]).IsEqualTo(new MemberCard(AdaMail, null, null));
+
+        await Assert
+            .That(cards[1])
+            .IsEqualTo(new MemberCard(BobMail, Priority.From(5), new BossCard(AdaMail)));
+
+        await Assert.That(greetings.Select(x => x.Mail).SequenceEqual([AdaMail, BobMail])).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Min_and_max_have_them_and_no_row_is_null(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var ranges = (await session.Ranges(Ada).ToListAsync()).Single();
+
+        await Assert.That(ranges.Highest).IsEqualTo(Priority.From(5));
+        await Assert.That(ranges.Lowest).IsEqualTo(Priority.From(5));
+        await Assert.That(ranges.First).IsEqualTo(TicketNumber.From(1));
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_enum_is_stored_as_its_words_and_composite_keys_hold_types_of_the_user(
+        string provider
+    )
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var ticket = (await session.TicketsInState(TicketState.Closed).ToListAsync()).Single();
+
+        var both = await session
+            .TicketsInStates([TicketState.Open, TicketState.Closed])
+            .ToListAsync();
+
+        var key = new TicketKey(Ops, TicketNumber.From(1));
+        await session.AddNote(1, key);
+        var note = (await session.NotesOf(key).ToListAsync()).Single();
+
+        await Assert.That(ticket.Number).IsEqualTo(TicketNumber.From(2));
+        await Assert.That(both.Count).IsEqualTo(2);
+        await Assert.That(both[0].State).IsEqualTo(TicketState.Open);
+        await Assert.That(both[0].OwnerId).IsEqualTo(Ada);
+        await Assert.That(note.TicketCode).IsEqualTo(Ops);
+        await Assert.That(note.TicketNumber).IsEqualTo(TicketNumber.From(1));
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_returned_value_and_a_with_binding_are_converted(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var carol = MemberId.From(Guid.NewGuid());
+
+        var opened = await session.OpenAccount(
+            carol,
+            Email.From("carol@example.org"),
+            Ops,
+            TicketNumber.From(7)
+        );
+
+        var renamed = await session.RenameMember(carol, Email.From("caroline@example.org"));
+
+        await Assert.That(opened!.OwnerId).IsEqualTo(carol);
+        await Assert.That(renamed).IsEqualTo(Email.From("caroline@example.org"));
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_optional_composite_key_filters_only_when_it_is_given(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var key = new TicketKey(Ops, TicketNumber.From(1));
+        await session.AddNote(1, key);
+        await session.AddNote(2, new TicketKey(Ops, TicketNumber.From(2)));
+
+        var all = await session.MaybeNotes(null).ToListAsync();
+        var some = await session.MaybeNotes(key).ToListAsync();
+
+        await Assert.That(all.Count).IsEqualTo(2);
+        await Assert.That(some.Single().Id).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_goes_into_a_collection_of_the_base_is_converted(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var first = Email.From("first@example.org");
+        var second = Email.From("second@example.org");
+
+        var set = await session.SetAliases(Ada, [first]);
+        var added = await session.AddAliases(Ada, [second]);
+        var dropped = await session.DropAlias(Ada, first);
+        var passed = await session.PassOn(Bob, Ada, Email.From("robert@example.org"));
+
+        await Assert.That(set!.SequenceEqual([first.Value])).IsTrue();
+        await Assert.That(added!.SequenceEqual([first.Value, second.Value])).IsTrue();
+        await Assert.That(dropped!.SequenceEqual([second.Value])).IsTrue();
+        await Assert.That(passed!.SequenceEqual([second.Value, "robert@example.org"])).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task What_the_converter_refuses_reaches_the_caller(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPlainMember(Ada, AdaMail);
+
+        // SQLite has no schemas: the module is a part of the name of the table.
+        var table = provider == "postgres" ? "helpdesk.member" : "\"helpdesk.member\"";
+        await ExecuteAsync(harness, provider, $"update {table} set email = 'nobody'");
+
+        await Assert
+            .That(async () => await session.MemberById(Ada).ToListAsync())
+            .Throws<FormatException>();
+
+        await Assert
+            .That(async () => await session.TicketsInState((TicketState)9).ToListAsync())
+            .Throws<ArgumentOutOfRangeException>();
+    }
+
+    private static async Task ExecuteAsync(ProviderHarness harness, string provider, string sql)
+    {
+        await using DbConnection connection =
+            provider == "postgres"
+                ? new NpgsqlConnection(harness.ConnectionString)
+                : new SqliteConnection(harness.ConnectionString);
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<ProviderHarness> SeededAsync(string provider)
+    {
+        var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddPlainMember(Ada, AdaMail);
+        await session.AddMember(Bob, BobMail, Priority.From(5), Seen, Ada);
+        await session.AddTicket(Ops, TicketNumber.From(1), Ada, TicketState.Open);
+        await session.AddTicket(Ops, TicketNumber.From(2), Bob, TicketState.Closed);
+
+        return harness;
+    }
+}

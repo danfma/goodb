@@ -109,6 +109,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
+        && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
         && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
@@ -593,6 +594,47 @@ static async Task<string> Totals(ISession session)
     }
 
     return read.ToString();
+}
+
+// Types of the user (045), bound and read through their converters.
+static async Task<string> Parcels(ISession session)
+{
+    ParcelId[] ids = [ParcelId.From(1), ParcelId.From(2)];
+    var read = new StringBuilder();
+
+    // The PostgreSQL database of a second run holds them already.
+    if (!await HasParcels(session, ids))
+    {
+        await session.SendParcel(ids[0], new Tracking("AB"), Speed.Fast);
+        await session.SendParcel(ids[1], new Tracking("CD"), Speed.Slow);
+    }
+
+    await foreach (var row in session.Parcels(ids, null))
+    {
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $"{row.Id.Value}:{row.Tracking.Code}:{row.Speed}:{row.Last?.Value} "
+        );
+    }
+
+    read.Append('|');
+
+    await foreach (var row in session.Parcels(ids, Speed.Slow))
+    {
+        read.Append(CultureInfo.InvariantCulture, $" {row.Id.Value}");
+    }
+
+    return read.ToString();
+}
+
+static async Task<bool> HasParcels(ISession session, ParcelId[] ids)
+{
+    await foreach (var _ in session.Parcels(ids, null))
+    {
+        return true;
+    }
+
+    return false;
 }
 
 // Calls of a function of the database in a query without 'from', read as a record.
