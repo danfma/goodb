@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -51,8 +52,8 @@ internal sealed class ReplayedMigration
     public Dictionary<(ReplayedEntity Owner, string Member), MemberDefault> ReferenceFills { get; }
 
     /// <summary>
-    /// The members altered to refer to an entity that a later statement creates: at the end, its key says whether other
-    /// columns hold them.
+    /// The members of one column written as references to an entity that a later statement creates: its key says, once
+    /// it is there, whether other columns hold them.
     /// </summary>
     public Dictionary<(ReplayedEntity Owner, string Member), LocationInfo> LaterKeys { get; }
 
@@ -71,6 +72,33 @@ internal sealed class ReplayedMigration
                 new EquatableArray<string>([problem])
             )
         );
+
+    /// <summary>
+    /// Judges the members of <see cref="LaterKeys"/> whose target has a key by now. After each statement: what a later one
+    /// does to the member starts from the columns it has then.
+    /// </summary>
+    public void JudgeLaterKeys()
+    {
+        foreach (var later in LaterKeys.OrderBy(x => x.Value.TextSpan.Start).ToList())
+        {
+            var (owner, member) = later.Key;
+
+            if (
+                Database.References.TargetOf(owner, member) is not { } target
+                || !EntityColumns.HasIdentity(target.Model)
+            )
+            {
+                continue;
+            }
+
+            LaterKeys.Remove(later.Key);
+
+            if (EntityColumns.HasCompositeKey(target.Model))
+            {
+                RefuseOtherColumns(owner, member, later.Value);
+            }
+        }
+    }
 
     /// <summary>Refuses to let a member be held by other columns than it was, which only a <c>declare</c> says.</summary>
     public void RefuseOtherColumns(ReplayedEntity owner, string member, LocationInfo location) =>

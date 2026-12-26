@@ -185,10 +185,10 @@ internal sealed class EntityAlteration
             Database.ReleaseReference(_entity, name);
         }
 
-        var isJudgedLater = MayBeOfOtherKey(model, name);
+        var waitsForKey = WaitsForKey(model, name);
         _migration.Forget(_entity, name);
 
-        if (isJudgedLater)
+        if (waitsForKey)
         {
             _migration.LaterKeys[(_entity, name)] = location;
         }
@@ -226,6 +226,11 @@ internal sealed class EntityAlteration
 
         Database.RemoveColumn(_entity, name, Database.Touch(location));
         Replace(model, location);
+
+        if (!_migration.IsDeclared && kept.Target is null && IsReference(model, name))
+        {
+            _migration.LaterKeys[(_entity, name)] = location;
+        }
 
         if (
             target is not null
@@ -365,16 +370,25 @@ internal sealed class EntityAlteration
         return true;
     }
 
-    // Whether only the end of the migration says if the member is held by other columns: what it refers to is not there
-    // yet, and it had a column of its own, or was waiting to be judged already.
-    private bool MayBeOfOtherKey(EntityModel model, string name) =>
-        !_migration.IsDeclared
-        && IsOfLaterEntity(model, name)
-        && (
-            Database.References.TargetOf(_entity, name) is not null
-            || !IsReference(Model, name)
-            || _migration.LaterKeys.ContainsKey((_entity, name))
-        );
+    // Whether only the key of what comes later says if the member is held by other columns: it had a column of its own,
+    // or already waits for one.
+    private bool WaitsForKey(EntityModel model, string name)
+    {
+        if (_migration.IsDeclared)
+        {
+            return false;
+        }
+
+        if (_migration.LaterKeys.ContainsKey((_entity, name)))
+        {
+            return IsReference(model, name);
+        }
+
+        return IsOfLaterEntity(model, name)
+            && (
+                Database.References.TargetOf(_entity, name) is not null || !IsReference(Model, name)
+            );
+    }
 
     // Whether a reference is written with another name than it had, of no entity that is there: one that comes later.
     private bool IsOfLaterEntity(EntityModel model, string name) =>
