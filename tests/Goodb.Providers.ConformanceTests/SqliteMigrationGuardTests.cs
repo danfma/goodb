@@ -80,6 +80,48 @@ public sealed class SqliteMigrationGuardTests
         );
     }
 
+    // One shell runs the whole script: what a block sets would hold for every migration after it.
+    [Test]
+    public async Task What_a_sql_block_sets_does_not_outlive_it_in_a_script()
+    {
+        await using var database = await WithRowsAsync();
+
+        var script = MigrationScript
+            .Write(
+                SqliteMigrationDatabase.Instance,
+                SqliteDirectory(
+                    Shop,
+                    "alter entity Order { add @check(total < 100, name: \"cap\"); }",
+                    "sql { PRAGMA ignore_check_constraints = 1 }",
+                    "sql { UPDATE \"shop.order\" SET total = 500 }"
+                ).Sequence,
+                SqliteAppliedDatabase.ToolVersion,
+                from: 2
+            )
+            .Script!;
+
+        await Assert.That(await database.RunScriptAsync(script)).Contains("constraint failed");
+
+        await Assert
+            .That(await database.RowsAsync("SELECT total FROM \"shop.order\" ORDER BY id"))
+            .IsEquivalentTo(["5", "7"]);
+    }
+
+    // A query that checks the rows may fail on any of them, and what comes after it has then not to run.
+    [Test]
+    public async Task A_query_of_a_sql_block_that_fails_on_a_later_row_stops_the_migration()
+    {
+        await using var database = await WithRowsAsync();
+
+        await RefusesAsync(
+            database,
+            "ORM251",
+            Shop,
+            "sql { SELECT CASE id WHEN 11 THEN abs(-9223372036854775808) ELSE 1 END FROM \"shop.order\" ORDER BY id; "
+                + "DELETE FROM \"shop.order\"; }"
+        );
+    }
+
     // The table says the old name of the column that it refers to until that column is renamed.
     [Test]
     [Arguments(

@@ -103,7 +103,10 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
 
         try
         {
-            await command.ExecuteNonQueryAsync();
+            // Each result is asked for: what fails after a statement that gives rows is otherwise not told.
+            await using var reader = await command.ExecuteReaderAsync();
+
+            while (await reader.NextResultAsync()) { }
         }
         catch (SqliteException failure)
         {

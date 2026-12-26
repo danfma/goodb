@@ -86,6 +86,13 @@ internal sealed class SqliteCatalog(IDbSession session)
             .ExecuteAsync(new PreparedStatement(sql), cancellationToken)
             .ConfigureAwait(false);
 
+    /// <summary>
+    /// Runs one statement to its last row. A query that is only executed stops at its first, and what fails on a later
+    /// one is not told.
+    /// </summary>
+    public async ValueTask RunToEndAsync(string statement, CancellationToken cancellationToken) =>
+        await RowsAsync(statement, static _ => true, cancellationToken).ConfigureAwait(false);
+
     public async ValueTask<List<TRow>> RowsAsync<TRow>(
         string query,
         RowMaterializer<TRow> materialize,

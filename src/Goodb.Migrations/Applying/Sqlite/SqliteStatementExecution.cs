@@ -67,7 +67,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
                 break;
         }
 
-        await catalog.ExecuteAsync(statement.Sql, cancellationToken).ConfigureAwait(false);
+        await RunAsync(catalog, statement, cancellationToken).ConfigureAwait(false);
 
         return null;
     }
@@ -108,6 +108,16 @@ internal sealed class SqliteStatementExecution : IStatementExecution
 
         return ran;
     }
+
+    // A query of a block may be there to fail on a row that must not be.
+    private static ValueTask RunAsync(
+        SqliteCatalog catalog,
+        ChangeSql statement,
+        CancellationToken cancellationToken
+    ) =>
+        statement.IsAsWritten
+            ? catalog.RunToEndAsync(statement.Sql, cancellationToken)
+            : catalog.ExecuteAsync(statement.Sql, cancellationToken);
 
     private static async ValueTask RefuseALossAsync(
         SqliteCatalog catalog,
