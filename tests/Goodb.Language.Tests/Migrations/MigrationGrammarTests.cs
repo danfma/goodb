@@ -37,7 +37,7 @@ public sealed class MigrationGrammarTests
     [Arguments("declare { drop entity A; } run { }", "Declare")]
     [Arguments("declare { } run { todo; };", "Declare")]
     [Arguments("sql { SELECT 1; }", "SqlBlock")]
-    [Arguments("sql(sqlite) { SELECT 1 };", "SqlBlock")]
+    [Arguments("sqlite::sql { SELECT 1 };", "SqlBlock")]
     [Arguments("todo;", "Todo")]
     [Arguments("", "")]
     [Arguments("# nothing\n// at all\n", "")]
@@ -286,7 +286,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Reads_the_databases_of_a_sql_block()
     {
-        var file = Parse("sql {a} sql(postgres) {b} sql(sqlite) {c} sql(sqlite, postgres) {d}");
+        var file = Parse("sql {a} postgres::sql {b} sqlite::sql {c} sql {d}");
 
         await Assert.That(Messages(file)).IsEmpty();
         await Assert

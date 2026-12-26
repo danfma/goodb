@@ -8,10 +8,15 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="IsArgumentRequired">
 /// Whether one that declares no constraint needs its positional argument.
 /// </param>
+/// <param name="TakesDatabase">
+/// Whether it may be written <c>@database::name</c> (spec 028): only what changes the database without changing the C#
+/// or the meaning of the model may. None does yet.
+/// </param>
 internal sealed record AnnotationDefinition(
     string Name,
     ConstraintKind? Constraint,
-    bool IsArgumentRequired = false
+    bool IsArgumentRequired = false,
+    bool TakesDatabase = false
 );
 
 /// <summary>The annotations of GoodbQL.</summary>
@@ -51,6 +56,13 @@ internal static class AnnotationCatalog
 
     public static AnnotationDefinition? Find(string name) =>
         All.FirstOrDefault(x => x.Name == name);
+
+    /// <summary>Every name, in order, as an error lists them.</summary>
+    public static string Listed() =>
+        string.Join(
+            ", ",
+            All.Select(x => $"'@{x.Name}'").OrderBy(x => x, System.StringComparer.Ordinal)
+        );
 
     /// <summary>The name that takes the fewest edits to reach from <paramref name="name"/>.</summary>
     public static string ClosestTo(string name) =>

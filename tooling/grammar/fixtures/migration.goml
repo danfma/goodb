@@ -67,18 +67,18 @@ declare {
   restore entity Older;
   drop entity Older;
 } run {
-  sql(postgres) { SELECT 1; }
-  sql(sqlite) { SELECT 1; }
+  postgres::sql { SELECT 1; }
+  sqlite::sql { SELECT 1; }
   todo;
 }
 
 declare { } run { };
 
 sql { SELECT 1; }
-sql(postgres) { SELECT 1 };
-sql(sqlite) { SELECT 1; SELECT 2; }
-sql(postgres, sqlite) { SELECT 1; }
-sql(sqlite, postgres) {}
+postgres::sql { SELECT 1 };
+sqlite::sql { SELECT 1; SELECT 2; }
+sql { SELECT 1; }
+sql {}
 sql
 {
   SELECT 1;

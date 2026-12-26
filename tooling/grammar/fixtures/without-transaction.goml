@@ -1,5 +1,5 @@
 // A migration without a transaction: 'sql' blocks only, one statement in each.
 without transaction;
 
-sql(postgres) { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
-sql(postgres) { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }
+postgres::sql { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
+postgres::sql { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }

@@ -5,18 +5,109 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 // 'sql' blocks.
 internal sealed partial class MigrationParser
 {
-    // sql := "sql" [ "(" dialect { "," dialect } ")" ] "{" text "}"
+    // sql := [ database "::" ] "sql" "{" text "}"
     private SqlBlock? ReadSql()
     {
         var keyword = _tokens.Advance();
 
-        if (ReadDialects() is not { } dialects)
+        if (StartsRemovedList())
         {
+            RefuseRemovedForm(keyword);
+
+            return null;
+        }
+
+        return ReadSqlBody(keyword, SqlDialects.PostgreSql | SqlDialects.Sqlite);
+    }
+
+    // What exists in one database only is written after its name; 'sql' is the one such statement.
+    private SqlBlock? ReadDatabaseSql()
+    {
+        var database = _tokens.Advance();
+        _tokens.Advance();
+
+        if (SqlBlockHeader.Named(database.Text) is not { } dialect)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.UnknownDatabase,
+                _tokens.LocationOf(database),
+                database.Text
+            );
+
             SkipRestOfBlock();
 
             return null;
         }
 
+        if (!_tokens.IsKeyword(SqlBlockHeader.Keyword))
+        {
+            Expected($"'sql' after '{database.Text}::'");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        return ReadSqlBody(_tokens.Advance(), dialect);
+    }
+
+    private bool StartsDatabaseStatement() =>
+        _tokens.Current.Kind == TokenKind.Identifier && _tokens.Peek.Kind == TokenKind.DoubleColon;
+
+    // 'sql(postgres)', and 'sql postgres' which lacks its parentheses.
+    private bool StartsRemovedList() =>
+        _tokens.Current.Kind == TokenKind.LeftParen
+        || (
+            _tokens.Current.Kind == TokenKind.Identifier
+            && _tokens.Peek.Kind != TokenKind.DoubleColon
+            && DatabaseNames.Has(_tokens.Current.Text)
+        );
+
+    // ORM105, with what to write in its place; the block is not read.
+    private void RefuseRemovedForm(Token keyword)
+    {
+        var named = default(SqlDialects);
+        var namesAnother = false;
+
+        while (
+            _tokens.Current.Kind
+                is not (
+                    TokenKind.LeftBrace
+                    or TokenKind.RightBrace
+                    or TokenKind.Semicolon
+                    or TokenKind.EndOfFile
+                )
+        )
+        {
+            var token = _tokens.Advance();
+
+            if (token.Kind == TokenKind.Identifier)
+            {
+                named |= SqlBlockHeader.Named(token.Text) ?? 0;
+                namesAnother |= !DatabaseNames.Has(token.Text);
+            }
+        }
+
+        _tokens.Report(
+            DiagnosticDescriptors.RemovedDeclarationSyntax,
+            _tokens.LocationOf(keyword),
+            $"'{_tokens.TextFrom(keyword)}'",
+            ReplacementOf(namesAnother ? default : named)
+        );
+
+        SkipRestOfBlock();
+    }
+
+    private static string ReplacementOf(SqlDialects named) =>
+        named switch
+        {
+            SqlDialects.PostgreSql => "'postgres::sql'",
+            SqlDialects.Sqlite => "'sqlite::sql'",
+            SqlDialects.PostgreSql | SqlDialects.Sqlite => "'sql'",
+            _ => "'sql', 'postgres::sql' or 'sqlite::sql'",
+        };
+
+    private SqlBlock? ReadSqlBody(Token keyword, SqlDialects dialects)
+    {
         // The lexer reads a body where 'sql' starts a statement; elsewhere there is none to take.
         if (_tokens.Current.Kind != TokenKind.LeftBrace || _tokens.Peek.Kind != TokenKind.SqlBody)
         {
@@ -56,36 +147,6 @@ internal sealed partial class MigrationParser
         }
 
         return new SqlBlock(dialects, body.Text, LocationOfBody(body), _tokens.LocationOf(keyword));
-    }
-
-    // The databases named, or both when none is named; null once a list that cannot be read is reported.
-    private SqlDialects? ReadDialects()
-    {
-        if (!_tokens.Accept(TokenKind.LeftParen))
-        {
-            return SqlDialects.PostgreSql | SqlDialects.Sqlite;
-        }
-
-        var named = default(SqlDialects);
-
-        do
-        {
-            if (
-                _tokens.Current.Kind != TokenKind.Identifier
-                || SqlBlockHeader.Named(_tokens.Current.Text) is not { } dialect
-                || (named & dialect) != 0
-            )
-            {
-                Expected("'postgres' or 'sqlite', each once,");
-
-                return null;
-            }
-
-            _tokens.Advance();
-            named |= dialect;
-        } while (_tokens.Accept(TokenKind.Comma));
-
-        return _tokens.Expect(TokenKind.RightParen, "')' to close 'sql('") ? named : null;
     }
 
     // Up to the '}', which is not part of it.

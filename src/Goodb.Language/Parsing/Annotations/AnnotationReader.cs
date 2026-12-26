@@ -17,7 +17,7 @@ internal static class AnnotationReader
             // '@name' is one token; '@' alone has no name, whatever comes after it.
             if (at.Kind == TokenKind.Parameter)
             {
-                annotations.Add(ReadOne(tokens, at, NameOf(at)));
+                Add(annotations, ReadNamed(tokens, at, NameOf(at)));
 
                 continue;
             }
@@ -31,7 +31,7 @@ internal static class AnnotationReader
             // Read all the same when it is surely one, so that the space is the only thing reported.
             if (NamesAnnotation(tokens))
             {
-                annotations.Add(ReadOne(tokens, at, tokens.Advance()));
+                Add(annotations, ReadNamed(tokens, at, tokens.Advance()));
             }
         }
 
@@ -58,6 +58,91 @@ internal static class AnnotationReader
         }
 
         return annotations;
+    }
+
+    private static void Add(List<Annotation> annotations, Annotation? annotation)
+    {
+        if (annotation is not null)
+        {
+            annotations.Add(annotation);
+        }
+    }
+
+    // '@name' or '@database::name'. Null once what names no annotation is reported.
+    private static Annotation? ReadNamed(TokenStream tokens, Token at, Token first)
+    {
+        if (!tokens.Accept(TokenKind.DoubleColon))
+        {
+            return ReadOne(tokens, at, first);
+        }
+
+        if (tokens.Current.Kind != TokenKind.Identifier)
+        {
+            tokens.Error("expected the name of an annotation after '::'");
+
+            return null;
+        }
+
+        var name = tokens.Advance();
+
+        return OfDatabase(tokens, ReadOne(tokens, at, name), first, name);
+    }
+
+    // What is wrong with the prefix is reported, and the annotation is read without it, so that nothing else follows.
+    private static Annotation? OfDatabase(
+        TokenStream tokens,
+        Annotation annotation,
+        Token database,
+        Token name
+    )
+    {
+        var definition = AnnotationCatalog.Find(annotation.Name);
+        var isKnownDatabase = DatabaseNames.Has(database.Text);
+
+        if (!isKnownDatabase)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.UnknownDatabase,
+                tokens.LocationOf(database),
+                database.Text
+            );
+        }
+
+        if (definition is null)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.UnknownDatabaseAnnotation,
+                annotation.Location,
+                database.Text,
+                annotation.Name,
+                AnnotationCatalog.Listed()
+            );
+
+            return null;
+        }
+
+        var unprefixed = annotation with { Text = "@" + tokens.TextFrom(name) };
+
+        if (!isKnownDatabase)
+        {
+            return unprefixed;
+        }
+
+        if (!definition.TakesDatabase)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.AnnotationTakesNoDatabase,
+                annotation.Location,
+                annotation.Name
+            );
+
+            return unprefixed;
+        }
+
+        return annotation with
+        {
+            Database = database.Text,
+        };
     }
 
     /// <summary>A string, a number or an identifier; <see langword="null"/> and an error for anything else.</summary>
@@ -93,7 +178,8 @@ internal static class AnnotationReader
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind != TokenKind.Colon
         && (
-            AnnotationCatalog.Find(tokens.Current.Text) is not null
+            tokens.Peek.Kind == TokenKind.DoubleColon
+            || AnnotationCatalog.Find(tokens.Current.Text) is not null
             || RemovedAnnotationNames.Is(tokens.Current.Text)
         );
 

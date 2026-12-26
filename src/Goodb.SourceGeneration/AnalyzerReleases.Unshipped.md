@@ -148,3 +148,6 @@ ORM330  | GoodbQL | Error    | Type that a collection of values cannot hold
 ORM331  | GoodbQL | Error    | Scalar with constraints in a collection of values
 ORM332  | GoodbQL | Error    | Annotation of one value over a collection
 ORM333  | GoodbQL | Error    | Optional collection of values
+ORM380  | GoodbQL | Error    | Unknown database
+ORM381  | GoodbQL | Error    | Annotation that takes no database
+ORM382  | GoodbQL | Error    | Unknown annotation of a database
