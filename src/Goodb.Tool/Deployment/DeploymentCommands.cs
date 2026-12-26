@@ -130,11 +130,11 @@ internal static class DeploymentCommands
         var given = provider.ToLowerInvariant();
         var name = given == "postgresql" ? PostgreSqlMigrationDatabase.Instance.Name : given;
 
-        IMigrationDatabase[] databases =
-        [
+        var databases = new IMigrationDatabase[]
+        {
             PostgreSqlMigrationDatabase.Instance,
             SqliteMigrationDatabase.Instance,
-        ];
+        };
 
         return databases.FirstOrDefault(x => x.Name == name)
             ?? throw new CommandFailedException(
