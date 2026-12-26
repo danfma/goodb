@@ -1,5 +1,6 @@
 using Goodb.LanguageServer.Protocol;
 using Goodb.LanguageServer.Requests;
+using Goodb.LanguageServer.Requests.SemanticTokens;
 using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Storage;
 using Goodb.LanguageServer.Workspaces;
@@ -26,18 +27,22 @@ internal static class LanguageServerHost
         var log = new ClientLog(client);
         var store = new FileSystemProjectStore(log);
         var buffered = new BufferedStream(input, InputBufferSize);
-        using var diagnosing = new SessionDiagnosis(client, log, store);
+        requests ??= Requests();
+        using var diagnosing = new SessionDiagnosis(client, log, store, requests);
 
         var session = new LanguageServerSession(
             MessageQueue.Over(new MessageReader(buffered, log)),
             client,
             log,
             diagnosing.Synchronize,
-            requests ?? []
+            requests
         );
 
         var isGoodbye = session.Run();
 
         return isGoodbye;
     }
+
+    // Each session has its own: a request may keep what it answered.
+    private static IReadOnlyList<ILanguageRequest> Requests() => [new SemanticTokensRequest()];
 }

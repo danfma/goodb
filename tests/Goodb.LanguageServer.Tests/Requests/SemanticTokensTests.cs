@@ -1,0 +1,243 @@
+using System.Text.Json.Nodes;
+using Goodb.LanguageServer.Tests.Client;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.LanguageServer.Tests.Requests;
+
+// Feature 039, second slice: the color of each name, from what the library says it names.
+public sealed class SemanticTokensTests
+{
+    private const string Full = "textDocument/semanticTokens/full";
+    private const string Refresh = "workspace/semanticTokens/refresh";
+
+    private const string Schema = """
+        module shop;
+
+        entity User {
+          @primary id: Uuid;
+          name: String;
+        }
+
+        entity Book {
+          @primary id: Uuid;
+          title: String;
+          owner: User;
+        }
+
+        """;
+
+    private const string Units = """
+        module shop;
+
+        query titles(wanted: String) {
+          from b in Book
+          let next = b.owner.name
+          where b.title == wanted
+          select { next, b.title }
+        }
+
+        """;
+
+    [Test]
+    public async Task The_capability_has_the_legend_of_the_tokens()
+    {
+        await using var session = await Open();
+
+        var provider = session.Capabilities["semanticTokensProvider"]!;
+
+        await Assert.That(provider["full"]!.GetValue<bool>()).IsTrue();
+        await Assert
+            .That(Names(provider["legend"]!["tokenTypes"]!))
+            .IsEqualTo("namespace,type,parameter,variable,property,function,method,decorator");
+        await Assert
+            .That(Names(provider["legend"]!["tokenModifiers"]!))
+            .IsEqualTo("defaultLibrary,readonly");
+    }
+
+    [Test]
+    public async Task Each_name_that_is_resolved_has_a_token_in_order()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send("units.goql", Units);
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .IsEqualTo(
+                "shop=namespace titles=function wanted=parameter String=type.defaultLibrary "
+                    + "b=variable Book=type "
+                    + "next=variable.readonly b=variable owner=property name=property "
+                    + "b=variable title=property wanted=parameter "
+                    + "next=variable.readonly b=variable title=property"
+            );
+    }
+
+    [Test]
+    [Arguments("utf-8")]
+    [Arguments("utf-16")]
+    public async Task Positions_are_counted_in_the_encoding_that_was_agreed(string encoding)
+    {
+        await using var session = await Open(encoding);
+
+        // Two UTF-16 units and four bytes, before the names of the line.
+        session.Send(
+            "units.goql",
+            "module shop;\nentity A {\n  @primary id: Uuid;\n  @check(name != \"😀\") name: String;\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .EndsWith("check=decorator name=property name=property String=type.defaultLibrary");
+    }
+
+    [Test]
+    public async Task The_answer_is_of_the_text_of_the_last_edit()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send("units.goql", Units);
+        await Tokens(session, "units.goql");
+
+        session.SendChanges(
+            "units.goql",
+            session.Edit(
+                "units.goql",
+                Units.IndexOf("wanted", StringComparison.Ordinal),
+                0,
+                "very_"
+            )
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert.That(tokens).Contains("very_wanted=parameter");
+    }
+
+    [Test]
+    public async Task A_name_that_is_not_resolved_has_no_token()
+    {
+        await using var session = await Open();
+        session.Send(
+            "units.goql",
+            "module shop;\nquery all() {\n  from b in Missing\n  select b\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert.That(tokens).IsEqualTo("shop=namespace all=function b=variable b=variable");
+    }
+
+    [Test]
+    public async Task A_change_of_another_file_that_changes_what_the_names_mean_asks_to_refresh()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send("units.goql", Units);
+        await Tokens(session, "units.goql");
+
+        session.Send("schema.goql", Schema.Replace("entity Book", "entity Novel"));
+
+        var asked = await session.Client.Next(x => x["method"]?.GetValue<string>() == Refresh);
+
+        await Assert.That(asked.ContainsKey("id")).IsTrue();
+        await Assert.That(await Tokens(session, "units.goql")).DoesNotContain("Book=type");
+    }
+
+    [Test]
+    public async Task A_change_that_leaves_the_tokens_as_they_were_asks_nothing()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send("units.goql", Units);
+        await Tokens(session, "units.goql");
+
+        session.Send("schema.goql", Schema + "# a comment\n");
+        var drained = await session.Client.Drain(TimeSpan.FromMilliseconds(500));
+
+        await Assert.That(drained.Any(x => x["method"]?.GetValue<string>() == Refresh)).IsFalse();
+    }
+
+    [Test]
+    public async Task A_client_that_does_not_refresh_is_not_asked_to()
+    {
+        await using var session = await Open(refreshes: false);
+        session.Project.Save("schema.goql", Schema);
+        session.Send("units.goql", Units);
+        await Tokens(session, "units.goql");
+
+        session.Send("schema.goql", Schema.Replace("entity Book", "entity Novel"));
+        var drained = await session.Client.Drain(TimeSpan.FromMilliseconds(500));
+
+        await Assert.That(drained.Any(x => x["method"]?.GetValue<string>() == Refresh)).IsFalse();
+    }
+
+    private static Task<EditorSession> Open(string? encoding = null, bool refreshes = true) =>
+        EditorSession.Open(
+            new SampleProject(),
+            encoding is null ? null : [encoding],
+            refreshesTokens: refreshes
+        );
+
+    private static string Names(JsonNode array) =>
+        string.Join(",", array.AsArray().Select(x => x!.GetValue<string>()));
+
+    // The tokens of an open document, as 'text=type.modifier', once they are checked to be in order and apart.
+    private static async Task<string> Tokens(EditorSession session, string name)
+    {
+        var answer = await session.Client.Request(
+            Full,
+            new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = session.Project.UriOf(name) },
+            }
+        );
+
+        var data = answer["result"]!["data"]!.AsArray().Select(x => x!.GetValue<int>()).ToArray();
+        var legend = session.Capabilities["semanticTokensProvider"]!["legend"]!;
+        var types = legend["tokenTypes"]!.AsArray();
+        var modifiers = legend["tokenModifiers"]!.AsArray();
+        var lines = session.TextOf(name).Split('\n');
+        var (line, character, end) = (0, 0, 0);
+        var tokens = new List<string>();
+
+        for (var i = 0; i < data.Length; i += 5)
+        {
+            line += data[i];
+            character = data[i] == 0 ? character + data[i + 1] : data[i + 1];
+            end = data[i] == 0 ? end : 0;
+
+            await Assert.That(character).IsGreaterThanOrEqualTo(end);
+            end = character + data[i + 2];
+
+            var type = types[data[i + 3]]!.GetValue<string>();
+            var named = Enumerable
+                .Range(0, modifiers.Count)
+                .Where(x => (data[i + 4] & (1 << x)) != 0)
+                .Select(x => "." + modifiers[x]!.GetValue<string>());
+
+            tokens.Add(
+                $"{Cut(lines[line], character, data[i + 2], session.Encoding)}={type}{string.Concat(named)}"
+            );
+        }
+
+        return string.Join(" ", tokens);
+    }
+
+    private static string Cut(string line, int start, int length, string encoding)
+    {
+        if (encoding != "utf-8")
+        {
+            return line.Substring(start, length);
+        }
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(line);
+
+        return System.Text.Encoding.UTF8.GetString(bytes, start, length);
+    }
+}
