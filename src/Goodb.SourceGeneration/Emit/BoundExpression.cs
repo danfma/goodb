@@ -10,13 +10,17 @@ internal static class BoundExpression
     public static string Of(SqlBind bind) =>
         bind.Input switch
         {
-            // The writer stores by the type it infers, which is that of the map whatever the type of what is bound.
-            MapKeyInput x => $"({ClrTypeOf(x.Type)}){One(x.Value, x.Type)}",
-            MapValueInput x => $"({ClrTypeOf(x.Type)}){One(x.Value, x.Type)}",
+            MapKeyInput x => OfEntry(x.Value, x.Type),
+            MapValueInput x => OfEntry(x.Value, x.Type),
             var input => ValueCollectionType.Of(bind.Type.Name) is { } collection
                 ? Collection(collection, input, bind)
                 : ValueConversion.Bind(bind.Type, Value(input, bind.Type)),
         };
+
+    // The key or the value of one entry. The writer stores by the type it infers, which has to be that of the map
+    // whatever the type of what is bound.
+    private static string OfEntry(SqlInput input, GoodbType type) =>
+        $"({ClrTypeOf(type)}){One(input, type)}";
 
     // One value of the type, as the writer of a single value takes it.
     private static string One(SqlInput input, GoodbType type) =>
@@ -64,12 +68,9 @@ internal static class BoundExpression
                 ? $"{ValueConversion.WallClock}.FromKeys({entries})"
                 : entries;
 
-        var converted =
-            map.Element == "LocalDateTime"
-                ? $"{ValueConversion.WallClock}.FromValues({keyed})"
-                : keyed;
-
-        return converted;
+        return map.Element == "LocalDateTime"
+            ? $"{ValueConversion.WallClock}.FromValues({keyed})"
+            : keyed;
     }
 
     private static string ClrTypeOf(GoodbType type) =>
