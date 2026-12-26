@@ -91,7 +91,7 @@ todo;
 Case 9: closes, postgres
 ==================
 
-sql(postgres) {SELECT E'\'}';}
+postgres::sql {SELECT E'\'}';}
 todo;
 
 ---
@@ -102,7 +102,7 @@ todo;
 Case 10: closes, postgres
 ==================
 
-sql(postgres) {SELECT e'\\', E'a''}' ;}
+postgres::sql {SELECT e'\\', E'a''}' ;}
 todo;
 
 ---
@@ -113,7 +113,7 @@ todo;
 Case 11: closes, postgres
 ==================
 
-sql(postgres) {SELECT E'a'
+postgres::sql {SELECT E'a'
   -- comment
   '\'}';}
 todo;
@@ -126,7 +126,7 @@ todo;
 Case 12: closes, postgres
 ==================
 
-sql(postgres) {SELECT $$ } $$;}
+postgres::sql {SELECT $$ } $$;}
 todo;
 
 ---
@@ -137,7 +137,7 @@ todo;
 Case 13: closes, postgres
 ==================
 
-sql(postgres) {SELECT $tag$ } $$ } $tag$;}
+postgres::sql {SELECT $tag$ } $$ } $tag$;}
 todo;
 
 ---
@@ -148,7 +148,7 @@ todo;
 Case 14: closes, postgres
 ==================
 
-sql(postgres) {SELECT $_1$}$_1$, $é$}$é$;}
+postgres::sql {SELECT $_1$}$_1$, $é$}$é$;}
 todo;
 
 ---
@@ -159,7 +159,7 @@ todo;
 Case 15: closes, postgres
 ==================
 
-sql(postgres) {SELECT 1$$}$$;}
+postgres::sql {SELECT 1$$}$$;}
 todo;
 
 ---
@@ -170,7 +170,7 @@ todo;
 Case 16: closes, postgres
 ==================
 
-sql(postgres) {SELECT $1, a$$, é$$ FROM t;}
+postgres::sql {SELECT $1, a$$, é$$ FROM t;}
 todo;
 
 ---
@@ -181,7 +181,7 @@ todo;
 Case 17: closes, postgres
 ==================
 
-sql(postgres) {/* /* } */ } */ SELECT 1;}
+postgres::sql {/* /* } */ } */ SELECT 1;}
 todo;
 
 ---
@@ -192,7 +192,7 @@ todo;
 Case 18: closes, sqlite
 ==================
 
-sql(sqlite) {SELECT `}` FROM t;}
+sqlite::sql {SELECT `}` FROM t;}
 todo;
 
 ---
@@ -203,7 +203,7 @@ todo;
 Case 19: closes, sqlite
 ==================
 
-sql(sqlite) {SELECT `a``}` FROM t;}
+sqlite::sql {SELECT `a``}` FROM t;}
 todo;
 
 ---
@@ -214,7 +214,7 @@ todo;
 Case 20: closes, sqlite
 ==================
 
-sql(sqlite) {SELECT [}] FROM t;}
+sqlite::sql {SELECT [}] FROM t;}
 todo;
 
 ---
@@ -225,7 +225,7 @@ todo;
 Case 21: closes, sqlite
 ==================
 
-sql(sqlite) {SELECT /* /* } */ 1;}
+sqlite::sql {SELECT /* /* } */ 1;}
 todo;
 
 ---
@@ -236,7 +236,7 @@ todo;
 Case 22: closes, sqlite
 ==================
 
-sql(sqlite) {SELECT $a(}), :b::c(}), @d(}), #e(});}
+sqlite::sql {SELECT $a(}), :b::c(}), @d(}), #e(});}
 todo;
 
 ---
@@ -258,7 +258,7 @@ todo;
 Case 24: closes, postgres
 ==================
 
-sql(postgres) {CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END;}
+postgres::sql {CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END;}
 todo;
 
 ---
@@ -269,7 +269,7 @@ todo;
 Case 25: closes, postgres
 ==================
 
-sql(postgres) {DO $$ BEGIN RAISE NOTICE '}'; END $$;}
+postgres::sql {DO $$ BEGIN RAISE NOTICE '}'; END $$;}
 todo;
 
 ---
@@ -293,7 +293,7 @@ todo;
 Case 27: closes, postgres
 ==================
 
-sql(postgres) {SELECT 1 -- x}
+postgres::sql {SELECT 1 -- x}
 todo;
 
 ---
@@ -304,7 +304,7 @@ todo;
 Case 28: closes, sqlite
 ==================
 
-sql(sqlite) {SELECT 1 -- x}
+sqlite::sql {SELECT 1 -- x}
 }
 todo;
 
@@ -317,7 +317,7 @@ Case 29: closes-elsewhere, sqlite
 :error
 ==================
 
-sql(sqlite) {SELECT E'\'}';}
+sqlite::sql {SELECT E'\'}';}
 todo;
 
 ---
@@ -328,7 +328,7 @@ Case 30: closes-elsewhere, sqlite
 :error
 ==================
 
-sql(sqlite) {SELECT $$ } $$;}
+sqlite::sql {SELECT $$ } $$;}
 todo;
 
 ---
@@ -339,7 +339,7 @@ Case 31: closes-elsewhere, postgres
 :error
 ==================
 
-sql(postgres) {SELECT `}` FROM t;}
+postgres::sql {SELECT `}` FROM t;}
 todo;
 
 ---
@@ -350,7 +350,7 @@ Case 32: closes-elsewhere, postgres
 :error
 ==================
 
-sql(postgres) {SELECT [}] FROM t;}
+postgres::sql {SELECT [}] FROM t;}
 todo;
 
 ---
@@ -361,7 +361,7 @@ Case 33: closes-elsewhere, sqlite
 :error
 ==================
 
-sql(sqlite) {/* /* } */ } */ SELECT 1;}
+sqlite::sql {/* /* } */ } */ SELECT 1;}
 todo;
 
 ---
@@ -394,7 +394,7 @@ Case 36: not-closed, postgres
 :error
 ==================
 
-sql(postgres) {SELECT 'abc }}
+postgres::sql {SELECT 'abc }}
 todo;
 
 ---
@@ -405,7 +405,7 @@ Case 37: not-closed, sqlite
 :error
 ==================
 
-sql(sqlite) {SELECT 'abc }}
+sqlite::sql {SELECT 'abc }}
 todo;
 
 ---
@@ -427,7 +427,7 @@ Case 39: not-closed, postgres
 :error
 ==================
 
-sql(postgres) {SELECT E'abc\' }}
+postgres::sql {SELECT E'abc\' }}
 todo;
 
 ---
@@ -449,7 +449,7 @@ Case 41: not-closed, sqlite
 :error
 ==================
 
-sql(sqlite) {SELECT `abc }}
+sqlite::sql {SELECT `abc }}
 todo;
 
 ---
@@ -460,7 +460,7 @@ Case 42: not-closed, sqlite
 :error
 ==================
 
-sql(sqlite) {SELECT [abc }}
+sqlite::sql {SELECT [abc }}
 todo;
 
 ---
@@ -471,7 +471,7 @@ Case 43: not-closed, postgres
 :error
 ==================
 
-sql(postgres) {SELECT $a$ $b$ }}
+postgres::sql {SELECT $a$ $b$ }}
 todo;
 
 ---
@@ -482,7 +482,7 @@ Case 44: not-closed, postgres
 :error
 ==================
 
-sql(postgres) {SELECT /* }}
+postgres::sql {SELECT /* }}
 todo;
 
 ---
@@ -493,7 +493,7 @@ Case 45: not-closed, sqlite
 :error
 ==================
 
-sql(sqlite) {SELECT /* }}
+sqlite::sql {SELECT /* }}
 todo;
 
 ---
@@ -504,7 +504,7 @@ Case 46: not-closed, postgres
 :error
 ==================
 
-sql(postgres) {SELECT /* /* */ }}
+postgres::sql {SELECT /* /* */ }}
 todo;
 
 ---

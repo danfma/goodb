@@ -28,6 +28,6 @@ alter entity sql {
 #     ^ property
 }
 
-sql(postgres) { SELECT 1; }
-# <- keyword
-#   ^ constant.builtin
+postgres::sql { SELECT 1; }
+# <- constant.builtin
+#         ^ keyword

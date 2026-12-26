@@ -13,8 +13,8 @@ alter entity Customer {
 }
 
 drop entity Missing
-sql(postgres) { SELECT $$ " } $$; }
+postgres::sql { SELECT $$ " } $$; }
 
-sql(mysql) { SELECT 1; }
+mysql::sql { SELECT 1; }
 
 rename entity AfterSql to Last;

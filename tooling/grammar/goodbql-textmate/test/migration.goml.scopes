@@ -39,17 +39,17 @@ rename entity app.Note to commerce.Note; rename module sales to commerce; keep m
 //                                                     ^ variable.other
 //                                                                                    ^ variable.other
 //                                                                                                        ^ entity.name.type
-declare { create module archive; } run { sql(postgres) { SELECT 1; } todo; }
+declare { create module archive; } run { postgres::sql { SELECT 1; } todo; }
 // <- keyword.control
 //        ^ keyword.control
 //                      ^ variable.other
 //                                 ^ keyword.control
-//                                       ^ keyword.control
-//                                           ^ support.constant.dialect
+//                                       ^ support.constant.dialect
+//                                                 ^ keyword.control
 //                                                                   ^ keyword.control
-sql(sqlite) {
-// <- keyword.control
-//  ^ support.constant.dialect
+sqlite::sql {
+// <- support.constant.dialect
+//      ^ keyword.control
   SELECT '} module', "}", [}] FROM t; -- } entity
 //        ^ string.quoted.single
 //          ^ string.quoted.single
@@ -61,7 +61,7 @@ sql(sqlite) {
 //               ^ meta.embedded.block.sql
 }
 // <- punctuation.section.block.end
-sql(postgres) {
+postgres::sql {
   SELECT e'c'
     -- goes on
 //     ^ comment.line.double-dash

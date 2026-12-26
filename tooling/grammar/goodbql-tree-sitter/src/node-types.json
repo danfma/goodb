@@ -45,11 +45,15 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
           "type": "argument_list",
+          "named": true
+        },
+        {
+          "type": "dialect",
           "named": true
         }
       ]
@@ -1482,6 +1486,10 @@
     "named": false
   },
   {
+    "type": "::",
+    "named": false
+  },
+  {
     "type": ";",
     "named": false
   },
@@ -1629,6 +1637,10 @@
   {
     "type": "descending",
     "named": false
+  },
+  {
+    "type": "dialect",
+    "named": true
   },
   {
     "type": "distinct",
