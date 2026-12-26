@@ -34,6 +34,9 @@ session sends its values with every statement in one batch, and refuses a role t
 **Feature 050 – SQL Logging** (`specs/050-sql-logging/spec.md`): `LoggerFactory` of the options makes `Goodb.Core` wrap the
 data source and its sessions (`Persistence/Logging`); providers know nothing of logging, and values of parameters are private.
 
+**Feature 047 – Map Items** (`specs/047-map-items/spec.md`): `map[key]` reads one optional item (a join for a `Map` of entities),
+and `Set<V>(from: Entity, value: member)` is a collection of values that only reads (`ValueStorage` says where values are kept).
+
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 

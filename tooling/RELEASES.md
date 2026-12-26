@@ -16,6 +16,13 @@
 - Tree-sitter: `session` declarations in schemas and migrations, and `session::name`. TextMate highlights the same words. The
   Zed extension pins it, as version 0.5.0.
 
+### Language — one item of a map, and values read from an entity (047)
+
+- `map[key]` reads one item of a `Map`, in queries and in the expressions of a mutation. It is optional; the item of a map of
+  entities is read by a join, and is written `p.titles[locale]?.text`, `let` or a shape. A `List` has no `[…]` (`ORM405`).
+- `emails: Set<String>(from: Contact, value: address)` is a collection of the values that the rows of an entity hold: it only
+  reads, has no column and writes no migration. New diagnostics: `ORM405` to `ORM409`.
+
 ### Runtime — logging the SQL (050)
 
 - `PostgreSqlOptions` and `SqliteOptions` take an `ILoggerFactory`: every statement, and begin, commit and rollback, are logged in the category
