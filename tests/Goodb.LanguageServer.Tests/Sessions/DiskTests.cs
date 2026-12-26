@@ -136,6 +136,7 @@ public sealed class DiskTests
         session.Tell(Changed, "Shop.csproj");
 
         await Assert.That(library["node_modules/wrong.goql"]).IsEqualTo("ORM002");
+
         await Assert
             .That((await session.Told())["node_modules/wrong.goql"])
             .IsEqualTo(string.Empty);
@@ -154,6 +155,7 @@ public sealed class DiskTests
         await session.OpenDocument("more.goql", "module other;\n");
 
         await Assert.That((await session.Told())["units.goql"]).IsEqualTo("ORM011");
+
         await Assert
             .That(
                 session.Client.Taken.Any(x =>

@@ -9,6 +9,7 @@ src/
 ├── Goodb.Abstractions/        stable kernel contracts and low-level types
 ├── Goodb.Core/                runtime engine, sessions, diagnostics, schema apply
 ├── Goodb.Language/            front end of GoodbQL, without Roslyn: parsers, model, validation, naming, SQL
+├── Goodb.LanguageServer/      the language server: the diagnostics of the build while a file is written
 ├── Goodb.Migrations/          migration engine
 ├── Goodb.SourceGeneration/    the source generator: C# emission and diagnostics for Roslyn
 ├── Goodb.Provider.PostgreSql/ PostgreSQL provider adapter
@@ -21,6 +22,7 @@ samples/
 tests/
 ├── Goodb.Core.Tests/
 ├── Goodb.Language.Tests/
+├── Goodb.LanguageServer.Tests/
 ├── Goodb.SourceGeneration.Tests/
 ├── Goodb.Provider.PostgreSql.Tests/
 ├── Goodb.Spatial.PostgreSql.Tests/
@@ -35,6 +37,7 @@ The intended dependency direction is inward:
 ```text
 providers/tools/samples -> core/source generation -> abstractions
 tool -> migrations -> language, abstractions
+language server -> language
 ```
 
 `Goodb.Abstractions` contains stable contracts and dependency-light types. Providers adapt concrete engines to those contracts. Generated code binds consumer projects to the public/generated-code contract, so generated shapes are treated as compatibility surface.
@@ -59,7 +62,8 @@ needs a second assembly fails to load where only the generator is handed over. T
 
 Its types are internal and keep the `Goodb.SourceGeneration` namespaces they had in the generator. It is a package
 because `Goodb.Migrations` refers to it: the engine takes from it the column types, the key clauses and the byte limit of
-names.
+names, and `Goodb.LanguageServer` asks it what is wrong with a project (`ProjectCheck` and `MigrationCheck`). The server
+uses its internals and neither Roslyn nor MSBuild (specs/039-language-server).
 
 ## Abstraction Groups
 

@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Projects;
 
 namespace Goodb.LanguageServer.Projects;
 
@@ -30,7 +31,7 @@ internal sealed record ProjectBuild(
     public const string SharedFileName = "Directory.Build.props";
 
     /// <summary>The extension of a file with entities and units.</summary>
-    public const string SourceExtension = ".goql";
+    public const string SourceExtension = ProjectCheck.Extension;
 
     private const string MigrationsFolder = "migrations";
 

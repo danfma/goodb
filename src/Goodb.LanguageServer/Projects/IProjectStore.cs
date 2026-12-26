@@ -14,6 +14,5 @@ internal interface IProjectStore
 
     bool IsFolder(string path);
 
-    /// <summary>The text of a file; <see langword="null"/> when it is not there or cannot be read.</summary>
-    string? Read(string path);
+    SavedFile Read(string path);
 }

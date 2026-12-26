@@ -11,6 +11,9 @@ internal sealed class SavedFolders : IProjectStore
     /// <summary>The folders with a project file.</summary>
     public HashSet<string> Projects { get; } = [];
 
+    /// <summary>The files that are there and cannot be read now.</summary>
+    public HashSet<string> Unreadable { get; } = [];
+
     /// <summary>Called before the files of a project are listed.</summary>
     public Action OnList { get; set; } = () => { };
 
@@ -52,5 +55,8 @@ internal sealed class SavedFolders : IProjectStore
         ];
     }
 
-    public string? Read(string path) => Files.GetValueOrDefault(path);
+    public SavedFile Read(string path) =>
+        Unreadable.Contains(path) ? SavedFile.Unreadable
+        : Files.TryGetValue(path, out var text) ? SavedFile.Of(text)
+        : SavedFile.Absent;
 }

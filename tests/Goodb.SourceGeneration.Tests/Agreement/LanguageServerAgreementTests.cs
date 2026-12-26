@@ -34,6 +34,7 @@ public sealed class LanguageServerAgreementTests
         for (var number = 0; number < Projects; number++)
         {
             var source = RepositorySchemas.Projects[chance.Next(RepositorySchemas.Projects.Count)];
+
             var project = DamagedProject.Make(
                 source,
                 Path.Combine(work, $"project{number}"),
@@ -41,6 +42,7 @@ public sealed class LanguageServerAgreementTests
             );
 
             var files = project.Files;
+
             var settings = new ProjectSettings(
                 "Project",
                 project.Folder + Path.DirectorySeparatorChar,

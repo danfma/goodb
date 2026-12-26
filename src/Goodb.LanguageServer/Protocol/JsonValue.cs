@@ -112,7 +112,7 @@ internal readonly ref struct JsonValue
 
     private static char CodeUnit(ReadOnlySpan<byte> digits)
     {
-        Span<byte> bytes = stackalloc byte[2];
+        var bytes = (stackalloc byte[2]);
         Convert.FromHexString(digits, bytes, out _, out _);
 
         return (char)((bytes[0] << 8) | bytes[1]);

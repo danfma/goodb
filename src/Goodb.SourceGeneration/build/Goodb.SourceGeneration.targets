@@ -14,6 +14,8 @@
     <EnableDefaultGoodbItems>$(EnableDefaultItems)</EnableDefaultGoodbItems>
   </PropertyGroup>
 
+  <!-- The language server takes the same files without MSBuild (ProjectBuild); its BuildFilesTests holds the two
+       together. -->
   <ItemGroup Condition="'$(EnableDefaultGoodbItems)' != 'false'">
     <_GoodbDefaultFile
       Include="**/*.goql"

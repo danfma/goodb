@@ -86,6 +86,7 @@ internal sealed partial class DamagedProject
             );
 
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
             lockFile.Append(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"step_{number} sha256:{hash} 1\n"

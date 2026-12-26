@@ -9,7 +9,8 @@ its migrations and of their lock. This first slice does nothing else.
 It is a native AOT executable, and the .NET tool `Goodb.LanguageServer` (one package for each platform, and `any` for
 the rest). It uses `Goodb.Language` and neither Roslyn nor MSBuild: `ProjectCheck.Run` for schema and units,
 `MigrationCheck.Run` for migrations. No rule is written in the server; its only diagnostic of its own is
-`analysis-failed`, for a file that the library threw on.
+`analysis-failed`: the library is asked about all the files of a project at once, so when it throws, each of them is
+given it, the schema and units or the migrations, whichever call it was.
 
 ## Which files are a project
 
@@ -17,12 +18,15 @@ A file belongs to the nearest folder above it with a `.csproj` whose build takes
 SDK and `Goodb.SourceGeneration.targets` take by default: every `.goql`, and the migrations and lock of `migrations/`,
 but nothing below the topmost `bin` and `obj`, below a folder whose name starts with a dot, or, in the web SDKs, below
 `node_modules`, `jspm_packages` and `bower_components`. `RootNamespace`, `GoodbNamingConvention` and
-`GoodbMigrationChecks` are read from the project file and the nearest `Directory.Build.props`. A file of no project is
-judged alone.
+`GoodbMigrationChecks` are read from the project file and the nearest `Directory.Build.props`. A `.goql`, or any other
+document opened as one, of no project is judged alone; a migration or a lock of none is not judged. A project stays
+loaded, and its problems shown, after its last document is closed; it goes with its project file.
+`tests/Goodb.LanguageServer.Tests/Storage/BuildFilesTests` holds the choice of files against MSBuild.
 
-Not read: MSBuild conditions (a property in a conditional group is left out), imports, `EnableDefaultGoodbItems=false`,
-a `DefaultItemExcludes` of the project, files listed as `AdditionalFiles` and `Link`s. In such a project the server may
-say something else than the build. At most 20,000 folders of a project are read.
+Not read: MSBuild conditions (a property in a conditional group is left out), imports, `EnableDefaultGoodbItems=false`
+and `EnableDefaultItems=false`, a `DefaultItemExcludes` of the project, files listed as `AdditionalFiles` and `Link`s,
+and what changes the severity of a diagnostic or silences it (`NoWarn`, `TreatWarningsAsErrors`, `.editorconfig`). In
+such a project the server may say something else than the build. At most 20,000 folders of a project are read.
 
 ## Threads, and what each owns
 
@@ -44,13 +48,15 @@ The writer of messages is shared, and locks.
 - **The library orders the rules.** Each diagnosis calls it with all the texts of the project.
 - **The last state wins.** A newer one cancels the diagnosis that runs, and nothing older is published after it. One
   that follows a cancelled one is left to end, or one who types faster than a diagnosis takes would get no answer.
-- **What is kept changes nothing.** The server says what one that was just started would say.
+- **What is kept changes nothing.** Of the projects it has loaded, the server says what one that was just started, and
+  opened the same projects, would say.
 - Positions are UTF-16, or UTF-8 when the client offers it.
 - The extension of the migration files comes from `MigrationFileName.Extension`.
 
 ## Limits
 
-On the native executable, with `tooling/language-server/measure.py`:
+On the native executable. `tooling/language-server/measure.py` measures them and fails on one that is exceeded; it is
+run by hand, on a machine at rest.
 
 | What | Limit |
 |---|---|

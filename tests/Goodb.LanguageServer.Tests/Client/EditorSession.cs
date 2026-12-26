@@ -12,6 +12,8 @@ internal sealed class EditorSession : IAsyncDisposable
     private readonly Dictionary<string, int> _versions = [];
     private readonly Dictionary<string, string> _texts = [];
 
+    private int _reported;
+
     private EditorSession(SampleProject project)
     {
         Project = project;
@@ -210,8 +212,6 @@ internal sealed class EditorSession : IAsyncDisposable
 
         return told;
     }
-
-    private int _reported;
 
     private bool IsDiagnostics(JsonObject message, string name) =>
         message["method"]?.GetValue<string>() == LanguageServerClient.Diagnostics

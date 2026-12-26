@@ -6,12 +6,13 @@ using System.Threading.Tasks;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
-namespace Goodb.Language.Tests.Replay;
+namespace Goodb.Language.Tests.Projects;
 
 // Feature 039: one entry says of the migrations of a project what its build says.
 public sealed class MigrationCheckTests

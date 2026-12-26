@@ -61,11 +61,41 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert
             .That(() => diagnosis.Run(state, new CancellationToken(canceled: true)))
             .Throws<OperationCanceledException>();
+
         var told = Told();
         diagnosis.Run(state, CancellationToken.None);
 
         await Assert.That(told).IsEqualTo(string.Empty);
         await Assert.That(Told()).IsEqualTo("units.goql@1=");
+    }
+
+    // As a file that another program is writing: its last text counts, or what refers to it would be told falsely.
+    [Test]
+    public async Task A_file_that_cannot_be_read_keeps_the_text_it_had()
+    {
+        var diagnosis = NewDiagnosis();
+        var state = Opened("/shop/units.goql", Samples.Unit);
+        diagnosis.Run(state, CancellationToken.None);
+        _disk.Unreadable.Add("/shop/schema.goql");
+
+        diagnosis.Run(state.WithChangedDisk(), CancellationToken.None);
+
+        await Assert.That(Told()).IsEqualTo("units.goql@1=");
+    }
+
+    // A client may open as GoodbQL what has no name of one, as a file that was never saved.
+    [Test]
+    public async Task A_document_that_is_not_named_as_a_source_is_judged_alone()
+    {
+        var unsaved = LanguageServer.Documents.Document.Open(
+            DocumentUri.From("untitled:Untitled-1"),
+            DocumentVersion.From(1),
+            new DocumentText(Samples.Unit)
+        );
+
+        NewDiagnosis().Run(WorkspaceState.Empty.With(unsaved), CancellationToken.None);
+
+        await Assert.That(Told()).IsEqualTo("untitled:Untitled-1@1=ORM010");
     }
 
     private WorkspaceDiagnosis NewDiagnosis() => new(_disk, new AnalysisGuard(_told), _told);

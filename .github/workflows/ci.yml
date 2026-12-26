@@ -120,6 +120,28 @@ jobs:
       - name: Verify the packages
         run: bash tooling/packaging/verify.sh
 
+  zed-extension:
+    # Feature 039: the extension is Rust, which nothing else of the build compiles.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tooling/zed-goodbql
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+          rustup default stable
+          rustup target add wasm32-wasip2
+
+      - name: Check the extension
+        run: |
+          cargo fmt --check
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo build --locked --release --target wasm32-wasip2
+
   grammar:
     # Feature 011: validate the portable GoodbQL grammar (Tree-sitter + TextMate) as
     # first-class tooling per Constitution Principle IV/VI. Auxiliary to the .NET build, so it
