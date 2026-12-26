@@ -401,7 +401,7 @@ public sealed class MigrationStepConformanceTests
             "create module app; create entity A { id: Int @primary @generated; x: Int; }",
             "alter entity A { alter id: Int @primary; }",
             "alter entity A { add @unique(x); }\nalter entity A { remove @primary(id); add @primary(x); }",
-            "declare { alter entity A { alter x: Int; } } run { sql(sqlite) { SELECT 1 } }"
+            "declare { alter entity A { alter x: Int; } } run { sqlite::sql { SELECT 1 } }"
         );
 
         var refusals = directory.InFileOrder.Migrations.Select(x => x.Unwritable?.Code).ToList();
@@ -429,7 +429,7 @@ public sealed class MigrationStepConformanceTests
     {
         await using var database = await AppliesAsync(
             "create module app; create entity A { id: Int @primary; } create entity B { id: Int @primary; a: A?; }",
-            "declare { drop entity app.B; } run { sql(postgres) { DROP TABLE app.b } }",
+            "declare { drop entity app.B; } run { postgres::sql { DROP TABLE app.b } }",
             "alter entity app.A { add x: Int?; }"
         );
     }
@@ -440,7 +440,7 @@ public sealed class MigrationStepConformanceTests
         // The SQL written by hand renames the column alone, so that its key keeps the older name.
         var directory = Directory(
             "create module app; create entity A { id: Int @primary; } create entity B { id: Int @primary; owner: A?; }",
-            "declare { alter entity app.B { rename owner to author; } } run { sql(postgres) { "
+            "declare { alter entity app.B { rename owner to author; } } run { postgres::sql { "
                 + "ALTER TABLE app.b RENAME COLUMN owner_id TO author_id } }",
             "alter entity app.A { add x: Int?; }"
         );
@@ -519,7 +519,7 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(
             "create module app; create entity C { id: Int @primary; x: Int?; y: Int?; z: Int?; }",
             "declare { alter entity app.C { drop x; add x: String?; rename y to w; drop z; } } "
-                + "run { sql(postgres) { SELECT 1 } }"
+                + "run { postgres::sql { SELECT 1 } }"
         );
 
         await Assert
@@ -533,7 +533,7 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(
             "create module app; create entity C { id: Int @primary; x: Int?; }",
             "declare { rename entity app.C to app.D; alter entity app.D { drop x; add x: String?; } "
-                + "rename entity app.D to app.E; } run { sql(postgres) { SELECT 1 } }"
+                + "rename entity app.D to app.E; } run { postgres::sql { SELECT 1 } }"
         );
 
         await Assert

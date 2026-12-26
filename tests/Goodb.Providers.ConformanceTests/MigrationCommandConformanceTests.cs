@@ -25,7 +25,7 @@ public sealed class MigrationCommandConformanceTests
     private const string AddX = "alter entity app.C { add x: String?; }";
     private const string AddA = "alter entity app.C { add a: Int?; }";
     private const string AddB = "alter entity app.C { add b: Int?; }";
-    private const string Run = "sql(postgres) { SELECT 1 }";
+    private const string Run = "postgres::sql { SELECT 1 }";
 
     private const string Schema = "module app; entity C { id: Int @primary; x: Int?; }";
 
@@ -98,7 +98,7 @@ public sealed class MigrationCommandConformanceTests
             ("base", Base),
             (
                 "only_sqlite",
-                "declare { alter entity app.C { add a: Int?; } } run { sql(sqlite) { SELECT 1 } }"
+                "declare { alter entity app.C { add a: Int?; } } run { sqlite::sql { SELECT 1 } }"
             )
         );
 
@@ -124,7 +124,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task A_block_for_sqlite_alone_is_said_not_to_run()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var directory = Directory(("base", Base), ("other", "sql(sqlite) { SELECT 1 }"));
+        var directory = Directory(("base", Base), ("other", "sqlite::sql { SELECT 1 }"));
 
         var report = await new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
