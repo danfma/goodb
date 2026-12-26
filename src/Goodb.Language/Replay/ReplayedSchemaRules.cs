@@ -49,6 +49,7 @@ internal sealed class ReplayedSchemaRules
             CheckDeclaration(migration, entity);
         }
 
+        CheckLaterKeys(migration);
         CheckReferenceFills(migration);
 
         if (migration.IsRefused)
@@ -176,6 +177,21 @@ internal sealed class ReplayedSchemaRules
                     .ToList();
 
             migration.Report(problem with { Location = Latest([entity, .. about]) });
+        }
+    }
+
+    private void CheckLaterKeys(ReplayedMigration migration)
+    {
+        var held = migration
+            .LaterKeys.Where(x =>
+                _database.References.TargetOf(x.Key.Owner, x.Key.Member) is { } target
+                && EntityColumns.HasCompositeKey(target.Model)
+            )
+            .OrderBy(x => x.Value.TextSpan.Start);
+
+        foreach (var later in held)
+        {
+            migration.RefuseOtherColumns(later.Key.Owner, later.Key.Member, later.Value);
         }
     }
 
