@@ -800,6 +800,7 @@ internal sealed class ExpressionParser(
             library.Text + "::" + name,
             NameKind.Function
         );
+
         Position++;
 
         if (Current.Kind != TokenKind.LeftParen)

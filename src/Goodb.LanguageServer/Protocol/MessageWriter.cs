@@ -42,14 +42,19 @@ internal sealed class MessageWriter : IDisposable
             json.WriteEndObject();
         });
 
-    /// <summary>Asks the client for something, with what <paramref name="parameters"/> writes, one JSON value.</summary>
-    public void Request(string id, string method, Action<Utf8JsonWriter> parameters) =>
+    /// <summary>Asks the client for something, with what <paramref name="parameters"/> writes, if it takes any.</summary>
+    public void Request(string id, string method, Action<Utf8JsonWriter>? parameters = null) =>
         Write(json =>
         {
             json.WriteString("id"u8, id);
             json.WriteString("method"u8, method);
-            json.WritePropertyName("params"u8);
-            parameters(json);
+
+            // A request that takes none has no such property, and not a null one.
+            if (parameters is not null)
+            {
+                json.WritePropertyName("params"u8);
+                parameters(json);
+            }
         });
 
     /// <summary>Tells the client something, with what <paramref name="parameters"/> writes, one JSON value.</summary>
