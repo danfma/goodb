@@ -10,3 +10,16 @@ tooling/grammar/goodbql-migration-tree-sitter/test/highlight/recovery.goqm:name:
 # operators the names of a '@check' are not told from others by tree-sitter.
 tests/Goodb.Language.Tests/Replay/Schemas/Goodb.Providers.ConformanceTests.goqm:n:variable:property:494
 tests/Goodb.Providers.ConformanceTests/schema/nesting.goql:n:value:property:494
+
+# A name after the ':' of a choice, or one that opens the condition of a lambda. TextMate cannot tell a value from a row there
+# (it does not read ahead to the '.'), and leaves the name without a color.
+tests/Goodb.Providers.ConformanceTests/schema/agenda.goql:from:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/agenda.goql:at:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/differential.goql:x:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/differential.goql:to:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/differential.goql:otherwise:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/documents.goql:first:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/library.goql:count:value:variable:2
+tests/Goodb.Providers.ConformanceTests/schema/library.goql:pages:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/store.goql:x:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/store.goql:y:value:variable:3

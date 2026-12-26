@@ -122,9 +122,8 @@ const treeKindAt = (found, row, start, end) => {
 // Both say the same: where one grammar has a finer scope than the captures of the other.
 const agree = (tree, textmate) =>
   tree === textmate
-  // The queries have one capture for every name of a value. TextMate knows a 'let' and a 'with' where they are declared,
-  // and leaves a name that it cannot tell from that of a row, as after the ':' of a choice, without a colour.
-  || (tree === 'value' && ['parameter', 'let', 'variable'].includes(textmate))
+  // The queries have one capture for every name of a value. TextMate knows a 'let' and a 'with' where they are declared.
+  || (tree === 'value' && ['parameter', 'let'].includes(textmate))
   // A group is a property of the session to the queries, and a namespace to a theme.
   || (tree === 'property' && textmate === 'group');
 

@@ -8,15 +8,17 @@
 
 ; A name alone in an expression holds a value: it is a parameter, a `let` or a `with` binding, which only the language server
 ; tells apart. The theme that Zed comes with gives `variable.parameter` the color of `property`, so the last capture, which
-; Zed tries first, is another.
+; Zed tries first, is another. A theme that has `variable` and not `variable.special` gives the color of `variable`.
 (expression (identifier) @variable.parameter @variable.special)
 
-; What stands for a row is not a value: what a member is read of, and what a command gives back whole.
+; What a member is read of, and what a command gives back whole, is taken for a row. It may be a `let` or a `with` instead
+; (`select score`, `created.id`), which only the language server tells apart.
 (member_expression . (expression (identifier) @variable))
 (select_clause (expression (identifier) @variable))
 (returning_clause (expression (identifier) @variable))
 
-; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use.
+; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use, and a
+; name under more than eight operators is taken for a value. The queries of migrations repeat this block.
 (argument (expression (identifier) @property))
 (argument (expression (_ (expression (identifier) @property))))
 (argument (expression (_ (expression (_ (expression (identifier) @property))))))

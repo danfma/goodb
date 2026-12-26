@@ -79,6 +79,6 @@ In `goodbql-textmate/test/`, after `npm ci`:
   and the Tree-sitter grammar take it for. It needs the `tree-sitter` CLI. A difference that is left is listed, with its
   reason, in `differences.txt`.
 
-The two kinds of grammar differ in how they are finer, and the comparison takes these as agreeing: a `let` has a scope of
-its own in TextMate and is a `variable` to the queries, and the name of a group is a namespace to the one and a property
-to the other.
+The two kinds of grammar differ in how they are finer, and the comparison takes these as agreeing: a parameter and a `let`
+have a scope each in TextMate and are both `variable.special` to the queries, and the name of a group is a namespace to the
+one and a property to the other.

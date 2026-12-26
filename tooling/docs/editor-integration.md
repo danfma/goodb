@@ -54,10 +54,20 @@ names a parameter or a `let`: only a language server can tell. What is cut betwe
 
 ## Colors: the captures of the Tree-sitter queries
 
-Zed reads `highlights.scm`. The names of values (parameters, `let` and `with`) are `variable.special` there, and
-`variable.parameter` where a theme has no color for that: the One themes that come with Zed give `variable.parameter` the red
-of `property`, so a parameter would look like a field. Aliases of rows are `variable`. The language server is to tell a
-parameter from a `let`.
+Zed reads `highlights.scm`. The names of values (parameters, `let` and `with`) are `variable.special` there: the One themes
+that come with Zed give `variable.parameter` the red of `property`, so a parameter would look like a field. Aliases of rows
+are `variable`. Zed takes the closest name that a theme has, so in a theme with `variable` and without `variable.special` a
+parameter looks like an alias; `variable.parameter` is used only where a theme has neither.
+
+The queries read by syntax too, and are wrong or vague about:
+
+- a parameter and a `let`, which look the same in an expression;
+- a `let` or a `with` that is selected whole or has a member read (`select score`, `created.id`), which looks like an alias
+  there and like a value where it is declared;
+- a member in a `@check` under more than eight operators, `&&` and `||` included, which looks like a value.
+
+The language server is to settle these. Its semantic token `parameter` is `variable.parameter` to Zed unless the extension
+brings a `semantic_token_rules.json`, so it needs one that gives `variable.special`.
 
 ## Repository Viewers (GitHub, GitLab, etc.)
 
