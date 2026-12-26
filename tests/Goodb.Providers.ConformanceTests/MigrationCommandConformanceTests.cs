@@ -365,7 +365,7 @@ public sealed class MigrationCommandConformanceTests
 
         var reading = TranslatedDirectory.From(
             Files([Base, "alter entity app.C { add a: Int = todo; }"]),
-            PostgreSqlChangeWriter.Instance
+            PostgreSqlMigrationDatabase.Instance.Changes
         );
 
         var directory = reading.Directory!;
