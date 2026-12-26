@@ -102,24 +102,37 @@ public sealed class NarrowingTests
             );
     }
 
+    // In 'changes', LATE is where the entity is created.
     [Test]
-    [Arguments("alter seat: Late;", "seat")]
-    [Arguments("alter room: Late;", "room")]
-    [Arguments("alter n: Late;", "n")]
-    [Arguments("alter n: Late; rename n to m;", "m")]
-    [Arguments("alter n: Sooner; alter n: Late;", "n")]
+    [Arguments("alter seat: Late; LATE", "seat")]
+    [Arguments("alter room: Late; LATE", "room")]
+    [Arguments("alter n: Late; LATE", "n")]
+    [Arguments("alter n: Late; rename n to m; LATE", "m")]
+    [Arguments("alter n: Late; rename n to m; alter m: Late?; LATE", "m")]
+    [Arguments("alter n: Sooner; alter n: Late; LATE", "n")]
+    [Arguments("alter n: Late; alter n: Seat; LATE", "n")]
+    [Arguments("alter n: Late; alter n: Late?; LATE", "n")]
+    [Arguments("alter room: Late; alter room: Late?; LATE", "room")]
+    [Arguments("alter n: Late; LATE alter n: Late?;", "n")]
+    [Arguments("alter room: Late; LATE alter room: Late?;", "room")]
+    [Arguments("alter n: Late; LATE keep n;", "n")]
+    [Arguments("keep n; restore n: Late; LATE", "n")]
+    [Arguments("keep n; restore n: Late; alter n: Late?; LATE", "n")]
     public async Task A_member_is_not_held_by_the_key_of_an_entity_that_comes_later(
         string changes,
         string member
     )
     {
-        await Assert
-            .That(
-                Replayed.Said(
-                    Hall,
-                    $"module hall;alter entity Ticket {{ {changes} }} create @primary(a, b) entity Late {{ a: Int; b: Int; }}"
-                )
+        var migration =
+            "module hall; alter entity Ticket { "
+            + changes.Replace(
+                "LATE",
+                "} create @primary(a, b) entity Late { a: Int; b: Int; } alter entity Ticket { add note: String?; "
             )
+            + " }";
+
+        await Assert
+            .That(Replayed.Said(Hall, migration))
             .Contains(
                 $"Ticket.{member} would be held by other columns than it is; write it with 'declare'."
             );
@@ -130,6 +143,9 @@ public sealed class NarrowingTests
     [Arguments("alter entity Ticket { alter room: Room?; }")]
     [Arguments(
         "alter entity Ticket { alter room: Late; } create entity Late { id: Int @primary; }"
+    )]
+    [Arguments(
+        "alter entity Ticket { keep n; restore n: Late?; alter n: Late?; } create entity Late { id: Int @primary; }"
     )]
     [Arguments(
         "alter entity Ticket { alter n: Late; alter n: Int; } create @primary(a, b) entity Late { a: Int; b: Int; }"
