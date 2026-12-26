@@ -108,6 +108,7 @@ internal sealed class CollectionMemberReader(
     public WrittenCollectionOptions ReadOptions(CollectionMember member)
     {
         var declaration = $"{member.Reference.Name}: {tokens.TextFrom(member.First)}";
+
         var (parentheses, declared) = CollectionOptions.Read(
             tokens,
             member.Reference.Kind,

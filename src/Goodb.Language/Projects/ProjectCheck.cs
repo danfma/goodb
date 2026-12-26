@@ -33,7 +33,11 @@ internal sealed record CheckedFile(
 internal sealed record CheckedProject(
     IReadOnlyList<CheckedFile> Files,
     IReadOnlyList<DiagnosticInfo> Diagnostics
-);
+)
+{
+    /// <summary>The entities of the project, as its units are held to them.</summary>
+    public required ProjectEntities Entities { get; init; }
+}
 
 /// <summary>
 /// Says everything that is wrong with the schema and the units of a project, from the files given: the single entry of
@@ -118,7 +122,10 @@ internal static class ProjectCheck
                 )),
             ],
             diagnostics
-        );
+        )
+        {
+            Entities = entities,
+        };
     }
 
     private static (List<ParsedFile> Files, List<FileDeclarations> Declarations) Read(

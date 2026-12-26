@@ -11,11 +11,13 @@ namespace Goodb.LanguageServer.Requests.SemanticTokens;
 /// </summary>
 internal sealed class SemanticTokensRequest : ILanguageRequest, ISnapshotFollower
 {
+    // Of the thread that answers alone.
+    private readonly Dictionary<DocumentUri, Answered> _answered = [];
+
     // Set before the thread that answers starts.
     private bool _isRefreshOffered;
 
     // Of the thread that answers alone.
-    private readonly Dictionary<DocumentUri, Answered> _answered = [];
     private int _refreshes;
 
     public string Method => "textDocument/semanticTokens/full";

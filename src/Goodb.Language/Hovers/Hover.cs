@@ -1,6 +1,7 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Names;
 
-namespace Goodb.SourceGeneration.Names;
+namespace Goodb.SourceGeneration.Hovers;
 
 /// <summary>What there is to show of the name at a place: what declares it and what it is in C# and in the database.</summary>
 /// <param name="Kind">What it is the name of.</param>

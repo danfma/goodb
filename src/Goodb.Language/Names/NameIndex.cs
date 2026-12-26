@@ -14,7 +14,13 @@ namespace Goodb.SourceGeneration.Names;
 /// The files whose names are kept, or <see langword="null"/> for all of them: each name costs time and memory, and what
 /// asks may want those of a few files of many.
 /// </param>
-internal sealed class NameIndex(System.Func<string, bool>? wants = null)
+/// <param name="keepsDeclarations">
+/// Whether what text declares each name is kept, which only a hover asks, of one file.
+/// </param>
+internal sealed class NameIndex(
+    System.Func<string, bool>? wants = null,
+    bool keepsDeclarations = false
+)
 {
     private readonly Dictionary<string, string> _texts = new(System.StringComparer.Ordinal);
     private readonly Dictionary<string, SortedDictionary<int, Name>> _files = new(
@@ -71,7 +77,7 @@ internal sealed class NameIndex(System.Func<string, bool>? wants = null)
     /// <summary>Says what text declares what is named at <paramref name="name"/>.</summary>
     public void Covers(LocationInfo name, TextSpan declaration)
     {
-        if (Wants(name.FilePath))
+        if (keepsDeclarations && Wants(name.FilePath))
         {
             _declarations[(name.FilePath, name.TextSpan.Start)] = declaration;
         }

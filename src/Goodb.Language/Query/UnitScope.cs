@@ -124,20 +124,21 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             let.IsLambda ? NameKind.LambdaValue : NameKind.Let
         );
 
-        if (unit.Names is { } names)
+        if (unit.Names is { } names && TypeOf(let) is { } type)
         {
-            names.Describe(let.Declaration, TypeOf(let));
+            names.Describe(let.Declaration, type);
         }
 
         _names = _names.With(name, let);
     }
 
     // A value that was refused has no type to tell, and what holds rows is read where it is used.
-    private static string TypeOf(LetSymbol let) =>
+    private static string? TypeOf(LetSymbol let) =>
         let switch
         {
             { Value: { } value } => value.Type.Name + (value.CanBeNull ? "?" : string.Empty),
-            _ => "a collection",
+            { Collection: not null } => "a collection",
+            _ => null,
         };
 
     public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
@@ -205,6 +206,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         if (row.SqlAlias == Joining && IsReferencedKey(path))
         {
             SayMembers(name.Segments, path);
+
             var foreignKey = EntityColumns.ForeignKeyColumn(
                 path.Hops[0].Reference,
                 unit.Convention

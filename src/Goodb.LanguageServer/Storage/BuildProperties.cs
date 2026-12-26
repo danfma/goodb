@@ -100,6 +100,6 @@ internal sealed partial class BuildProperties
                 .Contains("Condition", StringComparison.OrdinalIgnoreCase);
     }
 
-    [GeneratedRegex(@"</?Choose\s*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<Choose(\s[^>]*)?>|</Choose\s*>", RegexOptions.IgnoreCase)]
     private static partial Regex ChooseTag();
 }
