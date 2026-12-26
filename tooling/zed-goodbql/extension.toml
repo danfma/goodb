@@ -24,7 +24,7 @@ commit = "79407df58b807f7282f20da286f491472696030d"
 [grammars.goml]
 repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goml-tree-sitter"
-commit = "79407df58b807f7282f20da286f491472696030d"
+commit = "e4de76f5ff197f641cb9c9a972bcb33ea5d89107"
 
 # One server for both, because a migration is read beside the others of its folder and the schemas it leads to. Without
 # the identifiers Zed would send "goodb migration language".
