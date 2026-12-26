@@ -106,7 +106,12 @@ internal static class DeploymentCommands
             ).MissingFunctionsAsync(target.DataSource, sources, cancellationToken);
 
             ProblemPresenter.Warn(
-                missing.Select(x => "the database does not have the function " + x)
+                missing?.Select(x => "the database does not have the function " + x)
+                    ??
+                    [
+                        "the declared functions were not looked for: the schema files of the project cannot be read "
+                            + "together. 'goodb migration status' says why.",
+                    ]
             );
         }
         catch (Exception exception)

@@ -263,6 +263,42 @@ public sealed class ExtensionConformanceTests
     }
 
     [Test]
+    public async Task A_module_has_its_schema_when_the_extension_that_would_create_it_is_already_where_it_ends()
+    {
+        await using var database = await ExtensionDatabase.CreateAsync();
+        await database.ExecuteAsync("CREATE SCHEMA ext; CREATE EXTENSION unaccent SCHEMA ext;");
+
+        var report = await ExtensionDatabase.ApplyAsync(
+            database.Owner,
+            "create postgres::extension unaccent @schema(\"tools\");",
+            "create module tools;\nmodule tools;\ncreate entity Hammer { id: Int @primary; }",
+            "alter postgres::extension unaccent @schema(\"ext\");"
+        );
+
+        await Assert.That(report.Refusal).IsNull();
+        await Assert.That(report.Applied.Count).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task The_command_for_a_move_of_an_extension_that_is_gone_creates_it()
+    {
+        await using var database = await ExtensionDatabase.CreateAsync();
+        const string move = "alter postgres::extension unaccent @schema(\"ext\");";
+
+        await ExtensionDatabase.ApplyAsync(database.Superuser, Unaccent);
+        await database.ExecuteAsync("DROP EXTENSION unaccent;");
+        await database.GrantHistoryAsync();
+
+        var report = await ExtensionDatabase.ApplyAsync(database.Plain, Unaccent, move);
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM253");
+
+        await Assert
+            .That(report.Refusal.Message)
+            .Contains("CREATE EXTENSION \"unaccent\" SCHEMA \"ext\";");
+    }
+
+    [Test]
     public async Task A_role_that_may_move_makes_every_move_of_one_run()
     {
         await using var database = await ExtensionDatabase.CreateAsync();
@@ -404,12 +440,30 @@ public sealed class ExtensionConformanceTests
 
         var after = await MissingAsync(database, project);
 
-        await Assert.That(before.Count).IsEqualTo(3);
+        await Assert.That(before!.Count).IsEqualTo(3);
         await Assert.That(before[0]).StartsWith("public.unaccent(text), declared as app::unaccent");
-        await Assert.That(after.Count).IsEqualTo(1);
+        await Assert.That(after!.Count).IsEqualTo(1);
         await Assert
             .That(after[0])
             .StartsWith("elsewhere.by_hand(integer), declared as app::by_hand");
+    }
+
+    [Test]
+    public async Task Functions_of_files_that_are_no_one_schema_are_not_said_to_be_there()
+    {
+        await using var database = await ExtensionDatabase.CreateAsync();
+        const string one = "module app;\nfunction f(value: Int): Int = \"public.f\";";
+
+        SchemaSource[] twoConventions =
+        [
+            new("schema/app.goql", one, "snake_case"),
+            new("schema/other.goql", "module other;", "preserve"),
+        ];
+
+        SchemaSource[] broken = [new("schema/app.goql", one + "\nentity {", "snake_case")];
+
+        await Assert.That(await MissingAsync(database, twoConventions)).IsNull();
+        await Assert.That(await MissingAsync(database, broken)).IsNull();
     }
 
     [Test]
@@ -452,7 +506,7 @@ public sealed class ExtensionConformanceTests
         await DeclaredExtensions.ActivateAsync(session, declared, CancellationToken.None);
     }
 
-    private static async Task<IReadOnlyList<string>> MissingAsync(
+    private static async Task<IReadOnlyList<string>?> MissingAsync(
         ExtensionDatabase database,
         IReadOnlyList<SchemaSource> project
     ) =>

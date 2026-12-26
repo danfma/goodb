@@ -15,6 +15,9 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
 
     private readonly HashSet<string> _made = [Always];
 
+    // Those that are there or not, which only the database knows.
+    private readonly HashSet<string> _uncertain = [];
+
     /// <summary>
     /// Writes what the statements on modules ask for, and gives the tables as they are before the rest of the unit: a
     /// renamed schema takes its tables with it.
@@ -59,6 +62,11 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
     /// <summary>Takes it that the schema is there, as one that another statement creates.</summary>
     public void TakeAsMade(string schema) => _made.Add(schema);
 
+    /// <summary>
+    /// Takes it that the schema may be there: who needs it still asks for it, and no other schema takes its name.
+    /// </summary>
+    public void TakeAsUncertain(string schema) => _uncertain.Add(schema);
+
     /// <summary>Takes it that these schemas are there, as after SQL that a person wrote.</summary>
     public void Take(SchemaState state, IEnumerable<PhysicalTable> tables)
     {
@@ -91,7 +99,9 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
             || before.Any(x => x.Table.Schema == from && x.Module != rename.From.Name)
             || unit.Before.Extensions.Any(x => x.Schema == from);
 
-        if (from == to || from == Always || isShared || _made.Contains(to) || !_made.Contains(from))
+        var isFree = !_made.Contains(to) && !_uncertain.Contains(to);
+
+        if (from == to || from == Always || isShared || !isFree || !_made.Contains(from))
         {
             return before;
         }

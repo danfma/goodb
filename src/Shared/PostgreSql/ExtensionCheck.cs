@@ -160,7 +160,10 @@ internal sealed class ExtensionCheck(IDbSession session, string again)
                 need,
                 $"The role has no right to create the extension \"{need.Name}\" in the schema \"{need.Schema}\".\n"
                     + ExtensionProblem.ForAnAdministrator(
-                        need,
+                        need with
+                        {
+                            Action = ExtensionAction.Activate,
+                        },
                         createsSchema: !schema.Exists,
                         again
                     )

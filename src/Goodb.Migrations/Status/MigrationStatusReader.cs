@@ -43,17 +43,18 @@ internal sealed class MigrationStatusReader(
             ? looked
             : looked with
             {
-                MissingFunctions = await MissingFunctionsAsync(
-                        dataSource,
-                        project,
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false),
+                MissingFunctions =
+                    await MissingFunctionsAsync(dataSource, project, cancellationToken)
+                        .ConfigureAwait(false)
+                    ?? [],
             };
     }
 
-    /// <summary>The functions of the database that the project declares and the database does not have.</summary>
-    public async ValueTask<IReadOnlyList<string>> MissingFunctionsAsync(
+    /// <summary>
+    /// The functions of the database that the project declares and the database does not have; null when the files of
+    /// the project cannot be read as one schema.
+    /// </summary>
+    public async ValueTask<IReadOnlyList<string>?> MissingFunctionsAsync(
         IDataSource dataSource,
         IReadOnlyList<SchemaSource> project,
         CancellationToken cancellationToken = default
@@ -61,9 +62,9 @@ internal sealed class MigrationStatusReader(
     {
         var declared = FunctionsOfProject.Of(project);
 
-        if (declared.Count == 0)
+        if (declared is null or [])
         {
-            return [];
+            return declared is null ? null : [];
         }
 
         await using var session = await dataSource

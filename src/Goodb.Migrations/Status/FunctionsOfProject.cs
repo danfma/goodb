@@ -8,20 +8,19 @@ namespace Goodb.Migrations.Status;
 internal static class FunctionsOfProject
 {
     /// <summary>
-    /// None while the files are under no single naming convention, which is told by what looks for drift.
+    /// Null when the files cannot be read as one schema: what looks for drift says why.
     /// </summary>
-    public static IReadOnlyList<DeclaredFunction> Of(IReadOnlyList<SchemaSource> project)
+    public static IReadOnlyList<DeclaredFunction>? Of(IReadOnlyList<SchemaSource> project)
     {
         if (ProjectConvention.Of(project) is not { } convention)
         {
-            return [];
+            return null;
         }
 
-        return
-        [
-            .. DeclaredSchema
-                .Read(project, convention)
-                .Functions.Select(x => new DeclaredFunction(x.Module, x.Function)),
-        ];
+        var declared = DeclaredSchema.Read(project, convention);
+
+        return declared.Diagnostics.Any(x => x.IsError)
+            ? null
+            : [.. declared.Functions.Select(x => new DeclaredFunction(x.Module, x.Function))];
     }
 }
