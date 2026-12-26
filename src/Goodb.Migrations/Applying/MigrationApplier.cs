@@ -145,30 +145,6 @@ internal sealed class MigrationApplier(
         return new ApplyReport(applied, null);
     }
 
-    // What the database lacks for the pending migrations, asked before the first of them runs (043).
-    private static async ValueTask<MigrationRefusal?> LackingAsync(
-        IMigrationDatabase database,
-        IDbSession session,
-        IReadOnlyList<PreparedMigration> pending,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await database
-                .RefusalBeforeAsync(session, pending, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (DbException failure)
-        {
-            return MigrationRefusal.NotApplied(
-                pending[0],
-                $"The database could not be asked about what the migrations need: {failure.Message}",
-                []
-            );
-        }
-    }
-
     // What became of a migration whose commit was not answered, for which the lock is given up first; null when it was
     // answered.
     private async ValueTask<Settlement?> SettleAsync(
@@ -191,5 +167,29 @@ internal sealed class MigrationApplier(
         return await new UnansweredCommit(dataSource, history)
             .SettleAsync(migration, unanswered, applied, isLast)
             .ConfigureAwait(false);
+    }
+
+    // What the database lacks for the pending migrations, asked before the first of them runs (043).
+    private static async ValueTask<MigrationRefusal?> LackingAsync(
+        IMigrationDatabase database,
+        IDbSession session,
+        IReadOnlyList<PreparedMigration> pending,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await database
+                .RefusalBeforeAsync(session, pending, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (DbException failure)
+        {
+            return MigrationRefusal.NotApplied(
+                pending[0],
+                $"The database could not be asked about what the migrations need: {failure.Message}",
+                []
+            );
+        }
     }
 }

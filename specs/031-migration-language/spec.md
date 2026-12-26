@@ -1874,7 +1874,7 @@ What the sections above leave open, as built:
 - **A folder that only has `.json` files** of an earlier version gets a warning.
 - **A project whose assembly registers tables and no `.goql` text** was built before this feature and is refused by name.
 - **Assemblies under different naming conventions** are `ORM234`, which the JSON engine accepted.
-- **Cancellation** ends with exit code 130. It stops the build that `create` or `status` started, also when the signal is
-  sent to the tool alone.
+- **Cancellation** ends with exit code 130. It stops the build that `create`, `status` or `apply --project` started, also
+  when the signal is sent to the tool alone. `apply` builds after the last migration: the `Applied:` lines say what stays.
 - **The warnings of `apply`** are told before the first migration runs, so that a failure does not hide them.
 - **A rebase that the file system stops half way** says what was renamed, and that running it again finishes.

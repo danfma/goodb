@@ -39,9 +39,11 @@ internal static class AuthoringCommands
     )
     {
         var request = new ProjectRequest(project, noBuild, configuration, framework);
+
         var sources = ProjectSchema.Read(
             await ProjectBuild.OfAsync(request, Console.Out, cancellationToken)
         );
+
         var folder = MigrationsFolder.At(migrationsDir);
         folder.WarnOfEarlierMigrations();
         var author = new MigrationAuthor(folder.ForWriting());

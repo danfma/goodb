@@ -81,8 +81,8 @@ nothing.
 - **FR-022**: `GoodbPostgres.EnsureCreatedAsync` activates the declared extensions before the tables, with the same
   refusals (`InvalidOperationException`), in the order in which the program registers them (that of
   their declarations), each after those that it requires.
-- **FR-023**: A schema that a pending migration takes an extension to may hold it already. So `rename module` moves its
-  tables one by one instead of the schema, and `drop module` leaves the schema there.
+- **FR-023**: The schema that an extension is declared in, or that a later migration takes it to, may hold it. So
+  `rename module` moves its tables one by one instead of that schema, and `drop module` leaves the schema there.
 
 ## Functions that the database does not have
 

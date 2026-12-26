@@ -59,6 +59,7 @@ public sealed class MigrationSafetyConformanceTests
         await using var database = await CreateAsync();
         var (role, _) = await RoleAsync(database, "CREATE ON DATABASE");
         await PrepareAmountAsync(database, role);
+
         var sequence = MigrationSequence.Of(
             PostgreSqlMigrationDatabase.Instance,
             [Migration(1, "module", new CreateSchema(role)), Double(2)]
