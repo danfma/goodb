@@ -56,6 +56,10 @@ abstract entity Owned { }
 #                        ^ property
 #                                      ^ property
 entity Offer {
-  @check(value > 0) price: Int;
+  @primary id: Uuid;
+  @check(price > 0) price: Int;
 #        ^ property
+  starts: Int;
+  ends: Int;
+  free: Bool;
 }

@@ -67,6 +67,10 @@ in CI (`CI` set) nothing but `jq` may be.
 
 For full Tree-sitter testing alone, run `tree-sitter generate && tree-sitter test` inside the directory of each grammar.
 
+`goodbql-tree-sitter/test/highlight/schema.goql` is also a schema that the tests of the compiler and of the providers build.
+It has to be valid, and what it declares goes in `tests/Goodb.Language.Tests/Replay/Schemas/highlight.goqm` too. Run
+`Goodb.Language.Tests` and `Goodb.Providers.ConformanceTests` after a change to it.
+
 ### TextMate grammars
 
 In `goodbql-textmate/test/`, after `npm ci`:
