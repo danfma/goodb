@@ -66,11 +66,36 @@ The queries read by syntax too, and are wrong or vague about:
 - a parameter and a `let`, which look the same in an expression;
 - a `let` that is selected whole or, being a row, has a member read (`select score`, `owner.name`), which looks like an
   alias there and like a value where it is declared;
+- a `let` written alone as a member of a select list, which looks like a member;
+- the alias of a row written alone (`where p is null`), which looks like a value;
 - a row with a member called `Length`, which looks like a value in `b.Length`;
 - a member in a `@check` under more than eight operators, `&&` and `||` included, which looks like a value.
 
-The language server is to settle these. Its semantic token `parameter` is `variable.parameter` to Zed unless the extension
-brings a `semantic_token_rules.json`, so it needs one that gives `variable.special`.
+## Colors: the semantic tokens of the language server
+
+The server settles these in `.goql` files, from what the library says each name is. Zed applies its tokens when
+`semantic_tokens` of the language is `combined` ([how to turn it on](../../docs/guides/language-server-zed.md#4-turn-on-the-colors-of-the-server)):
+over the captures, so what has no token keeps theirs. The extension's `semantic_token_rules.json` gives each token the
+style of the capture, so that only what the queries have wrong changes color. A name that is not resolved, the words
+`Set`, `List`, `Bag` and `Map`, and the migrations have no tokens.
+
+| Name | Token | Style |
+| --- | --- | --- |
+| Module | `namespace` | `variable` |
+| Entity, trait, custom scalar, alias, record of `into` | `type` | `type` |
+| Built-in type | `type.defaultLibrary` | `type.builtin` |
+| Parameter | `parameter` | `variable.special` |
+| `let`, `with`, parameter of a lambda over values where used | `variable.readonly` | `variable.special` |
+| Alias of a row, parameter of a lambda over rows, declaration of any lambda parameter | `variable` | `variable` |
+| Member, field of a result, group, name of an argument or of an option | `property` | `property` |
+| Unit | `function` | `function` |
+| `std::now` and the like | `function.defaultLibrary` | `function.builtin` |
+| Method | `method` | `function` |
+| Annotation | `decorator` | `attribute` |
+
+`tests/Goodb.LanguageServer.Tests/Highlighting` compares the two over every `.goql` of the repository, and
+`differences.txt` there says where they differ and why. It reads the rules and the queries, not a screen: how a theme
+shows them was not checked by it.
 
 ## Repository Viewers (GitHub, GitLab, etc.)
 
