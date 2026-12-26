@@ -100,6 +100,7 @@ internal static class PhysicalLowering
             referred,
             convention
         );
+
         var held = PartsOf(references, targets, referred, convention);
 
         var declared = lowered with
