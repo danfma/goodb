@@ -133,6 +133,26 @@ public sealed class SemanticTokensTests
         await Assert.That(tokens).Contains("Any=method t=variable t=variable.readonly");
     }
 
+    [Test]
+    public async Task The_types_that_the_nodes_of_a_shape_build_have_tokens()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send(
+            "units.goql",
+            "module shop;\nquery all() {\n  from b in Book\n  "
+                + "select b { owner: { name } into App.Owner } into App.Card\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .Contains(
+                "owner=property name=property App=type Owner=type App=type Card=type"
+            );
+    }
+
     // Names are kept of the open documents alone: one that is opened after the analysis has to be analyzed again, also
     // when its text is the one that was read from the disk.
     [Test]
