@@ -145,6 +145,10 @@ internal static class MutationPlanner
                 {
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
+                    NoCollections = new CollectionRefusal(
+                        DiagnosticDescriptors.UnsupportedForm,
+                        ["a collection is not read in a mutation"]
+                    ),
                 },
                 diagnostics
             );

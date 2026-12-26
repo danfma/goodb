@@ -173,6 +173,7 @@ internal sealed class FunctionSyntax
         }
 
         var isOptional = _tokens.Accept(TokenKind.Question);
+
         var name = CheckedType(
             written,
             what,

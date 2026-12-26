@@ -76,7 +76,7 @@ internal static class QueryJudge
         return new JudgedQueries(
             verdicts.Passed,
             [.. verdicts.Diagnostics, .. calls.Diagnostics],
-            verdicts.ReachesLackingEntity
+            verdicts.ReachesLackingEntity || calls.ReachesLackingEntity
         )
         {
             Calls = calls.Passed,
