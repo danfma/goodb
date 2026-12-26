@@ -44,6 +44,11 @@ internal sealed record SharedProblem(
     /// constraint over them, which a migration passes through between the statement of the target and that of the owner.
     /// </summary>
     public bool HoldsColumns { get; init; }
+
+    /// <summary>
+    /// Whether what the reference would hold leads back to itself, so that a key made of it has no columns either.
+    /// </summary>
+    public bool IsCircular { get; init; }
 }
 
 /// <summary>The columns of a reference, with what is wrong with its shared parts.</summary>
@@ -166,6 +171,9 @@ internal sealed class KeyResolution<TEntity>(
                         "it is held through this reference itself",
                     ])
                 )
+                {
+                    IsCircular = true,
+                }
             );
         }
 
@@ -307,6 +315,14 @@ internal sealed class KeyResolution<TEntity>(
             return EntityKey.Without(KeyProblem.Missing);
         }
 
+        // A reference that it holds shares a part through the key that is being resolved, whose columns would be of itself.
+        if (_keys.TryGetValue(entity, out var entered))
+        {
+            Cut(entered);
+
+            return EntityKey.Without(KeyProblem.Cycle);
+        }
+
         _keys.Add(entity, Depth);
 
         try
@@ -368,7 +384,14 @@ internal sealed class KeyResolution<TEntity>(
                         : key;
                 }
 
-                foreach (var column in ColumnsOf(entity, reference, next, key).Columns)
+                var resolved = ColumnsOf(entity, reference, next, key);
+
+                if (resolved.Problem is { IsCircular: true })
+                {
+                    return EntityKey.Without(KeyProblem.Cycle);
+                }
+
+                foreach (var column in resolved.Columns)
                 {
                     // A shared column is that of the member that holds it, which the key may name too.
                     Add(

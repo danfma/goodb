@@ -296,13 +296,28 @@ internal sealed class SharedReference<TEntity>(
             );
         }
 
+        // Without this the part and the member would both have the column of a plain reference, and seem to agree.
+        if (resolution.KeyOf(next).Problem == KeyProblem.Cycle)
+        {
+            return UnfitMember(
+                pair,
+                $"the key of what '{pair.Member}' refers to is made of itself"
+            ) with
+            {
+                IsCircular = true,
+            };
+        }
+
         var partColumns = resolution.ColumnsOf(referred, part, next);
         var memberColumns = resolution.ColumnsOf(owner, member, next);
 
         // What is wrong with the member is said of it, under its own name.
-        if (memberColumns.Problem is { HoldsColumns: false })
+        if (memberColumns.Problem is { HoldsColumns: false } unheld)
         {
-            return UnfitMember(pair, $"the shared parts of '{pair.Member}' cannot be held");
+            return UnfitMember(pair, $"the shared parts of '{pair.Member}' cannot be held") with
+            {
+                IsCircular = unheld.IsCircular,
+            };
         }
 
         foreach (var column in partColumns.Columns)

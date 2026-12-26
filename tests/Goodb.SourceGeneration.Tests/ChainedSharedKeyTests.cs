@@ -65,7 +65,7 @@ public sealed class ChainedSharedKeyTests
 
     // Following the shared part of 'r' comes back to the key of A, which is still being resolved.
     [Test]
-    public async Task A_key_reached_again_through_the_reference_that_it_holds_ends()
+    public async Task A_key_reached_again_through_the_reference_that_it_holds_is_refused()
     {
         var result = await Run(
                 """
@@ -77,7 +77,8 @@ public sealed class ChainedSharedKeyTests
             .WaitAsync(Limit);
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics).IsNotEmpty();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM340");
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM351");
     }
 
     // Each reference shares its part through the next one, around a circle of them.
