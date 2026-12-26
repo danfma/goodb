@@ -425,3 +425,34 @@ query bookings_of(seat: Seat) {
   where b.seat == seat
   select b
 }
+
+
+# A reference that shares a member of its owner (040): the tenant of the loan is that of its locker.
+@primary(tenant, number)
+entity Locker {
+  number: Int;
+  tenant: Int;
+  label: String;
+}
+
+entity Loan {
+  id: Int @primary;
+  tenant: Int;
+  locker: Locker(tenant: tenant)?;
+}
+
+mutation add_locker(tenant: Int, number: Int, label: String) {
+  insert Locker l { l.tenant = tenant, l.number = number, l.label = label }
+}
+
+mutation lend(id: Int, tenant: Int, locker: Locker) {
+  insert Loan l { l.id = id, l.tenant = tenant, l.locker = locker }
+}
+
+mutation reserve(id: Int, tenant: Int) { insert Loan l { l.id = id, l.tenant = tenant } }
+
+query loan_by_id(id: Int) {
+  from l in Loan
+  where l.id == id
+  select l { id, locker: { tenant, number, label } }
+}

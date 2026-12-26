@@ -47,3 +47,5 @@ create entity Sticker {
 }
 create @primary(row, column) entity Seat { row: Int; column: Int; at: DateTime; }
 create entity Booking { id: Int @primary; seat: Seat; }
+create @primary(tenant, number) entity Locker { number: Int; tenant: Int; label: String; }
+create entity Loan { id: Int @primary; tenant: Int; locker: Locker(tenant: tenant)?; }

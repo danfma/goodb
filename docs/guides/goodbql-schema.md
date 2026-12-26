@@ -780,9 +780,46 @@ A query compares, reads and writes the reference as a whole; see
 renames the columns. Its columns cannot be filled by one value (`= …`): add it optional, fill the columns with `sql`, then
 require it. A change of the key of an entity that is referred to is written with `declare`.
 
-Sharing a column between the key of the owner and a reference, and referring to a `@unique` instead of the primary key,
-are not supported. Earlier versions refused these references and suggested value members: replacing those members with the
+Earlier versions refused these references and suggested value members: replacing those members with the
 reference is, to `migration create`, columns dropped and columns added. A `rename` cannot turn several members into one.
+
+### References That Share Members Of The Owner
+
+Parentheses after the type of a reference say which of its values members of the owner already hold. Before the colon
+stands a member of the target, after it the member of the owner:
+
+```dql
+@unique(tenant_id, id)
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student: Student(tenant_id: tenant_id);   # FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
+}
+```
+
+This matters for row level security: PostgreSQL does not apply it when it checks a foreign key, so only a key that
+includes the tenant stops a row from pointing at a row of another tenant.
+
+- **What is referred to** is the primary key of the target and the members named. When the names are all in the primary
+  key, the foreign key goes to it. Otherwise the target needs a `@unique` over exactly the primary key and them, in any
+  order, and the foreign key follows the order of that constraint. Without it, `ORM352` writes the `@unique` to add.
+- **Columns.** The members not named get a column each, named as for any reference (`student_id`); the named ones use the
+  column of the member of the owner. At least one column has to be the reference's own (`ORM353`).
+- **The member of the owner** has the type of the part, is required, and is neither `@generated` nor `@concurrency`
+  (`ORM351`). It may come from a trait or an `abstract entity`, several references may share it, and it may be a required
+  reference when the part is a reference to the same entity. A part that is optional cannot be shared.
+- **Optional.** The `?` follows the parentheses (`Student(tenant_id: tenant_id)?`; before them it is `ORM354`). Only the
+  columns of the reference are optional. With them null there is no reference, whatever the shared member holds: what is
+  read of it is null, and `is null` is true.
+- A name that the target does not have is `ORM350`.
+
+Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
+reference is in [references that share members](queries-and-mutations.md#references-that-share-members).
 
 ## Collections
 
