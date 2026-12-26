@@ -141,8 +141,8 @@ public sealed class DatabaseChangeConformanceTests
                 module app;
                 entity Customer {
                   id: Int @primary;
-                  {{mail}} mail: String @unique @check(mail != "\"mail\"");
-                  {{boss}} boss: Customer?;
+                  mail: String {{mail}} @unique @check(mail != "\"mail\"");
+                  boss: Customer? {{boss}};
                 }
                 """;
     }

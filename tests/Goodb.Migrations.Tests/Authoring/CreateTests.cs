@@ -1211,7 +1211,7 @@ public class CreateTests
 
         var text = Created([first], Modules(count, shift: 1));
 
-        await Assert.That(text.Split("alter @schema(").Length).IsEqualTo(count + 1);
+        await Assert.That(text.Split(" @schema(").Length).IsEqualTo(count + 1);
         await Assert.That(text).DoesNotContain("todo;");
     }
 

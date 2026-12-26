@@ -23,19 +23,20 @@ internal sealed record RandomMember(string Name, string Type)
         Type is "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Decimal";
 
     public string Declaration =>
-        (
+        $"{Name}: {Type}{(IsOptional ? "?" : "")}"
+        + (
             IsUnique
                 ? UniqueName is null
-                    ? "@unique "
-                    : $"@unique(name: \"{UniqueName}\") "
+                    ? " @unique"
+                    : $" @unique(name: \"{UniqueName}\")"
                 : ""
         )
         + (IsBounded ? Bound : "")
-        + (HasDefault ? $"@default({Default}) " : "")
-        + (Column is null ? "" : $"@column(\"{Column}\") ")
-        + $"{Name}: {Type}{(IsOptional ? "?" : "")};";
+        + (HasDefault ? $" @default({Default})" : "")
+        + (Column is null ? "" : $" @column(\"{Column}\")")
+        + ";";
 
-    private string Bound => Type == "String" ? "@max_length(10) " : "@min(0) @max(100) ";
+    private string Bound => Type == "String" ? " @max_length(10)" : " @min(0) @max(100)";
 
     private string Default =>
         Type switch
