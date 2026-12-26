@@ -2,9 +2,10 @@
 
 ## State
 
-- `integration/night` is at `f8448b74`. In: `31-engine-order`.
-- Draft pull request to `main`: #7. Its first CI run was queued when this was written; the next run looks at it.
+- `integration/night` is at `a9b8bf03`. In: `31-engine-order`, `41-database-prefix`.
+- Draft pull request to `main`: #7. Its CI at `f8448b74` was red in one test of the language server that depended on time; corrected in `a9b8bf03`, whose CI has not been looked at yet: the next run does.
 - Parked: nothing. Waiting for the owner: nothing.
+- Before `041-policies` comes in: the points under "For 041" of `41-database-prefix`.
 - In the own queue: `CommitAsync` on a connection that already fell.
 
 ## Check that the night can work
@@ -98,3 +99,71 @@ After those two edits: both builds (0 warnings), format and CSharpier, all of `G
 5. Small: `IHistoryRecords.ForgetAsync` takes a `string` where `MigrationName` exists; `RelationNames` speaks of kept entities, a concept of the replay.
 
 `PostgreSqlSession.CommitAsync` hides a first failure in the same way (reproduced by the worker, not by this run): it is in the own queue.
+
+## 41-database-prefix: `database::thing`, what exists in one database only
+
+**What came in**: the 10 commits of `038-database-prefix` after `cd872917`, rebased over `f8448b74`, and five of the integration. Last commit: `a9b8bf03`. The 13 commits below them (the annotations after the type) were left out: they are in `main` with other hashes.
+
+- One conflict of code, in `AnnotationReader.cs`: both sides added a method, and both stay. The pin of the Zed extension is the rebased commit that changed the grammars (`308a3897`), pushed together.
+- Three test files that `main` had gained with `sql(postgres)` were converted with the converter.
+
+**Corrected in the integration**
+
+- Two tests of the tree-sitter corpus are about a carriage return alone. The branch had turned their carriage returns into line feeds, so they passed without trying it. The report does not mention it. They are back.
+- `@postgres::` still being written took the name of the member on the next line for its own.
+- `add` and `remove` of an annotation that does not exist, with a prefix, said a syntax error besides `ORM382`.
+- A database without a dialect fails, instead of being read as SQLite.
+- Spec 031 showed a notice of a skipped block that the tool never wrote. It shows the one that exists. (The report says that no such notice exists: it does, with another text, in `TranslatedDirectory`.)
+- **CI**: `Typing_without_a_pause_is_answered_on_the_way` failed on the push of `f8448b74`. It typed 120 keys and wanted an answer within them, which a busy machine does not give. It types until there is an answer, for 20 seconds at most. It passes with 8 busy loops beside it, and fails when the server always cancels.
+
+**Verification.** One full run at `e8d5afcb`, everything green:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 787 (+56) |
+| `Goodb.Migrations.Tests` | 305 |
+| `Goodb.LanguageServer.Tests` | 80 |
+| `Goodb.Parity.Tests` | 210 (+3) |
+| `Goodb.SourceGeneration.Tests` | 3284 (+18) |
+| `Goodb.Providers.ConformanceTests` | 1375 |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+`git diff --check` names one line of the corpus: a blank body, whose spaces are what it tests.
+
+The two commits after it change tests only (six blank lines, and the test of the CI). On the final commit: both builds (0 warnings), format, CSharpier, `Goodb.Language.Tests` (787) and `Goodb.LanguageServer.Tests` (80). The other suites were not run again.
+
+**Claims of the report tried**, by undoing the core of the fix: without `database::sql` as the header of a block 11 of 36 tests fail; without the refusal of the prefix 17 of 22; without blanking the bodies in the converter 3 of 207.
+
+**Not run**: the benchmarks, and an editor with the new grammars.
+
+**Reviewers**
+
+- `architecture-reviewer`: approved with remarks, none blocks. It read the branch before the last three commits.
+- `backend-reviewer`: refused twice, for blank lines around statements of several lines, with no functional bug that blocks; approved in the third round.
+
+**Decisions**
+
+- `mysql::sql { … }` stays no header of a block, as the brief says. Its body is read as GoodbQL, so quotes or braces in it may give errors after `ORM380`.
+- The remarks about narrow cases of the converter wait: it is a tool of the transition.
+
+**For the owner**: nothing to decide. To know: `sql(postgres)` in a migration is an error now, and a file that the converter rewrites has another hash. `goodb migration lock`, which the messages name for that, is not a command yet (`31-h`).
+
+**For 041**, when its branch comes in (all without effect today, for no annotation takes a prefix):
+
+1. The catalog says whether an annotation takes a database, not which: `@sqlite::policy` would be accepted without effect. For security it has to be refused.
+2. Nothing reads `Annotation.Database`. In `DeclarationAnnotations` an annotation without a branch of its own is taken for `@table`, a repetition is decided by the name alone (`@policy` beside `@postgres::policy`), and a removal ignores the prefix.
+3. FR-017 of spec 028 allows a prefix only where the C# does not change. A policy that makes a call throw without the value of the tenant may change it: the two texts have to agree.
+4. `DatabaseName` to `SqlDialects` is translated in `SqlBlockHeader`, in the namespace of the migrations; the schema needs it too.
+
+**Follow-ups**
+
+1. Converter: in a `.goql`, a row alias called `sql` before a `{` is taken for a block, and with an odd quote in it the rest of the file is not converted, in silence; `sql(postgres, mysql) { … }` has its body converted.
+2. Half-converted `postgres::sql(postgres) { … }` gives two syntax errors in place of the new text; `@postgres::order_by` says unknown, not removed.
+3. "Unknown annotation" is decided in two places (`ORM106` in `DeclarationAnnotations`, `ORM382` in `AnnotationReader`).
+4. The test of the CI counts any message of the server as an answer: count the diagnostics alone.
