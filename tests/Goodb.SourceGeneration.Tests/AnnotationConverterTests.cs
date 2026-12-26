@@ -202,6 +202,19 @@ public sealed class AnnotationConverterTests
     }
 
     // 'sql(database) {' is 'database::sql {'; a body is left byte by byte.
+    // A text of SQL is none to the converter, which would otherwise take what it says for a declaration.
+    [Test]
+    [Arguments("sql { SELECT 'entity E { @primary id: Int; }'; }")]
+    [Arguments("postgres::sql { SELECT $$ @max_length(3) name: String; $$; }")]
+    [Arguments("sqlite::sql { SELECT [@primary id: Int;] FROM t; }")]
+    public async Task Leaves_the_body_of_a_sql_block_byte_by_byte(string text)
+    {
+        var (exitCode, converted) = Convert("0001_shop.goml", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
     [Test]
     [Arguments("sql(postgres) { SELECT 1; }", "postgres::sql { SELECT 1; }")]
     [Arguments("sql(sqlite) {\r\n  SELECT 1;\r\n}\r\n", "sqlite::sql {\r\n  SELECT 1;\r\n}\r\n")]
