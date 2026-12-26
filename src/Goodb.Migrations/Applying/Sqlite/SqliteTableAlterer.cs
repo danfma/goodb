@@ -256,8 +256,8 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
 
     private static bool IsTheKey(SqliteRule rule, SqliteStep step) =>
         rule.Kind == SqliteRuleKind.ForeignKey
-        && rule.Columns.Count == 1
-        && SqliteNameComparer.Instance.Equals(rule.Columns[0], step.Column)
+        && rule.Columns.Count == step.KeyColumns!.Count
+        && step.KeyColumns.All(x => rule.Columns.Contains(x, SqliteNameComparer.Instance))
         && rule.Target!.StartsWith(
             SqliteNameComparer.Fold(step.Target!) + " (",
             StringComparison.Ordinal

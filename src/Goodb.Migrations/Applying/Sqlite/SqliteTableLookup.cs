@@ -43,7 +43,7 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
         var missing = new List<string>();
         var notes = new List<string>();
 
-        foreach (var (_, column) in table.Columns)
+        foreach (var column in table.Columns.Select(x => x.Definition))
         {
             var isKept = !isLive || keptColumns.Contains(column.Name);
             var isThere = columns.Contains(column.Name);
