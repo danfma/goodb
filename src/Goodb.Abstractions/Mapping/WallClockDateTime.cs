@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Goodb.Abstractions.Mapping;
 
 /// <summary>
@@ -32,42 +34,21 @@ public readonly record struct WallClockDateTime
     public static WallClockDateTime? From(DateTime? value) =>
         value is { } present ? From(present) : null;
 
-    /// <summary>As <see cref="From(DateTime)"/>, for every value of a list.</summary>
-    /// <param name="values">Values without a kind.</param>
-    /// <returns>The wall-clock times.</returns>
-    public static IReadOnlyList<WallClockDateTime> From(IReadOnlyList<DateTime> values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-
-        var wallClocks = new WallClockDateTime[values.Count];
-
-        for (var i = 0; i < wallClocks.Length; i++)
-        {
-            wallClocks[i] = From(values[i]);
-        }
-
-        return wallClocks;
-    }
-
-    /// <summary>As <see cref="From(DateTime)"/>, for every value of a collection of values.</summary>
+    /// <summary>As <see cref="From(DateTime)"/>, for every value of a list or of a collection of values.</summary>
     /// <param name="values">Values without a kind.</param>
     /// <returns>The wall-clock times, in their order.</returns>
-    public static WallClockDateTime[] FromElements(IReadOnlyCollection<DateTime> values)
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static WallClockDateTime[] From(IReadOnlyCollection<DateTime> values)
     {
         ArgumentNullException.ThrowIfNull(values);
 
         return [.. values.Select(From)];
     }
 
-    /// <summary>As <see cref="FromElements"/>, once each: two values of one microsecond are one.</summary>
-    /// <param name="values">Values without a kind.</param>
-    /// <returns>The distinct wall-clock times, in the order first met.</returns>
-    public static WallClockDateTime[] FromSet(IReadOnlyCollection<DateTime> values) =>
-        [.. FromElements(values).Distinct()];
-
     /// <summary>As <see cref="From(DateTime)"/>, for every key of a map.</summary>
     /// <param name="entries">A map with keys without a kind.</param>
     /// <returns>The map with wall-clock keys.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static Dictionary<WallClockDateTime, TValue> FromKeys<TValue>(
         IReadOnlyDictionary<DateTime, TValue> entries
     )
@@ -80,6 +61,7 @@ public readonly record struct WallClockDateTime
     /// <summary>As <see cref="From(DateTime)"/>, for every value of a map.</summary>
     /// <param name="entries">A map with values without a kind.</param>
     /// <returns>The map with wall-clock values.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static Dictionary<TKey, WallClockDateTime> FromValues<TKey>(
         IReadOnlyDictionary<TKey, DateTime> entries
     )
@@ -98,12 +80,14 @@ public readonly record struct WallClockDateTime
     /// <summary>As <see cref="FromStored(DateTime)"/>, for a value that may be absent.</summary>
     /// <param name="value">A value read by a driver, or null.</param>
     /// <returns>The wall-clock time, or null.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static WallClockDateTime? FromStored(DateTime? value) =>
         value is { } present ? FromStored(present) : null;
 
     /// <summary>As <see cref="FromStored(DateTime)"/>, for every value of an array, which is changed and given back.</summary>
     /// <param name="values">Values read by a driver.</param>
     /// <returns>The array.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static DateTime[] FromStored(DateTime[] values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -119,6 +103,7 @@ public readonly record struct WallClockDateTime
     /// <summary>As <see cref="FromStored(DateTime)"/>, for every value of a map.</summary>
     /// <param name="entries">The entries read from a database.</param>
     /// <returns>The entries, with wall-clock values.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static Dictionary<TKey, DateTime> FromStoredValues<TKey>(
         Dictionary<TKey, DateTime> entries
     )
@@ -132,6 +117,7 @@ public readonly record struct WallClockDateTime
     /// <summary>As <see cref="FromStored(DateTime)"/>, for every key of a map.</summary>
     /// <param name="entries">The entries read from a database.</param>
     /// <returns>The entries, with wall-clock keys.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static Dictionary<DateTime, TValue> FromStoredKeys<TValue>(
         Dictionary<DateTime, TValue> entries
     )

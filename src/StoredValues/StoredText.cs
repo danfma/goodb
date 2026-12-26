@@ -36,15 +36,10 @@ internal static class StoredText
 
     public static DateOnly ReadDay(string text) => DateOnly.Parse(text, Invariant);
 
-    // PostgreSQL and the literals of the constraints stop at the microsecond; a seventh digit would order the text
-    // after the value it equals there.
-    public static TimeOnly ToMicrosecond(TimeOnly time) =>
-        new(time.Ticks - (time.Ticks % TimeSpan.TicksPerMicrosecond));
-
     // As Microsoft.Data.Sqlite writes a time that it is given to bind.
     public static string Time(TimeOnly time)
     {
-        var stored = ToMicrosecond(time);
+        var stored = StoredPrecision.TimeOfDay(time);
         var format = stored.Ticks % TimeSpan.TicksPerSecond == 0 ? "HH:mm:ss" : "HH:mm:ss.fffffff";
 
         return stored.ToString(format, Invariant);
