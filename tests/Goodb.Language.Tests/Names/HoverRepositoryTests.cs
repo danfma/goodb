@@ -6,6 +6,33 @@ namespace Goodb.SourceGeneration.Names;
 
 public sealed class HoverRepositoryTests
 {
+    // What a parser says the text of. A lambda parameter and a member of a result are declared by their names alone.
+    private static readonly HashSet<NameKind> Written =
+    [
+        NameKind.Module,
+        NameKind.Group,
+        NameKind.Query,
+        NameKind.Mutation,
+        NameKind.Entity,
+        NameKind.Trait,
+        NameKind.Scalar,
+        NameKind.Alias,
+        NameKind.Member,
+        NameKind.Parameter,
+        NameKind.Let,
+        NameKind.Binding,
+        NameKind.RowAlias,
+        NameKind.DatabaseFunction,
+    ];
+
+    private static readonly HashSet<NameKind> Typed =
+    [
+        NameKind.Parameter,
+        NameKind.Let,
+        NameKind.Binding,
+        NameKind.RowAlias,
+    ];
+
     // The tables are those that DDL is rendered from, in the schema snapshot as in a binding.
     [Test]
     public async Task The_hover_of_every_member_names_the_columns_that_the_ddl_creates()
@@ -92,31 +119,4 @@ public sealed class HoverRepositoryTests
 
         await Assert.That(string.Join("\n", silent)).IsEqualTo(string.Empty);
     }
-
-    // What a parser says the text of. A lambda parameter and a member of a result are declared by their names alone.
-    private static readonly HashSet<NameKind> Written =
-    [
-        NameKind.Module,
-        NameKind.Group,
-        NameKind.Query,
-        NameKind.Mutation,
-        NameKind.Entity,
-        NameKind.Trait,
-        NameKind.Scalar,
-        NameKind.Alias,
-        NameKind.Member,
-        NameKind.Parameter,
-        NameKind.Let,
-        NameKind.Binding,
-        NameKind.RowAlias,
-        NameKind.DatabaseFunction,
-    ];
-
-    private static readonly HashSet<NameKind> Typed =
-    [
-        NameKind.Parameter,
-        NameKind.Let,
-        NameKind.Binding,
-        NameKind.RowAlias,
-    ];
 }

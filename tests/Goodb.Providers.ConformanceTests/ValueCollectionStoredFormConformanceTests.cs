@@ -301,8 +301,9 @@ public sealed class ValueCollectionStoredFormConformanceTests
         var instant = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1234567);
         var wall = new DateTime(1987, 6, 5, 4, 3, 2).AddTicks(1234567);
         var id = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
-        string[] texts =
-        [
+
+        var texts = new[]
+        {
             "a,b",
             "\"q\"",
             "back\\slash",
@@ -312,7 +313,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
             "\u0001",
             "",
             "null",
-        ];
+        };
 
         await session.AddShelf(1);
 

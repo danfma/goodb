@@ -11,6 +11,13 @@ namespace Goodb.LanguageServer.Tests.Workspaces;
 // Feature 039: which projects there are and what is told of them, over folders that are saved nowhere.
 public sealed class WorkspaceDiagnosisTests : IDisposable
 {
+    // Written decomposed on the disk, and composed by the client: one file where the disk takes both for one name.
+    private const string Decomposed = "/shop/cafe\u0301/cafe\u0301.goql";
+
+    private const string Composed = "/shop/caf\u00e9/caf\u00e9.goql";
+
+    private const string Entity = "module menu;\nentity Dish {\n  id: Uuid @primary;\n}\n";
+
     private readonly SavedFolders _disk = new();
     private readonly ToldDiagnostics _told = new();
 
@@ -230,13 +237,6 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
 
         await Assert.That(string.Join(",", _disk.Listed)).IsEqualTo("/shop");
     }
-
-    // Written decomposed on the disk, and composed by the client: one file where the disk takes both for one name.
-    private const string Decomposed = "/shop/cafe\u0301/cafe\u0301.goql";
-
-    private const string Composed = "/shop/caf\u00e9/caf\u00e9.goql";
-
-    private const string Entity = "module menu;\nentity Dish {\n  id: Uuid @primary;\n}\n";
 
     [Test]
     public async Task A_file_whose_accents_the_client_writes_otherwise_counts_once()

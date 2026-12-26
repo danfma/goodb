@@ -151,16 +151,7 @@ internal sealed class SchemaParser
     )
     {
         _tokens.Advance(); // 'module'
-        var name = ModuleNames.UnnamedModule;
-        var nameToken = default(Token?);
-
-        if (_tokens.Current.Kind == TokenKind.Identifier)
-        {
-            nameToken = _tokens.Current;
-            _moduleLocation = _tokens.LocationOf(_tokens.Current);
-            _tokens.Said?.Declare(_tokens.Current, NameKind.Module);
-            name = _tokens.Advance().Text;
-        }
+        var (nameToken, name) = ReadModuleName();
 
         var removed = RemovedDatabaseName.Read(_tokens, most: 1);
         var (after, next) = LineAnnotations.ReadFollowing(_tokens);
@@ -186,6 +177,21 @@ internal sealed class SchemaParser
         }
 
         return (name, next);
+    }
+
+    // The name of the module with the token that writes it, which is none where no name follows 'module'.
+    private (Token? Written, string Name) ReadModuleName()
+    {
+        if (_tokens.Current.Kind != TokenKind.Identifier)
+        {
+            return (null, ModuleNames.UnnamedModule);
+        }
+
+        _moduleLocation = _tokens.LocationOf(_tokens.Current);
+        _tokens.Said?.Declare(_tokens.Current, NameKind.Module);
+        var written = _tokens.Advance();
+
+        return (written, written.Text);
     }
 
     // Returns the annotations that were read after the declaration and are of the next one.

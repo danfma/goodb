@@ -309,19 +309,11 @@ public sealed class HoverTests
     // The hover at the start of the marker, or of 'inside' after it.
     private static Hover? Ask(string text, string marker, int skip, string? inside)
     {
-        var files = new List<ProjectFile> { new("/sample/schema.goql", Schema) };
-        var path = "/sample/schema.goql";
-
-        if (!Schema.Contains(text, StringComparison.Ordinal))
-        {
-            path = "/sample/units.goql";
-            files.Add(new ProjectFile(path, text));
-        }
-
+        var (files, path) = FilesWith(text);
         var names = new NameIndex();
         var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
-        var at = text.IndexOf(marker, StringComparison.Ordinal);
-        at = inside is null ? at : text.IndexOf(inside, at, StringComparison.Ordinal);
+        var from = text.IndexOf(marker, StringComparison.Ordinal);
+        var at = inside is null ? from : text.IndexOf(inside, from, StringComparison.Ordinal);
         var name = names.At(path, at + skip);
 
         return name is null
@@ -333,5 +325,20 @@ public sealed class HoverTests
                 x => files.First(f => f.Path == x).Text,
                 NamingConvention.SnakeCase
             );
+    }
+
+    // The schema, with the text as its units when it is not of the schema, and the file that holds the text.
+    private static (List<ProjectFile> Files, string Path) FilesWith(string text)
+    {
+        var schema = new ProjectFile("/sample/schema.goql", Schema);
+
+        if (Schema.Contains(text, StringComparison.Ordinal))
+        {
+            return ([schema], schema.Path);
+        }
+
+        var units = new ProjectFile("/sample/units.goql", text);
+
+        return ([schema, units], units.Path);
     }
 }
