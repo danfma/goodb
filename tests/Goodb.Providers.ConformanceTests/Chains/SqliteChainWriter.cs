@@ -225,6 +225,7 @@ internal sealed class SqliteChainWriter : IChainWriter
         });
 
         var values = string.Join(", ", sources.ToList().Prepend("rowid"));
+
         var targets = string.Join(
             ", ",
             table.Columns.Select(x => Renderer.Quote(x.Definition.Name)).Prepend("rowid")
@@ -406,6 +407,7 @@ internal sealed class SqliteChainWriter : IChainWriter
     private static void Make(StringBuilder sql, PhysicalTable table)
     {
         var statement = SqliteShape.Of(table).Statement;
+
         var columns = string.Join(
             ", ",
             table.Columns.Select(x => Renderer.Quote(x.Definition.Name))
@@ -421,9 +423,11 @@ internal sealed class SqliteChainWriter : IChainWriter
         var copied = isNumber ? columns : "rowid, " + columns;
 
         sql.AppendLine($"CREATE TABLE {Name(table)} ({Renderer.TableElements(statement)});");
+
         sql.AppendLine(
             $"INSERT INTO {Name(table)} ({copied}) SELECT {copied} FROM zz_new{table.Id};"
         );
+
         sql.AppendLine($"DROP TABLE zz_new{table.Id};");
     }
 

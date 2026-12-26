@@ -354,6 +354,7 @@ internal sealed partial class SqliteChain : IDisposable
         var exempt = (
             await _database.RowsAsync("SELECT table_id, member FROM zz_exempt")
         ).ToHashSet();
+
         // A migration whose statements change nothing has no step.
         var tables = Tables(units.Count == 0 ? final : units[^1].After);
         var after = await ValuesAsync(tables);
@@ -477,6 +478,7 @@ internal sealed partial class SqliteChain : IDisposable
                 var name = Renderer.Quote(column.Definition.Name);
 
                 await using var command = connection.CreateCommand();
+
                 command.CommandText =
                     $"SELECT {name} FROM {NameOf(table)} WHERE {name} IS NOT NULL ORDER BY 1 LIMIT 1";
 
