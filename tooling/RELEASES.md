@@ -23,6 +23,11 @@
 - `emails: Set<String>(from: Contact, value: address)` is a collection of the values that the rows of an entity hold: it only
   reads, has no column and writes no migration. New diagnostics: `ORM405` to `ORM409`.
 
+### Grammar — one item of a map (047)
+
+- Tree-sitter: `map[key]`, and `from:` and `value:` in the parentheses of a collection. TextMate highlights the same words.
+  The Zed extension pins it, as version 0.6.0.
+
 ### Runtime — logging the SQL (050)
 
 - `PostgreSqlOptions` and `SqliteOptions` take an `ILoggerFactory`: every statement, and begin, commit and rollback, are logged in the category
