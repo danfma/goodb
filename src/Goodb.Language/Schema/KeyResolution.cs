@@ -54,7 +54,8 @@ internal sealed record ResolvedReference(
 
 /// <summary>
 /// The columns of keys and of references, as one walk over the entities: what is followed is held, so that a key or a
-/// reference that leads back to itself ends.
+/// reference that leads back to itself ends. What is resolved without meeting one of those is kept for the walk: there
+/// are many ways to each level of a chain of shared keys, and resolving it for each doubles the work at each level.
 /// </summary>
 internal sealed class KeyResolution<TEntity>(
     Func<TEntity, EntityModel> model,
@@ -65,41 +66,32 @@ internal sealed class KeyResolution<TEntity>(
 {
     private readonly List<TEntity> _keys = [];
     private readonly HashSet<(TEntity Owner, string Member)> _references = [];
+    private readonly Dictionary<TEntity, EntityKey> _resolvedKeys = new();
+    private readonly Dictionary<
+        (TEntity Owner, string Member),
+        ResolvedReference
+    > _resolvedReferences = new();
+
+    // How many times the walk was cut where it came back to itself. What was resolved across a cut depends on the way
+    // that led there, and is not kept.
+    private int _cuts;
 
     public EntityKey KeyOf(TEntity entity)
     {
-        var declared = model(entity);
-
-        if (EntityColumns.SingleKey(declared) is { } single)
+        if (_resolvedKeys.TryGetValue(entity, out var resolved))
         {
-            return EntityKey.Of([
-                new KeyColumn(
-                    EntityColumns.ValueColumn(single, convention),
-                    single.DslType,
-                    new EquatableArray<string>([single.Name]),
-                    new EquatableArray<string>([single.Name])
-                ),
-            ]);
+            return resolved;
         }
 
-        var members = EntityColumns.KeyMemberNames(declared);
+        var cuts = _cuts;
+        var key = WalkKey(entity);
 
-        // A key of one reference is no key that another could hold.
-        if (members.Count < 2)
+        if (cuts == _cuts)
         {
-            return EntityKey.Without(KeyProblem.Missing);
+            _resolvedKeys[entity] = key;
         }
 
-        _keys.Add(entity);
-
-        try
-        {
-            return CompositeKey(entity, declared, members);
-        }
-        finally
-        {
-            _keys.RemoveAt(_keys.Count - 1);
-        }
+        return key;
     }
 
     public ResolvedReference ColumnsOf(
@@ -127,8 +119,17 @@ internal sealed class KeyResolution<TEntity>(
             return new ResolvedReference(Plain(reference, key));
         }
 
-        if (!_references.Add((owner, reference.Name)))
+        var named = (owner, reference.Name);
+
+        if (_resolvedReferences.TryGetValue(named, out var resolved))
         {
+            return resolved;
+        }
+
+        if (!_references.Add(named))
+        {
+            _cuts++;
+
             var first = reference.Shared[0];
 
             return new ResolvedReference(
@@ -145,18 +146,27 @@ internal sealed class KeyResolution<TEntity>(
             );
         }
 
+        var cuts = _cuts;
+
         try
         {
-            return new SharedReference<TEntity>(this, model, target, convention).Resolve(
+            var columns = new SharedReference<TEntity>(this, model, target, convention).Resolve(
                 owner,
                 reference,
                 referred,
                 key
             );
+
+            if (cuts == _cuts)
+            {
+                _resolvedReferences[named] = columns;
+            }
+
+            return columns;
         }
         finally
         {
-            _references.Remove((owner, reference.Name));
+            _references.Remove(named);
         }
     }
 
@@ -196,6 +206,42 @@ internal sealed class KeyResolution<TEntity>(
             new EquatableArray<string>([reference.Name, .. part.Names])
         );
 
+    private EntityKey WalkKey(TEntity entity)
+    {
+        var declared = model(entity);
+
+        if (EntityColumns.SingleKey(declared) is { } single)
+        {
+            return EntityKey.Of([
+                new KeyColumn(
+                    EntityColumns.ValueColumn(single, convention),
+                    single.DslType,
+                    new EquatableArray<string>([single.Name]),
+                    new EquatableArray<string>([single.Name])
+                ),
+            ]);
+        }
+
+        var members = EntityColumns.KeyMemberNames(declared);
+
+        // A key of one reference is no key that another could hold.
+        if (members.Count < 2)
+        {
+            return EntityKey.Without(KeyProblem.Missing);
+        }
+
+        _keys.Add(entity);
+
+        try
+        {
+            return CompositeKey(entity, declared, members);
+        }
+        finally
+        {
+            _keys.RemoveAt(_keys.Count - 1);
+        }
+    }
+
     private EntityKey CompositeKey(
         TEntity entity,
         EntityModel declared,
@@ -231,6 +277,8 @@ internal sealed class KeyResolution<TEntity>(
 
                 if (_keys.Contains(next))
                 {
+                    _cuts++;
+
                     return EntityKey.Without(KeyProblem.Cycle);
                 }
 
