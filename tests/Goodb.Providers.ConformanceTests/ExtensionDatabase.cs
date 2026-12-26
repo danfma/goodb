@@ -61,11 +61,10 @@ internal sealed class ExtensionDatabase : IAsyncDisposable
         bool allowDestructive,
         params string[] migrations
     ) =>
-        await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            who,
-            AppliedDatabase.ToolVersion
-        ).ApplyAsync(LanguageMigrations.Directory(migrations), allowDestructive);
+        await new MigrationApplier(who, AppliedDatabase.ToolVersion).ApplyAsync(
+            LanguageMigrations.Directory(migrations),
+            allowDestructive
+        );
 
     /// <summary>Gives the role without rights what it needs to write the history, which has to be there.</summary>
     public Task GrantHistoryAsync() =>

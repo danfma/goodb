@@ -420,7 +420,6 @@ public sealed class ExtensionConformanceTests
         await using var database = await ExtensionDatabase.CreateAsync();
 
         var script = MigrationScript.Write(
-            PostgreSqlMigrationDatabase.Instance,
             LanguageMigrations.Directory(Unaccent, Table).Sequence,
             AppliedDatabase.ToolVersion
         );
@@ -444,23 +443,22 @@ public sealed class ExtensionConformanceTests
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
         await using var source = GoodbSqlite.CreateDataSource($"Data Source={path};Pooling=False");
 
-        var report = await new MigrationApplier(
-            SqliteMigrationDatabase.Instance,
-            source,
-            AppliedDatabase.ToolVersion
-        ).ApplyAsync(
+        var warnings = new List<string>();
+
+        var report = await new MigrationApplier(source, AppliedDatabase.ToolVersion).ApplyAsync(
             LanguageMigrations.SqliteDirectory(
                 Unaccent,
                 "alter postgres::extension unaccent @schema(\"ext\");",
                 "drop postgres::extension unaccent;"
-            )
+            ),
+            onWarning: warnings.Add
         );
 
         File.Delete(path);
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied.Count).IsEqualTo(3);
-        await Assert.That(report.Warnings).IsEmpty();
+        await Assert.That(warnings).IsEmpty();
     }
 
     [Test]

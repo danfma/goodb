@@ -79,12 +79,12 @@ internal sealed class MigrationApplier(
             onWarning?.Invoke(warning);
         }
 
-        var lacking = await LackingAsync(held.Session, pending, cancellationToken)
+        var lacking = await LackingAsync(database, held.Session, pending, cancellationToken)
             .ConfigureAwait(false);
 
         if (lacking is not null)
         {
-            return new ApplyReport(applied, lacking) { Warnings = warnings };
+            return new ApplyReport(applied, lacking);
         }
 
         foreach (var migration in pending)
@@ -146,7 +146,8 @@ internal sealed class MigrationApplier(
     }
 
     // What the database lacks for the pending migrations, asked before the first of them runs (043).
-    private async ValueTask<MigrationRefusal?> LackingAsync(
+    private static async ValueTask<MigrationRefusal?> LackingAsync(
+        IMigrationDatabase database,
         IDbSession session,
         IReadOnlyList<PreparedMigration> pending,
         CancellationToken cancellationToken
