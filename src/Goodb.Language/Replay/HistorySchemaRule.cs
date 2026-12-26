@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -16,21 +16,40 @@ internal static class HistorySchemaRule
     public const string DefaultSchema = "goodb";
 
     /// <summary>
-    /// What a replay that found nothing else wrong has to be told: the first statement that does it. Also when a later
+    /// Whether what was put somewhere since the last time this was asked has its tables there. Only that is looked at,
+    /// so that the rule costs what the statements touch and not the schema after each of them.
+    /// </summary>
+    public static bool IsBrokenBy(ReplayedDatabase database)
+    {
+        var (modules, entities) = database.TakePlaced();
+
+        return modules.Any(x =>
+                database.Module(x.Name) == x
+                && x.KeptSince is null
+                && database.SchemaOf(x) == DefaultSchema
+            )
+            || entities.Any(x =>
+                !x.IsDropped
+                && !x.IsKept
+                && x.Module.KeptSince is null
+                && x.Model.SchemaOverride == DefaultSchema
+            );
+    }
+
+    /// <summary>
+    /// What a replay that found nothing else wrong has to be told of the first statement that did it. Also when a later
     /// one takes the tables away, for the migration that made them there stays.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
-        IReadOnlyList<ReplayStep> steps,
-        IReadOnlyList<DiagnosticInfo> diagnostics,
-        NamingConvention convention
+        ChangeStatement? first,
+        IReadOnlyList<DiagnosticInfo> diagnostics
     )
     {
         // A 'todo;' stops no statement from doing what it says, so it does not stop this rule.
-        var step = diagnostics.Any(x => x.Descriptor != DiagnosticDescriptors.UndecidedChange)
-            ? null
-            : steps.FirstOrDefault(x => IsUsedBy(x.After, convention));
-
-        if (step is null)
+        if (
+            first is null
+            || diagnostics.Any(x => x.Descriptor != DiagnosticDescriptors.UndecidedChange)
+        )
         {
             return [];
         }
@@ -39,7 +58,7 @@ internal static class HistorySchemaRule
         [
             new DiagnosticInfo(
                 DiagnosticDescriptors.StatementDoesNotFit,
-                step.Statement.Location,
+                first.Location,
                 new EquatableArray<string>([
                     $"the database schema '{DefaultSchema}' holds the history of migrations: no module or entity "
                         + "may have its tables there.",
@@ -47,10 +66,4 @@ internal static class HistorySchemaRule
             ),
         ];
     }
-
-    private static bool IsUsedBy(SchemaState state, NamingConvention convention) =>
-        state.Modules.Any(x =>
-            EntityTables.SchemaOf(x, convention) == DefaultSchema
-            || x.Entities.Any(y => y.SchemaOverride == DefaultSchema)
-        );
 }

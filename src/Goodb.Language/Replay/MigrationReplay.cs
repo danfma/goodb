@@ -46,6 +46,7 @@ internal static class MigrationReplay
         var steps = new List<ReplayStep>();
         var diagnostics = files.SelectMany(Undecided).ToList();
         var state = SchemaState.Empty;
+        var usesTheHistory = default(ChangeStatement);
 
         foreach (var file in files)
         {
@@ -59,6 +60,11 @@ internal static class MigrationReplay
                 if (Apply(migration, statement, log) is { } applied)
                 {
                     steps.AddRange(log.StepsOf(applied));
+
+                    if (HistorySchemaRule.IsBrokenBy(database))
+                    {
+                        usesTheHistory ??= applied;
+                    }
                 }
 
                 state = database.Snapshot();
@@ -78,7 +84,7 @@ internal static class MigrationReplay
         }
 
         // Applied here, so that no caller of a replay has to remember it.
-        diagnostics.AddRange(HistorySchemaRule.Problems(steps, diagnostics, convention));
+        diagnostics.AddRange(HistorySchemaRule.Problems(usesTheHistory, diagnostics));
 
         return new ReplayResult(state, steps, diagnostics);
     }
