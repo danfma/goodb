@@ -132,7 +132,8 @@ internal sealed class MigrationApplier(
         return new ApplyReport(applied, null) { Warnings = warnings };
     }
 
-    // What became of a migration whose commit was not answered; null when it was answered.
+    // What became of a migration whose commit was not answered, for which the lock is given up first; null when it was
+    // answered.
     private async ValueTask<Settlement?> SettleAsync(
         RunOutcome outcome,
         IRunLock held,
