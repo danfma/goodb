@@ -62,6 +62,24 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>A method of a collection.</summary>
     public virtual Operand? Aggregate(CallExpression call) => NotRead(call);
 
+    /// <summary>
+    /// A call of a function of the database (042). Only a unit writes one, so the others say that there is none here.
+    /// </summary>
+    public virtual Operand? DatabaseCall(FunctionExpression call, PredicateTranslator translator)
+    {
+        Report(
+            DiagnosticDescriptors.FunctionNotCalledHere,
+            call.Location,
+            call.Written,
+            "a definition"
+        );
+
+        return null;
+    }
+
+    /// <summary>Whether a parameter of the unit is a list of values of the type.</summary>
+    public virtual bool IsListOf(string parameter, string element) => false;
+
     /// <summary>A query in parentheses where a value is expected.</summary>
     public virtual Operand? Subquery(SubqueryExpression subquery) => NotRead(subquery);
 

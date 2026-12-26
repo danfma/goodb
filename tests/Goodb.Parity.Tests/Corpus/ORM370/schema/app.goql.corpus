@@ -1,0 +1,2 @@
+module app; entity E { id: Int @primary; name: String; note: String?; }
+function fold(value: String): String = "a.b.c";

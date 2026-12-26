@@ -576,6 +576,19 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 && unit.Root.Model.References.Any(r => r.Name == x.Segments[1].Text)
             );
 
+    public override Operand? DatabaseCall(
+        FunctionExpression call,
+        PredicateTranslator translator
+    ) =>
+        new DatabaseCallTranslator(
+            this,
+            translator,
+            new CallSite(unit.Name, unit.Module, unit.Entities.Functions, unit.Unavailable)
+        ).Translate(call);
+
+    public override bool IsListOf(string parameter, string element) =>
+        unit.Parameters.Any(x => x.Name == parameter && x.IsList && x.DslType == element);
+
     public override Operand? Parameter(ParameterExpression parameter) =>
         Declared(parameter) switch
         {
@@ -899,6 +912,12 @@ internal sealed record UnitContext(
 
     /// <summary>Whether there is a row whose members can be read; an insert has none.</summary>
     public bool ReadsRow { get; init; } = true;
+
+    /// <summary>The module of the unit, whose functions a name alone calls (042).</summary>
+    public string Module { get; init; } = string.Empty;
+
+    /// <summary>The databases that have no name for a function the unit calls (042).</summary>
+    public UnavailableFunctions Unavailable { get; init; } = new();
 
     /// <summary>Whether a name is that of a member or of a reference of the row.</summary>
     public bool HasMember(string name) =>

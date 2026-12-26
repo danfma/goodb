@@ -76,6 +76,7 @@ internal sealed partial class UnitParser
     private UnitParser(string filePath, string source, List<Token> tokens, ModuleNames names)
     {
         _moduleNames = names;
+        _names.Reserve(names.Functions);
         _filePath = filePath;
         _source = source;
         _tokens = tokens;
@@ -183,6 +184,10 @@ internal sealed partial class UnitParser
             {
                 SkipAlias();
             }
+            else if (IsKeyword("function") && Peek().Kind == TokenKind.Identifier)
+            {
+                SkipFunction();
+            }
             else if (Current.Kind != TokenKind.EndOfFile)
             {
                 RefuseAnnotations(annotations);
@@ -253,6 +258,25 @@ internal sealed partial class UnitParser
     }
 
     // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
+    // What a function is, the SchemaParser reads; no unit is in it.
+    private void SkipFunction()
+    {
+        _pos++; // 'function'
+
+        while (
+            Current.Kind is not (TokenKind.Semicolon or TokenKind.EndOfFile)
+            && !StartsDeclaration(_pos, depth: 0)
+        )
+        {
+            _pos++;
+        }
+
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+        }
+    }
+
     private void SkipAlias()
     {
         _pos++; // 'alias'
@@ -482,6 +506,7 @@ internal sealed partial class UnitParser
         || IsKeyword("scalar")
         || IsKeyword("trait")
         || IsKeyword("alias")
+        || IsKeyword("function")
         || IsKeyword("query")
         || IsKeyword("mutation")
         || IsKeyword("group");
@@ -556,7 +581,7 @@ internal sealed partial class UnitParser
         var token = _tokens[index];
 
         // Words that 035 added stay names, so they begin a declaration only before a name.
-        if (token.Kind == TokenKind.Identifier && token.Text is "alias" or "trait")
+        if (token.Kind == TokenKind.Identifier && token.Text is "alias" or "trait" or "function")
         {
             return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
         }
@@ -666,6 +691,12 @@ internal sealed partial class UnitParser
         }
 
         _names.Clear();
+
+        if (IsKeyword("select"))
+        {
+            return ParseCallSelection(name, nameLocation, parameters);
+        }
+
         _inQuery = true;
         var block = ParseBlock(isNested: false);
         _inQuery = false;
@@ -705,6 +736,97 @@ internal sealed partial class UnitParser
         {
             Unfinished = Unfinished(),
         };
+    }
+
+    // selection := 'select' (value | '{' name '=' value, … '}') '}'   (042): a query without 'from'.
+    private QueryModel? ParseCallSelection(
+        string name,
+        LocationInfo nameLocation,
+        List<QueryParameter> parameters
+    )
+    {
+        var location = LocationOf(Current);
+        _pos++; // 'select'
+
+        _inQuery = true;
+        var selected = ParseSelectedCalls();
+        _inQuery = false;
+
+        if (selected is not var (composition, isOneValue))
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.RightBrace)
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.SelectWithoutFrom,
+                    LocationOf(Current),
+                    new EquatableArray<string>([
+                        name,
+                        $"its 'select' is followed by '}}', not by '{Describe(Current)}'",
+                    ])
+                )
+            );
+
+            return null;
+        }
+
+        _pos++;
+
+        var body = new QueryBlockModel(
+            string.Empty,
+            string.Empty,
+            new EquatableArray<NameSegment>([]),
+            new EquatableArray<QueryClause>([]),
+            new SelectModel(new EquatableArray<SelectedMember>([]), Composition: composition),
+            location
+        );
+
+        if (QueryLimits.Of(body, nameLocation) is var (where, message))
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.SyntaxError,
+                    where,
+                    new EquatableArray<string>([message])
+                )
+            );
+
+            return null;
+        }
+
+        return new QueryModel(
+            name,
+            new EquatableArray<QueryParameter>([.. parameters]),
+            body,
+            NameLocation: nameLocation
+        )
+        {
+            SelectsOneValue = isOneValue,
+            Unfinished = Unfinished(),
+        };
+    }
+
+    // The one value of 'select', or its named values.
+    private (FreeComposition Values, bool IsOneValue)? ParseSelectedCalls()
+    {
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            return ParseComposition() is { Composition: { } named } ? (named, false) : null;
+        }
+
+        var location = LocationOf(Current);
+
+        if (ParseExpression() is not { } value)
+        {
+            return null;
+        }
+
+        var member = new CompositionMember(QueryModel.OneValueName, value, location);
+
+        return (new FreeComposition(new EquatableArray<CompositionMember>([member])), true);
     }
 
     private UnfinishedParts Unfinished() => new(_leavesParametersOut, _end);
@@ -2976,9 +3098,10 @@ internal sealed partial class UnitParser
         $"the alias of '{subject}' and the {other} '{name}' are two names of one scope; rename one of them";
 
     // The words of the language are read by where they are, so only those that start a value are no name.
-    private static string? ReservedName(string name) =>
+    private string? ReservedName(string name) =>
         name is "true" or "false" or "null" ? "it is a value of the language"
         : name == "not" ? "it is read as an operator before a value"
+        : _moduleNames.Functions.Contains(name) ? "a function of the module has it"
         : null;
 
     private bool ConsumeKeyword(string keyword)

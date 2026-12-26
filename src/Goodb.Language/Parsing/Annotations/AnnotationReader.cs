@@ -333,13 +333,27 @@ internal static class AnnotationReader
     }
 
     public static bool StartsCall(TokenStream tokens) =>
-        tokens.Current.Kind == TokenKind.Identifier && tokens.Peek.Kind == TokenKind.DoubleColon;
+        tokens.Current.Kind == TokenKind.Identifier
+        && tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen;
 
     // 'library::name()'.
     public static AnnotationArgument? ReadCall(TokenStream tokens, string? name)
     {
+        if (tokens.Peek.Kind == TokenKind.LeftParen)
+        {
+            return RefuseDatabaseCall(tokens, tokens.Current, tokens.Current.Text);
+        }
+
         var library = tokens.Advance();
         tokens.Advance();
+
+        if (
+            library.Text != NativeFunction.Now.Library
+            && tokens.Current.Kind == TokenKind.Identifier
+        )
+        {
+            return RefuseDatabaseCall(tokens, library, library.Text + "::" + tokens.Current.Text);
+        }
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
@@ -374,6 +388,23 @@ internal static class AnnotationReader
         }
 
         return new AnnotationArgument(name, function.Call, TokenKind.DoubleColon);
+    }
+
+    // A function of the database (042) is not what '@default' writes into the definition of a column.
+    private static AnnotationArgument? RefuseDatabaseCall(
+        TokenStream tokens,
+        Token at,
+        string written
+    )
+    {
+        tokens.Report(
+            DiagnosticDescriptors.FunctionNotCalledHere,
+            tokens.LocationOf(at),
+            written,
+            "'@default'"
+        );
+
+        return null;
     }
 
     private static string? ReadArgumentName(TokenStream tokens)

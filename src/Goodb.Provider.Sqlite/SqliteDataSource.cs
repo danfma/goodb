@@ -13,11 +13,16 @@ namespace Goodb.Provider.Sqlite;
 internal sealed class SqliteDataSource : IDataSource
 {
     private readonly string _connectionString;
+    private readonly Action<SqliteConnection>? _configureConnection;
     private readonly SqliteConnection? _keepAlive;
 
-    public SqliteDataSource(string connectionString)
+    public SqliteDataSource(
+        string connectionString,
+        Action<SqliteConnection>? configureConnection = null
+    )
     {
         _connectionString = WithForeignKeys(connectionString);
+        _configureConnection = configureConnection;
 
         if (IsInMemory(connectionString))
         {
@@ -36,8 +41,23 @@ internal sealed class SqliteDataSource : IDataSource
         SinglePrecision.Register(connection);
         IntRange.Register(connection);
         ValueCollectionFunctions.Register(connection);
+        Configure(connection);
 
         return new SqliteSession(connection);
+    }
+
+    // A connection that the program could not configure is not handed to a session.
+    private void Configure(SqliteConnection connection)
+    {
+        try
+        {
+            _configureConnection?.Invoke(connection);
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()

@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -24,6 +25,9 @@ internal readonly record struct ParseResult(
     bool LeavesMembersOut = false
 )
 {
+    /// <summary>The functions of the database that the file declares (042).</summary>
+    public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
+
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
 }
@@ -59,6 +63,8 @@ internal sealed class SchemaParser
     private readonly ModuleNames _names;
 
     private readonly BrokenTypeUses _brokenTypes = new();
+
+    private readonly List<DatabaseFunction> _functions = [];
     private readonly EntityComposition _composition;
     private readonly CollectionMemberReader _collections;
     private readonly ValueCollectionDeclaration _values;
@@ -119,6 +125,7 @@ internal sealed class SchemaParser
         )
         {
             ModuleLocation = _moduleLocation,
+            Functions = _functions,
         };
     }
 
@@ -198,6 +205,10 @@ internal sealed class SchemaParser
         {
             ParseAlias(annotations);
         }
+        else if (_tokens.IsKeyword("function"))
+        {
+            ParseFunction(annotations);
+        }
         else if (_tokens.IsKeyword("struct"))
         {
             RefuseStruct();
@@ -268,6 +279,16 @@ internal sealed class SchemaParser
             }
 
             _tokens.Advance();
+        }
+    }
+
+    private void ParseFunction(IReadOnlyList<Annotation> annotations)
+    {
+        RefuseDangling(annotations);
+
+        if (FunctionSyntax.Read(_tokens, _names) is { } function)
+        {
+            _functions.Add(function);
         }
     }
 

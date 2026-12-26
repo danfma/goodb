@@ -147,6 +147,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Select(static (file, _) => BuildDeclarations(file))
             .WithTrackingName(TrackingNames.DeclareUnits);
 
+        // 042: a name of a function is taken or not by what every file of the module declares.
+        context.RegisterSourceOutput(
+            declaredSchemas.Collect().Combine(unitDeclarations.Collect()),
+            static (productionContext, pair) =>
+            {
+                foreach (var diagnostic in FunctionNameRules.Problems(pair.Left, pair.Right))
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
+
         var declaredEntities = schemas
             .Select(static (schema, _) => DeclaredEntities.Of(schema))
             .WithTrackingName(TrackingNames.DeclareEntities);
@@ -293,7 +305,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 var source = QueryEmitter.Emit(
                     @namespace,
                     queryFile.ModuleName,
-                    judged.Queries,
+                    judged,
                     generatorConfig.Naming
                 );
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir;
@@ -166,6 +167,9 @@ internal sealed record AddForeignKeysStatement(
 /// nothing for the others.
 /// </summary>
 internal sealed record TableExistsStatement(TableRef Table) : SqlStatement;
+
+/// <summary>A SELECT without FROM, of one row (042).</summary>
+internal sealed record RowlessSelectStatement(IReadOnlyList<SqlExpr> Values) : SqlStatement;
 
 /// <summary>A <c>CREATE TABLE IF NOT EXISTS</c> with column definitions and optional table-level
 /// constraints (FR-020/FR-045; constraints from Feature 012).</summary>
@@ -425,6 +429,12 @@ internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;
 internal sealed record CaseExpr(SqlExpr Condition, SqlExpr Then, SqlExpr Otherwise) : SqlExpr;
 
 internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
+
+/// <summary>A call of a function of the database (042); the renderer writes the name it has there.</summary>
+internal sealed record DatabaseCallExpr(
+    DatabaseFunction Function,
+    EquatableArray<SqlExpr> Arguments
+) : SqlExpr;
 
 /// <summary>What is added, in order, to the rows of the source of a block.</summary>
 internal abstract record SqlJoinClause;

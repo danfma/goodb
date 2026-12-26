@@ -23,6 +23,8 @@ internal sealed class PlanningContext(
 
     public QueryModel Query => query;
 
+    public string Module => module;
+
     public string FilePath => filePath;
 
     public CatalogEntity Root => root;

@@ -23,11 +23,13 @@ internal static class QueryEmitter
     public static string? Emit(
         string @namespace,
         string moduleName,
-        IReadOnlyList<JudgedQuery> queries,
+        JudgedQueries judged,
         NamingConvention convention
     )
     {
-        if (queries.Count == 0)
+        var queries = judged.Queries;
+
+        if (queries.Count == 0 && judged.Calls.Count == 0)
         {
             return null;
         }
@@ -51,6 +53,16 @@ internal static class QueryEmitter
             if (projection is not null)
             {
                 projections.Add(projection);
+            }
+        }
+
+        foreach (var (query, plan) in judged.Calls)
+        {
+            units.Add(new EmittedUnit(query.Group, CallQueryEmitter.Method(query, plan), null));
+
+            if (CallQueryEmitter.Record(query, plan) is { } record)
+            {
+                projections.Add(record);
             }
         }
 
@@ -139,6 +151,8 @@ internal static class QueryEmitter
             query.Group,
             PreparedStatementWriter.IsConditional(plan.Statement)
         );
+
+        UnitWriter.WriteUnavailable(writer, plan.Unavailable);
 
         foreach (var bounded in plan.NonNegative)
         {

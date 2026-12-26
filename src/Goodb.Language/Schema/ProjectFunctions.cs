@@ -1,0 +1,42 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>The functions of the database that the modules of a project declare (042).</summary>
+internal sealed class ProjectFunctions
+{
+    private readonly Dictionary<(string Module, string Name), DatabaseFunction> _declared = new();
+
+    public ProjectFunctions(IEnumerable<SchemaModel> schemas)
+    {
+        // The second declaration of a name is reported (ORM371) and reaches no call.
+        foreach (var schema in schemas)
+        {
+            foreach (var function in schema.Functions)
+            {
+                var key = (schema.ModuleName, function.Name);
+
+                if (!_declared.ContainsKey(key))
+                {
+                    _declared[key] = function;
+                }
+            }
+        }
+    }
+
+    /// <summary>The function that the module declares by the name, if any.</summary>
+    public DatabaseFunction? Find(string module, string name) =>
+        _declared.TryGetValue((module, name), out var function) ? function : null;
+
+    /// <summary>The modules that declare a function of the name, in order.</summary>
+    public IReadOnlyList<string> ModulesDeclaring(string name) =>
+        [
+            .. _declared
+                .Keys.Where(x => x.Name == name)
+                .Select(x => x.Module)
+                .OrderBy(x => x, System.StringComparer.Ordinal),
+        ];
+}

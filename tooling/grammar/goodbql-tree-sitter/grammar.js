@@ -29,6 +29,7 @@ module.exports = grammar({
       $.query_definition,
       $.mutation_definition,
       $.group_definition,
+      $.function_definition,
     )),
 
     // `module sales @schema("public");`
@@ -174,6 +175,35 @@ module.exports = grammar({
       $.type_expression,
       repeat(seq(',', $.type_expression)),
       '>',
+    ),
+
+    // A function of the database (042): `function name(value: String?): String? = "schema.name";`, or one name for each
+    // database, `postgres::"…", sqlite::"…"`.
+    function_definition: $ => seq(
+      'function',
+      field('name', $.identifier),
+      '(',
+      optional(seq($.function_parameter, repeat(seq(',', $.function_parameter)))),
+      ')',
+      ':',
+      $.type_expression,
+      optional('?'),
+      '=',
+      $.function_target,
+      repeat(seq(',', $.function_target)),
+      ';',
+    ),
+
+    function_parameter: $ => seq(
+      field('name', $.identifier),
+      ':',
+      $.type_expression,
+      optional('?'),
+    ),
+
+    function_target: $ => seq(
+      optional(seq(field('database', $.identifier), '::')),
+      field('name', $.string_literal),
     ),
 
     // --- Operations (.goql) ------------------------------------------------
@@ -363,6 +393,7 @@ module.exports = grammar({
       $.member_expression,
       $.identifier,
       $.builtin_call,
+      $.function_call,
       $.string_literal,
       $.number_literal,
       $.boolean_literal,
@@ -431,6 +462,15 @@ module.exports = grammar({
 
     // The one function of the standard library.
     builtin_call: $ => seq('std::now', '(', ')'),
+
+    // A function of the database, `name(…)` or `module::name(…)` (042).
+    function_call: $ => prec(11, seq(
+      optional(seq(field('module', $.identifier), '::')),
+      field('function', $.identifier),
+      '(',
+      optional(seq($.expression, repeat(seq(',', $.expression)))),
+      ')',
+    )),
 
     member_expression: $ => prec.left(10, seq($.expression, choice('.', '?.'), $.identifier)),
     call_expression: $ => prec(11, seq(

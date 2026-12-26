@@ -47,6 +47,15 @@ internal sealed record QueryModel(
     /// <summary>Where the group that holds it is named (022).</summary>
     public LocationInfo? GroupLocation { get; init; }
 
+    /// <summary>The name that the one value of a query without <c>from</c> has among its values (042).</summary>
+    public const string OneValueName = "value";
+
+    /// <summary>Whether a query without <c>from</c> selects one value rather than named ones (042).</summary>
+    public bool SelectsOneValue { get; init; }
+
+    /// <summary>Whether it has no <c>from</c>, and selects calls of functions (042).</summary>
+    public bool SelectsCalls => Body.Alias.Length == 0;
+
     /// <summary>What the parser could not take of the unit (036).</summary>
     public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
 

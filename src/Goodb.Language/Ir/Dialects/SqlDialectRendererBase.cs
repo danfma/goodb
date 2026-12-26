@@ -38,6 +38,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected abstract bool DeclaresForeignKeysInTable { get; }
 
+    /// <summary>The name that <c>database::thing</c> gives the database of the dialect.</summary>
+    public abstract string Database { get; }
+
     public abstract string Quote(string identifier);
 
     public abstract string TypeName(string dslType);
@@ -146,6 +149,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             CreateTableStatement createTable => RenderCreateTable(createTable),
             AddForeignKeysStatement add => RenderAddForeignKeys(add),
             TableExistsStatement exists => RenderTableExists(exists),
+            RowlessSelectStatement select => "SELECT "
+                + string.Join(", ", select.Values.Select(x => RenderExpr(x))),
             _ => throw new System.NotSupportedException(
                 $"Unknown statement: {statement.GetType().Name}"
             ),
@@ -828,6 +833,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + ", "
                 + RenderExpr(c.Fallback, numbered)
                 + ")",
+            DatabaseCallExpr c => RenderCall(c, numbered),
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderMembership(x, numbered),
@@ -857,6 +863,26 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    // A unit that calls a function with no name here throws before it runs (042), so any of its names does for the
+    // text that is never sent.
+    private string RenderCall(DatabaseCallExpr call, bool numbered)
+    {
+        var name = call.Function.NameIn(Database) ?? call.Function.Targets[0].Name;
+        var written = name.Schema is null
+            ? Quote(name.Name)
+            : Quote(name.Schema) + "." + Quote(name.Name);
+
+        var arguments = call.Arguments.Select(
+            (x, i) =>
+                RenderArgument(RenderExpr(x, numbered), x, call.Function.Parameters[i].DslType)
+        );
+
+        return written + "(" + string.Join(", ", arguments) + ")";
+    }
+
+    /// <summary>Writes an argument of a function of the database, already written.</summary>
+    protected virtual string RenderArgument(string sql, SqlExpr argument, string dslType) => sql;
 
     /// <summary>Writes a value that the schema fills in, given as PostgreSQL reads it.</summary>
     protected virtual string RenderFilled(string literal) => literal;

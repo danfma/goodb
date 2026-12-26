@@ -1,0 +1,59 @@
+==================
+A function of the database, with one name
+==================
+
+function unaccent(value: String): String = "public.unaccent";
+
+---
+
+(source_file
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression (primitive_type)))
+    (type_expression (primitive_type))
+    (function_target (string_literal))))
+
+==================
+A function with a name for each database, taking and giving null
+==================
+
+function fold(value: String?): String? = postgres::"public.fold", sqlite::"fold";
+
+---
+
+(source_file
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression (primitive_type)))
+    (type_expression (primitive_type))
+    (function_target (identifier) (string_literal))
+    (function_target (identifier) (string_literal))))
+
+==================
+Calls, of this module and of another, in a query without from
+==================
+
+query next(seq: String) {
+  select { a = next_of(seq), b = other::fold(seq) }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter (identifier) (type_expression (primitive_type))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression (function_call (identifier) (expression (identifier)))))
+          (shape_field
+            (identifier)
+            (expression (function_call (identifier) (identifier) (expression (identifier))))))))))

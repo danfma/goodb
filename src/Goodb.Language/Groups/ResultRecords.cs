@@ -14,6 +14,12 @@ internal static class ResultRecords
 {
     public static IEnumerable<string> Of(QueryModel query)
     {
+        // A query that selects one value gives it, with no record.
+        if (query.SelectsOneValue)
+        {
+            return [];
+        }
+
         var result = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
         var lets = Lets(query.Body);
 

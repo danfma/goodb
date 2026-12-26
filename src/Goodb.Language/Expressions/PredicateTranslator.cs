@@ -212,9 +212,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? Function(FunctionExpression call)
     {
+        if (call.Library != NativeFunction.Now.Library)
+        {
+            return scope.DatabaseCall(call, this);
+        }
+
         if (NativeFunction.Find(call.Library, call.Name) is not { } function)
         {
-            scope.Invalid(call.Location, NativeFunction.Unknown(call.Library, call.Name));
+            scope.Invalid(call.Location, NativeFunction.Unknown(call.Library!, call.Name));
 
             return null;
         }
@@ -370,6 +375,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     {
         var isTested =
             test.Operand is NameExpression
+            || test.Operand is FunctionExpression { Library: not "std" }
             || (test.Operand is CallExpression call && IsAggregate(call));
 
         if (!isTested)

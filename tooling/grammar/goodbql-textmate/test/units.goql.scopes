@@ -162,3 +162,18 @@ query found_books(text: String) {
 #                                        ^ variable.parameter
 #                                             ^ variable.other.property
 }
+
+function fold(value: String): String = sqlite::"fold";
+# <- keyword.control
+#        ^ entity.name.function
+#             ^ variable.parameter
+#                                      ^ entity.name.namespace
+
+query folded(term: String) {
+  from p in Person
+  where fold(p.name) == strings::fold(term)
+#       ^ entity.name.function
+#                       ^ entity.name.namespace
+#                                ^ entity.name.function
+  select p
+}

@@ -28,7 +28,7 @@ internal sealed record NativeFunction(string Library, string Name, GoodbType Typ
     public bool ConvertsWhenAssignedTo(GoodbType target) =>
         Type.ConvertsTo(target) || (Type == GoodbType.DateTime && target == GoodbType.String);
 
-    public static NativeFunction? Find(string library, string name) =>
+    public static NativeFunction? Find(string? library, string name) =>
         library == Now.Library && name == Now.Name ? Now : null;
 
     /// <summary>The function that <paramref name="value"/> is a call of and nothing more, parentheses aside.</summary>

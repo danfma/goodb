@@ -45,7 +45,17 @@ internal sealed class AliasResolution
             .Where(x => x.Kind == DeclaredName.Trait)
             .Select(x => x.Name);
 
-        var module = resolution.Module(refused);
+        var module = resolution.Module(refused) with
+        {
+            Functions = new EquatableArray<string>([
+                .. files
+                    .SelectMany(x => x.Named)
+                    .Where(x => x.Kind == DeclaredName.Function)
+                    .Select(x => x.Name)
+                    .Distinct()
+                    .OrderBy(x => x, System.StringComparer.Ordinal),
+            ]),
+        };
 
         // A file is known by its place: two assemblies may give one path.
         return files.Select(
@@ -94,7 +104,11 @@ internal sealed class AliasResolution
     {
         foreach (var file in files)
         {
-            foreach (var named in file.Named.Where(x => x.Kind != DeclaredName.Trait))
+            foreach (
+                var named in file.Named.Where(x =>
+                    x.Kind is DeclaredName.Entity or DeclaredName.Scalar
+                )
+            )
             {
                 _declared[named.Name] = named.Kind;
             }

@@ -148,6 +148,12 @@ ORM330  | GoodbQL | Error    | Type that a collection of values cannot hold
 ORM331  | GoodbQL | Error    | Scalar with constraints in a collection of values
 ORM332  | GoodbQL | Error    | Annotation of one value over a collection
 ORM333  | GoodbQL | Error    | Optional collection of values
+ORM370  | GoodbQL | Error    | Invalid function declaration
+ORM371  | GoodbQL | Error    | Function name taken
+ORM372  | GoodbQL | Error    | Unknown function
+ORM373  | GoodbQL | Error    | Arguments that do not fit the function
+ORM374  | GoodbQL | Error    | Function not called here
+ORM375  | GoodbQL | Error    | Query without from
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database

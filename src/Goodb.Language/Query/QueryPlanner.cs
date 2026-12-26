@@ -19,7 +19,11 @@ internal sealed record PlannedQuery(
     IReadOnlyList<SqlBind> Binds,
     ShapePlan? Shape,
     IReadOnlyList<QueryParameter> NonNegative
-);
+)
+{
+    /// <summary>The databases that have no name for a function the query calls (042).</summary>
+    public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
+}
 
 /// <summary>Checks a query against the schema and builds its SELECT in the same pass.</summary>
 internal sealed class QueryPlanner(PlanningContext context)
@@ -35,6 +39,8 @@ internal sealed class QueryPlanner(PlanningContext context)
         var isResultReadable = CheckResult();
         context.IsUnreadable |= !isResultReadable;
 
+        var unavailable = new UnavailableFunctions();
+
         var scope = new UnitScope(
             new UnitContext(
                 query.Name,
@@ -46,6 +52,8 @@ internal sealed class QueryPlanner(PlanningContext context)
             )
             {
                 QualifiesRoot = query.IsRelational,
+                Module = context.Module,
+                Unavailable = unavailable,
             },
             context.Diagnostics
         );
@@ -84,7 +92,10 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         return context.Errors > errorsBefore
             ? null
-            : new PlannedQuery(statement, scope.Binds, shape, context.NonNegative);
+            : new PlannedQuery(statement, scope.Binds, shape, context.NonNegative)
+            {
+                Unavailable = unavailable.Databases,
+            };
     }
 
     private ShapePlan? Records(UnitScope scope)
