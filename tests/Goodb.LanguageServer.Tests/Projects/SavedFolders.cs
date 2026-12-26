@@ -15,7 +15,7 @@ internal sealed class SavedFolders : IProjectStore
     public HashSet<string> Unreadable { get; } = [];
 
     /// <summary>Called before the files of a project are listed.</summary>
-    public Action OnList { get; set; } = () => { };
+    public Action<string> OnList { get; set; } = _ => { };
 
     public List<string> Listed { get; } = [];
 
@@ -47,7 +47,7 @@ internal sealed class SavedFolders : IProjectStore
 
     public FileListing FilesOf(ProjectBuild project)
     {
-        OnList();
+        OnList(project.Folder);
         Listed.Add(project.Folder);
 
         return new FileListing(

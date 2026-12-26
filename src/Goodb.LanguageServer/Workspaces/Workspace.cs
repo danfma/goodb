@@ -1,5 +1,7 @@
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Projects;
+using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.LanguageServer.Workspaces;
@@ -19,50 +21,41 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public WorkspaceSnapshot Analyze(WorkspaceState state, CancellationToken cancellationToken)
     {
-        if (
-            state.DiskRevision != _lookedAt
-            || state.Moved.Any(x => _projects.Values.Any(project => project.IsReachedBy(x.Path)))
-        )
-        {
-            Reload();
-        }
-        else
-        {
-            LookAtClosed(state.Closed);
+        var changes = new WorkspaceChanges(
+            IsDiskChanged: state.DiskRevision != _lookedAt
+                || state.Moved.Any(x =>
+                    _projects.Values.Any(project => project.IsReachedBy(x.Path))
+                ),
+            IsReopened: state.Openings != _lookedAtOpenings
+        );
 
-            if (state.Openings != _lookedAtOpenings)
-            {
-                LookAtUnseen();
-            }
+        if (changes.IsDiskChanged || changes.IsReopened)
+        {
+            _projectsByFile = [];
         }
 
+        var owners = state.Open.ToDictionary(x => x.Uri, OwnerOf);
+        var analyses = AnalyzeProjects(state, owners, changes, cancellationToken);
+        var alone = AnalyzeAlone(
+            state.Open.Where(x => owners[x.Uri] is Owner.None),
+            cancellationToken
+        );
+        var failed = state
+            .Open.Select(x =>
+                owners[x.Uri] is Owner.Unknown unknown ? FailedAnalysis([x], unknown.Failure) : null
+            )
+            .OfType<ProjectAnalysis>();
+
+        // Only now, so that what is given up in between is looked at again.
         _lookedAt = state.DiskRevision;
         _lookedAtOpenings = state.Openings;
 
-        var byProject = state.Open.ToLookup(ProjectOf);
-
-        foreach (var folder in byProject.Select(x => x.Key).OfType<ProjectFolder>())
-        {
-            Load(folder);
-        }
-
-        // What the client has to be asked to watch is asked for as soon as a project is known.
-        foreach (var project in _projects.Values)
-        {
-            sight.Sees(project.Build);
-        }
-
-        var analyses = _projects.ToDictionary(
-            x => x.Key,
-            x => x.Value.Analyze(state.Open, cancellationToken)
-        );
-
-        var alone = AnalyzeAlone(byProject[null], cancellationToken);
         var sources = new Dictionary<DocumentUri, AnalyzedSource>();
 
         // A project holds the files of the one inside it too, and each has its build.
         var found = analyses
             .Values.Concat(alone)
+            .Concat(failed)
             .SelectMany(x => x.Diagnoses)
             .GroupBy(x => x.Document.Uri)
             .Select(DocumentDiagnosis.Union)
@@ -71,7 +64,7 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         foreach (var (folder, analysis) in analyses)
         {
             var own = analysis.Sources.Where(x =>
-                x.Document.IsOpen && ProjectOf(x.Document) == folder
+                x.Document.IsOpen && owners.GetValueOrDefault(x.Document.Uri)?.Is(folder) == true
             );
 
             foreach (var source in own)
@@ -100,60 +93,108 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         }
     }
 
-    private void Reload()
+    // Each project on its own: what fails in one is told of its documents and stops no other.
+    private Dictionary<ProjectFolder, ProjectAnalysis> AnalyzeProjects(
+        WorkspaceState state,
+        IReadOnlyDictionary<DocumentUri, Owner> owners,
+        WorkspaceChanges changes,
+        CancellationToken cancellationToken
+    )
     {
-        _projectsByFile = [];
+        var folders = _projects
+            .Keys.Union(owners.Values.OfType<Owner.Project>().Select(x => x.Folder))
+            .ToList();
+        var analyses = new Dictionary<ProjectFolder, ProjectAnalysis>();
 
-        _projects = _projects.Where(x => store.NearestProject(x.Key.Path) == x.Key).ToDictionary();
+        foreach (var folder in folders)
+        {
+            var analysis = guard.Run(
+                folder,
+                () => AnalyzeProject(folder, state, changes, cancellationToken),
+                failure =>
+                {
+                    // Loaded again, as new, by the next diagnosis.
+                    _projects.Remove(folder);
 
-        foreach (var project in _projects.Values)
+                    return FailedAnalysis(state.Open.Where(x => owners[x.Uri].Is(folder)), failure);
+                }
+            );
+
+            if (analysis is not null)
+            {
+                analyses.Add(folder, analysis);
+            }
+        }
+
+        return analyses;
+    }
+
+    // Null when the project file is gone, and the project with it.
+    private ProjectAnalysis? AnalyzeProject(
+        ProjectFolder folder,
+        WorkspaceState state,
+        WorkspaceChanges changes,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!_projects.TryGetValue(folder, out var project))
+        {
+            project = SavedProject.In(folder, store, guard);
+            project.Reload();
+            _projects.Add(folder, project);
+        }
+        else if (changes.IsDiskChanged)
+        {
+            if (store.NearestProject(folder.Path) != folder)
+            {
+                _projects.Remove(folder);
+
+                return null;
+            }
+
+            project.Reload();
+        }
+        else
+        {
+            LookAgain(project, state.Closed, changes.IsReopened);
+        }
+
+        // What the client has to be asked to watch is asked for as soon as a project is known.
+        sight.Sees(project.Build);
+
+        return project.Analyze(state.Open, cancellationToken);
+    }
+
+    // The text on the disk counts for a closed document, and the client may not have told that it was saved. What the
+    // client does not tell of is read again when it opens or closes one. A shared file that appears is told of by nobody.
+    private void LookAgain(SavedProject project, IEnumerable<DocumentUri> closed, bool isReopened)
+    {
+        foreach (var uri in closed)
+        {
+            project.Reload(uri);
+        }
+
+        if (!isReopened)
+        {
+            return;
+        }
+
+        if (sight.Sees(project.Build))
+        {
+            project.ReloadIfRebuilt();
+        }
+        else
         {
             project.Reload();
         }
     }
 
-    // The text on the disk counts for them from now on, and the client may not have told that it was saved.
-    private void LookAtClosed(IEnumerable<DocumentUri> closed)
-    {
-        foreach (var uri in closed)
-        {
-            foreach (var project in _projects.Values)
-            {
-                project.Reload(uri);
-            }
-        }
-    }
-
-    // What the client does not tell of is read again when it opens or closes a document. The shared file that is not
-    // there yet is told of by nobody.
-    private void LookAtUnseen()
-    {
-        _projectsByFile = [];
-
-        foreach (var project in _projects.Values)
-        {
-            if (sight.Sees(project.Build))
-            {
-                project.ReloadIfRebuilt();
-            }
-            else
-            {
-                project.Reload();
-            }
-        }
-    }
-
-    private void Load(ProjectFolder folder)
-    {
-        if (_projects.ContainsKey(folder))
-        {
-            return;
-        }
-
-        var project = SavedProject.In(folder, store, guard);
-        project.Reload();
-        _projects.Add(folder, project);
-    }
+    private Owner OwnerOf(Document document) =>
+        guard.Run<Owner>(
+            document.Uri.Path,
+            () => ProjectOf(document) is { } folder ? new Owner.Project(folder) : new Owner.None(),
+            failure => new Owner.Unknown(failure)
+        );
 
     private ProjectFolder? ProjectOf(Document document)
     {
@@ -189,6 +230,19 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         return null;
     }
 
+    private static ProjectAnalysis FailedAnalysis(
+        IEnumerable<Document> documents,
+        DiagnosticInfo failure
+    )
+    {
+        var diagnoses = documents.Select(x => new DocumentDiagnosis(
+            x,
+            new EquatableArray<DiagnosticInfo>([.. AnalysisFailure.InEach([x.Uri.Path], failure)])
+        ));
+
+        return new ProjectAnalysis([.. diagnoses], []);
+    }
+
     // A migration by itself cannot be judged.
     private IReadOnlyList<ProjectAnalysis> AnalyzeAlone(
         IEnumerable<Document> open,
@@ -203,5 +257,20 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         );
 
         return [.. documents.Select(x => _alone[x.Uri].Analyze([x], [], cancellationToken))];
+    }
+
+    // What changed since the last analysis that was not given up.
+    private readonly record struct WorkspaceChanges(bool IsDiskChanged, bool IsReopened);
+
+    // Which project an open document is of: one, none, or not known, for finding out failed.
+    private abstract record Owner
+    {
+        public bool Is(ProjectFolder folder) => this is Project project && project.Folder == folder;
+
+        public sealed record Project(ProjectFolder Folder) : Owner;
+
+        public sealed record None : Owner;
+
+        public sealed record Unknown(DiagnosticInfo Failure) : Owner;
     }
 }

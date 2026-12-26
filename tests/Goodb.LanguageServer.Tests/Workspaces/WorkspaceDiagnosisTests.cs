@@ -83,6 +83,52 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(Told()).IsEqualTo("units.goql@1=");
     }
 
+    [Test]
+    public async Task A_project_that_fails_does_not_stop_the_others()
+    {
+        _disk.Projects.Add("/bad");
+        _disk.Files["/bad/schema.goql"] = Samples.Schema;
+        _disk.OnList = x =>
+        {
+            if (x == "/bad")
+            {
+                throw new InvalidOperationException("no such luck");
+            }
+        };
+        var state = Opened("/shop/units.goql", Samples.Unit)
+            .With(Document("/bad/other.goql", 1, "module other;\n"));
+
+        NewDiagnosis().Run(state, CancellationToken.None);
+
+        var told = _told.Take();
+        await Assert.That(told).Contains("units.goql@1=");
+        await Assert.That(told).Contains("other.goql@1=analysis-failed");
+        await Assert.That(string.Join("\n", _told.Logged)).Contains("no such luck");
+    }
+
+    [Test]
+    public async Task A_project_that_failed_is_loaded_again_by_the_next_diagnosis()
+    {
+        var fails = true;
+        _disk.OnList = _ =>
+        {
+            if (fails)
+            {
+                throw new InvalidOperationException("no such luck");
+            }
+        };
+        var diagnosis = NewDiagnosis();
+        var state = Opened("/shop/units.goql", Samples.Unit);
+        diagnosis.Run(state, CancellationToken.None);
+        var failed = Told();
+        fails = false;
+
+        diagnosis.Run(state, CancellationToken.None);
+
+        await Assert.That(failed).IsEqualTo("units.goql@1=analysis-failed");
+        await Assert.That(Told()).IsEqualTo("units.goql@1=");
+    }
+
     // A client may open as GoodbQL what has no name of one, as a file that was never saved.
     [Test]
     public async Task A_document_that_is_not_named_as_a_source_is_judged_alone()
