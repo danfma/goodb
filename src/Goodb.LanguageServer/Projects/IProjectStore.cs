@@ -9,8 +9,8 @@ internal interface IProjectStore
     /// <summary>What the project sets, as far as it is known without its build.</summary>
     ProjectBuild BuildOf(ProjectFolder folder);
 
-    /// <summary>The paths of the files that the build of the project takes, in ordinal order.</summary>
-    IReadOnlyList<string> FilesOf(ProjectBuild project);
+    /// <summary>The files that the build of the project takes.</summary>
+    FileListing FilesOf(ProjectBuild project);
 
     bool IsFolder(string path);
 

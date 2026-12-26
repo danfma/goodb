@@ -67,7 +67,7 @@ public sealed class BuildFilesTests
         var store = new FileSystemProjectStore(told);
         var folder = ProjectFolder.From(project.Folder);
 
-        var taken = Relative(store.FilesOf(store.BuildOf(folder)), project.Folder);
+        var taken = Relative(store.FilesOf(store.BuildOf(folder)).Files, project.Folder);
         var built = Relative(await FilesOfTheBuild(project), project.Folder);
 
         await Assert.That(built).Contains("schema/shop.goql");

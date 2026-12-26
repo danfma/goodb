@@ -35,16 +35,13 @@ internal sealed class SavedProject
     /// <summary>Reads the settings and the files from the disk; one with the text it had is the same document.</summary>
     public void Reload()
     {
-        var build = _store.BuildOf(_build.Folder);
+        Take(_store.BuildOf(_build.Folder));
 
-        if (build != _build)
-        {
-            _build = build;
-            _diagnosis = ProjectDiagnosis.Of(build, _guard);
-        }
+        var listing = _store.FilesOf(_build);
+        var unseen = _files.Keys.Select(x => x.Path).Where(listing.MayHold);
 
-        _files = _store
-            .FilesOf(_build)
+        _files = listing
+            .Files.Union(unseen)
             .Select(ReadAgain)
             .OfType<Document>()
             .ToDictionary(x => x.Uri);
@@ -111,6 +108,15 @@ internal sealed class SavedProject
             [.. judged],
             cancellationToken
         );
+    }
+
+    private void Take(ProjectBuild build)
+    {
+        if (build != _build)
+        {
+            _build = build;
+            _diagnosis = ProjectDiagnosis.Of(build, _guard);
+        }
     }
 
     // The document that the file is now: the one there was, when it has the same text or cannot be read.
