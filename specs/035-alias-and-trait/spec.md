@@ -16,7 +16,7 @@ entity *is* one. Two words are added:
 | | What it is | Has rules | |
 | --- | --- | --- | --- |
 | `alias` (new) | another name for a type, a collection included | no | `alias Titles = Map<String, Title>;` |
-| `scalar` | a value with constraints | yes | `@max_length(5) scalar Locale extending String;` |
+| `scalar` | a value with constraints | yes | `scalar Locale extending String @max_length(5);` |
 | `trait` (new) | members that entities reuse | those of the members | `trait Audited { created_at: DateTime; }` |
 | `abstract entity` | an entity that others inherit from, a table for each concrete entity | those of the members | `abstract entity Party { … }` |
 

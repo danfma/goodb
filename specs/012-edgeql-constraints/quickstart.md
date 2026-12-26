@@ -18,14 +18,11 @@ entity User {
 }
 ```
 
-- One `{ … }` block per member holds `constraint`s and `annotation`s.
-- Constraints/annotations use a **function-call, C#-attribute-style** form: `name(args)` with
-  positional or named arguments (`range(min = 1, max = 2)`); parentheses are **optional** for
-  zero-argument ones (`constraint unique;`, `constraint primary;`).
-- `as {name}` pins the database constraint name (else a deterministic name is generated).
-- `annotation column("…")` sets the DB column name (metadata, not validation).
-- Constraints/annotations apply to **value members and the entity level** only — not to references
-  or collections (v1).
+- The `{ constraint …; annotation …; }` blocks of this feature were replaced by annotations (028), after the type of a
+  member or a scalar and in front of an entity (038). The examples here show today's syntax.
+- Annotations take positional or named arguments (`@range(1, 2)`); parentheses are left out without arguments.
+- `name: "…"` pins the database constraint name (else a deterministic name is generated).
+- `@column("…")` sets the DB column name (metadata, not validation).
 
 ## 2. Multi-field & expression constraints (entity level)
 

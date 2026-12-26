@@ -33,19 +33,19 @@ be named `Date`, `String`, etc.).
 
 ## 2. Member rules move from modifiers to annotations
 
-The trailing `primary` / `concurrency` / `db("…")` modifiers are removed. Write annotations in front of the member:
+The trailing `primary` / `concurrency` / `db("…")` modifiers are removed. Write annotations after the type of the member (038):
 
 | Old (removed) | New |
 |---------------|-----|
-| `id: uuid primary;` | `@primary id: Uuid;` |
-| `version: int concurrency;` | `@concurrency version: Int;` |
-| `email: str db("email_col");` | `@column("email_col") email: String;` |
+| `id: uuid primary;` | `id: Uuid @primary;` |
+| `version: int concurrency;` | `version: Int @concurrency;` |
+| `email: str db("email_col");` | `email: String @column("email_col");` |
 
 A leftover modifier reports **ORM105** with the new text. A member with no rules keeps the plain `name: Type;` form.
 
 ## 3. Constraints
 
-Written in front of a member, a scalar or an entity. Parentheses are left out when there is no argument; values are
+Written after the type of a member or a scalar, and in front of an entity. Parentheses are left out when there is no argument; values are
 positional.
 
 ```dqls

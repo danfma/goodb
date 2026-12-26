@@ -67,8 +67,12 @@ Every query is a `SelectBlock` over a table or another block; clauses apply in t
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
 members; `overwrite` assigns a generated key or a version in an `insert`.
 
-**Feature 028 – Annotations** (`specs/028-annotations/spec.md`): constraints and database names are annotations in front of
-what they describe (`@primary id: Uuid;`, `@unique(a, b) entity E`, `@table(…)`). The `{ constraint …; }` blocks, `db("…")`
+**Feature 038 – Annotations After** (`specs/038-annotations-after/spec.md`): a member, a `scalar` and a `module` take
+their annotations after their type or name (`id: Uuid @primary;`); `entity` and `trait` keep them in front. Migration
+files are `.goml`, in the Goodb Migration Language.
+
+**Feature 028 – Annotations** (`specs/028-annotations/spec.md`): constraints and database names are annotations
+(`id: Uuid @primary;`, `@unique(a, b) entity E`, `@table(…)`). The `{ constraint …; }` blocks, `db("…")`
 and `annotation` are errors (`ORM105`); `tooling/convert-annotations` rewrites them.
 
 **Feature 027 – Existing Databases** (`specs/027-existing-databases/spec.md`): a schema maps onto the names of a database that
@@ -76,7 +80,7 @@ exists, and `migration baseline` records it without running anything.
 
 **Feature 012 – EdgeQL-Style Constraints** gave GoodbQL a uniform **constraint system** modeled on Gel/EdgeDB, with familiar
 names (`unique`, `check`, `max_length`, …), written since 028 as annotations (`@unique(a, b)`, `@check(…)`,
-`name: "…"` pins the SQL name). It added **custom scalar types** (`@max_length(3) scalar Code extending String;`) and
+`name: "…"` pins the SQL name). It added **custom scalar types** (`scalar Code extending String @max_length(3);`) and
 **entity inheritance/composition** (`abstract entity` + `extending`, flattened into one table). Touches
 lexer→parser→`SchemaModel`→validator(ORM029+)→`SqlIr`(`ConstraintDef`)→per-dialect DDL renderers (PG full; SQLite `regex`
 fallback)→`EntityBindingEmitter`, plus the 011 grammar. The background plans below remain completed-feature context:

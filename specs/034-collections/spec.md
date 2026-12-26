@@ -10,7 +10,7 @@
 
 ## Context
 
-An annotation in front of a member speaks of the table or the column it stands on. `@order_by` and `@key` spoke of the collection,
+An annotation of a member speaks of the table or the column it stands on. `@order_by` and `@key` spoke of the collection,
 which has neither. What speaks of a collection now stands in parentheses after its type. A name without quotes there is a member of
 the element; quotes are kept for names of the database, which no option takes yet.
 
