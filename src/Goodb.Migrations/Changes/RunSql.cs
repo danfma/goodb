@@ -28,6 +28,9 @@ internal sealed class RunSql : DatabaseChange
 
     public string Body { get; }
 
+    // What the block does is not read.
+    public override IEnumerable<string> Schemas => [];
+
     /// <summary>The statements that one database runs, each as written; none for a block of another one.</summary>
     public IReadOnlyList<string> StatementsFor(SqlDialects dialect) =>
         Dialects.HasFlag(dialect) ? SqlBlockScanner.Statements(Body, dialect) : [];

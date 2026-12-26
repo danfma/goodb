@@ -49,7 +49,7 @@ internal sealed class ReplayedDatabase
     public IReadOnlyList<ReplayedModule> Modules => _modules;
 
     /// <summary>Which entity each reference means.</summary>
-    public ReferenceBindings References => _references;
+    public IReferenceTargets References => _references;
 
     /// <summary>What the qualified name of an entity that no longer has it was last through.</summary>
     public Dictionary<QualifiedEntityName, Trace> Gone { get; } = [];
@@ -188,6 +188,18 @@ internal sealed class ReplayedDatabase
         _kept.Relocate(entity);
         Retarget(old, new KeptTarget(entity.QualifiedName, name));
     }
+
+    /// <summary>Makes a reference mean that entity, whatever it is written with.</summary>
+    public void BindReference(ReplayedEntity owner, string member, ReplayedEntity target) =>
+        _references.Bind(owner, member, target);
+
+    /// <summary>Lets a reference go of what it means.</summary>
+    public void ReleaseReference(ReplayedEntity owner, string member) =>
+        _references.Release(owner, member);
+
+    /// <summary>Before a member takes another name: what it means goes with it.</summary>
+    public void RenameReference(ReplayedEntity owner, string from, string to) =>
+        _references.Rename(owner, from, to);
 
     /// <summary>The entities that have a reference that means that one.</summary>
     public IEnumerable<ReplayedEntity> Referrers(ReplayedEntity target) =>

@@ -22,19 +22,24 @@ src/Goodb.Language/          net10.0, no Roslyn; its sources also compile as net
   Emit/                      the naming convention, and what naming takes from C#
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
+  Files/                     reading a directory of migrations and replaying it
   Authoring/                 replayed model vs project model -> statements (`create`), lock file, rebase
-  Execution/                 statements -> operations -> SQL, apply, script, SQLite rebuild (the operations move here
-                             from Abstractions)
-  History/                   the history table, order check, baseline, mark
+  Translation/               the steps of a replay -> database changes, and the order a database got them in
+  Changes/                   the database changes (they move here from Abstractions), PostgreSql/ for their SQL
+  Applying/                  apply and script, behind ports; PostgreSql/ for the lock, the history and the SQL
+  Recording/                 baseline and mark
+  Status/                    status
+  (Baseline/, History/, MigrationDdl/ and the files at the root are the JSON engine, which goes in H)
 src/Goodb.Tool/              commands only; gains a reference to Goodb.Provider.Sqlite
+src/Shared/                  a source compiled into two assemblies that have none in common for it
 ```
 
-`CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Ir`; `Execution` uses it and adds the
+`CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Ir`; `Changes` uses it and adds the
 `ALTER` statements. The DDL type maps that `Goodb.Migrations` copies today go away in piece C; its rendering of a check,
 which starts from the text in a snapshot, goes with the JSON engine in H.
 
 The types of `Goodb.Language` are internal, since they are also compiled into the generator, with `InternalsVisibleTo` for
-`Goodb.Migrations`, `Goodb.Tool` and the tests. No test project references both the generator's internals and the library's.
+`Goodb.Migrations` and the tests. No test project references both the generator's internals and the library's.
 
 ### Why a library, and why compiled into the generator
 
