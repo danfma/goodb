@@ -105,17 +105,15 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, outcome.Refusal) { Warnings = warnings };
             }
 
-            var settlement = default(Settlement);
-
-            if (outcome.Lost is { } unanswered)
-            {
-                // The connection of the lock is given back first: the pool may have no other.
-                await held.DisposeAsync().ConfigureAwait(false);
-
-                settlement = await new UnansweredCommit(dataSource, history)
-                    .SettleAsync(migration, unanswered, applied, isLast: migration == pending[^1])
-                    .ConfigureAwait(false);
-            }
+            var settlement = await SettleAsync(
+                    outcome,
+                    held,
+                    history,
+                    migration,
+                    applied,
+                    isLast: migration == pending[^1]
+                )
+                .ConfigureAwait(false);
 
             if (settlement is { IsApplied: false })
             {
@@ -132,6 +130,29 @@ internal sealed class MigrationApplier(
         }
 
         return new ApplyReport(applied, null) { Warnings = warnings };
+    }
+
+    // What became of a migration whose commit was not answered; null when it was answered.
+    private async ValueTask<Settlement?> SettleAsync(
+        RunOutcome outcome,
+        IRunLock held,
+        IHistoryRecords history,
+        PreparedMigration migration,
+        IReadOnlyList<string> applied,
+        bool isLast
+    )
+    {
+        if (outcome.Lost is not { } unanswered)
+        {
+            return null;
+        }
+
+        // The connection of the lock is given back first: the pool may have no other.
+        await held.DisposeAsync().ConfigureAwait(false);
+
+        return await new UnansweredCommit(dataSource, history)
+            .SettleAsync(migration, unanswered, applied, isLast)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

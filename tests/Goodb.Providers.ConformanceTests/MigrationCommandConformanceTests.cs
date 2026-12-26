@@ -451,8 +451,9 @@ public sealed class MigrationCommandConformanceTests
             }
 
             var read = TranslatedDirectory
-                .Read(directory.FullName, PostgreSqlChangeWriter.Instance)
+                .Read(directory.FullName, PostgreSqlMigrationDatabase.Instance.Changes)
                 .Directory!;
+
             var report = await new MigrationApplier(
                 PostgreSqlMigrationDatabase.Instance,
                 database.DataSource,
