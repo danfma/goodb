@@ -101,9 +101,11 @@ public sealed class SqliteRebuildMigrationTests
     public async Task A_rebuild_keeps_every_row_and_gives_the_schema(string change)
     {
         await using var database = await WithRowsAsync();
+
         var orders = await database.RowsAsync(
             "SELECT id, customer_id, total FROM \"shop.order\" ORDER BY id"
         );
+
         var customers = await database.RowsAsync(
             "SELECT id, level FROM \"shop.customer\" ORDER BY id"
         );
@@ -267,8 +269,13 @@ public sealed class SqliteRebuildMigrationTests
         await Assert.That(await database.DataAsync("log")).IsEquivalentTo(["'a@x'"]);
     }
 
+    // A temporary table that counts up has a sequence of its own, which SQLite reads before that of the database.
     [Test]
-    public async Task A_generated_key_gives_no_number_a_second_time()
+    [Arguments("")]
+    [Arguments(
+        "sql { CREATE TEMP TABLE scratch (i INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO scratch DEFAULT VALUES } "
+    )]
+    public async Task A_generated_key_gives_no_number_a_second_time(string before)
     {
         await using var database = await WithRowsAsync();
 
@@ -279,7 +286,7 @@ public sealed class SqliteRebuildMigrationTests
             """
         );
 
-        await database.AppliesAsync(Shop, NewDefault);
+        await database.AppliesAsync(Shop, before + NewDefault);
         await database.ExecuteAsync("INSERT INTO \"shop.customer\" (mail) VALUES ('d@x')");
 
         await Assert
@@ -404,6 +411,26 @@ public sealed class SqliteRebuildMigrationTests
         );
 
         await Assert.That(message).Contains("by_hand");
+    }
+
+    // The number of a row is copied by one of these names, and what refers to the row by it would lose it.
+    [Test]
+    public async Task A_table_that_hides_the_number_of_its_rows_refuses_the_rebuild()
+    {
+        const string Hiding =
+            "create module app; create entity Row { code: String @primary; a: Int @column(\"rowid\"); "
+            + "b: Int @column(\"_rowid_\"); c: Int @column(\"oid\"); }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Hiding);
+        await database.ExecuteAsync("INSERT INTO \"app.row\" VALUES ('x', 1, 2, 3)");
+
+        await RefusesAsync(
+            database,
+            "ORM249",
+            Hiding,
+            "alter entity Row { alter a: Int @column(\"rowid\") @default(4); }"
+        );
     }
 
     [Test]

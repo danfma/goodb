@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir.Dialects;
 
@@ -12,6 +13,12 @@ namespace Goodb.Migrations.Applying.Sqlite;
 internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 {
     private const string Guards = "goodb_guard";
+
+    private static readonly Regex OfTheProvider = new(
+        $@"\bgoodb_\w+\s*\(|\b{SqliteRenderer.DecimalCollation}\b",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(1)
+    );
 
     private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
 
@@ -27,7 +34,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             "-- Run it with 'sqlite3 -bail': without it, the statements after one that fails run all the same."
         );
 
-        if (Needs(migrations, "goodb_"))
+        if (migrations.Any(NeedsTheProvider))
         {
             Line(
                 script,
@@ -132,7 +139,8 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         Guard(
             script,
             $"NOT EXISTS (SELECT 1 FROM ({SqliteForeignKeyCheck.Orphans}) AS o LEFT JOIN {Orphans} AS b "
-                + "ON b.\"table\" = o.\"table\" AND b.parent = o.parent WHERE o.n > coalesce(b.n, 0))",
+                + "ON b.child = o.child AND b.parent = o.parent AND b.via = o.via AND b.number = o.number "
+                + "WHERE o.n > coalesce(b.n, 0))",
             $"{migration.File.Name.Value} leaves rows without the row they refer to"
         );
 
@@ -156,7 +164,14 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
                 RefuseDependents(script, drop);
             }
 
-            Line(script, statement.Terminated);
+            if (statement is SqliteAlterationStatement { Alteration: var alteration })
+            {
+                Alteration(script, alteration);
+            }
+            else
+            {
+                Line(script, statement.Terminated);
+            }
 
             // As apply does after a block, before what counts on them.
             if (statement.IsAsWritten)
@@ -164,6 +179,56 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
                 Settings(script);
             }
         }
+    }
+
+    // SQLite drops the first constraint of a name, which may be of another member: a reference that was renamed keeps the
+    // name of its key, and a later one may have taken that name too.
+    private static void Alteration(StringBuilder script, SqliteAlteration alteration)
+    {
+        foreach (var step in alteration.Steps)
+        {
+            if (step.Kind == SqliteStepKind.DropForeignKey)
+            {
+                Guard(
+                    script,
+                    $"EXISTS ({KeysOf(alteration.Table, step)})",
+                    $"{alteration.Table} has no foreign key of {step.Column}"
+                );
+            }
+            else if (step.Kind == SqliteStepKind.DropCheck)
+            {
+                Guard(
+                    script,
+                    IsOfOneConstraint(alteration.Table, step.Name!),
+                    $"{alteration.Table} has not one constraint {step.Name}"
+                );
+            }
+
+            Line(script, step.Sql + ";");
+
+            if (step.Kind == SqliteStepKind.DropForeignKey)
+            {
+                Guard(
+                    script,
+                    $"NOT EXISTS ({KeysOf(alteration.Table, step)})",
+                    $"{step.Name} is not the foreign key of {step.Column} alone"
+                );
+            }
+        }
+    }
+
+    private static string KeysOf(string table, SqliteStep step) =>
+        $"SELECT 1 FROM pragma_foreign_key_list({Literal(table)}) WHERE lower(\"from\") = "
+        + $"{Literal(SqliteNameComparer.Fold(step.Column!))} AND lower(\"table\") = "
+        + Literal(SqliteNameComparer.Fold(step.Target!));
+
+    // As Goodb writes a constraint; one that is written in another way stops the script.
+    private static string IsOfOneConstraint(string table, string name)
+    {
+        var written = "constraint " + SqliteNameComparer.Fold(Renderer.Quote(name));
+
+        return $"(SELECT length(sql) - length(replace(lower(sql), {Literal(written)}, '')) FROM sqlite_schema "
+            + $"WHERE type = 'table' AND lower(name) = {Literal(SqliteNameComparer.Fold(table))}) = length({Literal(written)})";
     }
 
     private static void Settings(StringBuilder script)
@@ -181,7 +246,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
 
         var known = string.Join(
             ", ",
-            drop.Drop.Table.Columns.Select(x => Literal(x.Name.ToLowerInvariant()))
+            drop.Drop.Table.Columns.Select(x => Literal(SqliteNameComparer.Fold(x.Name)))
         );
 
         Guard(
@@ -196,7 +261,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static void RefuseDependents(StringBuilder script, SqliteDropTableStatement drop)
     {
         var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
-        var name = table.ToLowerInvariant();
+        var name = SqliteNameComparer.Fold(table);
 
         var written = WrittenForms(name);
 
@@ -234,10 +299,9 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static string OfItsShape(SqliteHistoryTable history) =>
         $"EXISTS (SELECT 1 FROM pragma_table_info({Literal(history.Name)}) WHERE name = 'how')";
 
-    private static bool Needs(IReadOnlyList<ScriptedMigration> migrations, string what) =>
-        migrations.Any(x =>
-            x.Migration.Statements.Any(y => y.Sql.Contains(what, StringComparison.Ordinal))
-        );
+    // Not a name that a change goes through, as "goodb_aside_0": that one is of a table or a column.
+    private static bool NeedsTheProvider(ScriptedMigration scripted) =>
+        scripted.Migration.Statements.Any(x => OfTheProvider.IsMatch(x.Sql));
 
     private static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
 

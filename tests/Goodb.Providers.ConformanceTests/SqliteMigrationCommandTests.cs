@@ -159,6 +159,149 @@ public sealed class SqliteMigrationCommandTests
         await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
     }
 
+    // SQLite folds the letters of ASCII alone, also in 'lower': a name folded in another way would not be found.
+    [Test]
+    public async Task A_script_finds_a_view_over_a_table_whose_name_is_not_ascii()
+    {
+        const string Note =
+            "create module app; create @table(\"NOTÉ\") entity Note { id: Int @primary; code: Int @column(\"CODÉ\"); }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Note);
+
+        var table = (
+            await database.RowsAsync(
+                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%NOT%'"
+            )
+        )[0];
+
+        var script = Script([Note, "drop entity Note;"], from: 2).Script!;
+
+        await database.ExecuteAsync($"CREATE VIEW v AS SELECT * FROM \"{table}\"");
+        await Assert.That(await database.RunScriptAsync(script)).Contains("refers to");
+
+        await database.ExecuteAsync("DROP VIEW v");
+        await Assert.That(await database.RunScriptAsync(script)).IsEqualTo(string.Empty);
+    }
+
+    // A reference that is renamed keeps the name of its key, which a new one of the old name then takes too. Dropped by
+    // that name, the key that goes is the first.
+    [Test]
+    public async Task A_script_does_not_drop_the_key_of_another_reference()
+    {
+        const string Family =
+            "create module app; create entity Parent { id: Int @primary; } "
+            + "create entity Child { id: Int @primary; }";
+
+        const string Added = "alter entity Child { add a: Parent?; }";
+        const string Renamed = "alter entity Child { rename a to b; add a: Parent?; }";
+        const string Keep = "alter entity Child { keep a; }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Family, Added, Renamed);
+        var before = await database.EverythingAsync();
+
+        var said = await database.RunScriptAsync(
+            Script([Family, Added, Renamed, Keep], from: 4).Script!
+        );
+
+        await Assert.That(said).Contains("is not the foreign key of a_id alone");
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+
+        // 'apply' looks, and makes the table again.
+        await database.AppliesAsync(Family, Added, Renamed, Keep);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT \"from\" FROM pragma_foreign_key_list('app.child')"
+                )
+            )
+            .IsEquivalentTo(["b_id"]);
+    }
+
+    [Test]
+    public async Task A_script_drops_a_check_and_a_key_that_are_as_the_files_say()
+    {
+        const string Family =
+            "create module app; create entity Parent { id: Int @primary; } "
+            + "create entity Child { id: Int @primary; a: Parent?; n: Int @min(0); }";
+
+        const string Change = "alter entity Child { keep a; alter n: Int; }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Family);
+
+        var said = await database.RunScriptAsync(Script([Family, Change], from: 2).Script!);
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+        await Assert.That(await database.TableSqlAsync("app.child")).DoesNotContain("CONSTRAINT");
+    }
+
+    [Test]
+    public async Task A_script_stops_at_a_check_whose_name_two_constraints_have()
+    {
+        const string One =
+            "create module app; create entity Item { id: Int @primary; n: Int @min(0); }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(One);
+
+        await database.RewriteAsync(
+            "app.item",
+            x => x.Replace("NOT NULL,", "CONSTRAINT \"item_n_min\" NOT NULL,")
+        );
+
+        var before = await database.EverythingAsync();
+
+        await Assert
+            .That(await database.TableSqlAsync("app.item"))
+            .Contains("\"item_n_min\" NOT NULL");
+
+        var said = await database.RunScriptAsync(
+            Script([One, "alter entity Item { alter n: Int; }"], from: 2).Script!
+        );
+
+        await Assert.That(said).Contains("has not one constraint");
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+    }
+
+    // SQLite never had the pattern, so there is nothing to drop.
+    [Test]
+    public async Task A_pattern_that_goes_leaves_nothing_to_drop()
+    {
+        const string One =
+            "create module app; create entity Item { id: Int @primary; code: String @regex(\"^a\"); }";
+
+        const string Change = "alter entity Item { alter code: String; }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(One);
+
+        var script = Script([One, Change], from: 2).Script!;
+
+        await Assert.That(script).DoesNotContain("DROP CONSTRAINT");
+        await Assert.That(await database.RunScriptAsync(script)).IsEqualTo(string.Empty);
+        await Assert.That(await database.DifferenceAsync(One, Change)).IsEmpty();
+    }
+
+    // The plain shell has all that these need: names that a change goes through are not of the provider.
+    [Test]
+    public async Task A_script_does_not_ask_for_the_provider_without_need()
+    {
+        var script = Script(
+            [
+                First,
+                "create entity Pair { id: Int @primary; a: Int; b: Int; }",
+                "alter entity Pair { rename a to c; rename b to a; rename c to b; }",
+            ],
+            from: 2
+        ).Script!;
+
+        await Assert.That(script).Contains("goodb_aside");
+        await Assert.That(script).DoesNotContain("goodb_decimal");
+    }
+
     [Test]
     public async Task A_block_without_a_transaction_records_last_and_runs_once()
     {

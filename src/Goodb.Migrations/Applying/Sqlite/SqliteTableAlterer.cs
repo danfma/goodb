@@ -79,9 +79,15 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
     }
 
     // The statements in place, with the names that the database has for the constraints; null when one has no name
-    // that a statement can tell it by.
+    // that a statement can tell it by, or when it may be in what was not understood of the table, as a key with
+    // 'ON DELETE CASCADE': it cannot be said then that it is not there, and the rebuild refuses such a table.
     private List<SqliteStep>? InPlace(SqliteTableDefinition real)
     {
+        if (real.Unknown.Count > 0 && RemovesWhatIsNotFound(real))
+        {
+            return null;
+        }
+
         var steps = new List<SqliteStep>();
 
         steps.AddRange(
@@ -221,6 +227,17 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
 
     private SqliteStep Drop(string name) =>
         new($"ALTER TABLE {Renderer.Quote(_name)} DROP CONSTRAINT {Renderer.Quote(name)}");
+
+    private bool RemovesWhatIsNotFound(SqliteTableDefinition real) =>
+        alteration.Change.RemovedByName.Any(x => !real.Rules.Any(y => IsNamed(y, x)))
+        || alteration.Steps.Any(x =>
+            x.Kind switch
+            {
+                SqliteStepKind.DropCheck => !real.Rules.Any(y => IsNamed(y, x.Name!)),
+                SqliteStepKind.DropForeignKey => !real.Rules.Any(y => IsTheKey(y, x)),
+                _ => false,
+            }
+        );
 
     private bool IsRemovedByName(string? name) =>
         name is not null

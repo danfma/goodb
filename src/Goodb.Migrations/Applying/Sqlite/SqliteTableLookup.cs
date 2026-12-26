@@ -62,7 +62,7 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             }
         }
 
-        if (isLive && real.Unknown.Count > 0)
+        if (real.Unknown.Count > 0)
         {
             notes.Add(
                 $"The constraints of {quoted} were not compared: its statement holds {string.Join("; ", real.Unknown)}."

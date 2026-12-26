@@ -169,6 +169,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         return given.Count == 0 ? null : given.Max();
     }
 
+    // In 'main': a temporary table that counts up has a sequence of its own, which stands before this one.
     private async ValueTask KeepSequenceAsync(long highest, CancellationToken cancellationToken)
     {
         var isNumbered = _change.After.Columns.Any(x => x.IsGenerated);
@@ -181,14 +182,14 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         var name = "'" + _name.Replace("'", "''") + "'";
 
         await RunAsync(
-                $"UPDATE sqlite_sequence SET seq = max(seq, {highest}) WHERE name = {name} COLLATE NOCASE",
+                $"UPDATE main.sqlite_sequence SET seq = max(seq, {highest}) WHERE name = {name} COLLATE NOCASE",
                 cancellationToken
             )
             .ConfigureAwait(false);
 
         await RunAsync(
-                $"INSERT INTO sqlite_sequence (name, seq) SELECT {name}, {highest} WHERE NOT EXISTS "
-                    + $"(SELECT 1 FROM sqlite_sequence WHERE name = {name} COLLATE NOCASE)",
+                $"INSERT INTO main.sqlite_sequence (name, seq) SELECT {name}, {highest} WHERE NOT EXISTS "
+                    + $"(SELECT 1 FROM main.sqlite_sequence WHERE name = {name} COLLATE NOCASE)",
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -198,15 +199,11 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     {
         var rowId = await RowIdAsync(cancellationToken).ConfigureAwait(false);
 
-        var copied = _change
+        var columns = _change
             .Columns.Where(x => x.After is not null && (x.Before is not null || x.Fill is not null))
-            .Select(x => (Target: Renderer.Quote(x.After!.Name), Source: SourceOf(x)))
-            .ToList();
+            .Select(x => (Target: Renderer.Quote(x.After!.Name), Source: SourceOf(x)));
 
-        if (rowId is not null)
-        {
-            copied.Insert(0, (rowId, rowId));
-        }
+        var copied = RowNumber(rowId).Select(x => (Target: x, Source: x)).Concat(columns).ToList();
 
         try
         {
@@ -260,8 +257,19 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
             .After.Columns.Select(x => x.Name)
             .ToHashSet(SqliteNameComparer.Instance);
 
-        return isAColumn ? null : RowNames.FirstOrDefault(x => !taken.Contains(x));
+        if (isAColumn)
+        {
+            return null;
+        }
+
+        return RowNames.FirstOrDefault(x => !taken.Contains(x))
+            ?? throw SqliteTableGuard.Lost(
+                _name,
+                "has columns of every name that SQLite gives the number of a row"
+            );
     }
+
+    private static IEnumerable<string> RowNumber(string? rowId) => rowId is null ? [] : [rowId];
 
     // Every row is there, and every value of a column that keeps its type and is given none.
     private async ValueTask RefuseALossAsync(string? rowId, CancellationToken cancellationToken)
@@ -273,12 +281,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
             )
             .Select(x => $"quote({Renderer.Quote(x.After!.Name)})");
 
-        if (rowId is not null)
-        {
-            same = same.Prepend(rowId);
-        }
-
-        var values = string.Join(", ", same);
+        var values = string.Join(", ", RowNumber(rowId).Concat(same));
 
         var lost = await catalog
             .NumberAsync(

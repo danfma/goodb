@@ -27,7 +27,7 @@ internal interface IHistoryRecords
         string name,
         string sql,
         CancellationToken cancellationToken
-    ) => ValueTask.CompletedTask;
+    );
 
     /// <summary>Removes the record of a migration; false when there is none.</summary>
     ValueTask<bool> ForgetAsync(

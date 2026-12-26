@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
@@ -206,6 +207,106 @@ public sealed class SqliteMigrationGuardTests
             Shop,
             "sql { DELETE FROM \"shop.order\" WHERE id = 10 }"
         );
+    }
+
+    // A key with an action is none that a migration gives, so it is not one that is known to be missing: left there, it
+    // would go on deleting the rows that the reference no longer holds.
+    [Test]
+    [Arguments("CONSTRAINT \"k\" FOREIGN KEY (\"customer_id\") REFERENCES", "")]
+    [Arguments("FOREIGN KEY (\"customer_id\") REFERENCES", "")]
+    [Arguments(
+        "CONSTRAINT \"other\" UNIQUE (\"total\") ON CONFLICT REPLACE",
+        " remove constraint \"other\";"
+    )]
+    public async Task A_constraint_that_may_be_in_what_is_not_understood_is_not_taken_for_missing(
+        string constraint,
+        string change
+    )
+    {
+        await using var database = await WithRowsAsync();
+
+        await database.RewriteAsync(
+            "shop.order",
+            x =>
+                constraint.EndsWith("REFERENCES", StringComparison.Ordinal)
+                    ? Regex.Replace(
+                        x,
+                        "CONSTRAINT \"[^\"]*\" FOREIGN KEY \\(\"customer_id\"\\) REFERENCES (.*)\\)$",
+                        constraint + " $1 ON DELETE CASCADE)"
+                    )
+                    : x[..^1] + ", " + constraint + ")"
+        );
+
+        await RefusesAsync(
+            database,
+            "ORM249",
+            Shop,
+            change.Length == 0
+                ? "alter entity Order { keep customer; }"
+                : "alter entity Order {" + change + " }"
+        );
+    }
+
+    // A check that is found is dropped in place, whatever else the table holds that no migration gives.
+    [Test]
+    public async Task A_check_of_a_table_with_an_option_is_dropped_in_place()
+    {
+        var shop = Shop.Replace("total: Int;", "total: Int @min(0);");
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(shop);
+        await database.ExecuteAsync(Rows);
+        await database.RewriteAsync("shop.order", x => x + " STRICT");
+        var orders = await database.DataAsync("shop.order");
+
+        await database.AppliesAsync(shop, "alter entity Order { alter total: Int; }");
+
+        await Assert.That(await database.TableSqlAsync("shop.order")).DoesNotContain("CHECK");
+        await Assert.That(await database.DataAsync("shop.order")).IsEquivalentTo(orders);
+    }
+
+    // By a count alone the row that is mended would hide the one that is orphaned.
+    [Test]
+    [Arguments("UPDATE \"app.child\" SET a_id = 1, b_id = 98 WHERE id = 1")]
+    [Arguments("UPDATE \"app.child\" SET a_id = CASE id WHEN 1 THEN 1 ELSE 98 END")]
+    public async Task A_row_that_is_mended_does_not_hide_one_that_is_orphaned(string update)
+    {
+        const string Family =
+            "create module app; create entity Parent { id: Int @primary; } "
+            + "create entity Child { id: Int @primary; a: Parent?; b: Parent?; }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Family);
+
+        await database.ExecuteAsync(
+            """
+            PRAGMA foreign_keys = OFF;
+            INSERT INTO "app.parent" VALUES (1);
+            INSERT INTO "app.child" (id, a_id, b_id) VALUES (1, 99, 1), (2, 1, 1);
+            """
+        );
+
+        await database.AppliesAsync(
+            Family,
+            "sql { UPDATE \"app.child\" SET b_id = NULL WHERE id = 2 }"
+        );
+
+        var before = await database.EverythingAsync();
+        const string Untouched = "sql { UPDATE \"app.child\" SET b_id = NULL WHERE id = 2 }";
+
+        await RefusesAsync(database, "ORM244", Family, Untouched, $"sql {{ {update} }}");
+
+        var script = MigrationScript
+            .Write(
+                SqliteMigrationDatabase.Instance,
+                SqliteDirectory(Family, Untouched, $"sql {{ {update} }}").Sequence,
+                SqliteAppliedDatabase.ToolVersion,
+                from: 3
+            )
+            .Script!;
+
+        await Assert.That(await database.RunScriptAsync(script)).Contains("without the row");
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
     }
 
     [Test]

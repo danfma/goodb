@@ -4,8 +4,15 @@ using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
-/// <summary>A foreign key that rows do not satisfy, or that a table has to one which is not there.</summary>
-internal sealed record SqliteOrphans(string Table, string Parent, long Count);
+/// <summary>A row that has no parent by one of its columns.</summary>
+/// <param name="Table">The table of the row.</param>
+/// <param name="Parent">The table that it refers to.</param>
+/// <param name="Column">The column that refers to it.</param>
+/// <param name="Row">The number of the row, or 0 in a table whose rows have none.</param>
+internal sealed record SqliteOrphan(string Table, string Parent, string Column, long Row);
+
+/// <summary>How many rows are one <see cref="SqliteOrphan"/>: more than one where rows have no number.</summary>
+internal sealed record SqliteOrphans(SqliteOrphan Orphan, long Count);
 
 /// <summary>
 /// The check of the foreign keys before a migration commits, which SQLite does not make of itself: they are off while a
@@ -15,9 +22,14 @@ internal static class SqliteForeignKeyCheck
 {
     private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
 
-    /// <summary>How many rows have no parent, by table and parent.</summary>
+    /// <summary>
+    /// The rows that have no parent, each told apart: by a count alone, a row that is mended would hide another that is
+    /// orphaned.
+    /// </summary>
     public const string Orphans =
-        "SELECT \"table\", parent, count(*) AS n FROM pragma_foreign_key_check GROUP BY 1, 2";
+        "SELECT c.\"table\" AS child, c.parent AS parent, coalesce(f.\"from\", '') AS via, "
+        + "coalesce(c.\"rowid\", 0) AS number, count(*) AS n FROM pragma_foreign_key_check AS c "
+        + "LEFT JOIN pragma_foreign_key_list(c.\"table\") AS f ON f.id = c.fkid AND f.seq = 0 GROUP BY 1, 2, 3, 4";
 
     /// <summary>Each foreign key to a table that is not there, as a person reads it.</summary>
     public const string MissingTables =
@@ -26,17 +38,21 @@ internal static class SqliteForeignKeyCheck
         + "AND NOT EXISTS (SELECT 1 FROM main.sqlite_schema t WHERE t.type = 'table' "
         + "AND t.name = f.\"table\" COLLATE NOCASE) ORDER BY 1";
 
-    /// <summary>The rows that have no parent, by table and parent.</summary>
+    /// <summary>The rows that have no parent.</summary>
     public static ValueTask<List<SqliteOrphans>> OrphansAsync(
         SqliteCatalog catalog,
         CancellationToken cancellationToken
     ) =>
         catalog.RowsAsync(
-            Orphans + " ORDER BY 1, 2",
+            Orphans + " ORDER BY 1, 2, 3, 4",
             static x => new SqliteOrphans(
-                x.GetValue<string>(0),
-                x.GetValue<string>(1),
-                x.GetValue<long>(2)
+                new SqliteOrphan(
+                    x.GetValue<string>(0),
+                    x.GetValue<string>(1),
+                    x.GetValue<string>(2),
+                    x.GetValue<long>(3)
+                ),
+                x.GetValue<long>(4)
             ),
             cancellationToken
         );
@@ -56,12 +72,16 @@ internal static class SqliteForeignKeyCheck
 
         var after = await OrphansAfterAsync(catalog, cancellationToken).ConfigureAwait(false);
 
-        var refused = after.FirstOrDefault(x =>
-            rebuilt.Contains(x.Table)
-            || rebuilt.Contains(x.Parent)
-            || x.Count
-                > before.Where(y => y.Table == x.Table && y.Parent == x.Parent).Sum(y => y.Count)
-        );
+        var known = before.ToDictionary(x => x.Orphan, x => x.Count);
+
+        var refused = after
+            .Where(x =>
+                rebuilt.Contains(x.Orphan.Table)
+                || rebuilt.Contains(x.Orphan.Parent)
+                || x.Count > known.GetValueOrDefault(x.Orphan)
+            )
+            .Select(x => x.Orphan)
+            .FirstOrDefault();
 
         if (refused is null)
         {
@@ -70,21 +90,22 @@ internal static class SqliteForeignKeyCheck
 
         var keys = await catalog
             .RowsAsync(
-                "SELECT \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1) WHERE \"table\" = @p2 ORDER BY id",
+                "SELECT \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1) "
+                    + "WHERE \"table\" = @p2 AND \"from\" = @p3 ORDER BY id",
                 static x => (From: x.GetValue<string>(0), To: x.GetValue<string>(1)),
                 cancellationToken,
                 refused.Table,
-                refused.Parent
+                refused.Parent,
+                refused.Column
             )
             .ConfigureAwait(false);
 
         var queries = keys.Select(x => Query(refused, x.From, x.To));
         var child = Renderer.Quote(refused.Table);
-        var columns = string.Join(", ", keys.Select(x => Renderer.Quote(x.From)));
 
         throw new StatementRefusedException(
             DiagnosticDescriptors.ExistingRowsRefuse,
-            $"{child} has rows whose {columns} matches no row of {Renderer.Quote(refused.Parent)}. "
+            $"{child} has rows whose {Renderer.Quote(refused.Column)} matches no row of {Renderer.Quote(refused.Parent)}. "
                 + string.Join(" ", queries)
         );
     }
@@ -107,12 +128,12 @@ internal static class SqliteForeignKeyCheck
         }
     }
 
-    private static string Query(SqliteOrphans orphans, string from, string to)
+    private static string Query(SqliteOrphan orphan, string from, string to)
     {
         var (column, key) = ($"child.{Renderer.Quote(from)}", $"parent.{Renderer.Quote(to)}");
 
-        return $"SELECT child.* FROM {Renderer.Quote(orphans.Table)} AS child LEFT JOIN "
-            + $"{Renderer.Quote(orphans.Parent)} AS parent ON {key} = {column} "
+        return $"SELECT child.* FROM {Renderer.Quote(orphan.Table)} AS child LEFT JOIN "
+            + $"{Renderer.Quote(orphan.Parent)} AS parent ON {key} = {column} "
             + $"WHERE {column} IS NOT NULL AND {key} IS NULL;";
     }
 

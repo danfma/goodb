@@ -140,7 +140,12 @@ internal sealed class MigrationRun(
                     .ConfigureAwait(false);
 
                 isRewritten |= said is not null;
-                ran.Add(said is null ? statement.Terminated : said + ";");
+
+                // Nothing ran for a constraint that is removed if it is there, and is not.
+                if (said != string.Empty)
+                {
+                    ran.Add(said is null ? statement.Terminated : said + ";");
+                }
             }
 
             running = null;

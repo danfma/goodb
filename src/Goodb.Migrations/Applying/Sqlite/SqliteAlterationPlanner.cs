@@ -279,17 +279,9 @@ internal sealed class SqliteAlterationPlanner
     {
         foreach (var check in checks)
         {
-            var definition = Renderer.ConstraintDefinition(check);
-
-            // A pattern is not held by SQLite.
-            if (definition.Length == 0)
-            {
-                continue;
-            }
-
             _steps.Add(
                 new SqliteStep(
-                    $"ALTER TABLE {_table} ADD {definition}",
+                    $"ALTER TABLE {_table} ADD {Renderer.ConstraintDefinition(check)}",
                     Refusal: SqliteRefusals.RowsOutside(_name, check)
                 )
             );
@@ -326,9 +318,11 @@ internal sealed class SqliteAlterationPlanner
         && SqliteRenderer.TableName(before.References) == SqliteRenderer.TableName(after.References)
         && before.ReferencedColumn == after.ReferencedColumn;
 
+    // A pattern is not held by SQLite, which has no constraint to add nor to drop for it.
     private static IEnumerable<ConstraintDef> Checks(CreateTableStatement table) =>
         (table.TableConstraints ?? []).Where(x =>
             x.Kind is ConstraintIrKind.Check or ConstraintIrKind.Regex
+            && Renderer.ConstraintDefinition(x).Length > 0
         );
 
     private static bool IsRequired(ColumnDef column) => column.NotNull || column.PrimaryKey;

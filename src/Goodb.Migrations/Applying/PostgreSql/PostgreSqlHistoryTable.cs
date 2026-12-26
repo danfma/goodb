@@ -226,6 +226,26 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
             .ConfigureAwait(false);
     }
 
+    public async ValueTask RewriteSqlAsync(
+        IDbSession session,
+        string name,
+        string sql,
+        CancellationToken cancellationToken
+    ) =>
+        await session
+            .ExecuteAsync(
+                new PreparedStatement(
+                    $"UPDATE {Qualified} SET \"sql\" = $1 WHERE \"name\" = $2",
+                    x =>
+                    {
+                        x.Write(1, sql);
+                        x.Write(2, name);
+                    }
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
     public async ValueTask<bool> ForgetAsync(
         IDbSession session,
         string name,

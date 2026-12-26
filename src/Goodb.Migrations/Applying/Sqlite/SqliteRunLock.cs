@@ -63,7 +63,9 @@ internal sealed class SqliteRunLock : IRunLock
         }
     }
 
-    // While the file is open nothing takes it.
+    // While the file is open no other run opens it. One that is deleted meanwhile is not noticed, since the system does not
+    // say so everywhere: the next run then makes a new one. The history and the lock of SQLite itself still let one of two
+    // runs of a migration in a transaction pass, and not of one without.
     public ValueTask<bool> IsHeldAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult(!_isGivenUp);
 
