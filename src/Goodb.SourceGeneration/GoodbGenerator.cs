@@ -29,13 +29,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var goqlTexts = context.AdditionalTextsProvider.Where(static text =>
-            text.Path.EndsWith(".goql", StringComparison.Ordinal)
+            text.Path.EndsWith(ProjectCheck.Extension, StringComparison.Ordinal)
         );
 
         // The Link of each file that has one, which says where a file from outside of the project folder belongs.
         var links = context
             .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
+                text.Path.EndsWith(ProjectCheck.Extension, StringComparison.Ordinal)
                 || MigrationDirectoryFile.IsOne(text.Path)
             )
             .Combine(context.AnalyzerConfigOptionsProvider)
@@ -198,6 +198,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 foreach (
                     var (entity, createTable) in DatabaseLowering.TablesOf(
                         schema,
+                        targets,
                         generatorConfig.Naming
                     )
                 )
