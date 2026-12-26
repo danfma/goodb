@@ -169,6 +169,25 @@ public sealed class SharedPartComparisonTests
         await Assert.That(generated).Contains("goodb-shared-part|app.Line|p|tenant_id|");
     }
 
+    [Test]
+    public async Task A_shared_member_with_a_default_that_is_refused_stops_no_generator()
+    {
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    Schema
+                        + "entity D { id: Int @primary; tenant_id: Int @default(\"x\"); p: Pair(tenant_id: tenant_id); }\n"
+                        + "mutation m(p: Pair) { insert D d { d.id = 1, d.p = p } }"
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
     private static string Generated(string units)
     {
         var result = GeneratorTestHarness

@@ -95,6 +95,7 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
             ParamExpr
             or FilledExpr
+            or NextPositionExpr
             or LiteralExpr
             or InstantExpr
             or WallClockExpr

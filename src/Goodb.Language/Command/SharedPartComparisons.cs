@@ -120,7 +120,9 @@ internal sealed class SharedPartComparisons(UnitScope scope)
             return null;
         }
 
-        return InStatement(claim, given, stored);
+        // Only an entity that the schema refuses leaves an insert without it, as with a default of another type: there is
+        // nothing to compare with, and the diagnostic of the schema stops the build.
+        return given is null && stored is null ? null : InStatement(claim, given, stored);
     }
 
     private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, ParamValue held) =>
@@ -147,20 +149,10 @@ internal sealed class SharedPartComparisons(UnitScope scope)
         );
     }
 
-    private static SqlExpr HeldBy(SharedPartClaim claim, SqlValue? given, StoredRow? stored)
-    {
-        if (given is not null)
-        {
-            return SchemaFill.Expression(given, claim.Type);
-        }
-
-        // The rules of a command refuse an insert that leaves a required member without a value.
-        return stored is not null
-            ? new ColumnExpr(stored.Alias, claim.Column, claim.Type)
-            : throw new System.InvalidOperationException(
-                $"An insert gives '{claim.Name.Member}' of '{claim.Name.Entity}' no value."
-            );
-    }
+    private static SqlExpr HeldBy(SharedPartClaim claim, SqlValue? given, StoredRow? stored) =>
+        given is not null
+            ? SchemaFill.Expression(given, claim.Type)
+            : new ColumnExpr(stored!.Alias, claim.Column, claim.Type);
 
     private static bool Reads(SqlExpr expression, string column) =>
         expression switch
