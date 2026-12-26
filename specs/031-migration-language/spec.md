@@ -810,7 +810,7 @@ checked at its statement: [`drop entity`](#what-can-still-stop-a-drop-entity) wh
 The skeleton, for a key that changed type:
 
 ```goodbql
-# create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`
+# create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
 # if every database already has it (see `migration mark`).
 declare {
   alter entity Customer { alter id: Uuid @primary; }
