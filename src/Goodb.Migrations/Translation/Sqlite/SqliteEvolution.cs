@@ -118,16 +118,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         MemberOrigins origins
     )
     {
-        var pairs = table
-            .Columns.Select(x =>
-                (
-                    Before: origins.Before(new(table.Id, x.Member)) is { } member
-                        ? was.Table.Column(member)
-                        : null,
-                    After: x
-                )
-            )
-            .ToList();
+        var pairs = ColumnPair.Of(was.Table, table, origins);
 
         if (ProblemOf(was.Table, table, pairs, origins) is { } problem)
         {
@@ -136,11 +127,11 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
         var shape = new SqliteShape(table, KeysOf(was, table, will, origins));
 
-        var columns = pairs
-            .Select(x => new SqliteColumn(
-                x.Before?.Definition.Name,
-                x.After.Definition,
-                origins.Fill(new(table.Id, x.After.Member), x.After.Definition.DslType.Name)
+        var columns = table
+            .Columns.Select(x => new SqliteColumn(
+                pairs.FirstOrDefault(y => y.After == x)?.Before.Definition.Name,
+                x.Definition,
+                origins.Fill(new(table.Id, x.Member), x.Definition.DslType.Name)
             ))
             .Concat(
                 was.Table.Columns.Where(x => pairs.All(y => y.Before != x))
@@ -166,46 +157,15 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
     private static string? ProblemOf(
         PhysicalTable before,
         PhysicalTable after,
-        IReadOnlyList<(PhysicalColumn? Before, PhysicalColumn After)> pairs,
+        IReadOnlyList<ColumnPair> pairs,
         MemberOrigins origins
-    )
-    {
-        var keyWas = after.KeyMembers.Select(x => origins.Before(new(after.Id, x)) ?? "");
-
-        if (!keyWas.SequenceEqual(before.KeyMembers))
-        {
-            return $"the primary key of \"{after.Table.Name}\" changes; write it with 'declare'";
-        }
-
-        foreach (var (old, column) in pairs)
-        {
-            var definition = column.Definition;
-
-            if (old is null)
-            {
-                if (definition.PrimaryKey || definition.IsGenerated)
-                {
-                    return $"'{column.Member}' is a key or is numbered by the database; write it with 'declare'";
-                }
-
-                continue;
-            }
-
-            if (old.Definition.IsGenerated != definition.IsGenerated)
-            {
-                return $"'{column.Member}' gains or loses '@generated'; write it with 'declare'";
-            }
-
-            var (from, to) = (old.Definition.DslType.Name, definition.DslType.Name);
-
-            if (from != to && !TypeWidening.Allows(from, to))
-            {
-                return $"'{column.Member}' does not widen from {from} to {to}; write it with 'declare'";
-            }
-        }
-
-        return null;
-    }
+    ) =>
+        UnwritableChange.OfTheKey(before, after, origins)
+        ?? pairs.Select(x => x.Problem).FirstOrDefault(x => x is not null)
+        ?? after
+            .Columns.Where(x => pairs.All(y => y.After != x))
+            .Select(UnwritableChange.OfANewColumn)
+            .FirstOrDefault(x => x is not null);
 
     // The keys that the table has after the unit. One whose target is between two modules stays as it is.
     private static List<PhysicalForeignKey> KeysOf(

@@ -21,11 +21,9 @@ internal static class ConstraintComparison
         List<PendingRename> renames
     )
     {
-        var keyWas = after.KeyMembers.Select(x => origins.Before(new(after.Id, x)) ?? "");
-
-        if (!keyWas.SequenceEqual(before.KeyMembers))
+        if (UnwritableChange.OfTheKey(before, after, origins) is { } problem)
         {
-            return $"the primary key of \"{after.Table.Name}\" changes; write it with 'declare'";
+            return problem;
         }
 
         var pairing = DerivedNames.Pair(before.Constraints, after.Constraints, columns.Renames);
@@ -51,6 +49,7 @@ internal static class ConstraintComparison
             }
 
             removed.RemoveAll(x => IsNamed(x, name));
+
             changes.Add(
                 ChangePhase.DroppedConstraints,
                 new DropConstraintByName(before.Table, name)

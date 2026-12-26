@@ -4,9 +4,6 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation.PostgreSql;
 
-/// <summary>A column as it was and as it is to be.</summary>
-internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After);
-
 /// <summary>The columns of one table, paired by the members that they are.</summary>
 internal sealed class ColumnComparison
 {
@@ -15,24 +12,14 @@ internal sealed class ColumnComparison
     private readonly PhysicalTable _before;
     private readonly PhysicalTable _after;
     private readonly MemberOrigins _origins;
-    private readonly List<ColumnPair> _pairs = [];
+    private readonly IReadOnlyList<ColumnPair> _pairs;
 
     public ColumnComparison(PhysicalTable before, PhysicalTable after, MemberOrigins origins)
     {
         _before = before;
         _after = after;
         _origins = origins;
-
-        foreach (var column in after.Columns)
-        {
-            if (
-                origins.Before(new(after.Id, column.Member)) is { } was
-                && before.Column(was) is { } old
-            )
-            {
-                _pairs.Add(new ColumnPair(old, column));
-            }
-        }
+        _pairs = ColumnPair.Of(before, after, origins);
     }
 
     public IReadOnlyList<ColumnPair> Pairs => _pairs;
@@ -78,9 +65,9 @@ internal sealed class ColumnComparison
 
         foreach (var column in _after.Columns.Where(x => _pairs.All(y => y.After != x)))
         {
-            if (column.Definition.PrimaryKey || column.Definition.IsGenerated)
+            if (UnwritableChange.OfANewColumn(column) is { } problem)
             {
-                return $"'{column.Member}' is a key or is numbered by the database; write it with 'declare'";
+                return problem;
             }
 
             var fill = _origins.Fill(new(_after.Id, column.Member), column.Definition.DslType.Name);
@@ -127,19 +114,13 @@ internal sealed class ColumnComparison
         var table = _after.Table;
         var name = after.Name;
 
-        if (before.IsGenerated != after.IsGenerated)
+        if (pair.Problem is { } problem)
         {
-            return $"'{pair.After.Member}' gains or loses '@generated'; write it with 'declare'";
+            return problem;
         }
 
         if (IsRetyped(pair))
         {
-            if (!TypeWidening.Allows(before.DslType.Name, after.DslType.Name))
-            {
-                return $"'{pair.After.Member}' does not widen from {before.DslType.Name} to "
-                    + $"{after.DslType.Name}; write it with 'declare'";
-            }
-
             changes.Add(
                 ChangePhase.AlteredColumns,
                 new ChangeColumnType(table, name, before.DslType, after.DslType)
