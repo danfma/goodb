@@ -1,11 +1,10 @@
 using Goodb.Migrations.Changes;
-using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying;
 
-/// <summary>A migration made into what runs: its identity and its statements for PostgreSQL.</summary>
+/// <summary>A migration made into what runs: its identity and its statements for a database.</summary>
 internal sealed class PreparedMigration
 {
     private PreparedMigration(
@@ -57,14 +56,13 @@ internal sealed class PreparedMigration
         MigrationFileName file,
         MigrationHash hash,
         IReadOnlyList<SourcedChange> changes,
+        IChangeWriter writer,
         bool withoutTransaction = false,
         MigrationRefusal? unwritable = null,
         IReadOnlyList<string>? notes = null
     )
     {
-        var isKeptWhole = changes.All(x =>
-            x.Change is RunSql sql && sql.StatementsFor(SqlDialects.PostgreSql).Count <= 1
-        );
+        var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
 
         if (withoutTransaction && !isKeptWhole)
         {
@@ -76,7 +74,7 @@ internal sealed class PreparedMigration
         return new PreparedMigration(
             file,
             hash,
-            PostgreSqlChangeSql.Write(changes),
+            writer.Write(changes),
             !withoutTransaction,
             [.. changes.Select(x => x.Change.Deletes).OfType<string>()],
             [.. changes.SelectMany(x => x.Change.Schemas.Select(y => (y, x.Source)))]

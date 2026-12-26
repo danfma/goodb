@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Provider.PostgreSql;
 using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
@@ -47,17 +48,30 @@ public sealed class MigrationPathScriptConformanceTests
         await using var applied = await PostgresDatabase.CreateAsync();
         await using var source = GoodbPostgres.CreateDataSource(applied.ConnectionString);
 
-        var report = await new MigrationApplier(source, "1").ApplyAsync(
-            sequence,
-            allowDestructive: true
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            source,
+            "1"
+        ).ApplyAsync(sequence, allowDestructive: true);
 
         await using var scripted = await PostgresDatabase.CreateAsync();
 
         var parts = new[]
         {
-            MigrationScript.Write(sequence, "1", to: middle, allowDestructive: true),
-            MigrationScript.Write(sequence, "1", from: middle + 1, allowDestructive: true),
+            MigrationScript.Write(
+                PostgreSqlMigrationDatabase.Instance,
+                sequence,
+                "1",
+                to: middle,
+                allowDestructive: true
+            ),
+            MigrationScript.Write(
+                PostgreSqlMigrationDatabase.Instance,
+                sequence,
+                "1",
+                from: middle + 1,
+                allowDestructive: true
+            ),
         };
 
         foreach (var part in parts)

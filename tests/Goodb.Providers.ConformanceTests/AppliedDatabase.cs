@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using Goodb.Provider.PostgreSql;
 using Goodb.SourceGeneration.Ir;
@@ -67,6 +68,7 @@ internal sealed class AppliedDatabase : IAsyncDisposable
                     (x, i) => new SourcedChange(x, StatementSource.From($"{label}.goml({i + 2})"))
                 ),
             ],
+            PostgreSqlChangeWriter.Instance,
             withoutTransaction
         );
     }
@@ -95,7 +97,11 @@ internal sealed class AppliedDatabase : IAsyncDisposable
         CancellationToken cancellationToken,
         params PreparedMigration[] migrations
     ) =>
-        await new MigrationApplier(DataSource, ToolVersion).ApplyAsync(
+        await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            DataSource,
+            ToolVersion
+        ).ApplyAsync(
             MigrationSequence.Of(migrations),
             allowDestructive,
             cancellationToken: cancellationToken

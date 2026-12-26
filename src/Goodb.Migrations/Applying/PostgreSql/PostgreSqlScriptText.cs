@@ -1,0 +1,148 @@
+using System.Text;
+using Goodb.Migrations.Changes.PostgreSql;
+
+namespace Goodb.Migrations.Applying.PostgreSql;
+
+/// <summary>
+/// The script of <see cref="IScriptText"/> for PostgreSQL. It takes the lock of the database, and each block begins as
+/// a session of its own and records its migration first, so that run a second time, or without the one before it, its
+/// transaction is aborted and nothing of it takes effect, also in a tool that goes on after an error.
+/// </summary>
+internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
+{
+    private const string SetStringsAsStandard =
+        "SET " + PostgreSqlStatementExecution.ReadStringsAsStandard + ";";
+
+    public string Write(IReadOnlyList<ScriptedMigration> migrations, string toolVersion)
+    {
+        var history = new PostgreSqlHistoryTable(schema);
+        var script = new StringBuilder();
+
+        Line(script, "-- Migrations of Goodb, for PostgreSQL.");
+        Line(script, SetStringsAsStandard);
+        // The wait is one statement, which may take as long as the run that holds the lock.
+        Line(script, "SET statement_timeout = 0;");
+        Line(script, PostgreSqlRunLock.WaitForIt + ";");
+        Line(script, PostgreSqlHistoryTable.RefusalOfAnOlderHistory + ";");
+        Line(script, history.Creation + ";");
+
+        foreach (var (migration, previous) in migrations)
+        {
+            Block(script, history, migration, previous, toolVersion);
+        }
+
+        Line(script, string.Empty);
+        Line(script, PostgreSqlRunLock.GiveItUp + ";");
+
+        return script.ToString();
+    }
+
+    private static void Block(
+        StringBuilder script,
+        PostgreSqlHistoryTable history,
+        PreparedMigration migration,
+        PreparedMigration? previous,
+        string toolVersion
+    )
+    {
+        var record =
+            history.Insertion(
+                CatalogLookups.Literal(migration.File.Name.Value),
+                CatalogLookups.Literal(migration.Hash.Value),
+                CatalogLookups.Literal(toolVersion),
+                CatalogLookups.Literal(PostgreSqlHistoryTable.NameOf(RecordedBy.Script)),
+                CatalogLookups.Literal(migration.Sql)
+            ) + ";";
+
+        Line(script, string.Empty);
+        Line(script, $"-- {migration.File.Label}  {migration.Hash.Value}");
+
+        foreach (var note in migration.Notes)
+        {
+            Line(script, $"-- {note}");
+        }
+
+        Reset(script);
+
+        if (migration.RunsInTransaction)
+        {
+            Line(script, "BEGIN;");
+        }
+        else
+        {
+            Line(
+                script,
+                "-- Without a transaction: stop at the first error (psql -v ON_ERROR_STOP=1), or the statements below"
+            );
+
+            Line(script, "-- run although one before them failed, and the migration is recorded.");
+        }
+
+        Line(script, PostgreSqlHistoryTable.RefusalOfAnOlderHistory + ";");
+        Line(script, LockGuard());
+
+        // A transaction is stopped by its record, which goes first. Without one the record goes last, too late.
+        if (!migration.RunsInTransaction)
+        {
+            Line(script, OwnGuard(history, migration.File.Name.Value));
+        }
+
+        if (previous is not null)
+        {
+            Line(script, Guard(history, previous.File.Name.Value));
+        }
+
+        if (migration.RunsInTransaction)
+        {
+            Line(script, record);
+        }
+
+        foreach (var statement in migration.Statements)
+        {
+            Line(script, statement.Terminated);
+        }
+
+        if (migration.RunsInTransaction)
+        {
+            Line(script, "COMMIT;");
+
+            return;
+        }
+
+        // The record is written by who runs the script, whatever the migration set in the session.
+        Reset(script);
+        Line(script, record);
+    }
+
+    private static void Reset(StringBuilder script)
+    {
+        foreach (var statement in PostgreSqlSessionReset.Statements)
+        {
+            Line(script, statement + ";");
+        }
+
+        Line(script, SetStringsAsStandard);
+    }
+
+    private static string LockGuard() =>
+        CatalogLookups.Block(
+            $"BEGIN IF NOT {PostgreSqlRunLock.IsHeldHere} "
+                + "THEN RAISE EXCEPTION 'the lock of the database is not held'; END IF; END"
+        ) + ";";
+
+    private static string OwnGuard(PostgreSqlHistoryTable history, string name) =>
+        CatalogLookups.Block(
+            $"BEGIN IF EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = '{name}') "
+                + $"THEN RAISE EXCEPTION '{name} is applied already'; END IF; END"
+        ) + ";";
+
+    // The name is of the letters of a migration, so it stands in a literal and in a message as it is.
+    private static string Guard(PostgreSqlHistoryTable history, string previous) =>
+        CatalogLookups.Block(
+            $"BEGIN IF NOT EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = '{previous}') "
+                + $"THEN RAISE EXCEPTION '{previous} has to be applied first'; END IF; END"
+        ) + ";";
+
+    // The line ends of a script are those of a migration file, whatever the system that writes it.
+    private static void Line(StringBuilder script, string text) => script.Append(text).Append('\n');
+}

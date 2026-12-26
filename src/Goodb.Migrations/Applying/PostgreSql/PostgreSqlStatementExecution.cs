@@ -1,0 +1,51 @@
+using System.Data.Common;
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
+using Goodb.Migrations.Changes;
+using Goodb.SourceGeneration.Parsing.Migrations;
+
+namespace Goodb.Migrations.Applying.PostgreSql;
+
+/// <inheritdoc cref="IStatementExecution"/>
+internal sealed class PostgreSqlStatementExecution : IStatementExecution
+{
+    public const string ReadStringsAsStandard = "standard_conforming_strings = on";
+
+    public async ValueTask ReadStringsAsStandardAsync(
+        IDbSession session,
+        bool forTransactionOnly,
+        CancellationToken cancellationToken
+    )
+    {
+        var set = forTransactionOnly ? "SET LOCAL " : "SET ";
+
+        await session
+            .ExecuteAsync(new PreparedStatement(set + ReadStringsAsStandard), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async ValueTask ExecuteAsync(
+        IDbSession session,
+        ChangeSql statement,
+        CancellationToken cancellationToken
+    ) =>
+        await session
+            .ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql), cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>
+    /// No answer of the server, or one that says the connection ends (08, 57P): what was sent may have been done.
+    /// 08P01 is among them, which a proxy says of a server it lost.
+    /// </summary>
+    public bool IsUnanswered(DbException failure) =>
+        failure.SqlState is not { } state
+        || state.StartsWith("08", StringComparison.Ordinal)
+        || state.StartsWith("57P", StringComparison.Ordinal);
+
+    // The server refuses a '$1' that is given no value with 08P01, which does not name it, and which of a
+    // connection says that nobody knows.
+    public string? MissingValueNote(ChangeSql statement) =>
+        statement.IsAsWritten && SqlBlockScanner.RefersToACallerParameter(statement.Sql)
+            ? "Note: a sql block is given no value for '$1', or for any such number."
+            : null;
+}

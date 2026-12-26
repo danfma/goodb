@@ -1,7 +1,7 @@
 using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
-namespace Goodb.Migrations.Applying;
+namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
 /// A statement that PostgreSQL gets as it is written. Npgsql splits and rewrites the text of a command without a
@@ -12,7 +12,7 @@ namespace Goodb.Migrations.Applying;
 /// parameter, so that the server refuses it; it is one statement, and no routine, so the driver does not split it.
 /// </para>
 /// </summary>
-internal static class VerbatimStatement
+internal static class PostgreSqlVerbatimStatement
 {
     public static PreparedStatement Of(string sql) =>
         SqlBlockScanner.RefersToACallerParameter(sql)

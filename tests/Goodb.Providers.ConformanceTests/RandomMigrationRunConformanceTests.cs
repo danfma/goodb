@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using Goodb.Provider.PostgreSql;
 using Npgsql;
@@ -308,10 +309,11 @@ public sealed class RandomMigrationRunConformanceTests
 
             try
             {
-                var report = await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
-                    _sequence,
-                    cancellationToken: cancellationToken
-                );
+                var report = await new MigrationApplier(
+                    PostgreSqlMigrationDatabase.Instance,
+                    dataSource,
+                    ToolVersion
+                ).ApplyAsync(_sequence, cancellationToken: cancellationToken);
 
                 Log(
                     $"applied [{string.Join(' ', report.Applied)}] {report.Refusal?.Message.ReplaceLineEndings(" ")}"
@@ -326,7 +328,9 @@ public sealed class RandomMigrationRunConformanceTests
 
         private async Task ScriptAsync(int from, bool stops)
         {
-            var script = MigrationScript.Write(_sequence, ToolVersion, from).Script!;
+            var script = MigrationScript
+                .Write(PostgreSqlMigrationDatabase.Instance, _sequence, ToolVersion, from)
+                .Script!;
 
             // A role of its own connects with its path; the other path is given in the script, as PGOPTIONS would.
             var text =

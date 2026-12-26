@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.Provider.PostgreSql;
@@ -96,7 +97,7 @@ internal sealed class ChangedDatabase : IAsyncDisposable
 
         foreach (var statement in Written(changes))
         {
-            await session.ExecuteAsync(VerbatimStatement.Of(statement.Sql));
+            await session.ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql));
         }
 
         await session.CommitAsync();
@@ -115,7 +116,7 @@ internal sealed class ChangedDatabase : IAsyncDisposable
         {
             try
             {
-                await session.ExecuteAsync(VerbatimStatement.Of(statement.Sql));
+                await session.ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql));
             }
             catch (PostgresException exception)
             {

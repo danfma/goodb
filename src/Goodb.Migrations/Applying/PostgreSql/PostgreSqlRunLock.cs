@@ -3,15 +3,14 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes.PostgreSql;
 
-namespace Goodb.Migrations.Applying;
+namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
-/// The lock of the database for as long as a run of migrations, held by the session that runs them, so that losing the
-/// lock with the session is losing the run. It is asked for again and again instead of waited for: a statement that
+/// The lock of <see cref="IRunLock"/> as an advisory lock of PostgreSQL. It is asked for again and again instead of waited for: a statement that
 /// waits holds a snapshot, which <c>CREATE INDEX CONCURRENTLY</c> in the run that holds the lock waits for, and neither
 /// would end.
 /// </summary>
-internal sealed class DatabaseLock : IAsyncDisposable
+internal sealed class PostgreSqlRunLock : IRunLock
 {
     // "goodb" in ASCII, the key that the providers lock a transaction with for a change of schema.
     private const string Key = "444234163298";
@@ -22,9 +21,8 @@ internal sealed class DatabaseLock : IAsyncDisposable
 
     private bool _isGivenUp;
 
-    private DatabaseLock(IDbSession session) => Session = session;
+    private PostgreSqlRunLock(IDbSession session) => Session = session;
 
-    /// <summary>The session that holds the lock, which runs the migrations.</summary>
     public IDbSession Session { get; }
 
     /// <summary>Whether the session that runs it holds the lock, as a condition of SQL.</summary>
@@ -46,7 +44,7 @@ internal sealed class DatabaseLock : IAsyncDisposable
 
     public static string GiveItUp => $"SELECT pg_advisory_unlock({Key})";
 
-    public static async ValueTask<DatabaseLock> TakeAsync(
+    public static async ValueTask<PostgreSqlRunLock> TakeAsync(
         IDataSource dataSource,
         CancellationToken cancellationToken
     )
@@ -73,17 +71,15 @@ internal sealed class DatabaseLock : IAsyncDisposable
             throw;
         }
 
-        return new DatabaseLock(session);
+        return new PostgreSqlRunLock(session);
     }
 
-    /// <summary>Whether the session still holds it: what ran on the session may have given it up.</summary>
     public ValueTask<bool> IsHeldAsync(CancellationToken cancellationToken) =>
         AnswerAsync(Session, "SELECT " + IsHeldHere, cancellationToken);
 
-    /// <summary>Gives the session what a session that has run nothing has, but for the lock.</summary>
     public async ValueTask ResetAsync(CancellationToken cancellationToken)
     {
-        foreach (var statement in SessionReset.Statements)
+        foreach (var statement in PostgreSqlSessionReset.Statements)
         {
             await Session
                 .ExecuteAsync(new PreparedStatement(statement), cancellationToken)
