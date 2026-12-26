@@ -11,3 +11,5 @@
 2026-12-26T06:53:15Z end 41-semantic-tokens exit 0
 2026-12-26T06:53:18Z start 42-ports-for-sqlite (try 1)
 2026-12-26T07:22:14Z end 42-ports-for-sqlite exit 0
+2026-12-26T07:22:16Z start 43-definition-and-hover (try 1)
+2026-12-26T08:07:00Z end 43-definition-and-hover exit 0
