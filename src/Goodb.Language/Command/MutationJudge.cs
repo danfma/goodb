@@ -105,9 +105,16 @@ internal static class MutationJudge
             return null;
         }
 
-        return ValidateBindings(command, root, module, entities, diagnostics)
+        var planned = ValidateBindings(command, root, module, entities, diagnostics)
             ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
             : null;
+
+        if (names is not null && planned is not null && command.NameLocation is { } declared)
+        {
+            names.Describe(declared, UnitSignature.Of(planned));
+        }
+
+        return planned;
     }
 
     // Each `with` binding's command against its (possibly different) entity, then what each binding holds against what
