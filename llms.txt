@@ -235,9 +235,10 @@ mutation forget_reviews(book: Uuid) {
 
 ## Calling From C#, Transactions, And Session Values
 
-- Generated units are C# 14 extension methods on `ISession` (or on `session.<GroupName>`), taking an optional trailing `CancellationToken`. Queries stream `IAsyncEnumerable<T>`; mutations return `ValueTask<T>`. `session.GetAsync<TEntity>(key)` loads by PK (composite keys take a generated `<Entity>Key` record struct).
+- Generated units are C# 14 extension methods on `ISession` (or on `session.<GroupName>`), taking an optional trailing `CancellationToken`. Queries stream `IAsyncEnumerable<T>`; mutations return `ValueTask<T>`. `session.GetAsync<TEntity>(key)` loads by PK (composite keys take a generated `<Entity>Key` record struct). A unit parameter can have the type of an entity with a composite key, and is that key: `chapter: Chapter` is a `ChapterKey` in C#, compared with a reference (`n.chapter == chapter`). With a key of one member, take its type and compare the member: `author: Long`, `b.author.id == author`.
 - **Transactions**: outside a transaction, each unit commits immediately. Wrap multiple units in `await using var tx = await session.BeginTransactionAsync(); ... await tx.CommitAsync();` (disposing without commit rolls back). Use `session.JoinOrBeginTransactionAsync()` in helpers that may run alone or inside an outer transaction. Run one call at a time per session; finish `await foreach` before issuing another call.
-- **Session & value rules**: `ISession` has no ambient session values or connection-variable setters; pass context (such as tenant IDs) as unit parameters or model tenant integrity with shared-member references (mismatches throw `SharedPartMismatchException`). `DateTime` requires `DateTimeKind.Utc` or `Local` (`Unspecified` throws `ArgumentException`) and reads back as `Utc`; `LocalDateTime` requires and returns `DateTimeKind.Unspecified`.
+- **Session values (row level security)**: `ISession` has no setter for them yet. Begin a transaction and run `set_config` in it with your own SQL (below).
+- **Value rules**: shared-member references that disagree (such as two tenants) throw `SharedPartMismatchException`; on an `update` this also ends the transaction on PostgreSQL. `DateTime` requires `DateTimeKind.Utc` or `Local` (`Unspecified` throws `ArgumentException`) and reads back as `Utc`; `LocalDateTime` requires and returns `DateTimeKind.Unspecified`.
 
 ```csharp
 using Goodb.Abstractions.Sessions;
@@ -266,6 +267,37 @@ await foreach (var c in session.Customers.ByEmail("reader@example.com")) { /* ..
 // Target type for `query book_cards()` (`into Bookshop.BookCard`; matched by PascalCase parameter name):
 // namespace Bookshop { public sealed record BookCard(string Title, string Writer); }
 ```
+
+### Your Own SQL
+
+For what GoodbQL does not say yet, such as `FOR UPDATE SKIP LOCKED`, `bytea` or a session variable. The SQL is of one database, parameters are `$1`, `$2`, …, columns are read by position, and it takes part in the transaction of the session:
+
+```csharp
+using Goodb.Abstractions.Querying;
+
+public sealed record TakenOrder(Guid Id, int Quantity);
+
+public static class OwnSql
+{
+    extension(ISession session)
+    {
+        // Only inside a transaction: `true` ends the value with it.
+        public IAsyncEnumerable<string> SetSessionValue(string name, string value) =>
+            session.QueryAsync(new CompiledQuery<string>(
+                new PreparedStatement("SELECT set_config($1, $2, true)", p => { p.Write(1, name); p.Write(2, value); }),
+                static row => row.GetValue<string>(0)));
+
+        public IAsyncEnumerable<TakenOrder> TakeOrders(int count) =>
+            session.QueryAsync(new CompiledQuery<TakenOrder>(
+                new PreparedStatement(
+                    "SELECT id, quantity FROM bookshop.\"order\" ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED",
+                    p => p.Write(1, count)),
+                static row => new TakenOrder(row.GetValue<Guid>(0), row.GetValue<int>(1))));
+    }
+}
+```
+
+A query runs only when it is read: `await session.SetSessionValue("app.tenant", id).SingleAsync();`.
 
 ## Migrations
 
@@ -302,12 +334,14 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `b.title like patternParam` | `b.title like "The %"` (literal only) or `b.title.Contains(p)` | `ORM065` |
 | `select a { books: { title } }` on `Set<Book>` | Include key: `books: { id, title }` | `ORM303` |
 | Nested collection inside collection in shape/subquery | Flatten or use a separate query | `ORM037` |
+| `skip`/`take` without `order by` | Add `order by` | `ORM067` (warning) |
+| `.ToLower()`/`.ToUpper()` when the project also runs on SQLite | It changes only ASCII letters there; suppress when PostgreSQL is the only database | `ORM066` (warning) |
 | `-- comment` | `#`, `//`, or `/* ... */` | `ORM001` |
 | `session.CommitAsync()` | Single units auto-commit; use `BeginTransactionAsync()` + `tx.CommitAsync()` | compile error |
 
 ## Not Supported Yet
 
-- **Planned (`docs/status.md`)**: `group by` (`ORM140`), inserting many rows in one mutation, spatial types (`Goodb.Spatial.PostgreSql` is empty).
+- **Planned**: `group by` (`ORM140`), inserting many rows in one mutation, a binary type (`bytea`), row locks, session values, spatial types (`Goodb.Spatial.PostgreSql` is empty).
 - **Partial**: NuGet packages are built and verified, but not published.
 - **Deferred**: non-SQL in-memory provider.
 - **Current limits**: no `enum` type; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row or condition in `on conflict ... update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no `on delete` choice on FKs (`NO ACTION`); no optional value collections, `struct` elements, separate tables, or single-item reads on value collections; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover).
