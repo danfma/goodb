@@ -39,9 +39,9 @@ public sealed class DomainReadUseCases
 
         var reservation = rows.Single();
 
-        await Assert.That(reservation.Room).IsEqualTo(new Room(roomId, name));
+        await Assert.That(reservation.Resource).IsEqualTo(new Room(roomId, name));
         await Assert.That(reservation.Day).IsEqualTo(day);
-        await Assert.That(reservation.Attendees.Count).IsEqualTo(2);
+        await Assert.That(reservation.Participants.Count).IsEqualTo(2);
         await Assert.That(reservation.IsAttendedBy(attendeeId)).IsTrue();
         await Assert.That(reservation.IsAttendedBy(Guid.NewGuid())).IsFalse();
     }
