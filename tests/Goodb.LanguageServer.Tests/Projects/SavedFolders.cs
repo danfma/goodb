@@ -1,0 +1,47 @@
+using Goodb.LanguageServer.Projects;
+using Goodb.SourceGeneration.Emit;
+
+namespace Goodb.LanguageServer.Tests.Projects;
+
+/// <summary>Projects that are saved nowhere: what a disk would hold, by path.</summary>
+internal sealed class SavedFolders : IProjectStore
+{
+    public Dictionary<string, string> Files { get; } = [];
+
+    /// <summary>The folders with a project file.</summary>
+    public HashSet<string> Projects { get; } = [];
+
+    /// <summary>Called before the files of a project are listed.</summary>
+    public Action OnList { get; set; } = () => { };
+
+    public List<string> Listed { get; } = [];
+
+    public ProjectFolder? NearestProject(string folder)
+    {
+        for (var next = folder; !string.IsNullOrEmpty(next); next = Path.GetDirectoryName(next))
+        {
+            if (Projects.Contains(next))
+            {
+                return ProjectFolder.From(next);
+            }
+        }
+
+        return null;
+    }
+
+    public ProjectBuild BuildOf(ProjectFolder folder) =>
+        new(folder, NamingConvention.SnakeCase, ChecksMigrations: true);
+
+    public IReadOnlyList<string> FilesOf(ProjectBuild project)
+    {
+        OnList();
+        Listed.Add(project.Folder);
+
+        return
+        [
+            .. Files.Keys.Where(x => project.RoleOf(x) is not null).Order(StringComparer.Ordinal),
+        ];
+    }
+
+    public string? Read(string path) => Files.GetValueOrDefault(path);
+}

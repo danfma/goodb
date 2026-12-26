@@ -1,0 +1,153 @@
+using Goodb.LanguageServer.Tests.Client;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.LanguageServer.Tests.Sessions;
+
+// Feature 039: what is published, and when.
+public sealed class DiagnosingTests
+{
+    [Test]
+    public async Task Tells_code_severity_source_range_and_version()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+
+        var found = await session.OpenDocument("shop.goql", Samples.Broken);
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM002");
+        await Assert.That(diagnostic["severity"]!.GetValue<int>()).IsEqualTo(1);
+        await Assert.That(diagnostic["source"]!.GetValue<string>()).IsEqualTo("goodbql");
+        await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("'Strin'");
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("4:8-4:13");
+    }
+
+    [Test]
+    public async Task A_file_that_closes_leaves_what_the_disk_has()
+    {
+        var project = new SampleProject();
+        project.Save("saved.goql", Samples.Broken);
+        await using var session = await EditorSession.Open(project);
+        await session.OpenDocument("shop.goql", "module shop; entity {");
+        await session.Told();
+
+        session.Close("shop.goql");
+
+        var told = await session.Told();
+        await Assert.That(told["shop.goql"]).IsEqualTo(string.Empty);
+
+        await session.OpenDocument("saved.goql", Samples.Schema.Replace("Customer", "Buyer"));
+        session.Close("saved.goql");
+
+        await Assert.That((await session.Told())["saved.goql"]).IsEqualTo("ORM002");
+    }
+
+    [Test]
+    public async Task Judges_the_whole_project_with_one_file_open()
+    {
+        var project = new SampleProject();
+        project.Save("schema/shop.goql", Samples.Schema);
+        project.Save(
+            "wrong.goql",
+            Samples.Unit.Replace("customer_by_id", "other").Replace("c.name", "c.nam")
+        );
+        await using var session = await EditorSession.Open(project);
+
+        var found = await session.OpenDocument("units.goql", Samples.Unit);
+
+        await Assert.That(found.Count).IsEqualTo(0);
+        await Assert.That((await session.Told())["wrong.goql"]).IsEqualTo("ORM011");
+    }
+
+    [Test]
+    public async Task In_a_burst_of_changes_the_last_wins_and_nothing_older_follows_it()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+        var large = Large(1500);
+        await session.OpenDocument("shop.goql", large);
+        var at = large.IndexOf("String", StringComparison.Ordinal);
+        var burst = new List<byte>();
+
+        // Versions 2 to 41, broken in the even ones, in one write.
+        for (var version = 2; version <= 41; version++)
+        {
+            var length = version % 2 == 0 ? 6 : 5;
+            var replacement = version % 2 == 0 ? "Strin" : "String";
+
+            burst.AddRange(
+                LanguageServerClient.Framed(
+                    session.ChangeMessage(
+                        "shop.goql",
+                        session.Edit("shop.goql", at, length, replacement)
+                    )
+                )
+            );
+        }
+
+        session.Client.SendRaw([.. burst]);
+
+        var last = await session.DiagnosticsOf("shop.goql");
+        var after = await session.Client.Drain(TimeSpan.FromSeconds(1));
+        var versions = Versions(session);
+
+        await Assert.That(last.Count).IsEqualTo(0);
+        await Assert.That(after.Count).IsEqualTo(0);
+        await Assert.That(versions).IsInOrder();
+        await Assert.That(versions.Count).IsLessThan(10);
+    }
+
+    [Test]
+    public async Task Typing_without_a_pause_is_answered_on_the_way()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+        var large = Large(3000);
+        await session.OpenDocument("shop.goql", large);
+        var at = large.IndexOf("String", StringComparison.Ordinal);
+        var onTheWay = 0;
+
+        for (var key = 0; key < 120; key++)
+        {
+            var isBroken = key % 2 == 0;
+
+            session.SendChanges(
+                "shop.goql",
+                session.Edit("shop.goql", at, isBroken ? 6 : 5, isBroken ? "Strin" : "String")
+            );
+
+            onTheWay += (await session.Client.Drain(TimeSpan.FromMilliseconds(15))).Count;
+        }
+
+        await session.DiagnosticsOf("shop.goql");
+
+        await Assert.That(onTheWay).IsGreaterThan(0);
+        await Assert.That(Versions(session)).IsInOrder();
+    }
+
+    [Test]
+    public async Task Answers_while_it_diagnoses()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+        session.Send("shop.goql", Large(8000));
+        await Task.Delay(100);
+
+        await Assert.That(await session.Leave()).IsTrue();
+    }
+
+    private static List<int> Versions(EditorSession session) =>
+        [
+            .. session
+                .Client.Taken.Where(x =>
+                    x["method"]?.ToString() == LanguageServerClient.Diagnostics
+                )
+                .Select(x => x["params"]!["version"]!.GetValue<int>()),
+        ];
+
+    private static string Large(int entities) =>
+        Samples.Schema
+        + string.Concat(
+            Enumerable
+                .Range(0, entities)
+                .Select(x => $"entity Thing{x} {{\n  @primary id: Uuid;\n  name: String;\n}}\n")
+        );
+}

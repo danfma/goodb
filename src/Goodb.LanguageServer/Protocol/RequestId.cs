@@ -1,0 +1,16 @@
+namespace Goodb.LanguageServer.Protocol;
+
+/// <summary>What a response repeats of its request: a number or a text, kept as the client wrote it.</summary>
+internal readonly record struct RequestId
+{
+    private RequestId(byte[] raw) => Raw = raw;
+
+    public ReadOnlyMemory<byte> Raw { get; }
+
+    /// <summary>The id of an answer to a message whose own cannot be read.</summary>
+    public static RequestId Unknown { get; } = new("null"u8.ToArray());
+
+    /// <summary>The id of a request, or <see cref="Unknown"/> when it is neither a number nor a text.</summary>
+    public static RequestId From(JsonValue value) =>
+        value.IsNumber || value.IsText ? new RequestId(value.Raw.ToArray()) : Unknown;
+}

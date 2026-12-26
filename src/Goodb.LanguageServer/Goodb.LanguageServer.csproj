@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Description>Goodb ORM — language server for GoodbQL: what the build says of a project, while its files are written.</Description>
+    <PackageId>Goodb.LanguageServer</PackageId>
+    <!-- The name of the command, of the tool package and of the published executable alike. -->
+    <AssemblyName>goodb-language-server</AssemblyName>
+    <ToolCommandName>goodb-language-server</ToolCommandName>
+    <PackAsTool>true</PackAsTool>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- A trimming or AOT warning fails the publish: the root of the repository treats warnings as errors. -->
+  <PropertyGroup>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- The publish folder has the executable alone. -->
+  <PropertyGroup>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Goodb.LanguageServer.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Goodb.Language/Goodb.Language.csproj" />
+  </ItemGroup>
+</Project>
