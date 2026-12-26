@@ -86,9 +86,18 @@ internal sealed class ReplayedSchemaRules
             return null;
         }
 
-        var key = EntityColumns.SingleKey(entity.Model) is { } member
-            ? (member.DslType, EntityColumns.ValueColumn(member, _database.Convention))
-            : ((string, string)?)null;
+        var columns = _database
+            .References.TargetsOf(entity, entity.Model)
+            .KeyOf(entity.Model, _database.Convention)
+            .Columns;
+
+        var key =
+            columns.Count > 0
+                ? (
+                    string.Join(",", columns.Select(x => x.DslType)),
+                    string.Join(",", columns.Select(x => x.Column))
+                )
+                : ((string, string)?)null;
 
         return new TargetSignature(
             entity.QualifiedName,
@@ -176,8 +185,23 @@ internal sealed class ReplayedSchemaRules
         {
             var (owner, member) = fill.Key;
 
-            if (
-                _database.References.TargetOf(owner, member) is { } target
+            var target = _database.References.TargetOf(owner, member);
+
+            if (target is not null && EntityColumns.HasCompositeKey(target.Model))
+            {
+                migration.Report(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.SeveralColumnsForOneValue,
+                        fill.Value.Location,
+                        new EquatableArray<string>([
+                            $"{owner.Name}.{member} refers to {target.Name}, whose key is of several columns, so "
+                                + "no one value fills it; add it optional and fill its columns with SQL",
+                        ])
+                    )
+                );
+            }
+            else if (
+                target is not null
                 && EntityColumns.SingleKey(target.Model) is { } key
                 && ExistingRowFills.ProblemOf(owner.Name, key with { Name = member }, fill.Value)
                     is { } problem
@@ -281,7 +305,7 @@ internal sealed class ReplayedSchemaRules
                     table,
                     entity.Name,
                     entity.Model.Properties.Any(x => x.IsPrimary),
-                    KeptConstraints(entity.Model)
+                    KeptConstraints(entity)
                 )
             );
         }
@@ -290,12 +314,13 @@ internal sealed class ReplayedSchemaRules
     }
 
     // The constraints of a kept entity whose names its table has.
-    private List<KeptConstraint> KeptConstraints(EntityModel model)
+    private List<KeptConstraint> KeptConstraints(ReplayedEntity entity)
     {
+        var targets = _database.References.TargetsOf(entity, entity.Model);
         var kept = new List<KeptConstraint>();
         var position = 0;
 
-        foreach (var (constraint, owner) in model.Constrained())
+        foreach (var (constraint, owner) in entity.Model.Constrained())
         {
             var kind = constraint.Kind switch
             {
@@ -315,8 +340,8 @@ internal sealed class ReplayedSchemaRules
                 kept.Add(
                     new KeptConstraint(
                         kind,
-                        model.NameOf(constraint, owner, _database.Convention),
-                        CoverageOf(model, constraint, owner, position)
+                        entity.Model.NameOf(constraint, owner, targets, _database.Convention),
+                        CoverageOf(entity.Model, targets, constraint, owner, position)
                     )
                 );
             }
@@ -328,6 +353,7 @@ internal sealed class ReplayedSchemaRules
     // A key is the one of its table, and a 'unique' is its columns; anything else is a thing of its own.
     private NameCoverage CoverageOf(
         EntityModel entity,
+        ReferenceTargets targets,
         ConstraintModel constraint,
         PropertyModel? owner,
         int position
@@ -339,7 +365,9 @@ internal sealed class ReplayedSchemaRules
                 EntityColumns.ValueColumn(owner, _database.Convention),
             ]),
             ConstraintKind.Unique => NameCoverage.UniqueOver(
-                constraint.Targets.Select(x => entity.ColumnOf(x, _database.Convention))
+                constraint.Targets.SelectMany(x =>
+                    entity.ColumnsOf(x, targets, _database.Convention)
+                )
             ),
             _ => NameCoverage.ItsOwn(position),
         };

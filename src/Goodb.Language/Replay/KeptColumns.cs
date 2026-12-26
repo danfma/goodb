@@ -37,7 +37,12 @@ internal static class KeptColumns
             property.Default,
             property.IsConcurrency,
             Target: null,
-            UniquesOverAlone(entity, name, convention),
+            UniquesOverAlone(
+                entity,
+                name,
+                migration.Database.References.TargetsOf(entity, model),
+                convention
+            ),
             migration.Label
         );
     }
@@ -60,43 +65,59 @@ internal static class KeptColumns
             return null;
         }
 
-        if (EntityColumns.SingleKey(target.Model) is not { } key)
+        if (!EntityColumns.HasIdentity(target.Model))
         {
             migration.Refuse(
                 location,
-                $"{entity.Name}.{reference.Name} refers to {target.Name}, which has no key of one member."
+                $"{entity.Name}.{reference.Name} refers to {target.Name}, which has no key that it can hold."
             );
 
             return null;
         }
 
         var convention = migration.Database.Convention;
+        var targets = migration.Database.References.TargetsOf(entity, entity.Model);
+        var columns = targets.ColumnsOf(reference, convention);
+        var isComposite = columns.Count > 1;
+
+        var parts = columns
+            .Select(x => new KeptPart(
+                x.Column,
+                isComposite ? x.Referenced : string.Empty,
+                x.DslType
+            ))
+            .ToList();
 
         return new KeptColumn(
             entity.Module.Name,
             entity.Name,
             reference.Name,
-            EntityColumns.ForeignKeyColumn(reference, convention),
-            key.DslType,
+            parts[0].Column,
+            parts[0].Type,
             Default: null,
             IsConcurrency: false,
             new KeptTarget(target.QualifiedName, target.Name),
-            UniquesOverAlone(entity, reference.Name, convention),
+            UniquesOverAlone(entity, reference.Name, targets, convention),
             migration.Label
-        );
+        )
+        {
+            Referenced = parts[0].Referenced,
+            More = new EquatableArray<KeptPart>([.. parts.Skip(1)]),
+        };
     }
 
     // The names of each 'unique' over the member alone, which stay with its column.
     private static EquatableArray<string> UniquesOverAlone(
         ReplayedEntity entity,
         string member,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         new([
             .. entity
                 .Model.Constrained()
                 .Where(x => MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, member))
-                .Select(x => entity.Model.NameOf(x.Constraint, x.Owner, convention))
+                .Select(x => entity.Model.NameOf(x.Constraint, x.Owner, targets, convention))
                 .Distinct(System.StringComparer.Ordinal),
         ]);
 }

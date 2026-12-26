@@ -254,7 +254,9 @@ internal sealed class MigrationRecorder(
         var state = directory.Replay(recorded).Final;
         var catalog = database.TablesOf(session);
         var live = state.Identities.Select(x => x.Id).ToHashSet();
-        var kept = state.Columns.ToLookup(x => $"{x.Module}.{x.Entity}", x => x.Column);
+        var kept = state
+            .Columns.SelectMany(x => x.Parts, (column, part) => (Column: column, part.Column))
+            .ToLookup(x => $"{x.Column.Module}.{x.Column.Entity}", x => x.Item2);
         var missing = new List<string>();
         var notes = new List<string>();
 
