@@ -24,6 +24,6 @@ internal interface IMigrationDatabase
 
     IScriptText ScriptText(HistorySchema schema);
 
-    /// <exception cref="InvalidOperationException">The session is not of this kind of database.</exception>
+    /// <summary>Looks at the tables of a database through a session of this kind.</summary>
     ITableLookup TablesOf(IDbSession session);
 }

@@ -2,7 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Translation.PostgreSql;
 
 /// <summary>A column as it was and as it is to be.</summary>
 internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After);

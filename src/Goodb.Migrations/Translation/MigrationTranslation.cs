@@ -139,15 +139,11 @@ internal sealed class MigrationTranslation
 
         var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
 
-        foreach (var drop in DropsOf(declare, _tables, after, MemberOrigins.Of(unit)))
-        {
-            migration.Add(declare, [new DropStated(drop)], _tables, after);
-        }
+        var drops = DropsOf(declare, _tables, after, MemberOrigins.Of(unit))
+            .Select(x => new DropStated(x))
+            .ToList();
 
-        foreach (var block in blocks)
-        {
-            migration.Add(block, _tables);
-        }
+        migration.AddDeclared(declare, drops, blocks, _tables, after);
 
         _evolution.TakeAsMade(unit.After, after);
         _tables = after;
@@ -226,17 +222,36 @@ internal sealed class MigrationTranslation
             _units.Add(new TranslatedUnit([.. sourced], before, after));
         }
 
-        // SQL of a person changes no table of the model.
-        public void Add(SqlBlock block, IReadOnlyList<PhysicalTable> tables)
+        // One unit for the whole of it: what the SQL of a person leaves halfway is not known.
+        public void AddDeclared(
+            Declare declare,
+            IReadOnlyList<DropStated> drops,
+            IReadOnlyList<SqlBlock> blocks,
+            IReadOnlyList<PhysicalTable> before,
+            IReadOnlyList<PhysicalTable> after
+        )
         {
-            if (!block.Dialects.HasFlag(database.Dialect))
-            {
-                _skipped.Add(LineOf(block));
+            List<SourcedChange> changes =
+            [
+                .. drops.Select(x => new SourcedChange(x, Source(declare))),
+                .. blocks.Where(RunsHere).Select(x => new SourcedChange(Sql(x), Source(x))),
+            ];
 
-                return;
+            if (changes.Count > 0)
+            {
+                _last = changes[^1].Source;
             }
 
-            Add(block, [new RunSql(block.Dialects, block.Body)], tables, tables);
+            _units.Add(new TranslatedUnit(changes, before, after));
+        }
+
+        // SQL of a person outside a 'declare' changes no table of the model.
+        public void Add(SqlBlock block, IReadOnlyList<PhysicalTable> tables)
+        {
+            if (RunsHere(block))
+            {
+                Add(block, [Sql(block)], tables, tables);
+            }
         }
 
         // Told at the last statement before it that changed the model.
@@ -257,8 +272,22 @@ internal sealed class MigrationTranslation
 
         public TranslatedMigration Result() => new(file, _units, _problem, _skipped);
 
+        private bool RunsHere(SqlBlock block)
+        {
+            if (block.Dialects.HasFlag(database.Dialect))
+            {
+                return true;
+            }
+
+            _skipped.Add(LineOf(block));
+
+            return false;
+        }
+
         private StatementSource Source(ChangeStatement statement) =>
             StatementSource.From($"{_fileName}({LineOf(statement)})");
+
+        private static RunSql Sql(SqlBlock block) => new(block.Dialects, block.Body);
 
         private static int LineOf(ChangeStatement statement) =>
             statement.Location.LineSpan.Start.Line + 1;

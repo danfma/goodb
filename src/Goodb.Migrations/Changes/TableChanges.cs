@@ -69,7 +69,7 @@ internal sealed class MoveTable : DatabaseChange
 }
 
 /// <summary>
-/// Renames a table. The names of its constraints stay: <see cref="PostgreSql.DerivedNames"/> gives the changes that rename those
+/// Renames a table. The names of its constraints stay: the database says which changes rename those
 /// that were derived from the name of the table.
 /// </summary>
 internal sealed class RenameTable : DatabaseChange

@@ -1,6 +1,6 @@
 using Goodb.Migrations.Changes;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Translation.PostgreSql;
 
 /// <summary>The places of the changes of one unit, in the order in which they run.</summary>
 internal enum ChangePhase

@@ -89,6 +89,8 @@ What SQLite still needs:
   the history records.
 - `IRunLock` is a lock of a session that lives through several transactions and can be asked about. SQLite has no
   advisory lock: what takes its place is to be decided.
+- The comparison of a schema with the replayed one (`Authoring/Comparison`), which `create` and `status` share, still writes
+  its checks and defaults as PostgreSQL does.
 - `ORM244` is told from the SQLSTATE of the failure, and `HistorySchema` holds the name rules of PostgreSQL.
 - `PreparedMigration` asks the writer whether a `sql` block is one statement, and `MigrationRefusal` words some failures
   as PostgreSQL's.
