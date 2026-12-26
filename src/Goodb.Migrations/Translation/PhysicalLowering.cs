@@ -26,7 +26,7 @@ internal static class PhysicalLowering
     )
     {
         var now = EntitiesOf(state, convention).ToList();
-        var targets = new Targets(now, later, convention);
+        var targets = new Targets(now, state.Targets, later, convention);
         var kept = state.Columns.ToLookup(x => (x.Module, x.Entity));
 
         return
@@ -130,7 +130,9 @@ internal static class PhysicalLowering
                 .Select(x => new StateReference(
                     x,
                     entity.KeptReferences?.FirstOrDefault(y => y.Member == x.Name),
-                    entity.IsKept ? null : targets.Of(entity.Module, x.TargetEntity)
+                    entity.IsKept
+                        ? null
+                        : targets.Of(QualifiedEntityName.From(entity.Module, model.Name), x)
                 )),
         ];
 
@@ -328,38 +330,51 @@ internal static class PhysicalLowering
         public bool IsKept => KeptReferences is not null;
     }
 
-    // What a reference means: an entity of its module, as it is now or else as it comes later.
+    // What a reference means: the entity that the state says, or else the one of its name in its module, as it is now
+    // or as it comes later.
     private sealed class Targets(
         IReadOnlyList<StateEntity> now,
+        IReadOnlyList<ReferenceTarget> bound,
         IEnumerable<SchemaState> later,
         NamingConvention convention
     )
     {
-        public (StateEntity Entity, bool IsThere)? Of(string module, string name)
+        private readonly Dictionary<
+            (QualifiedEntityName Owner, string Member),
+            QualifiedEntityName
+        > _bound = bound.ToDictionary(x => (x.Owner, x.Member), x => x.Target);
+
+        public (StateEntity Entity, bool IsThere)? Of(
+            QualifiedEntityName owner,
+            ReferenceModel reference
+        )
         {
-            if (Among(now, module, name) is { } here)
+            if (_bound.TryGetValue((owner, reference.Name), out var target))
             {
-                return (here, true);
+                return Among(now, target) is { } here ? (here, true) : null;
+            }
+
+            var awaited = QualifiedEntityName.From(owner.Module, reference.TargetEntity);
+
+            if (Among(now, awaited) is { } declared)
+            {
+                return (declared, true);
             }
 
             foreach (var state in later)
             {
-                if (Among([.. EntitiesOf(state, convention)], module, name) is { } coming)
+                if (Among([.. EntitiesOf(state, convention)], awaited) is { } coming)
                 {
                     return (coming, false);
                 }
             }
 
-            // On its way to another module, to which its referrers follow before the migration ends.
-            return now.FirstOrDefault(x => x.Model.Name == name) is { } elsewhere
-                ? (elsewhere, true)
-                : null;
+            return null;
         }
 
         private static StateEntity? Among(
             IReadOnlyList<StateEntity> entities,
-            string module,
-            string name
-        ) => entities.FirstOrDefault(x => x.Module == module && x.Model.Name == name);
+            QualifiedEntityName name
+        ) => entities.FirstOrDefault(x => x.Module == name.Module && x.Model.Name == name.Entity);
     }
 }
