@@ -28,10 +28,12 @@ src/Goodb.Migrations/        net10.0; references Goodb.Language
     Planning/ Writing/       directory on disk
     Rebasing/ Files/
   Translation/               the steps of a replay -> tables before and after -> database changes, with the port for
-    PostgreSql/              what a database decides of it, and what PostgreSQL decides
-  Changes/                   the database changes, neutral; PostgreSql/ for their SQL
+    PostgreSql/ Sqlite/      what a database decides of it, and what each of the two decides
+  Changes/                   the database changes, neutral; PostgreSql/ for their SQL, Sqlite/ for those that are only of
+    PostgreSql/ Sqlite/      SQLite, whose SQL is chosen where it is applied
   Applying/                  a directory prepared for a database, the order that database got it in, apply and script,
-    PostgreSql/              behind ports; PostgreSql/ for the lock, the history, the SQL and the looking up of tables
+    PostgreSql/ Sqlite/      behind ports; one of each for the lock, the history, the SQL and the looking up of tables, and
+                             in Sqlite/ the rebuild of a table with its guards
   Recording/                 baseline and mark
   Status/                    status
   (Baseline/, History/, MigrationDdl/ and the files at the root are the JSON engine, which goes in H)
@@ -73,41 +75,27 @@ gets its own position and diagnostic types; C# emission stays in the generator.
    `@default` the generator already writes it into the SQL as each provider stores it (`ColumnDefaults`, `RenderFilled`,
    029). Data statements use that.
 
-## What piece I still meets
+## The databases behind the ports
 
 A database is behind `Applying/IMigrationDatabase`, which gives what is its own: the decisions of the translation
 (`Translation/IDatabaseTranslation`: what it keeps of a table, when names clash, which changes take the tables of one
 state to the next), the writer of those changes, the lock, the history, the script and the looking up of tables.
-`Translation/PostgreSql` and `Applying/PostgreSql` are what PostgreSQL gives. A translation carries, for each unit, the
-tables before and after it, which a database that rebuilds a table needs.
+`Translation/PostgreSql` and `Applying/PostgreSql` are what PostgreSQL gives, and `Translation/Sqlite` and
+`Applying/Sqlite` what SQLite does. A change of SQLite carries its table before and after it, which a rebuild needs.
 
-What SQLite still needs:
+What the ports still leave, now that SQLite is behind them:
 
-- `IChangeWriter` writes all the SQL before a database is opened, from the changes alone. SQLite has to look at the real
-  table to choose between altering it in place and rebuilding it, and a refused statement has to lead to the rebuild:
-  running one whole migration has to move behind a port, with the `foreign_key_check` before its commit and the SQL that
-  the history records.
-- `IRunLock` is a lock of a session that lives through several transactions and can be asked about. SQLite has no
-  advisory lock: what takes its place is to be decided.
-- That port has to get the units and not the changes alone: `PreparedDirectory` flattens them today, so the tables before
-  and after do not reach what runs. Nor do they say which column became which, or what the existing rows get, and a
-  rebuild copies rows by both: `MemberOrigins` and the fills go with them.
-- Switching the foreign keys off does nothing on SQLite inside a transaction, and `MigrationRun` begins one before it
-  prepares the session. It also records the SQL before running it, when SQLite does not know yet what will run.
-- A reference whose target is created by a later statement has no foreign key in the `PhysicalTable` of its own creation,
-  only the name of the member in `References`: the key comes with the target, and would be a rebuild of a table just
-  created. The table has to say which keys wait for their target.
-- `PreparedMigration.Unwritable` stops `apply` and `script` alike. A rebuild is refused by `script` alone, and
-  `IScriptText` cannot refuse.
 - `MigrationApplier` and `MigrationScript` take the database and, apart from it, migrations prepared for one: with two
   databases they have to come from the same place.
-- Some of `Translation/PostgreSql` is of the language and not of PostgreSQL, and moves up before it is written twice: the
-  pairing of columns by member, the refusals of `ORM243`, and the finding of two keys or two columns of one name.
+- A rebuild is a statement whose SQL is only known where it runs: `SqliteStatementExecution` and `SqliteScriptText` tell it
+  by its type. With a third database, running one whole migration moves behind a port.
+- `TranslatedUnit` holds the tables before and after each unit, and nothing but tests reads them.
+- Finding two keys or two columns of one name is written for each database.
 - `DropConstraint.OthersRemain` is there for the `unique`s that PostgreSQL folds, and `SchemaNames` takes `public` for a
   schema of every database.
-- `ORM244` is told from the SQLSTATE of the failure, and `HistorySchema` holds the name rules of PostgreSQL.
+- `RowsThatRefuse` asks for a SQLSTATE, which SQLite does not have, and `HistorySchema` holds the name rules of PostgreSQL.
 - `PreparedMigration` asks the writer whether a `sql` block is one statement, and `MigrationRefusal` words some failures
-  as PostgreSQL's.
+  as PostgreSQL's. What a `declare` drops is named as PostgreSQL names it, also on SQLite.
 
 ## Phases
 

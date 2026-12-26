@@ -1142,18 +1142,26 @@ Where the text above did not decide, the reading that cannot lose anything was t
 - **Every migration in a transaction runs with foreign keys off**, not only one that rebuilds: a `sql` block may rebuild a
   table by hand, and with them on its `DROP TABLE` would delete the rows that cascade from it. They are checked before the
   commit: a row without its parent refuses (`ORM244`), but for one that was there before the migration, in a table that
-  nothing rebuilt. So a `sql` `DELETE` that counts on `ON DELETE CASCADE` is refused, not done. A migration
+  nothing rebuilt. That row is known by its number, its table and its column: under a new name of one of these it counts
+  as new, and refuses. So a `sql` `DELETE` that counts on `ON DELETE CASCADE` is refused, not done. A migration
   `without transaction` runs with them on.
+- **A foreign key to a table that is not there refuses every migration in a transaction** (`ORM249`), also one that was so
+  before it: every write to its table fails until it is mended, by hand or in a `sql` block of that migration.
 - **A `drop` of a table is guarded as a rebuild is**: a column that the files do not have, or a view or a trigger of
   another table that refers to it, refuses (`ORM249`). A rebuild refuses such a trigger too.
 - **A constraint that is dropped by name is checked**: what `DROP CONSTRAINT` took away must be that foreign key, or that
   `check`, and nothing else (no other rule, no `NOT NULL` of a column). Otherwise the statement is undone and the table
-  rebuilt: SQLite takes the first constraint of a name, which may be another.
+  rebuilt: SQLite takes the first constraint of a name, which may be another. A reference that is renamed keeps the name of
+  its key, so two keys of one name need nothing made by hand. A script cannot rebuild, and stops there.
+- **A constraint that is not found is not missing when the table holds something that was not understood**, as a key with
+  `ON DELETE CASCADE`: the table would be rebuilt, which refuses it (`ORM249`). Dropping it in a `sql` block goes before.
 - **`remove constraint` is never scripted** (`ORM243`): it removes what is there, which a script cannot look for.
 - A rebuild keeps the row id of each row and the highest number that a `@generated` key has given. What `ANALYZE` measured
   is not kept.
 - **The lock of a run** is the file `<database>.goodb-lock`, held open without sharing, which the system gives up with the
-  process; it is left behind. A database in memory is locked within its process. `status` takes no lock.
+  process; it is left behind. A database in memory is locked within its process. `status` takes no lock. That the file is
+  deleted during a run is not noticed: a second run could then begin, and two runs of a migration `without transaction`
+  could both run it.
 - **The history** is `goodb_migration_history`; under another name for its schema, `<name>_migration_history`. A table of
   that name that lacks its columns is refused (`ORM246`), also when it is empty.
 - A table without a column is not created until a later statement gives it one.
@@ -1551,6 +1559,9 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | K | Literals of dates, times and `Uuid` in `where` (no change outside of the compiler of units) | A | The refusal behind `ORM065` for those types | A filter by each finds the row a parameter finds |
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
 | M | Grammars and editor support for `.goml` | D | — | `tooling/grammar` fixtures |
+
+**I is done**: `Translation/Sqlite`, `Changes/Sqlite` and `Applying/Sqlite` of `Goodb.Migrations`, beside
+`SqliteMigrationDdl`, which H removes with the other JSON engine. What it left is in the [plan](plan.md#the-databases-behind-the-ports).
 
 **G is done**, in two halves. The second makes the steps of the replay into operations (`Goodb.Migrations/Translation`),
 from the states around each statement, and adds `status`, `baseline`, `mark` and the check of the order of a database.
