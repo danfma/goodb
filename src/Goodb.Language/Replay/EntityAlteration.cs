@@ -185,7 +185,14 @@ internal sealed class EntityAlteration
             Database.ReleaseReference(_entity, name);
         }
 
-        _migration.ReferenceFills.Remove((_entity, name));
+        var isJudgedLater = MayBeOfOtherKey(model, name);
+        _migration.Forget(_entity, name);
+
+        if (isJudgedLater)
+        {
+            _migration.LaterKeys[(_entity, name)] = location;
+        }
+
         Replace(model, location);
         ExistingRowFills.Apply(_migration, _entity, change.Member);
 
@@ -353,13 +360,21 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        Refuse(
-            location,
-            $"{_entity.Name}.{name} would be held by other columns than it is; write it with 'declare'."
-        );
+        _migration.RefuseOtherColumns(_entity, name, location);
 
         return true;
     }
+
+    // Whether only the end of the migration says if the member is held by other columns: what it refers to is not there
+    // yet, and it had a column of its own, or was waiting to be judged already.
+    private bool MayBeOfOtherKey(EntityModel model, string name) =>
+        !_migration.IsDeclared
+        && IsOfLaterEntity(model, name)
+        && (
+            Database.References.TargetOf(_entity, name) is not null
+            || !IsReference(Model, name)
+            || _migration.LaterKeys.ContainsKey((_entity, name))
+        );
 
     // Whether a reference is written with another name than it had, of no entity that is there: one that comes later.
     private bool IsOfLaterEntity(EntityModel model, string name) =>
@@ -431,6 +446,7 @@ internal sealed class EntityAlteration
 
         Database.RenameReference(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
+        Rekey(_migration.LaterKeys, from, to);
         Replace(model, location);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
         _entity.Traces[to] = _migration.Trace(location, "named");
@@ -471,7 +487,7 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        _migration.ReferenceFills.Remove((_entity, name));
+        _migration.Forget(_entity, name);
         Database.AddColumn(_entity, column, Database.Touch(location));
         Replace(Without(name), location);
         _entity.Traces[name] = _migration.Trace(location, "kept");
@@ -509,7 +525,7 @@ internal sealed class EntityAlteration
         }
         else
         {
-            _migration.ReferenceFills.Remove((_entity, name));
+            _migration.Forget(_entity, name);
             Database.DropKeptReference(_entity, name);
             Replace(Without(name), location);
         }
