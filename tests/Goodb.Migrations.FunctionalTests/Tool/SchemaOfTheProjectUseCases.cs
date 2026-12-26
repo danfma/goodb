@@ -170,6 +170,32 @@ public sealed class SchemaOfTheProjectUseCases
     }
 
     [Test]
+    public async Task Apply_builds_a_project_only_when_told_which_and_then_names_the_functions_that_are_missing()
+    {
+        const string missing = "the database does not have the function";
+
+        using var solution = new UserSolution();
+        solution.AddProject(
+            "App",
+            UserSolution.Tasks + "\nfunction slug(value: String): String = \"public.slug\";\n"
+        );
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "init");
+
+        // In the folder of the project, as a deployment may run.
+        var alone = await run.ApplyAsync();
+        await Assert.That(alone.Output).Contains("Applied: 0001_init").Because(alone.Transcript);
+        await Assert.That(alone.Transcript).DoesNotContain("Building");
+        await Assert.That(alone.Transcript).DoesNotContain(missing);
+
+        var named = await run.ApplyAsync("--project", ".");
+        await Assert.That(named.Error).Contains(missing).Because(named.Transcript);
+        await Assert.That(named.Error).Contains("slug");
+    }
+
+    [Test]
     public async Task A_schema_that_comes_in_a_package_is_read_too()
     {
         using var solution = new UserSolution();

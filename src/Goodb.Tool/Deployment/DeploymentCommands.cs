@@ -22,14 +22,14 @@ namespace Goodb.Tool.Deployment;
 internal static class DeploymentCommands
 {
     /// <summary>
-    /// Apply pending migrations to the database. Works from the migration files alone; with a project it then says which
-    /// declared functions the database does not have.
+    /// Apply pending migrations to the database. Works from the migration files alone; with --project it then says
+    /// which declared functions the database does not have.
     /// </summary>
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="allowDestructive">Allow applying migrations that drop data.</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
-    /// <param name="project">A .csproj or its folder (default: the one project of the current folder, if any).</param>
+    /// <param name="project">A .csproj or its folder, to look for the functions that it declares (default: none).</param>
     /// <param name="noBuild">Read the assembly that is there instead of building the project.</param>
     /// <param name="configuration">Build configuration of the project.</param>
     /// <param name="framework">Target framework, for a project that has several.</param>
@@ -68,16 +68,23 @@ internal static class DeploymentCommands
         if (report.Refusal is { } refusal)
         {
             ProblemPresenter.Show(refusal);
+
+            return 1;
         }
-        else if (report.Applied.Count == 0)
+
+        if (report.Applied.Count == 0)
         {
             Console.WriteLine("Already up to date.");
         }
 
         var request = new ProjectRequest(project, noBuild, configuration, framework);
-        await WarnOfMissingFunctionsAsync(target, directory, request, cancellationToken);
 
-        return report.Refusal is null ? 0 : 1;
+        if (request.IsGiven)
+        {
+            await WarnOfMissingFunctionsAsync(target, directory, request, cancellationToken);
+        }
+
+        return 0;
     }
 
     // 043: what the project declares of functions and the database lacks. It is a warning, and so is every reason for
@@ -91,11 +98,6 @@ internal static class DeploymentCommands
     {
         try
         {
-            if (!request.IsGiven && !ProjectFile.IsInCurrentFolder())
-            {
-                return;
-            }
-
             var sources = ProjectSchema.Read(await ProjectBuild.OfAsync(request, Console.Error));
 
             var missing = await new MigrationStatusReader(

@@ -292,8 +292,8 @@ catalogue allows; `apply` then says the error of the database with the same code
 
 On PostgreSQL, `status` says which [functions that the schema declares](goodbql-schema.md#functions-of-the-database) the
 database does not have, by name and types of the parameters, and `status --check` fails for them. It asks the database to
-resolve each call, without running it, so it needs the project and a connection. `apply` ends by saying the same as a
-warning when it has a project: that of `--project`, or one in the current folder.
+resolve each call, without running it, so it needs the project and a connection. `apply`
+builds no project of its own accord; with `--project` it ends by saying the same as a warning.
 
 ## Scripts For Another Tool
 

@@ -87,9 +87,9 @@ nothing.
 - **FR-030**: `status` with a database and a project says which declared functions ([042](../042-functions/spec.md)) the
   database of PostgreSQL does not have, by name and types of the parameters: it asks the database to resolve a call with
   those types (`PREPARE`), which runs nothing. `status --check` fails for them.
-- **FR-031**: `apply` ends by saying the same as a warning, when it has a project: the one of `--project`, or the one of
-  the current folder. Without one it works from the migrations alone, as before; a project that cannot be built or read
-  is a warning and changes no exit code.
+- **FR-031**: `apply` with `--project` (or another option of the project) ends by saying the same as a warning. Without it
+  `apply` works from the migrations alone, as before, also in the folder of a project: a deployment builds nothing. A
+  project that cannot be built or read is a warning and changes no exit code.
 
 ## Diagnostics
 
