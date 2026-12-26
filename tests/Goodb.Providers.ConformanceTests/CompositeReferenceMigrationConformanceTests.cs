@@ -37,6 +37,9 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
     private const string Tickets = "SELECT * FROM hall.ticket ORDER BY id";
 
+    private const string Exchange =
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+
     // A key of two levels, with a row that holds all of it.
     private const string Deep = """
         create module hall;
@@ -250,6 +253,143 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
     }
 
+    // The parts are called as they were when they come back, so that each ticket is of the seat that it was of.
+    [Test]
+    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
+    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    public async Task Parts_that_exchange_their_names_and_back_leave_a_kept_reference_its_seats(
+        string keep,
+        string restore
+    )
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            keep,
+            Exchange,
+            Exchange,
+            restore
+        );
+
+        await Assert.That(await SeatsByNameAsync(database)).IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    [Test]
+    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
+    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    public async Task Parts_that_exchanged_their_names_hold_a_kept_reference_back(
+        string keep,
+        string restore
+    )
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
+
+        var report = await applier.ApplyAsync(Directory(Created, Rows, keep, Exchange));
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(async () =>
+                await applier.ApplyAsync(Directory(Created, Rows, keep, Exchange, restore))
+            )
+            .Throws<Exception>()
+            .WithMessageContaining("parts of the key of Seat were renamed since");
+
+        await Assert.That(await database.RowsAsync(Tickets)).IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    // The 'run' says what the columns hold: here, that they are those of the same parts under their new names.
+    [Test]
+    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
+    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    public async Task A_declare_gives_a_kept_reference_the_new_names_of_its_parts(
+        string keep,
+        string restore
+    )
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            keep,
+            Exchange,
+            $$"""
+            declare { {{restore}} } run {
+              sql {
+                ALTER TABLE hall.ticket RENAME COLUMN seat_row TO aside;
+                ALTER TABLE hall.ticket RENAME COLUMN seat_column TO seat_row;
+                ALTER TABLE hall.ticket RENAME COLUMN aside TO seat_column;
+                ALTER TABLE hall.ticket ALTER COLUMN seat_row SET NOT NULL, ALTER COLUMN seat_column SET NOT NULL;
+                ALTER TABLE hall.ticket ADD CONSTRAINT ticket_seat_column_seat_row_fkey
+                  FOREIGN KEY (seat_column, seat_row) REFERENCES hall.seat ("column", "row");
+              }
+            }
+            """
+        );
+
+        // What was the row is the column now.
+        await Assert.That(await SeatsByNameAsync(database)).IsEquivalentTo(["10|2|1", "11|1|2"]);
+    }
+
+    // The columns of the reference are named after the members, so an exchange of '@column' leaves them.
+    [Test]
+    public async Task A_reference_to_its_own_entity_is_kept_after_its_parts_exchange_their_columns()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module hall;
+            create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
+            sql { INSERT INTO hall.seat VALUES (1, 2, NULL, NULL), (2, 1, 1, 2); }
+            """,
+            """
+            alter entity Seat {
+              alter row: Int @column("aside");
+              alter column: Int @column("row");
+              alter row: Int @column("column");
+              keep beside;
+            }
+            """,
+            "alter entity Seat { restore beside: Seat?; }"
+        );
+
+        // The member 'row' is in "column".
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT \"column\", \"row\", beside_row, beside_column FROM hall.seat ORDER BY 1"
+                )
+            )
+            .IsEquivalentTo(["1|2||", "2|1|1|2"]);
+    }
+
+    [Test]
+    public async Task A_reference_to_its_own_entity_is_kept_before_its_parts_exchange_their_names()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module hall;
+            create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
+            sql { INSERT INTO hall.seat VALUES (1, 2, NULL, NULL), (2, 1, 1, 2); }
+            """,
+            Exchange.Replace("Seat { ", "Seat { keep beside; "),
+            Exchange,
+            "alter entity Seat { restore beside: Seat?; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT \"row\", \"column\", beside_row, beside_column FROM hall.seat ORDER BY 1"
+                )
+            )
+            .IsEquivalentTo(["1|2||", "2|1|1|2"]);
+    }
+
     [Test]
     public async Task One_file_changes_every_level_of_a_key()
     {
@@ -439,6 +579,13 @@ public sealed class CompositeReferenceMigrationConformanceTests
             )
         );
     }
+
+    // Each ticket with the seat that its key leads to, by the names of the parts.
+    private static async Task<IReadOnlyList<string>> SeatsByNameAsync(AppliedDatabase database) =>
+        await database.RowsAsync(
+            "SELECT t.id, s.\"row\", s.\"column\" FROM hall.ticket t JOIN hall.seat s "
+                + "ON s.\"row\" = t.seat_row AND s.\"column\" = t.seat_column ORDER BY t.id"
+        );
 
     // The migration that 'create' writes to each schema of the project in turn.
     private static string[] Authored(params string[] projects)

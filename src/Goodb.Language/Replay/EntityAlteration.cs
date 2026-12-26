@@ -12,11 +12,17 @@ internal sealed class EntityAlteration
 {
     private readonly ReplayedMigration _migration;
     private readonly ReplayedEntity _entity;
+    private readonly StatementKeyNames _keyNames;
 
-    private EntityAlteration(ReplayedMigration migration, ReplayedEntity entity)
+    private EntityAlteration(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        AlterEntity statement
+    )
     {
         _migration = migration;
         _entity = entity;
+        _keyNames = new StatementKeyNames(migration, entity, statement);
     }
 
     private ReplayedDatabase Database => _migration.Database;
@@ -33,7 +39,7 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        var alteration = new EntityAlteration(migration, entity);
+        var alteration = new EntityAlteration(migration, entity, statement);
         var restates = statement.Table is not null || statement.Schema is not null;
         var applied = !restates || alteration.Retable(statement);
 
@@ -54,7 +60,7 @@ internal sealed class EntityAlteration
             }
         }
 
-        return applied;
+        return !alteration._keyNames.RefuseRestores() && applied;
     }
 
     // The '@table' in front of 'alter entity', which restates the one there was.
@@ -176,6 +182,8 @@ internal sealed class EntityAlteration
             return false;
         }
 
+        _keyNames.BeforeRename();
+
         // A name that an entity of the module has is read anew; without one, the member means what it did.
         if (
             change.Member.Parsed is ReferenceMember { Reference: var written }
@@ -202,6 +210,7 @@ internal sealed class EntityAlteration
     private bool Restore(RestoreMember change)
     {
         var (name, location) = (change.Member.Name, change.Location);
+        Database.NameKeyParts();
 
         if (Database.Column(_entity, name) is not { } kept)
         {
@@ -239,6 +248,7 @@ internal sealed class EntityAlteration
         )
         {
             Database.BindReference(_entity, name, target);
+            _keyNames.Restored(reference, location);
         }
 
         _entity.Traces[name] = _migration.Trace(location, "restored");
@@ -285,6 +295,12 @@ internal sealed class EntityAlteration
         LocationInfo location
     )
     {
+        // The 'run' of a 'declare' makes the columns those of the member, whatever they were.
+        if (_migration.IsDeclared)
+        {
+            return false;
+        }
+
         var columns = restored.References.FirstOrDefault(x => x.Name == name) is { } reference
             ? Database
                 .References.TargetsOf(_entity, restored)
@@ -294,9 +310,14 @@ internal sealed class EntityAlteration
 
         var parts = kept.Parts.ToList();
 
-        if (parts.Count == 1 && columns.Count <= 1 && parts[0].Referenced.Length == 0)
+        if (!kept.IsOfAKey && columns.Count <= 1)
         {
             return RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location);
+        }
+
+        if (KeptColumns.RefuseOtherParts(_migration, kept, location, "drop the member and add it"))
+        {
+            return true;
         }
 
         var isSameKey =
@@ -309,8 +330,7 @@ internal sealed class EntityAlteration
                 location,
                 $"{_entity.Name}.{name} was kept with the columns "
                     + $"{string.Join(", ", parts.Select(x => $"'{x.Column}'"))}, which are not those of the member; "
-                    + "a part of the key that was renamed has to take its name again for the restore; otherwise drop "
-                    + "the member and add it."
+                    + "drop the member and add it."
             );
 
             return true;
@@ -484,11 +504,14 @@ internal sealed class EntityAlteration
             return false;
         }
 
+        _keyNames.BeforeRename();
         Database.RenameReference(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
         Rekey(_migration.LaterKeys, from, to);
         Replace(model, location);
         RenameShared(from, to, location);
+        Database.RenameKeyMember(_entity, from, to);
+        _keyNames.Renamed(from, to);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
         _entity.Traces[to] = _migration.Trace(location, "named");
 
@@ -532,6 +555,11 @@ internal sealed class EntityAlteration
             return false;
         }
 
+        if (_keyNames.RefuseKeep(name, location))
+        {
+            return false;
+        }
+
         if (KeptColumns.Of(_migration, _entity, name, location) is not { } column)
         {
             return false;
@@ -545,6 +573,7 @@ internal sealed class EntityAlteration
         _migration.Forget(_entity, name);
         Database.AddColumn(_entity, column, Database.Touch(location));
         Replace(Without(name), location);
+        _keyNames.Left(name);
         _entity.Traces[name] = _migration.Trace(location, "kept");
 
         return true;
@@ -585,6 +614,8 @@ internal sealed class EntityAlteration
             Replace(Without(name), location);
         }
 
+        Database.DropKeyMember(_entity, name);
+        _keyNames.Left(name);
         _entity.Traces[name] = _migration.Trace(location, "dropped");
 
         return true;

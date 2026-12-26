@@ -36,15 +36,14 @@ internal static class ColumnAlteration
     {
         if (member.Parts.Count == 0)
         {
-            return kept.More.Count == 0
-                && keyType is not null
-                && TypeWidening.Allows(kept.Type, keyType);
+            return !kept.IsOfAKey && keyType is not null && TypeWidening.Allows(kept.Type, keyType);
         }
 
-        return kept.Parts.Count() == member.Parts.Count
+        return !kept.HasOtherParts
+            && kept.Parts.Count() == member.Parts.Count
             && member.Parts.All(x =>
                 kept.Parts.Any(y =>
-                    y.Referenced == x.Referenced && TypeWidening.Allows(y.Type, x.Type)
+                    y.NameWhenKept == x.NameWhenKept && TypeWidening.Allows(y.Type, x.Type)
                 )
             );
     }

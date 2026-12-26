@@ -72,7 +72,21 @@ refused.
 The replay, `create`, `keep` and `restore`, the schema snapshot and `baseline` take a composite reference as one member
 with several columns. A rename of the reference or of a part of the key renames them. No one value fills them (`ORM342`).
 A member that stays and is held by other columns than it was is a change for `declare`.
-The columns that are kept do not follow a rename of a part of the key: restore them under the name the part had.
+
+The columns that are kept do not follow a rename of a part of the key, and their names alone say which part each holds.
+What is kept remembers what its parts are called now, through the parts of a part too:
+
+- `restore` of a member or of an entity is `ORM236` while a part is called otherwise than at the `keep`; once it has its
+  name again the restore is taken. Two parts that exchanged their names would give each row the key of another. The name
+  is that of the member, which names the column of the reference, and that of `@column`.
+- A part that a `declare` took out of the key is gone, whatever has its name now, and `restore` is `ORM236` too: drop what
+  was kept, or write the `restore` in a `declare`.
+- In one `alter entity`, a reference is not kept after the parts of its own key are renamed, nor restored before they are
+  (`ORM236`): the statement is one change of the table. Write the `keep`, or the `restore`, in a statement above. A change
+  of `@column` alone is no rename here, since the columns of the reference are not named after it.
+- A `declare` takes a restore to any key, and its `run` makes the columns those of the key, with their values. `create`
+  writes one, and says above the `restore` which part a column was kept for, when an earlier migration renamed the part or
+  took it out of the key.
 
 ## A reference that shares members of its owner
 
@@ -111,8 +125,9 @@ another tenant.
   reference starts or stops sharing. When the primary key holds the shared member the columns change, and `create` leaves
   it to `declare`; without `declare` it is `ORM236`. An entity that is kept keeps the columns and the constraints of its
   references as they were, whatever its targets become, and the rules of shared parts are asked of it again by `restore`.
-  When the part that its column holds has another name by then, `restore` needs `declare` (`ORM236`). While a migration
-  leaves the target without the `@unique`, the reference keeps its columns and has no foreign key.
+  The names of the parts hold it back as they do any other (see [Migrations](#migrations)), except that of a shared part:
+  the column is a member of the owner, not one that was kept. While a migration leaves the target without the `@unique`,
+  the reference keeps its columns and has no foreign key.
 
 ## Not done, and left open
 

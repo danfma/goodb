@@ -201,6 +201,32 @@ internal sealed class ReplayedDatabase
     public void RenameReference(ReplayedEntity owner, string from, string to) =>
         _references.Rename(owner, from, to);
 
+    /// <summary>After a member took another name, what is kept of the keys that are read through it follows it.</summary>
+    public void RenameKeyMember(ReplayedEntity entity, string from, string to) =>
+        _kept.RenameMember(new KeyMember(entity.Id, from), to);
+
+    /// <summary>After a member was dropped, no other one is what is kept of the keys that were read through it.</summary>
+    public void DropKeyMember(ReplayedEntity entity, string member) =>
+        _kept.RenameMember(new KeyMember(entity.Id, member), string.Empty);
+
+    /// <summary>
+    /// Before it is read which parts of a key the kept references hold, each part takes the name that it has now. While
+    /// an entity has no key, as between two statements of a 'declare', they are what they were.
+    /// </summary>
+    public void NameKeyParts()
+    {
+        var names = _kept
+            .CompositeTargets()
+            .ToDictionary(x => x, x => KeyParts.NamesOf(Find(x)!, _references, Convention))
+            .Where(x => x.Value.Count > 0)
+            .ToDictionary(x => x.Key, x => x.Value);
+
+        if (names.Count > 0)
+        {
+            _kept.NameKeyParts(names);
+        }
+    }
+
     /// <summary>The entities that have a reference that means that one.</summary>
     public IEnumerable<ReplayedEntity> Referrers(ReplayedEntity target) =>
         _references.Of(target).Select(x => x.Owner).Distinct();
@@ -333,8 +359,14 @@ internal sealed class ReplayedDatabase
 
     public Touch Touch(LocationInfo location) => new(location, ++_sequence);
 
+    /// <summary>
+    /// The state at this point. The parts of keys that are kept take the names that they have here, see
+    /// <see cref="NameKeyParts"/>.
+    /// </summary>
     public SchemaState Snapshot()
     {
+        NameKeyParts();
+
         var modules = _modules.Where(x => x.KeptSince is null).Select(x => x.Version()).ToArray();
         var columns = _kept.Columns;
         var entities = _kept.Entities;

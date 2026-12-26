@@ -14,6 +14,9 @@ internal sealed class KeptRecords
     // The entities with something kept, the only ones that can refer to another through a column.
     private readonly HashSet<ReplayedEntity> _keepers = [];
 
+    // Whether a reference to a key of several was ever kept: until then no part of a key is followed.
+    private bool _hasKeptKeys;
+
     public ImmutableSortedDictionary<int, KeptColumn> Columns { get; private set; } =
         ImmutableSortedDictionary<int, KeptColumn>.Empty;
 
@@ -45,6 +48,7 @@ internal sealed class KeptRecords
         Columns = Columns.Add(order, column);
         entity.KeptMembers.Add(column.Member, order);
         _keepers.Add(entity);
+        _hasKeptKeys |= column.IsOfAKey;
     }
 
     public void Change(ReplayedEntity entity, KeptColumn column)
@@ -80,6 +84,7 @@ internal sealed class KeptRecords
     public void Place(ReplayedEntity entity)
     {
         _keepers.Add(entity);
+        _hasKeptKeys |= entity.Kept!.References.Any(x => x.IsOfAKey);
         Record(entity);
     }
 
@@ -137,26 +142,63 @@ internal sealed class KeptRecords
 
     // What kept columns referred to follows its target; once it is dropped they remember only its name. All that
     // move at once are given together, by their old qualified names, for one walk over what is kept.
-    public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved)
+    public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved) =>
+        ChangeReferences(x => Followed(x, moved) is { } target ? x with { Target = target } : null);
+
+    /// <summary>The entities, by their qualified names, whose key of several parts something kept holds.</summary>
+    public IReadOnlyList<QualifiedEntityName> CompositeTargets() =>
+        _hasKeptKeys
+            ?
+            [
+                .. _keepers
+                    .SelectMany(ColumnsOf)
+                    .Where(x => x.IsOfAKey)
+                    .Select(x => x.Target?.Entity)
+                    .OfType<string>()
+                    .Distinct(StringComparer.Ordinal)
+                    .Select(QualifiedEntityName.Parse),
+            ]
+            : [];
+
+    /// <summary>
+    /// After a member took another name, or none because it was dropped, the parts of keys that are read through it say
+    /// so.
+    /// </summary>
+    public void RenameMember(KeyMember from, string to)
     {
-        foreach (var entity in _keepers.OrderBy(x => x.Id))
+        if (_hasKeptKeys)
         {
-            RetargetColumnsOf(entity, moved);
+            ChangeReferences(x => x.IsOfAKey ? x.With(part => part.WithMember(from, to)) : null);
         }
     }
 
-    private void RetargetColumnsOf(
-        ReplayedEntity entity,
-        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
-    )
+    /// <summary>Gives the parts of keys the names that they have, by the entity whose key it is.</summary>
+    public void NameKeyParts(
+        IReadOnlyDictionary<
+            QualifiedEntityName,
+            IReadOnlyDictionary<EquatableArray<KeyMember>, KeyPartName>
+        > names
+    ) =>
+        ChangeReferences(x =>
+            x.IsOfAKey && Followed(x, names) is { } parts ? x.With(part => part.Named(parts)) : null
+        );
+
+    // Changes the kept columns for which 'change' gives others than they are.
+    private void ChangeReferences(Func<KeptColumn, KeptColumn?> change)
+    {
+        foreach (var entity in _keepers.OrderBy(x => x.Id))
+        {
+            ChangeReferencesOf(entity, change);
+        }
+    }
+
+    private void ChangeReferencesOf(ReplayedEntity entity, Func<KeptColumn, KeptColumn?> change)
     {
         foreach (var order in entity.KeptMembers.Values.ToList())
         {
-            var column = Columns[order];
-
-            if (Followed(column.Target, moved) is { } target)
+            if (change(Columns[order]) is { } changed && changed != Columns[order])
             {
-                Columns = Columns.SetItem(order, column with { Target = target });
+                Columns = Columns.SetItem(order, changed);
             }
         }
 
@@ -169,11 +211,9 @@ internal sealed class KeptRecords
 
         for (var i = 0; i < kept.References.Count; i++)
         {
-            var reference = kept.References[i];
-
-            if (Followed(reference.Target, moved) is { } target)
+            if (change(kept.References[i]) is { } changed && changed != kept.References[i])
             {
-                kept.References[i] = reference with { Target = target };
+                kept.References[i] = changed;
                 isChanged = true;
             }
         }
@@ -196,13 +236,14 @@ internal sealed class KeptRecords
             )
         );
 
-    // What a target became, when it is among those that moved.
-    private static KeptTarget? Followed(
-        KeptTarget? target,
-        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
-    ) =>
-        target?.Entity is { } name
-        && moved.TryGetValue(QualifiedEntityName.Parse(name), out var next)
+    // What is given for the target of a kept column, when it is among those that changed.
+    private static T? Followed<T>(
+        KeptColumn column,
+        IReadOnlyDictionary<QualifiedEntityName, T> changed
+    )
+        where T : class =>
+        column.Target?.Entity is { } name
+        && changed.TryGetValue(QualifiedEntityName.Parse(name), out var next)
             ? next
             : null;
 }

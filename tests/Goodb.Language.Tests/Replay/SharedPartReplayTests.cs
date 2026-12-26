@@ -112,7 +112,9 @@ public sealed class SharedPartReplayTests
 
         await Assert
             .That(Replayed.Said([.. kept, $"module school; {Restore}"]))
-            .Contains("Enrollment.student would be held by other columns than it is");
+            .Contains(
+                "Enrollment.student was kept with the columns 'student_id', and parts of the key of Student"
+            );
 
         await Assert
             .That(

@@ -20,6 +20,12 @@ internal sealed record KeyColumn(
 {
     /// <summary>The property of the key type that holds the column, as <c>Row</c>.</summary>
     public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
+
+    /// <summary>What names the part in the column of a reference, after the name of the reference.</summary>
+    public string Suffix(NamingConvention convention) => SuffixOf(Names, convention);
+
+    public static string SuffixOf(IEnumerable<string> names, NamingConvention convention) =>
+        string.Join("_", names.Select(x => NamingConventions.Resolve(x, null, convention)));
 }
 
 /// <summary>
@@ -62,7 +68,7 @@ internal sealed record ReferenceColumn(
 
     /// <summary>What names the part in the column, after the name of the reference.</summary>
     public string Suffix(NamingConvention convention) =>
-        string.Join("_", Names.Skip(1).Select(x => NamingConventions.Resolve(x, null, convention)));
+        KeyColumn.SuffixOf(Names.Skip(1), convention);
 }
 
 /// <summary>Why an entity has no key that a reference could hold.</summary>

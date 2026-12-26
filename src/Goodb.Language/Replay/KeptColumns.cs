@@ -79,6 +79,11 @@ internal static class KeptColumns
         var targets = migration.Database.References.TargetsOf(entity, entity.Model);
         // A column that the reference shares stays with the member that holds it.
         var parts = PartsOf(entity.Model, reference, targets, convention);
+        var held = targets.ColumnsOf(entity.Model, reference, convention);
+
+        var paths = held.Own()
+            .Select(x => KeyParts.PathOf(target, x.Path, migration.Database.References))
+            .ToList();
 
         return new KeptColumn(
             entity.Module.Name,
@@ -95,8 +100,11 @@ internal static class KeptColumns
         {
             Referenced = parts[0].Referenced,
             Suffix = parts[0].Suffix,
-            More = new EquatableArray<KeptPart>([.. parts.Skip(1)]),
-            Held = targets.ColumnsOf(entity.Model, reference, convention),
+            Path = paths[0],
+            More = new EquatableArray<KeptPart>([
+                .. parts.Zip(paths, (part, path) => part with { Path = path }).Skip(1),
+            ]),
+            Held = held,
         };
     }
 
@@ -123,6 +131,43 @@ internal static class KeptColumns
                     isComposite ? x.Suffix(convention) : string.Empty
                 )),
         ];
+    }
+
+    /// <summary>
+    /// Whether a kept reference would come back outside 'declare' while a part is not in its key as it was, which it says.
+    /// </summary>
+    /// <param name="migration">The migration.</param>
+    /// <param name="kept">The reference.</param>
+    /// <param name="location">The <c>restore</c>.</param>
+    /// <param name="otherwise">What to do when the parts do not take their names again.</param>
+    public static bool RefuseOtherParts(
+        ReplayedMigration migration,
+        KeptColumn kept,
+        LocationInfo location,
+        string otherwise
+    )
+    {
+        if (migration.IsDeclared || !kept.HasOtherParts)
+        {
+            return false;
+        }
+
+        var columns = string.Join(", ", kept.Parts.Select(x => $"'{x.Column}'"));
+
+        migration.Refuse(
+            location,
+            $"{kept.Entity}.{kept.Member} was kept with the columns {columns}, and parts of the key of "
+                + $"{kept.Target!.Name} "
+                + (
+                    kept.Parts.Any(x => x.HasLeftTheKey)
+                        ? "are gone since, though others may have their names; "
+                        : "were renamed since; a part that was renamed has to take its name again for the restore; "
+                            + "otherwise "
+                )
+                + $"{otherwise}."
+        );
+
+        return true;
     }
 
     /// <summary>The targets of the references of a kept entity, which have the columns that they had when it was kept.</summary>

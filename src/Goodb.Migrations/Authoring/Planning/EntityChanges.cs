@@ -209,18 +209,23 @@ internal sealed class EntityChanges
 
     private IReadOnlyList<string> RestoreComments(MemberShape member)
     {
+        var kept = _pair.KeptColumn(member.Name)!;
+
         if (member.IsReference)
         {
-            return OrphanQuery.WarningOf(
-                Target,
-                member,
-                _project.Entity(Target.Module, member.Type)!,
-                _convention
-            );
+            return
+            [
+                .. KeptPartNames.WarningOf(kept),
+                .. OrphanQuery.WarningOf(
+                    Target,
+                    member,
+                    _project.Entity(Target.Module, member.Type)!,
+                    _convention
+                ),
+            ];
         }
 
         // The default stays with a kept column, so the database gave it to the rows written meanwhile.
-        var kept = _pair.KeptColumn(member.Name)!;
         var held = kept.Default is not null || kept.IsConcurrency ? "its default" : "no value";
 
         return

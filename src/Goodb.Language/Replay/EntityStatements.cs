@@ -125,6 +125,7 @@ internal static class EntityStatements
         if (
             migration.LiveModule(entity.Module.Name, statement.Name.Location) is null
             || RefuseDroppedTarget(migration, entity, kept.References, statement)
+            || RefuseOtherParts(migration, entity, statement)
         )
         {
             return false;
@@ -135,12 +136,12 @@ internal static class EntityStatements
         database.Restore(entity, database.Touch(statement.Location));
 
         return !RefuseKeptTable(migration, entity, statement.Name.Location)
-            && !RefuseOtherParts(migration, entity, references, statement.Name.Location);
+            && !RefuseAddedParts(migration, entity, references, statement.Name.Location);
     }
 
-    // Outside 'declare', a column that was kept comes back to the part of the key that it held: under another name, or
-    // of another key, nothing says that it is the same.
-    private static bool RefuseOtherParts(
+    // Outside 'declare', a reference does not come back to a key that a 'declare' gave more parts than it kept. One that has
+    // others in their place is refused before.
+    private static bool RefuseAddedParts(
         ReplayedMigration migration,
         ReplayedEntity entity,
         IReadOnlyList<KeptColumn> references,
@@ -365,6 +366,29 @@ internal static class EntityStatements
             .Where(x => x.Owner != entity && !x.Owner.IsKept)
             .Select(x => $"{x.Owner.Name}.{x.Member}")
             .FirstOrDefault();
+
+    private static bool RefuseOtherParts(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        RestoreDeclaration statement
+    )
+    {
+        migration.Database.NameKeyParts();
+
+        // A part of its own key does not go without a 'declare'.
+        var key = EntityColumns.KeyMemberNames(entity.Model);
+
+        return entity.Kept!.References.Any(x =>
+            KeptColumns.RefuseOtherParts(
+                migration,
+                x,
+                statement.Name.Location,
+                key.Contains(x.Member)
+                    ? "write it with 'declare'"
+                    : $"write 'alter entity {entity.Name} {{ drop {x.Member}; }}' above this line"
+            )
+        );
+    }
 
     // A kept reference whose target was dropped cannot come back.
     private static bool RefuseDroppedTarget(

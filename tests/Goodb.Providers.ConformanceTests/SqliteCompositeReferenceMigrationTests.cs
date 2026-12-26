@@ -24,6 +24,9 @@ public sealed class SqliteCompositeReferenceMigrationTests
         INSERT INTO "hall.ticket" (id, seat_row, seat_column) VALUES (10, 1, 2), (11, 2, 1);
         """;
 
+    private const string Exchange =
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+
     private static async Task<SqliteAppliedDatabase> WithRowsAsync()
     {
         var database = SqliteAppliedDatabase.Create();
@@ -293,6 +296,48 @@ public sealed class SqliteCompositeReferenceMigrationTests
                 )
             )
             .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    [Test]
+    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
+    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    public async Task Parts_that_exchange_their_names_and_back_leave_a_kept_reference_its_seats(
+        string keep,
+        string restore
+    )
+    {
+        await using var database = await WithRowsAsync();
+
+        await GivesAsync(database, keep, Exchange, Exchange, restore);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT t.id, s.\"row\", s.\"column\" FROM \"hall.ticket\" t JOIN \"hall.seat\" s "
+                        + "ON s.\"row\" = t.seat_row AND s.\"column\" = t.seat_column ORDER BY t.id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    [Test]
+    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
+    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    public async Task Parts_that_exchanged_their_names_hold_a_kept_reference_back(
+        string keep,
+        string restore
+    )
+    {
+        await using var database = await WithRowsAsync();
+        await database.AppliesAsync(Hall, keep, Exchange);
+        var before = await database.EverythingAsync();
+
+        await Assert
+            .That(async () => await database.ApplyAsync(Hall, keep, Exchange, restore))
+            .Throws<Exception>()
+            .WithMessageContaining("parts of the key of Seat were renamed since");
+
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
     }
 
     // Each part of the key is there, and no seat has the two.

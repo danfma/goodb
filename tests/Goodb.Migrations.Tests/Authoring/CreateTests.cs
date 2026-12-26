@@ -12,6 +12,8 @@ public class CreateTests
 
     private const string Created1 = "create module m; create entity Item { id: Int @primary; ";
 
+    private const string PassOfSeat = "entity Pass { id: Int @primary; seat: Seat?; }";
+
     private static string[] From(string members) => [Created1 + members + " }"];
 
     [Test]
@@ -968,6 +970,136 @@ public class CreateTests
                 )
             )
             .Contains("restore entity Pass;");
+    }
+
+    // The project exchanges the columns of the parts in the change that keeps the reference, or brings it back.
+    [Test]
+    [Arguments("", "", "", false)]
+    [Arguments("beside: Seat?;", "alter entity Seat { keep beside; }", "", true)]
+    [Arguments("", "alter entity Seat { drop beside; } keep entity Pass;", PassOfSeat, true)]
+    [Arguments(
+        "",
+        "alter entity Seat { drop beside; } alter entity Pass { keep seat; }",
+        PassOfSeat,
+        true
+    )]
+    public async Task A_reference_is_kept_and_restored_beside_an_exchange_of_columns(
+        string beside,
+        string change,
+        string pass,
+        bool isDeclared
+    )
+    {
+        var text = Created(
+            [
+                "create module m; create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; } "
+                    + $"create {PassOfSeat}",
+                $"module m; {change}",
+            ],
+            "module m; @primary(row, column) entity Seat { row: Int @column(\"column\"); column: Int @column(\"row\"); "
+                + $"{beside} }} {pass}"
+        );
+
+        await Assert.That(text.Contains("declare {")).IsEqualTo(isDeclared);
+    }
+
+    // The columns of the key stay, and what they are called in the reference is exchanged.
+    [Test]
+    [Arguments("alter entity Pass { keep seat; }", "restore seat: Seat?;")]
+    [Arguments("keep entity Pass;", "restore entity Pass;")]
+    public async Task A_kept_reference_whose_parts_exchanged_their_names_comes_back_in_a_declare(
+        string keep,
+        string restore
+    )
+    {
+        const string First =
+            "create module m; "
+            + "create @primary(row, column) entity Seat { row: Int @column(\"r\"); column: Int @column(\"c\"); } "
+            + "create entity Pass { id: Int @primary; seat: Seat?; }";
+
+        const string Exchange =
+            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+
+        const string Project =
+            "module m; @primary(column, row) entity Seat { column: Int @column(\"r\"); row: Int @column(\"c\"); } "
+            + "entity Pass { id: Int @primary; seat: Seat?; }";
+
+        var crossed = Created([First, $"module m; {keep} {Exchange}"], Project);
+
+        await Assert.That(crossed).Contains("declare {");
+        await Assert.That(crossed).Contains(restore);
+        await Assert
+            .That(crossed)
+            .Contains("\"seat_row\" holds the part that is called column now.");
+
+        var kept = Created(
+            [First, $"module m; {keep} {Exchange} {Exchange}"],
+            Project
+                .Replace("@primary(column, row)", "@primary(row, column)")
+                .Replace(
+                    "column: Int @column(\"r\"); row: Int",
+                    "row: Int @column(\"r\"); column: Int"
+                )
+        );
+
+        await Assert.That(kept).DoesNotContain("declare {");
+        await Assert.That(kept).DoesNotContain("holds the part");
+        await Assert.That(kept).Contains(restore);
+    }
+
+    // The key has other parts, more of them or one alone, when what was kept of it comes back.
+    [Test]
+    [Arguments(
+        "alter entity Pass { keep seat; }",
+        "seat: Seat(hall: hall, row: row)?",
+        "drop column; rename id to column;",
+        "@primary(hall, row, column)",
+        "hall: Int; row: Int; column: Int;"
+    )]
+    [Arguments(
+        "keep entity Pass;",
+        "seat: Seat(hall: hall, row: row)?",
+        "drop column; rename id to column;",
+        "@primary(hall, row, column)",
+        "hall: Int; row: Int; column: Int;"
+    )]
+    [Arguments(
+        "alter entity Pass { keep seat; }",
+        "seat: Seat?",
+        "",
+        "@primary(id)",
+        "hall: Int; row: Int; column: Int; id: Int;"
+    )]
+    [Arguments(
+        "keep entity Pass;",
+        "seat: Seat?",
+        "",
+        "@primary(id)",
+        "hall: Int; row: Int; column: Int; id: Int;"
+    )]
+    public async Task A_kept_reference_comes_back_in_a_declare_to_a_key_of_other_parts(
+        string keep,
+        string seat,
+        string changes,
+        string key,
+        string members
+    )
+    {
+        var text = Created(
+            [
+                "create module m; create @primary(hall, row, column) entity Seat { hall: Int; row: Int; column: Int; "
+                    + "id: Int; } create entity Pass { id: Int @primary; hall: Int; row: Int; "
+                    + "seat: Seat(hall: hall, row: row)?; }",
+                $"module m; {keep}",
+                "module m; declare { alter entity Seat { remove @primary(hall, row, column); "
+                    + $"{changes} add {key}; }} }} run {{ sql {{ SELECT 1 }} }}",
+            ],
+            $"module m; {key} entity Seat {{ {members} }} "
+                + $"entity Pass {{ id: Int @primary; hall: Int; row: Int; {seat}; }}"
+        );
+
+        await Assert.That(text).Contains("declare {");
+        await Assert.That(text).Contains("\"seat_column\" holds the part column, which is gone.");
     }
 
     [Test]

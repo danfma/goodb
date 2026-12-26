@@ -84,6 +84,15 @@ internal sealed record KeptColumn(
     /// <summary>What names the part in <see cref="Column"/>, after the name of the reference.</summary>
     public string Suffix { get; init; } = string.Empty;
 
+    /// <summary>As <see cref="KeptPart.Path"/>, of the part in <see cref="Column"/>.</summary>
+    public EquatableArray<KeyMember> Path { get; init; } = new([]);
+
+    /// <summary>As <see cref="KeptPart.Renamed"/>, of the part in <see cref="Column"/>.</summary>
+    public KeyPartName? Renamed { get; init; }
+
+    /// <summary>As <see cref="KeptPart.HasLeftTheKey"/>, of the part in <see cref="Column"/>.</summary>
+    public bool HasLeftTheKey { get; init; }
+
     /// <summary>The columns after the first, of a reference to a key of several.</summary>
     public EquatableArray<KeptPart> More { get; init; } = new([]);
 
@@ -95,7 +104,37 @@ internal sealed record KeptColumn(
 
     /// <summary>Every column that the member left, each with the part of the key that it holds.</summary>
     public IEnumerable<KeptPart> Parts =>
-        More.Prepend(new KeptPart(Column, Referenced, Type, Suffix));
+        More.Prepend(
+            new KeptPart(Column, Referenced, Type, Suffix)
+            {
+                Path = Path,
+                Renamed = Renamed,
+                HasLeftTheKey = HasLeftTheKey,
+            }
+        );
+
+    /// <summary>Whether it holds parts of a key of several, those that its owner shares with it left out.</summary>
+    public bool IsOfAKey => Referenced.Length > 0;
+
+    /// <summary>
+    /// Whether a part is not in the key as it was when it was kept. The names of the columns alone say which part each
+    /// holds, so that they may be those of other parts now.
+    /// </summary>
+    public bool HasOtherParts => Parts.Any(x => x.HasLeftTheKey || x.Renamed is not null);
+
+    /// <summary>The same columns, with what is known of each part changed.</summary>
+    public KeptColumn With(System.Func<KeptPart, KeptPart> change)
+    {
+        var parts = Parts.Select(change).ToList();
+
+        return this with
+        {
+            Path = parts[0].Path,
+            Renamed = parts[0].Renamed,
+            HasLeftTheKey = parts[0].HasLeftTheKey,
+            More = new EquatableArray<KeptPart>([.. parts.Skip(1)]),
+        };
+    }
 }
 
 /// <summary>A column that a member left.</summary>
@@ -103,7 +142,40 @@ internal sealed record KeptColumn(
 /// <param name="Referenced">The part of the key that it holds; empty for a member of one column.</param>
 /// <param name="Type">The GoodbQL type of the column.</param>
 /// <param name="Suffix">What names the part in the column, after the name of the reference.</param>
-internal sealed record KeptPart(string Column, string Referenced, string Type, string Suffix);
+internal sealed record KeptPart(string Column, string Referenced, string Type, string Suffix)
+{
+    /// <summary>The members that the part is read through, from the target on, under the names they have now.</summary>
+    public EquatableArray<KeyMember> Path { get; init; } = new([]);
+
+    /// <summary>What the part of the key is called now, when it is not what it was called when it was kept.</summary>
+    public KeyPartName? Renamed { get; init; }
+
+    /// <summary>Whether the key has the part no more, though another one may have its name.</summary>
+    public bool HasLeftTheKey { get; init; }
+
+    public KeyPartName NameWhenKept => new(Referenced, Suffix);
+
+    public KeptPart WithMember(KeyMember from, string to) =>
+        this with
+        {
+            Path = new EquatableArray<KeyMember>([
+                .. Path.Select(x => x == from ? x with { Member = to } : x),
+            ]),
+        };
+
+    /// <summary>With the name that the key gives it, or that it had last when the key has it no more.</summary>
+    public KeptPart Named(IReadOnlyDictionary<EquatableArray<KeyMember>, KeyPartName> names) =>
+        names.TryGetValue(Path, out var name)
+            ? this with
+            {
+                Renamed = name == NameWhenKept ? null : name,
+                HasLeftTheKey = false,
+            }
+            : this with
+            {
+                HasLeftTheKey = true,
+            };
+}
 
 /// <summary>What a kept reference referred to.</summary>
 /// <param name="Entity">

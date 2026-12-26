@@ -36,6 +36,16 @@ public sealed class SharedPartMigrationConformanceTests
         }
         """;
 
+    // The seat 1-2 and the seat 2-1 are of one hall, so that crossed parts lead to the other one.
+    private const string Hall = """
+        create module hall;
+        create @primary(hall, row, column) entity Seat { hall: Int; row: Int; column: Int; }
+        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat(SHARED); }
+        """;
+
+    private const string Exchange =
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+
     private const string Enrollments = "SELECT * FROM school.enrollment ORDER BY id";
 
     // A row of the tenant 1 that points at the student of the tenant 2.
@@ -222,6 +232,94 @@ public sealed class SharedPartMigrationConformanceTests
             )
             .IsEquivalentTo(["10|1|7", "11|2|7"]);
     }
+
+    // The reference shares the hall, or the hall and the row: what is left of it, two columns or one, is told by names.
+    [Test]
+    [Arguments(
+        "hall: hall",
+        "alter entity Ticket { keep seat; }",
+        "alter entity Ticket { restore seat: Seat(hall: hall); }"
+    )]
+    [Arguments("hall: hall", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments(
+        "hall: hall, row: row",
+        "alter entity Ticket { keep seat; }",
+        "alter entity Ticket { restore seat: Seat(hall: hall, row: row); }"
+    )]
+    [Arguments("hall: hall, row: row", "keep entity Ticket;", "restore entity Ticket;")]
+    public async Task A_kept_reference_that_shares_parts_is_held_back_until_they_have_their_names(
+        string shared,
+        string keep,
+        string restore
+    )
+    {
+        var hall = Hall.Replace("SHARED", shared);
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
+
+        await applier.ApplyAsync(Directory(hall));
+        await database.ExecuteAsync(SeatsAndTickets(shared));
+
+        await Assert
+            .That(async () => await applier.ApplyAsync(Directory(hall, keep, Exchange, restore)))
+            .Throws<Exception>()
+            .WithMessageContaining("parts of the key of Seat were renamed since");
+
+        var report = await applier.ApplyAsync(Directory(hall, keep, Exchange, Exchange, restore));
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT t.id, s.hall, s.\"row\", s.\"column\" FROM hall.ticket t JOIN hall.seat s ON s.hall = t.hall "
+                        + $"AND s.\"row\" = t.{(shared.Contains("row") ? "\"row\"" : "seat_row")} "
+                        + "AND s.\"column\" = t.seat_column ORDER BY t.id"
+                )
+            )
+            .IsEquivalentTo(["10|5|1|2", "11|5|2|1"]);
+    }
+
+    // The part that has another name is held by the owner, whose member goes on holding it.
+    [Test]
+    public async Task A_kept_entity_comes_back_when_only_a_part_that_it_shares_has_another_name()
+    {
+        const string Shared = "hall: hall";
+        var hall = Hall.Replace("SHARED", Shared);
+
+        await using var database = await AppliesAsync(
+            hall,
+            $"sql {{ {SeatsAndTickets(Shared)} }}",
+            "keep entity Ticket;",
+            "alter entity Seat { rename hall to venue; }",
+            "restore entity Ticket;"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT t.id, s.venue, s.\"row\", s.\"column\" FROM hall.ticket t JOIN hall.seat s "
+                        + "ON s.venue = t.hall AND s.\"row\" = t.seat_row AND s.\"column\" = t.seat_column ORDER BY t.id"
+                )
+            )
+            .IsEquivalentTo(["10|5|1|2", "11|5|2|1"]);
+    }
+
+    private static string SeatsAndTickets(string shared) =>
+        shared.Contains("row")
+            ? """
+                INSERT INTO hall.seat (hall, "row", "column") VALUES (5, 1, 2), (5, 2, 1);
+                INSERT INTO hall.ticket (id, hall, "row", seat_column) VALUES (10, 5, 1, 2), (11, 5, 2, 1);
+                """
+            : """
+                INSERT INTO hall.seat (hall, "row", "column") VALUES (5, 1, 2), (5, 2, 1);
+                INSERT INTO hall.ticket (id, hall, "row", seat_row, seat_column) VALUES (10, 5, 1, 1, 2), (11, 5, 2, 2, 1);
+                """;
 
     [Test]
     public async Task A_dropped_shared_reference_leaves_the_shared_column()

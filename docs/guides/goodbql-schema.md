@@ -778,7 +778,8 @@ A query compares, reads and writes the reference as a whole; see
 
 **Migrations** take the reference as one member over its columns. A rename of the reference or of a part of the key
 renames the columns. Its columns cannot be filled by one value (`= …`): add it optional, fill the columns with `sql`, then
-require it. A change of the key of an entity that is referred to is written with `declare`.
+require it. A change of the key of an entity that is referred to is written with `declare`. The columns of a reference that
+was kept do not follow a rename of a part: the part takes its name again before `restore`.
 
 Earlier versions refused these references and suggested value members: replacing those members with the
 reference is, to `migration create`, columns dropped and columns added. A `rename` cannot turn several members into one.
