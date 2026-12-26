@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
+using Goodb.StoredValues;
 using Npgsql;
 
 namespace Goodb.Provider.PostgreSql.Io;
@@ -19,6 +20,11 @@ internal sealed class PostgreSqlCollectionReader(NpgsqlDataReader reader, int fi
 
         return values;
     }
+
+    public T[] ReadArray<T>(string element) => ValueCollectionJson.ReadArray<T>(element);
+
+    public Dictionary<TKey, TValue> ReadMap<TKey, TValue>(string element)
+        where TKey : notnull => ValueCollectionJson.ReadMap<TKey, TValue>(element);
 
     // Npgsql hands the elements of a timestamptz array over as local times.
     internal static void InUtc<T>(T[] values)

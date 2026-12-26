@@ -4,6 +4,11 @@
     <Description>Goodb ORM — PostgreSQL provider adapter (Npgsql slim path, dialect, jsonb).</Description>
   </PropertyGroup>
 
+  <!-- How a value is stored, which the providers share without making it public (037). -->
+  <ItemGroup>
+    <Compile Include="../StoredValues/*.cs" LinkBase="StoredValues" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="..\Shared\PostgreSql\SchemaLockKey.cs" Link="Shared\SchemaLockKey.cs" />
   </ItemGroup>

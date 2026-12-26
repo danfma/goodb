@@ -79,7 +79,7 @@ internal static class ShapeWriter
 
         if (ValueCollectionType.Of(element.Type.Name) is { } collection)
         {
-            var read = ColumnRead.FromText(collection, value + "!");
+            var read = ColumnRead.FromElement(collection, value + "!");
 
             // Reached through an optional reference, there may be no collection to read.
             return element.Presence == ColumnPresence.Optional

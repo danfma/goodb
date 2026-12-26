@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Goodb.Abstractions.Querying;
+using Goodb.StoredValues;
 
 namespace Goodb.Provider.Sqlite.Io;
 
@@ -30,6 +31,11 @@ internal sealed class SqliteCollectionReader(byte[] json) : ICollectionReader
 
         return [.. values];
     }
+
+    public T[] ReadArray<T>(string element) => ValueCollectionJson.ReadArray<T>(element);
+
+    public Dictionary<TKey, TValue> ReadMap<TKey, TValue>(string element)
+        where TKey : notnull => ValueCollectionJson.ReadMap<TKey, TValue>(element);
 
     private void MoveToColumn(ref Utf8JsonReader reader)
     {

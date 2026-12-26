@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
+using Goodb.StoredValues;
 
 namespace Goodb.Provider.Sqlite.Io;
 
@@ -19,7 +19,6 @@ internal static class JsonColumnValue<T>
 /// </summary>
 internal static class JsonColumnValues
 {
-    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     private static readonly Dictionary<Type, Delegate> Readers = CreateReaders();
 
     public static JsonColumnValueReader<T> ReaderOf<T>() =>
@@ -46,10 +45,10 @@ internal static class JsonColumnValues
         Add(readers, static (ref reader) => reader.GetDouble());
         Add(readers, static (ref reader) => reader.GetInt64() != 0);
         Add(readers, static (ref reader) => reader.GetGuid());
-        Add(readers, ReadDecimal);
-        Add(readers, static (ref reader) => SqliteDateTimeText.Read(reader.GetString()!));
-        Add(readers, static (ref reader) => DateOnly.Parse(reader.GetString()!, Invariant));
-        Add(readers, static (ref reader) => TimeOnly.Parse(reader.GetString()!, Invariant));
+        Add(readers, StoredText.ReadDecimal);
+        Add(readers, static (ref reader) => StoredText.ReadMoment(reader.GetString()!));
+        Add(readers, static (ref reader) => StoredText.ReadDay(reader.GetString()!));
+        Add(readers, static (ref reader) => StoredText.ReadTime(reader.GetString()!));
 
         return readers;
     }
@@ -64,9 +63,4 @@ internal static class JsonColumnValues
                 (ref reader) => reader.TokenType == JsonTokenType.Null ? null : read(ref reader)
             );
     }
-
-    private static decimal ReadDecimal(ref Utf8JsonReader reader) =>
-        reader.TokenType == JsonTokenType.Number
-            ? reader.GetDecimal()
-            : decimal.Parse(reader.GetString()!, NumberStyles.Float, Invariant);
 }

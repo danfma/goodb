@@ -7,13 +7,12 @@ namespace Goodb.SourceGeneration.Emit;
 /// <summary>Writes what a statement binds as the C# expression of the generated method.</summary>
 internal static class BoundExpression
 {
-    private const string Codec = "global::Goodb.Abstractions.Mapping.ValueCollectionJson";
-
     public static string Of(SqlBind bind) =>
         bind.Input switch
         {
-            MapKeyInput x => $"{Codec}.Key<{ClrTypeOf(x.Type)}>({One(x.Value, x.Type)})",
-            MapValueInput x => $"{Codec}.Value<{ClrTypeOf(x.Type)}>({One(x.Value, x.Type)})",
+            // The writer stores by the type it infers, and what is bound may be narrower: an Int for a Decimal.
+            MapKeyInput x => $"({ClrTypeOf(x.Type)}){One(x.Value, x.Type)}",
+            MapValueInput x => $"({ClrTypeOf(x.Type)}){One(x.Value, x.Type)}",
             var input => ValueCollectionType.Of(bind.Type.Name) is { } collection
                 ? Collection(collection, input, bind)
                 : ValueConversion.Bind(bind.Type, Value(input, bind.Type)),
@@ -77,7 +76,7 @@ internal static class BoundExpression
                 ? $"{ValueConversion.WallClock}.FromValues({keyed})"
                 : keyed;
 
-        return $"{Codec}.Map({converted})";
+        return converted;
     }
 
     private static string ClrTypeOf(GoodbType type) =>

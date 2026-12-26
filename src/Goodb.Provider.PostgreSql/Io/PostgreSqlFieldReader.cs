@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
+using Goodb.StoredValues;
 using Npgsql;
 
 namespace Goodb.Provider.PostgreSql.Io;
@@ -49,6 +50,10 @@ internal sealed class PostgreSqlFieldReader(NpgsqlDataReader reader) : IFieldRea
 
         return values;
     }
+
+    public Dictionary<TKey, TValue> GetMap<TKey, TValue>(int ordinal)
+        where TKey : notnull =>
+        ValueCollectionJson.ReadMap<TKey, TValue>(reader.GetFieldValue<string>(ordinal));
 
     public ICollectionReader GetCollection(int ordinal) =>
         new PostgreSqlCollectionReader(reader, ordinal);
