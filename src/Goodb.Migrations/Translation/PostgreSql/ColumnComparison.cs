@@ -24,6 +24,28 @@ internal sealed class ColumnComparison
 
     public IReadOnlyList<ColumnPair> Pairs => _pairs;
 
+    // A member that stays and is held by other columns than it was: nothing says what the new ones hold.
+    private string? RearrangedMember()
+    {
+        foreach (var member in _after.Columns.GroupBy(x => x.Member))
+        {
+            if (_origins.Before(new(_after.Id, member.Key)) is not { } was)
+            {
+                continue;
+            }
+
+            var held = _before.Columns.Count(x => x.Member == was);
+            var paired = _pairs.Count(x => x.After.Member == member.Key);
+
+            if (held > 0 && (held > 1 || member.Count() > 1) && (paired < held || paired < member.Count()))
+            {
+                return $"'{member.Key}' is held by other columns than it was; write it with 'declare'";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The new name of each column of the table as it was; one that goes has a name that no column has.</summary>
     public IReadOnlyDictionary<string, string> Renames =>
         _before.Columns.ToDictionary(
@@ -44,6 +66,11 @@ internal sealed class ColumnComparison
     public string? Write(OrderedChanges changes)
     {
         var table = _after.Table;
+
+        if (RearrangedMember() is { } rearranged)
+        {
+            return rearranged;
+        }
 
         foreach (var column in _before.Columns.Where(x => _pairs.All(y => y.Before != x)))
         {

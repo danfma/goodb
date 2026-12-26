@@ -1,3 +1,5 @@
+using System.Linq;
+using Goodb.SourceGeneration;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -11,7 +13,11 @@ internal static class ColumnAlteration
     public static bool Allows(MemberShape from, MemberShape to) =>
         from.IsReference == to.IsReference
         && from.IsGenerated == to.IsGenerated
-        && (from.IsReference ? from.Type == to.Type : TypeWidening.Allows(from.Type, to.Type));
+        && (
+            from.IsReference
+                ? from.Type == to.Type && HoldsTheSameParts(from.Parts, to.Parts)
+                : TypeWidening.Allows(from.Type, to.Type)
+        );
 
     /// <summary>Whether <c>restore</c> may bring a kept column back as that member.</summary>
     /// <param name="kept">The column.</param>
@@ -21,7 +27,30 @@ internal static class ColumnAlteration
         (kept.Target is not null) == member.IsReference
         && (
             member.IsReference
-                ? kept.Target!.Name == member.Type && TypeWidening.Allows(kept.Type, keyType!)
+                ? kept.Target!.Name == member.Type && Holds(kept, member, keyType)
                 : TypeWidening.Allows(kept.Type, member.Type)
         );
+
+    // Whether each kept column comes back to a part of the key of a type that takes its values.
+    private static bool Holds(KeptColumn kept, MemberShape member, string? keyType)
+    {
+        if (member.Parts.Count == 0)
+        {
+            return kept.More.Count == 0
+                && keyType is not null
+                && TypeWidening.Allows(kept.Type, keyType);
+        }
+
+        return kept.Parts.Count() == member.Parts.Count
+            && member.Parts.All(x =>
+                kept.Parts.Any(y =>
+                    y.Referenced == x.Referenced && TypeWidening.Allows(y.Type, x.Type)
+                )
+            );
+    }
+
+    private static bool HoldsTheSameParts(
+        EquatableArray<KeptPart> from,
+        EquatableArray<KeptPart> to
+    ) => from.Select(x => x.Referenced).SequenceEqual(to.Select(x => x.Referenced));
 }

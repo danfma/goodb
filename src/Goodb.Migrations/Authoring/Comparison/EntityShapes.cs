@@ -31,11 +31,15 @@ internal static class EntityShapes
 
         var members = table
             .Columns.Where(x => x.Member is not null)
-            .Select(x => MemberOf(entity, x))
+            .GroupBy(x => x.Member!)
+            .Select(x => MemberOf(entity, [.. x], targets, convention))
             .ToList();
 
-        var byColumn = members.ToDictionary(x => x.Column, x => x.Name);
-        var constraints = Constraints(entity, table, byColumn, convention).ToList();
+        var byColumn = table
+            .Columns.Where(x => x.Member is not null)
+            .ToDictionary(x => x.Name, x => x.Member!);
+
+        var constraints = Constraints(entity, table, byColumn, targets, convention).ToList();
 
         return new EntityShape(
             module,
@@ -43,12 +47,20 @@ internal static class EntityShapes
             table.Table,
             SqliteRenderer.TableName(table.Table),
             members,
-            constraints
+            constraints,
+            targets
         );
     }
 
-    private static MemberShape MemberOf(EntityModel entity, ColumnDef column)
+    // A reference to a key of several is one member over all of its columns.
+    private static MemberShape MemberOf(
+        EntityModel entity,
+        IReadOnlyList<ColumnDef> columns,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
     {
+        var column = columns[0];
         var name = column.Member!;
         var reference = entity.References.FirstOrDefault(x => x.Name == name);
         var property = entity.Properties.FirstOrDefault(x => x.Name == name);
@@ -62,13 +74,24 @@ internal static class EntityShapes
             column.Default,
             column.IsGenerated,
             property?.IsConcurrency ?? false
-        );
+        )
+        {
+            Parts =
+                reference is not null && columns.Count > 1
+                    ? new EquatableArray<KeptPart>([
+                        .. targets
+                            .ColumnsOf(reference, convention)
+                            .Select(x => new KeptPart(x.Column, x.Referenced, x.DslType)),
+                    ])
+                    : new EquatableArray<KeptPart>([]),
+        };
     }
 
     private static IEnumerable<ComparedConstraint> Constraints(
         EntityModel entity,
         CreateTableStatement table,
         Dictionary<string, string> byColumn,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -89,9 +112,15 @@ internal static class EntityShapes
             );
         }
 
-        foreach (var definition in table.TableConstraints ?? [])
+        // The check that keeps the columns of an optional reference together is what the reference says, not a rule
+        // of its own.
+        foreach (
+            var definition in (table.TableConstraints ?? []).Where(x =>
+                x.Condition is not AllOrNoneCondition
+            )
+        )
         {
-            yield return ShapeOf(entity, definition, byColumn, convention);
+            yield return ShapeOf(entity, definition, byColumn, targets, convention);
         }
     }
 
@@ -99,6 +128,7 @@ internal static class EntityShapes
         EntityModel entity,
         ConstraintDef definition,
         Dictionary<string, string> byColumn,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -113,13 +143,13 @@ internal static class EntityShapes
         var (constraint, owner) = entity
             .Constrained()
             .FirstOrDefault(x =>
-                entity.NameOf(x.Constraint, x.Owner, convention) == definition.Name
+                entity.NameOf(x.Constraint, x.Owner, targets, convention) == definition.Name
                 && MayBe(x.Constraint.Kind, role)
             );
 
         var derived = constraint is null
             ? null
-            : entity.NameOf(constraint with { SqlName = null }, owner, convention);
+            : entity.NameOf(constraint with { SqlName = null }, owner, targets, convention);
 
         return new ComparedConstraint(
             role,
@@ -160,7 +190,7 @@ internal static class EntityShapes
     private static EquatableArray<string> Members(
         IReadOnlyList<string> columns,
         Dictionary<string, string> byColumn
-    ) => new([.. columns.Select(x => byColumn[x])]);
+    ) => new([.. columns.Select(x => byColumn[x]).Distinct()]);
 
     private static string ConditionOf(
         ConstraintDef definition,

@@ -82,7 +82,7 @@ internal static class PhysicalLowering
     {
         var model = Complete(entity.Model);
         var references = ReferencesOf(entity, model, targets);
-        var declaredHere = DeclaredWith(model, references, entity.Module, targets, convention);
+        var declaredHere = DeclaredWith(model, references, targets, convention);
 
         var referred = ReferenceTargets.Of(declaredHere);
 
@@ -100,6 +100,7 @@ internal static class PhysicalLowering
             referred,
             convention
         );
+        var held = PartsOf(references, referred, convention);
 
         var declared = lowered with
         {
@@ -115,8 +116,12 @@ internal static class PhysicalLowering
             entity.Module,
             declared,
             [
-                .. columns.Select(x => new PhysicalColumn(x.Member!, x)),
-                .. kept.Select(x => new PhysicalColumn(x.Member, Column(x, convention))),
+                .. columns.Select(x => new PhysicalColumn(
+                    x.Member!,
+                    x,
+                    held.TryGetValue(x.Name, out var part) ? part : string.Empty
+                )),
+                .. kept.SelectMany(x => Columns(x, convention)),
             ],
             [.. FoldedConstraints.DeclaredBy(declared), .. UniquesOf(kept)],
             entity.IsKept
@@ -128,6 +133,18 @@ internal static class PhysicalLowering
             AwaitedForeignKeys = entity.IsKept ? [] : awaited,
         };
     }
+
+    // The part of the key that each column of a reference to a key of several holds, by the column.
+    private static Dictionary<string, string> PartsOf(
+        IReadOnlyList<StateReference> references,
+        ReferenceTargets referred,
+        NamingConvention convention
+    ) =>
+        references
+            .Select(x => referred.ColumnsOf(x.Member, convention))
+            .Where(x => x.Count > 1)
+            .SelectMany(x => x)
+            .ToDictionary(x => x.Column, x => x.Referenced);
 
     private static List<StateReference> ReferencesOf(
         StateEntity entity,
@@ -142,7 +159,7 @@ internal static class PhysicalLowering
                     entity.KeptReferences?.FirstOrDefault(y => y.Member == x.Name),
                     entity.IsKept
                         ? null
-                        : targets.Of(QualifiedEntityName.From(entity.Module, model.Name), x)
+                        : targets.Of(entity.Name, x)
                 )),
         ];
 
@@ -151,7 +168,6 @@ internal static class PhysicalLowering
     private static List<EntityModel> DeclaredWith(
         EntityModel model,
         IReadOnlyList<StateReference> references,
-        string module,
         Targets targets,
         NamingConvention convention
     )
@@ -172,9 +188,9 @@ internal static class PhysicalLowering
             named.Add(model.Name);
         }
 
-        var pending = new Queue<(string Name, EntityModel? Target, string KeyType)>(
+        var pending = new Queue<(string Name, StateEntity? Target, string KeyType)>(
             references.Select(x =>
-                (x.Member.TargetEntity, x.Target?.Entity.Model, x.Frozen?.Type ?? "Uuid")
+                (x.Member.TargetEntity, x.Target?.Entity, x.Frozen?.Type ?? "Uuid")
             )
         );
 
@@ -187,13 +203,13 @@ internal static class PhysicalLowering
                 continue;
             }
 
-            var standIn = StandIn(name, target, keyType, convention);
+            var standIn = StandIn(name, target?.Model, keyType, convention);
             declared.Add(standIn);
 
             foreach (var part in EntityColumns.ToOne(standIn))
             {
-                var there = targets.Of(module, part.TargetEntity);
-                pending.Enqueue((part.TargetEntity, there?.Entity.Model, "Uuid"));
+                var there = target is null ? null : targets.Of(target.Name, part);
+                pending.Enqueue((part.TargetEntity, there?.Entity, "Uuid"));
             }
         }
 
@@ -230,7 +246,11 @@ internal static class PhysicalLowering
             {
                 var at = columns.FindIndex(x => x.Name == part.Column);
 
-                if ((hasKey ? part.DslType : frozen?.Type) is { } type)
+                var was = parts.Count == 1
+                    ? frozen?.Type
+                    : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced)?.Type;
+
+                if ((hasKey ? part.DslType : was) is { } type)
                 {
                     columns[at] = columns[at] with { DslType = GoodbType.From(type) };
                 }
@@ -270,7 +290,7 @@ internal static class PhysicalLowering
         kept.SelectMany(x =>
             x.Uniques.Select(name => new ConstraintDef(
                 ConstraintIrKind.Unique,
-                [x.Column],
+                [.. x.Parts.Select(part => part.Column)],
                 null,
                 name
             ))
@@ -330,29 +350,35 @@ internal static class PhysicalLowering
         EntityTables.Of(entity.Model, entity.Schema, convention);
 
     // A kept column is nullable and keeps the default that new rows had.
-    private static ColumnDef Column(KeptColumn kept, NamingConvention convention)
-    {
-        var member = new PropertyModel(
-            kept.Member,
-            kept.Type,
-            kept.Type,
-            IsNullable: true,
-            IsPrimary: false,
-            kept.IsConcurrency
-        )
+    private static IEnumerable<PhysicalColumn> Columns(
+        KeptColumn kept,
+        NamingConvention convention
+    ) =>
+        kept.Parts.Select(part =>
         {
-            Default = kept.Default,
-        };
+            var member = new PropertyModel(
+                kept.Member,
+                part.Type,
+                part.Type,
+                IsNullable: true,
+                IsPrimary: false,
+                kept.IsConcurrency
+            )
+            {
+                Default = kept.Default,
+            };
 
-        return new ColumnDef(
-            kept.Column,
-            GoodbType.From(kept.Type),
-            NotNull: false,
-            PrimaryKey: false,
-            ColumnDefaults.Of(member),
-            kept.Member
-        );
-    }
+            var definition = new ColumnDef(
+                part.Column,
+                GoodbType.From(part.Type),
+                NotNull: false,
+                PrimaryKey: false,
+                ColumnDefaults.Of(member),
+                kept.Member
+            );
+
+            return new PhysicalColumn(kept.Member, definition, part.Referenced);
+        });
 
     private sealed record StateReference(
         ReferenceModel Member,
@@ -369,6 +395,8 @@ internal static class PhysicalLowering
     )
     {
         public bool IsKept => KeptReferences is not null;
+
+        public QualifiedEntityName Name => QualifiedEntityName.From(Module, Model.Name);
     }
 
     // What a reference means: the entity that the state says, or else the one of its name in its module, as it is now
