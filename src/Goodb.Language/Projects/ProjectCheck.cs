@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
@@ -112,7 +113,10 @@ internal static class ProjectCheck
             names.Resolve(
                 types.TypeOf,
                 types.EntityOf,
-                (module, name) => entities.Functions.Find(module, name)?.Location
+                (module, name) =>
+                    entities.Functions.Find(module, name) is { } function
+                        ? new FunctionPlace(function.Location, ModuleOf(function, schemas))
+                        : null
             );
         }
 
@@ -136,6 +140,12 @@ internal static class ProjectCheck
             Entities = entities,
         };
     }
+
+    // Where the file that declares a function names its module.
+    private static LocationInfo? ModuleOf(
+        DatabaseFunction function,
+        IEnumerable<SchemaModel> schemas
+    ) => schemas.First(x => x.FilePath == function.Location.FilePath).ModuleLocation;
 
     private static (List<ParsedFile> Files, List<FileDeclarations> Declarations) Read(
         IEnumerable<ProjectFile> given,

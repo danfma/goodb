@@ -36,7 +36,7 @@ internal sealed class FunctionSyntax
 
     private DatabaseFunction? Read()
     {
-        _tokens.Advance(); // 'function'
+        var first = _tokens.Advance(); // 'function'
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
@@ -65,6 +65,8 @@ internal sealed class FunctionSyntax
             _isBroken = true;
             _tokens.SkipUnfinished();
         }
+
+        _tokens.Covered(nameToken, first);
 
         return new DatabaseFunction(
             _function,
@@ -124,6 +126,9 @@ internal sealed class FunctionSyntax
             {
                 return false;
             }
+
+            _tokens.Covered(name, name);
+            _tokens.Said?.Describe(name, takesNull ? type + "?" : type);
 
             if (parameters.Any(x => x.Name == name.Text))
             {

@@ -205,7 +205,7 @@ internal sealed class NameIndex(
     public void Resolve(
         System.Func<string, string, (NameKind Kind, LocationInfo? Declaration)?> typeOf,
         System.Func<string, string, EntityModel?> entityOf,
-        System.Func<string, string, LocationInfo?> functionOf
+        System.Func<string, string, FunctionPlace?> functionOf
     )
     {
         foreach (var (location, written, module) in _types)
@@ -226,10 +226,10 @@ internal sealed class NameIndex(
 
         foreach (var (location, written, module, moduleLocation) in _functions)
         {
-            if (functionOf(module, written) is { } declaration)
+            if (functionOf(module, written) is { } place)
             {
-                Add(moduleLocation, module, NameKind.Module);
-                Add(location, written, NameKind.DatabaseFunction, declaration);
+                Add(moduleLocation, module, NameKind.Module, place.Module);
+                Add(location, written, NameKind.DatabaseFunction, place.Name);
             }
         }
 

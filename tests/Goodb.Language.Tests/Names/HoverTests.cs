@@ -119,6 +119,53 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_query_without_from_shows_its_signature()
+    {
+        const string units = """
+            module shop;
+            function folded(value: String): String? = "lower";
+            query fold(text: String) { select folded(text) }
+            query both(text: String) { select { a = folded(text), b = folded(text) } }
+            """;
+
+        await Assert
+            .That(HoverOn(units, "fold(").Signature)
+            .IsEqualTo(
+                "public global::System.Collections.Generic.IAsyncEnumerable<string?> Fold(string text, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+        await Assert
+            .That(HoverOn(units, "both(").Signature)
+            .IsEqualTo(
+                "public global::System.Collections.Generic.IAsyncEnumerable<BothResult> Both(string text, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+    }
+
+    [Test]
+    public async Task A_function_of_the_database_shows_its_declaration_where_it_is_called()
+    {
+        const string units = """
+            module shop;
+
+            // Without its case.
+            function folded(value: String?): String = postgres::"lower", sqlite::"lower";
+            query q(text: String) { select shop::folded(text) }
+            """;
+
+        var called = HoverOn(units, "folded(text)");
+        var module = HoverOn(units, "shop::");
+
+        await Assert
+            .That(called.Declaration)
+            .IsEqualTo(
+                "function folded(value: String?): String = postgres::\"lower\", sqlite::\"lower\";"
+            );
+        await Assert.That(called.Comment).IsEqualTo("Without its case.");
+        await Assert.That(module.Declaration).IsEqualTo("module shop;");
+        await Assert.That(HoverOn(units, "value:").Type).IsEqualTo("String?");
+        await Assert.That(HoverOn(units, "value:").Declaration).IsEqualTo("value: String?");
+    }
+
+    [Test]
     public async Task A_parameter_a_let_and_a_with_show_their_type()
     {
         await Assert.That(HoverOn(Units, "address == email", 0, "email").Type).IsEqualTo("String");
