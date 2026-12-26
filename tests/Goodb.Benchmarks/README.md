@@ -44,6 +44,9 @@ run it from a checkout without copies.
 | `UpdateBenchmarks` | set one row's quantity by key |
 | `DeleteBenchmarks` | delete one row by key |
 
+`LoggedReadByKeyBenchmarks` compares Goodb with itself: the same read with a logger of the SQL (050) that has `Debug` off,
+and with the category off.
+
 ## Measurement policy (read results in this light)
 
 - **Relative, not absolute.** Results are relative library overhead on one machine, not

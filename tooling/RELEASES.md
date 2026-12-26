@@ -15,6 +15,12 @@
 
 - Tree-sitter: `session` declarations in schemas and migrations, and `session::name`. TextMate highlights the same words. The
   Zed extension pins it, as version 0.5.0.
+### Runtime — logging the SQL (050)
+
+- `SessionOptions` takes an `ILoggerFactory`: every statement, and begin, commit and rollback, are logged in the category
+  `Goodb.Sql`, with stable event ids (`SqlLogEvents`). Values of parameters are written only with `LogParameterValues`.
+- Every `CreateSessionFactory` and `CreateDataSource` takes the options. `Goodb.Core` now depends on
+  `Microsoft.Extensions.Logging.Abstractions`.
 
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 

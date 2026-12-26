@@ -21,6 +21,143 @@ await using var factory = GoodbPostgres.CreateSessionFactory(dataSource);
 - With a connection string, `SSL Mode` means what it means to Npgsql: without one, the connection is encrypted when the server
   offers it, and is not when it does not. Use `SSL Mode=VerifyFull` where it has to be.
 
+## Logging the SQL
+
+Give the factory an `ILoggerFactory` and every statement that Goodb sends is logged, the same way on PostgreSQL and SQLite:
+
+```csharp
+await using var factory = GoodbPostgres.CreateSessionFactory(
+    connectionString,
+    new SessionOptions { LoggerFactory = loggerFactory, LogParameterValues = false }
+);
+```
+
+`SessionOptions` is in `Goodb.Core.Persistence`. Every `CreateSessionFactory` and `CreateDataSource` takes it: from a connection
+string or an `NpgsqlDataSource` on PostgreSQL, with or without `configureConnection` on SQLite. Without a `LoggerFactory`,
+nothing is added to the sessions.
+
+With a logger, a read by key on SQLite allocated about 0.35 KB more than without one while `Debug` is off (13 KB without),
+and 0.03 KB more with the category turned off; the difference in time was within the noise of the benchmark
+(`LoggedReadByKeyBenchmarks`).
+
+### ASP.NET Core
+
+```csharp
+using Goodb.Abstractions.Sessions;
+using Goodb.Core.Persistence;
+using Goodb.Provider.PostgreSql;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton<ISessionFactory>(services =>
+    GoodbPostgres.CreateSessionFactory(
+        builder.Configuration.GetConnectionString("App")!,
+        new SessionOptions { LoggerFactory = services.GetRequiredService<ILoggerFactory>() }
+    )
+);
+```
+
+The category is `Goodb.Sql`, filtered in `appsettings.json` as any other:
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Goodb.Sql": "Debug"
+    }
+  }
+}
+```
+
+`"Debug"` shows every statement, `"Warning"` (or `"Information"`) only the failures, `"None"` nothing.
+
+### A console application
+
+With the `Microsoft.Extensions.Logging.Console` package:
+
+```csharp
+using Goodb.Core.Persistence;
+using Goodb.Provider.Sqlite;
+using Microsoft.Extensions.Logging;
+
+using var loggerFactory = LoggerFactory.Create(logging =>
+    logging.AddSimpleConsole().AddFilter("Goodb.Sql", LogLevel.Debug)
+);
+
+await using var factory = GoodbSqlite.CreateSessionFactory(
+    "Data Source=app.db",
+    new SessionOptions { LoggerFactory = loggerFactory }
+);
+```
+
+### What is logged
+
+The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistence.Logging`, and do not change.
+
+| Id | Name | Level | Properties |
+| --- | --- | --- | --- |
+| 1001 | `StatementExecuted` | Debug | `Sql`, `ElapsedMilliseconds`, `Rows`, `Parameters` |
+| 1002 | `StatementStopped` | Debug | the same |
+| 1003 | `StatementFailed` | Error | the same, and the exception |
+| 1004 | `StatementCancelled` | Debug | the same |
+| 1011 | `TransactionBegun` | Debug | `ElapsedMilliseconds` |
+| 1012 | `TransactionCommitted` | Debug | `ElapsedMilliseconds` |
+| 1013 | `TransactionRolledBack` | Debug | `ElapsedMilliseconds` |
+| 1014 | `SchemaLocked` | Debug | `ElapsedMilliseconds` |
+| 1015 | `TransactionFailed` | Error | `Operation`, `ElapsedMilliseconds`, and the exception |
+| 1016 | `TransactionCancelled` | Debug | `Operation`, `ElapsedMilliseconds` |
+
+- Each statement has one entry. `Rows` is the rows affected by a write, or the rows read; for a failure or a cancellation, the
+  rows read until then.
+- A read is a stream: its time runs from the call to the end of the enumeration or its disposal, the time your code spends on
+  each row included. A query that is never enumerated sends nothing and logs nothing; an enumerator that is never disposed
+  logs nothing either.
+- `StatementStopped` says that the enumeration was disposed before its end. `GetAsync`, `QuerySingleOrDefault` and a mutation
+  that returns a row take the first row and stop, so this is their usual entry.
+- A statement that the caller cancelled with its token is not an error.
+- On PostgreSQL, `BEGIN` travels with the next statement, so `TransactionBegun` takes no time of its own.
+- What a provider sends below Goodb's port is not logged: the `PRAGMA`s of SQLite, the `BEGIN` and `COMMIT` that it makes
+  around a write outside a transaction, the rollback of a session disposed with its transaction open, or the queries of
+  Npgsql about types. Npgsql has a log of its own for what reaches the driver.
+- `goodb migration` commands are not logged.
+
+`EnsureCreatedAsync` is logged when it is given a data source that was created with the options; with a connection string it is
+not:
+
+```csharp
+await using var dataSource = GoodbPostgres.CreateDataSource(connectionString, options);
+await GoodbPostgres.EnsureCreatedAsync(dataSource);
+```
+
+### Values of parameters
+
+They are your users' data, so by default an entry names only the positions: `$1=?, $2=?` on PostgreSQL, `@p1=?, @p2=?` on
+SQLite. `LogParameterValues = true` writes the values:
+
+| Value | Written as |
+| --- | --- |
+| null | `null` |
+| text, and `Json` or `JsonText`, which are text | `'…'`, with line breaks as `\r` and `\n` |
+| `byte[]` | hexadecimal, `0x0A1B` |
+| numbers, `bool`, `Guid` | in the invariant culture |
+| dates and times | ISO 8601 |
+| lists and arrays, as of `in` or a collection of values | `[1, 2, 3]` |
+| maps | `{'key': 1}` |
+
+Text stops at 200 characters and says its length (`'aaa…' (5000 characters)`), binary at 100 bytes (`0x…… (300 bytes)`), and
+a list or a map stops listing items once it has passed 200 characters (`… (1000 items)`).
+
+**The exception of the driver is logged as it is, and may hold values, whatever `LogParameterValues` says.**
+
+- Npgsql leaves the detail of an error out (`Key (email)=(…) already exists` reads `Detail redacted…`) unless the connection
+  string has `Include Error Detail=true`. Do not turn it on where the log must not hold data.
+- The message of PostgreSQL itself is not redacted. Some quote the value they could not take, as
+  `invalid input syntax for type integer: "…"`, and a function of yours that raises an error says what you wrote in it.
+- An exception thrown while a row is read into your types may quote the stored value.
+
+Filter the `Error` entries, or what your logger writes of exceptions, if that matters.
+
 ## One Unit, One Commit
 
 Outside a transaction, each unit commits on its own as soon as it completes:

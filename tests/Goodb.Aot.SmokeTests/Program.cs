@@ -14,11 +14,17 @@ using System.Threading.Tasks;
 using Goodb.Abstractions.Sessions;
 using Goodb.Aot.SmokeTests;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
+using Goodb.Core.Persistence;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 
 const string LocalDatabase =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
+
+// Every statement of the two providers is logged, values included (050), so that the publish analyzes that path and the run
+// goes through it.
+var log = new CountingLog();
+var logged = new SessionOptions { LoggerFactory = log, LogParameterValues = true };
 
 var requiredDatabase = Environment.GetEnvironmentVariable("DATABASE_URL");
 var connectionString = requiredDatabase ?? LocalDatabase;
@@ -27,7 +33,7 @@ try
 {
     await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
-    await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
+    await using var factory = GoodbPostgres.CreateSessionFactory(connectionString, logged);
 
     if (!await ReadsAsExpected("PostgreSQL", factory))
     {
@@ -48,7 +54,8 @@ const string sqliteConnectionString = "Data Source=smoke_aot;Mode=Memory;Cache=S
 await using (
     var sqliteFactory = GoodbSqlite.CreateSessionFactory(
         sqliteConnectionString,
-        connection => connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value))
+        connection => connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value)),
+        logged
     )
 )
 {
@@ -59,6 +66,14 @@ await using (
         return 1;
     }
 }
+
+if (log.Written == 0)
+{
+    Console.Error.WriteLine("Goodb AOT smoke: nothing was logged.");
+    return 1;
+}
+
+Console.WriteLine($"Goodb AOT smoke: {log.Written} entries logged.");
 
 // Feature 014: the generator-emitted dialect-neutral schema snapshot is registered at module init
 // (reflection-free) and must be reachable under Native AOT — roots + verifies the registry path.
