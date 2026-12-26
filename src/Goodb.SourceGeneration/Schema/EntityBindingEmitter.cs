@@ -32,6 +32,7 @@ internal static class EntityBindingEmitter
     {
         var key = EntityKeyProperties.Of(entity, targets, convention);
         var tableRef = createTable.Table;
+
         // Full-entity read layout: value columns then the to-one `<ref>_id` FK columns (009 P-A) — the same
         // order the entity materializer ctor reads.
         var colNames = EntityColumns.SelectColumnNames(

@@ -333,7 +333,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return null;
     }
 
-    // Follows the path into the key, to the value or the entity that the columns under it hold.
+    // What the columns under the path are: a value of the key, or the key of an entity.
     private HeldColumns? Held(
         IReadOnlyList<NavigationHop> hops,
         ReferenceModel reference,
@@ -342,37 +342,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         List<ReferenceColumn> columns
     )
     {
-        var entity = target;
-        PropertyModel? member = null;
-
-        var declarations = hops.Select(x => x.Reference.NameLocation)
-            .Append(reference.NameLocation)
-            .ToList();
-
-        foreach (var name in path)
-        {
-            if (entity.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-            {
-                member = property;
-                declarations.Add(property.NameLocation);
-
-                continue;
-            }
-
-            var next = entity.Model.References.FirstOrDefault(x => x.Name == name);
-
-            if (next is null || unit.Entities.Target(entity, next) is not { } found)
-            {
-                return null;
-            }
-
-            entity = found;
-            declarations.Add(next.NameLocation);
-        }
-
         // A part that refers to an entity with a key of one member is no key of several, and is not compared as a
         // whole, as no such reference is.
-        if (member is null && !entity.HasCompositeKey)
+        if (
+            PartAt(target, path, declarations: []) is not { } part
+            || part.Member is null && !part.Entity.HasCompositeKey
+        )
         {
             return null;
         }
@@ -380,12 +355,39 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return new HeldColumns(
             hops,
             reference,
-            entity,
+            part.Entity,
             columns,
-            member,
-            member is not null,
-            declarations
+            part.Member,
+            [
+                .. hops.Select(x => x.Reference.NameLocation),
+                reference.NameLocation,
+                .. part.Declarations,
+            ]
         );
+    }
+
+    // Follows the path into the key of an entity, to the value or the entity at its end.
+    private KeyPart? PartAt(
+        CatalogEntity entity,
+        IEnumerable<string> path,
+        IReadOnlyList<LocationInfo?> declarations
+    )
+    {
+        if (path.FirstOrDefault() is not { } name)
+        {
+            return new KeyPart(entity, Member: null, declarations);
+        }
+
+        if (entity.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return new KeyPart(entity, property, [.. declarations, property.NameLocation]);
+        }
+
+        return
+            entity.Model.References.FirstOrDefault(x => x.Name == name) is { } reference
+            && unit.Entities.Target(entity, reference) is { } target
+            ? PartAt(target, path.Skip(1), [.. declarations, reference.NameLocation])
+            : null;
     }
 
     /// <summary>The entity whose key a parameter of the unit holds, or null.</summary>
@@ -401,6 +403,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             held.Hops.Count == 0
                 ? row.SqlAlias
                 : JoinPath.Add(held.Hops, row, Joins, unit.Convention);
+
         var qualifier = QualifiesRoot || !row.IsRoot || held.Hops.Count > 0 ? alias : null;
 
         var mayBeAbsent =
@@ -1201,7 +1204,6 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
 /// <param name="Entity">The entity that the columns are read as a key of, or that declares the value.</param>
 /// <param name="Columns">The columns read.</param>
 /// <param name="Member">The value member, when the name ends at one.</param>
-/// <param name="IsOneValue">Whether it is one value, and no key of several columns.</param>
 /// <param name="Declarations">Where each member of the name is declared, in the order they are written.</param>
 internal sealed record HeldColumns(
     IReadOnlyList<NavigationHop> Hops,
@@ -1209,7 +1211,20 @@ internal sealed record HeldColumns(
     CatalogEntity Entity,
     IReadOnlyList<ReferenceColumn> Columns,
     PropertyModel? Member,
-    bool IsOneValue,
+    IReadOnlyList<LocationInfo?> Declarations
+)
+{
+    /// <summary>Whether it is one value, and no key of several columns.</summary>
+    public bool IsOneValue => Member is not null;
+}
+
+/// <summary>Where a path into the key of an entity ends.</summary>
+/// <param name="Entity">The entity that declares the value, or whose key it is.</param>
+/// <param name="Member">The value member, when the path ends at one.</param>
+/// <param name="Declarations">Where each member of the path is declared.</param>
+internal sealed record KeyPart(
+    CatalogEntity Entity,
+    PropertyModel? Member,
     IReadOnlyList<LocationInfo?> Declarations
 );
 

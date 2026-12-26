@@ -74,6 +74,7 @@ internal static class TableLowering
         var result = new List<ConstraintDef>();
         var table = EntityTables.NameOf(entity, convention);
         var colByMember = new Dictionary<string, List<string>>();
+
         foreach (var p in members)
         {
             colByMember[p.Name] = references.TryGetValue(p.Name, out var held)
