@@ -53,24 +53,44 @@ internal sealed class MemberOrigins
 
     private void Read(ReplayStep step)
     {
-        if (step is not MemberStep member)
+        switch (step)
         {
-            return;
-        }
+            case MemberStep member:
+                Read(member.Alteration, member.Change, member);
+                break;
 
-        var (module, name) = (member.Alteration.Entity.Module!, member.Alteration.Entity.Name);
-
-        var entity =
-            member.After.Identities.FirstOrDefault(x => x.Module == module && x.Entity == name)?.Id
-            ?? member
-                .After.Entities.FirstOrDefault(x => x.Module == module && x.Entity.Name == name)
-                ?.Id;
-
-        if (entity is { } id)
-        {
-            Read(id, member.Change);
+            // A 'declare' is one step: what it says of its members is in its changes.
+            case { Statement: Declare declare }:
+                Read(declare, step);
+                break;
         }
     }
+
+    private void Read(Declare declare, ReplayStep step)
+    {
+        foreach (var alteration in declare.Changes.OfType<AlterEntity>())
+        {
+            foreach (var change in alteration.Changes)
+            {
+                Read(alteration, change, step);
+            }
+        }
+    }
+
+    private void Read(AlterEntity alteration, MemberChange change, ReplayStep step)
+    {
+        var (module, name) = (alteration.Entity.Module!, alteration.Entity.Name);
+
+        // The name that the entity has after the step, or had before it when the step takes it away.
+        if ((IdOf(step.After, module, name) ?? IdOf(step.Before, module, name)) is { } id)
+        {
+            Read(id, change);
+        }
+    }
+
+    private static int? IdOf(SchemaState state, string module, string name) =>
+        state.Identities.FirstOrDefault(x => x.Module == module && x.Entity == name)?.Id
+        ?? state.Entities.FirstOrDefault(x => x.Module == module && x.Entity.Name == name)?.Id;
 
     private void Read(int entity, MemberChange change)
     {

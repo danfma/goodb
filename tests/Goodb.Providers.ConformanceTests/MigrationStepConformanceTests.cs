@@ -450,6 +450,20 @@ public sealed class MigrationStepConformanceTests
     // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
     // drops, is not to run.
     [Test]
+    public async Task A_declare_that_drops_and_adds_one_name_destroys_and_one_that_renames_does_not()
+    {
+        var directory = Directory(
+            "create module app; create entity C { @primary id: Int; x: Int?; y: Int?; z: Int?; }",
+            "declare { alter entity app.C { drop x; add x: String?; rename y to w; drop z; } } "
+                + "run { sql(postgres) { SELECT 1 } }"
+        );
+
+        await Assert
+            .That(directory.Sequence.Migrations[1].Drops)
+            .IsEquivalentTo(["column \"app\".\"c\".\"x\"", "column \"app\".\"c\".\"z\""]);
+    }
+
+    [Test]
     [Arguments("create entity app.X { @primary id: Int; @primary a: Int; }")]
     [Arguments("create @primary(id, a) entity app.X { @primary id: Int; a: Int; }")]
     [Arguments(

@@ -16,7 +16,10 @@ internal sealed record OrderedReplay(
 );
 
 /// <summary>What reading a directory of migrations gave.</summary>
-/// <param name="Directory">The directory, or null while something is wrong with its files.</param>
+/// <param name="Directory">
+/// The directory, or null while something is wrong with its files. A <c>todo</c> does not withhold it, so that it can
+/// still be looked at; nothing of it then runs.
+/// </param>
 /// <param name="Diagnostics">What is wrong, and what is warned about.</param>
 internal sealed record DirectoryReading(
     TranslatedDirectory? Directory,
@@ -29,9 +32,11 @@ internal sealed class TranslatedDirectory : IMigrationSource
     private TranslatedDirectory(
         IReadOnlyList<ReadMigration> files,
         NamingConvention convention,
-        OrderedReplay inFileOrder
+        OrderedReplay inFileOrder,
+        MigrationRefusal? undecided
     )
     {
+        Undecided = undecided;
         Files = files;
         Convention = convention;
         InFileOrder = inFileOrder;
@@ -41,6 +46,9 @@ internal sealed class TranslatedDirectory : IMigrationSource
     public IReadOnlyList<ReadMigration> Files { get; }
 
     public NamingConvention Convention { get; }
+
+    /// <summary>Why nothing of the directory runs or is recorded while a <c>todo</c> is left, or null.</summary>
+    public MigrationRefusal? Undecided { get; }
 
     public OrderedReplay InFileOrder { get; }
 
@@ -55,13 +63,23 @@ internal sealed class TranslatedDirectory : IMigrationSource
     {
         var read = ReplayedDirectory.Read(given);
 
-        if (read.Diagnostics.Any(x => x.IsError))
+        if (read.Diagnostics.Any(KeepsFromReading))
         {
             return new DirectoryReading(null, read.Diagnostics);
         }
 
-        var inFileOrder = Translated(read.Migrations, read.Replay, read.Convention);
-        var directory = new TranslatedDirectory(read.Migrations, read.Convention, inFileOrder);
+        var undecided = read.Diagnostics.Any(IsTodo)
+            ? MigrationRefusal.Of(DiagnosticDescriptors.UndecidedChange)
+            : null;
+
+        var inFileOrder = Translated(read.Migrations, read.Replay, read.Convention, undecided);
+
+        var directory = new TranslatedDirectory(
+            read.Migrations,
+            read.Convention,
+            inFileOrder,
+            undecided
+        );
 
         return new DirectoryReading(directory, read.Diagnostics);
     }
@@ -74,9 +92,9 @@ internal sealed class TranslatedDirectory : IMigrationSource
     {
         var replaying = Replaying.Of(order.Select(x => x.File), Convention);
 
-        return replaying.Diagnostics.Count > 0
+        return replaying.Diagnostics.Any(KeepsFromReading)
             ? new OrderedReplay(replaying.Replay with { Diagnostics = replaying.Diagnostics }, [])
-            : Translated(order, replaying.Replay, Convention);
+            : Translated(order, replaying.Replay, Convention, Undecided);
     }
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
@@ -85,7 +103,8 @@ internal sealed class TranslatedDirectory : IMigrationSource
     private static OrderedReplay Translated(
         IReadOnlyList<ReadMigration> order,
         ReplayResult replay,
-        NamingConvention convention
+        NamingConvention convention,
+        MigrationRefusal? undecided
     )
     {
         var translated = MigrationTranslation.Of(
@@ -94,18 +113,19 @@ internal sealed class TranslatedDirectory : IMigrationSource
             convention
         );
 
-        return new OrderedReplay(replay, [.. order.Zip(translated, Written)]);
+        return new OrderedReplay(
+            replay,
+            [.. order.Zip(translated, (read, written) => Written(read, written, undecided))]
+        );
     }
 
-    private static PreparedMigration Written(ReadMigration read, TranslatedMigration translated)
+    private static PreparedMigration Written(
+        ReadMigration read,
+        TranslatedMigration translated,
+        MigrationRefusal? undecided
+    )
     {
-        var unwritable = translated.Problem is null
-            ? null
-            : MigrationRefusal.Of(
-                DiagnosticDescriptors.NoSqlForDatabase,
-                read.FileName.Label,
-                translated.Problem
-            );
+        var unwritable = undecided ?? NoSqlFor(read, translated);
 
         return PreparedMigration.From(
             read.FileName,
@@ -120,4 +140,19 @@ internal sealed class TranslatedDirectory : IMigrationSource
             ]
         );
     }
+
+    private static MigrationRefusal? NoSqlFor(ReadMigration read, TranslatedMigration translated) =>
+        translated.Problem is null
+            ? null
+            : MigrationRefusal.Of(
+                DiagnosticDescriptors.NoSqlForDatabase,
+                read.FileName.Label,
+                translated.Problem
+            );
+
+    private static bool IsTodo(DiagnosticInfo problem) =>
+        problem.Descriptor == DiagnosticDescriptors.UndecidedChange;
+
+    private static bool KeepsFromReading(DiagnosticInfo problem) =>
+        problem.IsError && !IsTodo(problem);
 }
