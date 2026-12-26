@@ -63,11 +63,3 @@ entity Offer {
   ends: Int;
   free: Bool;
 }
-
-entity postgres { sqlite: Int @postgres::primary; }
-# <- keyword
-#      ^ type
-#                 ^ property
-#                             ^ attribute
-#                              ^ constant.builtin
-#                                        ^ attribute
