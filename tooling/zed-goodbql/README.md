@@ -1,7 +1,7 @@
 # GoodbQL for Zed
 
-Support for GoodbQL (`.goql` files) and its migrations (`.goml` files) in the Zed editor: highlighting, and the
-diagnostics of the build while a file is written.
+Support for GoodbQL (`.goql` files) and its migrations (`.goml` files) in the Zed editor: highlighting, the diagnostics
+of the build while a file is written, and the colors of names by what they are.
 
 ## How Zed loads the grammar (important)
 
@@ -83,4 +83,7 @@ cargo build --release --target wasm32-wasip2
 
 ## Status
 
-Highlighting and diagnostics. Nothing else of the language server protocol yet (specs/039).
+Highlighting, diagnostics and semantic tokens of `.goql` files. Nothing else of the language server protocol yet
+(specs/039). The tokens are used only when the user sets `semantic_tokens` to `combined` for the language
+([the guide](../../docs/guides/language-server-zed.md#4-turn-on-the-colors-of-the-server)); their styles are in
+`languages/goodbql/semantic_token_rules.json`.

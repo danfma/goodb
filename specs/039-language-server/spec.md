@@ -4,11 +4,14 @@
 
 `goodb-language-server` (`src/Goodb.LanguageServer`) speaks LSP over its standard streams and shows, while a file is
 written, the diagnostics that the build would report: of the schema and the units of each project with an open file, of
-its migrations and of their lock. This first slice does nothing else.
+its migrations and of their lock. It also answers the semantic tokens of `.goql` files, which color each name by what it
+is. It does nothing else yet.
 
 It is a native AOT executable, and the .NET tool `Goodb.LanguageServer` (one package for each platform, and `any` for
 the rest). It uses `Goodb.Language` and neither Roslyn nor MSBuild: `ProjectCheck.Run` for schema and units,
-`MigrationCheck.Run` for migrations. No rule is written in the server; its only diagnostic of its own is
+`MigrationCheck.Run` for migrations. What each name is comes from the same call: `ProjectCheck.Run` fills a `NameIndex`
+for what asks, from the parsers and from what already resolves the names, and the build, which does not ask, fills none.
+No rule is written in the server; its only diagnostic of its own is
 `analysis-failed`: the library is asked about all the files of a project at once, so when it throws, each of them is
 given it, the schema and units or the migrations, whichever call it was.
 
@@ -30,6 +33,32 @@ such a project the server may say something else than the build. At most 20,000 
 that sets `EnableDefaultGoodbItems` to `false` and lists its files is read as if it did not, and of several project
 files in one folder the first by name counts. The rules are those of the version of the server, which it does not
 compare with the version of `Goodb.SourceGeneration` in the project: keep both the same.
+
+## Requests
+
+The result of a diagnosis is the snapshot that every request reads. A request is a type of its own
+(`ILanguageRequest`), which announces its capability and answers it; the session knows none of them.
+
+- An answer is of the current text: a request waits until the last state is analyzed, and is refused
+  (`ContentModified`) when its document changes before.
+- `$/cancelRequest` and `shutdown` refuse what still waits.
+
+## Semantic tokens
+
+`textDocument/semanticTokens/full`, for `.goql` files; migrations have none yet. Tokens are in order and do not overlap.
+
+- A name that is not resolved has no token, and keeps the color the editor gave it.
+- The words `Set`, `List`, `Bag` and `Map` have none: the highlighting has no style of their own for them.
+- The server asks `workspace/semanticTokens/refresh`, of a client that offers it, when an analysis changes the tokens of
+  an open document that was asked about, as when another file changes what a name means.
+- In Zed the tokens have the styles of the tree-sitter queries (`semantic_token_rules.json`), and the user turns them on
+  with `"semantic_tokens": "combined"`. `tooling/docs/editor-integration.md` has the table.
+
+## Transport
+
+The server keeps its own reading and writing of messages. `StreamJsonRpc` 2.26.154 was measured on `linux-arm64`: it
+took the executable from 7.6 MB to 10.6 MB, over the limit below, raised the median of `initialize` from 3.6 ms to
+4.9 ms, and its JSON formatter raises trimming and AOT warnings (IL2026, IL3050) that could only be suppressed.
 
 ## Threads, and what each owns
 
@@ -70,11 +99,10 @@ run by hand, on a machine at rest.
 
 ## Slices that follow, in this order
 
-1. Diagnostics (this feature).
+1. Diagnostics (done).
 2. The symbols of the project.
-3. An index, go to definition and hover; `StreamJsonRpc` replaces the transport, for requests that run together and are
-   cancelled.
-4. Semantic tokens.
+3. Go to definition and hover, over the index of names that the tokens already use.
+4. Semantic tokens (done, for `.goql` files).
 5. Migrations.
 6. Find references.
 7. Completion.
