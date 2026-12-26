@@ -177,11 +177,12 @@ module.exports = grammar(goodbql, {
     ),
 
     // `name: Type[?] {@annotation} [= value];`. A collection of values is a column (037); one of entities has none,
-    // and is not written.
+    // and is not written. What stands in parentheses is what a reference shares with its owner (040).
     member_declaration: $ => seq(
       field('name', $.identifier),
       ':',
       $.type_expression,
+      optional($.collection_options),
       optional('?'),
       optional($._annotations),
       optional(seq('=', field('value', $.value))),
