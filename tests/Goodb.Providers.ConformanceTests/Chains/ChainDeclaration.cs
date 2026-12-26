@@ -15,7 +15,7 @@ namespace Goodb.Providers.ConformanceTests.Chains;
 /// </summary>
 internal sealed class ChainDeclaration
 {
-    /// <summary>What the SQL says when the rows repeat what several required members have to tell apart.</summary>
+    /// <summary>What the SQL says when there are more rows than combinations of what several required members may hold.</summary>
     public const string NoValuesLeft = "the chain has no values left for these rows";
 
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
@@ -278,21 +278,47 @@ internal sealed class ChainDeclaration
             {
                 var columns = string.Join(", ", unique.Columns.Select(Renderer.Quote));
 
-                var emptied = unique.Columns.FirstOrDefault(x =>
-                    !IsRequired(table, table.Columns.First(y => y.Definition.Name == x).Definition)
-                );
-
-                var remedy = emptied is null
-                    ? $"RAISE EXCEPTION '{NoValuesLeft}'"
-                    : $"UPDATE {name} SET {Renderer.Quote(emptied)} = NULL";
-
                 Line(
                     $"DO $check$ BEGIN IF EXISTS (SELECT 1 FROM {name} GROUP BY {columns} HAVING count(*) > 1 AND num_nulls({columns}) = 0) "
-                        + $"THEN {remedy}; END IF; END $check$;"
+                        + $"THEN {ToldApart(table, unique)} END IF; END $check$;"
                 );
             }
         }
     }
+
+    // What makes the rows of a table differ in the columns of a 'unique': one of them is left out where it may be, and
+    // each row takes a combination of its own where all are required.
+    private static string ToldApart(PhysicalTable table, ConstraintDef unique)
+    {
+        var name = Name(table);
+
+        var columns = unique
+            .Columns.Select(x => table.Columns.First(y => y.Definition.Name == x).Definition)
+            .ToList();
+
+        if (columns.FirstOrDefault(x => !IsRequired(table, x)) is { } optional)
+        {
+            return $"{Exemption(table, optional.Name)} UPDATE {name} SET {Renderer.Quote(optional.Name)} = NULL;";
+        }
+
+        var exempt = string.Join(" ", columns.Select(x => Exemption(table, x.Name)));
+
+        var combinations = ChainFill.Combinations(
+            name,
+            [.. columns.Select(x => (x.Name, CandidatesOf(table, x)))],
+            NoValuesLeft
+        );
+
+        return $"{exempt}\n{combinations}";
+    }
+
+    private static string CandidatesOf(PhysicalTable table, ColumnDef column) =>
+        table.ForeignKeys.FirstOrDefault(x => x.Definition.Column == column.Name) is { } key
+            ? ChainFill.CandidatesOf(
+                Renderer.QualifyTable(key.Definition.References),
+                key.Definition.ReferencedColumn
+            )
+            : ChainFill.CandidatesOf(TypeOf(column));
 
     private void Bind()
     {
@@ -398,10 +424,10 @@ internal sealed class ChainDeclaration
     }
 
     // The column as it is numbered now, which what renames it later leaves as it is.
-    private void Exempt(PhysicalTable table, string column) =>
-        Line(
-            $"INSERT INTO zz.exempt SELECT attrelid::bigint, attnum FROM pg_attribute WHERE attrelid = '{Name(table).Replace("'", "''")}'::regclass AND attname = '{column}';"
-        );
+    private void Exempt(PhysicalTable table, string column) => Line(Exemption(table, column));
+
+    private static string Exemption(PhysicalTable table, string column) =>
+        $"INSERT INTO zz.exempt SELECT attrelid::bigint, attnum FROM pg_attribute WHERE attrelid = '{Name(table).Replace("'", "''")}'::regclass AND attname = '{column}';";
 
     private static bool IsKey(ConstraintDef constraint) =>
         constraint.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique;

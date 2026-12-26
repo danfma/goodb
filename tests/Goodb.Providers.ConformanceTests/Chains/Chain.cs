@@ -208,20 +208,24 @@ internal sealed partial class Chain : IDisposable
             .ToList();
 
     // What no person can help: the rows do not satisfy what 'create' says they may not, a required unique Bool has more
-    // rows than it has values, or rows repeat what several required members have to tell apart.
+    // rows than it has values, or there are more rows than combinations of what several required members may hold. The SQL
+    // that failed is in the message too, so the error itself is looked for.
     private static bool IsOfTheRows(MigrationRefusal refusal, string written, string completed) =>
         (refusal.Code == "ORM244" && Warning().IsMatch(written))
-        || refusal.Message.Contains(ChainDeclaration.NoValuesLeft, StringComparison.Ordinal)
+        || refusal.Message.Contains(
+            $"with P0001: {ChainDeclaration.NoValuesLeft}",
+            StringComparison.Ordinal
+        )
         || Column().Match(refusal.Message) is { Success: true } column
             && completed.Split('\n').Any(x => IsUniqueBool(x, column.Groups["name"].Value));
 
     // The column has the name of its member, or the one that '@column' gives it.
     private static bool IsUniqueBool(string line, string column) =>
         line.Contains("@unique", StringComparison.Ordinal)
-        && Regex.IsMatch(line, @": Bool\b")
+        && Regex.IsMatch(line, @": Bool\b(?!\?)")
         && Regex.IsMatch(line, $@"\b{column}: |@column\(""{column}""\)");
 
-    [GeneratedRegex("(?:column|has rows with no) \"(?<name>\\w+)\"")]
+    [GeneratedRegex("(?:with 23502: column|has rows with no) \"(?<name>\\w+)\"")]
     private static partial Regex Column();
 
     // By the name of each entity, the key of one of its rows as a literal of a migration.

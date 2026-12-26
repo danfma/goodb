@@ -7,9 +7,12 @@ namespace Goodb.Providers.ConformanceTests.Chains;
 internal static class ChainFill
 {
     /// <summary>Gives a value to each row where the column holds <c>NULL</c>; with <paramref name="isUnique"/>, one that no other row holds.</summary>
-    public static string Values(string table, string column, string type, bool isUnique)
-    {
-        var candidates = type switch
+    public static string Values(string table, string column, string type, bool isUnique) =>
+        Assigned(table, column, CandidatesOf(type), isUnique);
+
+    /// <summary>The rows, as a query of one column, that a column of a type may hold.</summary>
+    public static string CandidatesOf(string type) =>
+        type switch
         {
             "boolean" => "SELECT g FROM unnest(ARRAY[true, false]) g",
             "uuid" => "SELECT md5('f' || g)::uuid FROM generate_series(1, 40) g",
@@ -19,7 +22,37 @@ internal static class ChainFill
             _ => $"SELECT g::{type} FROM generate_series(1, 10) g",
         };
 
-        return Assigned(table, column, candidates, isUnique);
+    /// <summary>The keys of the rows that a reference may point at.</summary>
+    public static string CandidatesOf(string target, string key) =>
+        $"SELECT \"{key}\" FROM {target}";
+
+    /// <summary>
+    /// Gives each row a combination of values that no other row holds; the SQL fails with
+    /// <paramref name="noneLeft"/> when there are more rows than combinations.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    /// <param name="columns">The columns, each with what it may hold.</param>
+    /// <param name="noneLeft">What is said when there are too few.</param>
+    public static string Combinations(
+        string table,
+        IReadOnlyList<(string Column, string Candidates)> columns,
+        string noneLeft
+    )
+    {
+        var values = string.Join(", ", columns.Select((_, i) => $"c{i}.value AS v{i}"));
+        var domains = string.Join(
+            " CROSS JOIN ",
+            columns.Select((x, i) => $"({x.Candidates}) c{i}(value)")
+        );
+        var assigned = string.Join(", ", columns.Select((x, i) => $"\"{x.Column}\" = p.v{i}"));
+
+        return $"""
+            IF (SELECT count(*) FROM {table}) > (SELECT count(*) FROM {domains}) THEN RAISE EXCEPTION '{noneLeft}'; END IF;
+            UPDATE {table} AS t SET {assigned}
+            FROM (SELECT ctid AS row_id, row_number() OVER (ORDER BY ctid) AS n FROM {table}) d
+            JOIN (SELECT {values}, row_number() OVER () AS n FROM {domains}) p ON p.n = d.n
+            WHERE t.ctid = d.row_id;
+            """;
     }
 
     /// <summary>Points each row where a reference holds <c>NULL</c> at a row of its target.</summary>
@@ -29,7 +62,7 @@ internal static class ChainFill
         string target,
         string key,
         bool isUnique
-    ) => Assigned(table, column, $"SELECT \"{key}\" FROM {target}", isUnique);
+    ) => Assigned(table, column, CandidatesOf(target, key), isUnique);
 
     private static string Assigned(string table, string column, string candidates, bool isUnique)
     {

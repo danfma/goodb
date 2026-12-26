@@ -66,6 +66,12 @@ public sealed class CreateChainConformanceTests
         }
 
         await Assert.That(failures).IsEmpty();
+
+        // A chain that ends early proves nothing of what follows: many of them would mean that a defect passes for one.
+        if (only is null)
+        {
+            await Assert.That(outcomes.Values.Count(x => x.IsWarned)).IsLessThan(Chains / 10);
+        }
     }
 
     [Test]

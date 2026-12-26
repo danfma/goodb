@@ -147,8 +147,9 @@ internal sealed class MigrationRecorder(
         {
             return Refused(
                 $"{found.FileName.Label} cannot come next in this history: {problem}. If this database already has "
-                    + "what the migrations it needs do, mark those first; if not, run them first. If one that is recorded "
-                    + "needs it, forget that one, and mark it again after it."
+                    + "what the migrations it needs do, mark those first; if not, run the SQL that "
+                    + "'goodb migration script' gives for them. If one that is recorded needs it, forget that one, and mark "
+                    + "it again after it."
             );
         }
 
