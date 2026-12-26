@@ -9,14 +9,16 @@ namespace Goodb.LanguageServer.Workspaces;
 /// What came to the disk or left it since then and is not a file that is read by its name: a folder, maybe.
 /// </param>
 /// <param name="DiskRevision">Another number when a file of a project may have changed on the disk.</param>
+/// <param name="Openings">Another number when a document was opened or closed.</param>
 internal sealed record WorkspaceState(
     IReadOnlyList<Document> Open,
     IReadOnlyList<DocumentUri> Closed,
     IReadOnlyList<DocumentUri> Moved,
-    DiskRevision DiskRevision
+    Revision DiskRevision,
+    Revision Openings
 )
 {
-    public static readonly WorkspaceState Empty = new([], [], [], DiskRevision.First);
+    public static readonly WorkspaceState Empty = new([], [], [], Revision.First, Revision.First);
 
     public Document? Find(DocumentUri uri) => Open.FirstOrDefault(x => x.Uri == uri);
 
@@ -38,6 +40,8 @@ internal sealed record WorkspaceState(
         moved.Count == 0 ? this : this with { Moved = [.. Moved.Union(moved)] };
 
     public WorkspaceState WithChangedDisk() => this with { DiskRevision = DiskRevision.Next() };
+
+    public WorkspaceState Reopened() => this with { Openings = Openings.Next() };
 
     /// <summary>The state from which the next one starts, once this one was handed over to be diagnosed.</summary>
     public WorkspaceState HandedOver() =>

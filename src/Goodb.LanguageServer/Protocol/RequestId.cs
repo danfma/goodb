@@ -16,6 +16,10 @@ internal readonly record struct RequestId
     /// <param name="id">A name that is written in JSON as it is.</param>
     public bool Is(string id) => Raw.Span.SequenceEqual(Encoding.UTF8.GetBytes($"\"{id}\""));
 
+    /// <summary>Whether it is a text that starts so.</summary>
+    /// <param name="start">A name that is written in JSON as it is.</param>
+    public bool StartsAs(string start) => Raw.Span.StartsWith(Encoding.UTF8.GetBytes($"\"{start}"));
+
     /// <summary>The id of a request, or <see cref="Unknown"/> when it is neither a number nor a text.</summary>
     public static RequestId From(JsonValue value) =>
         value.IsNumber || value.IsText ? new RequestId(value.Raw.ToArray()) : Unknown;

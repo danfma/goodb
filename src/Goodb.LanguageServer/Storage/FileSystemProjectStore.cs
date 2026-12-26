@@ -47,7 +47,8 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             NamingConventions.Parse(properties.ValueOf("GoodbNamingConvention")),
             properties.ValueOf("GoodbMigrationChecks")?.ToLowerInvariant() is not "false",
             properties.ValueOf("RootNamespace") ?? projectName.Replace(' ', '_'),
-            ProjectSdk.HasWebAssets(projectText ?? string.Empty)
+            ProjectSdk.HasWebAssets(projectText ?? string.Empty),
+            sharedFile
         );
     }
 

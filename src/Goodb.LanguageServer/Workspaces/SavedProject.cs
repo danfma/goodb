@@ -21,6 +21,17 @@ internal sealed class SavedProject
         _diagnosis = ProjectDiagnosis.Of(build, guard);
     }
 
+    public ProjectBuild Build => _build;
+
+    /// <summary>Reads the project again, when its settings are others now.</summary>
+    public void ReloadIfRebuilt()
+    {
+        if (_store.BuildOf(_build.Folder) != _build)
+        {
+            Reload();
+        }
+    }
+
     /// <summary>Reads the settings and the files from the disk; one with the text it had is the same document.</summary>
     public void Reload()
     {

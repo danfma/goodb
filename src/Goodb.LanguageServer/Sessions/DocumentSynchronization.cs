@@ -25,7 +25,9 @@ internal sealed class DocumentSynchronization(
         switch (method)
         {
             case "textDocument/didOpen":
-                _state = Unwatched(_state.With(DocumentParameters.ReadDocument(parameters)));
+                _state = Unwatched(
+                    _state.With(DocumentParameters.ReadDocument(parameters)).Reopened()
+                );
 
                 break;
             case "textDocument/didChange":
@@ -33,7 +35,9 @@ internal sealed class DocumentSynchronization(
 
                 break;
             case "textDocument/didClose":
-                _state = Unwatched(_state.Without(DocumentParameters.ReadIdentifier(parameters)));
+                _state = Unwatched(
+                    _state.Without(DocumentParameters.ReadIdentifier(parameters)).Reopened()
+                );
 
                 break;
             case "workspace/didChangeWatchedFiles":

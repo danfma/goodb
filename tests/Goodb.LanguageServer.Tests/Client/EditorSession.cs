@@ -47,7 +47,9 @@ internal sealed class EditorSession : IAsyncDisposable
         string[]? encodings = null,
         bool watches = true,
         IReadOnlyList<ILanguageRequest>? requests = null,
-        bool refreshesTokens = false
+        bool refreshesTokens = false,
+        string? root = null,
+        bool relativePatterns = false
     )
     {
         var session = new EditorSession(project, requests);
@@ -67,7 +69,11 @@ internal sealed class EditorSession : IAsyncDisposable
         {
             capabilities["workspace"] = new JsonObject
             {
-                ["didChangeWatchedFiles"] = new JsonObject { ["dynamicRegistration"] = true },
+                ["didChangeWatchedFiles"] = new JsonObject
+                {
+                    ["dynamicRegistration"] = true,
+                    ["relativePatternSupport"] = relativePatterns,
+                },
             };
         }
 
@@ -78,9 +84,16 @@ internal sealed class EditorSession : IAsyncDisposable
             capabilities["workspace"] = workspace;
         }
 
+        // As an editor, which says the folder that it has open.
         var answer = await session.Client.Request(
             "initialize",
-            new JsonObject { ["capabilities"] = capabilities }
+            new JsonObject
+            {
+                ["rootUri"] = new Uri(
+                    root is null ? project.Folder : project.PathOf(root)
+                ).AbsoluteUri,
+                ["capabilities"] = capabilities,
+            }
         );
 
         session.Capabilities = answer["result"]!["capabilities"]!.AsObject();

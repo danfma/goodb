@@ -30,7 +30,12 @@ public sealed class DiagnosisThreadTests : IDisposable
         };
 
         _thread = DiagnosisThread.Start(
-            new WorkspaceDiagnosis(_disk, new AnalysisGuard(_told), _told),
+            new WorkspaceDiagnosis(
+                _disk,
+                new AnalysisGuard(_told),
+                _told,
+                DiskSight.OfEverything()
+            ),
             _told
         );
     }

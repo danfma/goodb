@@ -8,12 +8,13 @@ namespace Goodb.LanguageServer.Workspaces;
 /// The projects of the open documents, and the texts of each. A project stays when its last document is closed, so that
 /// its problems do; it goes with its project file.
 /// </summary>
-internal sealed class Workspace(IProjectStore store, AnalysisGuard guard)
+internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSight sight)
 {
     private Dictionary<DocumentUri, ProjectFolder?> _projectsByFile = [];
     private Dictionary<ProjectFolder, SavedProject> _projects = [];
     private Dictionary<DocumentUri, ProjectDiagnosis> _alone = [];
-    private DiskRevision? _lookedAt;
+    private Revision? _lookedAt;
+    private Revision? _lookedAtOpenings;
 
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public WorkspaceSnapshot Analyze(WorkspaceState state, CancellationToken cancellationToken)
@@ -28,15 +29,27 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard)
         else
         {
             LookAtClosed(state.Closed);
+
+            if (state.Openings != _lookedAtOpenings)
+            {
+                LookAtUnseen();
+            }
         }
 
         _lookedAt = state.DiskRevision;
+        _lookedAtOpenings = state.Openings;
 
         var byProject = state.Open.ToLookup(ProjectOf);
 
         foreach (var folder in byProject.Select(x => x.Key).OfType<ProjectFolder>())
         {
             Load(folder);
+        }
+
+        // What the client has to be asked to watch is asked for as soon as a project is known.
+        foreach (var project in _projects.Values)
+        {
+            sight.Sees(project.Build);
         }
 
         var analyses = _projects.ToDictionary(
@@ -107,6 +120,25 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard)
             foreach (var project in _projects.Values)
             {
                 project.Reload(uri);
+            }
+        }
+    }
+
+    // What the client does not tell of is read again when it opens or closes a document. The shared file that is not
+    // there yet is told of by nobody.
+    private void LookAtUnseen()
+    {
+        _projectsByFile = [];
+
+        foreach (var project in _projects.Values)
+        {
+            if (sight.Sees(project.Build))
+            {
+                project.ReloadIfRebuilt();
+            }
+            else
+            {
+                project.Reload();
             }
         }
     }

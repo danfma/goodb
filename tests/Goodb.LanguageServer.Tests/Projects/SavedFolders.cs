@@ -38,7 +38,8 @@ internal sealed class SavedFolders : IProjectStore
             NamingConvention.SnakeCase,
             ChecksMigrations: true,
             RootNamespace: "Shop",
-            HasWebAssets: false
+            HasWebAssets: false,
+            SharedFile: null
         );
 
     public bool IsFolder(string path) =>

@@ -86,7 +86,7 @@ internal sealed class LanguageServerSession(
         {
             client.Refuse(message.Id, ErrorCode.InvalidRequest, "the message has no method");
         }
-        else if (message.IsRefusal && message.Id.Is(WatchedFiles.RequestName))
+        else if (message.IsRefusal && message.Id.StartsAs(WatchedFiles.RequestName))
         {
             log.Write(
                 "The editor does not watch the files: they are read when one is opened or closed"

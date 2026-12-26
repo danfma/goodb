@@ -25,7 +25,13 @@ internal sealed class SessionDiagnosis(
         var diagnosis = new WorkspaceDiagnosis(
             store,
             new AnalysisGuard(log),
-            new ClientDiagnostics(client, agreement.Encoding)
+            new ClientDiagnostics(client, agreement.Encoding),
+            new DiskSight(
+                agreement.OpenFolders,
+                agreement is { WatchesDisk: true, TakesRelativePatterns: true }
+                    ? new ClientOutsideWatch(client)
+                    : null
+            )
         );
 
         var followers = requests.OfType<ISnapshotFollower>().ToList();
