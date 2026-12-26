@@ -76,13 +76,16 @@ Each on PostgreSQL and SQLite.
   no option. A `List` needs neither `order:` nor `index:`; its order is that of the array.
 - **FR-008**: `table:` and `from:` on a value collection, a `struct` declaration, and reading one item (`p.titles[locale]`) do not
   exist yet (`ORM140`, not supported yet).
-- **FR-009**: The column is `NOT NULL` with the empty collection as its database default, so that adding the member to a table
+- **FR-009**: The column is `NOT NULL` with the empty collection as its database default (`'{}'` in the schema snapshot,
+  which SQLite writes as `'[]'` for a `Set`, `List` or `Bag`), so that adding the member to a table
   with rows needs no value. An insert that leaves the member out writes an empty one.
 
 ### C#
 
 - **FR-010**: The member of the entity and of every shape is `IReadOnlySet<V>`, `IReadOnlyList<V>` (`List` and `Bag`) or
   `IReadOnlyDictionary<K, V>`.
+- **FR-010a**: The order of the entries of a `Map` is not kept: PostgreSQL orders them its own way, SQLite keeps the order of
+  insertion. The guide says so.
 - **FR-011**: A `Set` of values is a `KeyedSet<V>` over the array that is read, comparing by value, texts by ordinal; the index is
   built at the first search (034 FR-011).
 - **FR-012**: A `Time` of a `Set` is kept to the microsecond and once. A `DateTime` is kept to the microsecond, as in a
