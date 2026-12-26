@@ -1,0 +1,23 @@
+==================
+A reference shares members of its owner (040)
+==================
+
+entity Enrollment {
+  student: Student(tenant_id: tenant_id)?;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))))))

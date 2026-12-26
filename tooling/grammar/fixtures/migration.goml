@@ -112,3 +112,5 @@ rename entity to to entity;
 drop entity sql;
 keep entity entity;
 module sql;
+
+create entity Enrolment { id: Long @primary; tenant_id: Long; student: Student(tenant_id: tenant_id)?; }
