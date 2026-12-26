@@ -5,12 +5,21 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Replay;
 
+/// <summary>Which entity each reference member means, to who only asks.</summary>
+internal interface IReferenceTargets
+{
+    ReplayedEntity? TargetOf(ReplayedEntity owner, string member);
+
+    /// <summary>The members that mean that entity, in the order their entities were created.</summary>
+    IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target);
+}
+
 /// <summary>
 /// Which entity each reference member means. A name is read once, when the member is declared or else when an entity of
 /// that name first shows up in the module of its owner; from then on the reference stays with that entity, whatever it
 /// is called and wherever either of them goes.
 /// </summary>
-internal sealed class ReferenceBindings
+internal sealed class ReferenceBindings : IReferenceTargets
 {
     private readonly Dictionary<ReplayedEntity, Dictionary<string, ReplayedEntity>> _targets = [];
 
@@ -37,7 +46,6 @@ internal sealed class ReferenceBindings
             ? target
             : null;
 
-    /// <summary>The members that mean that entity, in the order their entities were created.</summary>
     public IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target) =>
         _referrers.TryGetValue(target, out var found)
             ?

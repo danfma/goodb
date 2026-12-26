@@ -37,7 +37,7 @@ internal sealed class PostgreSqlRunLock : IRunLock
     /// long.
     /// </summary>
     public static string WaitForIt { get; } =
-        CatalogLookups.Block(
+        PostgreSqlText.Block(
             $"BEGIN WHILE NOT pg_catalog.pg_try_advisory_lock({Key}) LOOP COMMIT; "
                 + "PERFORM pg_catalog.pg_sleep(0.2); END LOOP; END"
         );

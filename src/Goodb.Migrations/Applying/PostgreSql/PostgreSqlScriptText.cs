@@ -47,11 +47,11 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
     {
         var record =
             history.Insertion(
-                CatalogLookups.Literal(migration.File.Name.Value),
-                CatalogLookups.Literal(migration.Hash.Value),
-                CatalogLookups.Literal(toolVersion),
-                CatalogLookups.Literal(PostgreSqlHistoryTable.NameOf(RecordedBy.Script)),
-                CatalogLookups.Literal(migration.Sql)
+                PostgreSqlText.Literal(migration.File.Name.Value),
+                PostgreSqlText.Literal(migration.Hash.Value),
+                PostgreSqlText.Literal(toolVersion),
+                PostgreSqlText.Literal(PostgreSqlHistoryTable.NameOf(RecordedBy.Script)),
+                PostgreSqlText.Literal(migration.Sql)
             ) + ";";
 
         Line(script, string.Empty);
@@ -125,20 +125,20 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
     }
 
     private static string LockGuard() =>
-        CatalogLookups.Block(
+        PostgreSqlText.Block(
             $"BEGIN IF NOT {PostgreSqlRunLock.IsHeldHere} "
                 + "THEN RAISE EXCEPTION 'the lock of the database is not held'; END IF; END"
         ) + ";";
 
     private static string OwnGuard(PostgreSqlHistoryTable history, string name) =>
-        CatalogLookups.Block(
+        PostgreSqlText.Block(
             $"BEGIN IF EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = '{name}') "
                 + $"THEN RAISE EXCEPTION '{name} is applied already'; END IF; END"
         ) + ";";
 
     // The name is of the letters of a migration, so it stands in a literal and in a message as it is.
     private static string Guard(PostgreSqlHistoryTable history, string previous) =>
-        CatalogLookups.Block(
+        PostgreSqlText.Block(
             $"BEGIN IF NOT EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = '{previous}') "
                 + $"THEN RAISE EXCEPTION '{previous} has to be applied first'; END IF; END"
         ) + ";";

@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
-using static Goodb.Migrations.Changes.PostgreSql.CatalogLookups;
+using static Goodb.Migrations.Changes.PostgreSql.ConstraintCatalog;
+using static Goodb.Migrations.Changes.PostgreSql.PostgreSqlText;
 
 namespace Goodb.Migrations.Changes.PostgreSql;
 
@@ -59,7 +60,7 @@ internal static class ConstraintSql
             + $"IF EXISTS (SELECT 1 {Of(table, 'u')} AND k.conname = {Literal(name)}::name) "
             + $"OR NOT EXISTS (SELECT 1 {sameColumns}) THEN {drop} {Renderer.Quote(name)}; END IF; "
             + $"FOR target IN SELECT k.conname {sameColumns} "
-            + $"LOOP {CatalogLookups.Drop(table, "target")} END LOOP; END";
+            + $"LOOP {ConstraintCatalog.Drop(table, "target")} END LOOP; END";
 
         return new ChangeSql(Block(body), source);
     }
@@ -77,7 +78,7 @@ internal static class ConstraintSql
         var body =
             "DECLARE target name; BEGIN "
             + $"FOR target IN SELECT k.conname {Of(table, 'f')} AND {IsForeignKey(change.ForeignKey)} "
-            + $"LOOP {CatalogLookups.Drop(table, "target")} END LOOP; END";
+            + $"LOOP {ConstraintCatalog.Drop(table, "target")} END LOOP; END";
 
         return new ChangeSql(Block(body), source);
     }
@@ -124,7 +125,7 @@ internal static class ConstraintSql
     private static string Renaming(string table, char kind, string isIt, string from, string to) =>
         "DECLARE found name; BEGIN "
         + Finding(table, kind, isIt, from, to)
-        + $"IF found <> {Literal(to)}::name THEN {CatalogLookups.Rename(table, "found", to)} END IF; END";
+        + $"IF found <> {Literal(to)}::name THEN {ConstraintCatalog.Rename(table, "found", to)} END IF; END";
 
     // Of two over the same columns that an earlier version left, the one that has the new name already stays, and the
     // other is dropped.
@@ -136,8 +137,8 @@ internal static class ConstraintSql
         return "DECLARE found name; BEGIN "
             + Finding(table, 'u', isOver, constraint.Name, to)
             + $"IF found <> {Literal(to)}::name THEN "
-            + $"IF EXISTS ({taken}) THEN {CatalogLookups.Drop(table, "found")} "
-            + $"ELSE {CatalogLookups.Rename(table, "found", to)} END IF; END IF; END";
+            + $"IF EXISTS ({taken}) THEN {ConstraintCatalog.Drop(table, "found")} "
+            + $"ELSE {ConstraintCatalog.Rename(table, "found", to)} END IF; END IF; END";
     }
 
     private static string Finding(string table, char kind, string isIt, string from, string to) =>

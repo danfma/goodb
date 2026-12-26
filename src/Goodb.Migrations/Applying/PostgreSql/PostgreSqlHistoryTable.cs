@@ -74,9 +74,9 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
                 )
             );
 
-            var schema = CatalogLookups.Literal(_schema);
+            var schema = PostgreSqlText.Literal(_schema);
 
-            return CatalogLookups.Block(
+            return PostgreSqlText.Block(
                 $"BEGIN IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = {schema}) "
                     + $"THEN CREATE SCHEMA {Renderer.Quote(_schema)}; END IF; "
                     + "IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n "
@@ -102,13 +102,13 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
                 "%.goodb_migration_history"
             );
 
-            return CatalogLookups.Block(
+            return PostgreSqlText.Block(
                 "DECLARE older record; has_rows boolean; BEGIN "
                     + $"FOR older IN SELECT n.nspname {OlderTables} LOOP "
                     + "EXECUTE pg_catalog.format("
                     + $"'SELECT EXISTS (SELECT 1 FROM %I.{OlderName})', older.nspname) INTO has_rows; "
                     + "IF has_rows THEN RAISE EXCEPTION "
-                    + $"{CatalogLookups.Literal("ORM246 " + message)}, older.nspname; END IF; END LOOP; END"
+                    + $"{PostgreSqlText.Literal("ORM246 " + message)}, older.nspname; END IF; END LOOP; END"
             );
         }
     }
