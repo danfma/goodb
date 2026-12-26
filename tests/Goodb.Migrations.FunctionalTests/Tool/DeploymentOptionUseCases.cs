@@ -46,23 +46,11 @@ public sealed class DeploymentOptionUseCases
 
     // A status only reads: a path that is mistyped must not leave a database behind.
     [Test]
-    [Arguments("")]
-    [Arguments("file:")]
-    [Arguments("FILE:")]
-    [Arguments("|DataDirectory|")]
-    public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none(string form)
+    public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none()
     {
         using var solution = new UserSolution();
-        solution.Write("migrations/0001_init.goml", "create module m;\n");
-        solution.Write("migrations/migrations.lock", Locked);
 
-        var status = await solution.GoodbAsync(
-            ".",
-            "migration",
-            "status",
-            "-c",
-            $"Data Source={form}{solution.PathOf("none.db")}"
-        );
+        var status = await StatusOfAsync(solution, $"Data Source={solution.PathOf("none.db")}");
 
         await Assert.That(status.ExitCode).IsEqualTo(0).Because(status.Transcript);
         await Assert.That(status.Output).Contains("State: Pending").Because(status.Transcript);
@@ -70,10 +58,34 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
     }
 
+    // Which file these name is not known to the tool, so it does not say that there is none.
+    [Test]
+    [Arguments("file:", "")]
+    [Arguments("FILE:", "")]
+    [Arguments("file:", "?mode=rwc")]
+    [Arguments("|DataDirectory|", "")]
+    public async Task A_status_of_a_URI_or_a_data_directory_that_is_not_there_fails_and_creates_none(
+        string before,
+        string after
+    )
+    {
+        using var solution = new UserSolution();
+
+        var status = await StatusOfAsync(
+            solution,
+            $"Data Source={before}{solution.PathOf("none.db")}{after}"
+        );
+
+        await Assert.That(status.ExitCode).IsEqualTo(1).Because(status.Transcript);
+        await Assert.That(status.Error).Contains("unable to open database file");
+        await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
+    }
+
     [Test]
     [Arguments("", "")]
     [Arguments("file:", "")]
     [Arguments("file:", "#part")]
+    [Arguments("file:", "?mode=rwc")]
     public async Task A_status_reads_the_SQLite_file_that_the_connection_names(
         string before,
         string after
@@ -90,6 +102,26 @@ public sealed class DeploymentOptionUseCases
         var status = await run.RunAsync("status", "-c", $"Data Source={before}{file}{after}");
 
         await Assert.That(status.Output).Contains("State: UpToDate").Because(status.Transcript);
+    }
+
+    // A file that is there and cannot be opened is a failure, not a database with nothing applied.
+    [Test]
+    [Arguments("")]
+    [Arguments("file:")]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task A_status_of_a_SQLite_file_that_cannot_be_opened_fails(string form)
+    {
+        using var solution = new UserSolution();
+        solution.Write("locked.db", "");
+        File.SetUnixFileMode(solution.PathOf("locked.db"), UnixFileMode.None);
+
+        var status = await StatusOfAsync(
+            solution,
+            $"Data Source={form}{solution.PathOf("locked.db")}"
+        );
+
+        await Assert.That(status.ExitCode).IsEqualTo(1).Because(status.Transcript);
+        await Assert.That(status.Error).DoesNotContain("There is no database");
     }
 
     [Test]
@@ -152,5 +184,13 @@ public sealed class DeploymentOptionUseCases
         await process.WaitForExitAsync(limit.Token);
 
         await Assert.That(process.ExitCode).IsEqualTo(130).Because(await output + await error);
+    }
+
+    private static async Task<ProcessRun> StatusOfAsync(UserSolution solution, string connection)
+    {
+        solution.Write("migrations/0001_init.goml", "create module m;\n");
+        solution.Write("migrations/migrations.lock", Locked);
+
+        return await solution.GoodbAsync(".", "migration", "status", "-c", connection);
     }
 }

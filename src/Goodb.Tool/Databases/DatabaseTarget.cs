@@ -33,8 +33,8 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             );
 
     /// <summary>
-    /// For who only reads. SQLite is opened so that it creates no file. Where there is none, a database in memory,
-    /// which has no history either, is read in its place, and what was named is given to be told.
+    /// For who only reads. SQLite is opened so that it creates no file. Where a path names none, a database in memory,
+    /// which has no history either, is read in its place, and the path is given to be told.
     /// </summary>
     public static (DatabaseTarget Target, string? Missing) ForReading(string connection)
     {
@@ -50,6 +50,12 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             given.Mode = SqliteOpenMode.ReadWrite;
         }
 
+        // A URI that asks to create is refused by an opening that may not.
+        if (IsUri(given.DataSource))
+        {
+            given.DataSource = given.DataSource.Replace("mode=rwc", "mode=rw");
+        }
+
         return CanBeOpened(given)
             ? (Of(given.ConnectionString), null)
             : (Of("Data Source=:memory:"), given.DataSource);
@@ -60,7 +66,7 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             ? new(SqliteMigrationDatabase.Instance, GoodbSqlite.CreateDataSource(connection))
             : new(PostgreSqlMigrationDatabase.Instance, GoodbPostgres.CreateDataSource(connection));
 
-    // What SQLite says of a file that is not there; of one that is there and cannot be read it is a failure.
+    // False only where it is proven that there is no file: any other failure to open is told as it is.
     private static bool CanBeOpened(SqliteConnectionStringBuilder given)
     {
         const int cannotOpen = 14;
@@ -71,13 +77,22 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             probe.Open();
         }
         catch (SqliteException failure)
-            when (failure.SqliteErrorCode == cannotOpen && !File.Exists(given.DataSource))
+            when (failure.SqliteErrorCode == cannotOpen && IsAbsentPath(given.DataSource))
         {
             return false;
         }
 
         return true;
     }
+
+    // Only SQLite and its provider know which file a URI or |DataDirectory| names, so of those nothing is proven.
+    private static bool IsAbsentPath(string dataSource) =>
+        !IsUri(dataSource)
+        && !dataSource.Contains("|DataDirectory|", StringComparison.OrdinalIgnoreCase)
+        && !File.Exists(dataSource);
+
+    private static bool IsUri(string dataSource) =>
+        dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
 
     // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
     private static bool IsSqlite(string connection)
