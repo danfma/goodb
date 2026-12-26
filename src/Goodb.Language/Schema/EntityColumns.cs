@@ -98,7 +98,7 @@ internal static class EntityColumns
         var references = ToOne(entity)
             .Select(x =>
             {
-                var columns = targets.ColumnsOf(x, convention);
+                var columns = targets.ColumnsOf(entity, x, convention);
                 var type = columns.Count > 1 ? x.TargetEntity : columns[0].DslType;
 
                 return new PropertyModel(
@@ -134,7 +134,8 @@ internal static class EntityColumns
     ) =>
         [
             .. entity.Properties.Select(value),
-            .. ToOne(entity).SelectMany(x => columnsOf(x).Select(column => reference(x, column))),
+            .. ToOne(entity)
+                .SelectMany(x => columnsOf(x).Own().Select(column => reference(x, column))),
         ];
 
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>

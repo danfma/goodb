@@ -192,11 +192,14 @@ internal static class CollectionOptions
 
     /// <summary>Reports that <paramref name="member"/>, which is no collection, was given options.</summary>
     public static void Refuse(TokenStream tokens, LocationInfo location, string member) =>
-        Report(
-            tokens,
-            location,
-            $"'{member}' is no collection, so it takes no options; they are {string.Join(", ", All.Select(x => $"'{x.Name}' ({string.Join(", ", x.Kinds)})"))}"
-        );
+        Report(tokens, location, RefusalOf(member));
+
+    /// <summary>What says that <paramref name="member"/>, which is no collection, takes no options.</summary>
+    public static string RefusalOf(string member) =>
+        $"'{member}' is no collection, so it takes no options; they are {string.Join(", ", All.Select(x => $"'{x.Name}' ({string.Join(", ", x.Kinds)})"))}";
+
+    /// <summary>Whether some kind of collection takes an option of this name.</summary>
+    public static bool IsOption(string name) => All.Any(x => x.Name == name);
 
     /// <summary>
     /// Skips the options written at the current token, if any, and reports that they go where <paramref name="alias"/> is

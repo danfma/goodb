@@ -19,18 +19,40 @@ internal sealed class ReferenceTargets
     public EntityModel? Target(ReferenceModel reference) =>
         Entities.FirstOrDefault(x => !x.IsTemplate && x.Name == reference.TargetEntity);
 
-    /// <summary>The columns of a to-one reference, each with the part of the key that it holds.</summary>
+    /// <summary>
+    /// The columns of a to-one reference of <paramref name="owner"/>, each with what it holds, those that it shares with
+    /// the owner included.
+    /// </summary>
     public IReadOnlyList<ReferenceColumn> ColumnsOf(
+        EntityModel owner,
         ReferenceModel reference,
         NamingConvention convention
     ) =>
         KeyColumns.OfReference(
+            owner,
             reference,
             Target(reference),
             x => x,
             (_, x) => Target(x),
             convention
         );
+
+    /// <summary>What is wrong with the shared parts of a reference that reaches its target, or null.</summary>
+    public SharedProblem? SharedProblemOf(
+        EntityModel owner,
+        ReferenceModel reference,
+        NamingConvention convention
+    ) =>
+        Target(reference) is { } referred
+            ? KeyColumns.SharedProblemOf(
+                owner,
+                reference,
+                referred,
+                x => x,
+                (_, x) => Target(x),
+                convention
+            )
+            : null;
 
     /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
     public EntityKey KeyOf(EntityModel entity, NamingConvention convention) =>

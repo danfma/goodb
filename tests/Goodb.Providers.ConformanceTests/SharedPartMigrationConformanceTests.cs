@@ -1,0 +1,357 @@
+using Goodb.Abstractions.Migrations;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Feature 040: the migrations over references that share members of their owner, written by hand and by
+/// <c>create</c>. Two tenants have a student of the SAME <c>id</c>, so a key that leaves the tenant out accepts what
+/// the database must refuse.
+/// </summary>
+public sealed class SharedPartMigrationConformanceTests
+{
+    private const string Student =
+        "create @unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
+
+    private const string Created =
+        "create module school; "
+        + Student
+        + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
+
+    // The student 7 is of the tenant 1, and the student 8 of the tenant 2.
+    private const string Rows = """
+        sql {
+          INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (8, 2);
+          INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (10, 1, 7), (11, 2, 8);
+        }
+        """;
+
+    private const string Enrollments = "SELECT * FROM school.enrollment ORDER BY id";
+
+    // A row of the tenant 1 that points at the student of the tenant 2.
+    private const string AcrossTenants =
+        "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (12, 1, 8)";
+
+    [Test]
+    public async Task A_shared_reference_refuses_a_row_of_another_tenant()
+    {
+        await using var database = await AppliesAsync(Created, Rows);
+
+        await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
+    }
+
+    [Test]
+    public async Task A_reference_added_over_rows_takes_the_key_that_includes_the_tenant()
+    {
+        await using var database = await AppliesAsync(
+            "create module school; "
+                + Student
+                + "create entity Enrollment { id: Int @primary; tenant_id: Int; }",
+            "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (8, 2); "
+                + "INSERT INTO school.enrollment (id, tenant_id) VALUES (10, 1) }",
+            "alter entity Enrollment { add student: Student(tenant_id: tenant_id)?; }"
+        );
+
+        await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
+    }
+
+    [Test]
+    public async Task A_shared_key_created_over_rows_of_another_tenant_is_refused()
+    {
+        var directory = Directory(
+            "create module school; "
+                + Student
+                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }",
+            "sql { INSERT INTO school.student (id, tenant_id) VALUES (8, 2); "
+                + "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (12, 1, 8) }",
+            "alter entity Enrollment { alter student: Student(tenant_id: tenant_id); }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory.Sequence,
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
+    }
+
+    [Test]
+    public async Task A_reference_that_stops_sharing_keeps_its_rows_and_loses_the_tenant_in_the_key()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Enrollment { alter student: Student; }"
+        );
+
+        await Assert
+            .That(await database.RowsAsync(Enrollments))
+            .IsEquivalentTo(["10|1|7", "11|2|8"]);
+
+        await database.ExecuteAsync(AcrossTenants);
+    }
+
+    [Test]
+    public async Task A_reference_that_starts_to_share_takes_the_tenant_into_its_key()
+    {
+        await using var database = await AppliesAsync(
+            "create module school; "
+                + Student
+                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }",
+            Rows,
+            "alter entity Enrollment { alter student: Student(tenant_id: tenant_id); }"
+        );
+
+        await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
+    }
+
+    [Test]
+    public async Task A_renamed_member_that_is_shared_stays_in_the_key()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Enrollment { rename tenant_id to school_id; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, school_id, student_id FROM school.enrollment ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|7", "11|2|8"]);
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO school.enrollment (id, school_id, student_id) VALUES (12, 1, 8)"
+                )
+            )
+            .ThrowsException();
+    }
+
+    [Test]
+    public async Task A_renamed_member_of_the_target_stays_in_the_key()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Student { rename tenant_id to school_id; }",
+            "alter entity Enrollment { add day: Int?; }"
+        );
+
+        await Assert
+            .That(await database.RowsAsync(Enrollments))
+            .IsEquivalentTo(["10|1|7|", "11|2|8|"]);
+
+        await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
+    }
+
+    [Test]
+    public async Task A_kept_shared_reference_leaves_the_shared_column_and_comes_back_to_its_key()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Enrollment { keep student; }",
+            "sql { INSERT INTO school.enrollment (id, tenant_id) VALUES (12, 1) }",
+            "alter entity Enrollment { restore student: Student(tenant_id: tenant_id)?; }"
+        );
+
+        await Assert
+            .That(string.Join(';', await database.RowsAsync(Enrollments)))
+            .IsEqualTo("10|1|7;11|2|8;12|1|");
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "UPDATE school.enrollment SET student_id = 8 WHERE id = 12"
+                )
+            )
+            .ThrowsException();
+    }
+
+    [Test]
+    public async Task A_kept_entity_comes_back_with_its_shared_key()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "keep entity Enrollment;",
+            "sql { SELECT 1 }",
+            "restore entity Enrollment;"
+        );
+
+        await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
+    }
+
+    [Test]
+    public async Task A_dropped_shared_reference_leaves_the_shared_column()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Enrollment { drop student; }"
+        );
+
+        await Assert.That(await database.RowsAsync(Enrollments)).IsEquivalentTo(["10|1", "11|2"]);
+    }
+
+    [Test]
+    public async Task A_key_of_the_target_that_includes_the_tenant_takes_the_shared_reference()
+    {
+        await using var database = await AppliesAsync(
+            "create module school; "
+                + "create @primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; } "
+                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }",
+            "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (7, 2); "
+                + "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (10, 1, 7), (11, 2, 7) }",
+            "alter entity Student { rename tenant_id to school_id; }",
+            "alter entity Enrollment { rename tenant_id to campus; rename student to pupil; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, campus, pupil_id FROM school.enrollment ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|7", "11|2|7"]);
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO school.enrollment (id, campus, pupil_id) VALUES (12, 3, 7)"
+                )
+            )
+            .ThrowsException();
+    }
+
+    [Test]
+    public async Task What_create_writes_as_a_reference_starts_and_stops_sharing_gives_the_schema()
+    {
+        const string Target =
+            "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
+        const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
+
+        await using var database = await AppliesAsync(
+            Authored(
+                Target + Owner + "}",
+                Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+                Target + Owner + "student: Student?; }",
+                Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+                Target + Owner + "}"
+            )
+        );
+    }
+
+    // The reference gets a column for the tenant, which has to be filled from the shared one: only a person can say so.
+    [Test]
+    public async Task What_create_cannot_write_is_left_to_whoever_writes_the_migration()
+    {
+        const string Target =
+            "@primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; } ";
+        const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
+
+        var texts = Authored(
+            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "student: Student?; }"
+        );
+
+        await Assert.That(texts[1]).Contains("declare {");
+        await Assert.That(texts[1]).Contains("alter student: Student?;");
+    }
+
+    // The key of 'Visit' holds a shared reference, whose columns a reference to it takes.
+    [Test]
+    [Arguments("visit: Visit;")]
+    [Arguments(
+        "tenant_id: Int; student: Student(tenant_id: tenant_id); visit: Visit(student: student);"
+    )]
+    [Arguments("owner: Student; visit: Visit;")]
+    public async Task A_key_of_a_target_that_holds_a_shared_reference_is_referred_to(string members)
+    {
+        await using var database = await AppliesAsync(
+            "create module school; "
+                + Student
+                + "create @primary(student, code) entity Visit "
+                + "{ tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; } "
+                + "create entity Stamp { id: Int @primary; "
+                + members
+                + " }"
+        );
+    }
+
+    // The migration that 'create' writes to each schema of the project in turn.
+    private static string[] Authored(params string[] projects)
+    {
+        var migrations = new List<string>();
+
+        foreach (var project in projects)
+        {
+            var state = migrations.Count == 0 ? SchemaState.Empty : Replayed([.. migrations]);
+
+            var declared = DeclaredSchema.Read(
+                [new SchemaSource("schema/app.goql", "module school; " + project, "snake_case")],
+                NamingConvention.SnakeCase
+            );
+
+            var plan = MigrationPlanner.Plan(
+                state,
+                SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
+                NamingConvention.SnakeCase
+            );
+
+            migrations.Add(plan.Text);
+        }
+
+        return [.. migrations];
+    }
+
+    private static SchemaState Replayed(string[] texts) =>
+        MigrationReplay
+            .Run(
+                [
+                    .. texts.Select(
+                        (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m.goml", x)
+                    ),
+                ],
+                NamingConvention.SnakeCase
+            )
+            .Final;
+
+    // Applies each file to an empty database, and holds what it then has to the schema.
+    private static async Task<AppliedDatabase> AppliesAsync(params string[] texts)
+    {
+        var directory = Directory(texts);
+        var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory.Sequence,
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var final = directory.InFileOrder.Replay.Final;
+        await using var created = await CreatedAsync(final);
+
+        await Assert
+            .That(await DifferenceAsync(created, final, database.ConnectionString))
+            .IsEqualTo(string.Empty);
+
+        return database;
+    }
+}

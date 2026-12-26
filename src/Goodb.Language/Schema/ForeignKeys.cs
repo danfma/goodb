@@ -38,7 +38,7 @@ internal static class ForeignKeys
                 );
             }
 
-            var columns = targets.ColumnsOf(reference, convention);
+            var columns = targets.ColumnsOf(entity, reference, convention);
 
             result.Add(
                 new ForeignKeyDef(
@@ -65,7 +65,7 @@ internal static class ForeignKeys
 
         return EntityColumns
             .ToOne(entity)
-            .Select(x => (NameOf(table, targets.ColumnsOf(x, convention)), x.Name));
+            .Select(x => (NameOf(table, targets.ColumnsOf(entity, x, convention)), x.Name));
     }
 
     public static string NameOf(string table, IReadOnlyList<ReferenceColumn> columns) =>

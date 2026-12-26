@@ -1,0 +1,291 @@
+# Feature 040: references that share a member of their owner. The two tenants of the tests have students with the same
+# ids, so that a statement that leaves the tenant out reads or writes the row of the other one.
+module tenancy;
+
+@primary(tenant_id, id)
+entity Student {
+  tenant_id: Int;
+  id: Int;
+  name: String;
+  enrollments: Set<Enrollment>(owner: student);
+  advised: Set<Enrollment>(owner: mentor);
+  notes: List<Note>(index: position);
+  loose: List<Errand>(index: position);
+  visits: Set<Visit>;
+}
+
+# The key is one member; the tenant is referred to through a 'unique' beside it.
+@unique(tenant_id, id)
+entity Course {
+  id: Int @primary;
+  tenant_id: Int;
+  title: String;
+  enrollments: Set<Enrollment>;
+}
+
+entity Enrollment {
+  id: Int @primary;
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id);
+  mentor: Student(tenant_id: tenant_id)?;
+  course: Course(tenant_id: tenant_id)?;
+}
+
+# The position of a note is counted for each student of each tenant.
+entity Note {
+  id: Long @primary @generated;
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id);
+  position: Int;
+  text: String;
+}
+
+# The positions of the errands without a student are counted together, whatever their tenant.
+entity Errand {
+  id: Long @primary @generated;
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id)?;
+  position: Int;
+}
+
+@unique(student, day)
+entity Attendance {
+  id: Int @primary;
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id);
+  day: Int;
+  note: String;
+}
+
+# A key that holds a reference which shares a part.
+@primary(student, code)
+entity Visit {
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id);
+  code: Int;
+}
+
+# The part is a reference, which a reference of the owner holds, with the tenant that it shares.
+entity Stamp {
+  id: Int @primary;
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id);
+  visit: Visit(student: student);
+}
+
+# The tenant is a reference, which the reference that shares it holds as its column does.
+entity Tenant {
+  id: Int @primary;
+}
+
+@unique(holder, id)
+entity Club {
+  id: Int @primary;
+  holder: Tenant;
+  name: String;
+  members: Set<Membership>;
+}
+
+entity Membership {
+  id: Int @primary;
+  holder: Tenant;
+  club: Club(holder: holder);
+}
+
+mutation add_tenant(id: Int) { insert Tenant t { t.id = id } }
+
+mutation add_club(id: Int, holder: Int, name: String) {
+  insert Club c { c.id = id, c.holder = holder, c.name = name }
+}
+
+mutation join_club(id: Int, holder: Int, club: Int) {
+  insert Membership m { m.id = id, m.holder = holder, m.club = club }
+}
+
+query clubs() {
+  from c in Club
+  order by c.id
+  select c { name, members: { id, club: { name } } }
+}
+
+mutation add_student(tenant: Int, id: Int, name: String) {
+  insert Student s { s.tenant_id = tenant, s.id = id, s.name = name }
+}
+
+mutation add_course(id: Int, tenant: Int, title: String) {
+  insert Course c { c.id = id, c.tenant_id = tenant, c.title = title }
+}
+
+mutation enroll(id: Int, tenant: Int, student: Student, course: Int) {
+  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = student, e.course = course }
+}
+
+mutation enroll_alone(id: Int, tenant: Int, student: Student) {
+  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = student }
+}
+
+# The binding holds the whole key of the student, of which the reference writes the id alone.
+mutation enroll_new_student(id: Int, tenant: Int, student: Int, name: String) {
+  with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
+  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+}
+
+mutation move_enrollment(id: Int, student: Student) {
+  update Enrollment e
+  where e.id == id
+  set { e.student = student }
+}
+
+mutation advise(id: Int, mentor: Student) {
+  update Enrollment e
+  where e.id == id
+  set { e.mentor = mentor }
+}
+
+mutation self_advise(id: Int) {
+  update Enrollment e
+  where e.id == id
+  set { e.mentor = e.student }
+}
+
+mutation move_course(id: Int, course: Int) {
+  update Enrollment e
+  where e.id == id
+  set { e.course = course }
+}
+
+mutation drop_enrollments_of(student: Student) { delete Enrollment e where e.student == student }
+
+mutation add_note(tenant: Int, student: Student, text: String) {
+  insert Note n { n.tenant_id = tenant, n.student = student, n.text = text }
+  returning n.position
+}
+
+mutation add_errand(tenant: Int, student: Student) {
+  insert Errand r { r.tenant_id = tenant, r.student = student }
+  returning r.position
+}
+
+mutation add_loose_errand(tenant: Int) {
+  insert Errand r { r.tenant_id = tenant }
+  returning r.position
+}
+
+mutation attend(id: Int, tenant: Int, student: Student, day: Int, note: String) {
+  insert Attendance a { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
+  on conflict (a.student, a.day) update { a.note = note }
+  returning a.id
+}
+
+mutation add_visit(tenant: Int, student: Student, code: Int) {
+  insert Visit v { v.tenant_id = tenant, v.student = student, v.code = code }
+}
+
+mutation add_stamp(id: Int, tenant: Int, student: Student, visit: Visit) {
+  insert Stamp p { p.id = id, p.tenant_id = tenant, p.student = student, p.visit = visit }
+}
+
+query names_of_enrollments() {
+  from e in Enrollment
+  order by e.id
+  select { id = e.id, student = e.student.name, mentor = e.mentor.name, course = e.course.title }
+}
+
+query shaped_enrollments() {
+  from e in Enrollment
+  order by e.id
+  select e { id, student: { name }, mentor: { name }, course: { title } }
+}
+
+# The tenant of a reference is read from the row, and is missing when the reference is.
+query held_parts() {
+  from e in Enrollment
+  order by e.id
+  select {
+    id = e.id,
+    tenant = e.student.tenant_id,
+    student = e.student.id,
+    mentor_tenant = e.mentor.tenant_id,
+    course_tenant = e.course.tenant_id
+  }
+}
+
+query enrollments_of(student: Student) {
+  from e in Enrollment
+  where e.student == student
+  order by e.id
+  select e { id }
+}
+
+query enrollments_not_of(student: Student) {
+  from e in Enrollment
+  where e.student != student
+  order by e.id
+  select e { id }
+}
+
+query self_advised() {
+  from e in Enrollment
+  where e.mentor == e.student
+  order by e.id
+  select e { id }
+}
+
+query advised_by_another() {
+  from e in Enrollment
+  where e.mentor != e.student
+  order by e.id
+  select e { id }
+}
+
+query without_mentor() {
+  from e in Enrollment
+  where e.mentor is null
+  order by e.id
+  select e { id }
+}
+
+query classmates() {
+  from e in Enrollment
+  join f in Enrollment on f.student == e.student
+  where f.id != e.id
+  order by e.id, f.id
+  select { one = e.id, other = f.id }
+}
+
+query enrollments_by_student() {
+  from e in Enrollment
+  order by e.student, e.id
+  select e { id }
+}
+
+query students() {
+  from s in Student
+  order by s.tenant_id, s.id
+  select s { name, enrollments: { id }, advised: { id }, notes: { position, text }, loose: { position }, visits: { student: { tenant_id, id }, code } }
+}
+
+query students_with(count: Int) {
+  from s in Student
+  where s.enrollments.Count() == count
+  order by s.tenant_id, s.id
+  select s { name }
+}
+
+query courses() {
+  from c in Course
+  order by c.id
+  select c { title, enrollments: { id } }
+}
+
+query attendance() {
+  from a in Attendance
+  order by a.id
+  select { id = a.id, student = a.student.name, day = a.day, note = a.note }
+}
+
+query stamps() {
+  from p in Stamp
+  order by p.id
+  select { id = p.id, code = p.visit.code, visitor = p.visit.student.name, student = p.student.name }
+}

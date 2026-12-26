@@ -2,11 +2,12 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>The <c>name: Type[?]</c> of a member, before what ends it.</summary>
+/// <summary>The <c>name: Type[(…)][?]</c> of a member, before what ends it.</summary>
 /// <param name="Name">The token that names the member.</param>
 /// <param name="Type">The token of its type.</param>
 /// <param name="IsNullable">Whether <c>?</c> follows the type.</param>
@@ -20,6 +21,9 @@ internal sealed record MemberSignature(
     AliasMeaning.OfType? Alias = null
 )
 {
+    /// <summary>The members of the target that members of the owner hold (040).</summary>
+    public EquatableArray<SharedPart> Shared { get; init; }
+
     /// <summary>The type the member has, whatever it is written with.</summary>
     public string ResolvedType => Alias?.Type ?? Type.Text;
 
@@ -108,12 +112,84 @@ internal sealed class MemberParser
 
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
+        var shared = StartsSharedParts(type) ? ReadSharedParts(name, type, isNullable) : default;
+        isNullable |= _tokens.Accept(TokenKind.Question);
         // A broken alias and one of a collection are for who calls to tell apart, before the type is read.
         var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
 
         var scalar = _scalars.TryGetValue(alias?.Type ?? type.Text, out var found) ? found : null;
 
-        return new MemberSignature(name, type, isNullable, scalar, alias);
+        return new MemberSignature(name, type, isNullable, scalar, alias) { Shared = shared };
+    }
+
+    // What stands in parentheses after a reference says which members of the owner it shares; after a value, it is
+    // what a collection takes, which the caller refuses.
+    private bool StartsSharedParts(Token type) =>
+        _tokens.Current.Kind == TokenKind.LeftParen
+        && _names.Resolve(type.Text) is var meaning
+        && new MemberSignature(
+            type,
+            type,
+            false,
+            _scalars.TryGetValue(
+                (meaning as AliasMeaning.OfType)?.Type ?? type.Text,
+                out var scalar
+            )
+                ? scalar
+                : null,
+            meaning as AliasMeaning.OfType
+        ).IsReference;
+
+    // '(' member ':' member { ',' member ':' member } ')', the first of the target and the second of the owner.
+    private EquatableArray<SharedPart> ReadSharedParts(Token name, Token type, bool isNullable)
+    {
+        var location = _tokens.LocationOf(_tokens.Current);
+
+        if (isNullable)
+        {
+            Unreadable(location, "'?' follows the parentheses");
+        }
+
+        if (CollectionOptionsReader.Read(_tokens) is not { } written)
+        {
+            return default;
+        }
+
+        if (written.Count == 0)
+        {
+            Unreadable(location, "no member stands between the parentheses");
+        }
+
+        var parts = new List<SharedPart>();
+
+        foreach (var pair in written)
+        {
+            if (
+                pair.IsBracketed
+                || pair.Values is not [{ Kind: TokenKind.Identifier, IsDescending: false } member]
+            )
+            {
+                Unreadable(
+                    pair.Location,
+                    $"'{pair.Name}' takes one member of the owner, as in '{pair.Name}: {pair.Name}'"
+                );
+            }
+            else
+            {
+                parts.Add(new SharedPart(pair.Name, member.Text, pair.Location));
+            }
+        }
+
+        return new EquatableArray<SharedPart>([.. parts]);
+
+        void Unreadable(LocationInfo at, string why) =>
+            _tokens.Report(
+                DiagnosticDescriptors.UnreadableSharedParts,
+                at,
+                name.Text,
+                type.Text,
+                why
+            );
     }
 
     /// <summary>
@@ -199,6 +275,7 @@ internal sealed class MemberParser
         )
         {
             Alias = signature.Alias?.Alias,
+            Shared = signature.Shared,
         };
 
         return new ReferenceMember(reference);

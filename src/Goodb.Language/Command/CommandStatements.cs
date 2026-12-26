@@ -103,7 +103,11 @@ internal static class CommandStatements
             return null;
         }
 
-        var key = conflict.Key.SelectMany(x => ColumnsOf(x, root, entities, convention)).ToList();
+        // A column that references share is one, however many of the names bring it.
+        var key = conflict
+            .Key.SelectMany(x => ColumnsOf(x, root, entities, convention))
+            .Distinct()
+            .ToList();
 
         var update = conflict.IsIgnore
             ? null

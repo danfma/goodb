@@ -31,9 +31,7 @@ internal sealed class AssignmentTranslator(
     public IReadOnlyList<SqlAssignment> Translate(Assignment assignment)
     {
         var composite = root.Model.References.FirstOrDefault(x =>
-            x.Kind == ReferenceKind.Ref
-            && x.Name == assignment.Column
-            && entities.Target(root, x) is { HasCompositeKey: true }
+            x.Kind == ReferenceKind.Ref && x.Name == assignment.Column && TakesAKey(assignment, x)
         );
 
         if (composite is not null)
@@ -43,6 +41,15 @@ internal sealed class AssignmentTranslator(
 
         return One(assignment) is { } written ? [written] : [];
     }
+
+    // A reference to a composite key takes a whole key. One to a key of one member takes its value, unless it shares
+    // parts and is given another reference, whose key has those parts too.
+    private bool TakesAKey(Assignment assignment, ReferenceModel reference) =>
+        entities.Target(root, reference) is { HasCompositeKey: true }
+        || reference.Shared.Count > 0
+            && assignment.Value.Tree?.Unwrapped is { } value
+            && scope.IsKey(value)
+            && assignment.Value.Kind == CommandValueKind.Computed;
 
     // A composite reference takes a whole key: of a parameter, of a binding, or of another reference of the row.
     private IReadOnlyList<SqlAssignment> Keys(Assignment assignment, ReferenceModel reference)
@@ -57,7 +64,8 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        var columns = entities.ColumnsOf(root, reference, convention);
+        // The columns that it shares are assigned by their own members.
+        var columns = entities.ColumnsOf(root, reference, convention).Own();
 
         // A name is not an entity: another module may have one of the same name, with a key of its own.
         if (
@@ -157,10 +165,10 @@ internal sealed class AssignmentTranslator(
 
         return
         [
-            .. columns.Zip(
-                operand.Key!.Parts,
-                (column, part) => new SqlAssignment(column.Column, new ComputedValue(part.Sql))
-            ),
+            .. columns.Select(x => new SqlAssignment(
+                x.Column,
+                new ComputedValue(operand.Key!.Part(string.Join(".", x.Path))!.Sql)
+            )),
         ];
     }
 

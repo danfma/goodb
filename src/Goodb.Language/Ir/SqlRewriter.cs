@@ -87,12 +87,14 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             CaseExpr c => new CaseExpr(Next(c.Condition), Next(c.Then), Next(c.Otherwise)),
             CoalesceExpr c => new CoalesceExpr(Next(c.Value), Next(c.Fallback)),
             DatabaseCallExpr c => c with { Arguments = [.. c.Arguments.Select(Next)] },
+            GuardedExpr g => new GuardedExpr(Next(g.Guard), Next(g.Value)),
             ScalarExpr x => x with { Block = Rewrite(x.Block, own) },
             ExistsBlockExpr x => x with { Block = Rewrite(x.Block, own) },
             AggregateExpr a => a with { Value = a.Value is null ? null : Next(a.Value) },
             NotTrueExpr n => n with { Condition = Next(n.Condition) },
             RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
             ParamExpr
+            or FilledExpr
             or LiteralExpr
             or InstantExpr
             or WallClockExpr

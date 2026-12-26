@@ -214,7 +214,8 @@ internal sealed class EntityChanges
             return OrphanQuery.WarningOf(
                 Target,
                 member,
-                _project.Entity(Target.Module, member.Type)!
+                _project.Entity(Target.Module, member.Type)!,
+                _convention
             );
         }
 
