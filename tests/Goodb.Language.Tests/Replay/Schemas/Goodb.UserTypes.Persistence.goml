@@ -1,5 +1,7 @@
 create module helpdesk;
 
+create session viewer: Uuid;
+
 create entity Member {
   id: Uuid @primary;
   email: String @unique;
@@ -16,6 +18,16 @@ entity Ticket {
   owner: Member;
   state: String @one_of("open", "closed");
   title: String;
+}
+
+create @unique(member, state)
+entity Badge {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  member: Member;
+  state: String @one_of("open", "closed");
+  mail: String;
+  author: Uuid @postgres::column_type("varchar(36)") @default(session::viewer);
+  replaces: Badge?;
 }
 
 create entity Note { id: Int @primary; ticket: Ticket; }

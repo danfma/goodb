@@ -57,7 +57,7 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
                     x.FilePath,
                     x.ModuleName,
                     [.. x.Sessions],
-                    [.. x.Scalars.Select(s => (s.Name, s.Base))]
+                    [.. x.Scalars]
                 )),
             ],
             x => resolved[x].Module

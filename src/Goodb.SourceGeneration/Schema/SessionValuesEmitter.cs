@@ -63,14 +63,17 @@ internal static class SessionValuesEmitter
             _ => "Of",
         };
 
+        var property = Naming.ToPascalCase(value.Name);
+        var held = value.CSharp is { } type ? ValueConversion.ToDatabase(type, property) : property;
+
         // The setting is one that 'session' accepts, without a quote or a backslash.
-        return $"{Sessions}.SessionSetting.{factory}(\"{value.Setting}\", {Naming.ToPascalCase(value.Name)})";
+        return $"{Sessions}.SessionSetting.{factory}(\"{value.Setting}\", {held})";
     }
 
     private static string ClrTypeOf(SessionValueModel value) =>
-        TypeMap.TryMap(value.DslType, out var clrType)
-            ? clrType
-            : throw new System.InvalidOperationException(
-                $"'{value.DslType}' reached the emitters as the type of a session value."
-            );
+        value.CSharp is { } type ? type.TypeName
+        : TypeMap.TryMap(value.DslType, out var clrType) ? clrType
+        : throw new System.InvalidOperationException(
+            $"'{value.DslType}' reached the emitters as the type of a session value."
+        );
 }

@@ -498,6 +498,13 @@ A unit of any file of the module declares a parameter with the name of the scala
 type: `email: Email`, `optional email: Email`, `ids: List<Email>`. A list holds no null: one is refused when the statement
 is bound. A parameter declared with the base, such as `email: String`, stays a `string` and is bound as it is.
 
+A session value declared with the scalar (`session tenant: TenantId;`) has your type in the record that opens a session and
+in what a unit selects. An item of a `Map` of entities has the types of its members. A collection that is read from an
+entity, such as `Set<String>(from: Contact, value: email)`, holds values of the base that it is declared with.
+
+`@csharp` and `@postgres::column_type` go on one scalar: the converter gives the value of the base, and the SQL casts it to
+the type of the column.
+
 In the database everything is that of the base: comparisons, ordering, checks, defaults, and the literals of a unit
 (`where t.state == "open"`). What is computed, such as arithmetic, a text function, `Sum`, `Average` or a function of the
 database, has the type of the base. `??` and a conditional keep your type when each value is of that type or a literal.

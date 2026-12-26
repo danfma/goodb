@@ -453,6 +453,285 @@ public sealed class CSharpTypeTests
         await Assert.That(ids).Contains("ORM001");
     }
 
+    // Items of maps (047): whole, by a member and as a shape, of a row and inside a collection; and values that are read
+    // from an entity, which are of the base that the collection is declared with.
+    private const string MapSchema = """
+        module app;
+
+        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
+        scalar Code extending String @csharp("Domain.Code");
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter");
+        scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter");
+
+        entity User { id: UserId @primary; shops: Set<Shop>; }
+
+        entity Shop {
+          id: UserId @primary;
+          owner: User;
+          contacts: Map<Code, Contact>(key: code);
+          levels: Map<String, Int>(from: Contact, key: code, value: level);
+          emails: Set<String>(from: Contact, value: email);
+        }
+
+        @unique(shop, code)
+        entity Contact {
+          id: UserId @primary;
+          shop: Shop;
+          code: Code;
+          email: Email;
+          level: Level;
+          backup: Level?;
+          boss: User?;
+        }
+
+        query items(code: Code) {
+          from s in Shop
+          let named = s.contacts[code]
+          where s.contacts[code]?.email == "a" || s.levels[code] == 1
+          select {
+            whole = s.contacts[code]
+            email = s.contacts[code]?.email
+            level = named?.level
+            shaped = named { id, email, level, backup, boss: { id } }
+            value = s.levels[code]
+          }
+        }
+
+        query within(code: Code) {
+          from u in User
+          select {
+            u.id
+            shops = (from s in u.shops select {
+              s.id
+              whole = s.contacts[code]
+              shaped = s.contacts[code] { email, level, backup }
+              level = s.contacts[code]?.level
+            })
+          }
+        }
+
+        query values(email: Email) {
+          from s in Shop
+          where s.emails.Contains(email)
+          select s { id, contacts: { email }, levels, emails }
+        }
+
+        query summaries() {
+          from s in Shop
+          select { top = s.emails.Max(), high = s.levels.Max(x => x), typed = s.contacts.Max(x => x.level) }
+        }
+        """;
+
+    private const string MapUse = """
+        namespace Use
+        {
+            using Domain;
+            using Schema.App;
+
+            public static class Uses
+            {
+                public static async System.Threading.Tasks.Task All(Goodb.Abstractions.Sessions.ISession session)
+                {
+                    await foreach (var x in session.Items(new Code("a")))
+                    {
+                        UserId? shop = x.Whole?.ShopId;
+                        UserId? boss = x.Whole?.BossId;
+                        Email? email = x.Email;
+                        Level? level = x.Level;
+                        Level? shaped = x.Shaped?.Level;
+                        int? value = x.Value;
+                    }
+
+                    await foreach (var x in session.Within(new Code("a")))
+                    {
+                        foreach (var s in x.Shops)
+                        {
+                            UserId? shop = s.Whole?.ShopId;
+                            Email? email = s.Shaped?.Email;
+                            Level? level = s.Level;
+                        }
+                    }
+
+                    await foreach (var x in session.Values(new Email("a")))
+                    {
+                        System.Collections.Generic.IReadOnlyDictionary<string, int> levels = x.Levels;
+                        System.Collections.Generic.IReadOnlySet<string> emails = x.Emails;
+                        foreach (var (code, contact) in x.Contacts) { Code c = code; Email e = contact.Email; }
+                    }
+
+                    await foreach (var x in session.Summaries())
+                    {
+                        string? top = x.Top;
+                        int? high = x.High;
+                        Level? typed = x.Typed;
+                    }
+                }
+            }
+        }
+        """;
+
+    [Test]
+    public async Task Items_of_maps_have_the_type_of_the_user_and_values_of_the_base_stay_of_it()
+    {
+        var errors = GeneratedCodeCompilation.Errors(MapSchema, Domain + MapUse);
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("Set<Email>(from: Contact, value: email)")]
+    [Arguments("Map<Email, String>(from: Contact, key: email, value: name)")]
+    public async Task Values_read_from_an_entity_are_not_declared_with_a_type_of_the_user(
+        string type
+    )
+    {
+        var ids = Ids(
+            $$"""
+            module app;
+            scalar Email extending String @csharp("Domain.Email");
+            entity Shop { id: Int @primary; read: {{type}}; }
+            @unique(shop, email)
+            entity Contact { id: Int @primary; shop: Shop; email: Email; name: String; }
+            """
+        );
+
+        await Assert.That(ids).Contains("ORM396");
+    }
+
+    // A session value is one of the scalar, as a parameter is: in its record, in a default, a policy and a unit.
+    private const string SessionSchema = """
+        module app;
+
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter");
+        scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter");
+        scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
+        alias Tenant = UserId;
+
+        session tenant: Tenant;
+        session since: Stamp;
+        session wall: Local;
+        session plain: Uuid;
+
+        @postgres::policy(tenant == session::tenant)
+        entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; }
+
+        query mine() {
+          from n in Note
+          where n.tenant == session::tenant && n.tenant != session::plain
+          select { n.id, tenant = session::tenant, plain = session::plain, since = session::since }
+        }
+
+        function fold(id: Uuid): String = "public.fold";
+
+        query folded(id: UserId) {
+          select { given = fold(id), held = fold(session::tenant) }
+        }
+
+        mutation add(id: Int, text: String) { insert Note n { n.id = id n.text = text } returning n }
+        """;
+
+    private const string SessionUse = """
+        namespace Use
+        {
+            using Domain;
+            using Schema.App;
+
+            public static class Uses
+            {
+                public static AppSessionValues Values(UserId tenant) =>
+                    new()
+                    {
+                        Tenant = tenant,
+                        Since = new Stamp(default),
+                        Wall = new Local(default),
+                        Plain = tenant.Value,
+                    };
+
+                public static async System.Threading.Tasks.Task All(Goodb.Abstractions.Sessions.ISession session)
+                {
+                    await foreach (var x in session.Mine())
+                    {
+                        UserId tenant = x.Tenant;
+                        System.Guid plain = x.Plain;
+                        Stamp since = x.Since;
+                    }
+
+                    await foreach (var x in session.Folded(new UserId(default))) { string given = x.Given; }
+
+                    UserId held = (await session.Add(1, "a")).Tenant;
+                }
+            }
+        }
+        """;
+
+    [Test]
+    public async Task Session_value_of_the_scalar_has_the_type_of_the_user_and_the_setting_that_of_the_base()
+    {
+        var errors = GeneratedCodeCompilation.Errors(SessionSchema, Domain + SessionUse);
+        var values = Generated(SessionSchema, "public sealed record AppSessionValues");
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+
+        await Assert
+            .That(values)
+            .Contains("Of(\"app.tenant\", global::App.UserIdConverter.ToDatabase(Tenant))");
+
+        await Assert
+            .That(values)
+            .Contains("Instant(\"app.since\", global::App.StampConverter.ToDatabase(Since))");
+    }
+
+    // The converter gives the value of the base, and the SQL casts it to the type of the column (044).
+    private const string ColumnTypeSchema = """
+        module app;
+
+        scalar Email extending String @postgres::column_type("public.citext") @csharp("Domain.Email", converter: "App.EmailConverter");
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter") @postgres::column_type("varchar(36)");
+
+        entity User { id: UserId @primary; email: Email @unique; boss: User?; notes: Map<Int, Note>(key: number); }
+
+        @unique(owner, number)
+        entity Note { id: UserId @primary; owner: User; number: Int; mail: Email; }
+
+        query by_email(email: Email, ids: List<UserId>) {
+          from u in User where u.email == email && u.id in ids select u
+        }
+
+        query first_notes() {
+          from u in User
+          let mail = u.email
+          select { mail = mail, note = u.notes[1], top = (from o in User select o.email).Max() }
+        }
+
+        mutation add(id: UserId, email: Email, boss: UserId) {
+          insert User u { u.id = id u.email = email u.boss = boss } returning u
+        }
+        """;
+
+    [Test]
+    public async Task Type_of_the_user_and_type_of_the_column_go_on_one_scalar()
+    {
+        var errors = GeneratedCodeCompilation.Errors(ColumnTypeSchema, Domain);
+        var query = Generated(ColumnTypeSchema, " ByEmail(");
+        var insert = Generated(ColumnTypeSchema, " Add(");
+        var entity = Generated(ColumnTypeSchema, "partial class User");
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+        await Assert.That(query).Contains("= $1::public.citext");
+        await Assert.That(query).Contains("(1, global::App.EmailConverter.ToDatabase(email))");
+        await Assert.That(insert).Contains("$1::varchar");
+        await Assert.That(insert).Contains("(1, global::App.UserIdConverter.ToDatabase(id))");
+        await Assert.That(entity).Contains("required global::Domain.Email Email");
+    }
+
+    private static string Generated(string schema, string containing) =>
+        GeneratorTestHarness
+            .CreateDriver([new TestAdditionalText("schema/app.goql", schema)])
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .GeneratedTrees.Select(x => x.ToString())
+            .First(x => x.Contains(containing));
+
     private static string[] Ids(params string[] files)
     {
         var driver = GeneratorTestHarness.CreateDriver([

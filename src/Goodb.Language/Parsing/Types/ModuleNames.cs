@@ -48,6 +48,10 @@ internal sealed record ModuleNames(
             new EquatableArray<string>([])
         );
 
+    /// <summary>The C# type of the user that a scalar names (045), or null for one without, and for no scalar.</summary>
+    public CSharpType? CSharpOf(string? scalar) =>
+        CSharpScalars.FirstOrDefault(x => x.Scalar == scalar);
+
     /// <summary>What a written type name means among the aliases.</summary>
     public AliasMeaning Resolve(string written) =>
         Aliases.FirstOrDefault(x => x.Name == written) switch

@@ -42,6 +42,13 @@ public interface IDatabaseConverter<TValue, TDatabase>
 - **FR-009** Nothing changes in the database: columns, DDL, migrations, comparisons, ordering, checks, defaults, and the
   literals of a unit are those of the base.
 - **FR-010** What `FromDatabase` or `ToDatabase` throws reaches the caller as it is.
+- **FR-011** A session value (041) declared with the scalar, or an alias of it, has the type of the user in the record of
+  its module and where a unit selects it. The setting of the database, `@default` and policies have what `ToDatabase` gives.
+- **FR-012** An item of a `Map` of entities (047) has the types of its members: whole, by a member and as a shape. A
+  collection of values that is read from an entity (`from:`) is of the base that it is declared with, whatever scalar the
+  member of `value:` or `key:` has; declared with the scalar, it is `ORM396`.
+- **FR-013** `@csharp` and `@postgres::column_type` (044) go on one scalar: the converter gives the value of the base,
+  and the SQL casts it.
 
 ## What is refused
 

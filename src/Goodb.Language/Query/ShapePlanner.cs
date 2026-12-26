@@ -276,7 +276,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                     new ColumnExpr(element.Alias, x.Column, x.Stored),
                     x.Stored.Value,
                     EntityKeyProperties.ClrType(x.DslType),
-                    PresenceIn(element, !reference.IsRequired)
+                    PresenceIn(element, !reference.IsRequired),
+                    x.CSharp
                 );
 
                 return new ConstructionArgument(x.Property, read);
@@ -750,7 +751,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         // One member stands for the element itself, so that there is no record.
         var (elementType, construct) = isSingle
-            ? PlanMember(single, element, elementColumns)
+            ? PlanMember(reference, single, element, elementColumns)
             : (
                 new NamedResultType(new BuiltType(type, node.Into?.TypeName).Name),
                 (ResultValue)Construct(
@@ -855,13 +856,14 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         ElementColumns columns
     )
     {
-        var member = element.Entity.Model.Properties.First(x => x.Name == reference.Key!.Member);
+        var member = MemberRead(reference, element, reference.Key!.Member);
 
         return (member.ClrType, columns.ReadKey(ColumnOf(element, member), member));
     }
 
     // A value member of the element, or the key that a reference of it holds.
     private (ResultType Type, ResultValue Read) PlanMember(
+        ReferenceModel collection,
         EquatableArray<string> path,
         Owner element,
         ElementColumns columns
@@ -872,7 +874,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         if (reference is null)
         {
-            return PlanValue(model.Properties.First(x => x.Name == path[0]), element, columns);
+            return PlanValue(MemberRead(collection, element, path[0]), element, columns);
         }
 
         var target = Entities.Target(element.Entity, reference)!;
@@ -896,6 +898,15 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 key.IsNullable ? ColumnPresence.Optional : ColumnPresence.Always
             )
         );
+    }
+
+    // A member of the elements as the collection reads it. One of values that an entity holds is of the base that it is
+    // declared with (047), whatever C# type the member has (045).
+    private static PropertyModel MemberRead(ReferenceModel collection, Owner element, string name)
+    {
+        var member = element.Entity.Model.Properties.First(x => x.Name == name);
+
+        return collection.Storage is null ? member : member.OfItsBase();
     }
 
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>

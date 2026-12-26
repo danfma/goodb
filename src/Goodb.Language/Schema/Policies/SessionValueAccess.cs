@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing.Sessions;
 
 namespace Goodb.SourceGeneration.Schema.Policies;
@@ -10,6 +11,9 @@ internal sealed record SessionValueAccess(SessionValueModel Declared, string Rec
 {
     /// <summary>The property of the record that holds the value.</summary>
     public string Property => Naming.ToPascalCase(Declared.Name);
+
+    /// <summary>What a statement binds of it.</summary>
+    public SessionInput Input => new(RecordType, Property) { CSharp = Declared.CSharp };
 
     /// <summary>The name of the record of a module.</summary>
     public static string RecordName(string module) => Naming.ToPascalCase(module) + "SessionValues";

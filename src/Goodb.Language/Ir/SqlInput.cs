@@ -28,7 +28,11 @@ internal sealed record BindingInput(string Name, ReferenceKeyPart? Part = null) 
 /// <summary>A value that the session holds (041).</summary>
 /// <param name="RecordType">The generated record of the module, in full.</param>
 /// <param name="Property">The property of the record.</param>
-internal sealed record SessionInput(string RecordType, string Property) : SqlInput;
+internal sealed record SessionInput(string RecordType, string Property) : SqlInput
+{
+    /// <summary>The C# type of the user that the property has (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+}
 
 /// <summary>The one value that <c>+=</c> or <c>-=</c> gives a collection, bound as a collection of one (037).</summary>
 internal sealed record ElementInput(SqlInput Value) : SqlInput;

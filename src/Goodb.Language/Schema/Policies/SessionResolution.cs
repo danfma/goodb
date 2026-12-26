@@ -50,12 +50,12 @@ internal sealed record SessionDeclaration(
 /// <param name="FilePath">The file.</param>
 /// <param name="Module">Its module.</param>
 /// <param name="Declarations">Its session values.</param>
-/// <param name="Scalars">Its scalars: the name and the base as written.</param>
+/// <param name="Scalars">Its scalars.</param>
 internal sealed record SessionFile(
     string FilePath,
     string Module,
     IReadOnlyList<SessionDeclaration> Declarations,
-    IReadOnlyList<(string Name, string Base)> Scalars
+    IReadOnlyList<ScalarDeclaration> Scalars
 );
 
 /// <summary>
@@ -110,7 +110,9 @@ internal static class SessionResolution
         {
             foreach (var declared in file.Declarations)
             {
-                var type = TypeOf(declared.Type, namesOf(index), files, file.Module);
+                var names = namesOf(index);
+                var named = NameOf(declared.Type, names);
+                var type = TypeOf(named, names, files, file.Module);
                 var setting = declared.Setting ?? file.Module + "." + declared.Name;
 
                 var refused =
@@ -120,7 +122,11 @@ internal static class SessionResolution
 
                 if (refused is null)
                 {
-                    var value = new SessionValueModel(declared.Name, type!, setting, file.FilePath);
+                    var value = new SessionValueModel(declared.Name, type!, setting, file.FilePath)
+                    {
+                        CSharp = names.CSharpOf(named),
+                    };
+
                     values.Add((file.Module, value));
                 }
                 else
@@ -155,29 +161,31 @@ internal static class SessionResolution
             : $"'{declared.Type}' is not a type that a session holds; those are {string.Join(", ", Types)}";
     }
 
-    // Through the aliases of the module, then the scalars of any of its files.
-    private static string? TypeOf(
-        string written,
-        ModuleNames names,
-        IReadOnlyList<SessionFile> files,
-        string module
-    )
-    {
-        var resolved = names.Resolve(written) switch
+    // Through the aliases of the module.
+    private static string? NameOf(string written, ModuleNames names) =>
+        names.Resolve(written) switch
         {
             AliasMeaning.OfType alias => alias.Type,
             AliasMeaning.None => written,
             _ => null,
         };
 
+    // Through the scalars of any file of the module.
+    private static string? TypeOf(
+        string? named,
+        ModuleNames names,
+        IReadOnlyList<SessionFile> files,
+        string module
+    )
+    {
         var scalar = files
             .Where(x => x.Module == module)
             .SelectMany(x => x.Scalars)
-            .Where(x => x.Name == resolved)
+            .Where(x => x.Name == named)
             .Select(x => x.Base)
             .FirstOrDefault();
 
-        return scalar is null ? resolved
+        return scalar is null ? named
             : names.Resolve(scalar) is AliasMeaning.OfType of ? of.Type
             : scalar;
     }

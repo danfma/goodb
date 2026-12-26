@@ -7,7 +7,11 @@ scalar Number extending Int @csharp("Goodb.UserTypes.Domain.TicketNumber", conve
 scalar Priority extending Int @csharp("Goodb.UserTypes.Domain.Priority", converter: "Goodb.UserTypes.Persistence.PriorityConverter");
 scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter");
 scalar State extending String @one_of("open", "closed") @csharp("Goodb.UserTypes.Domain.TicketState", converter: "Goodb.UserTypes.Persistence.TicketStateConverter");
+# The converter gives the value of the base, which the SQL casts to the type of the column (044).
+scalar BadgeId extending Uuid @postgres::column_type("varchar(36)") @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
 scalar Code extending String @max_length(3) @csharp("Goodb.UserTypes.Persistence.TicketCode");
+
+session viewer: BadgeId;
 
 entity Member {
   id: MemberId @primary;
@@ -17,6 +21,8 @@ entity Member {
   boss: Member?;
   aliases: List<String>;
   tickets: Set<Ticket>;
+  badges: Map<State, Badge>(key: state);
+  mails: Set<String>(from: Badge, value: mail);
 }
 
 @primary(code, number)
@@ -26,6 +32,16 @@ entity Ticket {
   owner: Member;
   state: State;
   title: String;
+}
+
+@unique(member, state)
+entity Badge {
+  id: BadgeId @primary;
+  member: Member;
+  state: State;
+  mail: Email;
+  author: BadgeId @default(session::viewer);
+  replaces: Badge?;
 }
 
 entity Note {
@@ -172,4 +188,49 @@ mutation drop_alias(id: MemberId, email: Email) {
 mutation pass_on(from: MemberId, to: MemberId, email: Email) {
   with old = (update Member m where m.id == from set { m.email = email } returning m.email)
   update Member m where m.id == to set { m.aliases += old } returning m.aliases
+}
+
+mutation add_badge(id: BadgeId, member: MemberId, state: State, mail: Email, replaces: BadgeId) {
+  insert Badge b { b.id = id b.member = member b.state = state b.mail = mail b.replaces = replaces } returning b
+}
+
+mutation add_first_badge(id: BadgeId, member: MemberId, state: State, mail: Email) {
+  insert Badge b { b.id = id b.member = member b.state = state b.mail = mail } returning b
+}
+
+query badges_in(ids: List<BadgeId>) { from b in Badge where b.id in ids order by b.mail select b }
+
+query badges_of_the_viewer() {
+  from b in Badge
+  where b.author == session::viewer
+  order by b.mail
+  select { id = b.id, viewer = session::viewer }
+}
+
+query badge_items(state: State) {
+  from m in Member
+  let held = m.badges[state]
+  order by m.email
+  select {
+    badge = m.badges[state]
+    mail = held?.mail
+    shown = m.badges[state] { id, mail, replaces: { id } }
+  }
+}
+
+query badge_items_of_staff(state: State) {
+  from m in Member
+  where m.boss.id is null
+  select {
+    staff = (from other in Member where other.boss.id == m.id select {
+      other.email
+      badge = other.badges[state]
+    })
+  }
+}
+
+query mails_of(mail: Email) {
+  from m in Member
+  where m.mails.Contains(mail)
+  select m { mails, badges: { mail } }
 }

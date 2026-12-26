@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Schema;
+
 namespace Goodb.SourceGeneration.Parsing.Sessions;
 
 /// <summary>A value that a session of a module holds (041), as its declaration resolves.</summary>
@@ -10,4 +12,8 @@ internal sealed record SessionValueModel(
     string DslType,
     string Setting,
     string DeclaredIn
-);
+)
+{
+    /// <summary>The C# type of the user that the scalar it is declared with gives it (045), or null.</summary>
+    public CSharpType? CSharp { get; init; }
+}

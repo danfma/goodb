@@ -220,10 +220,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        return Bind(
-            new SessionInput(access.RecordType, access.Property),
-            GoodbType.From(access.Declared.DslType)
-        );
+        return Bind(access.Input, GoodbType.From(access.Declared.DslType)) with
+        {
+            Converted = access.Declared.CSharp,
+        };
     }
 
     /// <summary>The session value that a member of an entity of <paramref name="module"/> takes by default.</summary>
@@ -237,10 +237,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         var type = GoodbType.From(access.Declared.DslType);
 
-        return new ParamValue(
-            Add(new SessionInput(access.RecordType, access.Property), type),
-            type
-        );
+        return new ParamValue(Add(access.Input, type), type);
     }
 
     public override Operand? Name(NameExpression name)

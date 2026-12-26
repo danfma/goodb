@@ -2132,8 +2132,8 @@ internal sealed partial class UnitParser
         );
 
         var converted =
-            ConvertedScalar(type.Element)
-            ?? (type.Key is { } keyName ? ConvertedScalar(keyName) : null);
+            _moduleNames.CSharpOf(type.Element)
+            ?? (type.Key is { } keyName ? _moduleNames.CSharpOf(keyName) : null);
 
         if (converted is not null)
         {
@@ -2202,7 +2202,7 @@ internal sealed partial class UnitParser
     )
     {
         // A scalar with '@csharp' is a parameter type, and the parameter is then of its base (045).
-        var converted = ConvertedScalar(dslType);
+        var converted = _moduleNames.CSharpOf(dslType);
         dslType = converted?.Base ?? dslType;
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
 
@@ -2232,9 +2232,6 @@ internal sealed partial class UnitParser
             CSharp = converted,
         };
     }
-
-    private CSharpType? ConvertedScalar(string name) =>
-        _moduleNames.CSharpScalars.FirstOrDefault(x => x.Scalar == name);
 
     // What a type name means. A broken alias gives up the unit.
     private AliasMeaning ResolveOrAbandon(string written)

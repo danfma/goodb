@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Goodb.Abstractions.Sessions;
 using Goodb.UserTypes.Domain;
 using Goodb.UserTypes.Persistence;
 using Goodb.UserTypes.Persistence.Helpdesk;
@@ -233,6 +234,105 @@ public sealed class UserTypeConformanceTests
         await Assert
             .That(async () => await session.TicketsInState((TicketState)9).ToListAsync())
             .Throws<ArgumentOutOfRangeException>();
+    }
+
+    // The column is a varchar(36) on PostgreSQL, which compares with no uuid and is read as none without a cast.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_type_of_the_user_is_kept_in_a_column_of_another_type(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(SeenBy(Ada));
+        var (first, second) = await AddBadgesAsync(session);
+
+        var listed = await session.BadgesIn([first.Id, second.Id]).ToListAsync();
+
+        await Assert.That(listed.Select(x => x.Id).SequenceEqual([first.Id, second.Id])).IsTrue();
+        await Assert.That(listed[0].ReplacesId).IsNull();
+        await Assert.That(listed[1].ReplacesId).IsEqualTo(first.Id);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_session_value_of_the_scalar_has_the_type_of_the_user(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(SeenBy(Ada));
+        await using var other = await harness.Factory.OpenSessionAsync(SeenBy(Bob));
+        var (first, second) = await AddBadgesAsync(session);
+
+        var own = await session.BadgesOfTheViewer().ToListAsync();
+        var others = await other.BadgesOfTheViewer().ToListAsync();
+
+        await Assert.That(first.Author).IsEqualTo(Ada);
+        await Assert.That(own.Select(x => x.Id).SequenceEqual([first.Id, second.Id])).IsTrue();
+        await Assert.That(own[0].Viewer).IsEqualTo(Ada);
+        await Assert.That(others).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_item_of_a_map_has_them_and_one_that_is_not_there_is_null(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(SeenBy(Ada));
+        var (first, second) = await AddBadgesAsync(session);
+
+        var open = await session.BadgeItems(TicketState.Open).ToListAsync();
+        var closed = await session.BadgeItems(TicketState.Closed).ToListAsync();
+        var openStaff = (await session.BadgeItemsOfStaff(TicketState.Open).ToListAsync()).Single();
+
+        var closedStaff = (
+            await session.BadgeItemsOfStaff(TicketState.Closed).ToListAsync()
+        ).Single();
+
+        await Assert.That(open[0].Badge!.Id).IsEqualTo(first.Id);
+        await Assert.That(open[0].Badge!.MemberId).IsEqualTo(Ada);
+        await Assert.That(open[0].Badge!.ReplacesId).IsNull();
+        await Assert.That(open[0].Mail).IsEqualTo(AdaMail);
+        await Assert.That(open[0].Shown!.Replaces).IsNull();
+        await Assert.That(open[1].Badge).IsNull();
+        await Assert.That(open[1].Mail).IsNull();
+        await Assert.That(open[1].Shown).IsNull();
+        await Assert.That(closed[1].Shown!.Replaces!.Id).IsEqualTo(first.Id);
+
+        await Assert.That(openStaff.Staff.Single().Badge).IsNull();
+        await Assert.That(closedStaff.Staff.Single().Badge!.Id).IsEqualTo(second.Id);
+        await Assert.That(closedStaff.Staff.Single().Badge!.MemberId).IsEqualTo(Bob);
+        await Assert.That(closedStaff.Staff.Single().Badge!.Mail).IsEqualTo(BobMail);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Values_that_an_entity_holds_are_of_the_base_they_are_declared_with(
+        string provider
+    )
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(SeenBy(Ada));
+        await AddBadgesAsync(session);
+
+        var found = (await session.MailsOf(AdaMail).ToListAsync()).Single();
+
+        await Assert.That(found.Mails.Single()).IsEqualTo(AdaMail.Value);
+        await Assert.That(found.Badges[TicketState.Open].Mail).IsEqualTo(AdaMail);
+    }
+
+    private static HelpdeskSessionValues SeenBy(MemberId viewer) => new() { Viewer = viewer };
+
+    private static async Task<(Badge First, Badge Second)> AddBadgesAsync(ISession session)
+    {
+        var id = MemberId.From(new Guid("33333333-3333-3333-3333-333333333333"));
+        var next = MemberId.From(new Guid("44444444-4444-4444-4444-444444444444"));
+
+        var first = await session.AddFirstBadge(id, Ada, TicketState.Open, AdaMail);
+        var second = await session.AddBadge(next, Bob, TicketState.Closed, BobMail, id);
+
+        return (first, second);
     }
 
     private static async Task ExecuteAsync(ProviderHarness harness, string provider, string sql)

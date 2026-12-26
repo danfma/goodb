@@ -217,6 +217,10 @@ internal sealed record PropertyModel(
         : IsConcurrency ? MemberFill.Version
         : Default is not null || IsValueCollection ? MemberFill.Default
         : MemberFill.None;
+
+    /// <summary>The member as one of the base of its scalar, which is what is read of it with no C# type of the user.</summary>
+    public PropertyModel OfItsBase() =>
+        CSharp is { } type ? this with { ClrType = type.DatabaseTypeName, CSharp = null } : this;
 }
 
 /// <summary>The value of a <c>@default</c>, or of the <c>=</c> of a migration (031), as written.</summary>

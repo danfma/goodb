@@ -13,8 +13,8 @@ namespace Goodb.SourceGeneration.Emit;
 internal sealed record ConvertedValue(CSharpType Type, bool MayBeNull);
 
 /// <summary>
-/// Which of the values that a unit binds are of a type of the user: its parameters, the parts of the keys they hold, and
-/// the results of its <c>with</c> bindings.
+/// Which of the values that a unit binds are of a type of the user: its parameters, the parts of the keys they hold, the
+/// results of its <c>with</c> bindings, and the values of the session.
 /// </summary>
 internal sealed class ConvertedValues
 {
@@ -54,6 +54,7 @@ internal sealed class ConvertedValues
         {
             ParameterInput { Part: { } part } => OfPart(part),
             BindingInput { Part: { } part } => OfPart(part),
+            SessionInput { CSharp: { } type } => new ConvertedValue(type, MayBeNull: false),
             ParameterInput x => Named(_parameters, x.Name),
             BindingInput x => Named(_bindings, x.Name),
             _ => null,
