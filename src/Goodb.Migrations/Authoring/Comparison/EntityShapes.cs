@@ -85,7 +85,7 @@ internal static class EntityShapes
                                 x.Column,
                                 x.Referenced,
                                 x.DslType,
-                                x.KeyProperty
+                                x.Suffix(convention)
                             )),
                     ])
                     : new EquatableArray<KeptPart>([]),

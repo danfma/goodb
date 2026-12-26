@@ -391,7 +391,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>The entity whose key a parameter of the unit holds, or null.</summary>
     public CatalogEntity? KeyEntityOf(string parameter) =>
         unit.Parameters.FirstOrDefault(x => x.Name == parameter) is { } declared
-            ? unit.Entities.Find(declared.DslType, unit.Root.Module)
+        && declared.KeyModule is { } module
+            ? unit.Entities.Find(declared.DslType, module)
             : null;
 
     private Operand Read(HeldColumns held, RowSymbol row)
@@ -867,7 +868,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // The name was found when the parameters of the unit were typed.
     private Operand KeyOf(QueryParameter declared) =>
         Held(
-            unit.Entities.Find(declared.DslType, unit.Root.Module)!,
+            KeyEntityOf(declared.Name)!,
             part => new ParameterInput(declared.Name, ReadsValue: declared.IsOptional, part)
         ) with
         {
