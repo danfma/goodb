@@ -85,6 +85,10 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         project.PositionsOf(entity.Module, entity.Model.Name);
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
+    /// <remarks>
+    /// The order of <see cref="ProjectEntities.Referred"/>, which cannot be asked here: only an entity found by its name
+    /// counts in <see cref="LackingEntitiesReached"/>.
+    /// </remarks>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
         (
             project.Template(owner.Module, reference.TargetEntity)

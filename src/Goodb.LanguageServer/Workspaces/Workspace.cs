@@ -31,7 +31,13 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
             MayMoveProjects: state.Changed.Any(MayMoveProjects)
         );
 
-        if (changes.IsDiskChanged || changes.IsReopened || changes.MayMoveProjects)
+        // The folder of a project that failed may be gone, without a word of the client.
+        if (
+            changes.IsDiskChanged
+            || changes.IsReopened
+            || changes.MayMoveProjects
+            || _failed.Count > 0
+        )
         {
             _projectsByFile = [];
         }
@@ -109,6 +115,7 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
             .Keys.Union(_failed)
             .Union(owners.Values.OfType<Owner.Project>().Select(x => x.Folder))
             .ToList();
+
         var analyses = new Dictionary<ProjectFolder, ProjectAnalysis>();
 
         foreach (var folder in folders)

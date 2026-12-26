@@ -12,8 +12,10 @@ internal sealed record WatchedArea(IReadOnlyList<string> Folders)
     private static bool IsWithin(string path, string folder)
     {
         var separator = Path.DirectorySeparatorChar;
-        var start = folder.TrimEnd(separator) + separator;
 
-        return path == folder || path.StartsWith(start, StringComparison.Ordinal);
+        return Ended(path).StartsWith(Ended(folder), StringComparison.Ordinal);
+
+        // A client may write a folder with its last separator or without it.
+        string Ended(string written) => written.TrimEnd(separator) + separator;
     }
 }

@@ -155,6 +155,25 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     }
 
     [Test]
+    public async Task A_document_whose_project_failed_and_is_gone_is_judged_alone()
+    {
+        _disk.OnList = _ => throw new InvalidOperationException("no such luck");
+        var diagnosis = NewDiagnosis();
+        var state = Opened("/shop/units.goql", Samples.Unit);
+        diagnosis.Run(state, CancellationToken.None);
+        var failed = Told();
+        _disk.Projects.Clear();
+
+        diagnosis.Run(
+            state.With(Document("/shop/units.goql", 2, Samples.Unit)),
+            CancellationToken.None
+        );
+
+        await Assert.That(failed).IsEqualTo("units.goql@1=analysis-failed");
+        await Assert.That(Told()).IsEqualTo("units.goql@2=ORM010");
+    }
+
+    [Test]
     public async Task A_change_of_one_file_reads_that_file_alone()
     {
         _disk.Files["/shop/other.goql"] = "module other;\n";
