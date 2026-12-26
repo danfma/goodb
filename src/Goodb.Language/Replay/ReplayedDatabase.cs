@@ -31,6 +31,10 @@ internal sealed class ReplayedDatabase
     private readonly KeptRecords _kept = new();
     private readonly HashSet<ReplayedEntity> _changed = [];
 
+    // What may have come to another database schema since it was last asked for.
+    private readonly HashSet<ReplayedModule> _placedModules = [];
+    private readonly HashSet<ReplayedEntity> _placedEntities = [];
+
     private int _order;
     private int _sequence;
 
@@ -63,6 +67,7 @@ internal sealed class ReplayedDatabase
         var module = new ReplayedModule(++_order, name, schema, path);
         _modules.Add(module);
         _modulesByName.Add(name, module);
+        _placedModules.Add(module);
     }
 
     public void DropModule(ReplayedModule module)
@@ -82,6 +87,7 @@ internal sealed class ReplayedDatabase
     {
         module.Become(module.Name, module.Schema, keptSince: null);
         _kept.RemoveModule(module.Order);
+        _placedModules.Add(module);
     }
 
     /// <summary>Gives the module the database schema of <c>@schema</c>, or takes it away, and moves its tables.</summary>
@@ -230,6 +236,16 @@ internal sealed class ReplayedDatabase
         return changed;
     }
 
+    /// <summary>The modules and entities that were put somewhere since this was last asked.</summary>
+    public (IReadOnlyList<ReplayedModule>, IReadOnlyList<ReplayedEntity>) TakePlaced()
+    {
+        var placed = (_placedModules.ToList(), _placedEntities.ToList());
+        _placedModules.Clear();
+        _placedEntities.Clear();
+
+        return placed;
+    }
+
     public KeptColumn? Column(ReplayedEntity entity, string member) => _kept.Column(entity, member);
 
     /// <summary>Every kept column of the table of the entity, those of its references included when it is kept.</summary>
@@ -328,6 +344,7 @@ internal sealed class ReplayedDatabase
     private void Place(ReplayedEntity entity)
     {
         _unindexed.Add(entity);
+        _placedEntities.Add(entity);
 
         if (entity.IsKept)
         {
@@ -342,6 +359,7 @@ internal sealed class ReplayedDatabase
     private void MovingTables(ReplayedModule module, Touch touch, Action change)
     {
         change();
+        _placedModules.Add(module);
 
         foreach (var entity in module.Entities.Values.OrderBy(x => x.Id))
         {

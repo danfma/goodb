@@ -1,5 +1,9 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -17,5 +21,66 @@ public sealed class HistorySchemaRuleTests
         );
 
         await Assert.That(replay.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM236");
+    }
+
+    // Every way for a statement to put tables into that schema, each told at its own line.
+    [Test]
+    [Arguments("create module goodb;")]
+    [Arguments("create module other @schema(\"goodb\");")]
+    [Arguments("alter module app @schema(\"goodb\");")]
+    [Arguments("rename module app to goodb;")]
+    [Arguments("create @table(\"b\", schema: \"goodb\") entity app.B { id: Int @primary; }")]
+    [Arguments("alter @table(\"a\", schema: \"goodb\") entity app.A;")]
+    [Arguments("declare { rename module app to goodb; } run {}")]
+    public async Task A_statement_that_uses_the_schema_of_the_history_is_told(string statement)
+    {
+        var said = Replayed.Said(
+            "create module app;\ncreate entity A { id: Int @primary; }\n" + statement
+        );
+
+        await Assert.That(said).StartsWith("ORM236 0001(3,");
+        await Assert.That(said).Contains("holds the history of migrations");
+    }
+
+    // The same statements after few entities and after many: the rule looks at what a statement touched, and not at
+    // the whole schema after each, so they cost about the same.
+    [Test]
+    public async Task The_rule_costs_what_the_statements_touch_and_not_the_schema_after_each()
+    {
+        const int changes = 500;
+        Allocated(Parsed(changes, changes));
+
+        var overFew = Allocated(Parsed(500, changes)) - Allocated(Parsed(500, 0));
+        var overMany = Allocated(Parsed(4000, changes)) - Allocated(Parsed(4000, 0));
+
+        await Assert.That(overMany).IsLessThan(overFew * 3 / 2);
+    }
+
+    // A migration that creates the entities and then changes the first ones, one statement each.
+    private static MigrationFile Parsed(int entities, int changes) =>
+        MigrationParser.Parse(
+            "0001_m1.goml",
+            "create module app;\n"
+                + string.Concat(
+                    Enumerable
+                        .Range(0, entities)
+                        .Select(x => $"create entity E{x} {{ id: Int @primary; }}\n")
+                )
+                + string.Concat(
+                    Enumerable
+                        .Range(0, changes)
+                        .Select(x => $"alter entity E{x} {{ add n: Int?; }}\n")
+                )
+        );
+
+    private static long Allocated(MigrationFile file)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var replay = MigrationReplay.Run([file], NamingConvention.SnakeCase);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        return replay.Diagnostics.Count == 0
+            ? allocated
+            : throw new InvalidOperationException(Replayed.Said(replay));
     }
 }
