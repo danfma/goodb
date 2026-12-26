@@ -18,7 +18,7 @@ internal interface ISqlDialectRenderer
     /// </summary>
     string EnumMember { get; }
 
-    /// <summary>The name that <c>database::thing</c> gives the database of the dialect.</summary>
+    /// <summary>The database of the dialect, which a function may have a name of its own in.</summary>
     DatabaseEngine Engine { get; }
 
     /// <summary>Whether this dialect emits a real <c>CREATE SCHEMA</c> (false ⇒ schemas are folded away).</summary>

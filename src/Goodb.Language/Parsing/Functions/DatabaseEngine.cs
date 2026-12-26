@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Goodb.SourceGeneration.Parsing.Functions;
 
@@ -20,7 +21,7 @@ internal readonly record struct DatabaseEngine
 
     /// <summary>The database that <paramref name="prefix"/> names, if any.</summary>
     public static DatabaseEngine? TryFrom(string prefix) =>
-        DatabaseNames.Has(prefix) ? new DatabaseEngine(prefix) : null;
+        All.Where(x => x.Prefix == prefix).Select(x => (DatabaseEngine?)x).FirstOrDefault();
 
     public static implicit operator string(DatabaseEngine self) => self.Prefix;
 }

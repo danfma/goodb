@@ -459,7 +459,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private Operand? RefuseCollection(Expression expression)
     {
-        Report(unit.NoCollections.Descriptor, expression.Location, unit.NoCollections.Arguments);
+        // A scope without collections is that of a unit that says why.
+        var refusal = unit.NoCollections!;
+        Report(refusal.Descriptor, expression.Location, refusal.Arguments);
 
         return null;
     }
@@ -917,8 +919,7 @@ internal sealed record UnitContext(
     public bool ReadsRow { get; init; } = true;
 
     /// <summary>What is said of a collection that the unit reads where it has no <see cref="UnitScope.Collections"/>.</summary>
-    public CollectionRefusal NoCollections { get; init; } =
-        new(DiagnosticDescriptors.UnsupportedForm, ["a collection is not read in a mutation"]);
+    public CollectionRefusal? NoCollections { get; init; }
 
     /// <summary>Whether a name is that of a member or of a reference of the row.</summary>
     public bool HasMember(string name) =>
