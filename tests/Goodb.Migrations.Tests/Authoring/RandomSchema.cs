@@ -41,7 +41,11 @@ internal sealed record RandomSchema(
         "Bool",
         "Uuid",
         "Double",
+        "Decimal",
+        "DateTime",
         "Set<String>",
+        "Set<Decimal>",
+        "List<DateTime>",
         "List<Int>",
         "Map<String, Long>",
     ];
@@ -110,12 +114,9 @@ internal sealed record RandomSchema(
     {
         var text = new StringBuilder();
 
-        if (databaseSchema is not null)
-        {
-            text.Append($"@schema(\"{databaseSchema}\") ");
-        }
+        var annotation = databaseSchema is null ? "" : $" @schema(\"{databaseSchema}\")";
 
-        text.AppendLine($"module {module};");
+        text.AppendLine($"module {module}{annotation};");
 
         var entities = Entities.Where(x => x.Module == module).ToList();
 
@@ -430,7 +431,7 @@ internal sealed record RandomMember(string Name, string Type, bool IsOptional)
     public string? Text(IReadOnlyList<RandomEntity> module)
     {
         var mark = IsOptional ? "?" : "";
-        var column = Column is null ? "" : $"@column(\"{Column}\") ";
+        var column = Column is null ? "" : $" @column(\"{Column}\")";
 
         if (char.IsUpper(Type[0]) && !IsValueType(Type))
         {
@@ -438,47 +439,60 @@ internal sealed record RandomMember(string Name, string Type, bool IsOptional)
 
             return target is null || target.Key is RandomKey.Composite or RandomKey.None
                 ? null
-                : $"{column}{Name}: {Type}{mark};";
+                : $"{Name}: {Type}{mark}{column}{UniqueText()};";
         }
 
-        var text = column;
+        var annotations = column + (Type.Contains('<') ? "" : UniqueText());
 
-        if (Unique is not null)
+        if (Bound is { } bound && Type is "Int" or "Long" or "Short" or "Double" or "Decimal")
         {
-            text += Unique.Length == 0 ? "@unique " : $"@unique(name: \"{Name}_is_{Unique}\") ";
-        }
-
-        if (Bound is { } bound && Type is "Int" or "Long" or "Short" or "Double")
-        {
-            text += $"@max({bound}) ";
+            annotations += $" @max({bound})";
         }
 
         if (Bound is { } length && Type == "String")
         {
-            text += $"@max_length({length}) ";
+            annotations += $" @max_length({length})";
         }
 
         if (IsConcurrency && Type == "Int" && !IsOptional)
         {
-            return text + $"{Name}: Int @concurrency;";
+            return $"{Name}: Int{annotations} @concurrency;";
         }
 
         if (HasDefault && DefaultOf(Type) is { } value)
         {
-            text += $"@default({value}) ";
+            annotations += $" @default({value})";
         }
 
-        return $"{text}{Name}: {Type}{mark};";
+        return $"{Name}: {Type}{mark}{annotations};";
     }
 
+    private string UniqueText() =>
+        Unique switch
+        {
+            null => "",
+            "" => " @unique",
+            _ => $" @unique(name: \"{Name}_is_{Unique}\")",
+        };
+
     private static bool IsValueType(string type) =>
-        type is "Int" or "Long" or "Short" or "String" or "Char" or "Bool" or "Uuid" or "Double";
+        type
+            is "Int"
+                or "Long"
+                or "Short"
+                or "String"
+                or "Char"
+                or "Bool"
+                or "Uuid"
+                or "Double"
+                or "Decimal"
+                or "DateTime";
 
     private string? DefaultOf(string type) =>
         type switch
         {
             "Int" or "Long" or "Short" => $"{DefaultAt}",
-            "Double" => $"{DefaultAt}.5",
+            "Double" or "Decimal" => $"{DefaultAt}.5",
             "String" => new[] { "\"\"", "\"a \\\"b\\\" c\"", "\"it's\\n\"" }[DefaultAt],
             "Char" => "\"x\"",
             "Bool" => DefaultAt == 0 ? "false" : "true",

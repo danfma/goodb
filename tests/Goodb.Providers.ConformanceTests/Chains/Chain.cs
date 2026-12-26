@@ -114,7 +114,13 @@ internal sealed partial class Chain : IDisposable
             _completed++;
         }
 
-        var isLeftOut = ChainPerson.Complete(_directory, file, await KeysAsync(rows, _state));
+        var person = ChainPerson.Complete(_directory, file, await KeysAsync(rows, _state));
+
+        // No person can help: the chain ends as one that a warned refusal ends.
+        if (person.HasNoRowToReference)
+        {
+            return new ChainOutcome(null, _applied, _completed, IsWarned: true);
+        }
 
         var read = ReadableDirectory.From(new MigrationDirectory(_directory).Read());
 
@@ -148,7 +154,7 @@ internal sealed partial class Chain : IDisposable
         }
 
         _state = directory.InFileOrder.Replay.Final;
-        _matched = isLeftOut ? null : sources;
+        _matched = person.IsLeftOut ? null : sources;
 
         return null;
     }
@@ -233,38 +239,40 @@ internal sealed partial class Chain : IDisposable
     [GeneratedRegex("(?:with 23502: column|has rows with no) \"(?<name>\\w+)\"")]
     private static partial Regex Column();
 
-    // By the name of each entity, the key of one of its rows as a literal of a migration.
-    private static async Task<Dictionary<string, string>> KeysAsync(
+    // What one row of each column holds that may be a key, by the identity of its entity and its member: a 'declare' of the migration may make the
+    // key of an entity one that is not its key before it.
+    private static async Task<Dictionary<string, ChainKey>> KeysAsync(
         ChainDatabase database,
         SchemaState state
     )
     {
-        var keys = new Dictionary<string, string>();
+        var keys = new Dictionary<string, ChainKey>();
 
         foreach (var table in PhysicalLowering.TablesOf(state, [], NamingConvention.SnakeCase))
         {
-            if (
-                table.Columns.FirstOrDefault(x => x.Definition.PrimaryKey)
-                is not { Definition: var key }
-            )
+            foreach (var column in table.Columns.Where(x => IsKeyType(x.Definition.DslType.Name)))
             {
-                continue;
-            }
+                var name = column.Definition.Name;
 
-            var found = await database.RowsAsync(
-                $"SELECT \"{key.Name}\" FROM \"{table.Table.Schema}\".\"{table.Table.Name}\" ORDER BY 1 LIMIT 1"
-            );
+                var found = await database.RowsAsync(
+                    $"SELECT \"{name}\" FROM \"{table.Table.Schema}\".\"{table.Table.Name}\" WHERE \"{name}\" IS NOT NULL ORDER BY 1 LIMIT 1"
+                );
 
-            if (found.Count > 0)
-            {
-                var value = found[0][0]!;
-                var isText = key.DslType.Name is "String" or "Char" or "Uuid";
-                keys[table.Declared.Entity!] = isText ? $"\"{value}\"" : value;
+                if (found.Count > 0)
+                {
+                    keys[$"{table.Id}.{column.Member}"] = new ChainKey(
+                        column.Definition.DslType.Name,
+                        found[0][0]!
+                    );
+                }
             }
         }
 
         return keys;
     }
+
+    private static bool IsKeyType(string type) =>
+        type is "Byte" or "Short" or "Int" or "Long" or "String" or "Char" or "Uuid";
 
     // Kept tables and kept columns, which no application writes.
     private static HashSet<string> Unwritten(SchemaState state)

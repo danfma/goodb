@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.SourceGeneration.Emit;
@@ -20,6 +21,12 @@ internal sealed class ChainDeclaration
     public const string NoValuesLeft = "the chain has no values left for these rows";
 
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
+
+    private static readonly Regex Comparison = new(
+        "^\\(*\"(?<left>\\w+)\" <> \"(?<right>\\w+)\"\\)*$",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(1)
+    );
 
     private readonly StringBuilder _sql = new();
     private readonly IReadOnlyList<PhysicalTable> _before;
@@ -295,8 +302,82 @@ internal sealed class ChainDeclaration
                         + $"THEN {ToldApart(table, unique)} END IF; END $check$;"
                 );
             }
+
+            Unequal(table);
         }
     }
+
+    // Values that a 'check(a != b)' of the table takes, over the rows that hold one value in both; where there is none,
+    // or giving one repeats a 'unique', the chain has no values left.
+    private void Unequal(PhysicalTable table)
+    {
+        var name = Name(table);
+        var checks = table.Constraints.Where(x => x.Kind == ConstraintIrKind.Check).ToList();
+        var isToldApart = false;
+
+        foreach (var check in checks)
+        {
+            if (Compared(check) is not { } compared)
+            {
+                continue;
+            }
+
+            isToldApart = true;
+
+            var left = ColumnOf(table, compared.Left);
+            var right = ColumnOf(table, compared.Right);
+            var violating = $"\"{left.Name}\" = \"{right.Name}\"";
+
+            var optional =
+                !IsRequired(table, right) ? right
+                : !IsRequired(table, left) ? left
+                : null;
+
+            Line(
+                $"DO $unequal$ BEGIN IF EXISTS (SELECT 1 FROM {name} WHERE {violating}) THEN "
+                    + Exemption(table, (optional ?? right).Name)
+                    + (
+                        optional is null
+                            ? ChainFill.Unequal(
+                                name,
+                                left.Name,
+                                right.Name,
+                                CandidatesOf(table, right),
+                                IsUnique(table, right.Name),
+                                NoValuesLeft
+                            )
+                            : $" UPDATE {name} SET \"{optional.Name}\" = NULL WHERE {violating};"
+                    )
+                    + " END IF; END $unequal$;"
+            );
+        }
+
+        // Only what was changed here can have repeated a 'unique'.
+        if (!isToldApart)
+        {
+            return;
+        }
+
+        foreach (var unique in table.Constraints.Where(x => IsKey(x) && x.Columns.Count > 1))
+        {
+            var columns = string.Join(", ", unique.Columns.Select(Renderer.Quote));
+
+            Line(
+                $"DO $check$ BEGIN IF EXISTS (SELECT 1 FROM {name} GROUP BY {columns} HAVING count(*) > 1 AND num_nulls({columns}) = 0) "
+                    + $"THEN RAISE EXCEPTION '{NoValuesLeft}'; END IF; END $check$;"
+            );
+        }
+    }
+
+    /// <summary>The two columns that a <c>check(a != b)</c> compares, or null for another constraint.</summary>
+    public static (string Left, string Right)? Compared(ConstraintDef check) =>
+        check.Kind == ConstraintIrKind.Check
+        && Comparison.Match(Renderer.CheckCondition(check)) is { Success: true } unequal
+            ? (unequal.Groups["left"].Value, unequal.Groups["right"].Value)
+            : null;
+
+    private static ColumnDef ColumnOf(PhysicalTable table, string name) =>
+        table.Columns.First(x => x.Definition.Name == name).Definition;
 
     // What makes the rows of a table differ in the columns of a 'unique': one of them is left out where it may be, and
     // each row takes a combination of its own where all are required.

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Files;
@@ -8,8 +10,14 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Providers.ConformanceTests.Chains;
+
+/// <summary>What the person did with a migration.</summary>
+/// <param name="IsLeftOut">Something was taken out, which the schema then has and the migrations do not.</param>
+/// <param name="HasNoRowToReference">A required reference has no row that it can point at, so the chain ends there.</param>
+internal sealed record PersonReport(bool IsLeftOut, bool HasNoRowToReference);
 
 /// <summary>
 /// Writes, by the rules of the chains, what a migration of <c>create</c> leaves to a person: each <c>= todo</c>, the
@@ -23,32 +31,19 @@ internal static partial class ChainPerson
 
     /// <param name="directory">The directory of the migrations.</param>
     /// <param name="file">The migration to complete.</param>
-    /// <param name="keys">By the name of an entity with its module, the key of one of its rows, as a literal: what fills a reference.</param>
-    /// <returns>Whether something was taken out, which the schema then has and the migrations do not.</returns>
-    public static bool Complete(
+    /// <param name="keys">By module, entity and member, what one of the rows holds: what fills a reference.</param>
+    public static PersonReport Complete(
         string directory,
         string file,
-        IReadOnlyDictionary<string, string> keys
+        IReadOnlyDictionary<string, ChainKey> keys
     )
     {
-        var lines = File.ReadAllText(file).Split('\n').ToList();
+        var assigned = Assigned(directory, file, keys);
+        var lines = assigned.Text.Split('\n').ToList();
         var isLeftOut = false;
-        var module = "";
 
         for (var i = 0; i < lines.Count; i++)
         {
-            if (ModuleLine().Match(lines[i]) is { Success: true } named)
-            {
-                module = named.Groups["module"].Value;
-            }
-
-            lines[i] = Assignment()
-                .Replace(
-                    lines[i],
-                    x =>
-                        $": {x.Groups["type"].Value}{x.Groups["mark"].Value} = {Literal(x.Groups["type"].Value, module, keys)}"
-                );
-
             if (lines[i].Trim() != "todo;")
             {
                 continue;
@@ -83,8 +78,116 @@ internal static partial class ChainPerson
         Save(directory, file, string.Join('\n', lines));
         WriteSql(directory, file);
 
-        return isLeftOut;
+        return new PersonReport(isLeftOut, assigned.HasNoRowToReference);
     }
+
+    // Each '= todo' with the literal of its type; the one of a reference is a key of the type that its target has at
+    // that statement, which a 'declare' of the same file may have changed.
+    private static (string Text, bool HasNoRowToReference) Assigned(
+        string directory,
+        string file,
+        IReadOnlyDictionary<string, ChainKey> keys
+    )
+    {
+        var text = File.ReadAllText(file);
+
+        if (!Assignment().IsMatch(text))
+        {
+            return (text, false);
+        }
+
+        var hasNoRowToReference = false;
+        var read = ReplayedDirectory.Read(new MigrationDirectory(directory).Read(), project: null);
+
+        var steps = read
+            .Replay.Steps.Where(x => Path.GetFileName(x.File.Path) == Path.GetFileName(file))
+            .ToList();
+
+        var written = Assignment()
+            .Replace(
+                text,
+                x =>
+                {
+                    var type = x.Groups["type"].Value;
+
+                    var line = text.AsSpan(0, x.Index).Count('\n');
+                    var module = ModuleLine().Matches(text[..x.Index]).LastOrDefault();
+                    var target = $"{module?.Groups["module"].Value}.{type}";
+
+                    var at = steps.LastOrDefault(y =>
+                        y.Statement.Location.LineSpan.Start.Line <= line
+                    );
+
+                    var literal = at is null
+                        ? Literal(type)
+                        : LiteralOf(type, target, at.After, read.Convention, keys);
+
+                    hasNoRowToReference |= literal is null;
+
+                    return $": {type}{x.Groups["rest"].Value}{literal ?? "todo"}";
+                }
+            );
+
+        return (written, hasNoRowToReference);
+    }
+
+    // Null for a reference to an entity that had no table before the migration, which no row can satisfy.
+    private static string? LiteralOf(
+        string type,
+        string target,
+        SchemaState state,
+        NamingConvention convention,
+        IReadOnlyDictionary<string, ChainKey> keys
+    )
+    {
+        var table = PhysicalLowering
+            .TablesOf(state, [], convention)
+            .FirstOrDefault(x => x.Declared.Entity == target);
+
+        if (table is not { KeyMembers: [var member] })
+        {
+            return Literal(type);
+        }
+
+        if (!keys.Keys.Any(x => x.StartsWith($"{table.Id}.", StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var keyType = table.Column(member)!.Definition.DslType.Name;
+
+        // Without a value of before, the first that a 'declare' gives the rows of a column that it fills.
+        if (
+            keys.GetValueOrDefault($"{table.Id}.{member}") is not { } row
+            || (row.Type != keyType && !TypeWidening.Allows(row.Type, keyType))
+        )
+        {
+            return FirstFilled(keyType);
+        }
+
+        return keyType is "String" or "Char" or "Uuid" ? $"\"{row.Value}\"" : row.Value;
+    }
+
+    // The smallest of what 'ChainFill' draws from for a column of the type.
+    private static string FirstFilled(string type) =>
+        type switch
+        {
+            "String" => "\"f1\"",
+            "Char" => "\"a\"",
+            "Uuid" => $"\"{Enumerable.Range(1, 40).Select(Hashed).Min(StringComparer.Ordinal)}\"",
+            _ => "1",
+        };
+
+    // As PostgreSQL's md5() gives it to 'ChainFill': nothing is protected by it.
+#pragma warning disable CA5351
+    private static string Hashed(int number) =>
+        Convert
+            .ToHexStringLower(MD5.HashData(Encoding.ASCII.GetBytes($"f{number}")))
+            .Insert(8, "-")
+            .Insert(13, "-")
+            .Insert(18, "-")
+            .Insert(23, "-");
+#pragma warning restore CA5351
 
     private static void WriteSql(string directory, string file)
     {
@@ -152,6 +255,8 @@ internal static partial class ChainPerson
             }
 
             var name = renderer.QualifyTable(present.Declared.Table);
+            var filled = new List<(ColumnDef Column, bool IsUnique)>();
+            var fills = new List<string>();
 
             foreach (
                 var column in table.Columns.Where(x =>
@@ -174,7 +279,12 @@ internal static partial class ChainPerson
                     x.Definition.Column == column.Definition.Name
                 );
 
-                sql.Add(
+                if (key is null)
+                {
+                    filled.Add((old.Definition, isUnique));
+                }
+
+                fills.Add(
                     key is null
                         ? ChainFill.Values(
                             name,
@@ -191,9 +301,61 @@ internal static partial class ChainPerson
                         )
                 );
             }
+
+            sql.AddRange(Satisfying(name, present.Constraints, filled, fills));
         }
 
         return string.Join('\n', sql);
+    }
+
+    // A check(a != b) that the values of a fill may break is taken away while the rows are filled and made different.
+    private static IEnumerable<string> Satisfying(
+        string table,
+        IReadOnlyList<ConstraintDef> constraints,
+        IReadOnlyList<(ColumnDef Column, bool IsUnique)> filled,
+        IReadOnlyList<string> fills
+    )
+    {
+        var renderer = PostgreSqlRenderer.Instance;
+        var dropped = new List<string>();
+        var unequal = new List<string>();
+        var added = new List<string>();
+
+        foreach (var check in constraints)
+        {
+            if (
+                ChainDeclaration.Compared(check) is not { } compared
+                || filled.FirstOrDefault(x =>
+                    x.Column.Name == compared.Right || x.Column.Name == compared.Left
+                )
+                    is not { Column: { } column } fill
+            )
+            {
+                continue;
+            }
+
+            var other = column.Name == compared.Right ? compared.Left : compared.Right;
+            var constraint = renderer.Quote(check.Name);
+
+            dropped.Add($"ALTER TABLE {table} DROP CONSTRAINT {constraint};");
+
+            var made = ChainFill.Unequal(
+                table,
+                other,
+                column.Name,
+                ChainFill.CandidatesOf(renderer.TypeName(column.DslType.Name)),
+                fill.IsUnique,
+                ChainDeclaration.NoValuesLeft
+            );
+
+            unequal.Add($"DO $unequal$ BEGIN {made} END $unequal$;");
+
+            added.Add(
+                $"ALTER TABLE {table} ADD CONSTRAINT {constraint} CHECK ({renderer.CheckCondition(check)});"
+            );
+        }
+
+        return [.. dropped, .. fills, .. unequal, .. added];
     }
 
     private static string Block(string sql) => $"postgres::sql {{\n{sql}\n}}";
@@ -204,25 +366,23 @@ internal static partial class ChainPerson
         new LockHashRewriter(new AuthoredDirectory(directory)).Rewrite();
     }
 
-    private static string Literal(
-        string type,
-        string module,
-        IReadOnlyDictionary<string, string> keys
-    ) =>
+    private static string Literal(string type) =>
         type switch
         {
-            "Byte" or "Short" or "Int" or "Long" or "Decimal" => "7",
             "Float" or "Double" => "7.5",
             "String" or "Char" => "\"z\"",
             "Bool" => "true",
             "Uuid" => "\"00000000-0000-0000-0000-000000000007\"",
-            // A reference: with no row to refer to, any key, which the rows then refuse.
-            _ => keys.GetValueOrDefault($"{module}.{type}", "1"),
+            "DateTime" => "\"2000-01-07T00:00:00Z\"",
+            _ => "7",
         };
 
-    [GeneratedRegex(@"^\s*module (?<module>\w+);")]
+    [GeneratedRegex(@"^\s*module (?<module>\w+);", RegexOptions.Multiline)]
     private static partial Regex ModuleLine();
 
-    [GeneratedRegex(@": (?<type>\w+)(?<mark>\??) = todo\b")]
+    // The annotations of a member stand between its type and its value, and may go on lines of their own.
+    [GeneratedRegex(
+        @": (?<type>\w+)(?<rest>\??(?:\s+@\w+(?:\((?:[^()""]|""[^""]*"")*\))?)*\s*= )todo\b"
+    )]
     private static partial Regex Assignment();
 }
