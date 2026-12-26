@@ -158,22 +158,18 @@ public sealed class SetCollectionTests
     }
 
     [Test]
-    [Arguments("@primary(a, b)\nentity Part { a: Int; b: Int; }")]
-    [Arguments("entity Part { a: Int; }")]
-    public async Task A_key_through_a_target_without_a_single_key_is_an_error_of_the_schema(
-        string part
-    )
+    public async Task A_key_through_a_target_without_a_key_is_an_error_of_the_schema()
     {
-        var schema = $$"""
+        const string Schema = """
             module app;
             entity Owner { id: Long @primary; lines: Set<Line>; }
             @primary(owner, part)
             entity Line { owner: Owner; part: Part; number: Int; }
-            {{part}}
+            entity Part { a: Int; }
             """;
 
         var diagnostics = Filled.Diagnostics(
-            schema,
+            Schema,
             "query read() { from o in Owner select o { lines: { number } } }"
         );
 
@@ -184,6 +180,30 @@ public sealed class SetCollectionTests
         await Assert
             .That(diagnostics)
             .Contains(x => x.StartsWith("ORM16", System.StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_key_through_a_target_with_a_composite_key_compares_every_part()
+    {
+        const string Schema = """
+            module app;
+            entity Owner { id: Long @primary; lines: Set<Line>; }
+            @primary(owner, part)
+            entity Line { owner: Owner; part: Part; number: Int; }
+            @primary(a, b)
+            entity Part { a: Int; b: Int; }
+            """;
+
+        const string Whole =
+            "query read() { from o in Owner select o { lines: { owner: { id }, part: { a, b }, number } } }";
+
+        await Assert.That(Filled.Diagnostics(Schema, Whole)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, Whole)).IsEmpty();
+
+        var generated = Filled.Generated(Schema, Whole);
+
+        await Assert.That(generated).Contains("x.Part.A.Equals(y.Part.A)");
+        await Assert.That(generated).Contains("x.Part.B.Equals(y.Part.B)");
     }
 
     [Test]

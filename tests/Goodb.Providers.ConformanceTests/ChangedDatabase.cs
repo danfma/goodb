@@ -54,7 +54,7 @@ internal sealed class LoweredSchema
         Entity(entity).TableConstraints!.Single(x => x.Name == name);
 
     public ForeignKeyDef ForeignKey(string entity, string column) =>
-        Entity(entity).ForeignKeys!.Single(x => x.Column == column);
+        Entity(entity).ForeignKeys!.Single(x => x.Columns[0].Column == column);
 }
 
 /// <summary>

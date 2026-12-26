@@ -1,0 +1,231 @@
+# Feature 040: references to an entity with a composite key. The seats of the tests share their first part (the row) or
+# their second (the column), so that a statement that leaves a part out reads or writes another seat.
+module seating;
+
+entity Hall {
+  id: Int @primary;
+  seats: Set<Seat>;
+}
+
+@primary(row, column)
+entity Seat {
+  row: Int;
+  column: Int;
+  hall: Hall;
+  label: String;
+  tickets: Set<Ticket>(owner: seat);
+  upgrades: Set<Ticket>(owner: upgrade);
+  notes: List<SeatNote>(index: position);
+}
+
+entity Ticket {
+  id: Int @primary;
+  seat: Seat;
+  upgrade: Seat?;
+}
+
+# The position of a note is counted for each seat.
+entity SeatNote {
+  id: Long @primary @generated;
+  seat: Seat;
+  position: Int;
+  text: String;
+}
+
+# A key made of a composite reference and a value.
+@primary(seat, day)
+entity Booking {
+  seat: Seat;
+  day: Int;
+  note: String;
+}
+
+# A part of a part: the columns of 'booking' are booking_seat_row, booking_seat_column and booking_day.
+entity CheckIn {
+  id: Int @primary;
+  booking: Booking;
+}
+
+@unique(seat, day)
+entity Hold {
+  id: Int @primary;
+  seat: Seat;
+  day: Int;
+  note: String;
+}
+
+mutation add_hall(id: Int) { insert Hall h { h.id = id } }
+
+mutation add_seat(row: Int, column: Int, hall: Int, label: String) {
+  insert Seat s { s.row = row, s.column = column, s.hall = hall, s.label = label }
+}
+
+mutation add_ticket(id: Int, seat: Seat) { insert Ticket t { t.id = id, t.seat = seat } }
+
+mutation move_ticket(id: Int, seat: Seat) {
+  update Ticket t
+  where t.id == id
+  set { t.seat = seat }
+}
+
+mutation upgrade_ticket(id: Int, seat: Seat) {
+  update Ticket t
+  where t.id == id
+  set { t.upgrade = seat }
+}
+
+mutation remove_tickets_of(seat: Seat) { delete Ticket t where t.seat == seat }
+
+# The binding holds every part of the key of the new seat.
+mutation add_seat_with_ticket(id: Int, row: Int, column: Int, hall: Int, label: String) {
+  with seat = (insert Seat s { s.row = row, s.column = column, s.hall = hall, s.label = label })
+  insert Ticket t { t.id = id, t.seat = seat }
+}
+
+mutation add_note(seat: Seat, text: String) {
+  insert SeatNote n { n.seat = seat n.text = text }
+  returning n.position
+}
+
+mutation add_booking(seat: Seat, day: Int, note: String) {
+  insert Booking b { b.seat = seat, b.day = day, b.note = note }
+}
+
+# The key of a booking is its seat and its day, three columns.
+mutation book_and_check_in(id: Int, seat: Seat, day: Int) {
+  with booking = (insert Booking b { b.seat = seat, b.day = day, b.note = "walk-in" })
+  insert CheckIn c { c.id = id, c.booking = booking }
+}
+
+mutation add_check_in(id: Int, booking: Booking) { insert CheckIn c { c.id = id, c.booking = booking } }
+
+mutation rebook(seat: Seat, day: Int, note: String) {
+  insert Booking b { b.seat = seat, b.day = day, b.note = note }
+  on conflict (b.seat, b.day) update { b.note = note }
+}
+
+mutation hold_seat(id: Int, seat: Seat, day: Int, note: String) {
+  insert Hold h { h.id = id, h.seat = seat, h.day = day, h.note = note }
+  on conflict (h.seat, h.day) update { h.note = note }
+  returning h.id
+}
+
+query tickets_of(seat: Seat) {
+  from t in Ticket
+  where t.seat == seat
+  order by t.id
+  select t { id }
+}
+
+query tickets_not_of(seat: Seat) {
+  from t in Ticket
+  where t.seat != seat
+  order by t.id
+  select t { id }
+}
+
+query tickets_of_optional(seat: optional Seat) {
+  from t in Ticket
+  where t.seat == seat when seat
+  order by t.id
+  select t { id }
+}
+
+query tickets_upgraded_in_place() {
+  from t in Ticket
+  where t.upgrade == t.seat
+  order by t.id
+  select t { id }
+}
+
+query tickets_upgraded_elsewhere() {
+  from t in Ticket
+  where t.upgrade != t.seat
+  order by t.id
+  select t { id }
+}
+
+query tickets_without_upgrade() {
+  from t in Ticket
+  where t.upgrade is null
+  order by t.id
+  select t { id }
+}
+
+# Read from the columns of the ticket, without a join.
+query ticket_places() {
+  from t in Ticket
+  order by t.id
+  select { id = t.id, row = t.seat.row, column = t.seat.column, up_row = t.upgrade.row }
+}
+
+query ticket_labels() {
+  from t in Ticket
+  order by t.id
+  select { id = t.id, label = t.seat.label, upgrade = t.upgrade.label }
+}
+
+query ticket_shapes() {
+  from t in Ticket
+  order by t.id
+  select t { id, seat: { row, column, label, hall: { id } }, upgrade: { label } }
+}
+
+query tickets_beside_bookings() {
+  from t in Ticket
+  join b in Booking on b.seat == t.seat
+  order by t.id, b.day
+  select { ticket = t.id, note = b.note }
+}
+
+query tickets_with_or_without_booking() {
+  from t in Ticket
+  left join b in Booking on t.seat == b.seat
+  order by t.id, b?.day
+  select { ticket = t.id, note = b?.note }
+}
+
+query tickets_by_let(seat: Seat) {
+  from t in Ticket
+  let held = t.seat
+  where held == seat
+  order by held, t.id
+  select t { id }
+}
+
+query tickets_by_seat_descending() {
+  from t in Ticket
+  order by t.seat descending, t.id
+  select t { id }
+}
+
+query halls() {
+  from h in Hall
+  order by h.id
+  select h { id, seats: { row, column, label } }
+}
+
+query seats() {
+  from s in Seat
+  order by s.row, s.column
+  select s { label, tickets: { id }, upgrades: { id }, notes: { position, text } }
+}
+
+query seats_with_tickets(count: Int) {
+  from s in Seat
+  where s.tickets.Count() == count && s.notes.Any()
+  order by s.row, s.column
+  select s { label }
+}
+
+query check_ins() {
+  from c in CheckIn
+  order by c.id
+  select { id = c.id, row = c.booking.seat.row, column = c.booking.seat.column, day = c.booking.day, note = c.booking.note, label = c.booking.seat.label }
+}
+
+query hold_notes() {
+  from h in Hold
+  order by h.id
+  select { id = h.id, label = h.seat.label, day = h.day, note = h.note }
+}

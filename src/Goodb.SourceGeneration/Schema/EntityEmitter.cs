@@ -18,12 +18,13 @@ internal static class EntityEmitter
     public static string Emit(
         string @namespace,
         EntityModel entity,
-        IReadOnlyDictionary<string, string> refPkDslTypes
+        ReferenceTargets targets,
+        NamingConvention convention
     )
     {
-        var key = EntityColumns.SingleKey(entity);
+        var key = EntityKeyProperties.Of(entity, targets, convention);
 
-        var declaration = key is not null
+        var declaration = key.Count > 0
             ? $"public partial class {entity.Name} : global::System.IEquatable<{entity.Name}>"
             : $"public partial class {entity.Name}";
 
@@ -35,7 +36,7 @@ internal static class EntityEmitter
             .Line()
             .Open(declaration);
 
-        EmitConstructors(writer, entity, refPkDslTypes);
+        EmitConstructors(writer, entity, targets, convention);
 
         foreach (var property in entity.Properties)
         {
@@ -52,21 +53,35 @@ internal static class EntityEmitter
 
         foreach (var reference in EntityColumns.ToOne(entity))
         {
-            var fkName = EntityColumns.ForeignKeyProperty(reference);
-            var fkClr = EntityColumns.ForeignKeyClrType(reference, refPkDslTypes);
-            writer.Line(
-                reference.IsRequired
-                    ? $"public required {fkClr} {fkName} {{ get; init; }}"
-                    : $"public {fkClr}? {fkName} {{ get; init; }}"
-            );
+            foreach (var column in targets.ColumnsOf(reference, convention))
+            {
+                var fkClr = EntityKeyProperties.ClrType(column.DslType);
+
+                writer.Line(
+                    reference.IsRequired
+                        ? $"public required {fkClr} {column.Property} {{ get; init; }}"
+                        : $"public {fkClr}? {column.Property} {{ get; init; }}"
+                );
+            }
         }
 
-        if (key is not null)
+        if (key.Count == 1)
         {
-            EmitIdentityEquality(writer, entity.Name, key);
+            EmitIdentityEquality(writer, entity.Name, key[0]);
+        }
+        else if (key.Count > 1)
+        {
+            EmitCompositeEquality(writer, entity.Name, key);
         }
 
-        return writer.Close().ToString();
+        writer.Close();
+
+        if (key.Count > 1)
+        {
+            EmitKeyType(writer, entity.Name, key);
+        }
+
+        return writer.ToString();
     }
 
     // Two constructors (FR-048): the public parameterless ctor preserves the consumer `required`-init
@@ -77,7 +92,8 @@ internal static class EntityEmitter
     private static void EmitConstructors(
         SourceWriter writer,
         EntityModel entity,
-        IReadOnlyDictionary<string, string> refPkDslTypes
+        ReferenceTargets targets,
+        NamingConvention convention
     )
     {
         writer
@@ -113,34 +129,103 @@ internal static class EntityEmitter
 
         foreach (var reference in EntityColumns.ToOne(entity))
         {
-            var fkName = EntityColumns.ForeignKeyProperty(reference);
-            var fkClr = EntityColumns.ForeignKeyClrType(reference, refPkDslTypes);
+            foreach (var column in targets.ColumnsOf(reference, convention))
+            {
+                var fkClr = EntityKeyProperties.ClrType(column.DslType);
 
-            var read = ValueConversion.Read(
-                EntityColumns.ForeignKeyDslType(reference, refPkDslTypes),
-                $"reader.GetValue<{fkClr}>({ordinal})"
-            );
+                var read = ValueConversion.Read(
+                    column.DslType,
+                    $"reader.GetValue<{fkClr}>({ordinal})"
+                );
 
-            writer.Line(
-                reference.IsRequired
-                    ? $"this.{fkName} = {read};"
-                    : $"this.{fkName} = reader.IsNull({ordinal}) ? ({fkClr}?)null : {read};"
-            );
-            ordinal++;
+                writer.Line(
+                    reference.IsRequired
+                        ? $"this.{column.Property} = {read};"
+                        : $"this.{column.Property} = reader.IsNull({ordinal}) ? ({fkClr}?)null : {read};"
+                );
+                ordinal++;
+            }
         }
 
         writer.Close().Line();
+    }
+
+    // Every part of a key is compared. A part that is unset is the default of its type, which a transient entity has in
+    // each: it is then equal by reference alone.
+    private static void EmitCompositeEquality(
+        SourceWriter writer,
+        string entityName,
+        IReadOnlyList<KeyProperty> key
+    )
+    {
+        var unset = string.Join(
+            " && ",
+            key.Select(x =>
+                $"global::System.Collections.Generic.EqualityComparer<{x.ClrType}>.Default.Equals(this.{x.Name}, default!)"
+            )
+        );
+
+        var equal = string.Join(
+            " && ",
+            key.Select(x =>
+                $"global::System.Collections.Generic.EqualityComparer<{x.ClrType}>.Default.Equals(this.{x.Name}, other.{x.Name})"
+            )
+        );
+
+        writer
+            .Line()
+            .Line($"/// <inheritdoc/>")
+            .Open($"public bool Equals({entityName}? other)")
+            .Line("if (other is null) { return false; }")
+            .Line("if (object.ReferenceEquals(this, other)) { return true; }")
+            .Line($"if ({unset}) {{ return false; }}")
+            .Line($"return {equal};")
+            .Close()
+            .Line()
+            .Line($"/// <inheritdoc/>")
+            .Line($"public override bool Equals(object? obj) => this.Equals(obj as {entityName});")
+            .Line()
+            .Line($"/// <inheritdoc/>")
+            .Open("public override int GetHashCode()")
+            .Line("var hash = new global::System.HashCode();");
+
+        foreach (var part in key)
+        {
+            writer.Line($"hash.Add(this.{part.Name});");
+        }
+
+        writer
+            .Line($"return {unset}")
+            .Line($"    ? global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)")
+            .Line($"    : hash.ToHashCode();")
+            .Close();
+    }
+
+    private static void EmitKeyType(
+        SourceWriter writer,
+        string entityName,
+        IReadOnlyList<KeyProperty> key
+    )
+    {
+        var members = string.Join(", ", key.Select(x => $"{x.ClrType} {x.Name}"));
+
+        writer
+            .Line()
+            .Line($"/// <summary>The primary key of <see cref=\"{entityName}\"/>.</summary>")
+            .Line(
+                $"public readonly record struct {EntityKeyProperties.TypeName(entityName)}({members});"
+            );
     }
 
     // Identity equality by primary key (FR-051): a transient (unset key) entity uses reference equality.
     private static void EmitIdentityEquality(
         SourceWriter writer,
         string entityName,
-        PropertyModel key
+        KeyProperty key
     )
     {
-        var keyName = Naming.ToPascalCase(key.Name);
-        var keyType = key.IsNullable ? key.ClrType + "?" : key.ClrType;
+        var keyName = key.Name;
+        var keyType = key.ClrType;
         var cmp = $"global::System.Collections.Generic.EqualityComparer<{keyType}>.Default";
 
         writer

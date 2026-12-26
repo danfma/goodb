@@ -14,14 +14,14 @@ public sealed record MigrationStatement(
 
 /// <summary>A foreign key added to a table, which the rows of that table may break.</summary>
 /// <param name="Table">The table, qualified and quoted for the dialect.</param>
-/// <param name="Column">The referencing column.</param>
+/// <param name="Columns">The referencing columns.</param>
 /// <param name="Constraint">The name of the constraint.</param>
 /// <param name="ReferencedTable">The referenced table, qualified and quoted for the dialect.</param>
-/// <param name="ReferencedColumn">The referenced column.</param>
+/// <param name="ReferencedColumns">The columns that those refer to, in their order.</param>
 public sealed record ForeignKeyAddition(
     string Table,
-    string Column,
+    IReadOnlyList<string> Columns,
     string Constraint,
     string ReferencedTable,
-    string ReferencedColumn
+    IReadOnlyList<string> ReferencedColumns
 );

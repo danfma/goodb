@@ -115,7 +115,7 @@ internal sealed class SqliteChainWriter : IChainWriter
                 var isUnique = IsUnique(table, column.Definition.Name);
 
                 var key = table.ForeignKeys.FirstOrDefault(x =>
-                    x.Definition.Column == column.Definition.Name
+                    x.Definition.Columns[0].Column == column.Definition.Name
                 );
 
                 if (key is null)
@@ -129,7 +129,7 @@ internal sealed class SqliteChainWriter : IChainWriter
                         old.Definition.Name,
                         key is null
                             ? SqliteChainValues.CandidatesOf(old.Definition.DslType.Name)
-                            : $"SELECT {Renderer.Quote(key.Definition.ReferencedColumn)} AS v FROM "
+                            : $"SELECT {Renderer.Quote(key.Definition.Columns[0].Referenced)} AS v FROM "
                                 + Renderer.QualifyTable(key.Definition.References),
                         isUnique
                     )
@@ -236,7 +236,7 @@ internal sealed class SqliteChainWriter : IChainWriter
 
     private static void RepairValues(StringBuilder sql, PhysicalTable table)
     {
-        var references = table.ForeignKeys.Select(x => x.Definition.Column).ToHashSet();
+        var references = table.ForeignKeys.Select(x => x.Definition.Columns[0].Column).ToHashSet();
 
         foreach (var column in table.Columns)
         {
@@ -281,10 +281,10 @@ internal sealed class SqliteChainWriter : IChainWriter
 
         foreach (var key in table.ForeignKeys)
         {
-            var column = table.Columns.First(x => x.Definition.Name == key.Definition.Column);
+            var column = table.Columns.First(x => x.Definition.Name == key.Definition.Columns[0].Column);
             var quoted = Renderer.Quote(column.Definition.Name);
             var target = $"zz_new{key.TargetId}";
-            var referenced = Renderer.Quote(key.Definition.ReferencedColumn);
+            var referenced = Renderer.Quote(key.Definition.Columns[0].Referenced);
             var isUnique = IsUnique(table, column.Definition.Name);
 
             if (was is not null && IsRewritten(table, key, was, after, before, origins))
@@ -356,7 +356,7 @@ internal sealed class SqliteChainWriter : IChainWriter
             }
 
             var key = table.ForeignKeys.FirstOrDefault(x =>
-                x.Definition.Column == changed.Definition.Name
+                x.Definition.Columns[0].Column == changed.Definition.Name
             );
 
             Unequal(
@@ -366,7 +366,7 @@ internal sealed class SqliteChainWriter : IChainWriter
                 compared.Right,
                 key is null
                     ? SqliteChainValues.CandidatesOf(changed.Definition.DslType.Name)
-                    : $"SELECT \"{key.Definition.ReferencedColumn}\" AS v FROM zz_new{key.TargetId}",
+                    : $"SELECT \"{key.Definition.Columns[0].Referenced}\" AS v FROM zz_new{key.TargetId}",
                 IsUnique(table, changed.Definition.Name)
             );
         }
@@ -447,14 +447,14 @@ internal sealed class SqliteChainWriter : IChainWriter
         if (
             old is null
             || old.TargetId != key.TargetId
-            || origins.Before(new(key.TargetId, key.TargetMember)) != old.TargetMember
+            || origins.Before(new(key.TargetId, key.TargetMembers[0])) != old.TargetMembers[0]
         )
         {
             return true;
         }
 
-        var now = after.First(x => x.Id == key.TargetId).Column(key.TargetMember)!;
-        var target = before.First(x => x.Id == old.TargetId).Column(old.TargetMember)!;
+        var now = after.First(x => x.Id == key.TargetId).Column(key.TargetMembers[0])!;
+        var target = before.First(x => x.Id == old.TargetId).Column(old.TargetMembers[0])!;
 
         return !TypeWidening.Allows(target.Definition.DslType.Name, now.Definition.DslType.Name);
     }

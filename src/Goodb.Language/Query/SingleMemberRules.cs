@@ -52,10 +52,15 @@ internal static class SingleMemberRules
             return $"'{reference.Name}' is a collection";
         }
 
-        // A target without one key is reported with the schema.
-        var id = entities.Target(element, reference) is { } target
-            ? EntityColumns.SingleKey(target.Model)?.Name
-            : null;
+        var target = entities.Target(element, reference);
+
+        if (target is { HasCompositeKey: true })
+        {
+            return $"'{reference.Name}' is held by several columns; select its members in braces";
+        }
+
+        // A target without a key is reported with the schema.
+        var id = target is null ? null : EntityColumns.SingleKey(target.Model)?.Name;
 
         if (path.Count == 1)
         {

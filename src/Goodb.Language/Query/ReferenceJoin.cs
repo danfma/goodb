@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -11,39 +12,33 @@ namespace Goodb.SourceGeneration.Query;
 internal static class ReferenceJoin
 {
     /// <summary>
-    /// Joins <paramref name="target"/> as <paramref name="alias"/> to the row of its owner. With
-    /// <paramref name="mayBeAbsent"/>, when this reference or one above it is optional, an inner join would drop the row.
+    /// Joins <paramref name="target"/> as <paramref name="alias"/> to the row of its owner, on every column of the
+    /// reference. With <paramref name="mayBeAbsent"/>, when this reference or one above it is optional, an inner join
+    /// would drop the row.
     /// </summary>
     public static SqlJoin Create(
-        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns,
         string ownerAlias,
         string alias,
         EntityModel target,
         string schema,
         bool mayBeAbsent,
         NamingConvention convention
-    )
-    {
-        // ShapeValidator and NavigationPath refuse a join without it.
-        var key = EntityColumns.SingleKey(target)!;
-
-        return new SqlJoin(
+    ) =>
+        new(
             new TableSource(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
-            new ComparisonExpr(
-                new ColumnExpr(
-                    ownerAlias,
-                    EntityColumns.ForeignKeyColumn(reference, convention),
-                    GoodbType.From(key.DslType)
-                ),
-                ComparisonOperator.Equal,
-                new ColumnExpr(
-                    alias,
-                    EntityColumns.ValueColumn(key, convention),
-                    GoodbType.From(key.DslType)
-                ),
-                GoodbType.From(key.DslType)
+            KeyMatch.Equal(
+                columns.Select(x =>
+                {
+                    var type = GoodbType.From(x.DslType);
+
+                    return (
+                        (SqlExpr)new ColumnExpr(ownerAlias, x.Column, type),
+                        (SqlExpr)new ColumnExpr(alias, x.Referenced, type),
+                        type
+                    );
+                })
             )
         );
-    }
 }

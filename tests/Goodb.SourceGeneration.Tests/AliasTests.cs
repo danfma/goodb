@@ -326,11 +326,11 @@ public sealed class AliasTests
             module app;
             alias Pair = Two;
             @primary(a, b) entity Two { a: Int; b: Int; }
-            entity C { id: Int @primary; pair: Pair; }
+            entity C { id: Int @primary; pair: Pair @column("x"); }
             """
         );
 
-        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM165"]);
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM341"]);
         await Assert.That(GeneratedOutput.Messages(result)[0]).Contains("'Pair'");
     }
 

@@ -29,5 +29,8 @@ internal sealed record LengthCondition(
     string Length
 ) : CheckCondition;
 
+/// <summary>Columns that are all NULL or none of them: an optional reference of several columns (040).</summary>
+internal sealed record AllOrNoneCondition(EquatableArray<ColumnExpr> Columns) : CheckCondition;
+
 /// <summary>The pattern of <c>@regex</c>.</summary>
 internal sealed record PatternCondition(string Pattern) : CheckCondition;

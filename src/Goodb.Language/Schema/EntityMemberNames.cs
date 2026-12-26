@@ -17,16 +17,18 @@ internal static class EntityMemberNames
     /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<EntityModel> entities,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         InheritedProblems.ToldOnce(
             entities,
-            x => Problems(x, convention, $"a member of entity '{x.Name}'"),
-            x => Problems(x, convention, "a member")
+            x => Problems(x, targets, convention, $"a member of entity '{x.Name}'"),
+            x => Problems(x, targets, convention, "a member")
         );
 
     private static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention,
         string description
     )
@@ -36,10 +38,17 @@ internal static class EntityMemberNames
 
         var keys = EntityColumns
             .ToOne(entity)
-            .Select(x => Declared(x, EntityColumns.ForeignKeyProperty(x), convention));
+            .SelectMany(x =>
+            {
+                var columns = targets.ColumnsOf(x, convention);
+
+                return columns.Select(part =>
+                    Declared(x, part.Property, columns.Count == 1, convention)
+                );
+            });
 
         var references = entity.References.Select(x =>
-            Declared(x, Naming.ToPascalCase(x.Name), convention)
+            Declared(x, Naming.ToPascalCase(x.Name), isOneColumn: true, convention)
         );
 
         // A property is in both kinds of type, so what is wrong with it is found twice.
@@ -60,13 +69,14 @@ internal static class EntityMemberNames
     private static DeclaredMember Declared(
         ReferenceModel reference,
         string csharpName,
+        bool isOneColumn,
         NamingConvention convention
     ) =>
         new(
             reference.Name,
             csharpName,
             reference.NameLocation,
-            reference.Kind == ReferenceKind.Ref
+            reference.Kind == ReferenceKind.Ref && isOneColumn
                 ? KeepingColumn(EntityColumns.ForeignKeyColumn(reference, convention))
                 : "rename it"
         );

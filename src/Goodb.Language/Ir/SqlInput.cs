@@ -14,13 +14,16 @@ internal abstract record SqlInput;
 /// <summary>A parameter of the unit.</summary>
 /// <param name="Name">The name it is declared with.</param>
 /// <param name="ReadsValue">
+/// <param name="Part">The property of the composite key it holds that is bound; null for a value.</param>
 /// Whether what is bound is the value that an optional parameter of a value type holds, which its clause has made sure of.
 /// </param>
-internal sealed record ParameterInput(string Name, bool ReadsValue) : SqlInput;
+internal sealed record ParameterInput(string Name, bool ReadsValue, ReferenceKeyPart? Part = null)
+    : SqlInput;
 
 /// <summary>The result of an earlier <c>with</c> binding of the mutation.</summary>
 /// <param name="Name">The name of the binding.</param>
-internal sealed record BindingInput(string Name) : SqlInput;
+/// <param name="Part">The property of the composite key it holds that is bound; null for a binding of one value.</param>
+internal sealed record BindingInput(string Name, ReferenceKeyPart? Part = null) : SqlInput;
 
 /// <summary>The one value that <c>+=</c> or <c>-=</c> gives a collection, bound as a collection of one (037).</summary>
 internal sealed record ElementInput(SqlInput Value) : SqlInput;
@@ -138,3 +141,8 @@ internal sealed record SqlBind(
     IReadOnlyList<string> Guards,
     bool IsList = false
 );
+
+/// <summary>One property of a composite key that a parameter or a binding holds (040).</summary>
+/// <param name="Property">The property of the key type.</param>
+/// <param name="IsNullConditional">Whether the key may be null where its part is written to an optional column.</param>
+internal sealed record ReferenceKeyPart(string Property, bool IsNullConditional = false);

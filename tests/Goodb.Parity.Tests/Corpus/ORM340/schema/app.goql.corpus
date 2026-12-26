@@ -1,0 +1,12 @@
+module app;
+
+@primary(n, parent)
+entity Node {
+  n: Int;
+  parent: Node;
+}
+
+entity Leaf {
+  id: Int @primary;
+  node: Node;
+}

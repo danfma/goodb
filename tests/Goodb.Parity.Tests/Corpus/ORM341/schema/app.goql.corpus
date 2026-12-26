@@ -1,0 +1,12 @@
+module app;
+
+@primary(a, b)
+entity Pair {
+  a: Int;
+  b: Int;
+}
+
+entity Use {
+  id: Int @primary;
+  pair: Pair @column("x");
+}

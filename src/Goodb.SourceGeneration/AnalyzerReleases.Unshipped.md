@@ -94,7 +94,7 @@ ORM157  | GoodbQL | Error    | Member that cannot be a version
 ORM158  | GoodbQL | Error    | Assignment to a member that is filled
 ORM159  | GoodbQL | Error    | Misplaced overwrite
 ORM160  | GoodbQL | Error    | Conflict that can never happen
-ORM165  | GoodbQL | Error    | Reference to an entity with a composite key
+ORM165  | GoodbQL | Error    | Reference to a key that cannot be held
 ORM166  | GoodbQL | Error    | Reference to an entity without a key
 ORM175  | GoodbQL | Error    | List without an order
 ORM176  | GoodbQL | Error    | Member that cannot order a list
@@ -149,6 +149,9 @@ ORM330  | GoodbQL | Error    | Type that a collection of values cannot hold
 ORM331  | GoodbQL | Error    | Scalar with constraints in a collection of values
 ORM332  | GoodbQL | Error    | Annotation of one value over a collection
 ORM333  | GoodbQL | Error    | Optional collection of values
+ORM340  | GoodbQL | Error    | Key that leads back to itself
+ORM341  | GoodbQL | Error    | One column name for several columns
+ORM342  | GoodbQL | Error    | Several columns where one value is expected
 ORM370  | GoodbQL | Error    | Invalid function declaration
 ORM371  | GoodbQL | Error    | Function name taken
 ORM372  | GoodbQL | Error    | Unknown function

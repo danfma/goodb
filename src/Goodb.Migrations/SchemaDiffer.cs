@@ -443,7 +443,7 @@ public static class SchemaDiffer
             Identity(x.Table),
             x.Constraint.Name,
             Unmarked(x.Constraint.References)!,
-            x.Constraint.Columns[0]
+            string.Join(",", x.Constraint.Columns)
         );
 
     // Where @table gave the name is not part of what a foreign key connects: a snapshot from before 027 does not say.

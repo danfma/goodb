@@ -251,7 +251,7 @@ internal sealed partial class SqliteChain : IDisposable
 
         foreach (var key in table.ForeignKeys)
         {
-            var column = key.Definition.Column;
+            var column = key.Definition.Columns[0].Column;
 
             if (unwritten.Contains($"{name}.{column}"))
             {
@@ -259,7 +259,7 @@ internal sealed partial class SqliteChain : IDisposable
             }
 
             var target = NameOf(tables.First(x => x.Id == key.TargetId));
-            var referenced = Renderer.Quote(key.Definition.ReferencedColumn);
+            var referenced = Renderer.Quote(key.Definition.Columns[0].Referenced);
             var quoted = Renderer.Quote(column);
 
             var place = table
