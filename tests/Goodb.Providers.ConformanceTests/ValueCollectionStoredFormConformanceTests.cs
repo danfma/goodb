@@ -182,11 +182,18 @@ public sealed class ValueCollectionStoredFormConformanceTests
         var expected = await Read(written);
         var actual = await Read(restored);
 
-        await Assert.That(actual).IsEqualTo(expected);
-        await Assert.That(actual).Contains("Amounts=[-0.10, 0.0000000000000000000000000001,");
+        await Assert.That(actual.Entities).IsEqualTo(expected.Entities);
+        await Assert.That(actual.Nested).IsEqualTo(expected.Nested);
+
+        // The two are read by different ports of a Map, so neither stands for the other.
+        await Assert.That(actual.Nested).IsEqualTo(actual.Shared);
         await Assert
-            .That(actual)
+            .That(actual.Nested)
+            .Contains("Amounts=[-0.10, 0.0000000000000000000000000001,");
+        await Assert
+            .That(actual.Nested)
             .Contains("Log=[2024-01-02T03:04:05.1234560Z: 1987-06-05T04:03:02.1234560,");
+        await Assert.That(actual.Entities).Contains("Alarms=[01:02");
     }
 
     private static async Task Restore(ProviderHarness harness, string provider)
@@ -220,26 +227,35 @@ public sealed class ValueCollectionStoredFormConformanceTests
         }
     }
 
-    // The rows as a query of the entity gives them, then as they travel inside a collection of entities.
-    private static async Task<string> Read(ProviderHarness harness)
+    // The rows as a query of the entity gives them, and as they travel inside a collection of entities, which takes
+    // fewer of the members: what both take is <c>Shared</c>, as the entity gives it.
+    private static async Task<(string Entities, string Nested, string Shared)> Read(
+        ProviderHarness harness
+    )
     {
         await using var session = await harness.Factory.OpenSessionAsync();
-        var crates = new List<object>();
-        crates.AddRange(await session.Crate(1).ToListAsync());
-        crates.AddRange(await session.Crate(2).ToListAsync());
+        var entities = (await session.Crate(1).ToListAsync())
+            .Concat(await session.Crate(2).ToListAsync())
+            .Cast<object>()
+            .ToList();
         var shelf = (await session.ShelfCrates(1).ToListAsync()).Single();
-        crates.AddRange(shelf.Crates.OrderBy(x => x.Id));
+        var nested = shelf.Crates.OrderBy(x => x.Id).Cast<object>().ToList();
+        var taken = nested[0].GetType().GetProperties().Select(x => x.Name).ToHashSet();
 
-        return string.Join('\n', crates.Select(Described));
+        return (
+            string.Join('\n', entities.Select(x => Described(x, _ => true))),
+            string.Join('\n', nested.Select(x => Described(x, taken.Contains))),
+            string.Join('\n', entities.Select(x => Described(x, taken.Contains)))
+        );
     }
 
-    private static string Described(object crate) =>
+    private static string Described(object crate, Func<string, bool> isTaken) =>
         string.Join(
             "; ",
             crate
                 .GetType()
                 .GetProperties()
-                .Where(x => x.Name != "Shelf" && x.Name != "ShelfId")
+                .Where(x => x.Name is not ("Shelf" or "ShelfId") && isTaken(x.Name))
                 .OrderBy(x => x.Name, StringComparer.Ordinal)
                 .Select(x => $"{x.Name}={Shown(x.GetValue(crate))}")
         );
