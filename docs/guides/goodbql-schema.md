@@ -221,8 +221,9 @@ checkout of this repository:
 dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 ```
 
-It keeps comments and blank lines, and lists what it could not convert; it also rewrites `.goml` files, and says so when
-the hash of a migration changed: run `goodb migration lock` then. A converted file is left as it is.
+It keeps comments and blank lines, and lists what it could not convert. It also rewrites `.goml` files, and says so when
+the hash of a migration changed; `goodb migration lock`, which writes the hash to the lock, is not in the tool yet. A
+converted file is left as it is.
 
 | Earlier | Now |
 | --- | --- |

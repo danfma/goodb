@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Language — annotations after the type, and `.goml` (038, breaking)
+
+- A member, a `scalar` and a `module` take their annotations after their type or name: `id: Uuid @primary;`,
+  `scalar Code extending String @max_length(3);`, `module sales @schema("public");`. In front they are `ORM105`, which shows
+  the new text. `entity`, `abstract entity` and `trait` keep them in front.
+- The files of migrations end in `.goml` and their language is the Goodb Migration Language. One that still ends in `.goqm`
+  is `ORM234`, with its new name.
+- `tooling/convert-annotations` rewrites both languages, also in C# strings and in Markdown.
+
+### Grammar — annotations after the type, and `goml-tree-sitter` (038, breaking)
+
+- The grammar of migrations is `tooling/grammar/goml-tree-sitter`, and its scope `source.goml`.
+
 ### Tooling — the VS Code extension is gone, for now
 
 - `tooling/vscode-goodbql` is removed: Zed comes first. The TextMate grammars stay, with their tests, for editors that read

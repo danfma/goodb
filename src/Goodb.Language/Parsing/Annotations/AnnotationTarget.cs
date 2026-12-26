@@ -1,6 +1,6 @@
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
-/// <summary>What annotations can stand before.</summary>
+/// <summary>What can have annotations.</summary>
 internal enum DeclarationKind
 {
     Module,
@@ -17,7 +17,7 @@ internal enum DeclarationKind
     ValueCollection,
 }
 
-/// <summary>The declaration that annotations stand before.</summary>
+/// <summary>The declaration that annotations are of.</summary>
 /// <param name="Kind">What it is.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Entity">For a member, the entity that holds it.</param>

@@ -697,16 +697,7 @@ internal sealed partial class MigrationParser
         DeclarationName entity
     )
     {
-        var afterName = AnnotationReader.Read(_tokens);
-
-        foreach (var annotation in afterName)
-        {
-            _tokens.Report(
-                DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                annotation.Location,
-                $"'@{annotation.Name}' goes before 'entity {entity.Name}', not after its name"
-            );
-        }
+        var afterName = AnnotationReader.ReadAfterName(_tokens, $"entity {entity.Name}");
 
         return DeclarationAnnotations.Read(
             _tokens,

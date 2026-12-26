@@ -3,7 +3,7 @@ using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
-/// <summary>Reads the annotations that stand before a declaration.</summary>
+/// <summary>Reads the annotations of a declaration.</summary>
 internal static class AnnotationReader
 {
     public static List<Annotation> Read(TokenStream tokens)
@@ -33,6 +33,28 @@ internal static class AnnotationReader
             {
                 annotations.Add(ReadOne(tokens, at, tokens.Advance()));
             }
+        }
+
+        return annotations;
+    }
+
+    /// <summary>
+    /// Reads those after the name of an entity or a trait, which takes them in front (038): each is refused, and
+    /// returned to be applied all the same.
+    /// </summary>
+    /// <param name="tokens">The tokens of the file.</param>
+    /// <param name="declaration">What they go before, such as <c>entity User</c>.</param>
+    public static List<Annotation> ReadAfterName(TokenStream tokens, string declaration)
+    {
+        var annotations = Read(tokens);
+
+        foreach (var annotation in annotations)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                $"'@{annotation.Name}' goes before '{declaration}', not after its name"
+            );
         }
 
         return annotations;

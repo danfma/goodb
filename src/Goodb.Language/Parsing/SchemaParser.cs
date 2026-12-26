@@ -30,7 +30,7 @@ internal readonly record struct ParseResult(
 
 /// <summary>
 /// Hand-written recursive-descent parser for the GoodbQL schema grammar (FR-047): a module declaration, scalars and
-/// entities whose members use a unified <c>name: [multi] Type[?];</c> form, each with its annotations in front (028).
+/// entities whose members use a unified <c>name: [multi] Type[?];</c> form, with annotations after the type (038).
 /// A member typed as a known value type is a property; otherwise it is a link. Members are required by default; a
 /// trailing <c>?</c> makes them optional. The forms that annotations replaced are read too, so that each is one error
 /// showing its new text.
@@ -280,7 +280,7 @@ internal sealed class SchemaParser
         _leftOver = [.. alias?.FollowingAnnotations ?? []];
     }
 
-    // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' (annotation* member)* '}'
+    // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' member* '}'
     private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, EntityKind kind)
     {
         var word = _tokens.Advance().Text; // 'entity' or 'trait'
@@ -296,10 +296,10 @@ internal sealed class SchemaParser
         var nameToken = _tokens.Advance();
         var name = nameToken.Text;
         var brokenBefore = _brokenTypes.Count;
-        var afterName = AnnotationReader.Read(_tokens);
+        var written = $"{kind.Noun()} {name}";
+        var afterName = AnnotationReader.ReadAfterName(_tokens, written);
         var extends = ParseExtends();
-        afterName.AddRange(AnnotationReader.Read(_tokens));
-        RefuseAfterName(afterName, $"{kind.Noun()} {name}");
+        afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
 
         var declared = DeclarationAnnotations.Read(
             _tokens,
@@ -349,19 +349,6 @@ internal sealed class SchemaParser
         HoldReportsFor(model, members);
 
         return isDeclared ? model : null;
-    }
-
-    // An entity and a trait take their annotations in front (038). Those after the name are applied all the same.
-    private void RefuseAfterName(IReadOnlyList<Annotation> annotations, string declaration)
-    {
-        foreach (var annotation in annotations)
-        {
-            _tokens.Report(
-                DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                annotation.Location,
-                $"'@{annotation.Name}' goes before '{declaration}', not after its name"
-            );
-        }
     }
 
     // The old forms of a refused trait are told as those of any other declaration.

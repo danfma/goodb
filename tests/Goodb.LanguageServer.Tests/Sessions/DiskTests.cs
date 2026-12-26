@@ -30,7 +30,8 @@ public sealed class DiskTests
         await Assert
             .That(string.Join(" ", watchers))
             .IsEqualTo(
-                $"**/*.goql:7 **/*{MigrationFileName.Extension}:7 **/{MigrationLock.FileName}:7 "
+                $"**/*.goql:7 **/*{MigrationFileName.Extension}:7 "
+                    + $"**/*{MigrationFileName.FormerExtension}:7 **/{MigrationLock.FileName}:7 "
                     + "**/*.csproj:7 **/Directory.Build.props:7 **/*:5"
             );
     }
