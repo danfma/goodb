@@ -7,8 +7,8 @@ namespace Goodb.StoredValues;
 /// <summary>
 /// The text that a value of a type without one of its own in JSON and SQLite is written as, for the collections of
 /// values and the lists of <c>in</c> of the providers. A column of one value on SQLite holds the same text, which for a
-/// <c>Uuid</c>, a time of day and a <c>Decimal</c> the driver writes. This file is compiled into each provider, so that
-/// none of it is public.
+/// <c>Uuid</c>, a time of day and a <c>Decimal</c> the driver writes; only a <c>Decimal</c> in a collection differs
+/// (<see cref="CollectionDecimal"/>). This file is compiled into each provider, so that none of it is public.
 /// </summary>
 internal static class StoredText
 {

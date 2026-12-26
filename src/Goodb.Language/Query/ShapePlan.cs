@@ -101,7 +101,10 @@ internal abstract record CollectionDeclaration;
 /// <param name="IsNullable">Whether it can be NULL.</param>
 internal readonly record struct ColumnType(string ClrType, bool IsNullable)
 {
-    /// <summary>The collection of values (037) that each element of the column holds; null for a column of values.</summary>
+    /// <summary>
+    /// The collection of values (037) that each element of the column holds, which then says how it is read instead of
+    /// the other two; null for a column of values.
+    /// </summary>
     public GoodbType? Collection { get; init; }
 }
 
