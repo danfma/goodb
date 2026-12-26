@@ -30,11 +30,7 @@ public sealed class RepositoryMigrationConformanceTests
         var directory = LanguageMigrations.Directory(text);
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var applier = new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        );
+        var applier = new MigrationApplier(database.DataSource, "1");
 
         var report = await applier.ApplyAsync(directory, allowDestructive: true);
 

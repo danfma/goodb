@@ -372,7 +372,6 @@ public sealed class SqliteCompositeReferenceMigrationTests
 
         var script = MigrationScript
             .Write(
-                SqliteMigrationDatabase.Instance,
                 SqliteDirectory(Hall, Dropped).Sequence,
                 SqliteAppliedDatabase.ToolVersion,
                 allowDestructive: true

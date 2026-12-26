@@ -89,7 +89,6 @@ public sealed class SqliteMigrationHistoryTests
         );
 
         var report = await new MigrationApplier(
-            SqliteMigrationDatabase.Instance,
             database.DataSource,
             SqliteAppliedDatabase.ToolVersion,
             HistorySchema.From("second")

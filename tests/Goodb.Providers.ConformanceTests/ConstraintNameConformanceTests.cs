@@ -100,11 +100,7 @@ public sealed class ConstraintNameConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var applier = new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            AppliedDatabase.ToolVersion
-        );
+        var applier = new MigrationApplier(database.DataSource, AppliedDatabase.ToolVersion);
 
         var created = await applier.ApplyAsync(LanguageMigrations.Directory(first));
         var cut = await database.RowsAsync(Constraints);

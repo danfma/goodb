@@ -243,11 +243,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(directory);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
     }
@@ -283,11 +279,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var applier = new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        );
+        var applier = new MigrationApplier(database.DataSource, "1");
 
         var report = await applier.ApplyAsync(Directory(Created, Rows, keep, Exchange));
 
@@ -448,11 +440,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(directory);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
 
         await Assert
             .That(report.Refusal!.Message)
@@ -535,8 +523,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await database.ExecuteAsync("DROP TABLE goodb.migration_history");
 
         var baseline = await new MigrationRecorder(
-            Directory(migration).Directory,
-            PostgreSqlMigrationDatabase.Instance,
+            Directory(migration),
             database.DataSource,
             "1"
         ).BaselineAsync();
@@ -626,11 +613,10 @@ public sealed class CompositeReferenceMigrationConformanceTests
         var directory = Directory(texts);
         var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            "1"
-        ).ApplyAsync(directory, allowDestructive: true);
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive: true
+        );
 
         await Assert.That(report.Refusal?.Message).IsNull();
 

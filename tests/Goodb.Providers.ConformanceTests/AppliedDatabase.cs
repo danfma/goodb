@@ -97,11 +97,7 @@ internal sealed class AppliedDatabase : IAsyncDisposable
         CancellationToken cancellationToken,
         params PreparedMigration[] migrations
     ) =>
-        await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            DataSource,
-            ToolVersion
-        ).ApplyAsync(
+        await new MigrationApplier(DataSource, ToolVersion).ApplyAsync(
             HandMadeMigrations.Of(migrations),
             allowDestructive,
             cancellationToken: cancellationToken

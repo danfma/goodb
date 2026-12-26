@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -14,7 +15,7 @@ internal sealed class HandMadeMigrations : IMigrationSource
     public MigrationSequence Sequence { get; }
 
     public static HandMadeMigrations Of(IReadOnlyList<PreparedMigration> migrations) =>
-        new(MigrationSequence.Of(migrations));
+        new(MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, migrations));
 
     public static HandMadeMigrations Of(MigrationSequence sequence) => new(sequence);
 

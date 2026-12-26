@@ -37,7 +37,6 @@ public sealed class SqliteMigrationCommandTests
         int to = int.MaxValue
     ) =>
         MigrationScript.Write(
-            SqliteMigrationDatabase.Instance,
             SqliteDirectory([.. texts]).Sequence,
             SqliteAppliedDatabase.ToolVersion,
             from,
@@ -48,13 +47,7 @@ public sealed class SqliteMigrationCommandTests
     private static MigrationRecorder Recorder(
         SqliteAppliedDatabase database,
         params string[] texts
-    ) =>
-        new(
-            SqliteDirectory(texts).Directory,
-            SqliteMigrationDatabase.Instance,
-            database.DataSource,
-            SqliteAppliedDatabase.ToolVersion
-        );
+    ) => new(SqliteDirectory(texts), database.DataSource, SqliteAppliedDatabase.ToolVersion);
 
     private static async Task<MigrationStatus> StatusAsync(
         SqliteAppliedDatabase database,
@@ -64,6 +57,19 @@ public sealed class SqliteMigrationCommandTests
             SqliteDirectory(texts).Directory,
             SqliteMigrationDatabase.Instance
         ).ReadAsync(database.DataSource, project: null);
+
+    // SQL written for one database cannot be given to the other: what is prepared says which it is for.
+    [Test]
+    public async Task What_is_prepared_says_the_database_it_is_for()
+    {
+        var sqlite = SqliteDirectory(First);
+        var postgres = LanguageMigrations.Directory(First);
+
+        await Assert.That(sqlite.Database.Name).IsEqualTo("sqlite");
+        await Assert.That(sqlite.Sequence.Database.Name).IsEqualTo("sqlite");
+        await Assert.That(postgres.Database.Name).IsEqualTo("postgres");
+        await Assert.That(postgres.Sequence.Database.Name).IsEqualTo("postgres");
+    }
 
     [Test]
     public async Task A_script_gives_what_apply_gives_and_a_second_run_changes_nothing()

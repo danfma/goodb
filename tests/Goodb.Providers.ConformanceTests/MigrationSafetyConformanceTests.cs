@@ -59,14 +59,12 @@ public sealed class MigrationSafetyConformanceTests
         await using var database = await CreateAsync();
         var (role, _) = await RoleAsync(database, "CREATE ON DATABASE");
         await PrepareAmountAsync(database, role);
-        var sequence = MigrationSequence.Of([
-            Migration(1, "module", new CreateSchema(role)),
-            Double(2),
-        ]);
+        var sequence = MigrationSequence.Of(
+            PostgreSqlMigrationDatabase.Instance,
+            [Migration(1, "module", new CreateSchema(role)), Double(2)]
+        );
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
 
         await database.RunWithPsqlAsync(script, role);
         await database.RunWithPsqlAsync(script, role);
@@ -185,8 +183,7 @@ public sealed class MigrationSafetyConformanceTests
 
         var script = MigrationScript
             .Write(
-                PostgreSqlMigrationDatabase.Instance,
-                MigrationSequence.Of(migrations),
+                MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, migrations),
                 ToolVersion
             )
             .Script!;
@@ -235,11 +232,7 @@ public sealed class MigrationSafetyConformanceTests
 
         await using var dataSource = GoodbPostgres.CreateDataSource(asRole);
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            dataSource,
-            ToolVersion
-        ).ApplyAsync(
+        var report = await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
             LanguageMigrations.Directory(
                 "create module public; create entity Jotting { id: Int @primary; }"
             )
@@ -264,14 +257,12 @@ public sealed class MigrationSafetyConformanceTests
             $"GRANT USAGE ON SCHEMA app TO {role}; GRANT INSERT ON app.owner TO {role}"
         );
 
-        var sequence = MigrationSequence.Of([
-            first,
-            Migration(2, "insert", Sql("INSERT INTO app.owner VALUES (1)")),
-        ]);
+        var sequence = MigrationSequence.Of(
+            PostgreSqlMigrationDatabase.Instance,
+            [first, Migration(2, "insert", Sql("INSERT INTO app.owner VALUES (1)"))]
+        );
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script, role)).IsEqualTo(string.Empty);
         await Assert
@@ -293,8 +284,7 @@ public sealed class MigrationSafetyConformanceTests
 
         var script = MigrationScript
             .Write(
-                PostgreSqlMigrationDatabase.Instance,
-                MigrationSequence.Of([Initial()]),
+                MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, [Initial()]),
                 ToolVersion
             )
             .Script!;
@@ -337,8 +327,7 @@ public sealed class MigrationSafetyConformanceTests
         var report = await database.ApplyAsync(migrations);
 
         var script = MigrationScript.Write(
-            PostgreSqlMigrationDatabase.Instance,
-            MigrationSequence.Of(migrations),
+            MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, migrations),
             ToolVersion
         );
 
@@ -356,20 +345,16 @@ public sealed class MigrationSafetyConformanceTests
         await database.ApplyAsync(Initial());
         var migration = Migration(1, "create", Sql("SELECT 1"));
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            ToolVersion,
-            other
-        ).ApplyAsync(HandMadeMigrations.Of([migration]));
+        var report = await new MigrationApplier(database.DataSource, ToolVersion, other).ApplyAsync(
+            HandMadeMigrations.Of([migration])
+        );
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0001_create"]);
 
         var script = MigrationScript
             .Write(
-                PostgreSqlMigrationDatabase.Instance,
-                MigrationSequence.Of([migration]),
+                MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, [migration]),
                 ToolVersion,
                 historySchema: other
             )
@@ -395,11 +380,9 @@ public sealed class MigrationSafetyConformanceTests
             Sql("CREATE INDEX CONCURRENTLY item_a ON app.item (a)")
         );
 
-        var sequence = MigrationSequence.Of([first, index]);
+        var sequence = MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, [first, index]);
 
-        var script = MigrationScript
-            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
-            .Script!;
+        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
 
         await using var writer = await database.DataSource.OpenAsync();
         await writer.BeginAsync();
@@ -470,11 +453,9 @@ public sealed class MigrationSafetyConformanceTests
     {
         await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
 
-        return await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            dataSource,
-            ToolVersion
-        ).ApplyAsync(HandMadeMigrations.Of(migrations));
+        return await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
+            HandMadeMigrations.Of(migrations)
+        );
     }
 
     // A migration that leaves in its session all that a session holds, and one that writes down what it finds.

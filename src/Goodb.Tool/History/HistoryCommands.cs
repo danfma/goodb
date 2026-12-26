@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ConsoleAppFramework;
 using Goodb.Abstractions.Migrations;
+using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
@@ -158,8 +159,10 @@ internal static class HistoryCommands
         string? historySchema
     ) =>
         new(
-            MigrationsFolder.At(migrationsDir).RequireExisting().Read(),
-            target.Database,
+            PreparedDirectory.Of(
+                MigrationsFolder.At(migrationsDir).RequireExisting().Read(),
+                target.Database
+            ),
             target.DataSource,
             ToolRelease.Version,
             HistoryLocation.Of(historySchema),

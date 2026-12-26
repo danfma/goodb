@@ -7,11 +7,7 @@ namespace Goodb.Migrations.Applying;
 /// <summary>What an apply did.</summary>
 /// <param name="Applied">The migrations it applied, in order.</param>
 /// <param name="Refusal">Why it stopped before the last one, or null.</param>
-internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefusal? Refusal)
-{
-    /// <summary>What was said before they ran.</summary>
-    public IReadOnlyList<string> Warnings { get; init; } = [];
-}
+internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefusal? Refusal);
 
 /// <summary>
 /// Applies to a database the migrations that its history does not have, in order, each in a transaction
@@ -19,7 +15,6 @@ internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefus
 /// clean before each.
 /// </summary>
 internal sealed class MigrationApplier(
-    IMigrationDatabase database,
     IDataSource dataSource,
     string toolVersion,
     HistorySchema? historySchema = null
@@ -27,19 +22,22 @@ internal sealed class MigrationApplier(
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
 
-    /// <param name="source">The migrations of the directory.</param>
+    /// <param name="source">The migrations of the directory, prepared for the database that they are applied to.</param>
     /// <param name="allowDestructive">Whether a migration that drops something may run.</param>
     /// <param name="onApplied">Told each migration once it is committed, so that it is known when a later one throws.</param>
+    /// <param name="onWarning">Told each warning before the first migration runs, for the same reason.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="MigrationCanceledException">Cancelled in a migration without a transaction.</exception>
     public async ValueTask<ApplyReport> ApplyAsync(
         IMigrationSource source,
         bool allowDestructive = false,
         Action<string>? onApplied = null,
+        Action<string>? onWarning = null,
         CancellationToken cancellationToken = default
     )
     {
         var sequence = source.Sequence;
+        var database = sequence.Database;
         var applied = new List<string>();
         var clash = _historySchema.RefusalOf(sequence.Migrations);
 
@@ -75,7 +73,11 @@ internal sealed class MigrationApplier(
         }
 
         var pending = plan.Migrations;
-        IReadOnlyList<string> warnings = [.. plan.Warnings, .. pending.SelectMany(x => x.Notes)];
+
+        foreach (var warning in plan.Warnings.Concat(pending.SelectMany(x => x.Notes)))
+        {
+            onWarning?.Invoke(warning);
+        }
 
         var lacking = await LackingAsync(held.Session, pending, cancellationToken)
             .ConfigureAwait(false);
@@ -97,7 +99,7 @@ internal sealed class MigrationApplier(
 
             if (barred is not null)
             {
-                return new ApplyReport(applied, barred) { Warnings = warnings };
+                return new ApplyReport(applied, barred);
             }
 
             var run = new MigrationRun(
@@ -113,7 +115,7 @@ internal sealed class MigrationApplier(
 
             if (outcome.Refusal is not null)
             {
-                return new ApplyReport(applied, outcome.Refusal) { Warnings = warnings };
+                return new ApplyReport(applied, outcome.Refusal);
             }
 
             var settlement = await SettleAsync(
@@ -128,7 +130,7 @@ internal sealed class MigrationApplier(
 
             if (settlement is { IsApplied: false })
             {
-                return new ApplyReport(applied, settlement.Refusal) { Warnings = warnings };
+                return new ApplyReport(applied, settlement.Refusal);
             }
 
             applied.Add(migration.File.Label);
@@ -136,11 +138,11 @@ internal sealed class MigrationApplier(
 
             if (settlement?.Refusal is { } rest)
             {
-                return new ApplyReport(applied, rest) { Warnings = warnings };
+                return new ApplyReport(applied, rest);
             }
         }
 
-        return new ApplyReport(applied, null) { Warnings = warnings };
+        return new ApplyReport(applied, null);
     }
 
     // What the database lacks for the pending migrations, asked before the first of them runs (043).

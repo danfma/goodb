@@ -11,15 +11,13 @@ internal sealed record ScriptReport(string? Script, MigrationRefusal? Refusal);
 /// </summary>
 internal static class MigrationScript
 {
-    /// <param name="database">The kind of database that the script is for.</param>
-    /// <param name="sequence">Every migration of the directory.</param>
+    /// <param name="sequence">Every migration of the directory, with the database that the script is for.</param>
     /// <param name="toolVersion">What the history records.</param>
     /// <param name="from">The number of the first migration of the script.</param>
     /// <param name="to">The number of the last one.</param>
     /// <param name="allowDestructive">Whether a migration that drops something may be in it.</param>
     /// <param name="historySchema">The schema of the history; the default one when not given.</param>
     public static ScriptReport Write(
-        IMigrationDatabase database,
         MigrationSequence sequence,
         string toolVersion,
         int from = 1,
@@ -68,6 +66,9 @@ internal static class MigrationScript
             .Select(x => new ScriptedMigration(migrations[x], x == 0 ? null : migrations[x - 1]))
             .ToList();
 
-        return new ScriptReport(database.ScriptText(schema).Write(scripted, toolVersion), null);
+        return new ScriptReport(
+            sequence.Database.ScriptText(schema).Write(scripted, toolVersion),
+            null
+        );
     }
 }

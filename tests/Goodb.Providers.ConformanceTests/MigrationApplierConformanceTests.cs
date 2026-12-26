@@ -33,11 +33,10 @@ public sealed class MigrationApplierConformanceTests
         var second = Migration(2, "fill", Sql("INSERT INTO app.item VALUES (1, 2);"));
         var applied = new List<string>();
 
-        var report = await new MigrationApplier(
-            PostgreSqlMigrationDatabase.Instance,
-            database.DataSource,
-            ToolVersion
-        ).ApplyAsync(HandMadeMigrations.Of([first, second]), onApplied: applied.Add);
+        var report = await new MigrationApplier(database.DataSource, ToolVersion).ApplyAsync(
+            HandMadeMigrations.Of([first, second]),
+            onApplied: applied.Add
+        );
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0001_create", "0002_fill"]);

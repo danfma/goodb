@@ -39,11 +39,10 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
         ApplyAsync(SqliteDirectory(texts));
 
     public async Task<ApplyReport> ApplyAsync(IMigrationSource source) =>
-        await new MigrationApplier(
-            SqliteMigrationDatabase.Instance,
-            DataSource,
-            ToolVersion
-        ).ApplyAsync(source, allowDestructive: true);
+        await new MigrationApplier(DataSource, ToolVersion).ApplyAsync(
+            source,
+            allowDestructive: true
+        );
 
     /// <summary>Applies and expects that nothing refuses.</summary>
     public async Task AppliesAsync(params string[] texts)

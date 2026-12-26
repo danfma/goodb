@@ -128,7 +128,6 @@ public sealed class ConcurrentSchemaConformanceTests
             await Together(async () =>
             {
                 var result = await new MigrationApplier(
-                    PostgreSqlMigrationDatabase.Instance,
                     database.DataSource,
                     AppliedDatabase.ToolVersion
                 ).ApplyAsync(directory);

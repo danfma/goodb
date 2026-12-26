@@ -50,7 +50,6 @@ internal static class DeploymentCommands
         var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
 
         var applier = new MigrationApplier(
-            target.Database,
             target.DataSource,
             ToolRelease.Version,
             HistoryLocation.Of(historySchema)
@@ -59,11 +58,10 @@ internal static class DeploymentCommands
         var report = await applier.ApplyAsync(
             PreparedDirectory.Of(directory, target.Database),
             allowDestructive,
-            x => Console.WriteLine($"Applied: {x}"),
+            onApplied: x => Console.WriteLine($"Applied: {x}"),
+            onWarning: x => ProblemPresenter.Warn([x]),
             cancellationToken
         );
-
-        ProblemPresenter.Warn(report.Warnings);
 
         if (report.Refusal is { } refusal)
         {
@@ -165,7 +163,6 @@ internal static class DeploymentCommands
         }
 
         var report = MigrationScript.Write(
-            database,
             sequence,
             ToolRelease.Version,
             first,
