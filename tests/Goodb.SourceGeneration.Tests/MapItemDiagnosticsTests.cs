@@ -174,6 +174,7 @@ public sealed class MapItemDiagnosticsTests
             """;
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
+
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
     }
 

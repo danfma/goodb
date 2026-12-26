@@ -29,7 +29,7 @@ internal interface IShapeColumns
     ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence);
 
     /// <summary>Selects a value and returns how it is read.</summary>
-    ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull);
+    ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, ColumnPresence presence);
 
     /// <summary>Selects a reference's key and returns what tells whether the reference is absent.</summary>
     ResultValue IsAbsent(SqlExpr key, string clrType);
@@ -54,11 +54,16 @@ internal sealed class RowColumns : IShapeColumns
         return new RowRead(ordinal, type, member.ClrType, presence == ColumnPresence.Optional);
     }
 
-    public ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
+    public ResultValue ReadValue(
+        SqlExpr value,
+        GoodbType type,
+        string clrType,
+        ColumnPresence presence
+    )
     {
         var ordinal = Select(new ExpressionItem(value) { DistinctAs = type }, width: 1);
 
-        return new RowRead(ordinal, type, clrType, canBeNull);
+        return new RowRead(ordinal, type, clrType, presence == ColumnPresence.Optional);
     }
 
     public ResultValue IsAbsent(SqlExpr key, string clrType) =>
@@ -118,10 +123,18 @@ internal sealed class ElementColumns : IShapeColumns
     public IReadOnlyList<SqlSelectItem> Items =>
         [.. _expressions.Select((x, i) => new ExpressionItem(x) { DistinctAs = _types[i] })];
 
-    public ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
+    public ResultValue ReadValue(
+        SqlExpr value,
+        GoodbType type,
+        string clrType,
+        ColumnPresence presence
+    )
     {
-        var column = Select(value, new ColumnType(clrType, canBeNull), type);
-        var presence = canBeNull ? ColumnPresence.Optional : ColumnPresence.Always;
+        var column = Select(
+            value,
+            new ColumnType(clrType, presence != ColumnPresence.Always),
+            type
+        );
 
         return new ElementRead(column, type, clrType, presence);
     }

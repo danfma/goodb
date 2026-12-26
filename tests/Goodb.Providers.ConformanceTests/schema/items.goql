@@ -252,3 +252,15 @@ query items_of_two_owners(locale: String, ware: String, maker: String) {
     maker = (from x in Maker select x).Any(x => x.titles[locale]?.text == maker)
   }
 }
+
+# In a collection, an owner without the item leaves a gap in every column of it, the required ones included.
+query items_in_a_collection(locale: String) {
+  from m in Maker
+  select {
+    wares = (
+      from w in Ware
+      order by w.id
+      select { id = w.id, whole = w.titles[locale], shaped = w.titles[locale] { id, text } }
+    ),
+  }
+}

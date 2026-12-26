@@ -159,6 +159,7 @@ public sealed class MapItemConformanceTests
             .IsEqualTo("2:Table,1:Chair,3:");
 
         await Assert.That(await Ids(session.WaresMaybe("Table", null))).IsEqualTo("1,2,3");
+
         await Assert.That(await Ids(session.WaresMaybe("Table", "en"))).IsEqualTo("2");
     }
 
@@ -195,6 +196,7 @@ public sealed class MapItemConformanceTests
             .That(ware.Names.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"))
             .IsEquivalentTo(["en=Chair", "es=Chair", "fr=Chaise"]);
         await Assert.That(ware.Texts.Order()).IsEquivalentTo(["Chair", "Chaise"]);
+
         await Assert.That(ware.Texts.Contains("Chaise")).IsTrue();
         await Assert.That(ware.EveryText.Order()).IsEquivalentTo(["Chair", "Chair", "Chaise"]);
         await Assert.That(string.Join(',', ware.Ordered)).IsEqualTo("Chaise,Chair,Chair");
@@ -272,6 +274,7 @@ public sealed class MapItemConformanceTests
         await harness.ExecuteAsync(
             "ALTER TABLE items.ware_title DROP CONSTRAINT ware_title_ware_id_locale_key"
         );
+
         await session.AddWareTitle(99, 1, "en", "Seat");
 
         await Assert
@@ -283,11 +286,13 @@ public sealed class MapItemConformanceTests
     public async Task An_item_of_a_map_of_entities_is_found_by_the_index_of_its_key()
     {
         await using var harness = await ProviderHarness.CreateExplainingPostgresAsync();
+
         await harness.ExecuteAsync(
             "ALTER DATABASE "
                 + new Npgsql.NpgsqlConnectionStringBuilder(harness.ConnectionString).Database
                 + " SET enable_seqscan = off"
         );
+
         Npgsql.NpgsqlConnection.ClearAllPools();
         await using var session = await harness.Factory.OpenSessionAsync();
         await Fill(session);
@@ -305,11 +310,31 @@ public sealed class MapItemConformanceTests
             (await rows.ToListAsync()).Select(x => x.ToString()!.Split('=')[1].Trim(' ', '}'))
         );
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_item_that_is_not_there_is_null_inside_a_collection(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await Fill(session);
+
+        var wares = (await session.ItemsInACollection("fr").ToListAsync()).Single().Wares;
+
+        await Assert.That(wares.Select(x => x.Id)).IsEquivalentTo([1, 2, 3]);
+        await Assert.That(wares[0].Whole!.Text).IsEqualTo("Chaise");
+        await Assert.That(wares[0].Whole!.WareId).IsEqualTo(1);
+        await Assert.That(wares[0].Shaped!.Id).IsEqualTo(12);
+        await Assert.That(wares[2].Whole).IsNull();
+        await Assert.That(wares[2].Shaped).IsNull();
+    }
+
     private static async Task Fill(ISession session)
     {
         await session.AddMaker(1);
         await session.AddContact(1, 1, "a@x");
         await session.AddContact(2, 1, "b@x");
+
         await session.AddWare(
             1,
             "fr",
@@ -320,6 +345,7 @@ public sealed class MapItemConformanceTests
             new Dictionary<Guid, bool> { [Code] = true },
             new Dictionary<DateOnly, DateTime> { [Day] = Instant }
         );
+
         await session.AddWare(
             2,
             "en",
@@ -330,6 +356,7 @@ public sealed class MapItemConformanceTests
             new Dictionary<Guid, bool>(),
             new Dictionary<DateOnly, DateTime>()
         );
+
         await session.AddWare(
             3,
             "de",
@@ -340,6 +367,7 @@ public sealed class MapItemConformanceTests
             new Dictionary<Guid, bool>(),
             new Dictionary<DateOnly, DateTime>()
         );
+
         await session.GiveMaker(1, 1);
         await session.GiveMaker(2, 1);
         await session.AddWareTitle(11, 1, "en", "Chair");

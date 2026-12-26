@@ -174,7 +174,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 PredicateTranslator.Output(operand),
                 operand.Type,
                 clrType,
-                operand.CanBeNull
+                operand.CanBeNull ? ColumnPresence.Optional : ColumnPresence.Always
             )
         );
     }
@@ -275,7 +275,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                     new ColumnExpr(element.Alias, x.Column, type),
                     type,
                     EntityKeyProperties.ClrType(x.DslType),
-                    !reference.IsRequired
+                    PresenceIn(element, !reference.IsRequired)
                 );
 
                 return new ConstructionArgument(x.Property, read);
@@ -620,16 +620,21 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         IShapeColumns columns
     )
     {
-        var presence =
-            property.IsNullable ? ColumnPresence.Optional
-            : owner.MayBeAbsent ? ColumnPresence.WithItsOwner
-            : ColumnPresence.Always;
-
         return (
             new NamedResultType(property.ClrType, property.IsNullable),
-            columns.Read(ColumnOf(owner, property), property, presence)
+            columns.Read(
+                ColumnOf(owner, property),
+                property,
+                PresenceIn(owner, property.IsNullable)
+            )
         );
     }
+
+    // A value that a row always has is still missing where the row is.
+    private static ColumnPresence PresenceIn(Owner owner, bool isNullable) =>
+        isNullable ? ColumnPresence.Optional
+        : owner.MayBeAbsent ? ColumnPresence.WithItsOwner
+        : ColumnPresence.Always;
 
     private (ResultType Type, ResultValue Read) PlanReference(
         string recordType,
@@ -737,6 +742,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             : node.Member;
 
         var isSingle = node.IsSingleMember || reference.Storage is not null;
+
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false);
