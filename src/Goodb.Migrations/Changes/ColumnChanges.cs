@@ -142,3 +142,13 @@ internal sealed class RequireColumn : ColumnChange
 
 internal sealed class MakeColumnOptional(TableRef table, string column)
     : ColumnChange(table, column);
+
+/// <summary>Gives a column a default of the session, or takes it away (041).</summary>
+internal sealed class ChangeSessionDefault : ColumnChange
+{
+    public ChangeSessionDefault(TableRef table, string column, SessionExpr? after)
+        : base(table, column) => Value = after;
+
+    /// <summary>The value of the session that the column takes, or <see langword="null"/> for no default.</summary>
+    public SessionExpr? Value { get; }
+}

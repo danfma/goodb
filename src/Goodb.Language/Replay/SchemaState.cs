@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Parsing.Sessions;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
@@ -35,7 +36,11 @@ internal sealed record EntityIdentity(string Module, string Entity, int Id);
 /// <param name="Name">Its name.</param>
 /// <param name="Schema">The database schema that <c>@schema</c> gave it, or none.</param>
 /// <param name="Since">The migration that kept it.</param>
-internal sealed record KeptModule(string Name, string? Schema, string Since);
+internal sealed record KeptModule(string Name, string? Schema, string Since)
+{
+    /// <summary>Its session values (041), which the policies of its kept tables go on reading.</summary>
+    public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
+}
 
 /// <summary>A column that stays in the database, nullable and without a foreign key.</summary>
 /// <param name="Module">The module of its entity.</param>

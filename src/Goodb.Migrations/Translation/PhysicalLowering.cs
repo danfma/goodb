@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -54,7 +55,10 @@ internal static class PhysicalLowering
                     schema,
                     entity,
                     KeptReferences: null
-                );
+                )
+                {
+                    Sessions = module.Sessions,
+                };
             }
         }
 
@@ -70,7 +74,13 @@ internal static class PhysicalLowering
                 EntityTables.SchemaOf(kept.Module, written, convention),
                 kept.Entity,
                 kept.References
-            );
+            )
+            {
+                Sessions =
+                    state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.Sessions
+                    ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Sessions
+                    ?? new([]),
+            };
         }
     }
 
@@ -92,7 +102,7 @@ internal static class PhysicalLowering
             entity.Schema,
             convention,
             referred,
-            []
+            entity.Sessions
         );
 
         var (columns, foreignKeys) = Resolved(model, lowered, references, referred, convention);
@@ -503,6 +513,9 @@ internal static class PhysicalLowering
     )
     {
         public bool IsKept => KeptReferences is not null;
+
+        /// <summary>The session values of its module (041), which its policy and defaults read.</summary>
+        public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
     }
 
     // What a reference means: an entity of its module, as it is now or else as it comes later.

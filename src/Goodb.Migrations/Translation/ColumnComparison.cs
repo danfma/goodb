@@ -216,9 +216,33 @@ internal sealed class ColumnComparison
             );
         }
 
+        DefaultOfSession(pair, changes);
         Require(pair, changes);
 
         return null;
+    }
+
+    // It is set again under a new type, and dropped only where no literal takes its place.
+    private void DefaultOfSession(ColumnPair pair, OrderedChanges changes)
+    {
+        var (before, after) = (pair.Before.Definition, pair.After.Definition);
+
+        var isSet =
+            after.SessionDefault is not null
+            && (before.SessionDefault != after.SessionDefault || IsRetyped(pair));
+
+        var isDropped =
+            before.SessionDefault is not null
+            && after.SessionDefault is null
+            && after.Default is null;
+
+        if (isSet || isDropped)
+        {
+            changes.Add(
+                ChangePhase.AlteredColumns,
+                new ChangeSessionDefault(_after.Table, after.Name, after.SessionDefault)
+            );
+        }
     }
 
     private void Require(ColumnPair pair, OrderedChanges changes)

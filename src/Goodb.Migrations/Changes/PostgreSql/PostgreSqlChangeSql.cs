@@ -28,6 +28,12 @@ internal static class PostgreSqlChangeSql
                 ),
             ],
             CreateTable x => [Create(x, source)],
+            AddPolicy x =>
+            [
+                One(Renderer.EnableRowSecurity(x.Table), source),
+                One(Renderer.CreatePolicy(x.Table, x.Policy), source),
+            ],
+            DropPolicy x => Drop(x, source),
             DropTable x => [One($"DROP TABLE {Renderer.QualifyTable(x.Table)}", source)],
             MoveTable x => [One($"{Alter(x.Table)} SET SCHEMA {Renderer.Quote(x.Schema)}", source)],
             RenameTable x => [One($"{Alter(x.Table)} RENAME TO {Renderer.Quote(x.Name)}", source)],
@@ -43,6 +49,33 @@ internal static class PostgreSqlChangeSql
             DropStated => [],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
+
+    private static IEnumerable<ChangeSql> Drop(DropPolicy change, StatementSource source)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+
+        yield return One($"DROP POLICY {Renderer.Quote(change.Name)} ON {table}", source);
+
+        if (change.IsReplaced)
+        {
+            yield break;
+        }
+
+        // Row security stays while a policy that somebody else wrote still needs it.
+        yield return One(
+            $"""
+            DO $goodb$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = '{table.Replace(
+                    "'",
+                    "''"
+                )}'::regclass) THEN
+                    ALTER TABLE {table} DISABLE ROW LEVEL SECURITY;
+                END IF;
+            END $goodb$
+            """,
+            source
+        );
+    }
 
     private static ChangeSql One(string sql, StatementSource source) => new(sql, source);
 
@@ -81,6 +114,15 @@ internal static class PostgreSqlChangeSql
                     source
                 ),
             ],
+            ChangeSessionDefault x =>
+            [
+                One(
+                    x.Value is null
+                        ? $"{alterColumn} DROP DEFAULT"
+                        : $"{alterColumn} SET DEFAULT {PostgreSqlSetting.Read(x.Value)}",
+                    source
+                ),
+            ],
             RequireColumn x => Require(x, source),
             FillColumn x => [Fill(change, x.ExistingRows, source)],
             MakeColumnOptional => [One($"{alterColumn} DROP NOT NULL", source)],
@@ -98,6 +140,7 @@ internal static class PostgreSqlChangeSql
             : change.Definition with
             {
                 Default = change.ExistingRows,
+                SessionDefault = null,
             };
 
         var refusal = definition is { NotNull: true, Default: null }
@@ -118,14 +161,20 @@ internal static class PostgreSqlChangeSql
         {
             var alterColumn = $"ALTER TABLE {table} ALTER COLUMN {Renderer.Quote(change.Column)}";
 
-            yield return One(
-                change.Definition.Default is { } standing
-                    ? $"{alterColumn} SET DEFAULT {Renderer.DefaultExpression(standing)}"
-                    : $"{alterColumn} DROP DEFAULT",
-                source
-            );
+            yield return One(StandingDefault(alterColumn, change.Definition), source);
         }
     }
+
+    // What the column has once the rows that were there took their value.
+    private static string StandingDefault(string alterColumn, ColumnDef definition) =>
+        definition switch
+        {
+            { SessionDefault: { } session } =>
+                $"{alterColumn} SET DEFAULT {PostgreSqlSetting.Read(session)}",
+            { Default: { } literal } =>
+                $"{alterColumn} SET DEFAULT {Renderer.DefaultExpression(literal)}",
+            _ => $"{alterColumn} DROP DEFAULT",
+        };
 
     // Two types may be one of PostgreSQL, as 'Byte' and 'Short', and then nothing runs.
     private static IEnumerable<ChangeSql> Retype(

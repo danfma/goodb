@@ -120,7 +120,10 @@ internal sealed class MigrationTranslation
             changes
         );
 
-        migration.Add(unit.Statement, changes.InOrder());
+        migration.Add(
+            unit.Statement,
+            changes.InOrder().Concat(PoliciesRemovedBy(unit.Statement, after))
+        );
         _tables = after;
     }
 
@@ -153,6 +156,8 @@ internal sealed class MigrationTranslation
             migration.Add(declare, [new DropStated(drop)]);
         }
 
+        migration.Add(declare, PoliciesRemovedBy(declare, after));
+
         foreach (var block in blocks)
         {
             migration.Add(block);
@@ -161,6 +166,24 @@ internal sealed class MigrationTranslation
         _schemas.Take(unit.After, after);
         _foreignKeys.Take(after);
         _tables = after;
+    }
+
+    // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
+    private static IEnumerable<DropStated> PoliciesRemovedBy(
+        ChangeStatement statement,
+        IReadOnlyList<PhysicalTable> after
+    )
+    {
+        var alterations = statement switch
+        {
+            AlterEntity alter => [alter],
+            Declare declare => declare.Changes.OfType<AlterEntity>(),
+            _ => [],
+        };
+
+        return alterations
+            .Where(x => x.Changes.Any(y => y is RemovePolicy))
+            .Select(x => new DropStated($"a policy of entity {x.Entity.Module}.{x.Entity.Name}"));
     }
 
     // The keys that the statements since the last SQL of a person brought.

@@ -71,23 +71,26 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     }
 
     // Without FORCE, so that the owner, who runs the migrations, sees every row.
-    protected override string RenderAddPolicy(AddPolicyStatement add)
-    {
-        var table = QualifyTable(add.Table);
-        var condition = CheckSqlWriter.Write(add.Policy.Condition, PostgreSqlCheckSql.Instance);
+    public string EnableRowSecurity(TableRef table) =>
+        "ALTER TABLE " + QualifyTable(table) + " ENABLE ROW LEVEL SECURITY";
 
-        return "ALTER TABLE "
-            + table
-            + " ENABLE ROW LEVEL SECURITY; CREATE POLICY "
-            + Quote(add.Policy.Name)
+    public string CreatePolicy(TableRef table, PolicyDef policy)
+    {
+        var condition = CheckSqlWriter.Write(policy.Condition, PostgreSqlCheckSql.Instance);
+
+        return "CREATE POLICY "
+            + Quote(policy.Name)
             + " ON "
-            + table
+            + QualifyTable(table)
             + " USING ("
             + condition
             + ") WITH CHECK ("
             + condition
             + ")";
     }
+
+    protected override string RenderAddPolicy(AddPolicyStatement add) =>
+        EnableRowSecurity(add.Table) + "; " + CreatePolicy(add.Table, add.Policy);
 
     // A default takes no subquery.
     protected override string SessionDefault(SessionExpr value) =>
