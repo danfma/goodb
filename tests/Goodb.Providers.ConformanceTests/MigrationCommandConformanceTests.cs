@@ -337,7 +337,12 @@ public sealed class MigrationCommandConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
-        var recorder = new MigrationRecorder(directory, database.DataSource, "1");
+        var recorder = new MigrationRecorder(
+            directory,
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
 
         var early = await recorder.MarkAppliedAsync("add_a");
 
@@ -349,7 +354,10 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That((await recorder.MarkAppliedAsync("add_b")).Refusal).IsNull();
         await Assert.That((await recorder.MarkAppliedAsync("add_a")).Refusal).IsNull();
 
-        var status = await new MigrationStatusReader(directory).ReadAsync(
+        var status = await new MigrationStatusReader(
+            directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(
             database.DataSource,
             null
         );

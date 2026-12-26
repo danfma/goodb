@@ -59,9 +59,9 @@ public sealed class ReplayBindingTests
     public async Task A_state_between_two_moves_says_which_entity_a_reference_means()
     {
         var replay = Replayed.Run(
-            "create module a;\ncreate entity Customer { @primary id: Int; }\n"
-                + "create entity Client { @primary id: Int; }\n"
-                + "create entity Order { @primary id: Int; customer: Customer; }\ncreate module b;\n",
+            "create module a;\ncreate entity Customer { id: Int @primary; }\n"
+                + "create entity Client { id: Int @primary; }\n"
+                + "create entity Order { id: Int @primary; customer: Customer; }\ncreate module b;\n",
             "rename entity a.Customer to b.Client;\nrename entity a.Order to b.Order;\n"
         );
 

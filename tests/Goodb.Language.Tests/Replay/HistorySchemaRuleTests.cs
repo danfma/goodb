@@ -17,10 +17,7 @@ public sealed class HistorySchemaRuleTests
     public async Task A_change_that_is_left_to_decide_does_not_hide_the_rule()
     {
         var replay = Replayed.Run(
-            "create module goodb;
-create entity A { id: Int @primary; }
-todo;
-"
+            "create module goodb;\ncreate entity A { id: Int @primary; }\ntodo;\n"
         );
 
         await Assert.That(replay.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM236");
@@ -29,16 +26,16 @@ todo;
     // Every way for a statement to put tables into that schema, each told at its own line.
     [Test]
     [Arguments("create module goodb;")]
-    [Arguments("create @schema(\"goodb\") module other;")]
-    [Arguments("alter @schema(\"goodb\") module app;")]
+    [Arguments("create module other @schema(\"goodb\");")]
+    [Arguments("alter module app @schema(\"goodb\");")]
     [Arguments("rename module app to goodb;")]
-    [Arguments("create @table(\"b\", schema: \"goodb\") entity app.B { @primary id: Int; }")]
+    [Arguments("create @table(\"b\", schema: \"goodb\") entity app.B { id: Int @primary; }")]
     [Arguments("alter @table(\"a\", schema: \"goodb\") entity app.A;")]
     [Arguments("declare { rename module app to goodb; } run {}")]
     public async Task A_statement_that_uses_the_schema_of_the_history_is_told(string statement)
     {
         var said = Replayed.Said(
-            "create module app;\ncreate entity A { @primary id: Int; }\n" + statement
+            "create module app;\ncreate entity A { id: Int @primary; }\n" + statement
         );
 
         await Assert.That(said).StartsWith("ORM236 0001(3,");
@@ -62,12 +59,12 @@ todo;
     // A migration that creates the entities and then changes the first ones, one statement each.
     private static MigrationFile Parsed(int entities, int changes) =>
         MigrationParser.Parse(
-            "0001_m1.goqm",
+            "0001_m1.goml",
             "create module app;\n"
                 + string.Concat(
                     Enumerable
                         .Range(0, entities)
-                        .Select(x => $"create entity E{x} {{ @primary id: Int; }}\n")
+                        .Select(x => $"create entity E{x} {{ id: Int @primary; }}\n")
                 )
                 + string.Concat(
                     Enumerable
