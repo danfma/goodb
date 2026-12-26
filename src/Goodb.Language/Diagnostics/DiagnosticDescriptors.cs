@@ -1400,7 +1400,7 @@ internal static class DiagnosticDescriptors
     /// <summary>A database is not one that a baseline can record (031).</summary>
     public static readonly DiagnosticDescriptor BaselineRefused = new(
         id: "ORM250",
-        title: "Baseline refused",
+        title: "Baseline or mark refused",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

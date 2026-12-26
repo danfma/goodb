@@ -148,7 +148,7 @@ internal sealed class MigrationTranslation
 
         var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
 
-        foreach (var drop in DropsOf(declare, _tables, after))
+        foreach (var drop in DropsOf(declare, _tables, after, MemberOrigins.Of(unit)))
         {
             migration.Add(declare, [new DropStated(drop)]);
         }
@@ -176,7 +176,8 @@ internal sealed class MigrationTranslation
     private static IEnumerable<string> DropsOf(
         Declare declare,
         IReadOnlyList<PhysicalTable> before,
-        IReadOnlyList<PhysicalTable> after
+        IReadOnlyList<PhysicalTable> after,
+        MemberOrigins origins
     )
     {
         var saysDrop = declare.Changes.Any(x =>
@@ -200,8 +201,13 @@ internal sealed class MigrationTranslation
                 continue;
             }
 
+            // By what each column of the state after was, since a name may be dropped and given again.
+            var staying = now
+                .Columns.Select(x => origins.Before(new(now.Id, x.Member)))
+                .ToHashSet();
+
             var columns = table
-                .Columns.Where(x => now.Column(x.Member) is null)
+                .Columns.Where(x => !staying.Contains(x.Member))
                 .Select(x =>
                     $"column \"{table.Table.Schema}\".\"{table.Table.Name}\".\"{x.Definition.Name}\""
                 );

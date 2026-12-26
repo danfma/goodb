@@ -273,6 +273,63 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That((await without.ForgetAsync("add_a")).Refusal).IsNull();
     }
 
+    [Test]
+    public async Task Status_reads_a_directory_with_a_todo_which_nothing_else_runs_or_records()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var reading = TranslatedDirectory.From(
+            Files([Base, "alter entity app.C { add a: Int = todo; }"])
+        );
+
+        var directory = reading.Directory!;
+
+        var status = await new MigrationStatusReader(directory).ReadAsync(
+            database.DataSource,
+            ProjectOf(Schema)
+        );
+
+        var applied = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory.Sequence
+        );
+
+        var marked = await new MigrationRecorder(
+            directory,
+            database.DataSource,
+            "1"
+        ).MarkAppliedAsync("1");
+
+        await Assert.That(reading.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM237");
+        await Assert.That(status.Pending).Count().IsEqualTo(2);
+        await Assert.That(status.Drift).IsNotEmpty();
+        await Assert.That(applied.Refusal?.Code).IsEqualTo("ORM237");
+        await Assert.That(applied.Applied).IsEmpty();
+        await Assert.That(marked.Refusal?.Code).IsEqualTo("ORM237");
+
+        await Assert
+            .That(MigrationScript.Write(directory.Sequence, "1").Refusal?.Code)
+            .IsEqualTo("ORM237");
+    }
+
+    [Test]
+    public async Task Neither_baseline_nor_mark_records_what_names_the_schema_of_the_history()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var recorder = new MigrationRecorder(
+            Directory(("base", Base)),
+            database.DataSource,
+            "1",
+            HistorySchema.From("app")
+        );
+
+        var marked = await recorder.MarkAppliedAsync("1");
+        var baseline = await recorder.BaselineAsync();
+
+        await Assert.That(marked.Refusal?.Code).IsEqualTo("ORM236");
+        await Assert.That(baseline.Refusal?.Code).IsEqualTo("ORM236");
+    }
+
     private static IReadOnlyList<SchemaModel> ProjectOf(string schema) =>
         SchemaReader.ReadAll([("app.goql", schema)], NamingConvention.SnakeCase);
 

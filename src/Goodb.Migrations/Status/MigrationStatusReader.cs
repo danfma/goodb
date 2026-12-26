@@ -75,7 +75,8 @@ internal sealed class MigrationStatusReader(
         // What 'apply' would say of them: that one has no SQL here, or that something of it does not run here.
         IReadOnlyList<string> said =
         [
-            .. lacking.Select(x => x.Unwritable?.Message).OfType<string>(),
+            // A 'todo' is one reason, whatever the number of migrations it keeps from running.
+            .. lacking.Select(x => x.Unwritable?.Message).OfType<string>().Distinct(),
             .. lacking.SelectMany(x => x.Notes),
         ];
 

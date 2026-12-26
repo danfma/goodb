@@ -52,6 +52,11 @@ internal sealed class MigrationRecorder(
 
         var recorded = directory.Files.Where(x => x.FileName.Number <= last).ToList();
 
+        if (BarredFrom(recorded) is { } barred)
+        {
+            return new RecordingReport([], barred);
+        }
+
         await using var held = await DatabaseLock
             .TakeAsync(dataSource, cancellationToken)
             .ConfigureAwait(false);
@@ -111,6 +116,11 @@ internal sealed class MigrationRecorder(
         if (found is null)
         {
             return Refused($"There is no migration '{migration}'.");
+        }
+
+        if (BarredFrom([found]) is { } barred)
+        {
+            return new RecordingReport([], barred);
         }
 
         await using var held = await DatabaseLock
@@ -179,6 +189,17 @@ internal sealed class MigrationRecorder(
                 Notes = ["Nothing of the database was changed but its history."],
             }
             : Refused($"{name} is not recorded.");
+    }
+
+    // What 'apply' refuses for what the files say is not recorded either.
+    private MigrationRefusal? BarredFrom(IReadOnlyList<ReadMigration> recorded)
+    {
+        var names = recorded.Select(x => x.FileName.Name).ToHashSet();
+
+        var prepared = directory.Sequence.Migrations.Where(x => names.Contains(x.File.Name));
+
+        return directory.Undecided
+            ?? MigrationRefusal.InTheSchemaOfTheHistory(prepared, _historySchema);
     }
 
     private ReadMigration? FileOf(string migration) =>
