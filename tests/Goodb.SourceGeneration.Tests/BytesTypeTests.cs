@@ -117,6 +117,23 @@ public sealed class BytesTypeTests
         await Assert.That(diagnostics.Select(x => x.Id)).DoesNotContain("CS8785");
     }
 
+    // A collection that only reads the values of an entity (047) takes the types of one that keeps them.
+    [Test]
+    [Arguments("all: Set<Bytes>(from: Page, value: data);")]
+    [Arguments("all: List<Bytes>(from: Page, value: data, order: [number]);")]
+    [Arguments("all: Map<Int, Bytes>(from: Page, key: number, value: data);")]
+    [Arguments("all: Map<Bytes, Int>(from: Page, key: data, value: number);")]
+    public async Task A_collection_read_from_an_entity_does_not_hold_it(string member)
+    {
+        var ids = DiagnosticIds(
+            "@unique(book, number) @unique(book, data) "
+                + "entity Page { id: Uuid @primary; book: Book; number: Int; data: Bytes; } "
+                + $"entity Book {{ id: Uuid @primary; {member} }}"
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM330"]);
+    }
+
     [Test]
     public async Task Unique_and_a_scalar_of_bytes_are_accepted()
     {
