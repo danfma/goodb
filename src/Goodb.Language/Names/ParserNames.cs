@@ -37,7 +37,30 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     {
         _entities[alias.Text] = entity;
         Introduce(alias, kind);
+
+        if (entity.Length > 0)
+        {
+            Describe(alias, entity);
+        }
     }
+
+    /// <summary>Says that <paramref name="name"/> is declared by the tokens from the first to the last.</summary>
+    public void Covers(Token name, Token first, Token last)
+    {
+        var end = last.Start + last.Length;
+
+        if (end > first.Start)
+        {
+            index.Covers(
+                TokenLocation.Of(filePath, name),
+                new TextSpan(first.Start, end - first.Start)
+            );
+        }
+    }
+
+    /// <summary>Says the type of what <paramref name="name"/> declares.</summary>
+    public void Describe(Token name, string type) =>
+        index.Describe(TokenLocation.Of(filePath, name), type);
 
     /// <summary>A member written after the alias of a row, as <c>u.name</c>.</summary>
     public void MemberAfter(string alias, Token member)

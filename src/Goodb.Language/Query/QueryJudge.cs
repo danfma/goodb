@@ -109,6 +109,16 @@ internal static class QueryJudge
 
         var plan = new QueryPlanner(context).Plan();
 
-        return plan is null ? null : new JudgedQuery(query, root, plan);
+        if (plan is null)
+        {
+            return null;
+        }
+
+        if (names is not null && query.NameLocation is { } declared)
+        {
+            names.Describe(declared, UnitSignature.Of(query, plan, root));
+        }
+
+        return new JudgedQuery(query, root, plan);
     }
 }

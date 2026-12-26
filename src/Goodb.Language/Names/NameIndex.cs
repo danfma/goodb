@@ -21,6 +21,10 @@ internal sealed class NameIndex(System.Func<string, bool>? wants = null)
         System.StringComparer.Ordinal
     );
 
+    // What the parsers and the planners say of a declaration, for what shows it.
+    private readonly Dictionary<(string File, int Name), TextSpan> _declarations = new();
+    private readonly Dictionary<LocationInfo, string> _facts = new();
+
     private readonly List<(LocationInfo Location, string Written, string Module)> _types = [];
     private readonly List<(
         LocationInfo Location,
@@ -38,6 +42,63 @@ internal sealed class NameIndex(System.Func<string, bool>? wants = null)
     /// <summary>The names of a file, in the order they are written.</summary>
     public IReadOnlyCollection<Name> Of(string filePath) =>
         _files.TryGetValue(filePath, out var names) ? names.Values : [];
+
+    /// <summary>The name written at a place of a file: the one that holds it, or else the one that ends there.</summary>
+    public Name? At(string filePath, int offset)
+    {
+        Name? ended = null;
+
+        foreach (var name in Of(filePath))
+        {
+            var span = name.Location.TextSpan;
+
+            if (span.Start > offset)
+            {
+                break;
+            }
+
+            if (offset < span.End)
+            {
+                return name;
+            }
+
+            ended = offset == span.End ? name : ended;
+        }
+
+        return ended;
+    }
+
+    /// <summary>Says what text declares what is named at <paramref name="name"/>.</summary>
+    public void Covers(LocationInfo name, TextSpan declaration)
+    {
+        if (Wants(name.FilePath))
+        {
+            _declarations[(name.FilePath, name.TextSpan.Start)] = declaration;
+        }
+    }
+
+    /// <summary>The text that declares what is named at <paramref name="name"/>, when a parser said it.</summary>
+    public TextSpan? DeclarationOf(LocationInfo name) =>
+        _declarations.TryGetValue((name.FilePath, name.TextSpan.Start), out var span) ? span : null;
+
+    /// <summary>
+    /// Says the type of what is declared at <paramref name="declaration"/>, or the signature of the unit that is. The
+    /// first that is said of a place stays.
+    /// </summary>
+    public void Describe(LocationInfo? declaration, string fact)
+    {
+        if (
+            declaration is not null
+            && Wants(declaration.FilePath)
+            && !_facts.ContainsKey(declaration)
+        )
+        {
+            _facts.Add(declaration, fact);
+        }
+    }
+
+    public string? FactOf(LocationInfo declaration) =>
+        _facts.TryGetValue(declaration, out var fact) ? fact : null;
 
     /// <summary>Says where <paramref name="kind"/> is declared.</summary>
     public void Declare(LocationInfo? location, string written, NameKind kind) =>

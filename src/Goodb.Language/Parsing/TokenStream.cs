@@ -99,6 +99,9 @@ internal sealed class TokenStream
         return false;
     }
 
+    /// <summary>Says that what <paramref name="name"/> names is declared from <paramref name="first"/> to here.</summary>
+    public void Covered(Token name, Token first) => Said?.Covers(name, first, Previous);
+
     /// <summary>The source text from the start of <paramref name="first"/> to the end of the last token read.</summary>
     public string TextFrom(Token first) =>
         Previous.Start < first.Start || _text.Length == 0

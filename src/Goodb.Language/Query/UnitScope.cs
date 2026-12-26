@@ -109,6 +109,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             unit.Names?.Declare(row.Declaration, row.Name, NameKind.LambdaParameter);
         }
 
+        // The entity of a row of a collection is known only here; a parser says that of a row of an entity.
+        unit.Names?.Describe(row.Declaration, row.Entity.Model.Name);
+
         _names = _names.With(row);
         _takenAliases.Add(row.SqlAlias);
     }
@@ -121,8 +124,21 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             let.IsLambda ? NameKind.LambdaValue : NameKind.Let
         );
 
+        if (unit.Names is { } names)
+        {
+            names.Describe(let.Declaration, TypeOf(let));
+        }
+
         _names = _names.With(name, let);
     }
+
+    // A value that was refused has no type to tell, and what holds rows is read where it is used.
+    private static string TypeOf(LetSymbol let) =>
+        let switch
+        {
+            { Value: { } value } => value.Type.Name + (value.CanBeNull ? "?" : string.Empty),
+            _ => "a collection",
+        };
 
     public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
 
