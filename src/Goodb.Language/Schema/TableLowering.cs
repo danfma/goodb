@@ -345,7 +345,9 @@ internal static class TableLowering
             ConstraintIrKind.Check,
             columns,
             new AllOrNoneCondition(
-                new EquatableArray<ColumnExpr>([.. columns.Select(x => new ColumnExpr(null, x, type))])
+                new EquatableArray<ColumnExpr>([
+                    .. columns.Select(x => new ColumnExpr(null, x, type)),
+                ])
             ),
             ConstraintNames.Of($"{table}_{string.Join("_", columns)}", "check")
         );

@@ -26,20 +26,20 @@ internal static class BoundExpression
     private static string Value(SqlInput input, GoodbType type) =>
         input switch
         {
-            ParameterInput x => Of(
-                MethodScope.Identifier(x.Name) + (x.ReadsValue ? ".Value" : ""),
-                x.Part
-            ),
+            ParameterInput x => Parameter(x),
             // A 'with' binding is a local of the method with exactly that name.
             BindingInput x => Of(MethodScope.Identifier(x.Name), x.Part),
             ConstantInput x => LiteralValue.Of(x, type),
             _ => throw new NotSupportedException($"Unknown value: {input}"),
         };
 
+    /// <summary>The expression of what a parameter binds: itself, or one property of the key it holds.</summary>
+    public static string Parameter(ParameterInput input) =>
+        Of(MethodScope.Identifier(input.Name) + (input.ReadsValue ? ".Value" : ""), input.Part);
+
     // The value itself, or one property of the key it holds.
     private static string Of(string value, ReferenceKeyPart? part) =>
-        part is null ? value
-        : value + (part.IsNullConditional ? "?." : ".") + part.Property;
+        part is null ? value : value + "." + part.Property;
 
     // A collection in the form its writer takes: its values as they are, but for those the writer of one value converts.
     private static string Collection(ValueCollectionType collection, SqlInput input, SqlBind bind)

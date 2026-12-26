@@ -100,7 +100,7 @@ internal static class PhysicalLowering
             referred,
             convention
         );
-        var held = PartsOf(references, referred, convention);
+        var held = PartsOf(references, targets, referred, convention);
 
         var declared = lowered with
         {
@@ -116,11 +116,11 @@ internal static class PhysicalLowering
             entity.Module,
             declared,
             [
-                .. columns.Select(x => new PhysicalColumn(
-                    x.Member!,
-                    x,
-                    held.TryGetValue(x.Name, out var part) ? part : string.Empty
-                )),
+                .. columns.Select(x =>
+                    held.TryGetValue(x.Name, out var part)
+                        ? new PhysicalColumn(x.Member!, x, part.Part) { Path = part.Path }
+                        : new PhysicalColumn(x.Member!, x)
+                ),
                 .. kept.SelectMany(x => Columns(x, convention)),
             ],
             [.. FoldedConstraints.DeclaredBy(declared), .. UniquesOf(kept)],
@@ -135,16 +135,50 @@ internal static class PhysicalLowering
     }
 
     // The part of the key that each column of a reference to a key of several holds, by the column.
-    private static Dictionary<string, string> PartsOf(
+    private static Dictionary<string, (string Part, EquatableArray<MemberKey> Path)> PartsOf(
         IReadOnlyList<StateReference> references,
+        Targets targets,
         ReferenceTargets referred,
         NamingConvention convention
     ) =>
         references
-            .Select(x => referred.ColumnsOf(x.Member, convention))
-            .Where(x => x.Count > 1)
-            .SelectMany(x => x)
-            .ToDictionary(x => x.Column, x => x.Referenced);
+            .Select(x => (x.Target, Columns: referred.ColumnsOf(x.Member, convention)))
+            .Where(x => x.Columns.Count > 1)
+            .SelectMany(x =>
+                x.Columns.Select(column =>
+                    (
+                        column.Column,
+                        column.Referenced,
+                        Path: MembersAlong(x.Target?.Entity, column.Path, targets)
+                    )
+                )
+            )
+            .ToDictionary(x => x.Column, x => (x.Referenced, x.Path));
+
+    // Each member of the path in the entity that has it; none when an entity of the path is not there.
+    private static EquatableArray<MemberKey> MembersAlong(
+        StateEntity? target,
+        IReadOnlyList<string> path,
+        Targets targets
+    )
+    {
+        var members = new List<MemberKey>();
+        var entity = target;
+
+        foreach (var name in path)
+        {
+            if (entity is null)
+            {
+                return new EquatableArray<MemberKey>([]);
+            }
+
+            members.Add(new MemberKey(entity.Id, name));
+            var next = entity.Model.References.FirstOrDefault(x => x.Name == name);
+            entity = next is null ? null : targets.Of(entity.Name, next)?.Entity;
+        }
+
+        return new EquatableArray<MemberKey>([.. members]);
+    }
 
     private static List<StateReference> ReferencesOf(
         StateEntity entity,
@@ -157,9 +191,7 @@ internal static class PhysicalLowering
                 .Select(x => new StateReference(
                     x,
                     entity.KeptReferences?.FirstOrDefault(y => y.Member == x.Name),
-                    entity.IsKept
-                        ? null
-                        : targets.Of(entity.Name, x)
+                    entity.IsKept ? null : targets.Of(entity.Name, x)
                 )),
         ];
 
@@ -181,20 +213,12 @@ internal static class PhysicalLowering
         if (hasKey)
         {
             declared.Add(model);
-        }
-
-        if (hasKey)
-        {
             named.Add(model.Name);
         }
 
         var pending = new Queue<(string Name, StateEntity? Target, StandInKey Key)>(
             references.Select(x =>
-                (
-                    x.Member.TargetEntity,
-                    x.Target?.Entity,
-                    StandInKey.Of(x.Member, x.Frozen, convention)
-                )
+                (x.Member.TargetEntity, x.Target?.Entity, StandInKey.Of(x.Frozen))
             )
         );
 
@@ -250,9 +274,10 @@ internal static class PhysicalLowering
             {
                 var at = columns.FindIndex(x => x.Name == part.Column);
 
-                var was = parts.Count == 1
-                    ? frozen?.Type
-                    : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced)?.Type;
+                var was =
+                    parts.Count == 1
+                        ? frozen?.Type
+                        : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced)?.Type;
 
                 if ((hasKey ? part.DslType : was) is { } type)
                 {
@@ -399,11 +424,7 @@ internal static class PhysicalLowering
     {
         public static StandInKey Unknown { get; } = new([("id", "id", "Uuid")]);
 
-        public static StandInKey Of(
-            ReferenceModel reference,
-            KeptColumn? frozen,
-            NamingConvention convention
-        )
+        public static StandInKey Of(KeptColumn? frozen)
         {
             if (frozen is null)
             {
@@ -415,12 +436,7 @@ internal static class PhysicalLowering
                 return new([("id", "id", frozen.Type)]);
             }
 
-            // Each column is the name of the reference, then what names the part.
-            var prefix = NamingConventions.Resolve(reference.Name, null, convention).Length + 1;
-
-            return new([
-                .. frozen.Parts.Select(x => (x.Column.Substring(prefix), x.Referenced, x.Type)),
-            ]);
+            return new([.. frozen.Parts.Select(x => (x.Suffix, x.Referenced, x.Type))]);
         }
     }
 

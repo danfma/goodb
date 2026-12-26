@@ -50,8 +50,7 @@ internal static class SharedColumnRule
 
         return live?.Name
             ?? pair.KeptColumns.FirstOrDefault(x =>
-                x.Member != member.Name
-                && x.Parts.Any(part => IsAmong(part.Column, member.Columns))
+                x.Member != member.Name && x.Parts.Any(part => IsAmong(part.Column, member.Columns))
             )?.Member;
     }
 

@@ -85,8 +85,7 @@ internal sealed record MemberShape(
     /// </summary>
     public EquatableArray<KeptPart> Parts { get; init; } = new([]);
 
-    public IEnumerable<string> Columns =>
-        Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
+    public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
 }
 
 internal enum ConstraintRole

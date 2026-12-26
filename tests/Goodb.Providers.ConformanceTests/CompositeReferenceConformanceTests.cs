@@ -21,15 +21,15 @@ public sealed class CompositeReferenceConformanceTests
     {
         await Expect(
             async session =>
-            [
-                Listed((await session.TicketsOf(A1).ToListAsync()).Select(x => x.Id)),
-                Listed((await session.TicketsOf(A2).ToListAsync()).Select(x => x.Id)),
-                Listed((await session.TicketsOf(B1).ToListAsync()).Select(x => x.Id)),
-                Listed((await session.TicketsNotOf(A1).ToListAsync()).Select(x => x.Id)),
-                Listed((await session.TicketsOfOptional(B1).ToListAsync()).Select(x => x.Id)),
-                Listed((await session.TicketsOfOptional(null).ToListAsync()).Select(x => x.Id)),
-                Listed((await session.TicketsByLet(A2).ToListAsync()).Select(x => x.Id)),
-            ],
+                [
+                    Listed((await session.TicketsOf(A1).ToListAsync()).Select(x => x.Id)),
+                    Listed((await session.TicketsOf(A2).ToListAsync()).Select(x => x.Id)),
+                    Listed((await session.TicketsOf(B1).ToListAsync()).Select(x => x.Id)),
+                    Listed((await session.TicketsNotOf(A1).ToListAsync()).Select(x => x.Id)),
+                    Listed((await session.TicketsOfOptional(B1).ToListAsync()).Select(x => x.Id)),
+                    Listed((await session.TicketsOfOptional(null).ToListAsync()).Select(x => x.Id)),
+                    Listed((await session.TicketsByLet(A2).ToListAsync()).Select(x => x.Id)),
+                ],
             "1",
             "2",
             "3",
@@ -51,8 +51,12 @@ public sealed class CompositeReferenceConformanceTests
 
                 return
                 [
-                    Listed((await session.TicketsUpgradedInPlace().ToListAsync()).Select(x => x.Id)),
-                    Listed((await session.TicketsUpgradedElsewhere().ToListAsync()).Select(x => x.Id)),
+                    Listed(
+                        (await session.TicketsUpgradedInPlace().ToListAsync()).Select(x => x.Id)
+                    ),
+                    Listed(
+                        (await session.TicketsUpgradedElsewhere().ToListAsync()).Select(x => x.Id)
+                    ),
                     Listed((await session.TicketsWithoutUpgrade().ToListAsync()).Select(x => x.Id)),
                 ];
             },
@@ -125,7 +129,8 @@ public sealed class CompositeReferenceConformanceTests
     public async Task Rows_are_ordered_by_the_parts_in_the_order_of_the_key()
     {
         await Expect(
-            async session => [Listed((await session.TicketsBySeatDescending().ToListAsync()).Select(x => x.Id))],
+            async session =>
+                [Listed((await session.TicketsBySeatDescending().ToListAsync()).Select(x => x.Id))],
             "3,2,1"
         );
     }
@@ -302,10 +307,7 @@ public sealed class CompositeReferenceConformanceTests
             ? "seating_ticket"
             : "seating.ticket";
 
-    private static async Task Expect(
-        Func<ISession, Task<string[]>> read,
-        params string[] expected
-    )
+    private static async Task Expect(Func<ISession, Task<string[]>> read, params string[] expected)
     {
         var (postgres, sqlite) = await BothProviders.Observe(async harness =>
         {

@@ -37,7 +37,11 @@ internal sealed class ColumnComparison
             var held = _before.Columns.Count(x => x.Member == was);
             var paired = _pairs.Count(x => x.After.Member == member.Key);
 
-            if (held > 0 && (held > 1 || member.Count() > 1) && (paired < held || paired < member.Count()))
+            if (
+                held > 0
+                && (held > 1 || member.Count() > 1)
+                && (paired < held || paired < member.Count())
+            )
             {
                 return $"'{member.Key}' is held by other columns than it was; write it with 'declare'";
             }

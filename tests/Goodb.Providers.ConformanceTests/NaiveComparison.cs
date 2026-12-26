@@ -107,7 +107,9 @@ internal static class NaiveComparison
                 .Select(x => new AddConstraint(table, x))
         );
 
-        var there = (before.ForeignKeys ?? []).Select(x => Renamed(x.Columns[0].Column)).ToHashSet();
+        var there = (before.ForeignKeys ?? [])
+            .Select(x => Renamed(x.Columns[0].Column))
+            .ToHashSet();
 
         changes.AddRange(
             (after.ForeignKeys ?? [])

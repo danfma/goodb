@@ -84,7 +84,14 @@ internal static class KeptColumns
             .Select(x => new KeptPart(
                 x.Column,
                 isComposite ? x.Referenced : string.Empty,
-                x.DslType
+                x.DslType,
+                isComposite
+                    ? string.Join(
+                        "_",
+                        x.Names.Skip(1)
+                            .Select(name => NamingConventions.Resolve(name, null, convention))
+                    )
+                    : string.Empty
             ))
             .ToList();
 
@@ -102,6 +109,7 @@ internal static class KeptColumns
         )
         {
             Referenced = parts[0].Referenced,
+            Suffix = parts[0].Suffix,
             More = new EquatableArray<KeptPart>([.. parts.Skip(1)]),
         };
     }

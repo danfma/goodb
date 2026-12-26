@@ -25,22 +25,27 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
 
         return pairs;
 
-        // The column of the member that held the same part of the key, under the name that the part had then.
+        // The column of the member that held the same part of the key. A part is the members it is read through, under the
+        // names they had then; without them, as for a kept column, it is the column of the same name.
         PhysicalColumn? Counterpart(string member, PhysicalColumn column)
         {
             var columns = before.Columns.Where(x => x.Member == member).ToList();
-            var same = columns.FirstOrDefault(x => x.Part == column.Part);
 
-            if (same is not null || column.Part.Length == 0)
+            if (column.Part.Length == 0)
             {
-                return same;
+                return columns.FirstOrDefault(x => x.Part.Length == 0);
             }
 
-            var target = after.ForeignKeys.FirstOrDefault(x => x.Member == column.Member)?.TargetId;
+            if (column.Path.Count == 0 || columns.Any(x => x.Path.Count == 0))
+            {
+                return columns.FirstOrDefault(x => x.Definition.Name == column.Definition.Name);
+            }
 
-            return target is { } id && origins.Before(new(id, column.Part)) is { } part
-                ? columns.FirstOrDefault(x => x.Part == part)
-                : null;
+            var path = column.Path.Select(x => (x.Entity, Member: origins.Before(x))).ToList();
+
+            return columns.FirstOrDefault(x =>
+                x.Path.Select(y => (y.Entity, Member: (string?)y.Member)).SequenceEqual(path)
+            );
         }
     }
 }
