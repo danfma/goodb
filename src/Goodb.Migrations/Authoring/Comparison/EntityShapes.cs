@@ -76,6 +76,7 @@ internal static class EntityShapes
             property?.IsConcurrency ?? false
         )
         {
+            ColumnType = property?.ColumnType,
             Parts =
                 reference is not null && columns.Count > 1
                     ? new EquatableArray<KeptPart>([

@@ -88,6 +88,12 @@ internal sealed record MemberShape(
     /// </summary>
     public EquatableArray<KeptPart> Parts { get; init; } = new([]);
 
+    /// <summary>
+    /// The type of the column in PostgreSQL when it is not that of <see cref="Type"/> (044); none for a reference, whose
+    /// columns take that of the key.
+    /// </summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
 }
 

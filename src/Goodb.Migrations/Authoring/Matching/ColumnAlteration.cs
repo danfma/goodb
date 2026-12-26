@@ -17,6 +17,7 @@ internal static class ColumnAlteration
             from.IsReference
                 ? from.Type == to.Type && HoldsTheSameParts(from.Parts, to.Parts)
                 : TypeWidening.Allows(from.Type, to.Type)
+                    && ColumnTypeChange.Allows(to.Type, from.ColumnType, to.ColumnType)
         );
 
     /// <summary>Whether <c>restore</c> may bring a kept column back as that member.</summary>
@@ -29,6 +30,7 @@ internal static class ColumnAlteration
             member.IsReference
                 ? kept.Target!.Name == member.Type && Holds(kept, member, keyType)
                 : TypeWidening.Allows(kept.Type, member.Type)
+                    && ColumnTypeChange.Allows(member.Type, kept.ColumnType, member.ColumnType)
         );
 
     // Whether each kept column comes back to a part of the key of a type that takes its values.

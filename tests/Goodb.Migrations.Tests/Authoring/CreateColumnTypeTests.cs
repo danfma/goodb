@@ -1,0 +1,64 @@
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Migrations.Tests.Authoring.Schemas;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+// What 'create' writes for '@postgres::column_type' (044).
+public class CreateColumnTypeTests
+{
+    private const string Head = "module m; entity Item { id: Int @primary; ";
+
+    private const string Created1 = "create module m; create entity Item { id: Int @primary; ";
+
+    private static string[] From(string members) => [Created1 + members + " }"];
+
+    [Test]
+    [Arguments("a: Uuid @postgres::column_type(\"text\");", "a: Uuid;", "alter a: Uuid;")]
+    [Arguments(
+        "a: Uuid;",
+        "a: Uuid @postgres::column_type(\"char(36)\");",
+        "alter a: Uuid @postgres::column_type(\"char(36)\");"
+    )]
+    [Arguments(
+        "a: String @postgres::column_type(\"varchar(8)\");",
+        "a: String @postgres::column_type(\"varchar(20)\");",
+        "alter a: String @postgres::column_type(\"varchar(20)\");"
+    )]
+    [Arguments("a: String @postgres::column_type(\"inet\");", "a: String;", "alter a: String;")]
+    public async Task A_change_that_loses_nothing_is_altered(string from, string to, string written)
+    {
+        await Assert
+            .That(Created(From(from), Head + to + " }"))
+            .IsEqualTo($"module m;\n\nalter entity Item {{\n  {written}\n}}\n");
+    }
+
+    [Test]
+    [Arguments("a: String;", "a: String @postgres::column_type(\"public.citext\");")]
+    [Arguments("a: String;", "a: String @postgres::column_type(\"varchar(8)\");")]
+    [Arguments(
+        "a: String @postgres::column_type(\"varchar(20)\");",
+        "a: String @postgres::column_type(\"varchar(8)\");"
+    )]
+    public async Task A_change_that_may_refuse_or_lose_values_is_declared(string from, string to)
+    {
+        var written = Created(From(from), Head + to + " }");
+
+        await Assert.That(written).Contains("declare {");
+        await Assert.That(written).Contains("todo;");
+    }
+
+    [Test]
+    public async Task The_type_of_a_scalar_is_written_on_the_member()
+    {
+        var written = Created(
+            [],
+            "module m; scalar Address extending String @postgres::column_type(\"inet\"); "
+                + "entity Item { id: Int @primary; a: Address; }"
+        );
+
+        await Assert.That(written).Contains("a: String @postgres::column_type(\"inet\");");
+    }
+}
