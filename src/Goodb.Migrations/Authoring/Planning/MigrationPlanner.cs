@@ -291,8 +291,12 @@ internal sealed class MigrationPlanner
         var kept = pair.Kept!.References.First(x => x.Member == reference.Name);
         var target = _project.Entity(pair.Module, reference.Type)!;
 
-        return target.Key.Count == 1
-            && TypeWidening.Allows(kept.Type, target.Member(target.Key[0])!.Type);
+        var keyType =
+            reference.Parts.Count == 0 && target.Key.Count == 1
+                ? target.Member(target.Key[0])!.Type
+                : null;
+
+        return ColumnAlteration.Allows(kept, reference, keyType);
     }
 
     private void WriteDeclare(IReadOnlyList<EntityShape> created)

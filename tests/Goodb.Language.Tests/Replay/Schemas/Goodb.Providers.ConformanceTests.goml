@@ -852,3 +852,11 @@ create entity Crate {
 }
 create entity Note { id: Long @primary; crate: Crate?; }
 create entity Counter { id: Long @primary; version: Int @concurrency; tags: Set<String>; }
+create module seating;
+create entity Hall { id: Int @primary; }
+create @primary(row, column) entity Seat { row: Int; column: Int; hall: Hall; label: String; }
+create entity Ticket { id: Int @primary; seat: Seat; upgrade: Seat?; }
+create entity SeatNote { id: Long @primary @generated; seat: Seat; position: Int; text: String; }
+create @primary(seat, day) entity Booking { seat: Seat; day: Int; note: String; }
+create entity CheckIn { id: Int @primary; booking: Booking; }
+create @unique(seat, day) entity Hold { id: Int @primary; seat: Seat; day: Int; note: String; }

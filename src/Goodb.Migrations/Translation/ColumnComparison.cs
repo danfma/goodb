@@ -27,7 +27,7 @@ internal sealed class ColumnComparison
         {
             if (
                 origins.Before(new(after.Id, column.Member)) is { } was
-                && before.Column(was) is { } old
+                && Counterpart(was, column) is { } old
             )
             {
                 _pairs.Add(new ColumnPair(old, column));
@@ -36,6 +36,46 @@ internal sealed class ColumnComparison
     }
 
     public IReadOnlyList<ColumnPair> Pairs => _pairs;
+
+    // The column of the member that held the same part of the key, under the name that the part had then.
+    private PhysicalColumn? Counterpart(string member, PhysicalColumn column)
+    {
+        var columns = _before.Columns.Where(x => x.Member == member).ToList();
+        var same = columns.FirstOrDefault(x => x.Part == column.Part);
+
+        if (same is not null || column.Part.Length == 0)
+        {
+            return same;
+        }
+
+        var target = _after.ForeignKeys.FirstOrDefault(x => x.Member == column.Member)?.TargetId;
+
+        return target is { } id && _origins.Before(new(id, column.Part)) is { } part
+            ? columns.FirstOrDefault(x => x.Part == part)
+            : null;
+    }
+
+    // A member that stays and is held by other columns than it was: nothing says what the new ones hold.
+    private string? RearrangedMember()
+    {
+        foreach (var member in _after.Columns.GroupBy(x => x.Member))
+        {
+            if (_origins.Before(new(_after.Id, member.Key)) is not { } was)
+            {
+                continue;
+            }
+
+            var held = _before.Columns.Count(x => x.Member == was);
+            var paired = _pairs.Count(x => x.After.Member == member.Key);
+
+            if (held > 0 && (held > 1 || member.Count() > 1) && (paired < held || paired < member.Count()))
+            {
+                return $"'{member.Key}' is held by other columns than it was; write it with 'declare'";
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>The new name of each column of the table as it was; one that goes has a name that no column has.</summary>
     public IReadOnlyDictionary<string, string> Renames =>
@@ -57,6 +97,11 @@ internal sealed class ColumnComparison
     public string? Write(OrderedChanges changes)
     {
         var table = _after.Table;
+
+        if (RearrangedMember() is { } rearranged)
+        {
+            return rearranged;
+        }
 
         foreach (var column in _before.Columns.Where(x => _pairs.All(y => y.Before != x)))
         {

@@ -180,7 +180,7 @@ internal sealed class ConstraintChanges
 
         var owner = renamed.Properties.FirstOrDefault(x => x.Constraints.Contains(declaration));
 
-        return renamed.NameOf(declaration, owner, _convention);
+        return renamed.NameOf(declaration, owner, _pair.Source.Targets, _convention);
     }
 
     private bool HasTwin(ComparedConstraint constraint) =>

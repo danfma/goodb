@@ -43,6 +43,10 @@ internal sealed class ForeignKeysInDatabase
                 table is null
                 || member is null
                 || (wanted is not null && wanted.TargetId != inDatabase.TargetId)
+                || (
+                    wanted is not null
+                    && wanted.Definition.Columns.Count != inDatabase.Definition.Columns.Count
+                )
                 || Retypes(columns, key.Entity, member)
                 || inDatabase.TargetMembers.Any(x => Retypes(columns, inDatabase.TargetId, x))
             )

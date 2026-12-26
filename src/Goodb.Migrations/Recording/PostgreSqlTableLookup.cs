@@ -72,7 +72,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session)
             return new TableFindings(missing, notes);
         }
 
-        foreach (var (_, column) in table.Columns)
+        foreach (var (_, column, _) in table.Columns)
         {
             var isKept = !isLive || keptColumns.Contains(column.Name);
             string[] names = [schema, name, column.Name];

@@ -69,6 +69,55 @@ internal sealed class ReferenceBindings
         }
     }
 
+    /// <summary>
+    /// What the columns of an entity as written are read from: its own declaration and every entity it reaches. A
+    /// reference that is not bound yet means the entity of its name in the module of the owner.
+    /// </summary>
+    public ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model)
+    {
+        var declared = new List<EntityModel> { model };
+        var reached = new HashSet<ReplayedEntity>();
+        var pending = new Queue<ReplayedEntity>();
+
+        foreach (var reference in EntityColumns.ToOne(model))
+        {
+            var bound = TargetOf(owner, reference.Name);
+
+            if (bound?.Name == reference.TargetEntity)
+            {
+                pending.Enqueue(bound);
+            }
+            else if (owner.Module.Entities.TryGetValue(reference.TargetEntity, out var named))
+            {
+                pending.Enqueue(named);
+            }
+        }
+
+        while (pending.Count > 0)
+        {
+            var target = pending.Dequeue();
+
+            // The owner stands as it is written, which a reference to itself reads.
+            if (target == owner || !reached.Add(target))
+            {
+                continue;
+            }
+
+            declared.Add(target.Model);
+            var key = EntityColumns.KeyMemberNames(target.Model);
+
+            foreach (var part in EntityColumns.ToOne(target.Model))
+            {
+                if (key.Contains(part.Name) && TargetOf(target, part.Name) is { } next)
+                {
+                    pending.Enqueue(next);
+                }
+            }
+        }
+
+        return ReferenceTargets.Of(declared);
+    }
+
     /// <summary>The members that mean that entity, in the order their entities were created.</summary>
     public IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target) =>
         _referrers.TryGetValue(target, out var found)

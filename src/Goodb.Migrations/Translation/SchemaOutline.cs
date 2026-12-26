@@ -55,7 +55,7 @@ internal static class SchemaOutline
 
         yield return $"entity {entity}, table {table.Table.Schema}.{table.Table.Name}";
 
-        foreach (var (member, column) in table.Columns)
+        foreach (var (member, column, _) in table.Columns)
         {
             var optionality = column.NotNull ? "required" : "optional";
 

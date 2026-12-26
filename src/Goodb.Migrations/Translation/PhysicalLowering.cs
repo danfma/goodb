@@ -95,6 +95,7 @@ internal static class PhysicalLowering
         );
 
         var (columns, foreignKeys) = Resolved(model, lowered, references, referred, convention);
+        var held = PartsOf(references, referred, convention);
 
         var declared = lowered with
         {
@@ -110,8 +111,12 @@ internal static class PhysicalLowering
             entity.Module,
             declared,
             [
-                .. columns.Select(x => new PhysicalColumn(x.Member!, x)),
-                .. kept.Select(x => new PhysicalColumn(x.Member, Column(x, convention))),
+                .. columns.Select(x => new PhysicalColumn(
+                    x.Member!,
+                    x,
+                    held.TryGetValue(x.Name, out var part) ? part : string.Empty
+                )),
+                .. kept.SelectMany(x => Columns(x, convention)),
             ],
             [.. DerivedNames.Kept(declared), .. UniquesOf(kept)],
             entity.IsKept
@@ -120,6 +125,18 @@ internal static class PhysicalLowering
             foreignKeys
         );
     }
+
+    // The part of the key that each column of a reference to a key of several holds, by the column.
+    private static Dictionary<string, string> PartsOf(
+        IReadOnlyList<StateReference> references,
+        ReferenceTargets referred,
+        NamingConvention convention
+    ) =>
+        references
+            .Select(x => referred.ColumnsOf(x.Member, convention))
+            .Where(x => x.Count > 1)
+            .SelectMany(x => x)
+            .ToDictionary(x => x.Column, x => x.Referenced);
 
     private static List<StateReference> ReferencesOf(
         StateEntity entity,
@@ -217,7 +234,11 @@ internal static class PhysicalLowering
             {
                 var at = columns.FindIndex(x => x.Name == part.Column);
 
-                if ((hasKey ? part.DslType : frozen?.Type) is { } type)
+                var was = parts.Count == 1
+                    ? frozen?.Type
+                    : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced)?.Type;
+
+                if ((hasKey ? part.DslType : was) is { } type)
                 {
                     columns[at] = columns[at] with { DslType = GoodbType.From(type) };
                 }
@@ -258,7 +279,7 @@ internal static class PhysicalLowering
         kept.Where(x => x.Uniques.Count > 0)
             .Select(x => new ConstraintDef(
                 ConstraintIrKind.Unique,
-                [x.Column],
+                [.. x.Parts.Select(part => part.Column)],
                 null,
                 x.Uniques[0]
             ));
@@ -317,29 +338,35 @@ internal static class PhysicalLowering
         EntityTables.Of(entity.Model, entity.Schema, convention);
 
     // A kept column is nullable and keeps the default that new rows had.
-    private static ColumnDef Column(KeptColumn kept, NamingConvention convention)
-    {
-        var member = new PropertyModel(
-            kept.Member,
-            kept.Type,
-            kept.Type,
-            IsNullable: true,
-            IsPrimary: false,
-            kept.IsConcurrency
-        )
+    private static IEnumerable<PhysicalColumn> Columns(
+        KeptColumn kept,
+        NamingConvention convention
+    ) =>
+        kept.Parts.Select(part =>
         {
-            Default = kept.Default,
-        };
+            var member = new PropertyModel(
+                kept.Member,
+                part.Type,
+                part.Type,
+                IsNullable: true,
+                IsPrimary: false,
+                kept.IsConcurrency
+            )
+            {
+                Default = kept.Default,
+            };
 
-        return new ColumnDef(
-            kept.Column,
-            GoodbType.From(kept.Type),
-            NotNull: false,
-            PrimaryKey: false,
-            ColumnDefaults.Of(member),
-            kept.Member
-        );
-    }
+            var definition = new ColumnDef(
+                part.Column,
+                GoodbType.From(part.Type),
+                NotNull: false,
+                PrimaryKey: false,
+                ColumnDefaults.Of(member),
+                kept.Member
+            );
+
+            return new PhysicalColumn(kept.Member, definition, part.Referenced);
+        });
 
     private sealed record StateReference(
         ReferenceModel Member,

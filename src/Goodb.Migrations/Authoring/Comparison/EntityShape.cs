@@ -19,13 +19,15 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <param name="SqliteTable">The name of the table on SQLite.</param>
 /// <param name="Members">The members that have a column.</param>
 /// <param name="Constraints">Every constraint that the table is created with, its key included.</param>
+/// <param name="Targets">What the columns of its references were read from.</param>
 internal sealed record EntityShape(
     string Module,
     EntityModel Model,
     TableRef Table,
     string SqliteTable,
     IReadOnlyList<MemberShape> Members,
-    IReadOnlyList<ComparedConstraint> Constraints
+    IReadOnlyList<ComparedConstraint> Constraints,
+    ReferenceTargets Targets
 )
 {
     public string Name => Model.Name;
@@ -75,7 +77,17 @@ internal sealed record MemberShape(
     string? Default,
     bool IsGenerated,
     bool IsConcurrency
-);
+)
+{
+    /// <summary>
+    /// The columns of a reference to a key of several, each with the part that it holds, of which <see cref="Column"/>
+    /// is the first; empty for a member of one column.
+    /// </summary>
+    public EquatableArray<KeptPart> Parts { get; init; } = new([]);
+
+    public IEnumerable<string> Columns =>
+        Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
+}
 
 internal enum ConstraintRole
 {
