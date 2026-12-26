@@ -124,5 +124,5 @@ internal static class MigrationChecks
     private static EquatableArray<DiagnosticInfo> Replayed(
         ImmutableArray<MigrationFile> files,
         NamingConvention convention
-    ) => new([.. MigrationCheck.OfReplay(files, convention)]);
+    ) => new([.. MigrationReplay.Run(files, convention).Diagnostics]);
 }

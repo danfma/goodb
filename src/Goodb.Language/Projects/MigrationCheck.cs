@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
@@ -55,17 +54,6 @@ internal static class MigrationCheck
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        return OfReplay(parsed, replayable.Convention);
-    }
-
-    /// <summary>What replaying the parsed migrations tells, for this and for the generator.</summary>
-    public static IEnumerable<DiagnosticInfo> OfReplay(
-        IReadOnlyList<MigrationFile> parsed,
-        NamingConvention convention
-    )
-    {
-        var replay = MigrationReplay.Run(parsed, convention);
-
-        return replay.Diagnostics.Concat(HistorySchemaRule.Problems(replay, convention));
+        return MigrationReplay.Run(parsed, replayable.Convention).Diagnostics;
     }
 }

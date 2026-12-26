@@ -20,16 +20,15 @@ internal static class HistorySchemaRule
     /// one takes the tables away, for the migration that made them there stays.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
-        ReplayResult replay,
+        IReadOnlyList<ReplayStep> steps,
+        IReadOnlyList<DiagnosticInfo> diagnostics,
         NamingConvention convention
     )
     {
         // A 'todo;' stops no statement from doing what it says, so it does not stop this rule.
-        var step = replay.Diagnostics.Any(x =>
-            x.Descriptor != DiagnosticDescriptors.UndecidedChange
-        )
+        var step = diagnostics.Any(x => x.Descriptor != DiagnosticDescriptors.UndecidedChange)
             ? null
-            : replay.Steps.FirstOrDefault(x => IsUsedBy(x.After, convention));
+            : steps.FirstOrDefault(x => IsUsedBy(x.After, convention));
 
         if (step is null)
         {
