@@ -68,7 +68,7 @@ internal sealed class ListOrder(
         return columns.Select(x =>
         {
             var type = GoodbType.From(x.DslType);
-            SqlExpr column = new ColumnExpr(alias, x.Column, type);
+            var column = (SqlExpr)new ColumnExpr(alias, x.Column, type);
 
             return new SqlOrderExpr(
                 x.IsShared && guard is not null

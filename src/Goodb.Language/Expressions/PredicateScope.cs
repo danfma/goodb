@@ -30,7 +30,7 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
 
 /// <summary>
 /// A key of several columns as an expression reads it: the entity whose key it is, each column of it, and what each one
-/// holds, as the members from the entity to the value.
+/// holds, as the column of the table of the entity that it matches.
 /// </summary>
 internal sealed record CompositeValue(
     CatalogEntity Entity,

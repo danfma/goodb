@@ -101,6 +101,7 @@ internal sealed class ReferenceBindings : IReferenceBindings
             }
 
             reached.Add(target);
+
             // A reference that shares parts reads the key, and the members of a 'unique' beside it.
             var key = EntityColumns
                 .KeyMemberNames(target.Model)
