@@ -290,7 +290,7 @@ internal sealed class ReplayedSchemaRules
                         entity.Id,
                         table,
                         unique,
-                        column.Column,
+                        column.Parts.Select(x => x.Column),
                         $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
                     )
                 );
