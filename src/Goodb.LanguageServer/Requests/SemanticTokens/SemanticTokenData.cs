@@ -16,7 +16,7 @@ internal static class SemanticTokenData
             var span = name.Location.TextSpan;
 
             // Names do not overlap, and LSP does not take tokens that do.
-            if (TokenLegend.ClassOf(name.Kind) is not { } token || span.Start < end)
+            if (TokenLegend.ClassOf(name) is not { } token || span.Start < end)
             {
                 continue;
             }

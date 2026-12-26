@@ -13,6 +13,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile
+      Include="../Goodb.Language.Tests/Names/RepositoryProjects.cs"
+      Link="Highlighting/RepositoryProjects.cs"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Goodb.LanguageServer/Goodb.LanguageServer.csproj" />
   </ItemGroup>
 </Project>

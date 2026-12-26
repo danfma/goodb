@@ -1,0 +1,13 @@
+[
+  { "token_type": "namespace", "style": ["variable"] },
+  { "token_type": "type", "token_modifiers": ["defaultLibrary"], "style": ["type.builtin", "type"] },
+  { "token_type": "type", "style": ["type"] },
+  { "token_type": "parameter", "style": ["variable.special", "variable"] },
+  { "token_type": "variable", "token_modifiers": ["readonly"], "style": ["variable.special", "variable"] },
+  { "token_type": "variable", "style": ["variable"] },
+  { "token_type": "property", "style": ["property"] },
+  { "token_type": "function", "token_modifiers": ["defaultLibrary"], "style": ["function.builtin", "function"] },
+  { "token_type": "function", "style": ["function"] },
+  { "token_type": "method", "style": ["function"] },
+  { "token_type": "decorator", "style": ["attribute"] }
+]
