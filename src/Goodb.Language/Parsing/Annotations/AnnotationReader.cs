@@ -97,14 +97,15 @@ internal static class AnnotationReader
     )
     {
         var definition = AnnotationCatalog.Find(annotation.Name);
-        var isKnownDatabase = DatabaseNames.Has(database.Text);
+        var named = DatabaseName.Named(database.Text);
 
-        if (!isKnownDatabase)
+        if (named is null)
         {
             tokens.Report(
                 DiagnosticDescriptors.UnknownDatabase,
                 tokens.LocationOf(database),
-                database.Text
+                database.Text,
+                DatabaseName.Listed()
             );
         }
 
@@ -123,7 +124,7 @@ internal static class AnnotationReader
 
         var unprefixed = annotation with { Text = "@" + tokens.TextFrom(name) };
 
-        if (!isKnownDatabase)
+        if (named is null)
         {
             return unprefixed;
         }
@@ -141,7 +142,7 @@ internal static class AnnotationReader
 
         return annotation with
         {
-            Database = database.Text,
+            Database = named,
         };
     }
 
