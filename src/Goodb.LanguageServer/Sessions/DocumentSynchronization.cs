@@ -42,6 +42,20 @@ internal sealed class DocumentSynchronization(
         }
     }
 
+    /// <summary>The open document of that name.</summary>
+    public Document? Find(DocumentUri uri) => _state.Find(uri);
+
+    /// <summary>Has a question answered from the analysis of the documents as they are now.</summary>
+    public void Ask(ISnapshotQuestion question)
+    {
+        Diagnose();
+        diagnosis.Ask(question);
+    }
+
+    /// <summary>Takes back the questions that are still waiting and that <paramref name="isWithdrawn"/>.</summary>
+    public IReadOnlyList<ISnapshotQuestion> Withdraw(Predicate<ISnapshotQuestion> isWithdrawn) =>
+        diagnosis.Withdraw(isWithdrawn);
+
     /// <summary>Has what changed diagnosed.</summary>
     public void Diagnose()
     {

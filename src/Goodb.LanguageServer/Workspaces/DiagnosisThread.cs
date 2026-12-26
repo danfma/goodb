@@ -5,7 +5,8 @@ namespace Goodb.LanguageServer.Workspaces;
 /// <summary>
 /// Diagnoses on a thread of its own, so that the client is answered meanwhile. A newer state cancels the diagnosis that
 /// runs, whose answer would be of no use; but not two in a row, or one who types faster than a diagnosis takes would
-/// never be answered.
+/// never be answered. The questions about a snapshot are answered on this thread too, once no state waits: what they
+/// read is not of two threads, and they go as deep into a text as a diagnosis does.
 /// </summary>
 internal sealed class DiagnosisThread : IDisposable
 {
@@ -21,7 +22,10 @@ internal sealed class DiagnosisThread : IDisposable
     private readonly Thread _thread;
     private readonly object _gate = new();
 
+    private readonly List<ISnapshotQuestion> _questions = [];
+
     private WorkspaceState? _next;
+    private WorkspaceSnapshot _snapshot = WorkspaceSnapshot.Empty;
     private CancellationTokenSource? _running;
     private bool _wasCancelled;
     private bool _isStopped;
@@ -49,6 +53,28 @@ internal sealed class DiagnosisThread : IDisposable
         }
     }
 
+    /// <summary>Has a question answered from the analysis of what was taken before it.</summary>
+    public void Ask(ISnapshotQuestion question)
+    {
+        lock (_gate)
+        {
+            _questions.Add(question);
+            Monitor.Pulse(_gate);
+        }
+    }
+
+    /// <summary>Takes back the questions that are still waiting and that <paramref name="isWithdrawn"/>.</summary>
+    public IReadOnlyList<ISnapshotQuestion> Withdraw(Predicate<ISnapshotQuestion> isWithdrawn)
+    {
+        lock (_gate)
+        {
+            var withdrawn = _questions.FindAll(isWithdrawn);
+            _questions.RemoveAll(isWithdrawn);
+
+            return withdrawn;
+        }
+    }
+
     /// <summary>Ends the thread; nothing is told after this returns, unless the diagnosis does not end.</summary>
     public void Dispose()
     {
@@ -64,17 +90,35 @@ internal sealed class DiagnosisThread : IDisposable
 
     private void Run()
     {
-        while (WaitForNext() is var (state, running))
+        while (WaitForNext() is { } next)
         {
-            using (running)
+            if (next.Question is { } question)
             {
-                Diagnose(state, running.Token);
+                Answer(question);
 
-                lock (_gate)
-                {
-                    _running = null;
-                }
+                continue;
             }
+
+            using var running = next.Running!;
+            Diagnose(next.State!, running.Token);
+
+            lock (_gate)
+            {
+                _running = null;
+            }
+        }
+    }
+
+    private void Answer(ISnapshotQuestion question)
+    {
+        try
+        {
+            question.Answer(_snapshot);
+        }
+        catch (Exception exception)
+        {
+            _log.Write($"A request failed: {exception}");
+            question.Fail(exception);
         }
     }
 
@@ -83,7 +127,7 @@ internal sealed class DiagnosisThread : IDisposable
     {
         try
         {
-            _diagnosis.Run(state, cancellationToken);
+            _snapshot = _diagnosis.Run(state, cancellationToken);
             Remember(wasCancelled: false, state);
         }
         catch (OperationCanceledException)
@@ -94,6 +138,7 @@ internal sealed class DiagnosisThread : IDisposable
         {
             _log.Write($"The diagnosis failed, and starts over: {exception}");
             _diagnosis.StartOver();
+            _snapshot = WorkspaceSnapshot.Empty;
             Remember(wasCancelled: false, state);
         }
     }
@@ -112,12 +157,12 @@ internal sealed class DiagnosisThread : IDisposable
         }
     }
 
-    // Null when the thread is to end.
-    private (WorkspaceState State, CancellationTokenSource Running)? WaitForNext()
+    // Null when the thread is to end. A state comes before the questions, which are about it.
+    private Work? WaitForNext()
     {
         lock (_gate)
         {
-            while (_next is null && !_isStopped)
+            while (_next is null && _questions.Count == 0 && !_isStopped)
             {
                 Monitor.Wait(_gate);
             }
@@ -127,11 +172,18 @@ internal sealed class DiagnosisThread : IDisposable
                 return null;
             }
 
-            var next = _next!;
-            _next = null;
-            _running = new CancellationTokenSource();
+            if (_next is { } next)
+            {
+                _next = null;
+                _running = new CancellationTokenSource();
 
-            return (next, _running);
+                return new Work(next, _running, Question: null);
+            }
+
+            var question = _questions[0];
+            _questions.RemoveAt(0);
+
+            return new Work(State: null, Running: null, question);
         }
     }
 
@@ -142,4 +194,11 @@ internal sealed class DiagnosisThread : IDisposable
 
         return diagnosing;
     }
+
+    // A state to diagnose, with what gives it up, or a question to answer.
+    private sealed record Work(
+        WorkspaceState? State,
+        CancellationTokenSource? Running,
+        ISnapshotQuestion? Question
+    );
 }
