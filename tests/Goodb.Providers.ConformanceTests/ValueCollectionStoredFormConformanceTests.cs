@@ -91,6 +91,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
         ("alarms", "{01:02:03,00:00:00,23:59:59.999999}", "{04:05:06.007008}"),
     ];
 
+    // As those of PostgreSQL above.
     private static readonly (string Column, string First, string Second)[] StoredOnSqlite =
     [
         (
