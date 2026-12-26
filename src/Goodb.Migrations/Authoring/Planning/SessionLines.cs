@@ -54,7 +54,10 @@ internal sealed class SessionLines(
         {
             yield return new ChangeLine(
                 string.Empty,
-                ["The schema no longer declares this session value. To remove it, write:", $"drop session {value.Name};"]
+                [
+                    "The schema no longer declares this session value. To remove it, write:",
+                    $"drop session {value.Name};",
+                ]
             );
         }
     }

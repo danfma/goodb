@@ -16,6 +16,7 @@ Trying Goodb in code:
 - Learn the [GoodbQL schema language](guides/goodbql-schema.md).
 - Learn [queries and mutations](guides/queries-and-mutations.md).
 - Group writes with [sessions and transactions](guides/sessions-and-transactions.md).
+- Keep tenants apart with [session values and policies](guides/multi-tenancy.md).
 - Check [naming and generated code](guides/naming-and-generated-code.md).
 - Change a database with [migrations](guides/migrations.md).
 - Map a schema onto an [existing database](guides/existing-databases.md).
@@ -34,6 +35,7 @@ Reviewing or contributing:
 - [GoodbQL schema guide](guides/goodbql-schema.md)
 - [Queries and mutations guide](guides/queries-and-mutations.md)
 - [Sessions and transactions](guides/sessions-and-transactions.md)
+- [Multi-tenancy](guides/multi-tenancy.md)
 - [Naming and generated code](guides/naming-and-generated-code.md)
 - [Language server in Zed](guides/language-server-zed.md)
 - [Migrations](guides/migrations.md)

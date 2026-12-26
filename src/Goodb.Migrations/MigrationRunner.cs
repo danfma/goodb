@@ -94,13 +94,7 @@ public static class MigrationRunner
 
         if (RefusalOfSession(current) is { } isolated)
         {
-            return new CreateResult(
-                false,
-                null,
-                null,
-                Array.Empty<UnsupportedChange>(),
-                isolated
-            );
+            return new CreateResult(false, null, null, Array.Empty<UnsupportedChange>(), isolated);
         }
 
         var chain = MigrationChain.Load(migrationsDir);

@@ -44,6 +44,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | PostgreSQL provider | **Implemented** | |
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
+| Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `@postgres::policy` without isolation. The `goodb migration` command refuses them. See [multi-tenancy](guides/multi-tenancy.md). |
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
 | Migrations engine (`Goodb.Migrations`): create, apply, baseline, status, dry run | **Partial** | Applies and baselines on PostgreSQL only; SQLite gets a dry run. Forward only. |
 | `goodb` command-line tool | **Partial** | `create` and `status` read the schema of the compiled project; `apply` and `baseline` are for PostgreSQL. See [migrations](guides/migrations.md). |

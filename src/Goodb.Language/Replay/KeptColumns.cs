@@ -35,7 +35,10 @@ internal static class KeptColumns
             EntityColumns.ValueColumn(property, convention),
             property.DslType,
             // A default of the session is not kept: nothing sets the value for a column that no program names.
-            property.Default?.Session is null ? property.Default : null,
+            property.Default?.Session
+                is null
+                ? property.Default
+                : null,
             property.IsConcurrency,
             Target: null,
             UniquesOverAlone(

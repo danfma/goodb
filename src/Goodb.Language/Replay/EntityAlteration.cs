@@ -216,9 +216,7 @@ internal sealed class EntityAlteration
 
         var model = Model.With(change.Member.Parsed);
 
-        if (
-            RefuseRestoring(change, kept, target, model) || RefuseSessionReads(model, location)
-        )
+        if (RefuseRestoring(change, kept, target, model) || RefuseSessionReads(model, location))
         {
             return false;
         }
@@ -563,7 +561,13 @@ internal sealed class EntityAlteration
 
         var left = Model.Policies.ToList();
         left.Remove(found);
-        Replace(Model with { Policies = new EquatableArray<PolicyModel>([.. left]) }, change.Location);
+        Replace(
+            Model with
+            {
+                Policies = new EquatableArray<PolicyModel>([.. left]),
+            },
+            change.Location
+        );
 
         return true;
     }

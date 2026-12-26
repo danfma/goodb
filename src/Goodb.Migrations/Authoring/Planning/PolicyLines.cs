@@ -64,7 +64,10 @@ internal sealed class PolicyLines
             yield return names > 1
                 ? new ChangeLine(
                     string.Empty,
-                    ["This policy has another name than the one that stays; decide, then write:", line]
+                    [
+                        "This policy has another name than the one that stays; decide, then write:",
+                        line,
+                    ]
                 )
                 : new ChangeLine(line);
         }

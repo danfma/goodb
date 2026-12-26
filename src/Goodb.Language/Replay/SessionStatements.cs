@@ -1,6 +1,6 @@
 using System.Linq;
-using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -30,7 +30,12 @@ internal static class SessionStatements
 
         module.Put(new ReplayedSession(declared));
 
-        if (!migration.RefuseForEach(SessionRules.ProblemsOfValues(migration.Database), declared.Location))
+        if (
+            !migration.RefuseForEach(
+                SessionRules.ProblemsOfValues(migration.Database),
+                declared.Location
+            )
+        )
         {
             return true;
         }
@@ -68,7 +73,12 @@ internal static class SessionStatements
 
         module.Put(new ReplayedSession(declared));
 
-        if (!migration.RefuseForEach(SessionRules.ProblemsOfValues(migration.Database), declared.Location))
+        if (
+            !migration.RefuseForEach(
+                SessionRules.ProblemsOfValues(migration.Database),
+                declared.Location
+            )
+        )
         {
             return true;
         }
@@ -89,8 +99,10 @@ internal static class SessionStatements
         }
 
         if (
-            module.Entities.Values.OrderBy(x => x.Id).FirstOrDefault(x => x.Model.Reads(statement.Name))
-            is { } reader
+            module
+                .Entities.Values.OrderBy(x => x.Id)
+                .FirstOrDefault(x => x.Model.Reads(statement.Name)) is
+            { } reader
         )
         {
             migration.Refuse(

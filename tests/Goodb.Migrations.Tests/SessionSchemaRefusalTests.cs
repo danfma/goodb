@@ -16,7 +16,15 @@ public class SessionSchemaRefusalTests
                 new TableSnapshot(
                     "app",
                     "note",
-                    [new ColumnSnapshot("id", "Int", NotNull: true, PrimaryKey: true, Default: null)],
+                    [
+                        new ColumnSnapshot(
+                            "id",
+                            "Int",
+                            NotNull: true,
+                            PrimaryKey: true,
+                            Default: null
+                        ),
+                    ],
                     []
                 )
                 {
@@ -30,8 +38,16 @@ public class SessionSchemaRefusalTests
     {
         using var directory = new Authoring.TemporaryDirectory();
 
-        var refused = MigrationRunner.Create(Schema(readsSession: true), directory.Migrations, "create");
-        var written = MigrationRunner.Create(Schema(readsSession: false), directory.Migrations, "create");
+        var refused = MigrationRunner.Create(
+            Schema(readsSession: true),
+            directory.Migrations,
+            "create"
+        );
+        var written = MigrationRunner.Create(
+            Schema(readsSession: false),
+            directory.Migrations,
+            "create"
+        );
 
         await Assert.That(refused.Created).IsFalse();
         await Assert.That(refused.Refusal).Contains("\"app\".\"note\"");
@@ -44,7 +60,11 @@ public class SessionSchemaRefusalTests
         using var directory = new Authoring.TemporaryDirectory();
         MigrationRunner.Create(Schema(readsSession: false), directory.Migrations, "create");
 
-        var refused = MigrationRunner.Create(Schema(readsSession: true), directory.Migrations, "isolate");
+        var refused = MigrationRunner.Create(
+            Schema(readsSession: true),
+            directory.Migrations,
+            "isolate"
+        );
 
         await Assert.That(refused.Refusal).IsNotNull();
     }

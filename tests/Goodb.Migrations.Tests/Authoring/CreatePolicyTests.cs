@@ -12,8 +12,7 @@ public class CreatePolicyTests
     private static string Schema(string annotations, string members = Member) =>
         $"{Session} {annotations} entity Note {{ id: Int @primary; level: Int; {members} }}";
 
-    private static string First(string annotations) =>
-        Schemas.Created([], Schema(annotations));
+    private static string First(string annotations) => Schemas.Created([], Schema(annotations));
 
     [Test]
     public async Task The_first_migration_declares_the_value_and_the_policy()
@@ -97,10 +96,7 @@ public class CreatePolicyTests
     [Test]
     public async Task A_member_that_a_staying_policy_reads_stays_too()
     {
-        var text = Schemas.Created(
-            [First(Tenant)],
-            Schema(string.Empty, members: string.Empty)
-        );
+        var text = Schemas.Created([First(Tenant)], Schema(string.Empty, members: string.Empty));
 
         await Assert.That(Running(text).Any(x => x.Contains("keep"))).IsFalse();
         await Assert.That(Lines(text)).Contains("// keep tenant_id;");
@@ -128,8 +124,7 @@ public class CreatePolicyTests
         await Assert.That(Running(gone).Any(x => x.Contains("drop session"))).IsFalse();
     }
 
-    private static string[] Lines(string text) =>
-        [.. text.Split('\n').Select(x => x.Trim())];
+    private static string[] Lines(string text) => [.. text.Split('\n').Select(x => x.Trim())];
 
     // The lines that are no comment, which are those that change the database.
     private static IEnumerable<string> Running(string text) =>

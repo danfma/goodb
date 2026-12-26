@@ -1,0 +1,159 @@
+# Multi-Tenancy With Session Values And Policies
+
+**SQLite does not isolate tenants.** A schema with `@postgres::policy` runs on SQLite, and every session there reads and
+writes the rows of every tenant. Only PostgreSQL holds a policy. If other databases must never run without it, write
+`@policy`, which SQLite refuses.
+
+## The Schema
+
+```goql
+module school;
+
+session tenant_id: Uuid;
+
+@postgres::policy(tenant_id == session::tenant_id)
+trait TenantOwned {
+  tenant_id: Uuid @default(session::tenant_id);
+}
+
+entity Student extending TenantOwned {
+  id: Uuid @primary;
+  name: String;
+}
+```
+
+- `session tenant_id: Uuid;` declares a value that a session holds. The setting of the database is `school.tenant_id`;
+  `@setting("app.tenant_id")` after the type names another one, for a database that already has policies of this kind.
+  The type is a value type, without `?`.
+- `session::tenant_id` reads it, in `@policy`, `@default` and units.
+- `@postgres::policy(condition)` holds on PostgreSQL only. `@policy(condition)` has to hold on every database. The
+  condition is what `@check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
+  policy.
+- A policy stands in front of an `entity`, an `abstract entity` or a `trait`. It governs reads and writes.
+- All the policies that an entity declares or inherits are **one** policy, joined with `AND`: a second one narrows.
+
+```goql
+session clearance: Int;
+
+@postgres::policy(level <= session::clearance)
+entity Secret extending TenantOwned {   // its own tenant, and no higher than its clearance
+  id: Int @primary;
+  level: Int;
+}
+```
+
+## The Program
+
+The generator writes one record for the session values of each module, with every property `required`:
+
+```csharp
+var sessions = GoodbPostgres.CreateSessionFactory(applicationConnectionString);
+
+await using var session = await sessions.OpenSessionAsync(new SchoolSessionValues { TenantId = tenant });
+var students = session.ListStudents(); // the students of this tenant
+```
+
+Take the tenant from what you have authenticated, never from what the request says about itself. The values stay for the
+life of the session; open another session for another tenant. A program with session values in several modules passes a
+list of records.
+
+A session without values **throws**, before anything is sent, on a unit that touches a policed entity or uses
+`session::`, and on `GetAsync` of such an entity. It does not give an empty result.
+
+The values are sent as `set_config(name, value, true)` in front of every statement, in the same batch. They last for that
+transaction only, so nothing stays on a pooled connection, behind PgBouncer in transaction mode as well.
+
+An `insert` that leaves out a member with `@default(session::name)` writes the value of the session.
+
+## The Roles
+
+A superuser, a role with `BYPASSRLS` and **the owner of a table** are not held by a policy. Use two roles:
+
+- one that owns the tables and applies the schema or the migrations;
+- one that the application connects with.
+
+```sql
+CREATE ROLE app LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA school TO app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA school TO app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA school GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app; -- tables to come
+```
+
+Run `ALTER DEFAULT PRIVILEGES` as the role that will create the tables. Grant no `TRUNCATE`: policies do not apply to it.
+
+The first use of a policed entity in a data source asks the database and **throws** when the role is not held, when the
+table has no policy of the expected name, or when another permissive policy of the table applies to the role (PostgreSQL
+would join them with `OR`). A good answer is kept for the life of the data source: a policy dropped later, or a role
+given `BYPASSRLS` later, is not noticed until the program starts again.
+
+The refusal of a role that no policy holds can be turned off, for a tool that has to see every tenant:
+
+```csharp
+var sessions = GoodbPostgres.CreateSessionFactory(
+    ownerConnectionString,
+    new PostgreSqlPolicyOptions { DangerouslyAllowRoleThatBypassesPolicies = true });
+```
+
+## Tables, References And Unique Values
+
+`EnsureCreatedAsync` creates each table and its policy in one transaction. It leaves a table that exists as it is.
+
+PostgreSQL checks foreign keys **without** policies. A reference to a policed entity by its id alone lets one tenant
+point at a row of another. Put the tenant in the reference and in the key that it refers to:
+
+```goql
+@unique(tenant_id, id)
+entity Student extending TenantOwned {
+  id: Uuid @primary;
+}
+
+entity Mark extending TenantOwned {
+  id: Uuid @primary;
+  student: Student(tenant_id: tenant_id);
+}
+```
+
+The build warns about a reference without them (`ORM360`). It warns about a `@unique` without the members that the policy
+compares (`ORM361`): a refused insert would tell that the value exists in another tenant. Only `member == session::name`,
+alone or joined by `&&`, counts as comparing a member.
+
+## Migrations
+
+The Goodb Migration Language (`.goml`, `Goodb.Migrations`, a library) writes and applies session values and policies:
+
+- `create` writes what narrows: a new table with its policy, a policy added to an entity.
+- `create` never removes or changes a policy by itself. It writes that as a comment for you to decide.
+- `remove @postgres::policy(…);` is destructive: `apply` needs `allowDestructive`.
+- `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
+- `status` compares the schema with the migrations, not with the database.
+
+The `goodb migration` command cannot hold a policy yet. It **refuses** a schema that has a policy or a session default.
+
+## SQLite
+
+| The entity has | What happens on SQLite |
+| --- | --- |
+| `@policy` | applying the schema and running a unit over it are refused, with an error that names `@postgres::policy` |
+| `@postgres::policy` | everything runs, **without the isolation** |
+| both | refused, as with `@policy` |
+
+`session::name` works in units and in `@default`: the value of the session is bound as a parameter, and a session
+without values throws. A column has no default of the database for it.
+
+Tests that run on SQLite prove nothing about isolation. Test it on PostgreSQL, with the role of the application, and two
+tenants.
+
+## What Is Not Protected
+
+- **The owner of the tables**, superusers and roles with `BYPASSRLS`.
+- **Whoever can send SQL as the application's role.** The policy trusts the value that the connection sets: that SQL can
+  set any tenant. A SQL injection in your own SQL is a way to every tenant.
+- **SQL of your own** (`sql` blocks of migrations, a driver used beside Goodb): a statement that sets no value reads no
+  row of a policed table, and one that sets the wrong value reads another tenant's.
+- **Foreign keys**: checked without policies.
+- **Unique and primary key values**: a conflict tells that a value exists, whoever owns it. A key that a client chooses
+  can be probed; generated UUIDs make that useless.
+- **Views and functions** that run as their owner (`SECURITY DEFINER`, and views without `security_invoker`) read past
+  the policy.
+- **Timing** and other side channels: a query can take longer because of rows that it does not give.
+- **SQLite**, with `@postgres::policy`.

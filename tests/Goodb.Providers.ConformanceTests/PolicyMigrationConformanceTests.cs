@@ -69,7 +69,9 @@ public sealed class PolicyMigrationConformanceTests
             "rename module app to school;"
         );
 
-        await Assert.That(await SeenAsync(database, "school.memo", "school", North)).IsEqualTo("1,2");
+        await Assert
+            .That(await SeenAsync(database, "school.memo", "school", North))
+            .IsEqualTo("1,2");
         await Assert.That(await SeenAsync(database, "school.memo", "school", South)).IsEqualTo("3");
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("memo.memo_policy");
     }
@@ -175,9 +177,7 @@ public sealed class PolicyMigrationConformanceTests
                 + $"GRANT SELECT ON {table} TO {role};"
         );
 
-        var setting = tenant is null
-            ? string.Empty
-            : $"SET {module}.tenant_id = '{tenant}'; ";
+        var setting = tenant is null ? string.Empty : $"SET {module}.tenant_id = '{tenant}'; ";
 
         var rows = await database.RowsAsync(
             $"SET ROLE {role}; {setting}SELECT coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM {table}"

@@ -167,7 +167,12 @@ internal sealed class ReplayedSchemaRules
         var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
         var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
         var sessions = entity.Module.SessionValues;
-        var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention, sessions);
+        var problems = DeclarationRules.ProblemsOf(
+            entity.Model,
+            stubs,
+            _database.Convention,
+            sessions
+        );
 
         if (problems.Count == 0)
         {
