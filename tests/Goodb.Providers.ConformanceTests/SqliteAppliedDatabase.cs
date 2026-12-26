@@ -119,7 +119,9 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
 
         var values = string.Join(", ", columns.Select(x => $"quote(\"{x}\")"));
 
-        return await RowsAsync($"SELECT {values} FROM \"{table}\" ORDER BY 1, 2");
+        var rows = await RowsAsync($"SELECT {values} FROM \"{table}\"");
+
+        return [.. rows.Order(StringComparer.Ordinal)];
     }
 
     public async Task<string> TableSqlAsync(string table) =>
@@ -157,6 +159,37 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
                 )
         );
 
+    /// <summary>Everything the database holds: each statement of its schema and each row of each table.</summary>
+    public async Task<List<string>> EverythingAsync()
+    {
+        var everything = await RowsAsync(
+            "SELECT type, name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY type, name"
+        );
+
+        var tables = await RowsAsync(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"
+        );
+
+        foreach (var table in tables)
+        {
+            var rows = await DataAsync(table);
+            everything.AddRange(rows.Select(x => $"{table}: {x}"));
+        }
+
+        return everything;
+    }
+
+    /// <summary>Whether a session of the data source, as one that a run had, enforces foreign keys.</summary>
+    public async Task<long> ForeignKeysOfASessionAsync()
+    {
+        await using var session = await DataSource.OpenAsync();
+
+        return await new SqliteCatalog(session).NumberAsync(
+            "PRAGMA foreign_keys",
+            CancellationToken.None
+        );
+    }
+
     public Task<List<string>> RecordedSqlAsync() =>
         RowsAsync("SELECT sql FROM goodb_migration_history ORDER BY position");
 
@@ -176,6 +209,9 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
     {
         var connection = new SqliteConnection(ConnectionString);
         await connection.OpenAsync();
+
+        // A table of a Decimal names it; nothing here sorts by it.
+        connection.CreateCollation("goodb_decimal", string.CompareOrdinal);
 
         return connection;
     }
