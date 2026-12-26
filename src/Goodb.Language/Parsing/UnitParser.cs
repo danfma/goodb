@@ -1145,6 +1145,7 @@ internal sealed partial class UnitParser
         }
 
         _said?.Covers(alias, _tokens[start], _tokens[_pos - 1]);
+
         body.Clauses.Add(
             new JoinClause(
                 alias.Text,
@@ -2881,7 +2882,8 @@ internal sealed partial class UnitParser
     private ShapeNode? ParseShapeMember(string collection, LocationInfo location)
     {
         var path = new List<string>();
-        var places = new List<LocationInfo>();
+        // Only what is asked for names looks at them: a build keeps none.
+        var places = _said is null ? null : new List<LocationInfo>();
 
         do
         {
@@ -2893,14 +2895,14 @@ internal sealed partial class UnitParser
             }
 
             path.Add(Current.Text);
-            places.Add(LocationOf(Current));
+            places?.Add(LocationOf(Current));
             _pos++;
         } while (SkipDot());
 
         return new ShapeNode(collection, true, new EquatableArray<ShapeNode>([]), location)
         {
             Member = new EquatableArray<string>([.. path]),
-            MemberLocations = new EquatableArray<LocationInfo>([.. places]),
+            MemberLocations = new EquatableArray<LocationInfo>([.. places ?? []]),
         };
     }
 

@@ -66,6 +66,8 @@ internal sealed class SavedFolders : IProjectStore
         );
     }
 
+    public bool Lists(string path) => Files.ContainsKey(path);
+
     public SavedFile Read(string path)
     {
         FilesRead.Add(path);

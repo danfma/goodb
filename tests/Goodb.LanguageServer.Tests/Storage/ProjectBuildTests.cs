@@ -101,6 +101,11 @@ public sealed class ProjectBuildTests : IDisposable
         "<Choose><When Condition=\"false\" /></Choose><PropertyGroup><RootNamespace>After</RootNamespace></PropertyGroup>",
         "After"
     )]
+    [Arguments(
+        "",
+        "<PropertyGroup><RootNamespace>Kept</RootNamespace></PropertyGroup><Choose Label=\"x\"><When Condition=\"false\" /></Choose>",
+        "Kept"
+    )]
     public async Task Reads_the_root_namespace(string shared, string own, string expected)
     {
         _project.Save("Directory.Build.props", PropertiesOf(shared));
@@ -108,6 +113,17 @@ public sealed class ProjectBuildTests : IDisposable
 
         await Assert.That(Build().RootNamespace).IsEqualTo(expected);
         await Assert.That(Build().Settings.RootNamespace).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Says_whether_a_file_is_listed_by_exactly_its_name()
+    {
+        _project.Save("n\u00e3o.goql", "module shop;\n");
+        var store = new FileSystemProjectStore(_log);
+
+        await Assert.That(store.Lists(_project.PathOf("n\u00e3o.goql"))).IsTrue();
+        await Assert.That(store.Lists(_project.PathOf("na\u0303o.goql"))).IsFalse();
+        await Assert.That(store.Lists(_project.PathOf("gone/sim.goql"))).IsFalse();
     }
 
     private static string PropertiesOf(string properties) =>

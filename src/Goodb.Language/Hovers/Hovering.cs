@@ -2,11 +2,12 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Names;
+namespace Goodb.SourceGeneration.Hovers;
 
 /// <summary>What there is to show of a name of a checked project.</summary>
 internal static class Hovering
@@ -104,7 +105,8 @@ internal static class Hovering
         return places;
     }
 
-    // A collection of entities has no column: its elements point back.
+    // A collection of entities has no column: its elements point back. A name that its module means no entity by, as
+    // one that two other modules declare, names none.
     private static IEnumerable<MemberPlace> PlacesOfElements(
         CheckedProject project,
         CheckedFile file,
@@ -113,26 +115,22 @@ internal static class Hovering
         NamingConvention convention
     )
     {
-        var found = project
-            .Files.OrderByDescending(x => x.Schema.ModuleName == file.Schema.ModuleName)
-            .SelectMany(x => x.Schema.Entities, (x, entity) => (File: x, Entity: entity))
-            .FirstOrDefault(x => !x.Entity.IsTemplate && x.Entity.Name == collection.TargetEntity);
+        var module = file.Schema.ModuleName;
+        var declared =
+            project.Entities.Repeated(module, collection.TargetEntity)
+            ?? project.Entities.Meant(collection.TargetEntity, module);
 
-        if (found.Entity is not { } element)
+        if (declared?.SeenFrom(string.Empty) is not { } element)
         {
             return [];
         }
 
-        var table = EntityTables.Of(
-            element,
-            EntityTables.SchemaOf(found.File.Schema, convention),
-            convention
-        );
+        var table = EntityTables.Of(element.Model, element.DefaultSchema, convention);
 
         return Backlinks
-            .Of(element, owner, collection)
+            .Of(element.Model, owner, collection)
             .Select(x => new MemberPlace(
-                $"{element.Name}.{x.Name}",
+                $"{element.Model.Name}.{x.Name}",
                 table.Schema!,
                 table.Name,
                 EntityColumns.ForeignKeyColumn(x, convention),

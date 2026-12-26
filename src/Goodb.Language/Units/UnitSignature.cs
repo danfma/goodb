@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Emit;
+namespace Goodb.SourceGeneration.Units;
 
 /// <summary>
 /// The declaration in C# of the method of a unit, and what it is made of: the generator writes it, and a hover shows it.
@@ -39,11 +40,13 @@ internal static class UnitSignature
     {
         var step = mutation.Terminal;
         var command = step.Command;
+
         var clr = step.Result is { } shape
             ? shape.Kind == ReturningKind.Key
                 ? KeyType(step.Root)
                 : ResultType(shape, step.Root, command.ResultTypeName)
             : "int";
+
         var optional = command.MayReturnNoRow ? "?" : string.Empty;
 
         return Declaration(

@@ -120,6 +120,13 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         );
     }
 
+    public bool Lists(string path) =>
+        Path.GetDirectoryName(path) is { } folder
+        && TryList(folder, Directory.GetFiles) is { } files
+        && files.Any(x =>
+            string.Equals(Path.GetFileName(x), Path.GetFileName(path), StringComparison.Ordinal)
+        );
+
     public SavedFile Read(string path)
     {
         try
@@ -150,6 +157,7 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         if (projectFiles.Count > 1)
         {
             var counted = Path.GetFileName(projectFiles[0]);
+
             limits.Add(
                 $"{folder} has {projectFiles.Count} project files: {counted} counts, the first by name"
             );

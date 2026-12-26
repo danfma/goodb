@@ -48,7 +48,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Migrations engine (`Goodb.Migrations`): create, apply, baseline, status, dry run | **Partial** | Applies and baselines on PostgreSQL only; SQLite gets a dry run. Forward only. |
 | `goodb` command-line tool | **Partial** | `create` and `status` read the schema of the compiled project; `apply` and `baseline` are for PostgreSQL. See [migrations](guides/migrations.md). |
 | Syntax highlighting for Zed | **Implemented** | Under `tooling/`. |
-| Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written, and the colors of the names of `.goql` files; nothing else yet. Started by the Zed extension. See [the guide](guides/language-server-zed.md). |
+| Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written and, in `.goql` files, the colors of the names, go to definition and hover; nothing else yet. Started by the Zed extension. See [the guide](guides/language-server-zed.md). |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
 | NuGet packages | **Partial** | `dotnet pack Goodb.slnx` makes them and CI proves them (`tooling/packaging/verify.sh`). Not published. |
 | NMemory provider | **Deferred** | |
