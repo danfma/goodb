@@ -144,7 +144,7 @@ internal sealed class EntityChanges
         {
             _changes.Add(
                 BlockPosition.Alteration,
-                new ChangeLine($"alter {Optional(member, hasDefault: true)};"),
+                ChangeLine.Writing("alter", Optional(member, hasDefault: true)),
                 member: member.Name
             );
             Finish(member, constraints);
@@ -156,8 +156,10 @@ internal sealed class EntityChanges
 
         _changes.Add(
             BlockPosition.Alteration,
-            new ChangeLine(
-                $"alter {text}{Fill(isFilled)};",
+            ChangeLine.Writing(
+                "alter",
+                text,
+                $"{Fill(isFilled)};",
                 isFilled ? ["Rows that exist may hold no value; give them one."] : null
             ),
             isDeclared,
@@ -194,7 +196,7 @@ internal sealed class EntityChanges
 
         _changes.Add(
             BlockPosition.Restoration,
-            new ChangeLine($"restore {text}{Fill(isFilled)};", RestoreComments(member)),
+            ChangeLine.Writing("restore", text, $"{Fill(isFilled)};", RestoreComments(member)),
             isDeclared,
             member.Name
         );
@@ -266,12 +268,12 @@ internal sealed class EntityChanges
     {
         _changes.Add(
             BlockPosition.Addition,
-            new ChangeLine($"add {Optional(member, hasDefault: false)};", comments),
+            ChangeLine.Writing("add", Optional(member, hasDefault: false), comments: comments),
             member: member.Name
         );
     }
 
-    private string Optional(MemberShape member, bool hasDefault) =>
+    private MemberText Optional(MemberShape member, bool hasDefault) =>
         DeclarationText.Member(Target.Model, member.Name, isNullable: true, hasDefault);
 
     private void AddAsDeclared(
@@ -293,7 +295,7 @@ internal sealed class EntityChanges
 
         _changes.Add(
             BlockPosition.Addition,
-            new ChangeLine($"add {text}{Fill(isFilled)};", comments),
+            ChangeLine.Writing("add", text, $"{Fill(isFilled)};", comments),
             isDeclared,
             member.Name
         );
@@ -310,7 +312,7 @@ internal sealed class EntityChanges
         }
 
         var text = DeclarationText.Member(Target.Model, member.Name);
-        _changes.Complete(new ChangeLine($"alter {text};"), needsFill);
+        _changes.Complete(ChangeLine.Writing("alter", text), needsFill);
 
         // Restating a reference takes its 'unique' away, which is an annotation of the entity.
         if (member.IsReference)

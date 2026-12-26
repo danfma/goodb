@@ -19,7 +19,7 @@ internal sealed class DeclareBlock
     /// <param name="entity">The entity.</param>
     /// <param name="statement">The statement, given that name.</param>
     public void Add(QualifiedEntityName entity, Func<string, ChangeLine> statement) =>
-        _statements.Add(new Statement(entity, name => statement(name).Lines));
+        _statements.Add(new Statement(entity, name => statement(name).Lines(2)));
 
     /// <summary>Adds an <c>alter entity</c> with those changes.</summary>
     public void Alter(QualifiedEntityName entity, IReadOnlyList<ChangeLine> changes) =>
@@ -53,7 +53,7 @@ internal sealed class DeclareBlock
                 entity,
                 name =>
                     changes
-                        .SelectMany(x => x.Lines)
+                        .SelectMany(x => x.Lines(4))
                         .Select(x => "  " + x)
                         .Prepend(head(name) + " {")
                         .Append("}")
