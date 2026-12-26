@@ -72,8 +72,8 @@ public sealed class SqliteSpecificTests
     }
 
     [Test]
-    [Arguments("Data Source={0};Mode=Memory;Cache=Shared")]
-    [Arguments("Data Source=file:{0}?mode=memory&cache=shared")]
+    [Arguments("Data Source={0};Mode=Memory;Cache=Shared;Pooling=False")]
+    [Arguments("Data Source=file:{0}?mode=memory&cache=shared;Pooling=False")]
     public async Task A_shared_database_in_memory_lives_as_long_as_its_source(string form)
     {
         await using var source = GoodbSqlite.CreateDataSource(
