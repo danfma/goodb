@@ -67,11 +67,7 @@ internal static class UnitSignature
     }
 
     /// <summary>What a statement that returns rows gives for one.</summary>
-    public static string ResultType(
-        ReturningShape shape,
-        CatalogEntity root,
-        string projectionName
-    )
+    public static string ResultType(ReturningShape shape, CatalogEntity root, string projectionName)
     {
         if (shape.Kind == ReturningKind.Scalar)
         {

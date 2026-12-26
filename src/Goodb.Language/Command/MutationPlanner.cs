@@ -222,10 +222,41 @@ internal static class MutationPlanner
             if (name is not null)
             {
                 bindings[name] = BindingType(command, root);
+
+                if (bindingLocations is not null)
+                {
+                    names?.Describe(bindingLocations[name], TypeOfResult(command, root));
+                }
             }
         }
 
         return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    // What a binding holds, as GoodbQL names it.
+    private static string TypeOfResult(CommandModel command, CatalogEntity root)
+    {
+        if (BoundResult(command, root) is not { } result)
+        {
+            return "Int";
+        }
+
+        // A composite key is named as a parameter that holds it is: by its entity (040).
+        if (result.Kind is ReturningKind.Entity or ReturningKind.Key)
+        {
+            return root.Model.Name;
+        }
+
+        var members = result.Members.Select(x =>
+        {
+            var member = root.Model.Properties.First(p => p.Name == x.Name);
+
+            return (member.Name, Type: member.DslType + (member.IsNullable ? "?" : string.Empty));
+        });
+
+        return result.Kind == ReturningKind.Scalar
+            ? members.First().Type
+            : "{ " + string.Join(", ", members.Select(x => $"{x.Name}: {x.Type}")) + " }";
     }
 
     // Where each 'with' is declared, which only an index of names asks. A name declared twice (ORM130) is planned too.

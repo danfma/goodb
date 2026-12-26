@@ -129,6 +129,10 @@ internal sealed partial class UnitParser
 
     private Token Current => _tokens[_pos];
 
+    // Says that what `name` names is declared from the token at `from` to the last one read.
+    private void Cover(Token name, int from) =>
+        _said?.Covers(name, _tokens[from], _tokens[_pos - 1]);
+
     private Token Peek() => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
 
     private bool IsKeyword(string keyword) =>
@@ -390,6 +394,7 @@ internal sealed partial class UnitParser
         var authored = Current.Text;
         var groupLocation = LocationOf(Current);
         _said?.Declare(Current, NameKind.Group);
+        _said?.Covers(Current, _tokens[_pos - 1], Current);
 
         if (!GroupName.IsSnakeCase(authored))
         {
@@ -690,6 +695,7 @@ internal sealed partial class UnitParser
     // query := 'query' snake_name '(' params? ')' '{' from where? (order by)* select '}'
     private QueryModel? ParseQuery()
     {
+        var start = _pos;
         _pos++; // 'query'
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -708,6 +714,7 @@ internal sealed partial class UnitParser
         }
 
         var parameters = ParseParameters();
+        Cover(_tokens[start + 1], start);
         DeclareScope();
 
         // Removed 002 form: `query Name(...) = select …;`.
@@ -1068,6 +1075,7 @@ internal sealed partial class UnitParser
     // let := 'let' name '=' expression
     private bool ParseLet(BlockBody body)
     {
+        var start = _pos;
         _pos++; // 'let'
 
         if (Current.Kind != TokenKind.Identifier)
@@ -1092,6 +1100,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
+        _said?.Covers(name, _tokens[start], _tokens[_pos - 1]);
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
         _names.Introduce(new ScopedName(name.Text, NameOrigin.Let, LocationOf(name)));
 
@@ -1101,6 +1110,7 @@ internal sealed partial class UnitParser
     // join := ['left'] 'join' alias 'in' Entity 'on' expression
     private bool ParseJoin(BlockBody body)
     {
+        var start = _pos;
         var isLeft = IsKeyword("left");
         _pos += isLeft ? 2 : 1;
 
@@ -1150,6 +1160,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
+        _said?.Covers(alias, _tokens[start], _tokens[_pos - 1]);
         body.Clauses.Add(
             new JoinClause(
                 alias.Text,
@@ -1298,6 +1309,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        _said?.Covers(aliasToken, aliasToken, _tokens[_pos - 1]);
         CheckAlias(aliasToken, $"from {alias} in {source[0].Text}");
 
         if (_names.TakenBecause(alias) is { } taken)
@@ -1397,6 +1409,7 @@ internal sealed partial class UnitParser
     // command  := insert Entity alias '{' assignment* '}' | update Entity alias where set '{' … '}' | delete Entity alias where
     private CommandModel? ParseMutation()
     {
+        var start = _pos;
         _pos++; // 'mutation'
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -1416,6 +1429,7 @@ internal sealed partial class UnitParser
 
         var declarationStart = _pos;
         var parameters = ParseParameters();
+        Cover(_tokens[start + 1], start);
         DeclareScope();
         CheckNoOptional(declarationStart);
 
@@ -1458,6 +1472,7 @@ internal sealed partial class UnitParser
 
             CheckBindingName(Current);
             _said?.Introduce(Current, NameKind.Binding);
+            var bindingStart = _pos;
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -1476,6 +1491,7 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            Cover(_tokens[bindingStart], bindingStart);
             bindings.Add(new WithBinding(bindingName, bound, bindingLocation));
             _bindingNames.Add(bindingName);
         }
@@ -1580,6 +1596,7 @@ internal sealed partial class UnitParser
         }
 
         _said?.Introduce(aliasToken, NameKind.RowAlias, entity);
+        _said?.Covers(aliasToken, _tokens[_pos - 3], aliasToken);
 
         var written = $"{kind.ToString().ToLowerInvariant()} {entity} {alias}";
         CheckAlias(aliasToken, written);
@@ -1873,6 +1890,8 @@ internal sealed partial class UnitParser
             }
 
             _said?.Introduce(declaration, NameKind.Parameter);
+            _said?.Covers(declaration, declaration, _tokens[_pos - 1]);
+            _said?.Describe(declaration, TypeAsWritten(parameter));
             _declared.Add(parameter);
             declarations.Add(declaration);
 
@@ -1901,6 +1920,13 @@ internal sealed partial class UnitParser
         CheckDeclarations(declarations);
 
         return parameters;
+    }
+
+    private static string TypeAsWritten(QueryParameter parameter)
+    {
+        var type = parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;
+
+        return parameter.IsOptional ? "optional " + type : type;
     }
 
     private QueryParameter? ParseParameterType(string name)

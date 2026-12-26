@@ -80,6 +80,9 @@ internal sealed class SchemaParser
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
+    // The first token of the declaration being read, its annotations included.
+    private Token _declarationStart;
+
     private SchemaParser(
         string filePath,
         string text,
@@ -134,8 +137,12 @@ internal sealed class SchemaParser
     }
 
     // Those that were read after a declaration without its ';' are of the next one, in front of its own.
-    private List<Annotation> ReadInFront(IReadOnlyList<Annotation> following) =>
-        [.. following, .. AnnotationReader.Read(_tokens)];
+    private List<Annotation> ReadInFront(IReadOnlyList<Annotation> following)
+    {
+        _declarationStart = _tokens.Current;
+
+        return [.. following, .. AnnotationReader.Read(_tokens)];
+    }
 
     // module := 'module' name annotation* ';'
     // What is wrong with the declaration itself is the UnitParser's to say: it reads the same text.
@@ -145,9 +152,11 @@ internal sealed class SchemaParser
     {
         _tokens.Advance(); // 'module'
         var name = ModuleNames.UnnamedModule;
+        Token? nameToken = null;
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
+            nameToken = _tokens.Current;
             _moduleLocation = _tokens.LocationOf(_tokens.Current);
             _tokens.Said?.Declare(_tokens.Current, NameKind.Module);
             name = _tokens.Advance().Text;
@@ -170,6 +179,11 @@ internal sealed class SchemaParser
         }
 
         _tokens.Accept(TokenKind.Semicolon);
+
+        if (nameToken is { } named)
+        {
+            _tokens.Covered(named, _declarationStart);
+        }
 
         return (name, next);
     }
@@ -334,6 +348,12 @@ internal sealed class SchemaParser
     private List<Annotation> ParseAlias(IReadOnlyList<Annotation> annotations)
     {
         var alias = AliasSyntax.Read(_tokens);
+
+        if (alias is not null)
+        {
+            _tokens.Covered(alias.Name, _declarationStart);
+        }
+
         var target = new AnnotationTarget(DeclarationKind.Alias, alias?.Name.Text ?? "…");
         DeclarationAnnotations.Read(_tokens, [.. annotations, .. alias?.Annotations ?? []], target);
 
@@ -390,6 +410,7 @@ internal sealed class SchemaParser
         members.Constraints.AddRange(declared.Constraints);
         ParseEntityBody(name, members);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
+        _tokens.Covered(nameToken, _declarationStart);
 
         if (kind.CountsOnce())
         {
@@ -489,6 +510,7 @@ internal sealed class SchemaParser
     {
         while (true)
         {
+            var first = _tokens.Current;
             var annotations = AnnotationReader.Read(_tokens);
 
             if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
@@ -505,7 +527,9 @@ internal sealed class SchemaParser
             }
             else if (_tokens.Current.Kind == TokenKind.Identifier)
             {
+                var name = _tokens.Current;
                 ParseMember(entity, annotations, members);
+                _tokens.Covered(name, first);
             }
             else
             {
@@ -637,6 +661,8 @@ internal sealed class SchemaParser
                 x => $"scalar {name} extending {written}{x}"
             );
         }
+
+        _tokens.Covered(nameToken, _declarationStart);
 
         // The base must be a known value type (ORM033 otherwise).
         if (!TypeMap.TryMap(baseType, out _))

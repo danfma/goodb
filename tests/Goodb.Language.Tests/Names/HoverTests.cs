@@ -1,0 +1,212 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Projects;
+
+namespace Goodb.SourceGeneration.Names;
+
+public sealed class HoverTests
+{
+    private const string Schema = """
+        module shop;
+
+        // Who buys.
+        // Two lines.
+        @table("customers")
+        entity Customer {
+            id: Uuid @primary;
+            /* The address. */
+            email: String @column("mail") @unique;
+            orders: Set<Order>;
+            tags: Set<String>;
+        }
+
+        trait Dated {
+            created: DateTime?;
+        }
+
+        entity Order extending Dated {
+            id: Uuid @primary;
+            buyer: Customer;
+        }
+
+        scalar Code extending String @max_length(3);
+        alias Money = Decimal;
+        """;
+
+    private const string Units = """
+        module shop;
+
+        // Finds one.
+        query by_email(email: String, limit: optional Int) {
+            from c in Customer
+            let address = c.email
+            where address == email
+            order by c.email
+            take limit when limit
+            select c
+        }
+
+        mutation place(who: Uuid) {
+            with placed = (insert Order o { o.id = who, o.buyer = who })
+            update Customer c where c.id == who set { c.email = "x" }
+        }
+        """;
+
+    [Test]
+    public async Task An_entity_shows_what_is_written_and_the_comments_above_it()
+    {
+        var hover = HoverOn(Schema, "Customer {");
+
+        await Assert
+            .That(hover.Declaration!)
+            .StartsWith("@table(\"customers\")\nentity Customer {");
+        await Assert.That(hover.Declaration!).EndsWith("tags: Set<String>;\n}");
+        await Assert.That(hover.Comment).IsEqualTo("Who buys.\nTwo lines.");
+    }
+
+    [Test]
+    public async Task A_member_names_its_column()
+    {
+        var hover = HoverOn(Schema, "email:");
+
+        await Assert.That(hover.Declaration).IsEqualTo("email: String @column(\"mail\") @unique;");
+        await Assert.That(hover.Comment).IsEqualTo("The address.");
+        await Assert.That(Told(hover.Places)).IsEqualTo("Customer shop.customers.mail");
+    }
+
+    [Test]
+    public async Task A_member_of_a_trait_names_the_column_of_each_entity_that_has_it()
+    {
+        var hover = HoverOn(Schema, "created:");
+
+        await Assert.That(Told(hover.Places)).IsEqualTo("Order shop.order.created");
+    }
+
+    [Test]
+    public async Task A_collection_of_entities_names_the_column_that_points_back()
+    {
+        var hover = HoverOn(Schema, "orders:");
+
+        await Assert.That(Told(hover.Places)).IsEqualTo("Order.buyer shop.order.buyer_id");
+        await Assert.That(hover.Places[0].IsOfElements).IsTrue();
+    }
+
+    [Test]
+    public async Task A_scalar_and_an_alias_show_their_declaration()
+    {
+        await Assert
+            .That(HoverOn(Schema, "Code extending").Declaration)
+            .IsEqualTo("scalar Code extending String @max_length(3);");
+        await Assert
+            .That(HoverOn(Schema, "Money =").Declaration)
+            .IsEqualTo("alias Money = Decimal;");
+    }
+
+    [Test]
+    public async Task A_query_shows_its_signature()
+    {
+        var hover = HoverOn(Units, "by_email(");
+
+        await Assert
+            .That(hover.Declaration)
+            .IsEqualTo("query by_email(email: String, limit: optional Int)");
+        await Assert.That(hover.Comment).IsEqualTo("Finds one.");
+        await Assert
+            .That(hover.Signature)
+            .IsEqualTo(
+                "public global::System.Collections.Generic.IAsyncEnumerable<Customer> ByEmail(string email, int? limit = default, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+    }
+
+    [Test]
+    public async Task A_parameter_a_let_and_a_with_show_their_type()
+    {
+        await Assert.That(HoverOn(Units, "address == email", 0, "email").Type).IsEqualTo("String");
+        await Assert.That(HoverOn(Units, "limit: ").Type).IsEqualTo("optional Int");
+        await Assert.That(HoverOn(Units, "address = ").Type).IsEqualTo("String");
+        await Assert
+            .That(HoverOn(Units, "address = ").Declaration)
+            .IsEqualTo("let address = c.email");
+        await Assert.That(HoverOn(Units, "placed = ").Type).IsEqualTo("Uuid");
+        await Assert
+            .That(HoverOn(Units, "placed = ").Declaration)
+            .IsEqualTo("placed = (insert Order o { o.id = who, o.buyer = who })");
+    }
+
+    [Test]
+    public async Task A_row_alias_shows_its_entity()
+    {
+        var hover = HoverOn(Units, "c in Customer");
+
+        await Assert.That(hover.Type).IsEqualTo("Customer");
+        await Assert.That(hover.Declaration).IsEqualTo("c in Customer");
+    }
+
+    [Test]
+    public async Task A_file_with_a_syntax_error_answers_for_what_was_read()
+    {
+        var broken = Units + "\nquery broken( {";
+
+        await Assert.That(HoverOn(broken, "address = ").Type).IsEqualTo("String");
+    }
+
+    [Test]
+    public async Task What_no_file_declares_has_nothing_to_show()
+    {
+        await Assert.That(Ask(Schema, "Uuid @primary", 0, null)).IsNull();
+    }
+
+    // The units are of a valid project, so that each has its plan.
+    [Test]
+    public async Task The_project_of_these_tests_is_valid()
+    {
+        var project = ProjectCheck.Run(
+            [new("/sample/schema.goql", Schema), new("/sample/units.goql", Units)],
+            RepositoryProjects.Settings
+        );
+
+        await Assert
+            .That(
+                string.Join(
+                    "\n",
+                    project.Diagnostics.Select(x => x.Descriptor.Id + " " + x.Message)
+                )
+            )
+            .IsEqualTo(string.Empty);
+    }
+
+    private static string Told(IReadOnlyList<MemberPlace> places) =>
+        string.Join(", ", places.Select(x => $"{x.Owner} {x.Schema}.{x.Table}.{x.Column}"));
+
+    private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
+        Ask(text, marker, skip, inside)
+        ?? throw new InvalidOperationException($"Nothing at {marker}");
+
+    // The hover at the start of the marker, or of 'inside' after it.
+    private static Hover? Ask(string text, string marker, int skip, string? inside)
+    {
+        List<ProjectFile> files = [new("/sample/schema.goql", Schema)];
+        var path = "/sample/schema.goql";
+
+        if (!Schema.Contains(text, StringComparison.Ordinal))
+        {
+            path = "/sample/units.goql";
+            files.Add(new ProjectFile(path, text));
+        }
+
+        var names = new NameIndex();
+        var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+        var at = text.IndexOf(marker, StringComparison.Ordinal);
+        at = inside is null ? at : text.IndexOf(inside, at, StringComparison.Ordinal);
+        var name = names.At(path, at + skip);
+
+        return name is null
+            ? null
+            : Hovering.Of(
+                project,
+                names,
+                name,
+                x => files.First(f => f.Path == x).Text,
+                NamingConvention.SnakeCase
+            );
+    }
+}

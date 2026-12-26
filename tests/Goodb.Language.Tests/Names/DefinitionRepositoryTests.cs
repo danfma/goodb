@@ -67,7 +67,9 @@ public sealed class DefinitionRepositoryTests
                 }
 
                 followed++;
-                var there = names.Of(declaration.FilePath).FirstOrDefault(x => x.Location == declaration);
+                var there = names
+                    .Of(declaration.FilePath)
+                    .FirstOrDefault(x => x.Location == declaration);
 
                 if (there?.Declaration != declaration)
                 {
