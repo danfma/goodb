@@ -337,7 +337,12 @@ internal sealed class EntityAlteration
         var from = Database.References.TargetOf(_entity, name);
         var to = WrittenTarget(model, name);
 
-        if (_migration.IsDeclared || from == to || !HasCompositeKey(from) && !HasCompositeKey(to))
+        if (_migration.IsDeclared || !HasCompositeKey(from) && !HasCompositeKey(to))
+        {
+            return false;
+        }
+
+        if (from == to && !IsOfLaterEntity(model, name))
         {
             return false;
         }
@@ -355,6 +360,13 @@ internal sealed class EntityAlteration
 
         return true;
     }
+
+    // Whether a reference is written with another name than it had, of no entity that is there: one that comes later.
+    private bool IsOfLaterEntity(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is { TargetEntity: var written }
+        && !_entity.Module.Entities.ContainsKey(written)
+        && written != Database.References.TargetOf(_entity, name)?.Name
+        && Model.References.All(x => x.Name != name || x.TargetEntity != written);
 
     private static bool HasCompositeKey(ReplayedEntity? target) =>
         target is not null && EntityColumns.HasCompositeKey(target.Model);

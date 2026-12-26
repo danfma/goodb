@@ -21,15 +21,10 @@ internal static class DroppedTargetRule
 
             foreach (var column in dropped)
             {
-                blockage.Block(
-                    pair.QualifiedName,
-                    $"`{pair.Name}.{column.Member}` referred to a {column.Target!.Name} that was dropped: its column "
-                        + "has to go first, with its data."
-                );
-
-                blockage.Block(
-                    pair.QualifiedName,
-                    $"alter entity {pair.Name} {{ drop {column.Member}; }}"
+                blockage.BlockUntilDropped(
+                    pair,
+                    column,
+                    $"referred to a {column.Target!.Name} that was dropped"
                 );
             }
         }
