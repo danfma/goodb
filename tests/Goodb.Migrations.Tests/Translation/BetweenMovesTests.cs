@@ -25,7 +25,10 @@ public sealed class BetweenMovesTests
                         + "create entity Client { @primary id: Uuid; }\n"
                         + "create entity Order { @primary id: Int; customer: Customer; }\ncreate module b;\n"
                 ),
-                Parsed(2, "rename entity a.Customer to b.Client;\nrename entity a.Order to b.Order;\n"),
+                Parsed(
+                    2,
+                    "rename entity a.Customer to b.Client;\nrename entity a.Order to b.Order;\n"
+                ),
             ],
             NamingConvention.SnakeCase
         );
