@@ -49,7 +49,7 @@ Every value is fixed in the SQL at build time. There is no hook and no code behi
 
 ### `@generated` (P-A)
 
-- **FR-001**: `@generated` goes before a member of type `Short`, `Int` or `Long` that alone is the primary key. Anywhere else is
+- **FR-001**: `@generated` goes on a member of type `Short`, `Int` or `Long` that alone is the primary key. Anywhere else is
   `ORM155`: another type, a member that is not the whole key, an optional member, a scalar, or a member that also has
   `@concurrency` or `@default`. It takes no argument.
 - **FR-002**: `ORM026` does not ask an insert for it. The key comes back wherever an insert gives the key or the row, in every

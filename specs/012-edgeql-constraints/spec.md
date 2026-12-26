@@ -295,9 +295,8 @@ entity User extending Timestamped {
 }
 ```
 
-Constraints use a **function-call, C#-attribute-style** form (`name(args)`, positional or named;
-parentheses optional for zero-arg). Annotations (`annotation name(args)`) carry metadata and are
-distinct from constraints.
+The example above is in today's syntax: the `constraint …;` and `annotation …;` blocks of this feature were replaced by
+annotations (028), written after the type of a member or a scalar and in front of an entity (038).
 
 The expression form (`check`) references the entity's own members directly (alias/column-qualified;
 no relationship navigation) — the DormantQL analogue of EdgeQL's `__subject__`.
