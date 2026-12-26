@@ -12,12 +12,12 @@ namespace Goodb.LanguageServer.Workspaces;
 /// </summary>
 internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSight sight)
 {
+    // Kept apart from those that are loaded: one without an open document would be asked for by nothing else.
+    private readonly HashSet<ProjectFolder> _failed = [];
+
     private Dictionary<DocumentUri, ProjectFolder?> _projectsByFile = [];
     private Dictionary<ProjectFolder, SavedProject> _projects = [];
     private Dictionary<DocumentUri, ProjectDiagnosis> _alone = [];
-
-    // Kept apart from those that are loaded: one without an open document would be asked for by nothing else.
-    private readonly HashSet<ProjectFolder> _failed = [];
 
     private Revision? _lookedAt;
     private Revision? _lookedAtOpenings;
@@ -150,6 +150,24 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         CancellationToken cancellationToken
     )
     {
+        if (UpToDate(folder, state, changes) is not { } project)
+        {
+            return null;
+        }
+
+        // What the client has to be asked to watch is asked for as soon as a project is known.
+        sight.Sees(project.Build);
+
+        return project.Analyze(state.Open, cancellationToken);
+    }
+
+    // The project of the folder as the disk and the client have it now; null when its project file is gone.
+    private SavedProject? UpToDate(
+        ProjectFolder folder,
+        WorkspaceState state,
+        WorkspaceChanges changes
+    )
+    {
         if (_failed.Contains(folder) && store.NearestProject(folder.Path) != folder)
         {
             _failed.Remove(folder);
@@ -157,14 +175,12 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
             return null;
         }
 
-        if (!_projects.TryGetValue(folder, out var project))
+        if (!_projects.TryGetValue(folder, out var known))
         {
-            project = SavedProject.In(folder, store, guard);
-            project.Reload();
-            _projects.Add(folder, project);
-            _failed.Remove(folder);
+            return Load(folder);
         }
-        else if (
+
+        if (
             (changes.IsDiskChanged || changes.MayMoveProjects)
             && store.NearestProject(folder.Path) != folder
         )
@@ -173,19 +189,27 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
 
             return null;
         }
-        else if (changes.IsDiskChanged)
+
+        if (changes.IsDiskChanged)
         {
-            project.Reload();
+            known.Reload();
         }
         else
         {
-            LookAgain(project, state, changes.IsReopened);
+            LookAgain(known, state, changes.IsReopened);
         }
 
-        // What the client has to be asked to watch is asked for as soon as a project is known.
-        sight.Sees(project.Build);
+        return known;
+    }
 
-        return project.Analyze(state.Open, cancellationToken);
+    private SavedProject Load(ProjectFolder folder)
+    {
+        var loaded = SavedProject.In(folder, store, guard);
+        loaded.Reload();
+        _projects.Add(folder, loaded);
+        _failed.Remove(folder);
+
+        return loaded;
     }
 
     // The text on the disk counts for a closed document, and the client may not have told that it was saved. What the

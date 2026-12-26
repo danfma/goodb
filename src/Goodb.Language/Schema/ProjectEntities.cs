@@ -186,13 +186,21 @@ internal sealed class ProjectEntities
             return;
         }
 
-        if (!_tables.TryGetValue(declared.Model.Name, out var byModule))
+        TablesNamed(declared.Model.Name)[declared.Module] = declared;
+    }
+
+    // Those of the name by their modules, kept from the first that asks.
+    private SortedDictionary<string, ProjectEntity> TablesNamed(string name)
+    {
+        if (_tables.TryGetValue(name, out var known))
         {
-            byModule = new SortedDictionary<string, ProjectEntity>(System.StringComparer.Ordinal);
-            _tables[declared.Model.Name] = byModule;
+            return known;
         }
 
-        byModule[declared.Module] = declared;
+        var added = new SortedDictionary<string, ProjectEntity>(System.StringComparer.Ordinal);
+        _tables.Add(name, added);
+
+        return added;
     }
 
     private static HashSet<string> HomonymsOf(IEnumerable<SchemaModel> files) =>

@@ -104,15 +104,8 @@ internal sealed class SchemaParser
 
     private ParseResult ParseSchema()
     {
-        var moduleName = ModuleNames.UnnamedModule;
+        var (moduleName, annotations) = ParseModuleClause();
         var entities = new List<EntityModel>();
-        var annotations = ReadInFront([]);
-
-        if (_tokens.IsKeyword("module"))
-        {
-            (moduleName, var following) = ParseModule(annotations);
-            annotations = ReadInFront(following);
-        }
 
         while (!_tokens.IsAtEnd)
         {
@@ -134,6 +127,21 @@ internal sealed class SchemaParser
             Functions = _functions,
             Extensions = _extensions,
         };
+    }
+
+    // The module of the file, unnamed where it declares none, and the annotations in front of what follows.
+    private (string Name, List<Annotation> Annotations) ParseModuleClause()
+    {
+        var annotations = ReadInFront([]);
+
+        if (!_tokens.IsKeyword("module"))
+        {
+            return (ModuleNames.UnnamedModule, annotations);
+        }
+
+        var (name, following) = ParseModule(annotations);
+
+        return (name, ReadInFront(following));
     }
 
     // Those that were read after a declaration without its ';' are of the next one, in front of its own.
