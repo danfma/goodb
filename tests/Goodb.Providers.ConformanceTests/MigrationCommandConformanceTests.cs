@@ -384,7 +384,7 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(status.Pending).IsEmpty();
     }
 
-    // What is recorded is left out of the ranges, and a drop or a history of another name is asked for.
+    // What is recorded is left out of the ranges, and a drop, another history and another folder are asked for.
     [Test]
     public async Task The_script_that_a_refused_mark_asks_for_is_of_what_is_missing()
     {
@@ -403,7 +403,8 @@ public sealed class MigrationCommandConformanceTests
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1",
-            HistorySchema.From("tracked")
+            HistorySchema.From("tracked"),
+            "db/the migrations"
         );
 
         await Assert.That((await recorder.MarkAppliedAsync("1")).Refusal).IsNull();
@@ -415,8 +416,9 @@ public sealed class MigrationCommandConformanceTests
             .That(refused.Refusal?.Message)
             .Contains(
                 "'goodb migration script --provider postgres --from 2 --to 2 --allow-destructive "
-                    + "--history-schema tracked' and 'goodb migration script --provider postgres --from 4 --to 4 "
-                    + "--history-schema tracked'"
+                    + "--history-schema tracked --migrations-dir \"db/the migrations\"' and "
+                    + "'goodb migration script --provider postgres --from 4 --to 4 "
+                    + "--history-schema tracked --migrations-dir \"db/the migrations\"'"
             );
     }
 

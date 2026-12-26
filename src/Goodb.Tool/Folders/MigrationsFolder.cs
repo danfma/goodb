@@ -56,10 +56,10 @@ internal sealed class MigrationsFolder
             && !Directory.EnumerateFiles(Path, "*.goml").Any()
         )
         {
-            Console.Error.WriteLine(
-                $"warning: '{Path}' holds JSON migrations of an earlier version, which are not read. See the guide "
-                    + "of migrations: a database that has them is taken over by 'migration baseline'."
-            );
+            ProblemPresenter.Warn([
+                $"'{Path}' holds JSON migrations of an earlier version, which are not read. See the guide "
+                    + "of migrations: a database that has them is taken over by 'migration baseline'.",
+            ]);
         }
     }
 }

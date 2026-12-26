@@ -98,7 +98,7 @@ internal static class HistoryCommands
         CancellationToken cancellationToken = default
     )
     {
-        await using var target = DatabaseTarget.Required(connection);
+        await using var target = DatabaseTarget.Existing(connection);
         var recorder = RecorderOf(target, migrationsDir, historySchema);
         var report = await recorder.BaselineAsync(through, cancellationToken);
 
@@ -136,7 +136,7 @@ internal static class HistoryCommands
             throw new CommandFailedException("Give one of --applied and --forget.");
         }
 
-        await using var target = DatabaseTarget.Required(connection);
+        await using var target = DatabaseTarget.Existing(connection);
         var recorder = RecorderOf(target, migrationsDir, historySchema);
 
         return applied
@@ -157,7 +157,8 @@ internal static class HistoryCommands
             target.Database,
             target.DataSource,
             ToolRelease.Version,
-            HistoryLocation.Of(historySchema)
+            HistoryLocation.Of(historySchema),
+            migrationsDir
         );
 
     private static async Task<MigrationStatus> ReadStatusAsync(

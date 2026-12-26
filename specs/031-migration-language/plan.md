@@ -1,6 +1,6 @@
 # Implementation Plan: The Goodb Migration Language
 
-**Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: approved by the owner on 2026-12-25; pieces A, C, D and E are next
+**Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: approved by the owner on 2026-12-25; built up to piece H (the [phases](spec.md#phases) say what is left)
 
 ## Before starting
 
@@ -45,7 +45,7 @@ src/Shared/                  a source compiled into two assemblies that have non
 which started from the text in a snapshot, went with the JSON engine in H.
 
 The types of `Goodb.Language` are internal, since they are also compiled into the generator, with `InternalsVisibleTo` for
-`Goodb.Migrations` and the tests. No test project references both the generator's internals and the library's.
+`Goodb.Migrations`, `Goodb.Tool`, the language server and the tests. No test project references both the generator's internals and the library's.
 
 ### Why a library, and why compiled into the generator
 

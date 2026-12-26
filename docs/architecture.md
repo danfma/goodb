@@ -36,7 +36,7 @@ The intended dependency direction is inward:
 
 ```text
 providers/tools/samples -> core/source generation -> abstractions
-tool -> migrations, language, providers      (it reaches their internals: InternalsVisibleTo)
+tool -> migrations, language, providers      (it reaches the internals of the first two: InternalsVisibleTo)
 migrations -> language, abstractions
 language server -> language
 ```

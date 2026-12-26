@@ -283,7 +283,8 @@ after all the others.
 
 See [`baseline`](existing-databases.md#migrations-the-baseline). `mark <migration> --applied` records one migration without
 running it, and `--forget` removes its record. Neither looks at the database. A migration of an earlier version of Goodb (a
-`.json` file) is not read: drop its history table and take the database over with `baseline`.
+`.json` file) is not read: drop its history table and take the database over with `baseline`. Neither command creates a
+SQLite database: a path without a file is refused.
 
 ## Status In CI
 

@@ -32,8 +32,8 @@ public sealed class SchemaSourceTests
     [Test]
     public async Task The_sources_of_the_assemblies_add_up_in_an_order_of_their_own()
     {
-        var planner = SchemaSnapshotRegistry.Empty with { Sources = [Planner, Shared] };
-        var agenda = SchemaSnapshotRegistry.Empty with { Sources = [Agenda] };
+        var planner = new SchemaSnapshot(1, [], []) { Sources = [Planner, Shared] };
+        var agenda = new SchemaSnapshot(1, [], []) { Sources = [Agenda] };
 
         var oneWay = SchemaSnapshotRegistry.Combine([planner, agenda]);
         var other = SchemaSnapshotRegistry.Combine([agenda, planner]);

@@ -58,6 +58,30 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
     }
 
+    // One that is mistyped would be recorded in a new database, while the real one stays without its record.
+    [Test]
+    [Arguments("mark 1 --applied", "")]
+    [Arguments("mark 1 --forget", "")]
+    [Arguments("baseline", "")]
+    [Arguments("mark 1 --applied", "file:")]
+    public async Task A_record_in_a_SQLite_file_that_is_not_there_is_refused_and_creates_none(
+        string command,
+        string form
+    )
+    {
+        using var solution = new UserSolution();
+
+        var recording = await GoodbOverAMigrationAsync(
+            solution,
+            [.. command.Split(' '), "-c", $"Data Source={form}{solution.PathOf("none.db")}"]
+        );
+
+        await Assert.That(recording.ExitCode).IsEqualTo(1).Because(recording.Transcript);
+        await Assert.That(recording.Output).DoesNotContain("Recorded");
+        await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
+        await Assert.That(File.Exists(solution.PathOf("none.db.goodb-lock"))).IsFalse();
+    }
+
     // Which file these name is not known to the tool, so it does not say that there is none.
     [Test]
     [Arguments("file:", "")]
@@ -214,11 +238,17 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(process.ExitCode).IsEqualTo(130).Because(await output + await error);
     }
 
-    private static async Task<ProcessRun> StatusOfAsync(UserSolution solution, string connection)
+    private static Task<ProcessRun> StatusOfAsync(UserSolution solution, string connection) =>
+        GoodbOverAMigrationAsync(solution, "status", "-c", connection);
+
+    private static async Task<ProcessRun> GoodbOverAMigrationAsync(
+        UserSolution solution,
+        params string[] arguments
+    )
     {
         solution.Write("migrations/0001_init.goml", "create module m;\n");
         solution.Write("migrations/migrations.lock", Locked);
 
-        return await solution.GoodbAsync(".", "migration", "status", "-c", connection);
+        return await solution.GoodbAsync(".", ["migration", .. arguments]);
     }
 }

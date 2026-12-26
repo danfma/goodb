@@ -32,10 +32,6 @@ public static class SchemaSnapshotRegistry
         }
     }
 
-    /// <summary>An empty snapshot (the "before" for the very first migration / a fresh database).</summary>
-    public static SchemaSnapshot Empty { get; } =
-        new(SchemaVersion: 1, Schemas: new List<string>(), Tables: new List<TableSnapshot>());
-
     /// <summary>Registers the snapshot of one assembly (called from generated code at module init).</summary>
     /// <param name="snapshot">The generated snapshot of its schema.</param>
     public static void Register(SchemaSnapshot snapshot)

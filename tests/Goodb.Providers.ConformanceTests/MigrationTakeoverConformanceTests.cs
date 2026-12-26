@@ -27,6 +27,9 @@ public sealed class MigrationTakeoverConformanceTests
     private const string Alone =
         "CREATE SCHEMA app; CREATE TABLE app.a (id integer CONSTRAINT a_pkey PRIMARY KEY)";
 
+    private const string WaitingForALock =
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+
     private const string Rows = "SELECT id, a_id, code FROM app.b ORDER BY id";
 
     [Test]
@@ -160,6 +163,44 @@ public sealed class MigrationTakeoverConformanceTests
         await Assert.That(applied.Applied).IsEquivalentTo(["0001_base"]);
         await Assert.That(recorded.Refusal?.Code).IsEqualTo("ORM250");
         await Assert.That(recorded.Refusal!.Message).Contains("already recorded");
+    }
+
+    // The second record waits for one of the same name, so the first is there when the baseline is cancelled.
+    [Test]
+    public async Task A_baseline_cancelled_between_two_records_leaves_none()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await database.ExecuteAsync(Alone);
+
+        var recorder = RecorderOf(database, ("base", One), ("more", "sql { SELECT 1 }"));
+        await Assert.That((await recorder.BaselineAsync(through: 2)).Refusal?.Message).IsNull();
+
+        await database.ExecuteAsync(
+            "CREATE TABLE recorded AS SELECT * FROM goodb.migration_history; DELETE FROM goodb.migration_history"
+        );
+
+        await using var holder = await database.DataSource.OpenAsync();
+        await holder.BeginAsync();
+
+        await holder.ExecuteAsync(
+            new("INSERT INTO goodb.migration_history SELECT * FROM recorded WHERE name = 'more'")
+        );
+
+        using var cancellation = new CancellationTokenSource();
+
+        var baseline = Task.Run(async () =>
+            await recorder.BaselineAsync(through: 2, cancellation.Token)
+        );
+
+        await database.WaitUntilAsync(WaitingForALock);
+        await cancellation.CancelAsync();
+
+        await Assert.That(async () => await baseline).Throws<OperationCanceledException>();
+
+        await holder.RollbackAsync();
+
+        await Assert.That(await database.RecordedAsync()).IsEmpty();
+        await Assert.That((await recorder.BaselineAsync(through: 2)).Refusal?.Message).IsNull();
     }
 
     private static async Task<RecordingReport> BaselineAsync(AppliedDatabase database) =>

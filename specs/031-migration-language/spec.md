@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Approved by the owner on 2026-12-25, with one change (`keep` removes foreign keys). Nothing of it is in `main`; [piece A](#piece-a) is on a branch.
+**Status**: Approved by the owner on 2026-12-25, with one change (`keep` removes foreign keys). Built up to [piece H](#piece-h): the commands use it, on PostgreSQL and SQLite. The [phases](#phases) say what is left.
 
 **Input**: "Replace the JSON artifacts of migrations by an intermediate language, readable and editable, from which SQL is
 made for each database when it is applied."
@@ -981,10 +981,10 @@ this database's order, since a statement's SQL depends on what stands before it.
 | Command | Does | Needs |
 | --- | --- | --- |
 | `migration create [--name n] [--empty]` | Writes the next file and the lock line; with `--empty`, only the number, the `module` line and the lock line, to be written by hand | Project |
-| `migration apply` | Runs what is pending | Database |
+| `migration apply [--allow-destructive]` | Runs what is pending | Database |
 | `migration status [--check]` | `UpToDate`, or each of `Pending`, `Drift`, `Diverged` that holds; lists kept | Database for pending and diverged; project for drift |
-| `migration script --provider p [--from n] [--to n]` | SQL for one database | Files only |
-| `migration rebase [--onto ref]` | Renumbers after another branch | Files, Git |
+| `migration script --provider p [--from n] [--to n] [--allow-destructive]` | SQL for one database | Files only |
+| `migration rebase [--onto ref] [--move name]` | Renumbers after another branch; with `--move`, puts one migration after all the others, without Git | Files, Git |
 | `migration lock` | Rewrites the hashes of the lock | Files |
 | `migration baseline [--through n]` | Records as applied, for a database that has its tables | Database |
 | `migration mark n --applied \| --forget` | Records, or forgets, one migration without running it | Database |
@@ -1448,19 +1448,18 @@ stop it, and stays, with its numbers, until a `drop coupon;`.
 | `PostgreSqlNames` | **Replaced** by the generator's `ConstraintNames` (C) |
 | `QualifiedTableName` | **Removed** (H): only the removed code used it |
 | Neutral operations (`MigrationOperation`) | **Replaced** by `DatabaseChange` (`Goodb.Migrations/Changes`), internal, as the step between a statement and SQL; the public types are removed (H) |
-| DDL renderers (PostgreSQL, SQLite) | **Stay**, extended; the SQLite rebuild is new. Their type maps and constraint rendering merge with the generator's, which they copy today |
+| DDL renderers (PostgreSQL, SQLite) | **Replaced** by the SQL of each `DatabaseChange` (`Changes`), over the generator's renderers; the SQLite rebuild is new. Removed in H |
 | A changed primary key | Generated today (`DROP` and `ADD`); becomes `declare` |
-| `MigrationRunner` | **Stays** in shape (refuse, lock, one transaction per migration, report what was applied), rewritten around names |
+| `MigrationRunner` | **Replaced** by `MigrationApplier`, of the same shape (refuse, lock, one transaction per migration, report what was applied), around names. Removed in H |
 | Database lock (`LockSchemaAsync`) | **Stays**; the new `apply` holds the same lock for its whole run |
-| Baseline and `PostgreSqlCatalog` | **Stay**, extended (`--through`, SQLite) |
+| Baseline and `PostgreSqlCatalog` | **Replaced** by `MigrationRecorder` and a lookup of tables for each database (`--through`, SQLite). Removed in H |
 | Foreign-key orphan message | **Stays**, one case of `ORM244` |
 | `MigrationArtifact`, `MigrationJson`, `MigrationChain` (parent hash, post snapshot) | **Removed**, no converter |
 | `goodb_migration_history` | `"goodb"."migration_history"`, of a new shape |
 | `IMigrationStore` (nothing implements it) and `MigrationRecord` (the history reads it) in `Abstractions` | Removed |
 | `SchemaSnapshot` in generated code | **Stays**, and gains the text of the `.goql` files and the naming convention, so that the compiled project can be compared with the replay |
 
-`goodb migration create` in `main` writes JSON artifacts, and the [guide](../../docs/guides/migrations.md) walks a reader
-through two of them. The owner's decision is that there are none to keep. A database made from them is taken over by
+Before H `goodb migration create` wrote JSON artifacts. The owner's decision is that there are none to keep. A database made from them is taken over by
 `baseline` (`ORM246` says so).
 
 ## What the present engine does badly
@@ -1544,9 +1543,9 @@ database; indexes in the schema language; databases other than PostgreSQL and SQ
 
 ## Phases
 
-Each piece lands on `main` by itself with everything green. Until H the `goodb` command keeps the JSON engine, and the new
-one is reached by tests alone, so no piece leaves a user with half a tool. **A, C, D and E come next**;
-[what their authors need](#piece-a) follows the table.
+Each piece lands on `main` by itself with everything green. Until H the `goodb` command kept the JSON engine, and the new
+one was reached by tests alone, so no piece left a user with half a tool. **L is left** (K landed with the typed literals, `ORM270` to `ORM274`);
+[what the authors of the others needed](#piece-a) follows the table.
 
 | Piece | What lands | Needs | Replaces in the present code | Proof |
 | --- | --- | --- | --- | --- |
@@ -1564,7 +1563,7 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | M | Grammars and editor support for `.goml` | D | — | `tooling/grammar` fixtures |
 
 **I is done**: `Translation/Sqlite`, `Changes/Sqlite` and `Applying/Sqlite` of `Goodb.Migrations`, beside
-`SqliteMigrationDdl`, which H removes with the other JSON engine. What it left is in the [plan](plan.md#the-databases-behind-the-ports).
+`SqliteMigrationDdl`, which H removed with the rest of the JSON engine. What it left is in the [plan](plan.md#the-databases-behind-the-ports).
 
 **G is done**, in two halves. The second makes the steps of the replay into operations (`Goodb.Migrations/Translation`),
 from the states around each statement, and adds `status`, `baseline`, `mark` and the check of the order of a database.
@@ -1870,6 +1869,7 @@ What the sections above leave open, as built:
 - **`script` needs `--provider`**: it has no connection to tell the database by. A range with no migration is an error.
 - **`--history-schema`** is the option for the schema of the history, on `apply`, `status`, `script`, `baseline` and `mark`.
 - **`mark`** takes the migration before the options.
+- **`mark` and `baseline`** refuse a SQLite file that is not there, and create none.
 - **A folder that only has `.json` files** of an earlier version gets a warning.
 - **A project whose assembly registers tables and no `.goql` text** was built before this feature and is refused by name.
 - **Assemblies under different naming conventions** are `ORM234`, which the JSON engine accepted.

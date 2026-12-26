@@ -21,16 +21,29 @@ internal sealed record RecordingReport(IReadOnlyList<string> Migrations, Migrati
 /// Writes to the history of a database what no run of a migration does: <c>baseline</c> and <c>mark</c> (031). Each
 /// holds the lock of the database, and writes in one transaction.
 /// </summary>
+/// <param name="directory">The migrations.</param>
+/// <param name="database">The database that they are for.</param>
+/// <param name="dataSource">The way to it.</param>
+/// <param name="toolVersion">What the history says that recorded.</param>
+/// <param name="historySchema">The schema of the history; the default one when not given.</param>
+/// <param name="migrationsDirectory">The directory as it was named by who asked, or null for the default one.</param>
 internal sealed class MigrationRecorder(
     ReadableDirectory directory,
     IMigrationDatabase database,
     IDataSource dataSource,
     string toolVersion,
-    HistorySchema? historySchema = null
+    HistorySchema? historySchema = null,
+    string? migrationsDirectory = null
 )
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
     private readonly PreparedDirectory _prepared = PreparedDirectory.Of(directory, database);
+
+    private readonly ScriptCommand _script = new(
+        database.Name,
+        historySchema ?? HistorySchema.Default,
+        migrationsDirectory
+    );
 
     /// <summary>
     /// Records as applied the migrations up to <paramref name="through"/>, for a database that has their tables.
@@ -271,15 +284,7 @@ internal sealed class MigrationRecorder(
             .Sequence.Migrations.Where(x => names.Contains(x.File.Name))
             .Any(x => x.Drops.Count > 0);
 
-        var destructive = drops ? " --allow-destructive" : string.Empty;
-
-        var history =
-            _historySchema == HistorySchema.Default
-                ? string.Empty
-                : $" --history-schema {_historySchema.Name}";
-
-        return $"'goodb migration script --provider {database.Name} --from {run[0].FileName.Number} "
-            + $"--to {run[^1].FileName.Number}{destructive}{history}'";
+        return $"'{_script.For(run[0].FileName.Number, run[^1].FileName.Number, drops)}'";
     }
 
     // What 'apply' refuses for what the files say is not recorded either.

@@ -1,4 +1,4 @@
-namespace Goodb.Migrations;
+namespace Goodb.Migrations.Changes.PostgreSql;
 
 /// <summary>
 /// The rows of a table that a foreign key over its columns would refuse: every column has a value, and no row of the
