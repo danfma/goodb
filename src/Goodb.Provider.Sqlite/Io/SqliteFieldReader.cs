@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
+using Goodb.StoredValues;
 using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite.Io;
@@ -33,6 +34,10 @@ internal sealed class SqliteFieldReader(SqliteDataReader reader) : IFieldReader
     public T[] GetArray<T>(int ordinal) =>
         ValueCollectionJson.ReadArray<T>(reader.GetString(ordinal));
 
+    public Dictionary<TKey, TValue> GetMap<TKey, TValue>(int ordinal)
+        where TKey : notnull =>
+        ValueCollectionJson.ReadMap<TKey, TValue>(reader.GetString(ordinal));
+
     // SQLite hands over TEXT as its UTF-8 bytes, which is what the JSON reader works on.
     public ICollectionReader GetCollection(int ordinal) =>
         new SqliteCollectionReader(reader.GetFieldValue<byte[]>(ordinal));
@@ -40,6 +45,6 @@ internal sealed class SqliteFieldReader(SqliteDataReader reader) : IFieldReader
     // Another tool may have stored a Julian day, which only the driver reads.
     private DateTime ReadInstant(int ordinal) =>
         reader.GetFieldType(ordinal) == typeof(string)
-            ? SqliteDateTimeText.Read(reader.GetString(ordinal))
+            ? StoredText.ReadMoment(reader.GetString(ordinal))
             : UtcInstant.FromStored(reader.GetDateTime(ordinal));
 }

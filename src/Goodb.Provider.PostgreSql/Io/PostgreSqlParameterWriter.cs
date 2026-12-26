@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
+using Goodb.StoredValues;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -35,6 +36,15 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 
         AddArray(index, values);
     }
+
+    public void WriteMap<TKey, TValue>(int index, IReadOnlyDictionary<TKey, TValue> entries)
+        where TKey : notnull => Write(index, ValueCollectionJson.Map(entries));
+
+    public void WriteMapKey<TKey>(int index, TKey key)
+        where TKey : notnull => Write(index, ValueCollectionJson.Key(key));
+
+    public void WriteMapValue<TValue>(int index, TValue value) =>
+        Write(index, ValueCollectionJson.Value(value));
 
     // A null among the values of a list equals no row; only a stored collection refuses it.
     private void AddArray<T>(int index, IReadOnlyCollection<T> values)

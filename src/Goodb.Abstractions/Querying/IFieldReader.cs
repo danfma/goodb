@@ -32,6 +32,18 @@ public interface IFieldReader
     /// <returns>The values.</returns>
     T[] GetArray<T>(int ordinal);
 
+    /// <summary>
+    /// Reads the <c>Map</c> of values (037) that the column at <paramref name="ordinal"/> holds. A
+    /// <see cref="System.DateTime"/>, as key or value, reads as <see cref="GetValue{T}"/> reads one. The order of the
+    /// entries is not told.
+    /// </summary>
+    /// <typeparam name="TKey">The CLR type of the keys.</typeparam>
+    /// <typeparam name="TValue">The CLR type of the values.</typeparam>
+    /// <param name="ordinal">Zero-based column ordinal.</param>
+    /// <returns>The entries.</returns>
+    System.Collections.Generic.Dictionary<TKey, TValue> GetMap<TKey, TValue>(int ordinal)
+        where TKey : notnull;
+
     /// <summary>Opens the collection that starts at <paramref name="ordinal"/> and spans one ordinal per column.</summary>
     /// <param name="ordinal">Zero-based ordinal of the collection's first column.</param>
     /// <returns>A reader over the collection's columns.</returns>

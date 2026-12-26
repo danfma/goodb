@@ -188,6 +188,13 @@ mutation price_crate(id: Long, amount: Int, price: Decimal) {
   update Crate c where c.id == id set { c.prices[amount] = price }
 }
 
+# What is bound is narrower than what the map holds, and is stored as the map's type is.
+mutation price_crate_whole(id: Long, amount: Short, price: Decimal) {
+  update Crate c where c.id == id set { c.prices[amount] = price }
+}
+
+mutation price_crate_fixed(id: Long) { update Crate c where c.id == id set { c.prices[9] = 4 } }
+
 mutation log_crate(id: Long, at: DateTime, shown: LocalDateTime) {
   update Crate c where c.id == id set { c.log[at] = shown }
 }

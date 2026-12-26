@@ -258,9 +258,18 @@ internal static class PreparedStatementWriter
 
     // The method of the parameter writer that binds it.
     private static string Method(SqlBind bind) =>
-        ValueCollectionType.Of(bind.Type.Name) is { IsMap: false } ? "WriteArray"
-        : bind.IsList ? "WriteList"
-        : "Write";
+        bind.Input switch
+        {
+            MapKeyInput => "WriteMapKey",
+            MapValueInput => "WriteMapValue",
+            _ => ValueCollectionType.Of(bind.Type.Name) is { } collection
+                ? collection.IsMap
+                    ? "WriteMap"
+                    : "WriteArray"
+                : bind.IsList
+                    ? "WriteList"
+                    : "Write",
+        };
 
     // Text and bind numbers alternate between the markers.
     private static List<int> Placeholders(string text) =>
