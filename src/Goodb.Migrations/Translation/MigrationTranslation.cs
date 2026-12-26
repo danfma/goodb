@@ -155,22 +155,26 @@ internal sealed class MigrationTranslation
 
     private void Run(Translating migration, ReplayUnit unit)
     {
-        switch (unit.Statement)
+        switch (unit.Steps[0])
         {
-            case SqlBlock sql:
-                migration.Add(sql, _tables);
-                break;
-            case Declare declare:
-                Declared(migration, unit, declare);
-                break;
-            case PlannedData data:
+            case DataStep data:
                 migration.Add(
-                    data,
+                    data.Written,
                     [new WriteRows(data.Plan.Statement, data.Plan.Binds)],
                     _tables,
                     _tables
                 );
                 break;
+            case { Statement: SqlBlock sql }:
+                migration.Add(sql, _tables);
+                break;
+            case { Statement: Declare declare }:
+                Declared(migration, unit, declare);
+                break;
+            case { Statement: Todo }:
+                break;
+            default:
+                throw new NotSupportedException(unit.Statement.GetType().Name);
         }
     }
 

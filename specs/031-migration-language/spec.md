@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Approved by the owner on 2026-12-25, with one change (`keep` removes foreign keys). Built up to [piece H](#piece-h): the commands use it, on PostgreSQL and SQLite. The [phases](#phases) say what is left.
+**Status**: Approved by the owner on 2026-12-25, with one change (`keep` removes foreign keys). Built, on PostgreSQL and SQLite; the [phases](#phases) say what each piece was.
 
 **Input**: "Replace the JSON artifacts of migrations by an intermediate language, readable and editable, from which SQL is
 made for each database when it is applied."
@@ -1578,7 +1578,7 @@ database; indexes in the schema language; databases other than PostgreSQL and SQ
 ## Phases
 
 Each piece lands on `main` by itself with everything green. Until H the `goodb` command kept the JSON engine, and the new
-one was reached by tests alone, so no piece left a user with half a tool. **L is left** (K landed with the typed literals, `ORM270` to `ORM274`);
+one was reached by tests alone, so no piece left a user with half a tool. **L came last** (K landed with the typed literals, `ORM270` to `ORM274`);
 [what the authors of the others needed](#piece-a) follows the table.
 
 | Piece | What lands | Needs | Replaces in the present code | Proof |

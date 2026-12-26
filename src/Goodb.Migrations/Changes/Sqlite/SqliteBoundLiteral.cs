@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.Sqlite;
 using Goodb.StoredValues;
 
 namespace Goodb.Migrations.Changes.Sqlite;
@@ -56,7 +57,7 @@ internal static class SqliteBoundLiteral
     {
         if (double.IsInfinity(value))
         {
-            return value > 0 ? "9e999" : "(-9e999)";
+            return value > 0 ? SqliteColumnText.Infinity : Signed("-" + SqliteColumnText.Infinity);
         }
 
         var text = value.ToString("R", Invariant);
@@ -76,8 +77,7 @@ internal static class SqliteBoundLiteral
                 bool x => x ? "1" : "0",
                 float x => Real(x),
                 double x => Real(x),
-                // As Microsoft.Data.Sqlite writes a decimal, a text with at least one digit after the point.
-                decimal x => Quoted(x.ToString("0.0###########################", Invariant)),
+                decimal x => Quoted(SqliteColumnText.Decimal(x)),
                 Guid x => UuidLiteral.Sql(x),
                 _ => Signed(Convert.ToString(value, Invariant)!),
             };

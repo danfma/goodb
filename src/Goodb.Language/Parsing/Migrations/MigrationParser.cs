@@ -77,11 +77,17 @@ internal sealed partial class MigrationParser
         var statements = parser.ReadStatements();
         parser._tokens.ReportMalformedTokens();
 
+        var diagnostics = RemovedFormSuggestion.Held(
+            parser._diagnostics,
+            parser._tokens.Suggestions,
+            namesCollide: false
+        );
+
         return new MigrationFile(
             path,
             parser._isWithoutTransaction,
             new EquatableArray<ChangeStatement>([.. statements]),
-            new EquatableArray<DiagnosticInfo>([.. parser._diagnostics.Select(AsOfAMigration)])
+            new EquatableArray<DiagnosticInfo>([.. diagnostics.Select(AsOfAMigration)])
         );
     }
 

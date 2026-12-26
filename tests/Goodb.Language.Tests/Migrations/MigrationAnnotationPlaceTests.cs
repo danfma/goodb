@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -69,6 +70,20 @@ public sealed class MigrationAnnotationPlaceTests
         await Assert.That(ParsedMigrations.Messages(file)).IsEqualTo(message);
         await Assert.That(file.Diagnostics[0].Descriptor.Id).IsEqualTo("ORM105");
         await Assert.That(file.Statements.Count).IsEqualTo(expected.Statements.Count);
+    }
+
+    // The new text would be refused for the same reason as the old one.
+    [Test]
+    public async Task Suggests_no_text_that_would_be_refused()
+    {
+        var file = ParsedMigrations.Parse(
+            "create entity E { id: Int @primary; @column(\"a\") @column(\"b\") o: String; }"
+        );
+
+        var removed = file.Diagnostics.Single(x => x.Descriptor.Id == "ORM105");
+
+        await Assert.That(removed.Message).DoesNotContain("'o: String @column");
+        await Assert.That(removed.Message).Contains("once what else is wrong");
     }
 
     [Test]

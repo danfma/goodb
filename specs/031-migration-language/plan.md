@@ -1,6 +1,6 @@
 # Implementation Plan: The Goodb Migration Language
 
-**Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: approved by the owner on 2026-12-25; built up to piece H (the [phases](spec.md#phases) say what is left)
+**Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: approved by the owner on 2026-12-25; built (the [phases](spec.md#phases) say what each piece was)
 
 ## Before starting
 
@@ -69,9 +69,9 @@ gets its own position and diagnostic types; C# emission stays in the generator.
 1. The parser already exists; `insert`/`update`/`delete` without the unit around them.
 2. The validators of `CommandEmitter` (assignments, filters, required members) move out of the C# emitter into `Schema`.
 3. A catalog built from the replayed model instead of from schema files.
-4. A literal as an SQL value. In `where` and in assignments a literal becomes a C# expression bound as a parameter; for
-   `@default` the generator already writes it into the SQL as each provider stores it (`ColumnDefaults`, `RenderFilled`,
-   029). Data statements use that.
+4. A literal as an SQL value. In `where` and in assignments a mutation binds it as a parameter; a data statement has the
+   statement that the planner gives written by the same renderer (`RenderWritten`), with a literal of the type and form of
+   that parameter in its place (`PostgreSqlBoundLiteral`, `SqliteBoundLiteral`).
 
 ## The databases behind the ports
 

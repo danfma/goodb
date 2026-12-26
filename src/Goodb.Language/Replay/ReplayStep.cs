@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -58,6 +59,18 @@ internal sealed record MemberStep(
     SchemaState Before,
     SchemaState After
 ) : ReplayStep(File, Alteration, Before, After);
+
+/// <summary>A data statement, which leaves the schema as it found it (031).</summary>
+/// <param name="File">Its migration.</param>
+/// <param name="Written">The statement.</param>
+/// <param name="Plan">The one translation of it, that of a mutation.</param>
+/// <param name="Schema">The schema at its line.</param>
+internal sealed record DataStep(
+    MigrationFile File,
+    DataStatement Written,
+    PlannedCommand Plan,
+    SchemaState Schema
+) : ReplayStep(File, Written, Schema, Schema);
 
 /// <summary>The steps of one statement, taken while it is applied.</summary>
 internal sealed class StepLog

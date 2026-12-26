@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../StoredValues/*.cs" LinkBase="StoredValues" />
     <Compile Include="../Goodb.Abstractions/Mapping/StoredPrecision.cs" LinkBase="StoredValues" />
+    <Compile Include="../Shared/Sqlite/*.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\PostgreSql\SchemaLockKey.cs" Link="Shared\SchemaLockKey.cs" />
     <Compile Include="..\Shared\PostgreSql\ExtensionCatalog.cs" Link="Shared\ExtensionCatalog.cs" />
     <Compile Include="..\Shared\PostgreSql\ExtensionCheck.cs" Link="Shared\ExtensionCheck.cs" />

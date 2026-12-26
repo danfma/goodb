@@ -19,11 +19,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 {
     private const string PositionColumn = "__n";
 
-    // Set on the copy of the renderer that writes one statement with its values.
-    private Func<int, string>? _written;
-
     /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
     public const char Marker = '\u0001';
+
+    // Set on the copy of the renderer that writes one statement with its values.
+    private Func<int, string>? _written;
 
     public abstract string EnumMember { get; }
 

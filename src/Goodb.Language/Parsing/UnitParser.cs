@@ -72,6 +72,9 @@ internal sealed partial class UnitParser
     // The names of the blocks being read: a select list is told apart by them, and none is introduced twice.
     private readonly NamesInScope _names = new();
 
+    // Whether what is read is a data statement of a migration (031).
+    private readonly bool _isOfAMigration;
+
     private string? _declaringBinding;
     private int _pos;
 
@@ -81,9 +84,6 @@ internal sealed partial class UnitParser
     // What the parser could not take of the unit being read (036).
     private bool _leavesParametersOut;
     private CutShortEnd? _end;
-
-    // Whether what is read is a data statement of a migration (031).
-    private readonly bool _isOfAMigration;
 
     // Only a query reads queries in parentheses.
     private bool _inQuery;

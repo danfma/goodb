@@ -16,8 +16,8 @@ src/
 ├── Goodb.Provider.Sqlite/     SQLite provider adapter
 ├── Goodb.Spatial.PostgreSql/  PostGIS/spatial companion package
 ├── Goodb.Tool/                command-line tool surface
-├── Shared/                    source of the migrations and the PostgreSQL provider, compiled into both
-└── StoredValues/              source of the stored form of values, compiled into both providers
+├── Shared/                    source of the migrations and of a provider, compiled into both
+└── StoredValues/              source of the stored form of values, compiled into both providers and the migrations
 
 samples/
 └── Goodb.Sample.Quickstart/   generated-surface sample
@@ -66,10 +66,11 @@ needs a second assembly fails to load where only the generator is handed over. T
 
 Its types are internal and keep the `Goodb.SourceGeneration` namespaces they had in the generator. It is a package
 because `Goodb.Migrations` refers to it: the engine takes from it the column types, the key clauses and the byte limit of
-names, and `Goodb.LanguageServer` asks it what is wrong with a project (`ProjectCheck` and `MigrationCheck`), what
-each name of it names (`NameIndex`) and what there is to show of one (`Hovering`). The signature of a unit in C# is
-derived once, in `UnitSignature`, for the generator and for a hover. The server
-uses its internals and neither Roslyn nor MSBuild (specs/039-language-server).
+names, and the data statements of a migration, planned as mutations and written by the renderers of the generated code
+with a literal for each value. `Goodb.LanguageServer` asks it what is wrong with a project (`ProjectCheck` and
+`MigrationCheck`), what each name of it names (`NameIndex`) and what there is to show of one (`Hovering`). The signature
+of a unit in C# is derived once, in `UnitSignature`, for the generator and for a hover. The server uses its internals and
+neither Roslyn nor MSBuild (specs/039-language-server).
 
 ## Abstraction Groups
 
@@ -109,10 +110,10 @@ Two folders of `src` are no project: their files are compiled into those that ne
 package has to publish what is only about how Goodb stores a value or asks a database.
 
 - `StoredValues`: the JSON of a collection of values (specs/037-value-collections) and the text of the values in it,
-  compiled into both providers. What only one database does stays in its provider. Another provider that stores
-  collections as JSON takes the folder in the same way.
-- `Shared/PostgreSql`: what the migrations and the PostgreSQL provider both ask the database, such as its extensions and
-  the lock of a schema.
+  compiled into both providers, and into the migrations, whose data statements write what a mutation binds. Another
+  provider that stores collections as JSON takes the folder in the same way.
+- `Shared/PostgreSql` and `Shared/Sqlite`: what the migrations and one provider both know of its database, such as the
+  extensions and the lock of a schema, or the text of a decimal in a column.
 
 ## Provider Boundary
 

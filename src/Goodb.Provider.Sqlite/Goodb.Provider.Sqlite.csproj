@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../StoredValues/*.cs" LinkBase="StoredValues" />
     <Compile Include="../Goodb.Abstractions/Mapping/StoredPrecision.cs" LinkBase="StoredValues" />
+    <Compile Include="../Shared/Sqlite/*.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

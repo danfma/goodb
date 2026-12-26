@@ -15,13 +15,13 @@ namespace Goodb.SourceGeneration.Replay;
 /// Judges the data statements of a replay by the rules of a mutation, each against the schema as it is at its line
 /// (031, "Data statements"), and plans those that pass.
 /// </summary>
-internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRules rules)
+internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSchemaRules rules)
 {
     // Kept while nothing changes the schema, which a run of data statements does not.
     private ProjectEntities? _entities;
 
-    // The entities found complete, of the schema as it is.
-    private readonly HashSet<ReplayedEntity> _complete = [];
+    // Whether each entity asked about is complete, in the schema as it is: what one lacks is told once.
+    private readonly Dictionary<ReplayedEntity, bool> _complete = new();
 
     public void SchemaChanged()
     {
@@ -29,8 +29,8 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
         _complete.Clear();
     }
 
-    /// <summary>The statement planned, or null after reporting why it is none.</summary>
-    public PlannedData? Judge(
+    /// <summary>The one translation of the statement, that of a mutation; null after reporting why there is none.</summary>
+    public PlannedCommand? Judge(
         ReplayedMigration migration,
         DataStatement statement,
         SchemaState state
@@ -49,14 +49,20 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
         var judged = Judged(migration, command, module, entities);
         var fits = Report(migration, judged.Diagnostics, command, module, root);
 
-        if (!fits || judged.Mutations is not [var mutation])
+        if (!fits)
         {
             return null;
         }
 
-        return IsWritable(migration, statement, mutation.Terminal)
-            ? new PlannedData(statement, mutation.Terminal)
-            : null;
+        // A statement left out in silence would be a migration applied in part.
+        if (judged.Mutations is not [var mutation])
+        {
+            throw new System.InvalidOperationException(
+                $"The data statement at {statement.Location} has neither a plan nor an error."
+            );
+        }
+
+        return IsWritable(migration, statement, mutation.Terminal) ? mutation.Terminal : null;
     }
 
     private ProjectEntities EntitiesOf(SchemaState state) =>
@@ -75,19 +81,15 @@ internal sealed class DataStatements(ReplayedDatabase database, ReplayedSchemaRu
     // Whether the entity and all it reaches by references can be planned over.
     private bool IsComplete(ReplayedMigration migration, ReplayedEntity root)
     {
-        if (_complete.Contains(root))
+        if (_complete.TryGetValue(root, out var known))
         {
-            return true;
+            return known;
         }
 
-        if (!rules.CheckReached(migration, root))
-        {
-            return false;
-        }
+        var isComplete = rules.CheckReached(migration, root);
+        _complete.Add(root, isComplete);
 
-        _complete.Add(root);
-
-        return true;
+        return isComplete;
     }
 
     private static JudgedMutations Judged(

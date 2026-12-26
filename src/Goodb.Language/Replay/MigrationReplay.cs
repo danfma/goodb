@@ -43,7 +43,7 @@ internal static class MigrationReplay
 
         var database = new ReplayedDatabase(convention);
         var rules = new ReplayedSchemaRules(database);
-        var data = new DataStatements(database, rules);
+        var data = new DataStatementJudge(database, rules);
         var steps = new List<ReplayStep>();
         var diagnostics = files.SelectMany(Undecided).ToList();
         var state = SchemaState.Empty;
@@ -55,17 +55,21 @@ internal static class MigrationReplay
 
             foreach (var statement in file.Statements)
             {
+                if (statement is DataStatement written)
+                {
+                    if (data.Judge(migration, written, state) is { } plan)
+                    {
+                        steps.Add(new DataStep(file, written, plan, state));
+                    }
+
+                    continue;
+                }
+
                 var log = new StepLog(database, file, state);
 
                 // A refused statement gives no step, though some of its changes were applied.
-                var result = statement is DataStatement written
-                    ? data.Judge(migration, written, state)
-                    : Apply(migration, statement, log);
-
-                if (statement is not DataStatement)
-                {
-                    data.SchemaChanged();
-                }
+                var result = Apply(migration, statement, log);
+                data.SchemaChanged();
 
                 if (result is { } applied)
                 {

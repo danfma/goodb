@@ -105,6 +105,24 @@ public sealed class DataStatementReplayTests
     }
 
     [Test]
+    public async Task What_an_entity_lacks_is_told_once_for_all_its_statements()
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            create entity Note { id: Int @primary; owner: Account; }
+            delete Note n where n.id == 1;
+            delete Note n where n.id == 2;
+            delete Note n where n.id == 3;
+            create entity Account { id: Int @primary; }
+            """
+        );
+
+        await Assert.That(said.Split("ORM236").Length - 1).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task An_entity_that_reaches_one_that_is_not_there_yet_is_ORM236()
     {
         var said = Replayed.Said(

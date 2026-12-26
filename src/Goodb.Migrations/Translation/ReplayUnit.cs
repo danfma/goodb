@@ -22,7 +22,7 @@ internal sealed class ReplayUnit
     /// <summary>The statement that an error of the unit is told of.</summary>
     public ChangeStatement Statement => _steps[^1].Statement;
 
-    public bool IsRun => _steps[0].Statement is SqlBlock or Declare or Todo or PlannedData;
+    public bool IsRun => _steps[0].Statement is SqlBlock or Declare or Todo or DataStatement;
 
     public void Add(ReplayStep step) => _steps.Add(step);
 
