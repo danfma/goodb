@@ -42,6 +42,21 @@ public sealed class CSharpLexicalRulesTests
         await Assert.That(string.Join(",", reserved.Except(ours))).IsEmpty();
     }
 
+    // A contextual keyword is a name in C#, and is still escaped where a signature could read it as the word.
+    [Test]
+    public async Task Knows_the_contextual_words_roslyn_knows()
+    {
+        var contextual = SyntaxFacts
+            .GetContextualKeywordKinds()
+            .Select(SyntaxFacts.GetText)
+            .ToList();
+        var ours = CSharpLexicalRules.ContextualKeywords;
+
+        await Assert.That(contextual).IsNotEmpty();
+        await Assert.That(string.Join(",", ours.Except(contextual))).IsEmpty();
+        await Assert.That(string.Join(",", contextual.Except(ours))).IsEmpty();
+    }
+
     [Test]
     [Arguments("")]
     [Arguments("_")]
