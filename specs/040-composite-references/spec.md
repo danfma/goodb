@@ -111,6 +111,8 @@ another tenant.
   reference starts or stops sharing. When the primary key holds the shared member the columns change, and `create` leaves
   it to `declare`; without `declare` it is `ORM236`. An entity that is kept keeps the columns and the constraints of its
   references as they were, whatever its targets become, and the rules of shared parts are asked of it again by `restore`.
+  When the part that its column holds has another name by then, `restore` needs `declare` (`ORM236`). While a migration
+  leaves the target without the `@unique`, the reference keeps its columns and has no foreign key.
 
 ## Not done, and left open
 

@@ -379,7 +379,8 @@ internal sealed class EntityAlteration
         var targets = Database.References.TargetsOf(_entity, model);
 
         return reference is null
-            || targets.SharedProblemOf(model, reference, Database.Convention) is not null
+            || targets.SharedProblemOf(model, reference, Database.Convention)
+                is { HoldsColumns: false }
             || OwnParts(Model, name).SetEquals(OwnParts(model, name));
     }
 

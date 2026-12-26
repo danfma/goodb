@@ -42,7 +42,8 @@ internal sealed record PhysicalForeignKey(
 /// Every constraint that the table is declared with, the key that a column declares and the <c>unique</c>s of kept
 /// columns among them. Which of them a database keeps is for <see cref="IDatabaseTranslation"/> to say.
 /// </param>
-/// <param name="References">The members that are live references, with a foreign key or waiting for their target.</param>
+/// <param name="References">The members that are live references, with a foreign key or waiting for their target. One whose target has no
+/// constraint over what it shares has no foreign key, and is not among them.</param>
 /// <param name="ForeignKeys">Those of them whose target is in the schema at this point.</param>
 internal sealed record PhysicalTable(
     int Id,

@@ -344,7 +344,12 @@ internal sealed class ReplayedSchemaRules
     // The constraints of a kept entity whose names its table has.
     private List<KeptConstraint> KeptConstraints(ReplayedEntity entity)
     {
-        var targets = _database.References.TargetsOf(entity, entity.Model);
+        var now = _database.References.TargetsOf(entity, entity.Model);
+
+        var targets = entity.Kept is { } left
+            ? KeptColumns.TargetsOf(now.Entities, left.References)
+            : now;
+
         var kept = new List<KeptConstraint>();
         var position = 0;
 

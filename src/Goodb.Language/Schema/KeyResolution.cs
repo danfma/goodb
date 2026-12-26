@@ -40,8 +40,8 @@ internal sealed record SharedProblem(
 )
 {
     /// <summary>
-    /// Whether the reference has its shared columns all the same, as when only a type differs, which a migration passes
-    /// through between the statement of the target and that of the owner.
+    /// Whether the reference has its shared columns all the same, as when only a type differs or the target has no
+    /// constraint over them, which a migration passes through between the statement of the target and that of the owner.
     /// </summary>
     public bool HoldsColumns { get; init; }
 }

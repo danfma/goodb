@@ -270,7 +270,8 @@ internal sealed class MigrationPlanner
 
         var line = new ChangeLine($"restore entity {pair.Name};", comments);
 
-        if (references.Any(x => !HasKeyFor(pair, x)))
+        // A target whose key this migration changes has the other one until its 'declare'.
+        if (_keys.IsReferredBy(pair.Target) || references.Any(x => !HasKeyFor(pair, x)))
         {
             _declare.Add(
                 pair.QualifiedName,
