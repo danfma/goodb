@@ -86,6 +86,33 @@ internal sealed class SqliteAppliedDatabase : IAsyncDisposable
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Runs a script as <c>sqlite3 -bail</c> does: on a connection of its own, up to the first statement that fails,
+    /// which leaves its transaction to the end of the connection. The lines of the shell are not statements.
+    /// </summary>
+    /// <returns>What the statement that failed said, or nothing.</returns>
+    public async Task<string> RunScriptAsync(string script)
+    {
+        var statements = string.Join('\n', script.Split('\n').Where(x => !x.StartsWith('.')));
+
+        await using var connection = new SqliteConnection(ConnectionString + ";Pooling=False");
+        await connection.OpenAsync();
+        connection.CreateCollation("goodb_decimal", string.CompareOrdinal);
+        await using var command = connection.CreateCommand();
+        command.CommandText = statements;
+
+        try
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+        catch (SqliteException failure)
+        {
+            return failure.Message;
+        }
+
+        return string.Empty;
+    }
+
     /// <summary>Each row as its values written as SQL, joined by <c>|</c>.</summary>
     public async Task<List<string>> RowsAsync(string sql)
     {

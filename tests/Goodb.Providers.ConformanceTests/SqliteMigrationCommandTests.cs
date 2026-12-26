@@ -1,0 +1,301 @@
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.Sqlite;
+using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>031, "Commands": <c>script</c>, <c>status</c>, <c>baseline</c> and <c>mark</c> on SQLite.</summary>
+public sealed class SqliteMigrationCommandTests
+{
+    private const string First =
+        "create module app; create entity Item { id: Int @primary; code: String? @unique; } "
+        + "create entity Note { id: Int @primary; item: Item; }";
+
+    private const string Second =
+        "alter entity Item { add name: String = \"n\"; } "
+        + "sql { INSERT INTO \"app.item\" (id, name) VALUES (1, 'a'); INSERT INTO \"app.note\" (id, item_id) VALUES (1, 1) }";
+
+    private const string Third =
+        "alter entity Note { drop item; } create entity Tag { id: Int @primary; total: Decimal; }";
+
+    private const string Records =
+        "SELECT name, position, how FROM goodb_migration_history ORDER BY position";
+
+    private const string Tables =
+        "CREATE TABLE \"app.item\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"code\" TEXT UNIQUE); "
+        + "CREATE TABLE \"APP.NOTE\" (\"ID\" INTEGER NOT NULL PRIMARY KEY, \"item_id\" INTEGER NOT NULL); "
+        + "INSERT INTO \"app.item\" VALUES (7, 'x')";
+
+    private static ScriptReport Script(
+        IReadOnlyList<string> texts,
+        int from = 1,
+        int to = int.MaxValue
+    ) =>
+        MigrationScript.Write(
+            SqliteMigrationDatabase.Instance,
+            SqliteDirectory([.. texts]).Sequence,
+            SqliteAppliedDatabase.ToolVersion,
+            from,
+            to,
+            allowDestructive: true
+        );
+
+    private static MigrationRecorder Recorder(
+        SqliteAppliedDatabase database,
+        params string[] texts
+    ) =>
+        new(
+            SqliteDirectory(texts).Directory,
+            SqliteMigrationDatabase.Instance,
+            database.DataSource,
+            SqliteAppliedDatabase.ToolVersion
+        );
+
+    private static async Task<MigrationStatus> StatusAsync(
+        SqliteAppliedDatabase database,
+        params string[] texts
+    ) =>
+        await new MigrationStatusReader(
+            SqliteDirectory(texts).Directory,
+            SqliteMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+    [Test]
+    public async Task A_script_gives_what_apply_gives_and_a_second_run_changes_nothing()
+    {
+        await using var scripted = SqliteAppliedDatabase.Create();
+        await using var applied = SqliteAppliedDatabase.Create();
+        var script = Script([First, Second, Third]).Script!;
+
+        await Assert.That(script).Contains("sqlite3 -bail");
+        await Assert.That(script).Contains("goodb_decimal");
+
+        await Assert.That(await scripted.RunScriptAsync(script)).IsEqualTo(string.Empty);
+        await applied.AppliesAsync(First, Second, Third);
+
+        foreach (var table in new[] { "app.item", "app.note", "app.tag" })
+        {
+            await Assert
+                .That(await scripted.DataAsync(table))
+                .IsEquivalentTo(await applied.DataAsync(table));
+        }
+
+        await Assert.That(await scripted.DifferenceAsync(First, Second, Third)).IsEmpty();
+
+        await Assert
+            .That(await scripted.RecordedSqlAsync())
+            .IsEquivalentTo(await applied.RecordedSqlAsync());
+
+        var before = await scripted.EverythingAsync();
+
+        await Assert.That(await scripted.RunScriptAsync(script)).Contains("UNIQUE");
+        await Assert.That(await scripted.EverythingAsync()).IsEquivalentTo(before);
+        await Assert.That((await scripted.ApplyAsync(First, Second, Third)).Applied).IsEmpty();
+
+        await Assert
+            .That(await scripted.RowsAsync("SELECT DISTINCT how FROM goodb_migration_history"))
+            .IsEquivalentTo(["script"]);
+    }
+
+    [Test]
+    public async Task Without_the_one_before_it_nothing_of_a_block_takes_effect()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First);
+        var before = await database.EverythingAsync();
+
+        var said = await database.RunScriptAsync(Script([First, Second, Third], from: 3).Script!);
+
+        await Assert.That(said).Contains("m2 has to be applied first");
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_rebuild_cannot_be_scripted()
+    {
+        var report = Script([First, "alter entity Item { alter code: String?; }"]);
+
+        await Assert.That(report.Script).IsNull();
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM243");
+        await Assert.That(report.Refusal?.Message).Contains("app.item");
+
+        // What comes before it is written.
+        await Assert
+            .That(Script([First, "alter entity Item { alter code: String?; }"], to: 1).Script)
+            .IsNotNull();
+    }
+
+    [Test]
+    [Arguments("ALTER TABLE \"app.note\" ADD COLUMN legacy TEXT", "no migration declares")]
+    [Arguments(
+        "CREATE TABLE audit (n INTEGER REFERENCES \"app.note\" (id)); INSERT INTO audit VALUES (1)",
+        "leaves"
+    )]
+    public async Task A_script_stops_before_it_loses_what_no_migration_declares(
+        string byHand,
+        string said
+    )
+    {
+        const string Drop = "drop entity Note;";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First, Second);
+        await database.ExecuteAsync(byHand);
+        var before = await database.EverythingAsync();
+
+        var error = await database.RunScriptAsync(Script([First, Second, Drop], from: 3).Script!);
+
+        await Assert.That(error).Contains(said);
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_block_without_a_transaction_records_last_and_runs_once()
+    {
+        const string Alone =
+            "without transaction; sql { INSERT INTO \"app.item\" (id) VALUES (9) }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        var script = Script([First, Alone]).Script!;
+
+        await Assert.That(await database.RunScriptAsync(script)).IsEqualTo(string.Empty);
+
+        var said = await database.RunScriptAsync(Script([First, Alone], from: 2).Script!);
+
+        await Assert.That(said).Contains("m2 is applied already");
+        await Assert.That(await database.DataAsync("app.item")).IsEquivalentTo(["NULL|9"]);
+    }
+
+    [Test]
+    public async Task A_script_stops_at_a_history_of_another_shape()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.ExecuteAsync("CREATE TABLE goodb_migration_history (id INTEGER)");
+        var before = await database.EverythingAsync();
+
+        var said = await database.RunScriptAsync(Script([First]).Script!);
+
+        await Assert.That(said).Contains("earlier version");
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task Status_reads_beside_a_run_and_creates_nothing()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+
+        await using var held = await SqliteMigrationDatabase.Instance.LockAsync(
+            database.DataSource,
+            CancellationToken.None
+        );
+
+        var status = await StatusAsync(database, First, Second).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(status.Pending).IsEquivalentTo(["0001_m1", "0002_m2"]);
+        await Assert.That(await database.EverythingAsync()).IsEmpty();
+    }
+
+    [Test]
+    public async Task Status_says_what_is_pending_and_what_diverged()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First);
+
+        var pending = await StatusAsync(database, First, Second);
+        var diverged = await StatusAsync(database, First + " sql { SELECT 1 }");
+
+        await Assert.That(pending.Pending).IsEquivalentTo(["0002_m2"]);
+        await Assert.That(pending.Standing).IsEqualTo(Standing.Pending);
+        await Assert.That(diverged.Standing).IsEqualTo(Standing.Diverged);
+    }
+
+    [Test]
+    public async Task A_baseline_records_a_database_that_has_the_tables_and_apply_goes_on()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.ExecuteAsync(Tables);
+        var items = await database.DataAsync("app.item");
+
+        var report = await Recorder(database, First, Third).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(await database.DataAsync("app.item")).IsEquivalentTo(items);
+
+        await Assert.That(await database.RowsAsync(Records)).IsEquivalentTo(["m1|1|baseline"]);
+
+        // The foreign key that the tables were made without.
+        await Assert.That(report.Notes.Count).IsEqualTo(1);
+        await Assert.That(report.Notes[0]).Contains("app.item");
+
+        await database.AppliesAsync(First, Third);
+        await Assert.That(await database.DataAsync("app.item")).IsEquivalentTo(items);
+    }
+
+    [Test]
+    [Arguments("DROP TABLE \"APP.NOTE\"", "table \"app.note\"")]
+    [Arguments("ALTER TABLE \"app.item\" RENAME COLUMN code TO other", "column \"code\"")]
+    public async Task A_baseline_names_what_is_missing_and_records_nothing(
+        string change,
+        string missing
+    )
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.ExecuteAsync(Tables);
+        await database.ExecuteAsync(change);
+        var before = await database.EverythingAsync();
+
+        var report = await Recorder(database, First).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).Contains(missing);
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_history_with_a_migration_refuses_a_baseline()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First);
+
+        var report = await Recorder(database, First, Second).BaselineAsync(through: 2);
+
+        await Assert.That(report.Refusal).IsNotNull();
+        await Assert.That((await database.RowsAsync(Records)).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_migration_is_marked_applied_and_forgotten_without_running_it()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(First);
+
+        var marked = await Recorder(database, First, Second).MarkAppliedAsync("2");
+
+        await Assert.That(marked.Refusal?.Message).IsNull();
+        await Assert.That(await database.DataAsync("app.item")).IsEmpty();
+
+        await Assert
+            .That(await database.RowsAsync(Records))
+            .IsEquivalentTo(["m1|1|apply", "m2|2|marked"]);
+
+        var forgotten = await Recorder(database, First, Second).ForgetAsync("m2");
+
+        await Assert.That(forgotten.Refusal?.Message).IsNull();
+        await Assert.That((await database.RowsAsync(Records)).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_migration_that_cannot_come_next_is_not_marked()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+
+        var report = await Recorder(database, First, Second).MarkAppliedAsync("2");
+
+        await Assert.That(report.Refusal).IsNotNull();
+        await Assert.That(await database.EverythingAsync()).IsEmpty();
+    }
+}
