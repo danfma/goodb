@@ -2,10 +2,10 @@
 
 ## State
 
-- `integration/night` is at `a9b8bf03`. In: `31-engine-order`, `41-database-prefix`.
-- Draft pull request to `main`: #7. Its CI at `f8448b74` was red in one test of the language server that depended on time; corrected in `a9b8bf03`, whose CI has not been looked at yet: the next run does.
+- `integration/night` is at `17a1d25e`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`.
+- Draft pull request to `main`: #7. Its CI at `a9b8bf03` is green; that of `17a1d25e` has not been looked at yet: the next run does.
 - Parked: nothing. Waiting for the owner: nothing.
-- Before `041-policies` comes in: the points under "For 041" of `41-database-prefix`.
+- Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
 - In the own queue: `CommitAsync` on a connection that already fell.
 
 ## Check that the night can work
@@ -167,3 +167,67 @@ The two commits after it change tests only (six blank lines, and the test of the
 2. Half-converted `postgres::sql(postgres) { … }` gives two syntax errors in place of the new text; `@postgres::order_by` says unknown, not removed.
 3. "Unknown annotation" is decided in two places (`ORM106` in `DeclarationAnnotations`, `ORM382` in `AnnotationReader`).
 4. The test of the CI counts any message of the server as an answer: count the diagnostics alone.
+
+## 10-sql-functions: functions of the database (042)
+
+**What came in**: the 4 commits of `042-functions`, rebased over `a9b8bf03`, and four of the integration. Last commit: `17a1d25e`.
+
+- Conflicts: the numbers of the diagnostics (both sides stay) and the two generated parsers, generated again with tree-sitter 0.25.10 from the merged grammars. The pin of the Zed extension is the rebased commit that changed them (`a5928ebc`), pushed together.
+- The branch had types of its own for the names of the databases. They are gone: `DatabaseName`, of 038, serves both. A word that is no database before `::"name"` is `ORM380`, as elsewhere, and no longer `ORM370`.
+- One example of the guide still had `sql(postgres)`.
+
+**Defects corrected in the integration**, each with a test (the report mentions none of them). The tests were seen to fail before the fix, except that of the last item, written together with it:
+
+- A query without `from` that called a function whose declaration was refused brought the generator down; other units over such a call were generated without the value.
+- The row of an `insert`, `update` or `delete` could take the name of a function (`ORM064` now, as in a query).
+- `List<String?>` as a parameter lost its `?` in silence; it is refused.
+- An `alias` inside of a collection parameter (`List<Label>`) was refused; it is read.
+- U+2028 and U+2029 in the name are refused: they end a line of C#.
+- After one refusal, wrong types in the same declaration were not reported.
+- In a migration, a call as the value of existing rows was answered with a text about `@default`.
+
+Added: a conformance test in which one value of every type reaches, on PostgreSQL, the function overloaded for its type.
+
+**Verification**
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 789 (+2) |
+| `Goodb.Migrations.Tests` | 305 |
+| `Goodb.LanguageServer.Tests` | 80 |
+| `Goodb.Parity.Tests` | 217 (+7) |
+| `Goodb.SourceGeneration.Tests` | 3353 (+69) |
+| `Goodb.Providers.ConformanceTests` | 1384 (+9) |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier | clean |
+
+Those are of the final commit. `Goodb.Migrations.FunctionalTests` (53), the grammars, the packages and the three Native AOT publications with their smoke tests (0 IL/AOT warnings) passed in a full run one commit earlier; the last commit changes how the type of a parameter of a function is read, and tests. They were not run again.
+
+**Claims of the report tried**, by undoing the core together: the quoting of the name, the cast of a column and the refusal of a database without a name. Exactly the 3 tests about them failed, of 9.
+
+**Not run**: the benchmarks, and an editor with the new grammars.
+
+**Reviewers**
+
+- `architecture-reviewer`: approved with remarks, then approved. It did not read the last commit.
+- `backend-reviewer`: refused twice, for the defects above; approved with one remark of preference in the third round.
+
+**Decisions**
+
+- `INativeFunctionCatalog` and `NativeFunctionSignature` are removed from `Goodb.Abstractions`, as the worker chose: nothing used them. They were public.
+- In a query over rows the database decides how often it calls a function. Seen: with a `let` read twice, the next number of a sequence was one for all rows on PostgreSQL and one for each row on SQLite. The guide says so, and nothing was changed in the SQL.
+
+**For the owner**: nothing to decide. To know: the two public types above are gone, and `app::now()` is now a call of a function of the module `app` (`ORM372`, or `ORM374` in a definition) and no longer `ORM065`.
+
+**For 041**: a call is not for `@policy`, and 042 only says it in its spec. `@policy` has to refuse it when it comes in.
+
+**Follow-ups**
+
+1. A database without a name for a function is refused by a guard that each emitter writes, while the SQL for it is rendered with the name of another database. All five places have the guard; one place should write it, or that text should not exist.
+2. `FunctionExpression` is both `std::now()` and a function of the database; a query without `from` is a query with an empty alias. Each deserves a model of its own.
+3. `DatabaseCallExpr` carries the whole declaration, with its place in the file, into the SQL model. "A function of the module has it" is asked in three places. `FunctionSyntax` fills lists that it is given.
+4. A module that declares only functions gets no `create module`, and `migration create` writes nothing for it, by the report. It has no table, so nothing is missing; but the test that compares outlines of schemas says `lacks module`.
+5. From the report, not reproduced here: `NestingLimitTests` overflows the stack in Debug, on `main` too. Release passes.
