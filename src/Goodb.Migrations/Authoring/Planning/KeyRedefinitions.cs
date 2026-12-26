@@ -99,7 +99,5 @@ internal sealed class KeyRedefinitions
     }
 
     private string? KeyTypeOf(string module, MemberShape member) =>
-        member.IsReference && _project.Entity(module, member.Type) is { Key.Count: 1 } target
-            ? target.Member(target.Key[0])!.Type
-            : null;
+        member.IsReference ? _project.Entity(module, member.Type)?.SingleKeyType : null;
 }

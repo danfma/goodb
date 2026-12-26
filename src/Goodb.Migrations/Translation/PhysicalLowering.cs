@@ -207,28 +207,26 @@ internal static class PhysicalLowering
             named.Add(model.Name);
         }
 
-        var pending = new Queue<(string Name, StateEntity? Target, StandInKey Key)>(
-            references.Select(x =>
-                (x.Member.TargetEntity, x.Target?.Entity, StandInKey.Of(x.Frozen))
-            )
+        var pending = new Queue<(string Name, StateEntity? Target, KeptColumn? Frozen)>(
+            references.Select(x => (x.Member.TargetEntity, x.Target?.Entity, x.Frozen))
         );
 
         while (pending.Count > 0)
         {
-            var (name, target, key) = pending.Dequeue();
+            var (name, target, frozen) = pending.Dequeue();
 
             if (!named.Add(name))
             {
                 continue;
             }
 
-            var standIn = StandIn(name, target?.Model, key);
+            var standIn = StandIn(name, target?.Model, frozen);
             declared.Add(standIn);
 
             foreach (var part in EntityColumns.ToOne(standIn))
             {
                 var there = target is null ? null : targets.Of(target.Name, part);
-                pending.Enqueue((part.TargetEntity, there?.Entity, StandInKey.Unknown));
+                pending.Enqueue((part.TargetEntity, there?.Entity, null));
             }
         }
 
@@ -342,36 +340,17 @@ internal static class PhysicalLowering
         );
     }
 
-    private static EntityModel StandIn(string name, EntityModel? target, StandInKey key)
-    {
-        if (target is not null && EntityColumns.HasIdentity(target))
-        {
-            return DeclarationRules.KeyOnly(target);
-        }
-
-        var empty = new EntityModel(
-            name,
-            new EquatableArray<PropertyModel>([]),
-            new EquatableArray<ReferenceModel>([])
-        );
-
-        return empty with
-        {
-            Properties = new EquatableArray<PropertyModel>([
-                .. key.Parts.Select(x => new PropertyModel(
-                    x.Name,
-                    x.Type,
-                    x.Type,
-                    false,
-                    IsPrimary: true,
-                    false
-                )
-                {
-                    NameOverride = x.Column,
-                }),
-            ]),
-        };
-    }
+    private static EntityModel StandIn(string name, EntityModel? target, KeptColumn? frozen) =>
+        target is not null && EntityColumns.HasIdentity(target)
+            ? DeclarationRules.KeyOnly(target)
+            : KeptKeys.WithKeyOf(
+                new EntityModel(
+                    name,
+                    new EquatableArray<PropertyModel>([]),
+                    new EquatableArray<ReferenceModel>([])
+                ),
+                frozen
+            );
 
     private static TableRef TableRefOf(StateEntity entity, NamingConvention convention) =>
         EntityTables.Of(entity.Model, entity.Schema, convention);
@@ -406,27 +385,6 @@ internal static class PhysicalLowering
 
             return new PhysicalColumn(kept.Member, definition, part.Referenced);
         });
-
-    // What is known of the key of a target that is not there: that of the columns of a kept reference.
-    private sealed record StandInKey(IReadOnlyList<(string Name, string Column, string Type)> Parts)
-    {
-        public static StandInKey Unknown { get; } = new([("id", "id", "Uuid")]);
-
-        public static StandInKey Of(KeptColumn? frozen)
-        {
-            if (frozen is null)
-            {
-                return Unknown;
-            }
-
-            if (frozen.More.Count == 0)
-            {
-                return new([("id", "id", frozen.Type)]);
-            }
-
-            return new([.. frozen.Parts.Select(x => (x.Suffix, x.Referenced, x.Type))]);
-        }
-    }
 
     private sealed record StateReference(
         ReferenceModel Member,

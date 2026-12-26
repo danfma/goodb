@@ -38,6 +38,9 @@ internal sealed record EntityShape(
     public IReadOnlyList<string> Key =>
         Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey)?.Members ?? [];
 
+    /// <summary>The type of the key when it is of one member, which a reference of one column takes; else null.</summary>
+    public string? SingleKeyType => Key.Count == 1 ? Member(Key[0])!.Type : null;
+
     /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
