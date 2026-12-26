@@ -46,6 +46,8 @@ internal sealed class QueryPlanner(PlanningContext context)
             )
             {
                 QualifiesRoot = query.IsRelational,
+                AliasLocation = query.Body.Location,
+                Names = context.Names,
             },
             context.Diagnostics
         );
@@ -124,11 +126,12 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         var isReadable =
             !query.IsShaped
-            || new ShapeValidator(query.Name, context.Entities, context.Diagnostics).Validate(
-                query.Shape!.Nodes,
-                root,
-                ResultType()
-            );
+            || new ShapeValidator(
+                query.Name,
+                context.Entities,
+                context.Diagnostics,
+                context.Names
+            ).Validate(query.Shape!.Nodes, root, ResultType());
 
         context.Diagnostics.AddRange(ResultMemberProblems());
 

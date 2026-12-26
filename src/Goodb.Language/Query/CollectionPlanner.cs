@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -72,7 +73,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var joins = scope.Joins;
         var alias = context.Alias(name, scope.Aliases);
-        scope.Declare(new RowSymbol(name, alias, entity));
+        scope.Declare(new RowSymbol(name, alias, entity) { Declaration = query?.Location });
 
         var stages = new QueryStages();
 
@@ -107,7 +108,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     // The path or query behind an expression, and for a 'let' of one the names it was named among.
-    private static (Expression Written, VisibleNames? Among) Definition(
+    private (Expression Written, VisibleNames? Among) Definition(
         Expression expression,
         System.Func<string, LetSymbol?> let,
         VisibleNames? among
@@ -115,9 +116,15 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     {
         var written = expression.Unwrapped;
 
-        return NamedCollection(written, let) is { Among: { } names } named
-            ? Definition(named.Collection!, names.Let, names)
-            : (written, among);
+        if (NamedCollection(written, let) is not { Among: { } names } named)
+        {
+            return (written, among);
+        }
+
+        var used = ((NameExpression)written).Segments[0];
+        context.Names?.Add(used.Location, used.Text, NameKind.Let, named.Declaration);
+
+        return Definition(named.Collection!, names.Let, names);
     }
 
     private static LetSymbol? NamedCollection(
@@ -282,11 +289,24 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (value is not null)
         {
-            scope.Declare(lambda.Parameter, value);
+            scope.Declare(
+                lambda.Parameter,
+                value with
+                {
+                    Declaration = lambda.Location,
+                    IsLambda = true,
+                }
+            );
         }
         else
         {
-            scope.Declare(new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity));
+            scope.Declare(
+                new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity)
+                {
+                    Declaration = lambda.Location,
+                    IsLambda = true,
+                }
+            );
         }
     }
 
@@ -344,12 +364,12 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (select.Shape is { } shape)
         {
-            new ShapeValidator(context.Query.Name, context.Entities, context.Diagnostics).Validate(
-                shape.Nodes,
-                rows.Entity,
-                recordType: null,
-                isElement: true
-            );
+            new ShapeValidator(
+                context.Query.Name,
+                context.Entities,
+                context.Diagnostics,
+                context.Names
+            ).Validate(shape.Nodes, rows.Entity, recordType: null, isElement: true);
         }
 
         var values = select.Value is { } one
@@ -605,7 +625,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var isValid = new ShapeValidator(
             context.Query.Name,
             context.Entities,
-            context.Diagnostics
+            context.Diagnostics,
+            context.Names
         ).Validate(shape.Nodes, rows.Entity, recordType: null, isElement: true);
 
         // Also where the schema is what is wrong, and nothing was reported here.
@@ -664,6 +685,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return null;
         }
 
+        scope.Say(first, row);
+
         if (!scope.CheckConditionalAccess(segments, row))
         {
             return null;
@@ -691,6 +714,12 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 return null;
             }
 
+            context.Names?.Add(
+                segment.Location,
+                segment.Text,
+                NameKind.Member,
+                reference.NameLocation
+            );
             var isLast = i == segments.Count - 1;
 
             if (isLast == (reference.Kind == ReferenceKind.Ref))

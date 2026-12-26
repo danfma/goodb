@@ -92,6 +92,7 @@ internal sealed class CollectionMemberReader(
     /// <summary>The member whose type is an alias of a collection.</summary>
     public CollectionMember ReadAliased(Token nameToken, AliasMeaning.OfCollection alias)
     {
+        tokens.Said?.Type(tokens.Current);
         var written = tokens.Advance();
         var reference = CollectionOf(nameToken, written, alias.Collection, alias.Alias);
 
@@ -107,7 +108,11 @@ internal sealed class CollectionMemberReader(
     public WrittenCollectionOptions ReadOptions(CollectionMember member)
     {
         var declaration = $"{member.Reference.Name}: {tokens.TextFrom(member.First)}";
-        var (parentheses, declared) = CollectionOptions.Read(tokens, member.Reference.Kind);
+        var (parentheses, declared) = CollectionOptions.Read(
+            tokens,
+            member.Reference.Kind,
+            member.Reference.TargetEntity
+        );
 
         return new WrittenCollectionOptions(declaration, parentheses, declared);
     }

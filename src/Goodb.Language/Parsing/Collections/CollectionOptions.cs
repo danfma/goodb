@@ -79,15 +79,17 @@ internal static class CollectionOptions
     /// </summary>
     /// <param name="tokens">The tokens, after the type of the collection.</param>
     /// <param name="kind">The kind of the collection.</param>
+    /// <param name="element">The type of the elements, whose members the options name.</param>
     /// <returns>The options as written, and what they say.</returns>
     public static (IReadOnlyList<WrittenOption> Written, DeclaredOptions Declared) Read(
         TokenStream tokens,
-        ReferenceKind kind
+        ReferenceKind kind,
+        string element
     )
     {
         var location = tokens.LocationOf(tokens.Current);
         var hasParentheses = tokens.Current.Kind == TokenKind.LeftParen;
-        var written = hasParentheses ? CollectionOptionsReader.Read(tokens) : [];
+        var written = hasParentheses ? CollectionOptionsReader.Read(tokens, element) : [];
 
         if (written is null)
         {

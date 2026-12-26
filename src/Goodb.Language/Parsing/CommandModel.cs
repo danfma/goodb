@@ -78,6 +78,9 @@ internal sealed record CommandModel(
     /// <summary>Where the entity it writes is named.</summary>
     public LocationInfo? RootLocation { get; init; }
 
+    /// <summary>Where the alias of the row is declared.</summary>
+    public LocationInfo? AliasLocation { get; init; }
+
     /// <summary>
     /// The alias (035) that stands there where <see cref="RootEntity"/> is the entity it names; null where the entity is
     /// written by its name.

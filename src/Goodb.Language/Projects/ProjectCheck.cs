@@ -4,6 +4,7 @@ using System.Threading;
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Groups;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Query;
@@ -57,9 +58,27 @@ internal static class ProjectCheck
         IReadOnlyList<ProjectFile> given,
         ProjectSettings settings,
         CancellationToken cancellationToken = default
+    ) => Check(given, settings, names: null, cancellationToken);
+
+    /// <summary>
+    /// As the other overload, and tells <paramref name="names"/> what each name of the files names, as far as it was
+    /// read and resolved.
+    /// </summary>
+    public static CheckedProject Run(
+        IReadOnlyList<ProjectFile> given,
+        ProjectSettings settings,
+        NameIndex names,
+        CancellationToken cancellationToken = default
+    ) => Check(given, settings, names, cancellationToken);
+
+    private static CheckedProject Check(
+        IReadOnlyList<ProjectFile> given,
+        ProjectSettings settings,
+        NameIndex? names,
+        CancellationToken cancellationToken
     )
     {
-        var files = Read(given, settings, cancellationToken);
+        var (files, declarations) = Read(given, settings, names, cancellationToken);
         var schemas = files.Select(x => x.Schema).ToList();
         var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
         var entities = new ProjectEntities(declared, settings);
@@ -75,8 +94,14 @@ internal static class ProjectCheck
                 return SchemaReader.ProblemsOf(x, settings.Naming);
             }),
             .. ProblemsOfNames(files, declared, settings),
-            .. files.SelectMany(x => ProblemsOfUnits(x, entities, cancellationToken)),
+            .. files.SelectMany(x => ProblemsOfUnits(x, entities, names, cancellationToken)),
         ];
+
+        if (names is not null)
+        {
+            var types = new DeclaredTypes(declarations, entities);
+            names.Resolve(types.TypeOf, types.EntityOf);
+        }
 
         var located = diagnostics.ToLookup(
             x => x.Location?.FilePath,
@@ -96,9 +121,10 @@ internal static class ProjectCheck
         );
     }
 
-    private static List<ParsedFile> Read(
+    private static (List<ParsedFile> Files, List<FileDeclarations> Declarations) Read(
         IEnumerable<ProjectFile> given,
         ProjectSettings settings,
+        NameIndex? index,
         CancellationToken cancellationToken
     )
     {
@@ -109,17 +135,20 @@ internal static class ProjectCheck
             x => x.Text
         );
 
-        // 035: an alias serves every file of its module, so the names are read from all files before any file is.
-        var names = ProjectNames.Resolve(
-            files.Select(x =>
+        var declarations = files
+            .Select(x =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                index?.Read(x.Path, x.Text);
 
                 return FileDeclarations.Read(x.Path, x.Text);
             })
-        );
+            .ToList();
 
-        return
+        // 035: an alias serves every file of its module, so the names are read from all files before any file is.
+        var names = ProjectNames.Resolve(declarations);
+
+        List<ParsedFile> parsed =
         [
             .. files.Select(x =>
             {
@@ -127,13 +156,23 @@ internal static class ProjectCheck
 
                 var module = names.Of(x.Path);
 
+                var said = index is null
+                    ? null
+                    : new ParserNames(
+                        index,
+                        x.Path,
+                        declarations.First(d => d.FilePath == x.Path).ModuleName
+                    );
+
                 return new ParsedFile(
                     x.Path,
-                    SchemaReader.ReadBesideUnits(x.Path, x.Text, settings.Naming, module),
-                    UnitParser.Parse(x.Path, x.Text, module.Module)
+                    SchemaReader.ReadBesideUnits(x.Path, x.Text, settings.Naming, module, said),
+                    UnitParser.Parse(x.Path, x.Text, module.Module, said)
                 );
             }),
         ];
+
+        return (parsed, declarations);
     }
 
     // The names that the units and the entities of a namespace give to types and methods.
@@ -153,6 +192,7 @@ internal static class ProjectCheck
     private static IEnumerable<DiagnosticInfo> ProblemsOfUnits(
         ParsedFile file,
         ProjectEntities entities,
+        NameIndex? names,
         CancellationToken cancellationToken
     )
     {
@@ -161,10 +201,10 @@ internal static class ProjectCheck
         return
         [
             .. QueryJudge
-                .Judge(QueryFile.Of(file.Path, file.Units), entities, cancellationToken)
+                .Judge(QueryFile.Of(file.Path, file.Units), entities, names, cancellationToken)
                 .Diagnostics,
             .. MutationJudge
-                .Judge(CommandFile.Of(file.Path, file.Units), entities, cancellationToken)
+                .Judge(CommandFile.Of(file.Path, file.Units), entities, names, cancellationToken)
                 .Diagnostics,
         ];
     }

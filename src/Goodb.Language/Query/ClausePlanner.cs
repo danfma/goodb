@@ -117,7 +117,11 @@ internal sealed class ClausePlanner(
 
         if (scope.IsCollection(clause.Value))
         {
-            var named = new LetSymbol(null, clause.Value, readsRow) { Among = scope.Capture() };
+            var named = new LetSymbol(null, clause.Value, readsRow)
+            {
+                Among = scope.Capture(),
+                Declaration = clause.Location,
+            };
             scope.Declare(clause.Name, named);
 
             // It is checked where it is used, so one that is never used is checked here.
@@ -144,7 +148,10 @@ internal sealed class ClausePlanner(
             value = Held(clause, value, count);
         }
 
-        scope.Declare(clause.Name, new LetSymbol(value, null, readsRow));
+        scope.Declare(
+            clause.Name,
+            new LetSymbol(value, null, readsRow) { Declaration = clause.Location }
+        );
     }
 
     // A value read once is written where it is read; one read twice is computed once.
@@ -198,7 +205,7 @@ internal sealed class ClausePlanner(
         }
 
         var alias = context.Alias(clause.Alias, scope.Aliases);
-        var row = new RowSymbol(clause.Alias, alias, entity);
+        var row = new RowSymbol(clause.Alias, alias, entity) { Declaration = clause.Location };
         scope.Declare(row);
         RefuseOptional(clause.On, "join");
 

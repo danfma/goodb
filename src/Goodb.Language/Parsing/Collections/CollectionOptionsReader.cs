@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Names;
+
 namespace Goodb.SourceGeneration.Parsing.Collections;
 
 /// <summary>
@@ -11,7 +13,9 @@ internal static class CollectionOptionsReader
     /// The options at the <c>(</c> that comes next, or <see langword="null"/> once what cannot be read is reported and
     /// skipped.
     /// </summary>
-    public static IReadOnlyList<WrittenOption>? Read(TokenStream tokens)
+    /// <param name="tokens">The tokens, at the <c>(</c>.</param>
+    /// <param name="element">The entity whose members the values name, if the collection has one.</param>
+    public static IReadOnlyList<WrittenOption>? Read(TokenStream tokens, string? element = null)
     {
         tokens.Advance(); // '('
 
@@ -23,7 +27,7 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightParen,
                 "')' to close the options",
-                () => TryReadOption(tokens, options)
+                () => TryReadOption(tokens, options, element)
             )
         )
         {
@@ -59,7 +63,11 @@ internal static class CollectionOptionsReader
         return tokens.Expect(closing, expected);
     }
 
-    private static bool TryReadOption(TokenStream tokens, List<WrittenOption> options)
+    private static bool TryReadOption(
+        TokenStream tokens,
+        List<WrittenOption> options,
+        string? element
+    )
     {
         if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
@@ -69,6 +77,7 @@ internal static class CollectionOptionsReader
         }
 
         var name = tokens.Advance();
+        tokens.Said?.Word(name, NameKind.CollectionOption);
 
         if (!tokens.Expect(TokenKind.Colon, $"':' after '{name.Text}'"))
         {
@@ -83,16 +92,16 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightBracket,
                 "']' to close the list",
-                () => TryReadValue(tokens, values)
+                () => TryReadValue(tokens, values, element)
             )
-            : TryReadValue(tokens, values);
+            : TryReadValue(tokens, values, element);
 
         options.Add(new WrittenOption(name.Text, values, isBracketed, tokens.LocationOf(name)));
 
         return isRead;
     }
 
-    private static bool TryReadValue(TokenStream tokens, List<WrittenValue> values)
+    private static bool TryReadValue(TokenStream tokens, List<WrittenValue> values, string? element)
     {
         var isNegative = tokens.Current.Kind == TokenKind.Minus && tokens.Peek.IsNumber;
 
@@ -109,6 +118,11 @@ internal static class CollectionOptionsReader
             tokens.Error("expected the value of an option");
 
             return false;
+        }
+
+        if (element is not null && tokens.Current.Kind == TokenKind.Identifier)
+        {
+            tokens.Said?.MemberOf(element, tokens.LocationOf(tokens.Current), tokens.Current.Text);
         }
 
         var value = tokens.Advance();

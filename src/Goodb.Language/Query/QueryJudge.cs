@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Units;
@@ -39,6 +40,17 @@ internal static class QueryJudge
         QueryFile file,
         ProjectEntities project,
         CancellationToken cancellationToken = default
+    ) => Judge(file, project, names: null, cancellationToken);
+
+    /// <summary>
+    /// As the other overload, and tells <paramref name="names"/> what the names of the units name, as far as they are
+    /// resolved.
+    /// </summary>
+    public static JudgedQueries Judge(
+        QueryFile file,
+        ProjectEntities project,
+        NameIndex? names,
+        CancellationToken cancellationToken
     )
     {
         var settings = project.Settings;
@@ -60,7 +72,7 @@ internal static class QueryJudge
                 IsWhole: true
             ),
             (query, root, diagnostics) =>
-                Plan(query, root, file, entities, settings.Naming, diagnostics),
+                Plan(query, root, file, entities, settings.Naming, diagnostics, names),
             cancellationToken
         );
 
@@ -78,7 +90,8 @@ internal static class QueryJudge
         QueryFile file,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names
     )
     {
         var context = new PlanningContext(
@@ -89,7 +102,10 @@ internal static class QueryJudge
             entities,
             convention,
             diagnostics
-        );
+        )
+        {
+            Names = names,
+        };
 
         var plan = new QueryPlanner(context).Plan();
 
