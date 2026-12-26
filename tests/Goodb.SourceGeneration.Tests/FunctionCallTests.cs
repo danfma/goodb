@@ -28,7 +28,6 @@ public sealed class FunctionCallTests
     [Arguments("\"a\u0001b\"")]
     [Arguments("\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
     [Arguments("sqlite::\"a.b\"")]
-    [Arguments("mysql::\"a\"")]
     [Arguments("postgres::\"a\", \"b\"")]
     [Arguments("postgres::\"a\", postgres::\"b\"")]
     public async Task A_name_in_the_database_that_cannot_be_used_is_reported(string target)
@@ -36,6 +35,15 @@ public sealed class FunctionCallTests
         var result = Run($"function f(x: String): String = {target};");
 
         await Assert.That(Ids(result)).Contains("ORM370");
+    }
+
+    [Test]
+    public async Task A_name_in_what_is_no_database_is_reported()
+    {
+        var result = Run("function f(x: String): String = mysql::\"a\";");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
+        await Assert.That(Messages(result)).Contains("'postgres' and 'sqlite'");
     }
 
     [Test]

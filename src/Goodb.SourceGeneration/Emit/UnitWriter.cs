@@ -86,10 +86,10 @@ internal static class UnitWriter
         IReadOnlyList<UnavailableOn> unavailable
     )
     {
-        foreach (var (engine, function) in unavailable)
+        foreach (var (database, function) in unavailable)
         {
-            var dialect = DialectRenderers.All.First(x => x.Engine == engine).EnumMember;
-            var message = $"Goodb: function '{function}' has no name for {engine.Prefix}.";
+            var dialect = DialectRenderers.All.First(x => x.Database == database).EnumMember;
+            var message = $"Goodb: function '{function}' has no name for {database.Value}.";
 
             writer
                 .Open(

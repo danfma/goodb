@@ -35,7 +35,8 @@ database  := 'postgres' | 'sqlite'
   63 bytes in UTF-8 (PostgreSQL would cut it and call another function) is `ORM370`. The case is kept.
 - **FR-004**: `database::"name"` is a name in that database only, as `postgres::sql` is a block of that database only
   ([038](../038-annotations-after/spec.md)). A declaration has either one name without a database, or one or more names
-  with one, each database once; anything else is `ORM370`. Neither word is reserved.
+  with one, each database once; anything else is `ORM370`, and a word that is no database is `ORM380`, as before a block or an
+  annotation. Neither word is reserved.
 - **FR-005**: SQLite has no schemas, so `"schema.name"` without a database is a name for PostgreSQL alone, and
   `sqlite::"schema.name"` is `ORM370`.
 - **FR-006**: A unit that calls a function with no name for the database of its session throws `NotSupportedException`

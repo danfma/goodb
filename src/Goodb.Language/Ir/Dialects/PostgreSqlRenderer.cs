@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -56,7 +55,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override bool DeclaresForeignKeysInTable => false;
 
-    public override DatabaseEngine Engine => DatabaseEngine.PostgreSql;
+    public override DatabaseName Database => DatabaseName.PostgreSql;
 
     // 'serial' and 'BY DEFAULT' take the words too.
     protected override string Overriding => " OVERRIDING SYSTEM VALUE";

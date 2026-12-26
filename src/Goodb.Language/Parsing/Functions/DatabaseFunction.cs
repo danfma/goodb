@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Parsing.Functions;
 internal sealed record FunctionParameter(string Name, string DslType, bool TakesNull);
 
 /// <summary>One name of a function, and the database that has it; no database for one that every database has.</summary>
-internal sealed record FunctionTarget(DatabaseEngine? Engine, DatabaseFunctionName Name);
+internal sealed record FunctionTarget(DatabaseName? Database, DatabaseFunctionName Name);
 
 /// <summary>A function that the database has, as a module declares it (042).</summary>
 /// <param name="Name">The name a unit calls it by.</param>
@@ -31,11 +31,11 @@ internal sealed record DatabaseFunction(
     /// <summary>Whether the declaration was refused: its calls then say nothing more.</summary>
     public bool IsBroken { get; init; }
 
-    /// <summary>The name in <paramref name="engine"/>, or null when none is given for it.</summary>
-    public DatabaseFunctionName? NameIn(DatabaseEngine engine) =>
-        Targets.FirstOrDefault(x => x.Engine == engine) is { } own ? own.Name
-        : Targets.FirstOrDefault(x => x.Engine is null) is { } shared
-        && (engine.HasSchemas || shared.Name.Schema is null)
+    /// <summary>The name in <paramref name="database"/>, or null when none is given for it.</summary>
+    public DatabaseFunctionName? NameIn(DatabaseName database) =>
+        Targets.FirstOrDefault(x => x.Database == database) is { } own ? own.Name
+        : Targets.FirstOrDefault(x => x.Database is null) is { } shared
+        && (database.HasSchemas || shared.Name.Schema is null)
             ? shared.Name
         : null;
 }

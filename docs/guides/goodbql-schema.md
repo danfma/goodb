@@ -1069,7 +1069,7 @@ Goodb does not create the function and does not compare it: a migration creates 
 [`migration create`](migrations.md)'s file or of one written by hand.
 
 ```
-sql(postgres) {
+postgres::sql {
   CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
 }
 ```

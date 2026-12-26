@@ -1,4 +1,4 @@
-using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -19,7 +19,7 @@ internal interface ISqlDialectRenderer
     string EnumMember { get; }
 
     /// <summary>The database of the dialect, which a function may have a name of its own in.</summary>
-    DatabaseEngine Engine { get; }
+    DatabaseName Database { get; }
 
     /// <summary>Whether this dialect emits a real <c>CREATE SCHEMA</c> (false ⇒ schemas are folded away).</summary>
     bool RendersCreateSchema { get; }

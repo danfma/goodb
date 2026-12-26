@@ -267,14 +267,14 @@ internal sealed class FunctionSyntax
 
         _tokens.Expect(TokenKind.Semicolon, "';' after the function");
 
-        if (targets.Count > 1 && targets.Any(x => x.Engine is null))
+        if (targets.Count > 1 && targets.Any(x => x.Database is null))
         {
             Refuse(
                 location,
                 "give one name for every database, or each name with its database, as 'postgres::\"…\"'"
             );
         }
-        else if (targets.GroupBy(x => x.Engine).Any(x => x.Count() > 1))
+        else if (targets.GroupBy(x => x.Database).Any(x => x.Count() > 1))
         {
             Refuse(location, "a database is named twice");
         }
@@ -283,13 +283,15 @@ internal sealed class FunctionSyntax
     private bool ReadTarget(List<FunctionTarget> targets)
     {
         var prefix = ReadPrefix();
-        var engine = prefix is { } written ? DatabaseEngine.TryFrom(written.Text) : null;
+        var database = prefix is { } written ? DatabaseName.Named(written.Text) : null;
 
-        if (prefix is { } unknown && engine is null)
+        if (prefix is { } unknown && database is null)
         {
             Refuse(
+                DiagnosticDescriptors.UnknownDatabase,
                 _tokens.LocationOf(unknown),
-                $"'{unknown.Text}' is no database; write '{DatabaseNames.PostgreSql}' or '{DatabaseNames.Sqlite}'"
+                unknown.Text,
+                DatabaseName.Listed()
             );
         }
 
@@ -311,13 +313,13 @@ internal sealed class FunctionSyntax
         {
             Refuse(_tokens.LocationOf(text), problem);
         }
-        else if (engine is { HasSchemas: false } && name.Schema is not null)
+        else if (database is { HasSchemas: false } && name.Schema is not null)
         {
             Refuse(_tokens.LocationOf(text), "SQLite has no schemas; write the name alone");
         }
         else
         {
-            targets.Add(new FunctionTarget(engine, name));
+            targets.Add(new FunctionTarget(database, name));
         }
 
         return true;
