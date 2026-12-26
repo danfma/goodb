@@ -16,6 +16,9 @@ internal enum NameOrigin
 /// </summary>
 internal sealed class NamesInScope
 {
+    /// <summary>Why a name of a unit cannot be that of a function of the module (042).</summary>
+    public const string TakenByFunction = "a function of the module has it";
+
     private readonly List<(string Name, NameOrigin Origin)> _names = [];
     private readonly HashSet<string> _functions = new(System.StringComparer.Ordinal);
 
@@ -53,6 +56,6 @@ internal sealed class NamesInScope
             };
         }
 
-        return _functions.Contains(name) ? "a function of the module has it" : null;
+        return _functions.Contains(name) ? TakenByFunction : null;
     }
 }

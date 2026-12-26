@@ -10,7 +10,11 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Query;
 
 /// <summary>The diagnostic of a unit that reads no collection, and its arguments.</summary>
-internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string[] Arguments);
+internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string[] Arguments)
+{
+    public static CollectionRefusal OfAMutation { get; } =
+        new(DiagnosticDescriptors.UnsupportedForm, ["a collection is not read in a mutation"]);
+}
 
 /// <summary>
 /// The names of a query or a mutation: its alias, parameters and <c>with</c> bindings. It collects the joins that the
@@ -459,8 +463,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private Operand? RefuseCollection(Expression expression)
     {
-        // A scope without collections is that of a unit that says why.
-        var refusal = unit.NoCollections!;
+        var refusal = unit.NoCollections;
         Report(refusal.Descriptor, expression.Location, refusal.Arguments);
 
         return null;
@@ -584,7 +587,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         new DatabaseCallTranslator(
             this,
             translator,
-            new CallSite(unit.Name, unit.Module, unit.Entities.Functions, unit.Unavailable)
+            new CallSite(unit.Name, unit.Module, unit.Entities.Functions, unit.Called)
         ).Translate(call);
 
     public override bool IsListOf(string parameter, string element) =>
@@ -896,7 +899,7 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable);
 /// <param name="Entities">The entities of every module.</param>
 /// <param name="Convention">The naming convention.</param>
 /// <param name="Module">The module of the unit, whose functions a name alone calls (042).</param>
-/// <param name="Unavailable">Where the databases that have no name for a function the unit calls are gathered.</param>
+/// <param name="Called">Where what the functions that the unit calls say of it is gathered.</param>
 internal sealed record UnitContext(
     string Name,
     string Alias,
@@ -905,7 +908,7 @@ internal sealed record UnitContext(
     EntityCatalog Entities,
     NamingConvention Convention,
     string Module,
-    UnavailableFunctions Unavailable
+    CalledFunctions Called
 )
 {
     /// <summary>The <c>with</c> bindings in scope; null when the result is not a single value.</summary>
@@ -919,7 +922,7 @@ internal sealed record UnitContext(
     public bool ReadsRow { get; init; } = true;
 
     /// <summary>What is said of a collection that the unit reads where it has no <see cref="UnitScope.Collections"/>.</summary>
-    public CollectionRefusal? NoCollections { get; init; }
+    public CollectionRefusal NoCollections { get; init; } = CollectionRefusal.OfAMutation;
 
     /// <summary>Whether a name is that of a member or of a reference of the row.</summary>
     public bool HasMember(string name) =>

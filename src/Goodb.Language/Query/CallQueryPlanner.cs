@@ -49,8 +49,8 @@ internal sealed class CallQueryPlanner(
             Refuse(query.NameLocation!, "it selects no call");
         }
 
-        var unavailable = new UnavailableFunctions();
-        var scope = Scope(unavailable);
+        var called = new CalledFunctions();
+        var scope = Scope(called);
         var translator = new PredicateTranslator(scope);
         var values = new List<CalledValue>();
         var selected = new List<SqlExpr>();
@@ -73,18 +73,18 @@ internal sealed class CallQueryPlanner(
             }
         }
 
-        return diagnostics.Count > errorsBefore
+        return diagnostics.Count > errorsBefore || called.AnyWasRefused
             ? null
             : new PlannedCallQuery(
                 new RowlessSelectStatement(selected),
                 scope.Binds,
                 values,
-                unavailable.Databases
+                called.Unavailable
             );
     }
 
     // There is no row, which the scope is told by an entity without a name and without members.
-    private UnitScope Scope(UnavailableFunctions unavailable)
+    private UnitScope Scope(CalledFunctions called)
     {
         var nothing = new EntityModel(
             string.Empty,
@@ -101,7 +101,7 @@ internal sealed class CallQueryPlanner(
             entities,
             convention,
             module,
-            unavailable
+            called
         )
         {
             ReadsRow = false,

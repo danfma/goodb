@@ -31,7 +31,7 @@ database  := 'postgres' | 'sqlite'
   `?`. The result is a value type, followed by `?` when it may be null. A `scalar`, an entity or a collection result is
   refused (`ORM370`).
 - **FR-003**: The text is the name of the function in the database: `name`, or `schema.name`. Each part is **quoted as an
-  identifier**; nothing of the text is SQL. An empty part, more than one `.`, a control character or a part longer than
+  identifier**; nothing of the text is SQL. An empty part, more than one `.`, a control character, a separator of lines (U+2028, U+2029) or a part longer than
   63 bytes in UTF-8 (PostgreSQL would cut it and call another function) is `ORM370`. The case is kept.
 - **FR-004**: `database::"name"` is a name in that database only, as `postgres::sql` is a block of that database only
   ([038](../038-annotations-after/spec.md)). A declaration has either one name without a database, or one or more names

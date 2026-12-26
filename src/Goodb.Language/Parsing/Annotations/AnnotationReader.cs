@@ -336,6 +336,12 @@ internal static class AnnotationReader
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen;
 
+    /// <summary>Whether a call of the library of the language starts here, which no function of the database is.</summary>
+    public static bool StartsLibraryCall(TokenStream tokens) =>
+        tokens.Peek.Kind == TokenKind.DoubleColon
+        && tokens.Current is { Kind: TokenKind.Identifier, Text: var library }
+        && library == NativeFunction.Now.Library;
+
     // 'library::name()'.
     public static AnnotationArgument? ReadCall(TokenStream tokens, string? name)
     {

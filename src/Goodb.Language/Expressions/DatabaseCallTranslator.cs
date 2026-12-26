@@ -13,7 +13,7 @@ internal sealed record CallSite(
     string Unit,
     string Module,
     ProjectFunctions Functions,
-    UnavailableFunctions Unavailable
+    CalledFunctions Called
 );
 
 /// <summary>Holds a call of a function of the database to its declaration, and turns it into SQL (042).</summary>
@@ -52,7 +52,7 @@ internal sealed class DatabaseCallTranslator(
             return null;
         }
 
-        site.Unavailable.Called(function, written);
+        site.Called.Add(function, written);
 
         var sql = new DatabaseCallExpr(
             function,
@@ -72,7 +72,14 @@ internal sealed class DatabaseCallTranslator(
 
         if (site.Functions.Find(module, call.Name) is { } function)
         {
-            return function.IsBroken ? null : function;
+            if (!function.IsBroken)
+            {
+                return function;
+            }
+
+            site.Called.AddRefused();
+
+            return null;
         }
 
         var elsewhere = site.Functions.ModulesDeclaring(call.Name);
@@ -139,18 +146,16 @@ internal sealed class DatabaseCallTranslator(
         return ArithmeticTranslator.Widened(operand, type);
     }
 
-    // A list of the unit is read after 'in' alone, and here as the collection a function takes.
     private Operand? Value(Expression argument, GoodbType type) =>
         ValueCollectionType.Of(type.Name) is { Kind: ReferenceKind.List } list
         && argument.Unwrapped is ParameterExpression parameter
         && scope.IsListOf(parameter.Name, list.Element)
-            ? scope.ListParameter(parameter) is { } values
-                ? values with
-                {
-                    Type = type,
-                }
-                : null
+            ? ListOfTheUnit(parameter, type)
             : translator.Value(argument, type);
+
+    // Elsewhere it is read after 'in' alone, and here as the collection that the function takes.
+    private Operand? ListOfTheUnit(ParameterExpression parameter, GoodbType type) =>
+        scope.ListParameter(parameter) is { } values ? values with { Type = type } : null;
 
     private void Refuse(LocationInfo location, string function, string problem) =>
         scope.Report(

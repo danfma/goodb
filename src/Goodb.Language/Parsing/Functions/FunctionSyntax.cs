@@ -167,30 +167,33 @@ internal sealed class FunctionSyntax
             return null;
         }
 
-        if (ReadWrittenType(first) is not { } written)
+        var location = _tokens.LocationOf(first);
+
+        if (ReadWrittenType(first, what, location) is not { } written)
         {
             return null;
         }
 
         var isOptional = _tokens.Accept(TokenKind.Question);
 
-        var name = CheckedType(
-            written,
-            what,
-            takesCollection,
-            isOptional,
-            _tokens.LocationOf(first)
-        );
+        var name = CheckedType(written, what, takesCollection, isOptional, location);
 
         return (name, isOptional);
     }
 
     // The type as written, or what an 'alias' of the module stands for.
-    private TypeReference? ReadWrittenType(Token first)
+    private TypeReference? ReadWrittenType(Token first, string what, LocationInfo location)
     {
         if (CollectionSyntax.StartsAt(_tokens))
         {
-            return CollectionSyntax.Read(_tokens, readsOptional: true)?.ToTypeReference();
+            var collection = CollectionSyntax.Read(_tokens, readsOptional: true);
+
+            if (collection is { IsOptional: true })
+            {
+                Refuse(location, $"{what} is a collection, whose values take no '?'");
+            }
+
+            return collection?.ToTypeReference();
         }
 
         _tokens.Advance();
@@ -216,7 +219,11 @@ internal sealed class FunctionSyntax
     {
         if (!written.IsCollection)
         {
-            if (!_isBroken && !TypeMap.TryMap(written.Name, out _))
+            // What a broken 'alias' stands for is reported where it is declared.
+            if (
+                _names.Resolve(written.Name) is not AliasMeaning.Broken
+                && !TypeMap.TryMap(written.Name, out _)
+            )
             {
                 Refuse(location, $"{what} is not of a value type such as 'String' or 'Int'");
             }
@@ -303,19 +310,18 @@ internal sealed class FunctionSyntax
 
         var text = _tokens.Advance();
 
-        if (
-            !DatabaseFunctionName.TryFrom(
-                TextLiteral.DecodeSchema(text.Text),
-                out var name,
-                out var problem
-            )
-        )
+        var read = DatabaseFunctionName.Read(TextLiteral.DecodeSchema(text.Text), out var problem);
+
+        if (read is not { } name)
         {
-            Refuse(_tokens.LocationOf(text), problem);
+            Refuse(_tokens.LocationOf(text), problem!);
         }
-        else if (database is { HasSchemas: false } && name.Schema is not null)
+        else if (database is { HasSchemas: false } schemaless && name.Schema is not null)
         {
-            Refuse(_tokens.LocationOf(text), "SQLite has no schemas; write the name alone");
+            Refuse(
+                _tokens.LocationOf(text),
+                $"'{schemaless.Value}' has no schemas; write the name alone"
+            );
         }
         else
         {

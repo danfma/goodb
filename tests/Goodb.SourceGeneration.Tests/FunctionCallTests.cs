@@ -26,6 +26,8 @@ public sealed class FunctionCallTests
     [Arguments("\"a.\"")]
     [Arguments("\"a\tb\"")]
     [Arguments("\"a\u0001b\"")]
+    [Arguments("\"a\u2028b\"")]
+    [Arguments("\"a\u2029b\"")]
     [Arguments("\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
     [Arguments("sqlite::\"a.b\"")]
     [Arguments("postgres::\"a\", \"b\"")]
@@ -67,6 +69,63 @@ public sealed class FunctionCallTests
 
         await Assert.That(result.Diagnostics).IsNotEmpty();
         await Assert.That(Messages(result)).Contains("fold");
+    }
+
+    [Test]
+    [Arguments("mutation m(id: Int) { delete E fold where fold.id == id }", "ORM064")]
+    [Arguments(
+        "mutation m(id: Int) { update E fold where fold.id == id set { fold.size = 1 } }",
+        "ORM064"
+    )]
+    [Arguments(
+        "mutation m() { insert E fold { fold.id = 1 fold.name = \"a\" fold.size = 1 } }",
+        "ORM064"
+    )]
+    [Arguments("query q() { from fold in E select fold }", "ORM064")]
+    public async Task A_row_with_the_name_of_a_function_is_reported_in_every_unit(
+        string unit,
+        string expected
+    )
+    {
+        var result = Run(unit);
+
+        await Assert.That(Ids(result)).IsEquivalentTo([expected]);
+        await Assert.That(Messages(result)).Contains("a function of the module has it");
+    }
+
+    // The declaration alone is reported: the generator must not fall over a call that has no meaning.
+    [Test]
+    [Arguments("query q() { select broken(\"a\") }")]
+    [Arguments("query q() { select { a = broken(\"a\"), b = fold(\"a\") } }")]
+    [Arguments("query q() { from e in E select { a = broken(e.name) } }")]
+    public async Task A_call_of_a_function_that_was_refused_generates_no_unit(string unit)
+    {
+        var result = Run($"function broken(x: String): E = \"broken\";\n{unit}");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
+        await Assert.That(result.Results.Single().Exception).IsNull();
+
+        await Assert.That(result.GeneratedTrees.Any(x => x.ToString().Contains("> Q("))).IsFalse();
+    }
+
+    [Test]
+    [Arguments("List<String?>")]
+    [Arguments("Map<String?, Int>")]
+    [Arguments("Map<String, Int?>")]
+    public async Task A_collection_of_what_can_be_null_is_reported(string type)
+    {
+        var result = Run($"function f(x: {type}): String = \"f\";");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
+        await Assert.That(Messages(result)).Contains("'?'");
+    }
+
+    [Test]
+    public async Task Each_type_that_cannot_be_used_is_reported_at_once()
+    {
+        var result = Run("function f(x: E, y: E): E = \"f\";");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM370", "ORM370", "ORM370"]);
     }
 
     [Test]

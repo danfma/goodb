@@ -22,33 +22,25 @@ internal readonly record struct DatabaseFunctionName
 
     public string Name { get; }
 
-    /// <summary>The name as it is declared.</summary>
-    public string Written => Schema is null ? Name : Schema + "." + Name;
-
-    /// <summary>Whether <paramref name="text"/> names a function, or else what is wrong with it.</summary>
-    public static bool TryFrom(string text, out DatabaseFunctionName name, out string problem)
+    /// <summary>The name that <paramref name="text"/> is, or null with what is wrong with it.</summary>
+    public static DatabaseFunctionName? Read(string text, out string? problem)
     {
-        name = default;
         var parts = text.Split('.');
 
         problem =
             parts.Length > 2 ? "the name is 'name' or 'schema.name'"
             : parts.Any(x => x.Length == 0) ? "a part of the name is empty"
-            : text.Any(char.IsControl) ? "the name has a control character"
+            : text.Any(BreaksALine) ? "the name has a control character"
             : parts.Any(x => Encoding.UTF8.GetByteCount(x) > MaxBytes)
                 ? $"a part of the name is longer than {MaxBytes} bytes"
-            : string.Empty;
+            : null;
 
-        if (problem.Length > 0)
-        {
-            return false;
-        }
-
-        name =
-            parts.Length == 2
-                ? new DatabaseFunctionName(parts[0], parts[1])
-                : new DatabaseFunctionName(schema: null, parts[0]);
-
-        return true;
+        return problem is not null ? null
+            : parts.Length == 2 ? new DatabaseFunctionName(parts[0], parts[1])
+            : new DatabaseFunctionName(schema: null, parts[0]);
     }
+
+    // The separators of lines and of paragraphs are no control characters for .NET, and end a line of C# all the same.
+    private static bool BreaksALine(char character) =>
+        char.IsControl(character) || character is '\u2028' or '\u2029';
 }

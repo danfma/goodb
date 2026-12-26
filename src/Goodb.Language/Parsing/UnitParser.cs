@@ -1513,6 +1513,11 @@ internal sealed partial class UnitParser
         var written = $"{kind.ToString().ToLowerInvariant()} {entity} {alias}";
         CheckAlias(aliasToken, written);
 
+        if (_moduleNames.Functions.Contains(alias))
+        {
+            ReportName(aliasToken, alias, NamesInScope.TakenByFunction);
+        }
+
         if (_declaringBinding is not null)
         {
             _boundAliases[alias] = written;
@@ -3101,7 +3106,7 @@ internal sealed partial class UnitParser
     private string? ReservedName(string name) =>
         name is "true" or "false" or "null" ? "it is a value of the language"
         : name == "not" ? "it is read as an operator before a value"
-        : _moduleNames.Functions.Contains(name) ? "a function of the module has it"
+        : _moduleNames.Functions.Contains(name) ? NamesInScope.TakenByFunction
         : null;
 
     private bool ConsumeKeyword(string keyword)

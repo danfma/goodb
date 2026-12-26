@@ -39,7 +39,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         var isResultReadable = CheckResult();
         context.IsUnreadable |= !isResultReadable;
 
-        var unavailable = new UnavailableFunctions();
+        var called = new CalledFunctions();
 
         var scope = new UnitScope(
             new UnitContext(
@@ -50,7 +50,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 context.Entities,
                 context.Convention,
                 context.Module,
-                unavailable
+                called
             )
             {
                 QualifiesRoot = query.IsRelational,
@@ -90,11 +90,11 @@ internal sealed class QueryPlanner(PlanningContext context)
         var statement = Select(shape, stages, readsChildren);
         CheckKeysOfDistinct(statement);
 
-        return context.Errors > errorsBefore
+        return context.Errors > errorsBefore || called.AnyWasRefused
             ? null
             : new PlannedQuery(statement, scope.Binds, shape, context.NonNegative)
             {
-                Unavailable = unavailable.Databases,
+                Unavailable = called.Unavailable,
             };
     }
 

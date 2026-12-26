@@ -25,11 +25,11 @@ internal static class MutationPlanner
         List<DiagnosticInfo> diagnostics
     )
     {
-        var unavailable = new UnavailableFunctions();
+        var called = new CalledFunctions();
 
-        var statements = Translate(command, module, entities, convention, diagnostics, unavailable);
+        var statements = Translate(command, module, entities, convention, diagnostics, called);
 
-        if (statements is null)
+        if (statements is null || called.AnyWasRefused)
         {
             return null;
         }
@@ -38,7 +38,7 @@ internal static class MutationPlanner
 
         return planned with
         {
-            Unavailable = unavailable.Databases,
+            Unavailable = called.Unavailable,
         };
     }
 
@@ -117,7 +117,7 @@ internal static class MutationPlanner
         EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics,
-        UnavailableFunctions unavailable
+        CalledFunctions called
     )
     {
         var statements = new Dictionary<CommandModel, TranslatedCommand>(
@@ -140,15 +140,11 @@ internal static class MutationPlanner
                     entities,
                     convention,
                     module,
-                    unavailable
+                    called
                 )
                 {
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
-                    NoCollections = new CollectionRefusal(
-                        DiagnosticDescriptors.UnsupportedForm,
-                        ["a collection is not read in a mutation"]
-                    ),
                 },
                 diagnostics
             );

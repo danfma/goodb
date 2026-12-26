@@ -184,6 +184,18 @@ public sealed class MigrationGrammarTests
         await Assert.That(given.IsNow).IsEqualTo(isNow);
     }
 
+    // A migration knows no function of the schema (042), and the rows that exist are no default.
+    [Test]
+    [Arguments("fold(\"a\")")]
+    [Arguments("app::fold(\"a\")")]
+    public async Task Takes_no_call_of_a_function_of_the_database_for_existing_rows(string written)
+    {
+        var file = Parse($"alter entity A {{ add x: String = {written}; }}");
+
+        await Assert.That(Messages(file)).Contains("a literal, 'std::now()' or 'todo'");
+        await Assert.That(Messages(file)).DoesNotContain("@default");
+    }
+
     [Test]
     public async Task Reads_a_value_that_is_still_to_be_decided()
     {

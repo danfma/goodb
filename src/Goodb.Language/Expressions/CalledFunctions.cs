@@ -8,13 +8,18 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>A database that a unit cannot run on, and the function that has no name there (042).</summary>
 internal sealed record UnavailableOn(DatabaseName Database, string Function);
 
-/// <summary>Gathers, while a unit is planned, the databases that have no name for a function it calls.</summary>
-internal sealed class UnavailableFunctions
+/// <summary>Gathers, while a unit is planned, what the functions that it calls say of it.</summary>
+internal sealed class CalledFunctions
 {
     private readonly List<UnavailableOn> _found = [];
 
+    /// <summary>
+    /// Whether it calls a function whose declaration was refused: that is reported there, and the unit has no plan.
+    /// </summary>
+    public bool AnyWasRefused { get; private set; }
+
     /// <summary>One entry for each database that the unit cannot run on, in the order of their names.</summary>
-    public IReadOnlyList<UnavailableOn> Databases =>
+    public IReadOnlyList<UnavailableOn> Unavailable =>
         [
             .. _found
                 .GroupBy(x => x.Database)
@@ -22,7 +27,9 @@ internal sealed class UnavailableFunctions
                 .Select(x => x.First()),
         ];
 
-    public void Called(DatabaseFunction function, string written)
+    public void AddRefused() => AnyWasRefused = true;
+
+    public void Add(DatabaseFunction function, string written)
     {
         _found.AddRange(
             DatabaseName
