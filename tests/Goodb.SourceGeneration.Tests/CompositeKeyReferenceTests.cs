@@ -73,6 +73,19 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM342");
     }
 
+    // A parameter has no members, so it is not told to name one.
+    [Test]
+    public async Task A_parameter_where_one_value_is_expected_is_not_told_to_name_a_part()
+    {
+        var result = Run(
+            $"{Key}\n{Referring}\nquery q(k: K) {{ from u in U where u.n == k.a select u }}"
+        );
+
+        await Assert
+            .That(result.Diagnostics.Single().GetMessage(CultureInfo.InvariantCulture))
+            .Contains("take the part as a parameter of its own");
+    }
+
     [Test]
     public async Task A_key_of_another_entity_is_not_taken()
     {

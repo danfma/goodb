@@ -84,10 +84,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? OneValue(Expression expression, string written)
     {
+        // The parts of a key are members of a row; a parameter has no members.
+        var advice =
+            expression is ParameterExpression
+                ? "compare it as a whole, or take the part as a parameter of its own"
+                : "name one of its parts";
+
         scope.Report(
             DiagnosticDescriptors.SeveralColumnsForOneValue,
             expression.Location,
-            $"'{written}' is a key of several columns, and one value is expected here; name one of its parts"
+            $"'{written}' is a key of several columns, and one value is expected here; {advice}"
         );
 
         return null;
