@@ -16,6 +16,7 @@ entity Seat {
   tickets: Set<Ticket>(owner: seat);
   upgrades: Set<Ticket>(owner: upgrade);
   notes: List<SeatNote>(index: position);
+  tags: Map<String, Tag>(key: code);
 }
 
 entity Ticket {
@@ -52,6 +53,84 @@ entity Hold {
   seat: Seat;
   day: Int;
   note: String;
+}
+
+# Collections of a composite owner told apart and ordered by a value member, and collections of elements whose key holds
+# a composite reference.
+entity Round {
+  id: Int @primary;
+  stops: List<Stop>(order: rank);
+  visits: Set<Visit>;
+}
+
+@primary(seat, round)
+entity Stop {
+  round: Round;
+  seat: Seat;
+  rank: Int;
+}
+
+@primary(seat, round)
+entity Visit {
+  round: Round;
+  seat: Seat;
+}
+
+@unique(seat, code)
+entity Tag {
+  id: Int @primary;
+  seat: Seat;
+  code: String;
+}
+
+# No part of a key is filled (ORM155 to ORM157), so 'overwrite' meets a reference only beside a filled member.
+@primary(code, serial)
+entity Plan {
+  code: Int;
+  serial: Int;
+  title: String;
+}
+
+entity Printout {
+  id: Long @primary @generated;
+  revision: Int @concurrency;
+  plan: Plan;
+}
+
+mutation add_round(id: Int) { insert Round r { r.id = id } }
+
+mutation add_stop(round: Int, seat: Seat, rank: Int) { insert Stop s { s.round = round, s.seat = seat, s.rank = rank } }
+
+mutation add_visit(round: Int, seat: Seat) { insert Visit v { v.round = round, v.seat = seat } }
+
+mutation add_tag(id: Int, seat: Seat, code: String) { insert Tag t { t.id = id, t.seat = seat, t.code = code } }
+
+mutation add_plan(code: Int, serial: Int, title: String) {
+  insert Plan p { p.code = code, p.serial = serial, p.title = title }
+}
+
+mutation print(plan: Plan) { insert Printout o { o.plan = plan } }
+
+mutation import_printout(id: Long, revision: Int, plan: Plan) {
+  insert Printout o { overwrite o.id = id, overwrite o.revision = revision, o.plan = plan }
+}
+
+query rounds() {
+  from r in Round
+  order by r.id
+  select r { id, stops: { seat: { row, column }, round: { id }, rank }, visits: { seat: { row, column }, round: { id } } }
+}
+
+query tagged_seats() {
+  from s in Seat
+  order by s.row, s.column
+  select s { label, tags: { code, id } }
+}
+
+query printouts() {
+  from o in Printout
+  order by o.id
+  select { id = o.id, revision = o.revision, code = o.plan.code, serial = o.plan.serial, title = o.plan.title }
 }
 
 mutation add_hall(id: Int) { insert Hall h { h.id = id } }

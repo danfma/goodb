@@ -242,6 +242,72 @@ public sealed class CompositeReferenceConformanceTests
     }
 
     [Test]
+    public async Task Collections_told_apart_and_ordered_keep_every_part()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.AddRound(1);
+                // Ranked against the order of the seats, so that 'order:' is what orders.
+                await session.AddStop(1, A1, 3);
+                await session.AddStop(1, A2, 2);
+                await session.AddStop(1, B1, 1);
+                await session.AddVisit(1, A1);
+                await session.AddVisit(1, A2);
+                await session.AddVisit(1, B1);
+                // One code for each seat: a key over one part of the owner would refuse two of them.
+                await session.AddTag(1, A1, "vip");
+                await session.AddTag(2, A2, "vip");
+                await session.AddTag(3, B1, "vip");
+
+                var round = (await session.Rounds().ToListAsync()).Single();
+                var seats = await session.TaggedSeats().ToListAsync();
+
+                return
+                [
+                    Listed(round.Stops.Select(x => $"{x.Seat.Row}.{x.Seat.Column}")),
+                    Listed(round.Visits.Select(x => $"{x.Seat.Row}.{x.Seat.Column}").Order()),
+                    .. seats.Select(x => $"{x.Label} {x.Tags["vip"].Id} {x.Tags.Count}"),
+                ];
+            },
+            "2.1,1.2,1.1",
+            "1.1,1.2,2.1",
+            "a1 1 1",
+            "a2 2 1",
+            "b1 3 1"
+        );
+    }
+
+    [Test]
+    public async Task An_insert_that_overwrites_writes_every_part_of_a_reference()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.AddPlan(1, 1, "a");
+                await session.AddPlan(1, 2, "same code");
+                await session.AddPlan(2, 1, "same serial");
+                await session.Print(new PlanKey(1, 1));
+                await session.ImportPrintout(40, 5, new PlanKey(1, 2));
+                await session.ImportPrintout(41, 6, new PlanKey(2, 1));
+
+                var printouts = await session.Printouts().ToListAsync();
+
+                return
+                [
+                    .. printouts
+                        .Where(x => x.Id >= 40)
+                        .Select(x => $"{x.Id} {x.Revision} {x.Code}.{x.Serial} {x.Title}"),
+                    Listed(printouts.Where(x => x.Id < 40).Select(x => $"{x.Code}.{x.Serial}")),
+                ];
+            },
+            "40 5 1.2 same code",
+            "41 6 2.1 same serial",
+            "1.1"
+        );
+    }
+
+    [Test]
     public async Task An_entity_is_read_by_its_key_and_equal_by_every_part()
     {
         await Expect(
