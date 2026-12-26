@@ -5,6 +5,9 @@
       "include": "#comment"
     },
     {
+      "include": "#extension"
+    },
+    {
       "include": "#module"
     },
     {
@@ -45,6 +48,24 @@
     }
   ],
   "repository": {
+    "extension": {
+      "comment": "An extension of PostgreSQL (043); 'extension' is a word only after '::'.",
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*(extension)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*))?",
+      "captures": {
+        "1": {
+          "name": "support.constant.dialect.goodbql"
+        },
+        "2": {
+          "name": "punctuation.separator.dialect.goodbql"
+        },
+        "3": {
+          "name": "keyword.control.goodbql"
+        },
+        "4": {
+          "name": "support.constant.extension.goodbql"
+        }
+      }
+    },
     "string": {
       "begin": "\"",
       "end": "\"",

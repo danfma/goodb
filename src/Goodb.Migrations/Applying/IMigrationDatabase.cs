@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Functions;
 using Goodb.Migrations.Translation;
 
 namespace Goodb.Migrations.Applying;
@@ -27,6 +28,19 @@ internal interface IMigrationDatabase
     IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema);
 
     IScriptText ScriptText(HistorySchema schema);
+
+    /// <summary>
+    /// Why the database cannot be given what the pending migrations ask of it, found before the first of them runs, or
+    /// null.
+    /// </summary>
+    ValueTask<MigrationRefusal?> RefusalBeforeAsync(
+        IDbSession session,
+        IReadOnlyList<PreparedMigration> pending,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>Asks a database for functions through a session of this kind.</summary>
+    IFunctionLookup FunctionsOf(IDbSession session);
 
     /// <summary>Looks at the tables of a database through a session of this kind.</summary>
     ITableLookup TablesOf(IDbSession session);

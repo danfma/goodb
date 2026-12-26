@@ -1,0 +1,12 @@
+// Extensions of PostgreSQL: they belong to the database, and SQLite passes over them.
+module bookshop;
+
+create postgres::extension unaccent @schema("ext");
+create postgres::extension "uuid-ossp";
+create postgres::extension pg_trgm;
+alter postgres::extension unaccent @schema("public");
+
+# One that leaves the schema stays in the database, and may come back.
+keep postgres::extension "uuid-ossp";
+restore postgres::extension "uuid-ossp";
+drop postgres::extension pg_trgm;

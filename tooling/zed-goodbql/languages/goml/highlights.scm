@@ -47,6 +47,10 @@
 (dialect) @constant.builtin
 
 ; Annotations (028)
+; Extensions of PostgreSQL (043)
+(extension_name "extension" @keyword)
+(extension_name name: (identifier) @constant)
+
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
 (argument name: (identifier) @property)

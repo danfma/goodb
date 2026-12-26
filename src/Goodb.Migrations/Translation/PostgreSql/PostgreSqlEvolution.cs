@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Translation.PostgreSql;
@@ -34,6 +35,26 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
         );
 
         return new UnitChanges([.. changes.InOrder()], problem);
+    }
+
+    public IReadOnlyList<DatabaseChange> Extend(
+        ExtensionStatement statement,
+        SchemaState before,
+        IReadOnlyList<string> laterSchemas
+    )
+    {
+        var changes = ExtensionTranslation.Of(statement, before, laterSchemas);
+
+        // The statement that activates an extension creates its schema.
+        foreach (var change in changes.OfType<ExtensionChange>())
+        {
+            if (change is not RemoveExtension)
+            {
+                _schemas.TakeAsMade(change.Schema);
+            }
+        }
+
+        return changes;
     }
 
     public IReadOnlyList<DatabaseChange> PutOff(IReadOnlyList<PhysicalTable> tables) =>

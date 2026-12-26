@@ -51,6 +51,13 @@ internal interface IDatabaseEvolution
         IReadOnlyList<PhysicalTable> after
     );
 
+    /// <summary>The changes that a statement about an extension makes (043); none where the database has none.</summary>
+    IReadOnlyList<DatabaseChange> Extend(
+        ExtensionStatement statement,
+        SchemaState before,
+        IReadOnlyList<string> laterSchemas
+    );
+
     /// <summary>
     /// What the database puts off and has to have before SQL of a person runs, and at the end of a migration.
     /// </summary>

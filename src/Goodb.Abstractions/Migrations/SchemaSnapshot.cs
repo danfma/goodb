@@ -21,7 +21,17 @@ public sealed record SchemaSnapshot(
     /// with the migrations.
     /// </summary>
     public IReadOnlyList<SchemaSource> Sources { get; init; } = [];
+
+    /// <summary>
+    /// The extensions of PostgreSQL that the schema declares (043), which belong to the database and not to a module.
+    /// </summary>
+    public IReadOnlyList<ExtensionSnapshot> Extensions { get; init; } = [];
 }
+
+/// <summary>An extension of PostgreSQL that a schema declares (043).</summary>
+/// <param name="Name">Its name, as the database has it.</param>
+/// <param name="Schema">The database schema of its objects.</param>
+public sealed record ExtensionSnapshot(string Name, string Schema);
 
 /// <summary>One <c>.goql</c> file of a project, as it was built.</summary>
 /// <param name="Path">

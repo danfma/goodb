@@ -103,7 +103,8 @@ public sealed class AuthoredMigrationQueryTests
             .Plan(
                 replayed.Final,
                 SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
-                NamingConvention.SnakeCase
+                NamingConvention.SnakeCase,
+                []
             )
             .Text;
     }

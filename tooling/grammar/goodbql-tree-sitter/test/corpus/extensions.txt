@@ -1,0 +1,28 @@
+==================
+An extension of PostgreSQL, with and without its schema (043)
+==================
+
+postgres::extension unaccent @schema("public");
+postgres::extension "uuid-ossp";
+
+---
+
+(source_file
+  (extension_definition
+    (extension_name (dialect) (identifier))
+    (annotation (identifier) (argument_list (argument (expression (string_literal))))))
+  (extension_definition
+    (extension_name (dialect) (string_literal))))
+
+==================
+'extension' is a name where no database stands before it
+==================
+
+entity extension { extension: String; }
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration (identifier) (type_expression (primitive_type)))))

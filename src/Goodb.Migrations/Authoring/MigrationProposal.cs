@@ -42,7 +42,7 @@ internal sealed record MigrationProposal(
     {
         var written = request.Sources.Select(x => x.NamingConvention).Distinct().ToList();
 
-        return ConventionOf(written) is { } convention
+        return ProjectConvention.Of(request.Sources) is { } convention
             ? Of(files, request, convention)
             : new MigrationProposal([Mismatch(ConventionProblem(written))], null);
     }
@@ -132,7 +132,8 @@ internal sealed record MigrationProposal(
             : MigrationPlanner.Plan(
                 replayed.Replay.Final,
                 SchemaShape.Of(project.Modules, convention),
-                convention
+                convention,
+                project.Extensions
             );
 
     // Null when there is nothing to write.
@@ -152,15 +153,6 @@ internal sealed record MigrationProposal(
 
         return plan is { Text.Length: > 0 } ? plan.Text : null;
     }
-
-    // Without files of a schema there is no convention to disagree about.
-    private static NamingConvention? ConventionOf(List<string> written) =>
-        written switch
-        {
-            [] => NamingConvention.SnakeCase,
-            [var one] => NamingConventions.FromWritten(one),
-            _ => null,
-        };
 
     private static string ConventionProblem(List<string> written) =>
         written.Count > 1

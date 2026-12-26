@@ -1,0 +1,3 @@
+module other;
+
+postgres::extension unaccent @schema("ext");

@@ -15,6 +15,9 @@ internal enum DeclarationKind
 
     /// <summary>A collection of values, which is a column (037).</summary>
     ValueCollection,
+
+    /// <summary>An extension of the database (043).</summary>
+    Extension,
 }
 
 /// <summary>The declaration that annotations are of.</summary>

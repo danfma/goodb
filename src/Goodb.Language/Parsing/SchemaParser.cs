@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
 
@@ -28,6 +29,9 @@ internal readonly record struct ParseResult(
 {
     /// <summary>The functions of the database that the file declares (042).</summary>
     public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
+
+    /// <summary>The extensions of the database that the file declares (043).</summary>
+    public IReadOnlyList<DatabaseExtension> Extensions { get; init; } = [];
 
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
@@ -66,6 +70,7 @@ internal sealed class SchemaParser
     private readonly BrokenTypeUses _brokenTypes = new();
 
     private readonly List<DatabaseFunction> _functions = [];
+    private readonly List<DatabaseExtension> _extensions = [];
     private readonly EntityComposition _composition;
     private readonly CollectionMemberReader _collections;
     private readonly ValueCollectionDeclaration _values;
@@ -128,6 +133,7 @@ internal sealed class SchemaParser
         {
             ModuleLocation = _moduleLocation,
             Functions = _functions,
+            Extensions = _extensions,
         };
     }
 
@@ -212,6 +218,10 @@ internal sealed class SchemaParser
         {
             ParseFunction(annotations);
         }
+        else if (ExtensionWord.StartsAt(_tokens))
+        {
+            ParseExtension(annotations);
+        }
         else if (_tokens.IsKeyword("struct"))
         {
             RefuseStruct();
@@ -293,6 +303,32 @@ internal sealed class SchemaParser
         {
             _functions.Add(function);
         }
+    }
+
+    // extension := 'postgres' '::' 'extension' name annotation* ';'
+    private void ParseExtension(IReadOnlyList<Annotation> annotations)
+    {
+        RefuseDangling(annotations);
+        var named = ExtensionWord.ReadName(_tokens);
+        var (after, next) = LineAnnotations.ReadFollowing(_tokens);
+        _leftOver = next;
+        var label = named is { } read ? read.Name.Value : "…";
+        var schema = ExtensionWord.ReadSchema(_tokens, label, after, out var isRefused);
+
+        if (!_tokens.Expect(TokenKind.Semicolon, "';' after the extension"))
+        {
+            _tokens.SkipUnfinished();
+        }
+
+        if (named is not { } extension || isRefused)
+        {
+            return;
+        }
+
+        var declared =
+            schema ?? DatabaseIdentifier.Read(DatabaseExtension.DefaultSchema, out _)!.Value;
+
+        _extensions.Add(new DatabaseExtension(extension.Name, declared, extension.Location));
     }
 
     // What an alias stands for is read before any file is (035); here only its syntax and annotations are judged.

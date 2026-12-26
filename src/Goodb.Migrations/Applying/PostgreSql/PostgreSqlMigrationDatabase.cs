@@ -1,6 +1,9 @@
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.Migrations.Functions;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
+using Goodb.PostgreSql;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -28,6 +31,37 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
         PostgreSqlHistoryTable.Of(session, schema);
 
     public IScriptText ScriptText(HistorySchema schema) => new PostgreSqlScriptText(schema);
+
+    public async ValueTask<MigrationRefusal?> RefusalBeforeAsync(
+        IDbSession session,
+        IReadOnlyList<PreparedMigration> pending,
+        CancellationToken cancellationToken
+    )
+    {
+        var needs = pending
+            .SelectMany(x => x.Statements)
+            .OfType<ExtensionChangeSql>()
+            .Select(x => x.Need)
+            .ToList();
+
+        var problem = await new ExtensionCheck(session, ExtensionRefusals.Again)
+            .ProblemOfAsync(needs, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (problem is null)
+        {
+            return null;
+        }
+
+        var refusal = ExtensionRefusals.Of(problem);
+
+        return refusal with
+        {
+            Message = refusal.Message + "\nNothing was applied.",
+        };
+    }
+
+    public IFunctionLookup FunctionsOf(IDbSession session) => new PostgreSqlFunctionLookup(session);
 
     public ITableLookup TablesOf(IDbSession session) => new PostgreSqlTableLookup(session);
 }

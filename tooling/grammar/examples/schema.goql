@@ -1,6 +1,10 @@
 // The schema of a small bookshop: annotations, custom scalars, an alias, traits, an abstract entity and collections.
 module bookshop @schema("bookshop");
 
+// What the database needs beside its tables (043). The word `extension` is not reserved.
+postgres::extension unaccent @schema("public");
+postgres::extension "uuid-ossp";
+
 scalar CountryCode extending String @length(2);
 scalar Money extending Decimal @min(0) @max(100000);
 

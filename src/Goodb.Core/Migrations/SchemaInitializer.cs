@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Goodb.Abstractions.Entities;
 using Goodb.Abstractions.Providers;
@@ -20,8 +21,22 @@ public static class SchemaInitializer
     /// <param name="db">An open driver session.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the schema has been applied.</returns>
+    public static ValueTask EnsureCreatedAsync(
+        IDbSession db,
+        CancellationToken cancellationToken = default
+    ) => EnsureCreatedAsync(db, static (_, _) => ValueTask.CompletedTask, cancellationToken);
+
+    /// <summary>
+    /// As the other overload, with what a provider has to make before the schemas and the tables, in the same transaction
+    /// and under the same lock.
+    /// </summary>
+    /// <param name="db">An open driver session.</param>
+    /// <param name="prepare">What is made first, as the extensions of a database.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the schema has been applied.</returns>
     public static async ValueTask EnsureCreatedAsync(
         IDbSession db,
+        Func<IDbSession, CancellationToken, ValueTask> prepare,
         CancellationToken cancellationToken = default
     )
     {
@@ -32,7 +47,7 @@ public static class SchemaInitializer
 
         try
         {
-            await CreateAsync(db, bindings, cancellationToken).ConfigureAwait(false);
+            await CreateAsync(db, bindings, prepare, cancellationToken).ConfigureAwait(false);
             await db.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -47,11 +62,13 @@ public static class SchemaInitializer
     private static async ValueTask CreateAsync(
         IDbSession db,
         IReadOnlyCollection<IEntityBinding> bindings,
+        Func<IDbSession, CancellationToken, ValueTask> prepare,
         CancellationToken cancellationToken
     )
     {
         // Neither IF NOT EXISTS nor the look for missing tables is safe against another instance doing the same.
         await db.LockSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await prepare(db, cancellationToken).ConfigureAwait(false);
 
         // One CREATE SCHEMA per distinct module schema, rendered for the session's dialect by generated code
         // (empty when the dialect has no schema concept, e.g. SQLite — 005 D5). No dialect SQL lives here.

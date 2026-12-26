@@ -47,6 +47,9 @@ internal enum NameKind
 
     /// <summary>The database before a <c>::</c>, as <c>postgres</c>.</summary>
     Database,
+
+    /// <summary>The name of an extension of the database (043).</summary>
+    Extension,
     Annotation,
 
     /// <summary>The label of an argument of an annotation.</summary>

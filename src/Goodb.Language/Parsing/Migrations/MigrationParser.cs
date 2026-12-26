@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
@@ -222,6 +223,13 @@ internal sealed partial class MigrationParser
         var location = _tokens.LocationOf(keyword);
         var annotations = AnnotationReader.Read(_tokens);
 
+        if (ExtensionWord.StartsAt(_tokens))
+        {
+            RefuseDangling(annotations);
+
+            return ReadExtensionSchema(keyword.Text, location);
+        }
+
         if (_tokens.IsKeyword("module"))
         {
             _tokens.Advance();
@@ -313,6 +321,13 @@ internal sealed partial class MigrationParser
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
         var annotations = AnnotationReader.Read(_tokens);
+
+        if (ExtensionWord.StartsAt(_tokens))
+        {
+            RefuseDangling(annotations);
+
+            return ReadExtensionSchema(keyword.Text, location);
+        }
 
         if (_tokens.IsKeyword("module"))
         {
@@ -509,6 +524,11 @@ internal sealed partial class MigrationParser
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
 
+        if (ExtensionWord.StartsAt(_tokens))
+        {
+            return ReadExtensionDisposal(keyword.Text, location);
+        }
+
         if (ReadKind(keyword.Text) is not { } kind || ReadDeclarationName(kind) is not { } name)
         {
             return null;
@@ -588,13 +608,13 @@ internal sealed partial class MigrationParser
         switch (_tokens.Current.Kind == TokenKind.Identifier ? _tokens.Current.Text : null)
         {
             case "create":
-                return ReadCreate();
+                return Declared(ReadCreate());
             case "alter":
-                return ReadAlter();
+                return Declared(ReadAlter());
             case "rename":
                 return ReadRename();
             case "keep" or "restore" or "drop":
-                return ReadDisposal();
+                return Declared(ReadDisposal());
         }
 
         if (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
@@ -602,6 +622,23 @@ internal sealed partial class MigrationParser
             Expected("'create', 'alter', 'rename', 'keep', 'restore' or 'drop' in 'declare'");
             SkipRestOfBlock();
         }
+
+        return null;
+    }
+
+    // 043: what 'declare' holds changes the schema and runs nothing, so an extension has no place in it.
+    private StructuralStatement? Declared(StructuralStatement? statement)
+    {
+        if (statement is not ExtensionStatement extension)
+        {
+            return statement;
+        }
+
+        _tokens.Report(
+            DiagnosticDescriptors.MigrationSyntaxError,
+            extension.Location,
+            "a statement about an extension is not part of 'declare'; write it on its own"
+        );
 
         return null;
     }

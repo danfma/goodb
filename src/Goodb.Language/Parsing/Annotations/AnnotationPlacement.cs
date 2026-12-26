@@ -18,9 +18,14 @@ internal static class AnnotationPlacement
                 + "with rules is a 'scalar'";
         }
 
+        if (target.Kind == DeclarationKind.Extension && definition.Name != AnnotationCatalog.Schema)
+        {
+            return $"'@{definition.Name}' does not go on an extension, which takes '@schema(\"…\")'";
+        }
+
         if (definition.Name == AnnotationCatalog.Schema)
         {
-            return target.Kind == DeclarationKind.Module
+            return target.Kind is DeclarationKind.Module or DeclarationKind.Extension
                 ? null
                 : "'@schema' goes after the name of a module; an entity takes '@table(schema: \"…\")'";
         }

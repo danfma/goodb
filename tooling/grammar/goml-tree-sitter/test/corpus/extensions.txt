@@ -1,0 +1,22 @@
+==================
+The statements of extensions (043)
+==================
+
+create postgres::extension unaccent @schema("public");
+alter postgres::extension unaccent @schema("ext");
+keep postgres::extension "uuid-ossp";
+restore postgres::extension "uuid-ossp";
+drop postgres::extension pg_trgm;
+
+---
+
+(source_file
+  (create_extension
+    (extension_name (dialect) (identifier))
+    (annotation (identifier) (argument_list (argument (expression (string_literal))))))
+  (alter_extension
+    (extension_name (dialect) (identifier))
+    (annotation (identifier) (argument_list (argument (expression (string_literal))))))
+  (disposal_statement (extension_name (dialect) (string_literal)))
+  (disposal_statement (extension_name (dialect) (string_literal)))
+  (disposal_statement (extension_name (dialect) (identifier))))

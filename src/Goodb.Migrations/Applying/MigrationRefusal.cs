@@ -142,6 +142,16 @@ internal sealed record MigrationRefusal(string Code, string Message)
         var refusing =
             statement?.Refusal is { } rows && failure.SqlState == rows.SqlState ? rows : null;
 
+        if (statement is not null && statements.RefusalOf(statement, failure) is { } own)
+        {
+            return own with
+            {
+                Message =
+                    $"{migration.File.Label} was not applied: {own.Message}\n{Before(applied)}",
+                Statement = statement,
+            };
+        }
+
         var parts = new List<string>();
 
         if (refusing is not null)

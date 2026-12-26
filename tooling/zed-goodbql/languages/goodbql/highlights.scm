@@ -95,6 +95,11 @@
   (#eq? @keyword "overwrite"))
 
 ; Annotations (028): `@unique`, `@max_length(…)`, `@column(…)`, …
+; Extensions of PostgreSQL (043)
+(extension_name (dialect) @constant.builtin)
+(extension_name "extension" @keyword)
+(extension_name name: (identifier) @constant)
+
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
 (annotation (dialect) @constant.builtin)

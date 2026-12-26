@@ -427,6 +427,55 @@
     }
   },
   {
+    "type": "extension_definition",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "extension_name",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "extension_name",
+    "named": true,
+    "fields": {
+      "database": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "dialect",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "from_clause",
     "named": true,
     "fields": {},
@@ -1343,6 +1392,10 @@
           "named": true
         },
         {
+          "type": "extension_definition",
+          "named": true
+        },
+        {
           "type": "function_definition",
           "named": true
         },
@@ -1782,6 +1835,10 @@
   },
   {
     "type": "extending",
+    "named": false
+  },
+  {
+    "type": "extension",
     "named": false
   },
   {

@@ -143,6 +143,11 @@ internal static class MigrationReplay
 
         var applied = qualified switch
         {
+            CreateExtension x => ExtensionStatements.Create(migration, x),
+            AlterExtension x => ExtensionStatements.Alter(migration, x),
+            KeepExtension x => ExtensionStatements.Keep(migration, x),
+            RestoreExtension x => ExtensionStatements.Restore(migration, x),
+            DropExtension x => ExtensionStatements.Drop(migration, x),
             CreateModule x => ModuleStatements.Create(migration, x),
             AlterModule x => ModuleStatements.Alter(migration, x),
             RenameModule x => ModuleStatements.Rename(migration, x),

@@ -30,7 +30,18 @@ module.exports = grammar({
       $.mutation_definition,
       $.group_definition,
       $.function_definition,
+      $.extension_definition,
     )),
+
+    // An extension of PostgreSQL (043): `postgres::extension unaccent @schema("public");`. The word is not reserved.
+    extension_definition: $ => seq($.extension_name, optional($._annotations), ';'),
+
+    extension_name: $ => seq(
+      field('database', alias($.identifier, $.dialect)),
+      '::',
+      'extension',
+      field('name', choice($.identifier, $.string_literal)),
+    ),
 
     // `module sales @schema("public");`
     module_declaration: $ => seq('module', $.identifier, optional($._annotations), ';'),

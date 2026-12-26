@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -25,10 +26,11 @@ internal static class SchemaSnapshotEmitter
     /// </summary>
     public static string? Emit(
         IReadOnlyList<CreateTableStatement> input,
-        IReadOnlyList<SchemaSourceFile> sources
+        IReadOnlyList<SchemaSourceFile> sources,
+        IReadOnlyList<DatabaseExtension> extensions
     )
     {
-        if (input.Count == 0 && sources.Count == 0)
+        if (input.Count == 0 && sources.Count == 0 && extensions.Count == 0)
         {
             return null;
         }
@@ -82,7 +84,9 @@ internal static class SchemaSnapshotEmitter
             AppendTable(sb, tables[i], last: i == tables.Count - 1);
         }
 
-        sb.AppendLine("            })" + SchemaSourceEmitter.Initializer(sources) + ";");
+        sb.AppendLine(
+            "            })" + SchemaSourceEmitter.Initializer(sources, extensions) + ";"
+        );
         sb.AppendLine("}");
         return sb.ToString();
     }

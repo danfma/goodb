@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Functions;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.Sqlite;
 
@@ -31,4 +32,13 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
     public IScriptText ScriptText(HistorySchema schema) => new SqliteScriptText(schema);
 
     public ITableLookup TablesOf(IDbSession session) => new SqliteTableLookup(session);
+
+    // It has no extensions, which the translation passes over.
+    public ValueTask<MigrationRefusal?> RefusalBeforeAsync(
+        IDbSession session,
+        IReadOnlyList<PreparedMigration> pending,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult<MigrationRefusal?>(null);
+
+    public IFunctionLookup FunctionsOf(IDbSession session) => SqliteFunctionLookup.Instance;
 }

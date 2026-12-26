@@ -1,4 +1,5 @@
 using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.PostgreSql;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 

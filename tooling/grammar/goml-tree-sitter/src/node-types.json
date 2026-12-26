@@ -77,6 +77,25 @@
     }
   },
   {
+    "type": "alter_extension",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "extension_name",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "alter_module",
     "named": true,
     "fields": {
@@ -316,6 +335,25 @@
     }
   },
   {
+    "type": "create_extension",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "extension_name",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "create_module",
     "named": true,
     "fields": {
@@ -354,11 +392,19 @@
           "named": true
         },
         {
+          "type": "alter_extension",
+          "named": true
+        },
+        {
           "type": "alter_module",
           "named": true
         },
         {
           "type": "create_entity",
+          "named": true
+        },
+        {
+          "type": "create_extension",
           "named": true
         },
         {
@@ -405,6 +451,10 @@
       "types": [
         {
           "type": "entity_name",
+          "named": true
+        },
+        {
+          "type": "extension_name",
           "named": true
         }
       ]
@@ -529,6 +579,36 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "extension_name",
+    "named": true,
+    "fields": {
+      "database": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "dialect",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -989,11 +1069,19 @@
           "named": true
         },
         {
+          "type": "alter_extension",
+          "named": true
+        },
+        {
           "type": "alter_module",
           "named": true
         },
         {
           "type": "create_entity",
+          "named": true
+        },
+        {
+          "type": "create_extension",
           "named": true
         },
         {
@@ -1323,6 +1411,10 @@
   },
   {
     "type": "entity",
+    "named": false
+  },
+  {
+    "type": "extension",
     "named": false
   },
   {

@@ -41,6 +41,7 @@ internal static class PostgreSqlChangeSql
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
             RunSql x => AsWritten(x, source),
             DropStated => [],
+            ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
 

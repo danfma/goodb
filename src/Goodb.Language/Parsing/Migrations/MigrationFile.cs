@@ -205,3 +205,32 @@ internal sealed record UndecidedFill(LocationInfo Location) : ExistingRowsFill(L
 
 /// <summary>A literal or <c>std::now()</c>, read as the value of a <c>@default</c> is.</summary>
 internal sealed record GivenFill(MemberDefault Value) : ExistingRowsFill(Value.Location);
+
+/// <summary>A statement about an extension of PostgreSQL (043), which is of the database and of no module.</summary>
+/// <param name="Extension">The name of the extension; it has no module.</param>
+/// <param name="Location">Its first word.</param>
+internal abstract record ExtensionStatement(DeclarationName Extension, LocationInfo Location)
+    : StructuralStatement(Location);
+
+/// <summary><c>create postgres::extension x @schema("s");</c></summary>
+internal sealed record CreateExtension(
+    DeclarationName Extension,
+    string Schema,
+    LocationInfo Location
+) : ExtensionStatement(Extension, Location);
+
+/// <summary><c>alter postgres::extension x @schema("s");</c></summary>
+internal sealed record AlterExtension(
+    DeclarationName Extension,
+    string Schema,
+    LocationInfo Location
+) : ExtensionStatement(Extension, Location);
+
+internal sealed record KeepExtension(DeclarationName Extension, LocationInfo Location)
+    : ExtensionStatement(Extension, Location);
+
+internal sealed record RestoreExtension(DeclarationName Extension, LocationInfo Location)
+    : ExtensionStatement(Extension, Location);
+
+internal sealed record DropExtension(DeclarationName Extension, LocationInfo Location)
+    : ExtensionStatement(Extension, Location);

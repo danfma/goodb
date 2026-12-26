@@ -26,6 +26,28 @@ public sealed class DiagnosingTests
         await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("4:8-4:13");
     }
 
+    // Feature 043: an extension that two files declare with two schemas.
+    [Test]
+    public async Task Tells_of_an_extension_declared_with_two_schemas()
+    {
+        var project = new SampleProject();
+        project.Save(
+            "other.goql",
+            "module other;\npostgres::extension unaccent @schema(\"ext\");\n"
+        );
+        await using var session = await EditorSession.Open(project);
+
+        var found = await session.OpenDocument(
+            "shop.goql",
+            "module shop;\npostgres::extension unaccent;\n"
+        );
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM387");
+        await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("'ext'");
+        await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("'public'");
+    }
+
     [Test]
     public async Task A_file_that_closes_leaves_what_the_disk_has()
     {
