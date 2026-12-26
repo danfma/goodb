@@ -12,7 +12,6 @@ internal sealed class StatementEntry
     private readonly PreparedStatement _statement;
     private readonly BoundParameters _parameters;
     private readonly long _started;
-    private readonly bool _notesAsItBinds;
 
     private int _written;
 
@@ -29,10 +28,10 @@ internal sealed class StatementEntry
         _started = started;
 
         // Without debug only a failure is written, which is rare: its parameters are read then, not at every statement.
-        _notesAsItBinds =
-            statement.BindParameters is not null && log.Logger.IsEnabled(LogLevel.Debug);
-
-        Statement = _notesAsItBinds ? Noting(statement) : statement;
+        Statement =
+            statement.BindParameters is not null && log.Logger.IsEnabled(LogLevel.Debug)
+                ? Noting(statement)
+                : statement;
     }
 
     /// <summary>The statement to hand to the provider.</summary>
@@ -97,6 +96,7 @@ internal sealed class StatementEntry
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Debug))
         {
             var elapsed = Elapsed();
+            NoteNow();
             var parameters = _parameters.ToString();
 
             SqlLogMessages.StatementCancelled(
@@ -127,10 +127,11 @@ internal sealed class StatementEntry
             MayTakeLong = statement.MayTakeLong,
         };
 
-    // Binds once more, to nothing, what was not noted while the provider bound it.
+    // Binds once more, to nothing, when the provider did not: without debug, or when the statement failed before it
+    // was bound.
     private void NoteNow()
     {
-        if (_notesAsItBinds)
+        if (!_parameters.IsEmpty)
         {
             return;
         }

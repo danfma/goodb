@@ -478,7 +478,9 @@ public sealed class LoggingConformanceTests
                 connectionString,
                 scene.Log.Options()
             );
+
             await using var session = await factory.OpenSessionAsync();
+
             await CaughtAsync(async () =>
             {
                 await session.CreateAccount(Guid.NewGuid(), secret[..10]);
@@ -508,26 +510,113 @@ public sealed class LoggingConformanceTests
         await Assert.That(entry.Message).DoesNotContain("secret-value");
     }
 
-    // The provider is handed a copy that notes the parameters, which must say of itself what the statement says.
+    // The provider is handed a copy that notes the parameters, which must say of itself what the statement says. Every
+    // property is compared, so that one added to the statement and left out of the copy fails here.
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task A_statement_that_may_take_long_still_says_so(bool mayTakeLong)
+    public async Task The_provider_receives_a_statement_that_says_the_same(bool mayTakeLong)
     {
         await using var scene = await Scene.CreateAsync("sqlite");
-        var received = new ReceivedStatements(GoodbSqlite.CreateDataSource(scene.ConnectionString));
-        await using var dataSource = ConfiguredDataSource.Over(received, scene.Log.Options());
-        await using var db = await dataSource.OpenAsync();
 
-        await db.ExecuteAsync(
-            new PreparedStatement("SELECT @p1", writer => writer.Write(1, 1))
-            {
-                MayTakeLong = mayTakeLong,
-            }
+        var received = new ReceivedStatements(GoodbSqlite.CreateDataSource(scene.ConnectionString));
+
+        await using var dataSource = ConfiguredDataSource.Over(
+            received,
+            GoodbSqlite.Dialect,
+            scene.Log.Options()
         );
 
-        await Assert.That(received.Statements.Single().MayTakeLong).IsEqualTo(mayTakeLong);
+        await using var db = await dataSource.OpenAsync();
+
+        var sent = new PreparedStatement("SELECT @p1", writer => writer.Write(1, 1))
+        {
+            MayTakeLong = mayTakeLong,
+        };
+
+        await db.ExecuteAsync(sent);
+
+        foreach (var property in typeof(PreparedStatement).GetProperties())
+        {
+            if (property.Name != nameof(PreparedStatement.BindParameters))
+            {
+                await Assert
+                    .That(property.GetValue(received.Statements.Single()))
+                    .IsEqualTo(property.GetValue(sent));
+            }
+        }
     }
+
+    // A member with a default in the interface compiles without being forwarded, and the default would run in place of
+    // the provider.
+    [Test]
+    public async Task The_logged_session_forwards_every_member_of_the_port()
+    {
+        await using var scene = await Scene.CreateAsync("sqlite");
+        await using var db = await scene.DataSource.OpenAsync();
+
+        var members = db.GetType().GetInterfaceMap(typeof(IDbSession)).TargetMethods;
+
+        await Assert.That(members.Where(x => x.DeclaringType != db.GetType())).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_write_that_never_gets_the_lock_still_names_its_parameters()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=1");
+        var log = new RecordedLog();
+
+        await using var dataSource = GoodbSqlite.CreateDataSource(
+            database.ConnectionString,
+            log.Options(values: true)
+        );
+
+        await using var holder = new SqliteConnection(database.ConnectionString);
+        await holder.OpenAsync();
+        await using var holding = holder.CreateCommand();
+        holding.CommandText = "BEGIN IMMEDIATE";
+        await holding.ExecuteNonQueryAsync();
+        await using var db = await dataSource.OpenAsync();
+
+        await CaughtAsync(() => db.ExecuteAsync(Restock(5)).AsTask());
+
+        var entry = log.Entries.Single();
+        await Assert.That(entry.Level).IsEqualTo(LogLevel.Error);
+        await Assert.That(entry.Parameters).IsEqualTo("@p1=5");
+    }
+
+    [Test]
+    public async Task A_write_cancelled_before_it_was_bound_still_names_its_parameters()
+    {
+        await using var scene = await Scene.CreateAsync("sqlite", values: true);
+        await using var db = await scene.DataSource.OpenAsync();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await CaughtAsync(() => db.ExecuteAsync(Restock(5), cancellation.Token).AsTask());
+
+        var entry = scene.Log.Entries.Single();
+        await Assert.That(entry.Event.Id).IsEqualTo(SqlLogEvents.StatementCancelled);
+        await Assert.That(entry.Parameters).IsEqualTo("@p1=5");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_value_cannot_break_the_line_of_an_entry(string provider)
+    {
+        await using var scene = await Scene.CreateAsync(provider, values: true);
+        await using var session = await scene.Factory.OpenSessionAsync();
+
+        await session.CreateWidget(Guid.NewGuid(), "a\r\nb\u0085c\u2028d\u2029e", 1);
+
+        await Assert
+            .That(scene.Log.Entries.Single().Parameters)
+            .Contains("'a\\r\\nb\\u0085c\\u2028d\\u2029e'");
+    }
+
+    private static PreparedStatement Restock(int quantity) =>
+        new("UPDATE \"catalog.widget\" SET quantity = @p1", writer => writer.Write(1, quantity));
 
     private static int ReadInt(IFieldReader reader) => reader.GetValue<int>(0);
 

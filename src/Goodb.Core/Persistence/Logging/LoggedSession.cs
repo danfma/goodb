@@ -80,12 +80,22 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
         CancellationToken cancellationToken
     )
     {
-        var entry = log.Entry(statement, session.Dialect, Stopwatch.GetTimestamp());
-        var affected = 0;
+        var entry = log.Entry(statement, Stopwatch.GetTimestamp());
+        var affected = await ExecuteAsync(entry, cancellationToken).ConfigureAwait(false);
 
+        entry.Executed(affected);
+
+        return affected;
+    }
+
+    private async ValueTask<int> ExecuteAsync(
+        StatementEntry entry,
+        CancellationToken cancellationToken
+    )
+    {
         try
         {
-            affected = await session
+            return await session
                 .ExecuteAsync(entry.Statement, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -99,10 +109,6 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
 
             throw;
         }
-
-        entry.Executed(affected);
-
-        return affected;
     }
 
     private async ValueTask ObserveAsync(

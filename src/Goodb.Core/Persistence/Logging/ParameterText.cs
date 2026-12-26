@@ -90,7 +90,10 @@ internal static class ParameterText
 
     private static string OneLine(string text) =>
         text.Replace("\r", "\\r", StringComparison.Ordinal)
-            .Replace("\n", "\\n", StringComparison.Ordinal);
+            .Replace("\n", "\\n", StringComparison.Ordinal)
+            .Replace("\u0085", "\\u0085", StringComparison.Ordinal)
+            .Replace("\u2028", "\\u2028", StringComparison.Ordinal)
+            .Replace("\u2029", "\\u2029", StringComparison.Ordinal);
 
     // Two characters of hexadecimal for each byte.
     private static string Binary(byte[] bytes) =>

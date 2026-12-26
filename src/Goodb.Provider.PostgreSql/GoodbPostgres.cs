@@ -59,7 +59,7 @@ public static class GoodbPostgres
         // Before the data source of the driver is built, which nothing would dispose.
         ArgumentNullException.ThrowIfNull(options);
 
-        return ConfiguredDataSource.Over(CreateDataSource(connectionString), options);
+        return ConfiguredDataSource.Over(CreateDataSource(connectionString), Dialect, options);
     }
 
     /// <summary>Creates a data source as <see cref="CreateDataSource(NpgsqlDataSource)"/> does, with options.</summary>
@@ -69,7 +69,7 @@ public static class GoodbPostgres
     public static IDataSource CreateDataSource(
         NpgsqlDataSource dataSource,
         SessionOptions options
-    ) => ConfiguredDataSource.Over(CreateDataSource(dataSource), options);
+    ) => ConfiguredDataSource.Over(CreateDataSource(dataSource), Dialect, options);
 
     /// <summary>
     /// Creates a session factory over a data source of the driver, with what it asks of the policies of the database (041).

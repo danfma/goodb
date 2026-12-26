@@ -68,7 +68,7 @@ public static class GoodbSqlite
         // Before the data source is created, which may hold a connection that nothing would close.
         ArgumentNullException.ThrowIfNull(options);
 
-        return ConfiguredDataSource.Over(CreateDataSource(connectionString), options);
+        return ConfiguredDataSource.Over(CreateDataSource(connectionString), Dialect, options);
     }
 
     /// <summary>Creates a data source with options, whose connections the program configures.</summary>
@@ -86,6 +86,7 @@ public static class GoodbSqlite
 
         return ConfiguredDataSource.Over(
             CreateDataSource(connectionString, configureConnection),
+            Dialect,
             options
         );
     }

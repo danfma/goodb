@@ -25,7 +25,7 @@ internal sealed class LoggedRows<TRow>(
     {
         var called = Interlocked.Exchange(ref _called, 0);
         var started = called == 0 ? Stopwatch.GetTimestamp() : called;
-        var entry = log.Entry(statement, session.Dialect, started);
+        var entry = log.Entry(statement, started);
 
         var rows = session
             .QueryAsync(entry.Statement, materialize, callToken)
@@ -52,18 +52,7 @@ internal sealed class LoggedRows<TRow>(
         public async ValueTask<bool> MoveNextAsync()
         {
             _sent = true;
-            var more = false;
-
-            try
-            {
-                more = await rows.MoveNextAsync().ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                Failed(exception);
-
-                throw;
-            }
+            var more = await ReadAsync().ConfigureAwait(false);
 
             if (more)
             {
@@ -94,6 +83,20 @@ internal sealed class LoggedRows<TRow>(
             if (_sent)
             {
                 entry.Stopped(_read);
+            }
+        }
+
+        private async ValueTask<bool> ReadAsync()
+        {
+            try
+            {
+                return await rows.MoveNextAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                Failed(exception);
+
+                throw;
             }
         }
 

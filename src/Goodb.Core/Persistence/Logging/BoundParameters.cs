@@ -1,15 +1,16 @@
 using System;
-using System.Globalization;
 using System.Text;
 using Goodb.Abstractions.Providers;
 
 namespace Goodb.Core.Persistence.Logging;
 
 /// <summary>What the log says of the parameters of one statement: each placeholder, with its value or without.</summary>
-internal sealed class BoundParameters(DialectId dialect, bool withValues)
+internal sealed class BoundParameters(ISqlDialect dialect, bool withValues)
 {
-    private readonly string _placeholder = dialect == DialectId.PostgreSql ? "$" : "@p";
     private readonly StringBuilder _text = new();
+
+    /// <summary>Whether nothing was noted: there is no parameter, or nothing was bound yet.</summary>
+    public bool IsEmpty => _text.Length == 0;
 
     public void Clear() => _text.Clear();
 
@@ -21,7 +22,7 @@ internal sealed class BoundParameters(DialectId dialect, bool withValues)
             _text.Append(", ");
         }
 
-        _text.Append(_placeholder).Append(index.ToString(CultureInfo.InvariantCulture)).Append('=');
+        _text.Append(dialect.Placeholder(index)).Append('=');
         _text.Append(withValues ? Read(value, textOf) : "?");
     }
 

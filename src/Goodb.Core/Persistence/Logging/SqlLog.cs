@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Goodb.Core.Persistence.Logging;
 
 /// <summary>The log of one data source: where it writes, and whether with the values of parameters.</summary>
-internal sealed class SqlLog(ILogger logger, bool withValues)
+internal sealed class SqlLog(ILogger logger, ISqlDialect dialect, bool withValues)
 {
     public ILogger Logger => logger;
 
@@ -13,6 +13,6 @@ internal sealed class SqlLog(ILogger logger, bool withValues)
     public bool IsListening => logger.IsEnabled(LogLevel.Debug) || logger.IsEnabled(LogLevel.Error);
 
     /// <summary>The entry that the statement will have, started at <paramref name="started"/>.</summary>
-    public StatementEntry Entry(PreparedStatement statement, DialectId dialect, long started) =>
+    public StatementEntry Entry(PreparedStatement statement, long started) =>
         new(this, statement, new BoundParameters(dialect, withValues), started);
 }

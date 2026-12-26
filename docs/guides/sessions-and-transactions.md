@@ -109,13 +109,17 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
 | 1016 | `TransactionCancelled` | Debug | `Operation`, `ElapsedMilliseconds` |
 
 - Each statement has one entry. `Rows` is the rows affected by a write, or the rows read; for a failure or a cancellation, the
-  rows read until then.
+  rows read until then. A statement for which the driver counts no rows, as the creation of a table on PostgreSQL, says
+  `-1`.
 - A read is a stream: its time runs from the call to the end of the enumeration or its disposal, the time your code spends on
   each row included. A query that is never enumerated sends nothing and logs nothing; an enumerator that is never disposed
   logs nothing either.
 - `StatementStopped` says that the enumeration was disposed before its end. `GetAsync`, `QuerySingleOrDefault` and a mutation
   that returns a row take the first row and stop, so this is their usual entry.
-- A statement that the caller cancelled with its token is not an error.
+- A statement that the caller cancelled with its token is not an error. A `TransactionCancelled` of a rollback on SQLite
+  comes after the transaction was rolled back: only the call was cancelled.
+- An exception thrown by your logger is not caught, as is usual with `ILogger`: it reaches the caller, also after a commit
+  that did keep its work.
 - On PostgreSQL, `BEGIN` travels with the next statement, so `TransactionBegun` takes no time of its own.
 - What a provider sends below Goodb's port is not logged: the `PRAGMA`s of SQLite, the `BEGIN` and `COMMIT` that it makes
   around a write outside a transaction, the rollback of a session disposed with its transaction open, or the queries of
@@ -138,7 +142,7 @@ SQLite. `LogParameterValues = true` writes the values:
 | Value | Written as |
 | --- | --- |
 | null | `null` |
-| text, and `Json` or `JsonText`, which are text | `'…'`, with line breaks as `\r` and `\n` |
+| text, and `Json` or `JsonText`, which are text | `'…'`, with line breaks as escapes, such as `\r` and `\n` |
 | `byte[]` | hexadecimal, `0x0A1B` |
 | numbers, `bool`, `Guid` | in the invariant culture |
 | dates and times | ISO 8601 |
