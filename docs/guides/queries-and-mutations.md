@@ -614,7 +614,7 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
 - A collection keeps the kind it was declared with: `IReadOnlySet`, `IReadOnlyList` or `IReadOnlyDictionary` of your type.
 - **A `Set` compares your type by the key of its elements**, which the shape has to select: by the properties named as the
   members of the key (`Id`; for a key that holds a reference, `Owner.Id`), not by the `Equals` of the type. A type without
-  such a property is a C# error (`CS1061`). Classes, records and structs work.
+  such a property is a C# error (`CS0117`, `CS1061`). Classes, records and structs work.
 
 A query in parentheses names the type of its rows in the same way, after its shape or its composition:
 

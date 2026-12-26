@@ -14,8 +14,6 @@ internal static class ShapeWriter
 
     private const string KeyedSet = "global::Goodb.Abstractions.Querying.KeyedSet";
 
-    private const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
-
     private const string Dictionary = "global::System.Collections.Generic.Dictionary";
 
     private const string ReadOnlyDictionary =
@@ -184,7 +182,7 @@ internal static class ShapeWriter
     private static string Comparer(CollectionReaderPlan reader, string element) =>
         reader.Comparer is { } comparer
             ? KeyComparer.InstanceOf(comparer)
-            : $"{EqualityComparer}<{element}>.Default";
+            : $"{KeyComparer.EqualityComparer}<{element}>.Default";
 
     // The length of an array of arrays goes into the first brackets.
     private static string ArrayOf(string element, string length)
