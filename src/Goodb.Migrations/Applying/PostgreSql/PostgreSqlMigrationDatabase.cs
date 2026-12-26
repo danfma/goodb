@@ -11,6 +11,8 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
 
     public IStatementExecution Statements { get; } = new PostgreSqlStatementExecution();
 
+    public IChangeWriter Changes => PostgreSqlChangeWriter.Instance;
+
     public async ValueTask<IRunLock> LockAsync(
         IDataSource dataSource,
         CancellationToken cancellationToken

@@ -8,10 +8,10 @@ namespace Goodb.Migrations.Applying;
 internal interface IStatementExecution
 {
     /// <summary>
-    /// Makes the database read the string literals of the statements as the standard of SQL does, which is how they
-    /// are written.
+    /// Sets the session so that the statements of a migration mean what they say, as that a string literal is read as
+    /// the standard of SQL does.
     /// </summary>
-    ValueTask ReadStringsAsStandardAsync(
+    ValueTask PrepareSessionAsync(
         IDbSession session,
         bool forTransactionOnly,
         CancellationToken cancellationToken

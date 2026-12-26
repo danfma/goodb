@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -47,7 +48,7 @@ internal static class LanguageMigrations
 
     private static TranslatedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
     {
-        var reading = TranslatedDirectory.From(files);
+        var reading = TranslatedDirectory.From(files, PostgreSqlChangeWriter.Instance);
 
         return reading.Directory
             ?? throw new InvalidOperationException(

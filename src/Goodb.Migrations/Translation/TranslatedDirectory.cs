@@ -1,5 +1,4 @@
 using Goodb.Migrations.Applying;
-using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -30,13 +29,17 @@ internal sealed record DirectoryReading(
 /// <summary>The migrations of a directory, which replay into a schema, with the SQL of each.</summary>
 internal sealed class TranslatedDirectory : IMigrationSource
 {
+    private readonly IChangeWriter _writer;
+
     private TranslatedDirectory(
         IReadOnlyList<ReadMigration> files,
         NamingConvention convention,
         OrderedReplay inFileOrder,
-        MigrationRefusal? undecided
+        MigrationRefusal? undecided,
+        IChangeWriter writer
     )
     {
+        _writer = writer;
         Undecided = undecided;
         Files = files;
         Convention = convention;
@@ -57,10 +60,15 @@ internal sealed class TranslatedDirectory : IMigrationSource
     public MigrationSequence Sequence => MigrationSequence.Of(InFileOrder.Migrations);
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
-    public static DirectoryReading Read(string directory) =>
-        From(new MigrationDirectory(directory).Read());
+    /// <param name="directory">The directory.</param>
+    /// <param name="writer">Writes the SQL of the database that the migrations are for.</param>
+    public static DirectoryReading Read(string directory, IChangeWriter writer) =>
+        From(new MigrationDirectory(directory).Read(), writer);
 
-    public static DirectoryReading From(IReadOnlyList<MigrationDirectoryFile> given)
+    public static DirectoryReading From(
+        IReadOnlyList<MigrationDirectoryFile> given,
+        IChangeWriter writer
+    )
     {
         var read = ReplayedDirectory.Read(given);
 
@@ -73,13 +81,20 @@ internal sealed class TranslatedDirectory : IMigrationSource
             ? MigrationRefusal.Of(DiagnosticDescriptors.UndecidedChange)
             : null;
 
-        var inFileOrder = Translated(read.Migrations, read.Replay, read.Convention, undecided);
+        var inFileOrder = Translated(
+            read.Migrations,
+            read.Replay,
+            read.Convention,
+            undecided,
+            writer
+        );
 
         var directory = new TranslatedDirectory(
             read.Migrations,
             read.Convention,
             inFileOrder,
-            undecided
+            undecided,
+            writer
         );
 
         return new DirectoryReading(directory, read.Diagnostics);
@@ -95,7 +110,7 @@ internal sealed class TranslatedDirectory : IMigrationSource
 
         return replay.Diagnostics.Any(KeepsFromReading)
             ? new OrderedReplay(replay, [])
-            : Translated(order, replay, Convention, Undecided);
+            : Translated(order, replay, Convention, Undecided, _writer);
     }
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
@@ -105,7 +120,8 @@ internal sealed class TranslatedDirectory : IMigrationSource
         IReadOnlyList<ReadMigration> order,
         ReplayResult replay,
         NamingConvention convention,
-        MigrationRefusal? undecided
+        MigrationRefusal? undecided,
+        IChangeWriter writer
     )
     {
         var translated = MigrationTranslation.Of(
@@ -116,14 +132,15 @@ internal sealed class TranslatedDirectory : IMigrationSource
 
         return new OrderedReplay(
             replay,
-            [.. order.Zip(translated, (read, written) => Written(read, written, undecided))]
+            [.. order.Zip(translated, (read, written) => Written(read, written, undecided, writer))]
         );
     }
 
     private static PreparedMigration Written(
         ReadMigration read,
         TranslatedMigration translated,
-        MigrationRefusal? undecided
+        MigrationRefusal? undecided,
+        IChangeWriter writer
     )
     {
         var unwritable = undecided ?? NoSqlFor(read, translated);
@@ -132,7 +149,7 @@ internal sealed class TranslatedDirectory : IMigrationSource
             read.FileName,
             read.Hash,
             translated.Changes,
-            PostgreSqlChangeWriter.Instance,
+            writer,
             read.File.WithoutTransaction,
             unwritable,
             [

@@ -62,7 +62,9 @@ internal static class MigrationReplay
                 {
                     steps.AddRange(log.StepsOf(applied));
 
-                    if (HistorySchemaRule.IsBrokenBy(database))
+                    var (modules, entities) = database.TakePlaced();
+
+                    if (HistorySchemaRule.IsBrokenBy(database, modules, entities))
                     {
                         usesTheHistory ??= applied;
                     }
