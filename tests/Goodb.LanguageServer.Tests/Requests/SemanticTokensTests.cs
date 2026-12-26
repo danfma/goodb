@@ -177,6 +177,7 @@ public sealed class SemanticTokensTests
         var asked = await session.Client.Next(x => x["method"]?.GetValue<string>() == Refresh);
 
         await Assert.That(asked.ContainsKey("id")).IsTrue();
+        await Assert.That(asked.ContainsKey("params")).IsFalse();
         await Assert.That(await Tokens(session, "units.goql")).DoesNotContain("Book=type");
     }
 
