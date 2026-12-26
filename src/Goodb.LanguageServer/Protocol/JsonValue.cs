@@ -14,6 +14,8 @@ internal readonly ref struct JsonValue
 
     public bool IsObject => Exists && _utf8[0] == '{';
 
+    public bool IsArray => Exists && _utf8[0] == '[';
+
     public bool IsText => Exists && _utf8[0] == '"';
 
     public bool IsNull => _utf8.SequenceEqual("null"u8);

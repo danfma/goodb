@@ -1,5 +1,7 @@
 using Goodb.LanguageServer.Protocol;
 using Goodb.LanguageServer.Requests;
+using Goodb.LanguageServer.Requests.Definitions;
+using Goodb.LanguageServer.Requests.Hovers;
 using Goodb.LanguageServer.Requests.SemanticTokens;
 using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Storage;
@@ -44,5 +46,6 @@ internal static class LanguageServerHost
     }
 
     // Each session has its own: a request may keep what it answered.
-    private static IReadOnlyList<ILanguageRequest> Requests() => [new SemanticTokensRequest()];
+    private static IReadOnlyList<ILanguageRequest> Requests() =>
+        [new SemanticTokensRequest(), new DefinitionRequest(), new HoverRequest()];
 }

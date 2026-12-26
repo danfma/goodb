@@ -1,5 +1,6 @@
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Protocol;
+using Goodb.LanguageServer.Requests;
 using Goodb.LanguageServer.Workspaces;
 
 namespace Goodb.LanguageServer.Sessions;
@@ -132,18 +133,10 @@ internal static class DocumentParameters
             return null;
         }
 
-        var start = ReadPosition(range.Property("start"u8));
-        var end = ReadPosition(range.Property("end"u8));
+        var start = RequestedPosition.Read(range.Property("start"u8));
+        var end = RequestedPosition.Read(range.Property("end"u8));
 
         return Valid(() => TextRange.From(start, end));
-    }
-
-    private static TextPosition ReadPosition(JsonValue position)
-    {
-        var line = position.Property("line"u8).Integer();
-        var character = position.Property("character"u8).Integer();
-
-        return Valid(() => TextPosition.From(line, character));
     }
 
     // What a value object refuses here is what the client wrote.

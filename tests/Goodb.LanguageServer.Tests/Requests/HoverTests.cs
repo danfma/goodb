@@ -1,0 +1,125 @@
+using System.Text.Json.Nodes;
+using Goodb.LanguageServer.Tests.Client;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.LanguageServer.Tests.Requests;
+
+// Feature 039, third slice: what there is to show of the name under the cursor.
+public sealed class HoverTests
+{
+    private const string Hover = "textDocument/hover";
+
+    [Test]
+    public async Task The_capability_is_announced()
+    {
+        await using var session = await Open();
+
+        await Assert.That(session.Capabilities["hoverProvider"]!.GetValue<bool>()).IsTrue();
+    }
+
+    [Test]
+    public async Task A_member_is_shown_in_markdown_with_its_column()
+    {
+        await using var session = await Open("markdown", "plaintext");
+
+        var (kind, value, range) = await Shown(session, "name\n");
+
+        await Assert.That(kind).IsEqualTo("markdown");
+        await Assert
+            .That(value)
+            .IsEqualTo(
+                """
+                ```goodbql
+                name: String @column("full`name");
+                ```
+
+                member
+
+                Column ``full`name`` of `shop.user`
+                """
+            );
+        await Assert.That(range).IsEqualTo("4:21-4:25");
+    }
+
+    [Test]
+    public async Task The_comment_above_a_declaration_is_text_and_not_markdown()
+    {
+        await using var session = await Open("markdown");
+
+        var (_, value, _) = await Shown(session, "owner.name");
+
+        await Assert.That(value).Contains("member");
+        (_, value, _) = await Shown(session, "Book");
+        await Assert.That(value).DoesNotContain("Who buys");
+
+        session.Send("schema.goql", AskedDocuments.Schema);
+        var answer = await session.At(Hover, "schema.goql", "User {");
+        await Assert
+            .That(answer["result"]!["contents"]!["value"]!.GetValue<string>())
+            .Contains(@"Who buys \*books\*\.");
+    }
+
+    [Test]
+    public async Task A_client_that_takes_no_markdown_is_shown_plain_text()
+    {
+        await using var session = await Open("plaintext");
+
+        var (kind, value, _) = await Shown(session, "next, ");
+
+        await Assert.That(kind).IsEqualTo("plaintext");
+        await Assert
+            .That(value)
+            .IsEqualTo("let next = b.owner.name\n\nvalue of a let\n\nType: String");
+    }
+
+    [Test]
+    public async Task A_unit_is_shown_with_its_signature_in_csharp()
+    {
+        await using var session = await Open("markdown");
+
+        var (_, value, _) = await Shown(session, "titles");
+
+        await Assert.That(value).StartsWith("```goodbql\nquery titles(wanted: String)\n```");
+        await Assert.That(value).Contains("```csharp\npublic ");
+        await Assert.That(value).Contains(" Titles(string wanted, ");
+    }
+
+    [Test]
+    public async Task Where_there_is_nothing_to_show_the_answer_is_null()
+    {
+        await using var session = await Open("markdown");
+
+        var answer = await session.At(Hover, "units.goql", "select");
+
+        await Assert.That(answer.ContainsKey("result")).IsTrue();
+        await Assert.That(answer["result"]).IsNull();
+    }
+
+    // The range is of the name under the cursor.
+    private static async Task<(string Kind, string Value, string Range)> Shown(
+        EditorSession session,
+        string marker
+    )
+    {
+        var result = (await session.At(Hover, "units.goql", marker))["result"]!;
+        var contents = result["contents"]!;
+
+        return (
+            contents["kind"]!.GetValue<string>(),
+            contents["value"]!.GetValue<string>(),
+            EditorSession.RangeOf(result)
+        );
+    }
+
+    private static async Task<EditorSession> Open(params string[] formats)
+    {
+        var project = new SampleProject();
+        project.Save("schema.goql", AskedDocuments.Schema);
+        var session = await EditorSession.Open(project, contentFormats: formats);
+        session.Send("units.goql", AskedDocuments.Units);
+
+        return session;
+    }
+}
