@@ -129,6 +129,56 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(Told()).IsEqualTo("units.goql@1=");
     }
 
+    [Test]
+    public async Task A_change_of_one_file_reads_that_file_alone()
+    {
+        _disk.Files["/shop/other.goql"] = "module other;\n";
+        var (diagnosis, state) = Analyzed();
+
+        diagnosis.Run(state.WithChanged([Change("/shop/schema.goql")]), CancellationToken.None);
+
+        await Assert.That(string.Join(",", _disk.FilesRead)).IsEqualTo("/shop/schema.goql");
+        await Assert.That(_disk.Listed).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("/shop/bin/Debug/x.goql")]
+    [Arguments("/shop/obj/x.goql")]
+    [Arguments("/shop/.git/x.goql")]
+    [Arguments("/shop/obj/Debug")]
+    [Arguments("/shop/.git/index.lock")]
+    [Arguments("/shop/notes.txt")]
+    public async Task A_change_of_what_the_build_passes_over_reads_nothing(string path)
+    {
+        var (diagnosis, state) = Analyzed();
+        _disk.Files[path] = "nothing";
+
+        diagnosis.Run(state.WithChanged([Change(path, hasMoved: true)]), CancellationToken.None);
+
+        await Assert.That(_disk.FilesRead).IsEmpty();
+        await Assert.That(_disk.Listed).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_folder_that_comes_reads_the_project_that_it_is_in_alone()
+    {
+        _disk.Projects.Add("/other");
+        _disk.Files["/other/schema.goql"] = Samples.Schema;
+        var diagnosis = NewDiagnosis();
+        var state = Opened("/shop/units.goql", Samples.Unit)
+            .With(Document("/other/units.goql", 1, Samples.Unit));
+        diagnosis.Run(state, CancellationToken.None);
+        _disk.Listed.Clear();
+        _disk.Files["/shop/new/more.goql"] = "module more;\n";
+
+        diagnosis.Run(
+            state.WithChanged([Change("/shop/new", hasMoved: true)]),
+            CancellationToken.None
+        );
+
+        await Assert.That(string.Join(",", _disk.Listed)).IsEqualTo("/shop");
+    }
+
     // A client may open as GoodbQL what has no name of one, as a file that was never saved.
     [Test]
     public async Task A_document_that_is_not_named_as_a_source_is_judged_alone()
@@ -148,6 +198,21 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         new(_disk, new AnalysisGuard(_told), _told, DiskSight.OfEverything());
 
     private string Told() => string.Join(";", _told.Take());
+
+    // A diagnosis that has looked at the disk, with nothing counted yet.
+    private (WorkspaceDiagnosis, WorkspaceState) Analyzed()
+    {
+        var diagnosis = NewDiagnosis();
+        var state = Opened("/shop/units.goql", Samples.Unit);
+        diagnosis.Run(state, CancellationToken.None);
+        _disk.FilesRead.Clear();
+        _disk.Listed.Clear();
+
+        return (diagnosis, state);
+    }
+
+    private static DiskChange Change(string path, bool hasMoved = false) =>
+        new(DocumentUri.OfFile(path), hasMoved);
 
     private static WorkspaceState Opened(string path, string text) =>
         WorkspaceState.Empty.With(Document(path, 1, text));

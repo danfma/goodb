@@ -5,15 +5,13 @@ namespace Goodb.LanguageServer.Workspaces;
 /// <summary>What there is to diagnose at one moment. A change makes another.</summary>
 /// <param name="Open">The documents that the client has open.</param>
 /// <param name="Closed">The documents that were closed since the last state that was diagnosed.</param>
-/// <param name="Moved">
-/// What came to the disk or left it since then and is not a file that is read by its name: a folder, maybe.
-/// </param>
-/// <param name="DiskRevision">Another number when a file of a project may have changed on the disk.</param>
+/// <param name="Changed">What the client told of the disk since then: files and folders.</param>
+/// <param name="DiskRevision">Another number when anything on the disk may have changed, and nobody told what.</param>
 /// <param name="Openings">Another number when a document was opened or closed.</param>
 internal sealed record WorkspaceState(
     IReadOnlyList<Document> Open,
     IReadOnlyList<DocumentUri> Closed,
-    IReadOnlyList<DocumentUri> Moved,
+    IReadOnlyList<DiskChange> Changed,
     Revision DiskRevision,
     Revision Openings
 )
@@ -36,8 +34,8 @@ internal sealed record WorkspaceState(
             Closed = [.. Closed.Append(uri).Distinct()],
         };
 
-    public WorkspaceState WithMoved(IReadOnlyList<DocumentUri> moved) =>
-        moved.Count == 0 ? this : this with { Moved = [.. Moved.Union(moved)] };
+    public WorkspaceState WithChanged(IReadOnlyList<DiskChange> changed) =>
+        changed.Count == 0 ? this : this with { Changed = [.. Changed.Union(changed)] };
 
     public WorkspaceState WithChangedDisk() => this with { DiskRevision = DiskRevision.Next() };
 
@@ -45,15 +43,15 @@ internal sealed record WorkspaceState(
 
     /// <summary>The state from which the next one starts, once this one was handed over to be diagnosed.</summary>
     public WorkspaceState HandedOver() =>
-        Closed.Count == 0 && Moved.Count == 0 ? this : this with { Closed = [], Moved = [] };
+        Closed.Count == 0 && Changed.Count == 0 ? this : this with { Closed = [], Changed = [] };
 
     /// <summary>This state in place of an earlier one that is not going to be diagnosed, or was given up.</summary>
     public WorkspaceState InPlaceOf(WorkspaceState passedOver) =>
-        passedOver.Closed.Count == 0 && passedOver.Moved.Count == 0
+        passedOver.Closed.Count == 0 && passedOver.Changed.Count == 0
             ? this
             : this with
             {
                 Closed = [.. passedOver.Closed.Union(Closed)],
-                Moved = [.. passedOver.Moved.Union(Moved)],
+                Changed = [.. passedOver.Changed.Union(Changed)],
             };
 }

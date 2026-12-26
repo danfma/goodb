@@ -9,8 +9,6 @@ namespace Goodb.LanguageServer.Tests.Sessions;
 // list every folder, nor on Windows, which has no such mode.
 public sealed class UnlistableFolderTests
 {
-    private const int Changed = 2;
-
     // May be entered and written to, so that its files can be read by name, but not listed.
     private const UnixFileMode Unlistable = UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
@@ -26,7 +24,7 @@ public sealed class UnlistableFolderTests
 
         var project = new SampleProject();
         project.Save("model/schema.goql", Samples.Schema);
-        await using var session = await EditorSession.Open(project);
+        await using var session = await EditorSession.Open(project, watches: false);
         await session.OpenDocument("units.goql", Samples.Unit);
         await session.Told();
         File.SetUnixFileMode(project.PathOf("model"), Unlistable);
@@ -34,7 +32,8 @@ public sealed class UnlistableFolderTests
         try
         {
             project.Save("model/schema.goql", Samples.Schema.Replace("name", "title"));
-            session.Tell(Changed, "Shop.csproj");
+            // A client that does not watch has the whole disk read again.
+            await session.OpenDocument("more.goql", "module other;\n");
 
             // Read by its name, and what it says now is taken.
             await Assert.That((await session.Told())["units.goql"]).IsEqualTo("ORM011");
@@ -55,16 +54,16 @@ public sealed class UnlistableFolderTests
 
         var project = new SampleProject();
         project.Save("schema.goql", Samples.Schema);
-        await using var session = await EditorSession.Open(project);
+        await using var session = await EditorSession.Open(project, watches: false);
         await session.OpenDocument("units.goql", Samples.Unit);
         await session.Told();
         File.SetUnixFileMode(project.Folder, Unlistable);
 
         try
         {
-            session.Tell(Changed, "Shop.csproj");
+            await session.OpenDocument("more.goql", "module other;\n");
 
-            await Assert.That(await session.Told()).IsEmpty();
+            await Assert.That((await session.Told()).Keys).DoesNotContain("units.goql");
         }
         finally
         {
