@@ -44,6 +44,14 @@ public sealed class MappingSurfaceTests
     }
 
     [Test]
+    public async Task What_holds_only_such_methods_is_hidden_too()
+    {
+        var state = typeof(StoredSet).GetCustomAttribute<EditorBrowsableAttribute>()?.State;
+
+        await Assert.That(state).IsEqualTo(EditorBrowsableState.Never);
+    }
+
+    [Test]
     public async Task How_a_value_is_stored_is_not_public()
     {
         var exported = typeof(StoredSet)

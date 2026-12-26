@@ -34,11 +34,14 @@ internal static class ColumnDefaults
         };
 
     /// <summary>
-    /// Whether <paramref name="literal"/> is the empty value of a column that PostgreSQL holds as an array, which a
-    /// database without arrays writes in another way. A text column may have the same literal as its default.
+    /// The literal that stands for <paramref name="literal"/>, which PostgreSQL reads, where an array is a JSON text:
+    /// the empty value of a column that PostgreSQL holds as an array is written in another way. A text column may have
+    /// the same literal as its default, which stays.
     /// </summary>
-    public static bool IsEmptyArray(string literal, string dslType) =>
-        literal == EmptyCollection && ValueCollectionType.Of(dslType) is { IsMap: false };
+    public static string WithArraysAsJson(string literal, string dslType) =>
+        literal == EmptyCollection && ValueCollectionType.Of(dslType) is { IsMap: false }
+            ? "'[]'"
+            : literal;
 
     private static bool IsAccepted(PropertyModel member, MemberDefault value) =>
         value.IsNow || ConstraintArguments.DefaultProblem(member, value) is null;

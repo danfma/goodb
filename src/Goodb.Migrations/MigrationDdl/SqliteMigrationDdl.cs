@@ -70,7 +70,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
         null;
 
     protected override string LiteralFor(string literal, string dslType) =>
-        ColumnDefaults.IsEmptyArray(literal, dslType) ? "'[]'" : literal;
+        ColumnDefaults.WithArraysAsJson(literal, dslType);
 
     // As the generator's SqliteRenderer.
     protected override string RenderColumnDefault(string literal) =>

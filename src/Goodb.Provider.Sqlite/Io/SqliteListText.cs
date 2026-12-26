@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Goodb.Abstractions.Mapping;
@@ -38,8 +37,6 @@ internal static class SqliteListText
 
     private static void Write<T>(Utf8JsonWriter json, T value)
     {
-        var invariant = CultureInfo.InvariantCulture;
-
         switch (value)
         {
             case null:
@@ -73,7 +70,7 @@ internal static class SqliteListText
                 WriteReal(json, number);
                 break;
             case decimal number:
-                json.WriteStringValue(number.ToString("0.0###########################", invariant));
+                json.WriteStringValue(StoredText.ColumnDecimal(number));
                 break;
             case Guid id:
                 json.WriteStringValue(StoredText.Uuid(id));

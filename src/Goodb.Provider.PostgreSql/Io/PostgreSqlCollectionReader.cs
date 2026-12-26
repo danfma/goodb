@@ -21,10 +21,19 @@ internal sealed class PostgreSqlCollectionReader(NpgsqlDataReader reader, int fi
         return values;
     }
 
-    public T[] ReadArray<T>(string element) => ValueCollectionJson.ReadArray<T>(element);
+    // A collection inside a collection travels as a JSON text of its own.
+    public T[]?[] ReadArrayColumn<T>() =>
+        Array.ConvertAll(
+            ReadColumn<string?>(),
+            static x => x is null ? null : ValueCollectionJson.ReadArray<T>(x)
+        );
 
-    public Dictionary<TKey, TValue> ReadMap<TKey, TValue>(string element)
-        where TKey : notnull => ValueCollectionJson.ReadMap<TKey, TValue>(element);
+    public Dictionary<TKey, TValue>?[] ReadMapColumn<TKey, TValue>()
+        where TKey : notnull =>
+        Array.ConvertAll(
+            ReadColumn<string?>(),
+            static x => x is null ? null : ValueCollectionJson.ReadMap<TKey, TValue>(x)
+        );
 
     // Npgsql hands the elements of a timestamptz array over as local times.
     internal static void InUtc<T>(T[] values)

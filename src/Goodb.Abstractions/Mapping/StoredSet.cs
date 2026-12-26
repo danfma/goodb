@@ -6,6 +6,7 @@ namespace Goodb.Abstractions.Mapping;
 /// The elements of a <c>Set</c> of values (037) as they are stored, each of them once, in the order first met: two
 /// values of one microsecond are one. Generated code calls these.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class StoredSet
 {
     /// <summary>The instants of a set.</summary>
