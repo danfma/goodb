@@ -47,8 +47,10 @@ class Server:
     def request(self, method, params):
         self.requests += 1
         self.send({"id": self.requests, "method": method, "params": params})
-        while self.receive().get("id") != self.requests:
+        while (answer := self.receive()).get("id") != self.requests:
             pass
+        assert "error" not in answer, answer
+        return answer.get("result")
 
     def notify(self, method, params):
         self.send({"method": method, "params": params})
@@ -104,6 +106,26 @@ def edits(executable, path, marker):
     return opening, times[::2]
 
 
+def tokens(executable, path):
+    """Opens a file and asks for its tokens again and again, once it is analyzed."""
+    text = path.read_text()
+    uri = path.as_uri()
+    server, _ = start(executable)
+    server.notify("textDocument/didOpen",
+                  {"textDocument": {"uri": uri, "languageId": "goodbql", "version": 1, "text": text}})
+    assert not server.diagnosed(uri, 1), "the file has problems as it is"
+    times = []
+
+    for _ in range(ROUNDS):
+        began = time.perf_counter()
+        data = server.request("textDocument/semanticTokens/full", {"textDocument": {"uri": uri}})["data"]
+        times.append((time.perf_counter() - began) * 1000)
+
+    server.leave()
+    print(f"tokens of {path.name} ({text.count(chr(10))} lines, {len(data) // 5} tokens): "
+          f"median {statistics.median(times):.1f} ms, worst of {len(times)} {max(times):.1f} ms")
+
+
 def report(name, opening, times):
     """Prints what was measured, and returns the median of the edits."""
     median = statistics.median(times)
@@ -154,9 +176,11 @@ def main():
         entity = next(x for x in files if "@primary" in x.read_text())
         of_entity = report(f"{len(files)} files of the conformance tests, an entity",
                            *edits(executable, entity, "@primary "))
+        tokens(executable, max(files, key=lambda x: x.stat().st_size))
         things = many_entities(folder / "things", 1_000)
         report("one file with 1,000 entities, the unit", *edits(executable, things, "t.id == "))
         report("one file with 1,000 entities, an entity", *edits(executable, things, "name: "))
+        tokens(executable, things)
 
     exceeded = [name for name, is_over in (
         ("initialize", statistics.median(starts) > MOST_INITIALIZE_MS),

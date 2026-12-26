@@ -10,7 +10,11 @@ namespace Goodb.SourceGeneration.Names;
 /// what resolves a name says what it found. A build keeps none, so it passes no index and pays for none. A name that
 /// nothing resolved is not here.
 /// </summary>
-internal sealed class NameIndex
+/// <param name="wants">
+/// The files whose names are kept, or <see langword="null"/> for all of them: each name costs time and memory, and what
+/// asks may want those of a few files of many.
+/// </param>
+internal sealed class NameIndex(System.Func<string, bool>? wants = null)
 {
     private readonly Dictionary<string, string> _texts = new(System.StringComparer.Ordinal);
     private readonly Dictionary<string, SortedDictionary<int, Name>> _files = new(
@@ -24,6 +28,9 @@ internal sealed class NameIndex
         string Module,
         string Entity
     )> _members = [];
+
+    /// <summary>Whether the names of a file are kept.</summary>
+    public bool Wants(string filePath) => wants is null || wants(filePath);
 
     /// <summary>Takes the text of a file, which tells whether a place holds the name that is said to be there.</summary>
     public void Read(string filePath, string text) => _texts[filePath] = text;
@@ -78,12 +85,22 @@ internal sealed class NameIndex
     }
 
     /// <summary>A name of a type, whose meaning is known once every file is read: <see cref="Resolve"/>.</summary>
-    public void Type(LocationInfo location, string written, string module) =>
-        _types.Add((location, written, module));
+    public void Type(LocationInfo location, string written, string module)
+    {
+        if (Wants(location.FilePath))
+        {
+            _types.Add((location, written, module));
+        }
+    }
 
     /// <summary>A name of a member of an entity that may be of a file that is not read yet.</summary>
-    public void MemberOf(LocationInfo location, string written, string module, string entity) =>
-        _members.Add((location, written, module, entity));
+    public void MemberOf(LocationInfo location, string written, string module, string entity)
+    {
+        if (Wants(location.FilePath))
+        {
+            _members.Add((location, written, module, entity));
+        }
+    }
 
     /// <summary>Says what the names of types and of members mean, once every file is read.</summary>
     /// <param name="typeOf">
