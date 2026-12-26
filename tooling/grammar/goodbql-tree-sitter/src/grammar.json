@@ -93,20 +93,54 @@
               "type": "SEQ",
               "members": [
                 {
-                  "type": "FIELD",
-                  "name": "name",
-                  "content": {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "IMMEDIATE_TOKEN",
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "FIELD",
+                      "name": "name",
                       "content": {
-                        "type": "PATTERN",
-                        "value": "[a-zA-Z_][a-zA-Z0-9_]*"
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "IMMEDIATE_TOKEN",
+                          "content": {
+                            "type": "PATTERN",
+                            "value": "[a-zA-Z_][a-zA-Z0-9_]*"
+                          }
+                        },
+                        "named": true,
+                        "value": "identifier"
                       }
                     },
-                    "named": true,
-                    "value": "identifier"
-                  }
+                    {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "IMMEDIATE_TOKEN",
+                            "content": {
+                              "type": "PATTERN",
+                              "value": "[a-zA-Z_][a-zA-Z0-9_]*"
+                            }
+                          },
+                          "named": true,
+                          "value": "dialect"
+                        },
+                        {
+                          "type": "STRING",
+                          "value": "::"
+                        },
+                        {
+                          "type": "FIELD",
+                          "name": "name",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "identifier"
+                          }
+                        }
+                      ]
+                    }
+                  ]
                 },
                 {
                   "type": "CHOICE",

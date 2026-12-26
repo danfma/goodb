@@ -20,6 +20,9 @@
       "include": "#sql-postgres"
     },
     {
+      "include": "#sql"
+    },
+    {
       "include": "#keyword"
     },
     {
@@ -109,7 +112,7 @@
     "annotation": {
       "patterns": [
         {
-          "begin": "(@)([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
+          "begin": "(@)(?:([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
           "end": "\\)",
           "patterns": [
             {
@@ -121,17 +124,29 @@
               "name": "punctuation.definition.annotation.goodbql"
             },
             "2": {
+              "name": "support.constant.dialect.goodbql"
+            },
+            "3": {
+              "name": "punctuation.separator.dialect.goodbql"
+            },
+            "4": {
               "name": "entity.name.function.decorator.goodbql"
             }
           }
         },
         {
-          "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "(@)(?:([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*)?([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "punctuation.definition.annotation.goodbql"
             },
             "2": {
+              "name": "support.constant.dialect.goodbql"
+            },
+            "3": {
+              "name": "punctuation.separator.dialect.goodbql"
+            },
+            "4": {
               "name": "entity.name.function.decorator.goodbql"
             }
           }
@@ -182,9 +197,15 @@
     },
     "sql-sqlite": {
       "name": "meta.block.sql.goodbql",
-      "begin": "(?<![.\\w])sql\\b(?=[\\s(,]*sqlite\\b[\\s(,]*[){])",
+      "begin": "\\b(sqlite)\\s*(::)\\s*(sql)\\b",
       "beginCaptures": {
-        "0": {
+        "1": {
+          "name": "support.constant.dialect.goodbql"
+        },
+        "2": {
+          "name": "punctuation.separator.dialect.goodbql"
+        },
+        "3": {
           "name": "keyword.control.goodbql"
         }
       },
@@ -192,13 +213,6 @@
       "patterns": [
         {
           "include": "#comment"
-        },
-        {
-          "match": "\\b(postgres|sqlite)\\b",
-          "name": "support.constant.dialect.goodbql"
-        },
-        {
-          "include": "#identifier"
         },
         {
           "begin": "\\{",
@@ -213,7 +227,7 @@
               "name": "punctuation.section.block.end.goodbql"
             }
           },
-          "contentName": "meta.embedded.block.sql",
+          "contentName": "meta.embedded.block.sql meta.dialect.sqlite.goodbql",
           "patterns": [
             {
               "include": "#sqlite-body"
@@ -224,9 +238,15 @@
     },
     "sql-postgres": {
       "name": "meta.block.sql.goodbql",
-      "begin": "(?<![.\\w])sql\\b(?=\\s*(?:\\(|\\{|,|(?:postgres|sqlite)\\b|#|//|/\\*|$))",
+      "begin": "\\b(postgres)\\s*(::)\\s*(sql)\\b",
       "beginCaptures": {
-        "0": {
+        "1": {
+          "name": "support.constant.dialect.goodbql"
+        },
+        "2": {
+          "name": "punctuation.separator.dialect.goodbql"
+        },
+        "3": {
           "name": "keyword.control.goodbql"
         }
       },
@@ -234,13 +254,6 @@
       "patterns": [
         {
           "include": "#comment"
-        },
-        {
-          "match": "\\b(postgres|sqlite)\\b",
-          "name": "support.constant.dialect.goodbql"
-        },
-        {
-          "include": "#identifier"
         },
         {
           "begin": "\\{",
@@ -255,7 +268,7 @@
               "name": "punctuation.section.block.end.goodbql"
             }
           },
-          "contentName": "meta.embedded.block.sql",
+          "contentName": "meta.embedded.block.sql meta.dialect.postgres.goodbql",
           "patterns": [
             {
               "include": "#postgres-body"
@@ -738,6 +751,41 @@
     "identifier": {
       "match": "[A-Za-z_][A-Za-z0-9_]*",
       "name": "variable.other.goodbql"
+    },
+    "sql": {
+      "name": "meta.block.sql.goodbql",
+      "begin": "(?<![.\\w])sql\\b(?=\\s*(?:\\{|#|//|/\\*|$))",
+      "beginCaptures": {
+        "0": {
+          "name": "keyword.control.goodbql"
+        }
+      },
+      "end": "(?<=\\})|(?=[;:}])",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.block.begin.goodbql"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.goodbql"
+            }
+          },
+          "contentName": "meta.embedded.block.sql",
+          "patterns": [
+            {
+              "include": "#postgres-body"
+            }
+          ]
+        }
+      ]
     }
   }
 }

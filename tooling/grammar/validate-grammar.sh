@@ -113,7 +113,7 @@ if command -v jq >/dev/null 2>&1; then
     | (if (.body | type == "string") and (.databases | IN("postgres", "sqlite", "both"))
           and (.result | IN("closes", "closes-elsewhere", "databases-differ", "not-closed"))
        then . else error("no body, or unknown databases or result, in case \($i + 1)") end)
-    | (if .databases == "both" then "sql" else "sql(\(.databases))" end) as $sql
+    | (if .databases == "both" then "sql" else "\(.databases)::sql" end) as $sql
     | (.result == "closes" or .result == "databases-differ") as $ends
     | (if .databases == "both" then "" else " (dialect)" end) as $dialect
     | "==================\nCase \($i + 1): \(.result), \(.databases)\n"
@@ -231,7 +231,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   {
     echo "module big;"
     for i in $(seq 1 2000); do
-      printf 'create entity E%d { id: Uuid @primary; name: String; }\nsql(postgres) { SELECT $$ } $$, %d; }\n' "$i" "$i"
+      printf 'create entity E%d { id: Uuid @primary; name: String; }\npostgres::sql { SELECT $$ } $$, %d; }\n' "$i" "$i"
     done
   } > "$big"
   parse_migration "$big" \

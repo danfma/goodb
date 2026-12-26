@@ -13,11 +13,11 @@ alter entity Customer {
 }
 
 drop entity Missing
-sql(postgres) { SELECT $$ " } $$; }
-# <- keyword
-#   ^ constant.builtin
+postgres::sql { SELECT $$ " } $$; }
+# <- constant.builtin
+#         ^ keyword
 
-sql(mysql) { SELECT 1; }
+mysql::sql { SELECT 1; }
 
 rename entity AfterSql to Last;
 # <- keyword

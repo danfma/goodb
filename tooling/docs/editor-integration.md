@@ -39,8 +39,8 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | Annotation: `@` and its name | `punctuation.definition.annotation`, `entity.name.function.decorator` |
 | `true`, `false` | `constant.language.boolean` |
 | Number, text, comment | `constant.numeric`, `string.quoted.double`, `comment.line` and `comment.block` |
-| `postgres`, `sqlite` of a `sql` block | `support.constant.dialect` |
-| Embedded SQL, between the braces of a `sql` block | `meta.embedded.block.sql`, with the SQL grammar's own scopes |
+| `postgres`, `sqlite` before `::sql` or in `@database::name` | `support.constant.dialect` |
+| Embedded SQL, between the braces of a `sql` block | `meta.embedded.block.sql`, with the SQL grammar's own scopes; a block of one database adds `meta.dialect.postgres` or `meta.dialect.sqlite` |
 
 A TextMate grammar reads by syntax, one line at a time. A name alone in an expression is `variable.parameter` whether it
 names a parameter or a `let`: only a language server can tell. What is cut between lines may be read wrong, for example:

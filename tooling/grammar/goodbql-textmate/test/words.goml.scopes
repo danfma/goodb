@@ -28,6 +28,6 @@ alter entity sql {
 #     ^ variable.other.property
 }
 
-sql(postgres) { SELECT 1; }
-# <- keyword.control
-#   ^ support.constant.dialect
+postgres::sql { SELECT 1; }
+# <- support.constant.dialect
+#         ^ keyword.control
