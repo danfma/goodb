@@ -128,7 +128,10 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          # The packages also serve an application for the next .NET.
+          dotnet-version: |
+            ${{ env.DOTNET_VERSION }}
+            11.0.x
           cache: true
           cache-dependency-path: '**/Directory.Packages.props'
 

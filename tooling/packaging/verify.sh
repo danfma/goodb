@@ -2,7 +2,7 @@
 # Proves that the packages work from outside of the repository (specs/032-packages): packs into a local folder and
 # makes projects in a temporary folder that have it as their only source of Goodb. Publishes nothing.
 #
-# Needs the .NET 10 SDK and what Native AOT needs (clang and zlib on Linux). KEEP=1 keeps the temporary folder.
+# Needs the SDKs of .NET 10 and of .NET 11, and what Native AOT needs (clang and zlib on Linux). KEEP=1 keeps the temporary folder.
 set -euo pipefail
 
 repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -118,6 +118,11 @@ cat >"$work/nuget.config" <<EOF
 </configuration>
 EOF
 
+# sdk <folder> <version>: which SDK builds what is in the folder, whatever others the machine has.
+sdk() { echo "{ \"sdk\": { \"version\": \"$2\", \"rollForward\": \"latestFeature\" } }" >"$1/global.json"; }
+
+sdk "$work" 10.0.200
+
 # replace <file> <text> <by>: `sed -i` takes different arguments on Linux and on macOS.
 replace() {
   sed "s|$2|$3|" "$1" >"$1.replaced"
@@ -225,6 +230,28 @@ for provider in postgres:UUID sqlite:TEXT; do
     { cat "$work/script.sql"; fail "the tool did not write the table for ${provider%:*}"; }
 done
 
+step "The same application for .NET 11, with both providers, and the packages and the tool of .NET 10"
+mkdir "$work/Later"
+cp -R "$work/Planner/schema" "$work/Later"
+sed -e 's|net10.0|net11.0|' -e "s|<PackageReference .*|&$(package Goodb.Provider.PostgreSql)|" \
+  "$work/Planner/Planner.csproj" >"$work/Later/Planner.csproj"
+# There is no PostgreSQL here: its provider is compiled into the executable and opens nothing.
+{
+  cat "$work/Planner/Program.cs"
+  echo 'await using var other = Goodb.Provider.PostgreSql.GoodbPostgres.CreateSessionFactory("Host=localhost");'
+} >"$work/Later/Program.cs"
+sdk "$work/Later" 11.0.100
+# The SDK is chosen by the current folder, not by the one of the project. `set -e` does nothing in what stands before `||`,
+# so each of these is told on its own.
+(cd "$work/Later" && dotnet publish -c Release -r "$rid" -o "$work/later" -nodeReuse:false | tee "$work/publish-later.log") ||
+  fail "the application for .NET 11 is not published"
+if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-later.log"; then
+  fail "the publish for .NET 11 has warnings"
+fi
+[[ $("$work/later/Planner") == "found ada@example.com" ]] || fail "the application for .NET 11 did not find what it wrote"
+(cd "$work/Later" && "$work/tools/goodb" migration create --name init) || fail "the tool did not take a project for .NET 11"
+grep -q 'email: String;' "$work/Later/migrations/0001_init.goml" || fail "the migration of .NET 11 does not have the schema"
+
 step "The language server, as a native tool of the project"
 # What `dotnet pack` leaves names a package for each system; the one of this system is packed here, as a release does on
 # each of them.
@@ -236,10 +263,10 @@ fi
 # of a folder that it removes, which would keep the same version from running anywhere else.
 (
   export DOTNET_CLI_HOME=$work/home
-  cd "$work/Planner"
-  dotnet new tool-manifest
-  dotnet tool install Goodb.LanguageServer --prerelease
-  bash "$repository/tooling/language-server/smoke.sh" dotnet tool run goodb-language-server
+  cd "$work/Planner" &&
+    dotnet new tool-manifest &&
+    dotnet tool install Goodb.LanguageServer --prerelease &&
+    bash "$repository/tooling/language-server/smoke.sh" dotnet tool run goodb-language-server
 ) || fail "the language server of the tool manifest did not answer"
 
 step "A project built against another build of Goodb"

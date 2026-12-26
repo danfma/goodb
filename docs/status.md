@@ -41,6 +41,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Capability | Status | Notes |
 | --- | --- | --- |
 | .NET 10 / C# 14, SQL fixed at build time, Native AOT | **Implemented** | `global.json` pins the SDK. `tests/Goodb.Aot.SmokeTests` is published and run by CI. |
+| Applications for .NET 11 | **Implemented** | With the same packages, built for `net10.0`; CI publishes one with Native AOT and creates its migration. |
 | PostgreSQL provider | **Implemented** | |
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |

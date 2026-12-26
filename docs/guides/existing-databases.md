@@ -94,8 +94,8 @@ Goodb does not read the database to check it against the schema, so these are yo
 
 ## References
 
-A single reference is one column that holds the key of its target, and needs no foreign key in the database to be queried:
-filters, shapes and collections join on the columns. Declare the reference with the type of the target and name its column:
+A single reference holds the key of its target, in one column for each member of that key, and needs no foreign key in the
+database to be queried: filters, shapes and collections join on the columns. With a key of one member, declare the reference with the type of the target and name its column:
 
 ```goql
 writer: Writer @column("author_ref");

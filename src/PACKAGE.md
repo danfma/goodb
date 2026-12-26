@@ -1,6 +1,6 @@
 # Goodb
 
-An AOT-first ORM for .NET 10: schema, queries and mutations are written in GoodbQL (`.goql` files), and a source
+An AOT-first ORM for .NET 10 and later: schema, queries and mutations are written in GoodbQL (`.goql` files), and a source
 generator turns them into C# types, session extension methods and SQL that is fixed at build time.
 
 Goodb is pre-release software.

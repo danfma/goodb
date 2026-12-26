@@ -62,7 +62,7 @@ The packages are **not published**. This feature makes them; publishing them is 
 - **FR-008** `tooling/packaging/verify.sh` packs into a local folder, makes projects outside of the repository that
   have that folder as their only source of Goodb, and checks: the declared licence, build, run, publish with Native AOT without a
   warning, a migration created by the installed tool, a schema through a class library, a library that only has a
-  schema with an application that uses it, a project that has `Goodb.Migrations` alone, a listed file (also behind a symbolic link), a file that is taken away, and
+  schema with an application that uses it, an application for .NET 11 with both providers, a project that has `Goodb.Migrations` alone, a listed file (also behind a symbolic link), a file that is taken away, and
   the property that turns the files off. CI runs it as a job of its own.
 
 ## Not in this feature

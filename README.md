@@ -1,6 +1,6 @@
 # Goodb
 
-Goodb is an AOT-first ORM for .NET 10. You author schema and data-access units in GoodbQL, and a Roslyn source generator turns those files into generated C# types, session extension methods, and build-time SQL.
+Goodb is an AOT-first ORM for .NET 10 and later. You author schema and data-access units in GoodbQL, and a Roslyn source generator turns those files into generated C# types, session extension methods, and build-time SQL.
 
 The project is early, but the direction is deliberately sharp: predictable data access for Native AOT applications, with no runtime query compilation on the core path and no reflection-based hot path mapping.
 

@@ -4,7 +4,8 @@ This guide goes from an empty folder to the second migration of a PostgreSQL dat
 behaves. The language of the migration files and every rule behind the commands are in
 [the specification](../../specs/031-migration-language/spec.md).
 
-You need the .NET 10 SDK, Git and Docker (for the database of this guide).
+You need the .NET 10 SDK, Git and Docker (for the database of this guide). The `goodb` tool runs on the newest .NET of the
+machine, so it also takes a project for .NET 11.
 
 ## From An Empty Folder To The Second Migration
 

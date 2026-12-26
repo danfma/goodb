@@ -5,6 +5,8 @@
     <Description>Goodb ORM — command-line tool (schema migrations: create, apply, status, script, rebase, lock, baseline, mark).</Description>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>goodb</ToolCommandName>
+    <!-- The tool loads the compiled project, which may target a later .NET than the one the tool is built for. -->
+    <RollForward>LatestMajor</RollForward>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- ConsoleAppFramework + Npgsql are not Native-AOT targets; the dev-time CLI is not AOT-published
          (the generated schema snapshot it consumes stays AOT-clean — Goodb.Aot.SmokeTests). -->

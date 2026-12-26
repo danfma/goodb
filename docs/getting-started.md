@@ -5,7 +5,7 @@ local checkout, where the projects refer to each other.
 
 ## Prerequisites
 
-- .NET 10 SDK. `global.json` currently specifies SDK `10.0.201` with `latestFeature` roll-forward.
+- .NET 10 SDK, for this repository. `global.json` currently specifies SDK `10.0.201` with `latestFeature` roll-forward.
 - Docker if you want to run the PostgreSQL provider tests.
 - A PostgreSQL connection string if you want the quickstart sample to run a full database round-trip.
 
@@ -41,7 +41,7 @@ installed in place of yours. `<clear />` leaves out every other source that your
 </configuration>
 ```
 
-Then, in a `net10.0` project, refer to the provider of your database, `Goodb.Provider.Sqlite` or
+Then, in a project for .NET 10 or .NET 11 (`net10.0`, `net11.0`), refer to the provider of your database, `Goodb.Provider.Sqlite` or
 `Goodb.Provider.PostgreSql`:
 
 ```sh

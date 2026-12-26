@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Providers and tool — encrypted connections, your own data source, .NET 11
+
+- A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.
+  It was in clear text without saying so, and `SSL Mode=Require` failed.
+- `GoodbPostgres.CreateSessionFactory` and `CreateDataSource` take an `NpgsqlDataSource` that the application configured, and
+  leave it to the application to dispose.
+- The `goodb` tool runs on the newest .NET of the machine and takes projects for .NET 11.
+
 ### Language — extensions of PostgreSQL (043)
 
 - A schema declares `postgres::extension name @schema("s");`, and migrations have `create`, `alter`, `keep`, `restore` and
