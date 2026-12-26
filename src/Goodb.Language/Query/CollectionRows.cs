@@ -55,8 +55,12 @@ internal sealed record OwnedCollection(
                 var type = GoodbType.From(x.DslType);
 
                 return (
-                    (SqlExpr)new ColumnExpr(alias, x.Column, type),
-                    (SqlExpr)new ColumnExpr(OwnerAlias, x.Referenced, type),
+                    (SqlExpr)new ColumnExpr(alias, x.Column, type) { ColumnType = x.ColumnType },
+                    (SqlExpr)
+                        new ColumnExpr(OwnerAlias, x.Referenced, type)
+                        {
+                            ColumnType = x.ColumnType,
+                        },
                     type
                 );
             })

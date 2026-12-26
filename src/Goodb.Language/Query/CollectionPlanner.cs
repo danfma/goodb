@@ -597,7 +597,10 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             }
         }
 
-        var column = new ColumnExpr(RowsName, ValueName, valueType);
+        var column = new ColumnExpr(RowsName, ValueName, valueType)
+        {
+            ColumnType = StoredColumn.Of(value)?.ColumnType,
+        };
 
         return Over(
             rows,

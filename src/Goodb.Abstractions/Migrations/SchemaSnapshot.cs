@@ -85,6 +85,11 @@ public sealed record ColumnSnapshot(string Name, string DslType, bool NotNull, b
     /// The member of the entity that the column holds, a value or a to-one reference.
     /// </summary>
     public string? Member { get; init; }
+
+    /// <summary>
+    /// The type of the column in PostgreSQL when it is not that of <see cref="DslType"/> (044), as it is written in SQL.
+    /// </summary>
+    public string? ColumnType { get; init; }
 }
 
 /// <summary>The kind of a table-level constraint in a snapshot.</summary>

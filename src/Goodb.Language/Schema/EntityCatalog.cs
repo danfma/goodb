@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -108,6 +109,26 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// </summary>
     public string KeyTypeOf(CatalogEntity owner, ReferenceModel reference) =>
         Target(owner, reference)?.KeyType ?? CatalogEntity.KeyTypeWithoutKey;
+
+    /// <summary>
+    /// What the column is in the primary key of the table of <paramref name="entity"/>. It is asked of the column, which
+    /// more than one member may hold (040).
+    /// </summary>
+    public KeyStanding KeyStandingOf(
+        CatalogEntity entity,
+        string column,
+        NamingConvention convention
+    )
+    {
+        var key = KeyOf(entity, convention).Columns;
+
+        if (key.All(x => x.Column != column))
+        {
+            return KeyStanding.None;
+        }
+
+        return key.Count == 1 ? KeyStanding.Whole : KeyStanding.Part;
+    }
 
     /// <summary>The columns of a to-one reference of <paramref name="owner"/>, each with what it holds.</summary>
     public IReadOnlyList<ReferenceColumn> ColumnsOf(

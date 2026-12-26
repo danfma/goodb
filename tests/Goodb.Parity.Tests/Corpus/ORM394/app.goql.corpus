@@ -1,0 +1,8 @@
+module app;
+
+scalar Address extending String @postgres::column_type("inet");
+
+entity Customer {
+  id: Int @primary;
+  address: Address @postgres::column_type("cidr");
+}

@@ -17,6 +17,15 @@ internal interface ICheckSqlDialect
     /// <summary>A column or a literal converted to a number type, so that it compares as one.</summary>
     string Converted(string sql, Schema.GoodbType to);
 
+    /// <summary>A column, already written, where a text of it is wanted (044).</summary>
+    string AsText(ColumnExpr column, string sql);
+
+    /// <summary>A literal, already written, that is compared with the column (044).</summary>
+    string ComparedLiteral(ColumnExpr column, string sql);
+
+    /// <summary>Two operands, already written, as they meet in a comparison (044).</summary>
+    (string Left, string Right) Sides(SqlExpr left, string leftSql, SqlExpr right, string rightSql);
+
     string Instant(long utcTicks);
 
     string WallClock(long ticks);

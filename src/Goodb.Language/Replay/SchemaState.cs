@@ -95,6 +95,9 @@ internal sealed record KeptColumn(
     /// <summary>The part of the key that <see cref="Column"/> holds, of a reference to a key of several.</summary>
     public string Referenced { get; init; } = string.Empty;
 
+    /// <summary>The type of <see cref="Column"/> in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     /// <summary>What names the part in <see cref="Column"/>, after the name of the reference.</summary>
     public string Suffix { get; init; } = string.Empty;
 
@@ -121,6 +124,7 @@ internal sealed record KeptColumn(
         More.Prepend(
             new KeptPart(Column, Referenced, Type, Suffix)
             {
+                ColumnType = ColumnType,
                 Path = Path,
                 Renamed = Renamed,
                 HasLeftTheKey = HasLeftTheKey,
@@ -158,6 +162,9 @@ internal sealed record KeptColumn(
 /// <param name="Suffix">What names the part in the column, after the name of the reference.</param>
 internal sealed record KeptPart(string Column, string Referenced, string Type, string Suffix)
 {
+    /// <summary>The type of the column in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     /// <summary>The members that the part is read through, from the target on, under the names they have now.</summary>
     public EquatableArray<KeyMember> Path { get; init; } = new([]);
 

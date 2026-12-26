@@ -43,6 +43,10 @@ public sealed class ToolDatabase : IAsyncDisposable
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Runs a script of PostgreSQL with <c>psql</c> up to its first error, and gives what it said of it.</summary>
+    public Task<string> RunWithPsqlAsync(string script) =>
+        _postgres!.RunWithPsqlAsync(script, stopsAtAnError: true);
+
     /// <summary>Each row as its values joined by <c>|</c>, a null as <c>null</c>.</summary>
     public async Task<List<string>> RowsAsync(string sql)
     {

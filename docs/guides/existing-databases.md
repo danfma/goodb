@@ -91,6 +91,11 @@ Goodb does not read the database to check it against the schema, so these are yo
   needs anything from the table. Defaults of an existing table are not compared with the schema.
 - **Types.** Use the GoodbQL type whose column type is that of the database. The types Goodb creates are in the
   [schema guide](goodbql-schema.md); on SQLite, read [the formats](#sqlite-formats) below.
+- **Other column types.** On PostgreSQL, a column of another type is said with
+  [`@postgres::column_type`](goodbql-schema.md#column-types): a `Uuid` kept in text is
+  `id: Uuid @primary @postgres::column_type("varchar(36)");`, and its values have to be in lower case. The baseline does not
+  check it. Once the values are sound, removing the annotation gives a migration that turns the column into `uuid`, with the
+  columns that refer to it.
 
 ## References
 

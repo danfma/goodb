@@ -15,7 +15,7 @@ public sealed class ParityTests
     // Said by the migration checks, which are no part of the schema or of a unit.
     private const int FirstMigrationNumber = 230;
 
-    private const int LastMigrationNumber = 254;
+    private const int LastMigrationNumber = 255;
 
     // Declared, and reported by nothing.
     private static readonly string[] NeverReported = ["ORM023", "ORM027"];

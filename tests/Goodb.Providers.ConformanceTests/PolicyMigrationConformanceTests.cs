@@ -158,6 +158,28 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
     }
 
+    // PostgreSQL retypes no column that a policy reads or whose default does not follow it: both make way and come back.
+    [Test]
+    [Arguments("", " @postgres::column_type(\"text\")")]
+    [Arguments(" @postgres::column_type(\"text\")", "")]
+    public async Task The_tenant_goes_to_a_column_of_another_type(string from, string to)
+    {
+        await using var database = await AppliedAsync(
+            allowDestructive: true,
+            Created.Replace("Uuid @default", $"Uuid{from} @default"),
+            Rows,
+            $"module app; alter entity Note {{ alter tenant_id: Uuid{to} @default(session::tenant_id); }}"
+        );
+
+        await database.ExecuteAsync(
+            $"BEGIN; SELECT set_config('app.tenant_id', '{South}', true); INSERT INTO app.note (id, level) VALUES (4, 1); COMMIT;"
+        );
+
+        await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2");
+        await Assert.That(await SeenAsync(database, "app.note", "app", South)).IsEqualTo("3,4");
+    }
+
     [Test]
     public async Task A_session_default_is_given_to_a_column_and_taken_away()
     {

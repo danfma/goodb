@@ -41,6 +41,10 @@ internal sealed record EntityShape(
     /// <summary>The type of the key when it is of one member, which a reference of one column takes; else null.</summary>
     public string? SingleKeyType => Key.Count == 1 ? Member(Key[0])!.Type : null;
 
+    /// <summary>The column type of that key; null for that of its type, or without such a key.</summary>
+    public DatabaseColumnType? SingleKeyColumnType =>
+        Key.Count == 1 ? Member(Key[0])!.ColumnType : null;
+
     /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
@@ -87,6 +91,12 @@ internal sealed record MemberShape(
     /// is the first; empty for a member of one column.
     /// </summary>
     public EquatableArray<KeptPart> Parts { get; init; } = new([]);
+
+    /// <summary>
+    /// The type of the column in PostgreSQL when it is not that of <see cref="Type"/> (044); none for a reference, whose
+    /// columns take that of the key.
+    /// </summary>
+    public DatabaseColumnType? ColumnType { get; init; }
 
     /// <summary>The parts that members of the owner hold, as they are written; none for most references.</summary>
     public EquatableArray<string> Shared { get; init; } = new([]);

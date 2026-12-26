@@ -1,0 +1,6 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  tags: String @postgres::column_type("text[]");
+}

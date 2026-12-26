@@ -114,7 +114,11 @@ internal sealed record ScalarTypeModel(
     string BaseDslType,
     EquatableArray<ConstraintModel> Constraints,
     LocationInfo Location
-);
+)
+{
+    /// <summary>The PostgreSQL type of the column of a member of this type (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+}
 
 /// <summary>A declared entity.</summary>
 /// <param name="Name">The entity (type) name.</param>
@@ -189,6 +193,9 @@ internal sealed record PropertyModel(
 
     /// <summary>The value of <c>@default</c>, or null without one.</summary>
     public MemberDefault? Default { get; init; }
+
+    /// <summary>The PostgreSQL type of the column, or null for that of the value type (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
 
     /// <summary>Who writes the member when a command does not.</summary>
     public MemberFill Fill =>

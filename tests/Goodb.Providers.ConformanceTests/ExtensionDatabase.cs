@@ -50,6 +50,9 @@ internal sealed class ExtensionDatabase : IAsyncDisposable
                 + $"ALTER DATABASE {name} OWNER TO {created.OwnerRole};"
         );
 
+        // The tests of column types give every database 'citext' (044); these start without any extension.
+        await created.ExecuteAsync("DROP EXTENSION citext");
+
         return created;
     }
 

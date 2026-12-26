@@ -221,6 +221,7 @@ internal sealed class SharedReference<TEntity>(
             new EquatableArray<string>([pair.Member])
         )
         {
+            ColumnType = member.ColumnType,
             Holder = pair.Member,
             HolderPath = new EquatableArray<string>([pair.Member]),
         };
@@ -230,14 +231,17 @@ internal sealed class SharedReference<TEntity>(
             return taken;
         }
 
-        return member.DslType == part.DslType
-            ? null
-            : Unfit(
+        if (member.DslType != part.DslType)
+        {
+            return Unfit(
                 $"'{pair.Member}' is a {member.TypeName} and '{pair.Part}' a {part.TypeName}"
             ) with
             {
                 HoldsColumns = true,
             };
+        }
+
+        return TwoColumnTypes(pair, part.DslType, member.ColumnType, part.ColumnType);
 
         SharedProblem Unfit(string why) => UnfitMember(pair, why);
     }
@@ -343,6 +347,7 @@ internal sealed class SharedReference<TEntity>(
                 holding.Names
             )
             {
+                ColumnType = holding.ColumnType,
                 Holder = holding.Holder ?? pair.Member,
                 HolderPath = holding.IsShared
                     ? holding.HolderPath
@@ -353,10 +358,38 @@ internal sealed class SharedReference<TEntity>(
             {
                 return taken;
             }
+
+            if (
+                TwoColumnTypes(pair, column.DslType, holding.ColumnType, column.ColumnType) is
+                { } problem
+            )
+            {
+                return problem;
+            }
         }
 
         return null;
     }
+
+    // One column of the owner holds the part, so both have to be of one type (044).
+    private static SharedProblem? TwoColumnTypes(
+        SharedPart pair,
+        string dslType,
+        DatabaseColumnType? ofMember,
+        DatabaseColumnType? ofPart
+    ) =>
+        ofMember == ofPart
+            ? null
+            : ProblemOf(
+                SharedProblemKind.TwoColumnTypes,
+                pair.Location,
+                $"The column of '{pair.Member}', shared as '{pair.Part}',",
+                ofMember?.Sql ?? dslType,
+                ofPart?.Sql ?? dslType
+            ) with
+            {
+                HoldsColumns = true,
+            };
 
     private static SharedProblem UnfitMember(SharedPart pair, string why) =>
         new(

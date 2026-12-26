@@ -73,10 +73,7 @@ internal sealed class KeyRedefinitions
             }
             else if (pair.KeptColumn(member.Name) is { } kept)
             {
-                if (
-                    member.IsGenerated
-                    || !ColumnAlteration.Allows(kept, member, KeyTypeOf(pair.Module, member))
-                )
+                if (member.IsGenerated || !AllowsRestore(kept, pair.Module, member))
                 {
                     declared.Add(member.Name);
                 }
@@ -98,6 +95,15 @@ internal sealed class KeyRedefinitions
         return new DeclaredMembers(declared);
     }
 
-    private string? KeyTypeOf(string module, MemberShape member) =>
-        member.IsReference ? _project.Entity(module, member.Type)?.SingleKeyType : null;
+    private bool AllowsRestore(KeptColumn kept, string module, MemberShape member)
+    {
+        var target = member.IsReference ? _project.Entity(module, member.Type) : null;
+
+        return ColumnAlteration.Allows(
+            kept,
+            member,
+            target?.SingleKeyType,
+            target?.SingleKeyColumnType
+        );
+    }
 }

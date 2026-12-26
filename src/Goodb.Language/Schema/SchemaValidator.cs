@@ -170,7 +170,7 @@ internal static class SchemaValidator
 
     // What is said of a collection option names the member alone.
     private static EquatableArray<string> SaidOf(ReferenceModel reference, SharedProblem problem) =>
-        problem.Kind == SharedProblemKind.CollectionOption
+        problem.Kind is SharedProblemKind.CollectionOption or SharedProblemKind.TwoColumnTypes
             ? problem.Said
             : new EquatableArray<string>([reference.Name, reference.TypeName, .. problem.Said]);
 
@@ -182,6 +182,7 @@ internal static class SchemaValidator
             SharedProblemKind.NoUnique => DiagnosticDescriptors.SharedPartWithoutUnique,
             SharedProblemKind.NothingLeft => DiagnosticDescriptors.NoColumnOfItsOwn,
             SharedProblemKind.CollectionOption => DiagnosticDescriptors.InvalidCollectionOption,
+            SharedProblemKind.TwoColumnTypes => DiagnosticDescriptors.ConflictingColumnTypes,
             _ => DiagnosticDescriptors.UnreadableSharedParts,
         };
 

@@ -1,0 +1,6 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  mail: String @sqlite::column_type("text");
+}

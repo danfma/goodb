@@ -48,7 +48,10 @@ internal static class KeptColumns
                 convention
             ),
             migration.Label
-        );
+        )
+        {
+            ColumnType = property.ColumnType,
+        };
     }
 
     /// <summary>
@@ -102,6 +105,7 @@ internal static class KeptColumns
             migration.Label
         )
         {
+            ColumnType = parts[0].ColumnType,
             Referenced = parts[0].Referenced,
             Suffix = parts[0].Suffix,
             Path = paths[0],
@@ -133,7 +137,10 @@ internal static class KeptColumns
                     isComposite ? x.Referenced : string.Empty,
                     x.DslType,
                     isComposite ? x.Suffix(convention) : string.Empty
-                )),
+                )
+                {
+                    ColumnType = x.ColumnType,
+                }),
         ];
     }
 

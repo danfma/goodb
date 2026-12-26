@@ -297,7 +297,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             );
 
             return new Operand(
-                new ColumnExpr(row.SqlAlias, foreignKey, GoodbType.From(path.Member.DslType)),
+                new ColumnExpr(row.SqlAlias, foreignKey, GoodbType.From(path.Member.DslType))
+                {
+                    ColumnType = path.Member.ColumnType,
+                    Key = unit.Entities.KeyStandingOf(row.Entity, foreignKey, unit.Convention),
+                },
                 GoodbType.From(path.Member.DslType),
                 path.Member
             )
@@ -318,7 +322,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 QualifiesRoot || !row.IsRoot || path.Hops.Count > 0 ? alias : null,
                 column,
                 type
-            ),
+            )
+            {
+                ColumnType = path.Member.ColumnType,
+                Key = unit.Entities.KeyStandingOf(path.Owner, column, unit.Convention),
+            },
             type,
             path.Member
         )
@@ -534,7 +542,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Columns.Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
-                var column = (SqlExpr)new ColumnExpr(qualifier, x.Column, type);
+
+                var column = (SqlExpr)
+                    new ColumnExpr(qualifier, x.Column, type)
+                    {
+                        ColumnType = x.ColumnType,
+                        Key = unit.Entities.KeyStandingOf(held.Owner, x.Column, unit.Convention),
+                    };
 
                 return new Operand(
                     x.IsShared && guard is not null ? new GuardedExpr(guard, column) : column,
@@ -586,7 +600,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         var own = unit.Entities.ColumnsOf(held.Owner, held.Reference, unit.Convention).Own()[0];
 
-        return new ColumnExpr(qualifier, own.Column, GoodbType.From(own.DslType));
+        return new ColumnExpr(qualifier, own.Column, GoodbType.From(own.DslType))
+        {
+            ColumnType = own.ColumnType,
+        };
     }
 
     // The parts of a key that a parameter or a binding holds, each bound by itself. None for a key without a column,

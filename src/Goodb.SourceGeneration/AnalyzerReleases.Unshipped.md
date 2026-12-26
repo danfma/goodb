@@ -128,6 +128,7 @@ ORM251  | GoodbQL | Error    | Statement failed when applied
 ORM252  | GoodbQL | Error    | Extension in another schema
 ORM253  | GoodbQL | Error    | No right over an extension
 ORM254  | GoodbQL | Error    | Extension that the server does not have
+ORM255  | GoodbQL | Error    | Change of column type to write by hand
 ORM270  | GoodbQL | Error    | Text that is not a Uuid
 ORM271  | GoodbQL | Error    | Text that is not a DateTime
 ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
@@ -181,6 +182,11 @@ ORM382  | GoodbQL | Error    | Unknown annotation of a database
 ORM385  | GoodbQL | Error    | Extension without its database
 ORM386  | GoodbQL | Error    | Invalid extension declaration
 ORM387  | GoodbQL | Error    | One extension with two schemas
+ORM390  | GoodbQL | Error    | Column type without a database
+ORM391  | GoodbQL | Error    | Column type of SQLite
+ORM392  | GoodbQL | Error    | Invalid column type
+ORM393  | GoodbQL | Error    | Column type that does not fit
+ORM394  | GoodbQL | Error    | Two column types for one column
 ORM400  | GoodbQL | Error    | 'into' after one member
 ORM401  | GoodbQL | Error    | 'into' that builds nothing
 ORM405  | GoodbQL | Error    | Item of a map that cannot be read

@@ -78,6 +78,14 @@
   the row could point at another row of its own owner with the same rest of the key.
 - The provider packages and `Goodb.Abstractions` have to be of the same version as the generator.
 
+### Language — the type of a column in one database (044)
+
+- `@postgres::column_type("…")` on a member or a `scalar` gives the column another PostgreSQL type, such as a `Uuid` in
+  `varchar(36)` or a `String` in `citext`. The C# type does not change; the SQL casts.
+- Migrations record it and change it. A change that may refuse or lose values is written with `declare` (`ORM255`).
+- New errors: `ORM390` to `ORM394`. SQL of a schema without the annotation does not change.
+- The grammars read it already, as any `@database::name`.
+
 ### Language — annotations after the type, and `.goml` (038, breaking)
 
 - A member, a `scalar` and a `module` take their annotations after their type or name: `id: Uuid @primary;`,

@@ -1,0 +1,6 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  total: Decimal @postgres::column_type("text");
+}

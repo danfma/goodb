@@ -137,6 +137,17 @@ internal static class AnnotationReader
 
         var unprefixed = annotation with { Text = "@" + tokens.TextFrom(name) };
 
+        if (definition.Name == AnnotationCatalog.ColumnType && named != DatabaseName.PostgreSql)
+        {
+            // Dropped, so that nothing else is said of it.
+            if (named is not null)
+            {
+                tokens.Report(DiagnosticDescriptors.SqliteColumnType, annotation.Location);
+            }
+
+            return null;
+        }
+
         if (named is null)
         {
             return unprefixed;

@@ -357,12 +357,16 @@ internal static class PhysicalLowering
                 var at = columns.FindIndex(x => x.Name == part.Column);
 
                 var was = !isComposite
-                    ? frozen?.Type
-                    : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced)?.Type;
+                    ? frozen?.Parts.FirstOrDefault()
+                    : frozen?.Parts.FirstOrDefault(x => x.Referenced == part.Referenced);
 
-                if ((hasKey ? part.DslType : was) is { } type)
+                if ((hasKey ? part.DslType : was?.Type) is { } type)
                 {
-                    columns[at] = columns[at] with { DslType = GoodbType.From(type) };
+                    columns[at] = columns[at] with
+                    {
+                        DslType = GoodbType.From(type),
+                        ColumnType = hasKey ? part.ColumnType : was?.ColumnType,
+                    };
                 }
             }
         }
@@ -484,7 +488,10 @@ internal static class PhysicalLowering
                 PrimaryKey: false,
                 ColumnDefaults.Of(member),
                 kept.Member
-            );
+            )
+            {
+                ColumnType = part.ColumnType,
+            };
 
             return new PhysicalColumn(kept.Member, definition, part.Referenced);
         });

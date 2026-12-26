@@ -40,6 +40,9 @@ and `Set<V>(from: Entity, value: member)` is a collection of values that only re
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 
+**Feature 044 – Column Types** (`specs/044-column-types/spec.md`): `@postgres::column_type("…")` gives the column of a `String`
+or a `Uuid` another PostgreSQL type; the C# type stays, the SQL casts what meets the column and never the column (`ORM390`–`394`).
+
 **Feature 039 – Language Server** (`specs/039-language-server/spec.md`): `goodb-language-server` shows the diagnostics
 of the build while `.goql` files and migrations are written, from `ProjectCheck.Run` and `MigrationCheck.Run`; in
 `.goql` files it also answers semantic tokens, definition and hover from the `NameIndex` that `ProjectCheck.Run` fills.

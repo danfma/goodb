@@ -107,6 +107,15 @@ internal sealed class ReplayedMigration
             $"{owner.Name}.{member} would be held by other columns than it is; write it with 'declare'."
         );
 
+    public void RefuseColumnType(string member, string from, string to, LocationInfo location) =>
+        Report(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.UnwrittenColumnTypeChange,
+                location,
+                new EquatableArray<string>([member, from, to])
+            )
+        );
+
     public void Report(DiagnosticInfo diagnostic) => _diagnostics.Add(diagnostic);
 
     /// <summary>Reports each problem at that place, and says whether one of them is an error.</summary>

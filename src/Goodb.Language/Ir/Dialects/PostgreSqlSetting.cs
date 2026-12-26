@@ -12,4 +12,8 @@ internal static class PostgreSqlSetting
         + value.Setting
         + "', true), '')::"
         + PostgreSqlRenderer.Instance.TypeName(value.Type.Name);
+
+    /// <summary>The value as the default of a column, which no assignment casts to a type of its own (044).</summary>
+    public static string Default(SessionExpr value, ColumnCast? cast) =>
+        cast is null ? Read(value) : "(" + Read(value) + ")::" + cast.Sql;
 }

@@ -73,7 +73,7 @@ internal static class NaiveComparison
 
             if (was.DslType != column.DslType)
             {
-                changes.Add(new ChangeColumnType(table, column.Name, was.DslType, column.DslType));
+                changes.Add(new ChangeColumnType(table, was, column));
             }
 
             if (was.Default != column.Default)

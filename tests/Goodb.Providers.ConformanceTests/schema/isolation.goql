@@ -39,6 +39,25 @@ entity Secret extending TenantOwned {
   text: String;
 }
 
+# The tenant is kept as a text (044): what the policy compares and what the session gives the column are cast to it.
+@postgres::policy(tenant_id == session::tenant_id)
+entity Ledger {
+  tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);
+  id: Int @primary;
+  note: String;
+}
+
+query isolated_ledgers() {
+  from l in Ledger
+  where l.tenant_id == session::tenant_id
+  order by l.id
+  select l
+}
+
+mutation isolated_add_ledger(id: Int, note: String) {
+  insert Ledger l { l.id = id, l.note = note }
+}
+
 query isolated_pupils() {
   from p in Pupil
   order by p.id

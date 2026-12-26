@@ -714,7 +714,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var key = Entities.KeyOf(target, Convention).Columns[0];
 
         var isAbsent = columns.IsAbsent(
-            new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType)),
+            new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType))
+            {
+                ColumnType = key.ColumnType,
+            },
             EntityKeyProperties.ClrType(key.DslType)
         );
 
@@ -885,7 +888,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             element.Alias,
             EntityColumns.ForeignKeyColumn(reference, Convention),
             GoodbType.From(key.DslType)
-        );
+        )
+        {
+            ColumnType = key.ColumnType,
+        };
 
         return (
             new NamedResultType(key.ClrType, key.IsNullable),
@@ -897,12 +903,16 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
-    private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
-        new(
-            owner.Alias,
-            EntityColumns.ValueColumn(property, Convention),
-            GoodbType.From(property.DslType)
-        );
+    private ColumnExpr ColumnOf(Owner owner, PropertyModel property)
+    {
+        var column = EntityColumns.ValueColumn(property, Convention);
+
+        return new(owner.Alias, column, GoodbType.From(property.DslType))
+        {
+            ColumnType = property.ColumnType,
+            Key = Entities.KeyStandingOf(owner.Entity, column, Convention),
+        };
+    }
 
     /// <summary>What a node builds: the record named after its place, or the type of its <c>into</c>.</summary>
     private sealed record BuiltType(string RecordName, string? UserType)

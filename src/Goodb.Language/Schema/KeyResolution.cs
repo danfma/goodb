@@ -22,6 +22,9 @@ internal enum SharedProblemKind
     /// <summary>Every member of the key is shared, so the reference has no column of its own.</summary>
     NothingLeft,
 
+    /// <summary>A part and the member that holds it have two column types (044).</summary>
+    TwoColumnTypes,
+
     /// <summary>Parts that are written in a way that says nothing.</summary>
     Unreadable,
 
@@ -270,7 +273,10 @@ internal sealed class KeyResolution<TEntity>(
                     single?.DslType ?? "Uuid",
                     single?.Path ?? new EquatableArray<string>(["id"]),
                     new EquatableArray<string>([reference.Name, "id"])
-                ),
+                )
+                {
+                    ColumnType = single?.ColumnType,
+                },
             ];
         }
 
@@ -289,7 +295,10 @@ internal sealed class KeyResolution<TEntity>(
             part.DslType,
             part.Path,
             new EquatableArray<string>([reference.Name, .. part.Names])
-        );
+        )
+        {
+            ColumnType = part.ColumnType,
+        };
 
     private EntityKey WalkKey(TEntity entity)
     {
@@ -303,7 +312,10 @@ internal sealed class KeyResolution<TEntity>(
                     single.DslType,
                     new EquatableArray<string>([single.Name]),
                     new EquatableArray<string>([single.Name])
-                ),
+                )
+                {
+                    ColumnType = single.ColumnType,
+                },
             ]);
         }
 
@@ -355,6 +367,9 @@ internal sealed class KeyResolution<TEntity>(
                         new EquatableArray<string>([member]),
                         new EquatableArray<string>([member])
                     )
+                    {
+                        ColumnType = property.ColumnType,
+                    }
                 );
             }
             else if (
@@ -404,6 +419,9 @@ internal sealed class KeyResolution<TEntity>(
                                 : new EquatableArray<string>([member, .. column.Path]),
                             column.Names
                         )
+                        {
+                            ColumnType = column.ColumnType,
+                        }
                     );
                 }
             }

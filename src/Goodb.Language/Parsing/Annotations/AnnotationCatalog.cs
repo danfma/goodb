@@ -33,6 +33,7 @@ internal static class AnnotationCatalog
     public const string Default = "default";
     public const string Policy = "policy";
     public const string Setting = "setting";
+    public const string ColumnType = "column_type";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -62,6 +63,7 @@ internal static class AnnotationCatalog
             WhyNoOther: "SQLite has no policy; write '@postgres::policy' to run on SQLite without the isolation"
         ),
         new(Setting, null, IsArgumentRequired: true),
+        new(ColumnType, null, IsArgumentRequired: true, Databases: [DatabaseName.PostgreSql]),
     ];
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>

@@ -399,9 +399,8 @@ public sealed class DatabaseChangeConformanceTests
         await database.RunAsync([
             .. columns.Select(x => new ChangeColumnType(
                 table,
-                x,
-                before.Column("Item", x).DslType,
-                after.Column("Item", x).DslType
+                before.Column("Item", x),
+                after.Column("Item", x)
             )),
         ]);
 
@@ -443,9 +442,11 @@ public sealed class DatabaseChangeConformanceTests
             .That(() =>
                 new ChangeColumnType(
                     schema.Table("Item"),
-                    "a",
-                    schema.Column("Item", "a").DslType,
-                    schema.Column("Item", "b").DslType
+                    schema.Column("Item", "a"),
+                    schema.Column("Item", "b") with
+                    {
+                        Name = "a",
+                    }
                 )
             )
             .Throws<ArgumentException>();

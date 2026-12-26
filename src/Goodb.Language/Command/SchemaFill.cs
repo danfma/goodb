@@ -23,6 +23,9 @@ internal static class SchemaFill
         select new SqlAssignment(
             EntityColumns.ValueColumn(member, convention),
             new FilledValue(value)
+            {
+                Cast = ColumnCast.Of(member.ColumnType, GoodbType.From(member.DslType)),
+            }
         );
 
     /// <summary>
@@ -40,7 +43,10 @@ internal static class SchemaFill
                 .BySchema.Where(x => x.Default?.Session is not null)
                 .Select(member => new SqlAssignment(
                     EntityColumns.ValueColumn(member, convention),
-                    scope.SessionDefault(root.Module, member.Default!.Session!)
+                    scope.SessionDefault(root.Module, member.Default!.Session!) with
+                    {
+                        Cast = ColumnCast.Of(member.ColumnType, GoodbType.From(member.DslType)),
+                    }
                 )),
         ];
 
@@ -130,7 +136,10 @@ internal static class SchemaFill
     }
 
     private static ColumnExpr ColumnOf(ReferenceColumn part) =>
-        new(Alias: null, part.Column, GoodbType.From(part.DslType));
+        new(Alias: null, part.Column, GoodbType.From(part.DslType))
+        {
+            ColumnType = part.ColumnType,
+        };
 
     private static SqlExpr Of(
         ReferenceColumn part,

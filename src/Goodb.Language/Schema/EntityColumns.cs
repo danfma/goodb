@@ -109,7 +109,10 @@ internal static class EntityColumns
                     IsPrimary: false,
                     IsConcurrency: false,
                     NameOverride: columns[0].Column
-                );
+                )
+                {
+                    ColumnType = columns[0].ColumnType,
+                };
             });
 
         return [.. entity.Properties, .. references];

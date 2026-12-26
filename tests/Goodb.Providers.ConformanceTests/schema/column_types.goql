@@ -1,0 +1,389 @@
+# Feature 044: columns whose PostgreSQL type is not that of their GoodbQL type. The extension and the enum are made by
+# the tests.
+module column_types;
+
+function reversed(value: String?): String? = postgres::"public.goodb_reverse";
+
+scalar Email extending String @postgres::column_type("public.citext");
+scalar Address extending String @postgres::column_type("inet");
+scalar Feeling extending String @postgres::column_type("mood");
+
+@table("column_accounts")
+entity Account {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  email: Email @unique;
+  address: Address?;
+  feeling: Feeling?;
+  legacy: Uuid? @postgres::column_type("char(36)");
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
+  nickname: String? @postgres::column_type("varchar(8)");
+  code: String @postgres::column_type("char(4)") @default("ab") @max_length(4);
+  native: Uuid?;
+  backup_email: String?;
+  notes: Set<Note>;
+}
+
+@table("column_notes")
+entity Note {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  account: Account;
+  label: String;
+}
+
+@table("column_memberships")
+@primary(tenant, account)
+entity Membership {
+  tenant: Uuid @postgres::column_type("text");
+  account: Account;
+  role: String;
+}
+
+@table("column_grants")
+entity Grant {
+  id: Int @primary;
+  membership: Membership;
+  email: String;
+}
+
+mutation add_account(id: Uuid, email: String, address: String, feeling: String, legacy: Uuid, external: Uuid, nickname: String) {
+  insert Account a {
+    a.id = id
+    a.email = email
+    a.address = address
+    a.feeling = feeling
+    a.legacy = legacy
+    a.external = external
+    a.nickname = nickname
+  } returning a
+}
+
+mutation add_note(id: Uuid, account: Uuid, label: String) {
+  insert Note n { n.id = id, n.account = account, n.label = label } returning n.id
+}
+
+mutation add_membership(tenant: Uuid, account: Uuid, role: String) {
+  insert Membership m { m.tenant = tenant, m.account = account, m.role = role }
+}
+
+mutation add_grant(id: Int, membership: Membership, email: String) {
+  insert Grant g { g.id = id, g.membership = membership, g.email = email }
+}
+
+mutation upsert_account(id: Uuid, mail: String, mood: String) {
+  insert Account a { a.id = id, a.email = mail, a.feeling = mood }
+  on conflict (a.email) update { a.feeling = mood }
+  returning a.id
+}
+
+mutation rewrite(id: Uuid, raw: String) {
+  update Account a
+  where a.id == id
+  set {
+    a.email = raw.ToLower()
+    a.backup_email = a.email
+    a.nickname = a.nickname ?? raw
+    a.address = a.address
+  }
+  returning a
+}
+
+mutation forget(id: Uuid) {
+  delete Account a where a.id == id returning a.id
+}
+
+query account_by_id(id: Uuid) {
+  from a in Account
+  where a.id == id
+  select a
+}
+
+query account_by_email(email: String) {
+  from a in Account
+  where a.email == email
+  select a
+}
+
+query accounts_by_ids(ids: List<Uuid>) {
+  from a in Account
+  where a.id in ids
+  order by a.email
+  select a
+}
+
+query accounts_by_feelings(feelings: List<String>) {
+  from a in Account
+  where a.feeling in feelings
+  order by a.feeling, a.email
+  select a { email, feeling }
+}
+
+query accounts_of_literals() {
+  from a in Account
+  where a.feeling in ["calm", "bored"]
+  order by a.feeling descending
+  select { feeling = a.feeling }
+}
+
+query accounts_by_address(address: String) {
+  from a in Account
+  where a.address == address
+  select a { email, address }
+}
+
+query accounts_by_legacy(legacy: Uuid) {
+  from a in Account
+  where a.legacy == legacy || a.external == legacy
+  order by a.email
+  select { email = a.email }
+}
+
+query accounts_by_text(part: String) {
+  from a in Account
+  where a.email.Contains(part) || a.address.StartsWith(part)
+  order by a.email
+  select a { email, shout = a.email.ToUpper(), size = a.email.Length, both = a.email + " " + a.feeling }
+}
+
+query accounts_like_lowered(email: String) {
+  from a in Account
+  where a.email == email.ToLower() && a.email != ""
+  select { email = a.email }
+}
+
+query accounts_with_notes() {
+  from a in Account
+  order by a.email
+  select a { id, email, notes: { id, label, account: { id, email } } }
+}
+
+query notes_of_account(email: String) {
+  from n in Note
+  where n.account.email == email
+  order by n.label
+  select n { id, label }
+}
+
+query notes_joined() {
+  from n in Note
+  join a in Account on n.account.id == a.id
+  order by n.label
+  select { note = n.id, account = a.id, email = a.email }
+}
+
+query joined_on_native() {
+  from n in Note
+  join a in Account on n.account.id == a.native
+  select { label = n.label }
+}
+
+query joined_on_text() {
+  from a in Account
+  join b in Account on a.backup_email == b.email
+  order by a.email
+  select { one = a.email, other = b.email }
+}
+
+query feelings_once() {
+  from a in Account
+  order by a.feeling
+  select distinct { feeling = a.feeling }
+}
+
+query extremes() {
+  from a in Account
+  select {
+    first = (from x in Account select x.feeling).Min(),
+    last = (from x in Account select x.feeling).Max(),
+    newest = (from x in Account select x.email).Max(),
+  }
+}
+
+query first_note_of() {
+  from a in Account
+  order by a.email
+  select {
+    email = a.email,
+    note = (from n in Note where n.account.id == a.id select n.label).Min(),
+    chosen = a.legacy ?? a.external,
+  }
+}
+
+query grants() {
+  from g in Grant
+  join a in Account on g.email == a.email
+  order by g.id
+  select g { id, membership: { role, account: { id } } }
+}
+
+mutation copy_into_native(id: Uuid) {
+  update Account a
+  where a.id == id
+  set { a.native = a.legacy, a.backup_email = a.feeling }
+  returning a
+}
+
+query with_lowered_emails(email: String) {
+  from a in Account
+  let wanted = a.email
+  where wanted == email
+  select a { email, wanted = wanted }
+}
+
+query emails_of_derived(email: String) {
+  from a in Account
+  order by a.email
+  take 10
+  where a.email == email
+  select a { email }
+}
+
+query reversed_addresses() {
+  from a in Account
+  select { address = reversed(a.address), feeling = reversed(a.feeling) }
+}
+
+@table("column_pupils")
+@primary(tenant, id)
+entity Pupil {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  id: Uuid @postgres::column_type("text");
+  name: String;
+}
+
+@table("column_seats")
+entity Seating {
+  id: Int @primary;
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  pupil: Pupil(tenant: tenant)?;
+}
+
+mutation add_pupil(tenant: Uuid, id: Uuid, name: String) {
+  insert Pupil p { p.tenant = tenant, p.id = id, p.name = name }
+}
+
+mutation add_seating(id: Int, tenant: Uuid, pupil: Pupil) {
+  insert Seating s { s.id = id, s.tenant = tenant, s.pupil = pupil }
+}
+
+# The tenant is the row's: the statement compares it with that of the key.
+mutation seat_pupil(id: Int, pupil: Pupil) {
+  update Seating s
+  where s.id == id
+  set { s.pupil = pupil }
+}
+
+mutation reseat(id: Int, tenant: Uuid, pupil: Pupil) {
+  insert Seating s { s.id = id, s.tenant = tenant }
+  on conflict (s.id) update { s.pupil = pupil }
+}
+
+# No value of 'text' is assigned to an 'enum' without a cast.
+@table("column_ballots")
+@primary(feeling, round)
+entity Ballot {
+  feeling: Feeling;
+  round: Int;
+}
+
+@table("column_votes")
+entity Vote {
+  id: Int @primary;
+  ballot: Ballot;
+}
+
+mutation add_ballot(feeling: String, round: Int) {
+  insert Ballot b { b.feeling = feeling, b.round = round }
+}
+
+mutation add_vote(id: Int, ballot: Ballot) {
+  insert Vote v { v.id = id, v.ballot = ballot }
+}
+
+query votes_of(ballot: Ballot) {
+  from v in Vote
+  where v.ballot == ballot
+  select { id = v.id }
+}
+
+query seatings_of(pupil: Pupil) {
+  from s in Seating
+  where s.pupil == pupil
+  order by s.pupil
+  select s { id, pupil: { id, name } }
+}
+
+# The key is not the side that is converted, or its index is lost.
+query pupils_of_accounts() {
+  from a in Account
+  join p in Pupil on a.external == p.tenant
+  select { name = p.name }
+}
+
+query memberships_of_externals() {
+  from a in Account
+  join m in Membership on a.external == m.account.id
+  select { role = m.role }
+}
+
+@table("column_badges")
+@primary(pupil, label)
+entity Badge {
+  pupil: Pupil;
+  label: String;
+}
+
+@table("column_desks")
+@primary(tenant, id)
+entity Desk {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  id: Int;
+  pupil: Pupil(tenant: tenant);
+}
+
+@table("column_tokens")
+entity Token {
+  id: Uuid @primary;
+}
+
+query badges_of_externals() {
+  from a in Account
+  join b in Badge on a.external == b.pupil.tenant
+  select { label = b.label }
+}
+
+query desks_of_externals() {
+  from a in Account
+  join d in Desk on a.external == d.pupil.tenant
+  select { id = d.id }
+}
+
+# A key of one column keeps its index before a part of a key, which its own index may not serve.
+query tokens_of_memberships() {
+  from t in Token
+  join m in Membership on t.id == m.account.id
+  select { role = m.role }
+}
+
+@table("column_lockers")
+@primary(pupil, label)
+entity Locker {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  pupil: Pupil(tenant: tenant);
+  label: String;
+}
+
+# The column of the member is one of the key, which holds it through the reference.
+query lockers_of_externals() {
+  from a in Account
+  join l in Locker on a.external == l.tenant
+  select { label = l.label }
+}
+
+query accounts_typed() {
+  from a in Account
+  order by a.email
+  select a {
+    id, email, external,
+    notes: { id, label, account: { id, email } into Goodb.Providers.ConformanceTests.AccountCard } into Goodb.Providers.ConformanceTests.NoteCard
+  } into Goodb.Providers.ConformanceTests.AccountSheet
+}

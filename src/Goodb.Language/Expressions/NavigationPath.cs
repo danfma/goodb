@@ -32,7 +32,7 @@ internal sealed record NavigationFailure(
 /// </summary>
 internal sealed record NavigationPath(
     IReadOnlyList<NavigationHop> Hops,
-    EntityModel Owner,
+    CatalogEntity Owner,
     PropertyModel Member
 )
 {
@@ -97,6 +97,6 @@ internal sealed record NavigationPath(
             return null;
         }
 
-        return new NavigationPath(hops, owner.Model, member);
+        return new NavigationPath(hops, owner, member);
     }
 }

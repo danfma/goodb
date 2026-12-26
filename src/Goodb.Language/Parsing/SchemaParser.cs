@@ -703,9 +703,8 @@ internal sealed class SchemaParser
         var declared = new LineAnnotations(annotations, [.. beforeBase, .. after]);
         var target = new AnnotationTarget(DeclarationKind.Scalar, name);
 
-        var constraints = DeclarationAnnotations
-            .Read(_tokens, declared.All, target)
-            .Constraints.ToList();
+        var onScalar = DeclarationAnnotations.Read(_tokens, declared.All, target);
+        var constraints = onScalar.Constraints.ToList();
 
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
@@ -768,7 +767,15 @@ internal sealed class SchemaParser
             baseType,
             new EquatableArray<ConstraintModel>([.. constraints]),
             _tokens.LocationOf(nameToken)
-        );
+        )
+        {
+            ColumnType = ColumnTypes.Held(
+                _tokens,
+                onScalar.ColumnType,
+                baseType,
+                $"Scalar '{name}'"
+            ),
+        };
 
         return next;
     }

@@ -979,6 +979,8 @@ create @postgres::policy(tenant_id == session::tenant_id)
 @postgres::policy(level <= session::clearance)
 entity Secret { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; level: Int; text: String; }
 create @postgres::policy(tenant_id == session::tenant_id)
+entity Ledger { tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id); id: Int @primary; note: String; }
+create @postgres::policy(tenant_id == session::tenant_id)
 @primary(tenant_id, aisle, level)
 entity Crate { tenant_id: Uuid; aisle: Int; level: Int; label: String; stock: Int; tags: Set<String>; prices: Map<String, Decimal>; }
 create @postgres::policy(tenant_id == session::tenant_id)
@@ -994,3 +996,86 @@ create entity Contact { id: Int @primary; maker: Maker; address: String; }
 create entity Ware { id: Int @primary; language: String; day: Date; code: Uuid; maker: Maker?; labels: Map<String, String>; weights: Map<Int, Decimal>; flags: Map<Uuid, Bool>; seen: Map<Date, DateTime>; }
 create @unique(maker, locale) entity MakerTitle { id: Int @primary; maker: Maker; locale: String; text: String; }
 create @unique(ware, locale) entity WareTitle { id: Int @primary; ware: Ware; locale: String; text: String; note: String?; }
+
+create module column_types;
+
+create @table("column_accounts")
+entity Account {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  email: String @unique @postgres::column_type("public.citext");
+  address: String? @postgres::column_type("inet");
+  feeling: String? @postgres::column_type("mood");
+  legacy: Uuid? @postgres::column_type("char(36)");
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
+  nickname: String? @postgres::column_type("varchar(8)");
+  code: String @postgres::column_type("char(4)") @default("ab") @max_length(4);
+  native: Uuid?;
+  backup_email: String?;
+}
+create @table("column_notes")
+entity Note {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  account: Account;
+  label: String;
+}
+create @table("column_memberships")
+@primary(tenant, account)
+entity Membership {
+  tenant: Uuid @postgres::column_type("text");
+  account: Account;
+  role: String;
+}
+create @table("column_grants")
+entity Grant {
+  id: Int @primary;
+  membership: Membership;
+  email: String;
+}
+create @table("column_pupils")
+@primary(tenant, id)
+entity Pupil {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  id: Uuid @postgres::column_type("text");
+  name: String;
+}
+create @table("column_seats")
+entity Seating {
+  id: Int @primary;
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  pupil: Pupil(tenant: tenant)?;
+}
+create @table("column_badges")
+@primary(pupil, label)
+entity Badge {
+  pupil: Pupil;
+  label: String;
+}
+create @table("column_desks")
+@primary(tenant, id)
+entity Desk {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  id: Int;
+  pupil: Pupil(tenant: tenant);
+}
+create @table("column_tokens")
+entity Token {
+  id: Uuid @primary;
+}
+create @table("column_lockers")
+@primary(pupil, label)
+entity Locker {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  pupil: Pupil(tenant: tenant);
+  label: String;
+}
+create @table("column_ballots")
+@primary(feeling, round)
+entity Ballot {
+  feeling: String @postgres::column_type("mood");
+  round: Int;
+}
+create @table("column_votes")
+entity Vote {
+  id: Int @primary;
+  ballot: Ballot;
+}

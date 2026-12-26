@@ -173,6 +173,31 @@ public sealed class PolicyConformanceTests
         await Assert.That(await PupilsAsync(school)).Contains("101 pupil 101 1010");
     }
 
+    // The value is bound by the unit, and by the default of the column for an insert that Goodb does not write.
+    [Test]
+    public async Task A_tenant_that_is_kept_in_a_column_of_another_type_is_kept_apart()
+    {
+        await using var school = await IsolatedSchool.CreateAsync();
+
+        await using (var north = await school.OpenAsync(North))
+        {
+            await north.IsolatedAddLedger(1, "north");
+        }
+
+        await using var south = await school.OpenAsync(South);
+        await south.IsolatedAddLedger(2, "south");
+
+        await school.ExecuteAsOwnerAsync(
+            $"BEGIN; SELECT set_config('isolation.tenant_id', '{South}', true); "
+                + "INSERT INTO isolation.ledger (id, note) VALUES (3, 'by hand'); COMMIT;"
+        );
+
+        var ledgers = await ListAsync(south.IsolatedLedgers());
+
+        await Assert.That(ledgers.Select(x => x.Id)).IsEquivalentTo(IdsOf(2, 3));
+        await Assert.That(ledgers.Select(x => x.TenantId).Distinct().Single()).IsEqualTo(South);
+    }
+
     [Test]
     public async Task A_query_without_from_gives_the_values_of_the_session()
     {

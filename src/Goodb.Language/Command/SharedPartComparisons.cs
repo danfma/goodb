@@ -28,6 +28,9 @@ internal sealed record SharedPartClaim(
     /// <summary>The part of a key that a parameter or a binding holds; null for a copied one.</summary>
     public SqlInput? Input { get; init; }
 
+    /// <summary>The type of the column in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     /// <summary>The part of a key that the row holds; null for one that the caller gives.</summary>
     public SqlExpr? Copied { get; init; }
 }
@@ -153,7 +156,10 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     private static SqlExpr HeldBy(SharedPartClaim claim, SqlValue? given, StoredRow? stored) =>
         given is not null
             ? SchemaFill.Expression(given, claim.Type)
-            : new ColumnExpr(stored!.Alias, claim.Column, claim.Type);
+            : new ColumnExpr(stored!.Alias, claim.Column, claim.Type)
+            {
+                ColumnType = claim.ColumnType,
+            };
 
     private static bool Reads(SqlExpr expression, string column) =>
         expression switch

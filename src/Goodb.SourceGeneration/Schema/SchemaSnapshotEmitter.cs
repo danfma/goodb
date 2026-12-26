@@ -153,6 +153,11 @@ internal static class SchemaSnapshotEmitter
             marks.Add($"Member = {Str(column.Member)}");
         }
 
+        if (column.ColumnType is { } type)
+        {
+            marks.Add($"ColumnType = {Str(type.Sql)}");
+        }
+
         return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";
     }
 

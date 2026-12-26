@@ -22,6 +22,19 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     /// <summary>A check whose only conversions are those of a column or a literal, as that of a bound.</summary>
     public static SqliteCheckSql ForOperands { get; } = new(false);
 
+    // SQLite has no type of a column that a value is converted to, so that a check has none of the casts of
+    // '@postgres::column_type' (044).
+    public override string AsText(ColumnExpr column, string sql) => sql;
+
+    public override string ComparedLiteral(ColumnExpr column, string sql) => sql;
+
+    public override (string Left, string Right) Sides(
+        SqlExpr left,
+        string leftSql,
+        SqlExpr right,
+        string rightSql
+    ) => (leftSql, rightSql);
+
     public override string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         _convertsComputed
             ? SqliteRenderer.Instance.DefinedWhole(sql, whole)

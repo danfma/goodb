@@ -33,4 +33,8 @@ internal sealed record LengthCondition(
 internal sealed record AllOrNoneCondition(EquatableArray<ColumnExpr> Columns) : CheckCondition;
 
 /// <summary>The pattern of <c>@regex</c>.</summary>
-internal sealed record PatternCondition(string Pattern) : CheckCondition;
+internal sealed record PatternCondition(string Pattern) : CheckCondition
+{
+    /// <summary>The type that <c>@postgres::column_type</c> gave the column (044).</summary>
+    public Schema.DatabaseColumnType? ColumnType { get; init; }
+}
