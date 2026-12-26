@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Data;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
@@ -92,6 +93,15 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
         try
         {
+            // A connection that fell under an earlier call has been rolled back by the server, and its transaction
+            // disposed by the driver: asked to roll it back, it would answer with that in place of the first failure.
+            if (!commitIsWaiting && connection.State != ConnectionState.Open)
+            {
+                await DiscardTransactionAsync(owns).ConfigureAwait(false);
+
+                return;
+            }
+
             try
             {
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
