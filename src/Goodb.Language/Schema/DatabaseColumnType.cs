@@ -15,7 +15,7 @@ internal readonly record struct DatabaseColumnType
 
     private static readonly Regex Grammar = new(
         @"\A(?<name>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?)"
-            + @"(\(\s*(?<first>[0-9]+)\s*(,\s*(?<second>[0-9]+)\s*)?\))?\z",
+            + @"(\s*\(\s*(?<first>[0-9]+)\s*(,\s*(?<second>[0-9]+)\s*)?\))?\z",
         RegexOptions.CultureInvariant
     );
 
