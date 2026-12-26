@@ -65,34 +65,25 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         );
     }
 
-    // A target that has no key of one member at this point is given that of the kept column, so that the reference is
-    // still known to be there.
+    // A target that has no key at this point is given that of the kept columns, so that the reference is still known to
+    // be there.
     private static IReadOnlyList<EntityModel> Keyed(
         IReadOnlyList<EntityModel> declared,
         KeptEntity kept
     ) =>
         [
             .. declared.Select(target =>
-                EntityColumns.SingleKey(target) is null
+                !EntityColumns.HasIdentity(target)
                 && kept.References.FirstOrDefault(x => x.Target?.Name == target.Name) is { } column
-                    ? target with
-                    {
-                        Properties = new EquatableArray<PropertyModel>([
-                            new PropertyModel("id", column.Type, column.Type, false, true, false),
-                        ]),
-                        References = new EquatableArray<ReferenceModel>([]),
-                        Constraints = new EquatableArray<ConstraintModel>([]),
-                    }
+                    ? KeptKeys.WithKeyOf(target, column)
                     : target
             ),
         ];
 
-    /// <summary>Whether an entity of the module has a key of one member, which a reference to it needs.</summary>
-    public bool HasSingleKey(string module, string entity) => HasKey(DeclaredIn(module), entity);
-
-    private static bool HasKey(IReadOnlyList<EntityModel> declared, string entity) =>
-        declared.FirstOrDefault(x => x.Name == entity) is { } target
-        && EntityColumns.SingleKey(target) is not null;
+    /// <summary>Whether an entity of the module has a key, which a reference to it needs.</summary>
+    public bool HasKey(string module, string entity) =>
+        DeclaredIn(module).FirstOrDefault(x => x.Name == entity) is { } target
+        && EntityColumns.HasIdentity(target);
 
     // The live entities of the module first: a kept one of a name stays behind a live one.
     private IReadOnlyList<EntityModel> DeclaredIn(string module) =>

@@ -56,8 +56,6 @@ internal static class EntityKeyProperties
 
         KeyProperty Property(KeyColumn column)
         {
-            var name = string.Concat(column.Names.Select(Naming.ToPascalCase));
-
             // A value of the key keeps its own C# type, which a scalar or a collection may spell otherwise.
             var declared =
                 column.Path.Count == 1
@@ -65,7 +63,7 @@ internal static class EntityKeyProperties
                     : null;
 
             return new KeyProperty(
-                name,
+                column.Property,
                 declared?.ClrType ?? ClrType(column.DslType),
                 column.DslType,
                 column.Column

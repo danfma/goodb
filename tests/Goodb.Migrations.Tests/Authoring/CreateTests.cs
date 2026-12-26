@@ -917,7 +917,7 @@ public class CreateTests
             "module m; entity Person { id: Int; } entity Item { id: Int @primary; }"
         );
 
-        await Assert.That(text).Contains("which has no key of one member");
+        await Assert.That(text).Contains("which has no key that it could hold: its column");
         await Assert.That(text).DoesNotContain("restore entity Item;");
     }
 
