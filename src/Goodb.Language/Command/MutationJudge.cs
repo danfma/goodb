@@ -109,7 +109,11 @@ internal static class MutationJudge
             ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
             : null;
 
-        if (names is not null && planned is not null && command.NameLocation is { } declared)
+        if (
+            planned is not null
+            && command.NameLocation is { } declared
+            && names?.Wants(declared.FilePath) == true
+        )
         {
             names.Describe(declared, UnitSignature.Of(planned));
         }
