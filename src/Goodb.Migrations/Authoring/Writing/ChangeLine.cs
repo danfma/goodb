@@ -11,7 +11,7 @@ internal sealed record ChangeLine(
     string Code,
     IReadOnlyList<string>? Comments = null,
     string? Aside = null
-)
+) : IWrittenLines
 {
     // The column that the comments beside the changes start at.
     private const int AsideColumn = 21;
@@ -48,7 +48,6 @@ internal sealed record ChangeLine(
     /// <summary>A comment ends with its line, so nothing in it may end one.</summary>
     public static string OneLine(string text) => text.ReplaceLineEndings(" ");
 
-    /// <summary>Its lines, without the <paramref name="indent"/> columns that they are written after.</summary>
     public IEnumerable<string> Lines(int indent) =>
         (Comments ?? [])
             .Select(x => "// " + OneLine(x))
@@ -61,7 +60,7 @@ internal sealed record ChangeLine(
 
         if (Annotations.Count < 2 || indent + whole.Length <= LineWidth)
         {
-            return [Aside is null ? whole : $"{whole.PadRight(AsideColumn)}// {OneLine(Aside)}"];
+            return [WithAside(whole)];
         }
 
         var wrapped = Annotations
@@ -70,8 +69,13 @@ internal sealed record ChangeLine(
             .Prepend($"{Code} {Annotations[0]}")
             .ToList();
 
+        // Beside the line that names the change.
+        wrapped[0] = WithAside(wrapped[0]);
         wrapped[^1] += Ending;
 
         return wrapped;
     }
+
+    private string WithAside(string line) =>
+        Aside is null ? line : $"{line.PadRight(AsideColumn)}// {OneLine(Aside)}";
 }
