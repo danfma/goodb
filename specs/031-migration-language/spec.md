@@ -631,7 +631,7 @@ again (`migration lock`).
 The other database skips a block, and `apply` says so:
 
 ```text
-0005_search: postgres::sql block at line 3 skipped on SQLite.
+0005_search.goml(3): this 'sql' block is for SQLite alone: nothing of it runs on PostgreSQL.
 ```
 
 The body is sent as it is, inside the transaction of the migration. It may hold several statements. It may not hold

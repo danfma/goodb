@@ -111,9 +111,7 @@ todo;
 A line comment ends at a carriage return alone
 ==================
 
-# a
-todo; // b
-todo;
+# atodo; // btodo;
 
 ---
 
@@ -123,8 +121,7 @@ todo;
 A block after a comment ended by a carriage return alone and no ';'
 ==================
 
-drop entity A // why
-sql { SELECT "}" }
+drop entity A // whysql { SELECT "}" }
 todo;
 
 ---
