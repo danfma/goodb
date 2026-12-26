@@ -21,9 +21,9 @@ public sealed class BetweenMovesTests
             [
                 Parsed(
                     1,
-                    "create module a;\ncreate entity Customer { @primary id: Int; }\n"
-                        + "create entity Client { @primary id: Uuid; }\n"
-                        + "create entity Order { @primary id: Int; customer: Customer; }\ncreate module b;\n"
+                    "create module a;\ncreate entity Customer { id: Int @primary; }\n"
+                        + "create entity Client { id: Uuid @primary; }\n"
+                        + "create entity Order { id: Int @primary; customer: Customer; }\ncreate module b;\n"
                 ),
                 Parsed(
                     2,
@@ -49,5 +49,5 @@ public sealed class BetweenMovesTests
     }
 
     private static MigrationFile Parsed(int number, string text) =>
-        MigrationParser.Parse($"migrations/{number:D4}_m{number}.goqm", text);
+        MigrationParser.Parse($"migrations/{number:D4}_m{number}.goml", text);
 }
