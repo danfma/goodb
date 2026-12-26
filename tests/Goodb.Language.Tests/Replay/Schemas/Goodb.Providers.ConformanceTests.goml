@@ -28,6 +28,10 @@ entity Invoice {
 create @primary(invoice, position)
 entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 
+create module bins;
+create @primary(aisle, level) entity Bin { aisle: Int; level: Int; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
+create @unique(aisle, id) entity Picker { id: Int @primary; aisle: Int; }
+create entity Parcel { id: Int @primary; aisle: Int; bin: Bin(aisle: aisle); picker: Picker(aisle: aisle)?; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
 create module authoring;
 
 create entity User { id: Int @primary; name: String; }

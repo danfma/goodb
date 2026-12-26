@@ -1,0 +1,90 @@
+# Features 037 and 040 together: collections of values in an entity with a composite key, and in one that shares a
+# member of it. The bins of the tests share one part of their keys, so that a statement that leaves a part out reads or
+# writes another bin.
+module bins;
+
+@primary(aisle, level)
+entity Bin {
+  aisle: Int;
+  level: Int;
+  tags: Set<String>;
+  steps: List<String>;
+  marks: Bag<Int>;
+  prices: Map<String, Decimal>;
+  parcels: Set<Parcel>;
+}
+
+@unique(aisle, id)
+entity Picker {
+  id: Int @primary;
+  aisle: Int;
+}
+
+# Shares the aisle of its bin with its picker.
+entity Parcel {
+  id: Int @primary;
+  aisle: Int;
+  bin: Bin(aisle: aisle);
+  picker: Picker(aisle: aisle)?;
+  tags: Set<String>;
+  steps: List<String>;
+  marks: Bag<Int>;
+  prices: Map<String, Decimal>;
+}
+
+mutation add_bin(aisle: Int, level: Int, tags: Set<String>, steps: List<String>, marks: Bag<Int>, prices: Map<String, Decimal>) {
+  insert Bin b {
+    b.aisle = aisle, b.level = level, b.tags = tags, b.steps = steps, b.marks = marks, b.prices = prices
+  }
+}
+
+mutation add_parcel(id: Int, aisle: Int, bin: Bin, tags: Set<String>, steps: List<String>, marks: Bag<Int>, prices: Map<String, Decimal>) {
+  insert Parcel p {
+    p.id = id, p.aisle = aisle, p.bin = bin, p.tags = tags, p.steps = steps, p.marks = marks, p.prices = prices
+  }
+}
+
+mutation change_bin(bin: Bin, tag: String, step: String, mark: Int, name: String, price: Decimal) {
+  update Bin b
+  where b.aisle == 1 && b.level == 1
+  set { b.tags += tag, b.steps += step, b.marks += mark, b.prices[name] = price }
+}
+
+mutation change_parcel(bin: Bin, tag: String, step: String, mark: Int, name: String, price: Decimal) {
+  update Parcel p
+  where p.bin == bin
+  set { p.tags += tag, p.steps += step, p.marks += mark, p.prices[name] = price }
+}
+
+mutation shrink_parcel(bin: Bin, tag: String, step: String, mark: Int, name: String) {
+  update Parcel p
+  where p.bin == bin
+  set { p.tags -= tag, p.steps -= step, p.marks -= mark, p.prices -= name }
+  returning p
+}
+
+query bins() {
+  from b in Bin
+  order by b.aisle, b.level
+  select b
+}
+
+query bins_with_parcels() {
+  from b in Bin
+  order by b.aisle, b.level
+  select b { aisle, level, tags, prices, parcels: { id, tags, steps, marks, prices } }
+}
+
+query bins_tagged(tag: String, name: String) {
+  from b in Bin
+  where b.tags.Contains(tag) && b.prices.ContainsKey(name)
+  order by b.aisle, b.level
+  select b { aisle, level }
+}
+
+query parcels_through_bin(tag: String) {
+  from p in Parcel
+  where p.bin.tags.Contains(tag)
+  order by p.id
+  select { id = p.id, tags = p.bin.tags, steps = p.bin.steps, marks = p.bin.marks, prices = p.bin.prices }
+}
