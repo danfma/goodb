@@ -54,8 +54,9 @@ internal sealed record ResolvedReference(
 
 /// <summary>
 /// The columns of keys and of references, as one walk over the entities: what is followed is held, so that a key or a
-/// reference that leads back to itself ends. What is resolved without meeting one of those is kept for the walk: there
-/// are many ways to each level of a chain of shared keys, and resolving it for each doubles the work at each level.
+/// reference that leads back to itself ends. What is resolved is kept for the walk: there are many ways to each level of
+/// a chain of shared keys, and resolving it for each doubles the work at each level. What was cut where it came back to
+/// something that was followed before it is not kept, since it depends on the way that led there.
 /// </summary>
 internal sealed class KeyResolution<TEntity>(
     Func<TEntity, EntityModel> model,
@@ -64,17 +65,21 @@ internal sealed class KeyResolution<TEntity>(
 )
     where TEntity : class
 {
-    private readonly List<TEntity> _keys = [];
-    private readonly HashSet<(TEntity Owner, string Member)> _references = [];
+    // What is followed, each with how deep in the walk it was entered.
+    private readonly Dictionary<TEntity, int> _keys = new();
+    private readonly Dictionary<(TEntity Owner, string Member), int> _references = new();
+
     private readonly Dictionary<TEntity, EntityKey> _resolvedKeys = new();
+
     private readonly Dictionary<
         (TEntity Owner, string Member),
         ResolvedReference
     > _resolvedReferences = new();
 
-    // How many times the walk was cut where it came back to itself. What was resolved across a cut depends on the way
-    // that led there, and is not kept.
-    private int _cuts;
+    // The least deep of what the walk came back to, since it entered what is being resolved.
+    private int _shallowestCut = int.MaxValue;
+
+    private int Depth => _keys.Count + _references.Count;
 
     public EntityKey KeyOf(TEntity entity)
     {
@@ -83,10 +88,9 @@ internal sealed class KeyResolution<TEntity>(
             return resolved;
         }
 
-        var cuts = _cuts;
-        var key = WalkKey(entity);
+        var (key, isOwn) = Followed(() => WalkKey(entity));
 
-        if (cuts == _cuts)
+        if (isOwn)
         {
             _resolvedKeys[entity] = key;
         }
@@ -126,9 +130,9 @@ internal sealed class KeyResolution<TEntity>(
             return resolved;
         }
 
-        if (!_references.Add(named))
+        if (_references.TryGetValue(named, out var entered))
         {
-            _cuts++;
+            Cut(entered);
 
             var first = reference.Shared[0];
 
@@ -146,28 +150,57 @@ internal sealed class KeyResolution<TEntity>(
             );
         }
 
-        var cuts = _cuts;
+        var (columns, isOwn) = Followed(() => Shared(owner, reference, referred, key));
+
+        if (isOwn)
+        {
+            _resolvedReferences[named] = columns;
+        }
+
+        return columns;
+    }
+
+    private ResolvedReference Shared(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity referred,
+        EntityKey key
+    )
+    {
+        var named = (owner, reference.Name);
+        _references.Add(named, Depth);
 
         try
         {
-            var columns = new SharedReference<TEntity>(this, model, target, convention).Resolve(
+            return new SharedReference<TEntity>(this, model, target, convention).Resolve(
                 owner,
                 reference,
                 referred,
                 key
             );
-
-            if (cuts == _cuts)
-            {
-                _resolvedReferences[named] = columns;
-            }
-
-            return columns;
         }
         finally
         {
             _references.Remove(named);
         }
+    }
+
+    private void Cut(int entered) => _shallowestCut = Math.Min(_shallowestCut, entered);
+
+    // What 'resolve' gives, and whether it is the same however it is reached: nothing it came back to was entered before
+    // it.
+    private (T Result, bool IsOwn) Followed<T>(Func<T> resolve)
+    {
+        var depth = Depth;
+        var outer = _shallowestCut;
+        _shallowestCut = int.MaxValue;
+
+        var result = resolve();
+
+        var isOwn = _shallowestCut >= depth;
+        _shallowestCut = Math.Min(outer, _shallowestCut);
+
+        return (result, isOwn);
     }
 
     /// <summary>The columns of a reference that shares nothing: one for each column of the key.</summary>
@@ -230,7 +263,7 @@ internal sealed class KeyResolution<TEntity>(
             return EntityKey.Without(KeyProblem.Missing);
         }
 
-        _keys.Add(entity);
+        _keys.Add(entity, Depth);
 
         try
         {
@@ -238,7 +271,7 @@ internal sealed class KeyResolution<TEntity>(
         }
         finally
         {
-            _keys.RemoveAt(_keys.Count - 1);
+            _keys.Remove(entity);
         }
     }
 
@@ -275,9 +308,9 @@ internal sealed class KeyResolution<TEntity>(
                     return EntityKey.Without(KeyProblem.Unreachable);
                 }
 
-                if (_keys.Contains(next))
+                if (_keys.TryGetValue(next, out var entered))
                 {
-                    _cuts++;
+                    Cut(entered);
 
                     return EntityKey.Without(KeyProblem.Cycle);
                 }

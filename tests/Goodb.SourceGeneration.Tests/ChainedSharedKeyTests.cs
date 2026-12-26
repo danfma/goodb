@@ -44,6 +44,24 @@ public sealed class ChainedSharedKeyTests
         await Assert.That(result.Diagnostics).IsNotEmpty();
     }
 
+    // Two references of the first key that are held through each other, which only following their shared parts finds.
+    [Test]
+    public async Task A_long_chain_over_references_that_hold_each_other_is_refused_in_time()
+    {
+        var schema = Chain(Levels)
+            .Replace(
+                "@primary(t, i) entity L0 { t: Int; i: Int; }",
+                "@unique(p, i) entity E { i: Int @primary; p: E; }\n"
+                    + "@primary(x, i) @unique(t, x, i) entity L0 { t: Int; i: Int; x: E(p: y); y: E(p: x); }",
+                StringComparison.Ordinal
+            );
+
+        var result = await Run(schema).WaitAsync(Limit);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM351");
+    }
+
     private static Task<GeneratorDriverRunResult> Run(string schema) =>
         Task.Run(() =>
             GeneratorTestHarness
