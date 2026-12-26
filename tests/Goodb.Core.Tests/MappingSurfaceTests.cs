@@ -75,9 +75,11 @@ public sealed class MappingSurfaceTests
         var wall = new DateTime(2000, 1, 1);
 
         await Assert.That(StoredSet.Distinct([instant, instant.AddTicks(1)]).Length).IsEqualTo(1);
+
         await Assert
             .That(StoredSet.Distinct([time, new TimeOnly(time.Ticks + 1)]).Single())
             .IsEqualTo(time);
+
         await Assert
             .That(StoredSet.Distinct(WallClockDateTime.From([wall, wall.AddTicks(1)])).Length)
             .IsEqualTo(1);

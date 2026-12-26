@@ -25,6 +25,7 @@ public sealed class UnknownTypeParameterTests
         await Assert
             .That(diagnostics.Count(x => x.Contains("unknown parameter type")))
             .IsEqualTo(1);
+
         await Assert
             .That(diagnostics.Count(x => x.StartsWith(told, StringComparison.Ordinal)))
             .IsEqualTo(1);
@@ -48,6 +49,7 @@ public sealed class UnknownTypeParameterTests
             .That(diagnostics.Where(x => !x.StartsWith("ORM072", StringComparison.Ordinal)))
             .Count()
             .IsEqualTo(1);
+
         await Assert.That(diagnostics[0]).Contains("unknown parameter type");
     }
 

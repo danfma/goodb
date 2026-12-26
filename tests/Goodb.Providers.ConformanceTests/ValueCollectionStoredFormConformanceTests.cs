@@ -188,12 +188,15 @@ public sealed class ValueCollectionStoredFormConformanceTests
 
         // The two are read by different ports of a Map, so neither stands for the other.
         await Assert.That(actual.Nested).IsEqualTo(actual.Shared);
+
         await Assert
             .That(actual.Nested)
             .Contains("Amounts=[-0.10, 0.0000000000000000000000000001,");
+
         await Assert
             .That(actual.Nested)
             .Contains("Log=[2024-01-02T03:04:05.1234560Z: 1987-06-05T04:03:02.1234560,");
+
         await Assert.That(actual.Entities).Contains("Alarms=[01:02");
     }
 
@@ -235,10 +238,12 @@ public sealed class ValueCollectionStoredFormConformanceTests
     )
     {
         await using var session = await harness.Factory.OpenSessionAsync();
+
         var entities = (await session.Crate(1).ToListAsync())
             .Concat(await session.Crate(2).ToListAsync())
             .Cast<object>()
             .ToList();
+
         var shelf = (await session.ShelfCrates(1).ToListAsync()).Single();
         var nested = shelf.Crates.OrderBy(x => x.Id).Cast<object>().ToList();
         var taken = nested[0].GetType().GetProperties().Select(x => x.Name).ToHashSet();
@@ -310,6 +315,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
         ];
 
         await session.AddShelf(1);
+
         await session.AddFullCrate(
             1,
             1,
@@ -362,6 +368,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
         await session.PriceCrateFixed(1);
         await session.LogCrate(1, instant.AddDays(1), wall.AddDays(1));
         await session.AnswerCrate(1);
+
         await session.AddAlarms(
             1,
             new HashSet<TimeOnly> { new(1, 2, 3), new(5), new(TimeOnly.MaxValue.Ticks) }
@@ -372,6 +379,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
         await session.ReplaceTags(2, new HashSet<string> { "z" });
         await session.ReplaceImages(2, ["y"]);
         await session.ReplaceTitles(2, new Dictionary<string, string> { ["k"] = "v" });
+
         await session.ReplaceAlarms(
             2,
             new HashSet<TimeOnly> { new(4, 5, 6, 7, 8), new(4, 5, 6, 7, 8) }

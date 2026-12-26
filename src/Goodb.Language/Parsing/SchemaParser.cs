@@ -646,6 +646,7 @@ internal sealed class SchemaParser
             constraints.AddRange(block.OfTheMember().Constraints());
 
             var held = HeldTo(block, name, baseType);
+
             ReportRemoved(
                 location,
                 "{ … }",

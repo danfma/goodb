@@ -126,6 +126,7 @@ internal static class ReplacementText
     )
     {
         var staying = block.OfTheMember().Statements;
+
         var refused = staying
             .Where(x => isReference && x.Constraint is not null && x.Refusal is null)
             .ToList();
