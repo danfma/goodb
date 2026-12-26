@@ -181,6 +181,12 @@ internal sealed class LanguageServerSession(
 
             _documents = synchronize(_agreement);
             _stage = SessionStage.Initialized;
+
+            if (_agreement.ProcessId is { } process)
+            {
+                ClientProcess.WhenEnded(process, messages.End);
+            }
+
             client.Respond(id, json => WriteCapabilities(json, _agreement.Encoding));
         }
         catch (MalformedMessageException exception)
