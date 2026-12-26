@@ -824,6 +824,23 @@
       "comment": "A shape, or the assignments of a write: a name there is a member unless a value can stand.",
       "patterns": [
         {
+          "comment": "The type that a nested object builds (046), after the '}' of its shape.",
+          "match": "(?<=\\}|\\} )(into)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\s*\\.\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.goodbql"
+                }
+              ]
+            }
+          }
+        },
+        {
           "include": "#comment"
         },
         {

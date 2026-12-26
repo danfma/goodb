@@ -54,6 +54,17 @@ query author_report(minimum: Decimal) {
   }
 }
 
+# A shape whose root and nested objects build types of the application.
+query book_sheet(id: Uuid) {
+  from b in Book
+  where b.id == id
+  select b {
+    title,
+    author: { name } into Bookshop.SheetAuthor,
+    chapters: { number, heading } into Bookshop.SheetChapter
+  } into Bookshop.BookSheet
+}
+
 # Free composition into a record of the application.
 query book_cards() {
   from b in Book

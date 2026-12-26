@@ -368,7 +368,8 @@ module.exports = grammar({
     shape_expression: $ => seq('{', repeat(seq($.shape_field, optional(','))), '}'),
     shape_field: $ => choice(
       seq(field('name', $.identifier), '=', $.expression),        // free composition: x = path
-      seq(field('name', $.identifier), ':', $.shape_expression),  // nested shape: writer: { … }
+      // nested shape: writer: { … }, which may name the type that it builds (046).
+      seq(field('name', $.identifier), ':', $.shape_expression, optional($.into_clause)),
       // One member of each element instead of an object (034): `titles: text`, `ids: writer.id`.
       seq(field('name', $.identifier), ':', field('member', $.qualified_identifier)),
       $.expression,                                               // bare column or path: title / u.id

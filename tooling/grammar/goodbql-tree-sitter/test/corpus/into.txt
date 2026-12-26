@@ -1,0 +1,94 @@
+==================
+Objects of a shape name the types that they build (046)
+==================
+
+query order() {
+  from o in Order
+  select o { customer: { name } into Domain.Customer, items: { id } into Item } into Domain.Order
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))
+        (shape_expression
+          (shape_field
+            (identifier)
+            (shape_expression
+              (shape_field
+                (expression
+                  (identifier))))
+            (into_clause
+              (qualified_identifier
+                (identifier)
+                (identifier))))
+          (shape_field
+            (identifier)
+            (shape_expression
+              (shape_field
+                (expression
+                  (identifier))))
+            (into_clause
+              (qualified_identifier
+                (identifier)))))
+        (into_clause
+          (qualified_identifier
+            (identifier)
+            (identifier)))))))
+
+==================
+A query in parentheses names the type of its rows (046)
+==================
+
+query order() {
+  from o in Order
+  select { items = (from i in o.items select i { id } into Domain.Item) }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (subquery_expression
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (identifier))
+                    (shape_expression
+                      (shape_field
+                        (expression
+                          (identifier))))
+                    (into_clause
+                      (qualified_identifier
+                        (identifier)
+                        (identifier)))))))))))))
