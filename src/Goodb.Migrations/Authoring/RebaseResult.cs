@@ -25,7 +25,14 @@ internal sealed record RebaseResult(
     /// <summary>The names whose lines leave the lock, as no file has them and the other lock does not list them.</summary>
     public IReadOnlyList<MigrationName> Dropped { get; init; } = [];
 
-    public bool IsRefused => Refusal is not null || Diagnostics.Any(x => x.IsError);
+    /// <summary>
+    /// What the system said when a write failed after others were made, or null. <see cref="Renumbered"/> then holds
+    /// the files that have their new numbers, and the same rebase asked again makes the rest.
+    /// </summary>
+    public string? Interruption { get; init; }
+
+    public bool IsRefused =>
+        Refusal is not null || Interruption is not null || Diagnostics.Any(x => x.IsError);
 
     /// <summary>Whether there was nothing to do.</summary>
     public bool IsUnchanged => !IsRefused && Renumbered.Count == 0 && !IsLockWritten;

@@ -1,40 +1,93 @@
-using Goodb.Abstractions.Querying;
+using Goodb.Testing.PostgreSql;
+using Microsoft.Data.Sqlite;
+using Npgsql;
 
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
-/// <summary>What the tool left in a database.</summary>
-public static class ToolDatabase
+/// <summary>
+/// A real database that the tool is pointed at, PostgreSQL or a SQLite file, and what it then holds.
+/// </summary>
+public sealed class ToolDatabase : IAsyncDisposable
 {
-    public static async Task<IReadOnlyList<string>> ColumnsAsync(
-        string connectionString,
-        string schema
-    )
+    public const string PostgreSql = "postgres";
+    public const string Sqlite = "sqlite";
+
+    private readonly PostgresDatabase? _postgres;
+    private readonly string? _file;
+
+    private ToolDatabase(PostgresDatabase? postgres, string? file)
     {
-        await using var dataSource = Goodb.Provider.PostgreSql.GoodbPostgres.CreateDataSource(
-            connectionString
-        );
+        _postgres = postgres;
+        _file = file;
+    }
 
-        await using var db = await dataSource.OpenAsync();
-        await db.BeginAsync();
+    public string ConnectionString =>
+        _postgres?.ConnectionString ?? $"Data Source={_file};Pooling=False";
 
-        var sql =
-            "SELECT table_name || '.' || column_name FROM information_schema.columns "
-            + $"WHERE table_schema = '{schema}' ORDER BY 1";
+    public bool IsSqlite => _file is not null;
 
-        var columns = new List<string>();
+    public static async Task<ToolDatabase> CreateAsync(string provider) =>
+        provider == Sqlite
+            ? new(null, Path.Combine(Path.GetTempPath(), $"goodb_tool_{Guid.NewGuid():N}.db"))
+            : new(await PostgresDatabase.CreateAsync(), null);
 
-        await foreach (
-            var column in db.QueryAsync(
-                new PreparedStatement(sql),
-                static r => r.GetValue<string>(0)
-            )
-        )
+    /// <summary>A table of a module, as SQL names it.</summary>
+    public string Table(string module, string name) =>
+        IsSqlite ? $"\"{module}.{name}\"" : $"\"{module}\".\"{name}\"";
+
+    public async Task ExecuteAsync(string sql)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Each row as its values joined by <c>|</c>, a null as <c>null</c>.</summary>
+    public async Task<List<string>> RowsAsync(string sql)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+
+        while (await reader.ReadAsync())
         {
-            columns.Add(column);
+            rows.Add(
+                string.Join(
+                    '|',
+                    Enumerable
+                        .Range(0, reader.FieldCount)
+                        .Select(x => reader.IsDBNull(x) ? "null" : reader.GetValue(x).ToString())
+                )
+            );
         }
 
-        await db.CommitAsync();
+        return rows;
+    }
 
-        return columns;
+    public async ValueTask DisposeAsync()
+    {
+        if (_postgres is not null)
+        {
+            await _postgres.DisposeAsync();
+        }
+        else
+        {
+            File.Delete(_file!);
+            File.Delete(_file + ".goodb-lock");
+        }
+    }
+
+    private async Task<System.Data.Common.DbConnection> OpenAsync()
+    {
+        System.Data.Common.DbConnection connection = IsSqlite
+            ? new SqliteConnection(ConnectionString)
+            : new NpgsqlConnection(ConnectionString);
+
+        await connection.OpenAsync();
+
+        return connection;
     }
 }

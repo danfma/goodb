@@ -18,11 +18,15 @@ internal sealed class MigrationAuthor
 
         if (proposal.File is not { } file)
         {
-            return new AuthoringResult(proposal.Diagnostics);
+            return new AuthoringResult(proposal.Diagnostics) { Unwritten = proposal.Unwritten };
         }
 
         var path = _directory.Add(file.FileName, file.Text, file.LockText);
 
-        return new AuthoringResult(proposal.Diagnostics, path);
+        return new AuthoringResult(proposal.Diagnostics, path)
+        {
+            Undecided = proposal.Undecided,
+            Unwritten = proposal.Unwritten,
+        };
     }
 }

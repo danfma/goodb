@@ -14,8 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Goodb.Testing.PostgreSql\Goodb.Testing.PostgreSql.csproj" />
-    <ProjectReference Include="..\..\src\Goodb.Migrations\Goodb.Migrations.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
     <!-- Built before the tests, which run it as a process. -->
     <ProjectReference
       Include="..\..\src\Goodb.Tool\Goodb.Tool.csproj"

@@ -71,7 +71,21 @@ public sealed class InstalledToolUseCases
         await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
 
         await Assert
-            .That(File.Exists(solution.PathOf("App", "migrations", "0001_init.json")))
+            .That(File.Exists(solution.PathOf("App", "migrations", "0001_init.goml")))
             .IsTrue();
+
+        // The native library of SQLite comes with the package.
+        var applied = await ProcessRun.StartAsync(
+            solution.PathOf("tools", OperatingSystem.IsWindows() ? "goodb.exe" : "goodb"),
+            solution.PathOf("App"),
+            ["migration", "apply", "-c", "Data Source=installed.db"],
+            new Dictionary<string, string?>
+            {
+                ["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT"),
+            }
+        );
+
+        await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
+        await Assert.That(applied.Output).Contains("Applied: 0001_init");
     }
 }

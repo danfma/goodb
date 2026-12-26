@@ -148,10 +148,7 @@ internal sealed class MigrationRecorder(
         if (ProblemOfRecording(found, reading.Records) is { } problem)
         {
             return Refused(
-                $"{found.FileName.Label} cannot come next in this history: {problem}. If this database already has "
-                    + "what the migrations it needs do, mark those first; if not, run the SQL that "
-                    + "'goodb migration script' gives for them. If one that is recorded needs it, forget that one, and mark "
-                    + "it again after it."
+                $"{found.FileName.Label} cannot come next in this history: {problem}. {Remedy(found, reading.Records)}"
             );
         }
 
@@ -217,6 +214,72 @@ internal sealed class MigrationRecorder(
                 records.Select(x => x.Name).Append(migration.FileName.Name)
             )
             : null;
+    }
+
+    // What to do about the migrations before it that are not recorded, and about those that are.
+    private string Remedy(ReadMigration migration, IReadOnlyList<HistoryRecord> records)
+    {
+        const string forget =
+            "If one that is recorded needs it, forget that one, and mark it again after it.";
+
+        var scripts = ScriptsOfMissing(migration, records);
+
+        return scripts.Count == 0
+            ? forget
+            : "If this database already has what the migrations it needs do, mark those first; if not, run the SQL "
+                + $"that {string.Join(" and ", scripts)} gives, with the other tool. {forget}";
+    }
+
+    // A script for each run of migrations before this one that the history lacks: a block of one that is recorded
+    // would stop the script.
+    private List<string> ScriptsOfMissing(
+        ReadMigration migration,
+        IReadOnlyList<HistoryRecord> records
+    )
+    {
+        var recorded = records.Select(x => x.Name).ToHashSet();
+        var earlier = directory.Files.Where(x => x.FileName.Number < migration.FileName.Number);
+        var runs = new List<List<ReadMigration>>();
+        var isRunOpen = false;
+
+        foreach (var file in earlier)
+        {
+            if (recorded.Contains(file.FileName.Name))
+            {
+                isRunOpen = false;
+
+                continue;
+            }
+
+            if (!isRunOpen)
+            {
+                runs.Add([]);
+                isRunOpen = true;
+            }
+
+            runs[^1].Add(file);
+        }
+
+        return [.. runs.Select(ScriptOf)];
+    }
+
+    private string ScriptOf(IReadOnlyList<ReadMigration> run)
+    {
+        var names = run.Select(x => x.FileName.Name).ToHashSet();
+
+        var drops = _prepared
+            .Sequence.Migrations.Where(x => names.Contains(x.File.Name))
+            .Any(x => x.Drops.Count > 0);
+
+        var destructive = drops ? " --allow-destructive" : string.Empty;
+
+        var history =
+            _historySchema == HistorySchema.Default
+                ? string.Empty
+                : $" --history-schema {_historySchema.Name}";
+
+        return $"'goodb migration script --provider {database.ScriptProvider} --from {run[0].FileName.Number} "
+            + $"--to {run[^1].FileName.Number}{destructive}{history}'";
     }
 
     // What 'apply' refuses for what the files say is not recorded either.

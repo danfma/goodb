@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Files;
@@ -124,17 +125,44 @@ public class RebaseOverGitTests
         await Assert.That(Problem(repository, "without")).Contains("has no");
         await Assert.That(Problem(repository, "without")).Contains("fatal:");
 
-        var unknown = new GitLockOfBranch(repository.Migrations).ReadDefault();
+        var unknown = await new GitLockOfBranch(repository.Migrations).ReadDefaultAsync(default);
         await Assert.That(unknown.Problem).Contains("default branch");
 
-        var absent = new GitLockOfBranch(repository.Migrations, "no-such-git").Read(Named("main"));
+        var absent = await new GitLockOfBranch(repository.Migrations, "no-such-git").ReadAsync(
+            Named("main"),
+            default
+        );
 
         await Assert.That(absent.Problem).Contains("Git could not be run");
 
         using var plain = new TemporaryDirectory();
         plain.Put("0001_one.goml", "create module m;\n");
-        var outside = new GitLockOfBranch(plain.Migrations).Read(Named("main"));
+        var outside = await new GitLockOfBranch(plain.Migrations).ReadAsync(Named("main"), default);
         await Assert.That(outside.Problem).Contains("not in a Git repository");
+    }
+
+    [Test]
+    public async Task A_lock_read_from_a_branch_says_where_it_is_from()
+    {
+        using var repository = Branches("app", Adding("mobile"), Adding("nickname"));
+
+        var read = await new GitLockOfBranch(repository.Migrations).ReadAsync(
+            Named("main"),
+            default
+        );
+
+        await Assert.That(read.Origin).IsEqualTo("main:app/migrations/migrations.lock");
+    }
+
+    [Test]
+    public async Task Reading_the_lock_of_a_branch_can_be_cancelled()
+    {
+        using var repository = Branches("", Adding("mobile"), Adding("nickname"));
+        var git = new GitLockOfBranch(repository.Migrations);
+
+        await Assert
+            .That(async () => await git.ReadAsync(Named("main"), new CancellationToken(true)))
+            .Throws<OperationCanceledException>();
     }
 
     [Test]
@@ -180,7 +208,12 @@ public class RebaseOverGitTests
     private static BranchName Named(string branch) => BranchName.From(branch)!.Value;
 
     private static string? Problem(GitRepository repository, string branch) =>
-        new GitLockOfBranch(repository.Migrations).Read(Named(branch)).Problem;
+        new GitLockOfBranch(repository.Migrations)
+            .ReadAsync(Named(branch), CancellationToken.None)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult()
+            .Problem;
 
     private static async Task MeetsAfterRebase(GitRepository repository)
     {
@@ -262,16 +295,16 @@ public class RebaseOverGitTests
                 : result;
         }
 
-        public RebaseResult Rebase(string branch) =>
-            new MigrationRebase(new AuthoredDirectory(Migrations)).Onto(
-                new GitLockOfBranch(Migrations),
-                Named(branch)
-            );
+        public RebaseResult Rebase(string branch) => RebaseOnto(Named(branch));
 
-        public RebaseResult RebaseOntoDefault() =>
-            new MigrationRebase(new AuthoredDirectory(Migrations)).Onto(
-                new GitLockOfBranch(Migrations)
-            );
+        public RebaseResult RebaseOntoDefault() => RebaseOnto(null);
+
+        private RebaseResult RebaseOnto(BranchName? branch) =>
+            new MigrationRebase(new AuthoredDirectory(Migrations))
+                .OntoAsync(new GitLockOfBranch(Migrations), branch, CancellationToken.None)
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
 
         public void Write(string name, string text)
         {

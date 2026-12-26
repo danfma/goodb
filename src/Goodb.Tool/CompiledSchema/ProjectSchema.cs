@@ -21,7 +21,8 @@ internal static class ProjectSchema
     // What the generator names the type that registers the snapshot of an assembly.
     private const string SnapshotType = "Goodb.Generated.__GoodbSchemaSnapshot";
 
-    public static SchemaSnapshot Read(BuiltProject built)
+    /// <summary>The <c>.goql</c> files of the project and of what it refers to.</summary>
+    public static IReadOnlyList<SchemaSource> Read(BuiltProject built)
     {
         var context = new ProjectLoadContext(built.AssemblyPath, built.Dependencies);
 
@@ -43,16 +44,14 @@ internal static class ProjectSchema
             foreach (var assembly in holders.Prepend(project))
             {
                 AbstractionsCompatibility.RequireSameNumbers(assembly);
-                RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+                Register(assembly);
             }
 
-            // A project with schema files and no table registers a snapshot too (031). The JSON artifacts would read one
-            // as "drop everything", so it is no schema to them.
-            return SchemaSnapshotRegistry.Current is { Tables.Count: > 0 } schema
-                ? schema
+            return SchemaSnapshotRegistry.Current is { Sources.Count: > 0 } schema
+                ? schema.Sources
                 : throw new CommandFailedException(
                     $"'{built.Project.Name}' has no Goodb schema: neither it nor a project or package it refers to "
-                        + "declares an entity in a .goql file that the Goodb generator reads."
+                        + "has a .goql file that the Goodb generator reads."
                 );
         }
         catch (Exception exception) when (exception is not CommandFailedException)
@@ -62,6 +61,26 @@ internal static class ProjectSchema
 
             throw new CommandFailedException(
                 $"The schema of '{built.Project.Name}' could not be loaded: {cause.GetType().Name}: {cause.Message}"
+            );
+        }
+    }
+
+    // An assembly that was built before the snapshot carried the files would otherwise leave its entities out, and
+    // 'create' would write that they are gone.
+    private static void Register(Assembly assembly)
+    {
+        var before = SchemaSnapshotRegistry.Current;
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var after = SchemaSnapshotRegistry.Current;
+
+        var hasTables = (after?.Tables.Count ?? 0) > (before?.Tables.Count ?? 0);
+        var hasFiles = (after?.Sources.Count ?? 0) > (before?.Sources.Count ?? 0);
+
+        if (hasTables && !hasFiles)
+        {
+            throw new CommandFailedException(
+                $"'{assembly.GetName().Name}' was built by a Goodb whose assemblies do not carry the text of their "
+                    + ".goql files. Build it with the version of the tool."
             );
         }
     }

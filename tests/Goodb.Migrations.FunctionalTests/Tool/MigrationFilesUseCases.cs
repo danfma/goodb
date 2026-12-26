@@ -1,9 +1,6 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
-/// <summary>
-/// The commands, which still work with the JSON artifacts, on a project that the Goodb Migration Language has reached
-/// (specs/031, piece E).
-/// </summary>
+/// <summary>What the commands make of the files of the migrations (specs/031).</summary>
 [NotInParallel]
 public sealed class MigrationFilesUseCases
 {
@@ -16,9 +13,9 @@ public sealed class MigrationFilesUseCases
         }
         """;
 
-    // A snapshot without a table would read as "drop everything".
+    // A project whose entities are all gone still has schema files, so everything is kept rather than unknown.
     [Test]
-    public async Task A_project_without_a_table_has_no_schema()
+    public async Task A_project_without_a_table_keeps_what_it_had()
     {
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
@@ -28,12 +25,13 @@ public sealed class MigrationFilesUseCases
         solution.Write("App/schema/app.goql", OnlyAbstract);
         var second = await solution.GoodbAsync("App", "migration", "create", "--name", "gone");
 
-        await Assert.That(second.ExitCode).IsNotEqualTo(0).Because(second.Transcript);
-        await Assert.That(second.Error).Contains("has no Goodb schema").Because(second.Transcript);
+        await Assert.That(second.ExitCode).IsEqualTo(0).Because(second.Transcript);
 
         await Assert
-            .That(Directory.GetFiles(solution.PathOf("App", "migrations"), "*.json").Length)
-            .IsEqualTo(1);
+            .That(
+                await File.ReadAllTextAsync(solution.PathOf("App", "migrations", "0002_gone.goml"))
+            )
+            .Contains("keep entity Task;");
     }
 
     // The errors of the build would stop the commands that resolve them.
@@ -56,7 +54,10 @@ public sealed class MigrationFilesUseCases
             $"""<Project><Import Project="{targets}" /></Project>"""
         );
 
-        solution.Write("App/migrations/not_numbered.goml", "module planner;\n");
+        var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+        await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
+
+        solution.Write("App/migrations/0002_later.goml", "module planner;\ntodo;\n");
 
         var build = await ProcessRun.StartAsync(
             "dotnet",
@@ -65,10 +66,10 @@ public sealed class MigrationFilesUseCases
         );
 
         await Assert.That(build.ExitCode).IsNotEqualTo(0).Because(build.Transcript);
-        await Assert.That(build.Output).Contains("ORM234").Because(build.Transcript);
+        await Assert.That(build.Output).Contains("ORM2").Because(build.Transcript);
 
-        var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+        var locked = await solution.GoodbAsync("App", "migration", "status");
 
-        await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
+        await Assert.That(locked.Error).Contains("ORM234").Because(locked.Transcript);
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
@@ -26,6 +27,12 @@ internal sealed record MigrationProposal(
     ProposedFile? File
 )
 {
+    /// <summary>The <c>todo</c> of the file (<c>ORM237</c>).</summary>
+    public IReadOnlyList<DiagnosticInfo> Undecided { get; init; } = [];
+
+    /// <summary>The entities that the plan left for a later <c>create</c>.</summary>
+    public IReadOnlyList<string> Unwritten { get; init; } = [];
+
     /// <param name="files">The migrations and the lock of the directory.</param>
     /// <param name="request">What is asked for.</param>
     public static MigrationProposal Of(
@@ -61,11 +68,16 @@ internal sealed record MigrationProposal(
             return new MigrationProposal(problems, null);
         }
 
-        var text = TextOf(request, project, replayed, convention);
+        var plan = PlanOf(request, project, replayed, convention);
 
-        if (text is null)
+        IReadOnlyList<string> unwritten =
+        [
+            .. (plan?.Unwritten.Select(x => x.ToString()) ?? []).Order(StringComparer.Ordinal),
+        ];
+
+        if (TextOf(request, plan, replayed) is not { } text)
         {
-            return new MigrationProposal(problems, null);
+            return new MigrationProposal(problems, null) { Unwritten = unwritten };
         }
 
         var fileName = MigrationFileName.Of(number, MigrationName.From(name)!.Value);
@@ -91,15 +103,44 @@ internal sealed record MigrationProposal(
 
         return broken.Count > 0
             ? new MigrationProposal(broken, null)
-            : new MigrationProposal(problems, new ProposedFile(fileName, text, lockText));
+            : new MigrationProposal(problems, new ProposedFile(fileName, text, lockText))
+            {
+                Unwritten = unwritten,
+                Undecided = UndecidedIn(after, fileName),
+            };
     }
 
-    // Null when there is nothing to write.
-    private static string? TextOf(
+    private static IReadOnlyList<DiagnosticInfo> UndecidedIn(
+        ReplayedDirectory directory,
+        MigrationFileName fileName
+    ) =>
+        [
+            .. directory.Diagnostics.Where(x =>
+                x.Descriptor == DiagnosticDescriptors.UndecidedChange
+                && x.Location?.FilePath == fileName.FileName
+            ),
+        ];
+
+    // None for a file that is left to be written by hand.
+    private static MigrationPlan? PlanOf(
         MigrationRequest request,
         DeclaredSchema project,
         ReplayedDirectory replayed,
         NamingConvention convention
+    ) =>
+        request.IsEmpty
+            ? null
+            : MigrationPlanner.Plan(
+                replayed.Replay.Final,
+                SchemaShape.Of(project.Modules, convention),
+                convention
+            );
+
+    // Null when there is nothing to write.
+    private static string? TextOf(
+        MigrationRequest request,
+        MigrationPlan? plan,
+        ReplayedDirectory replayed
     )
     {
         if (request.IsEmpty)
@@ -110,13 +151,7 @@ internal sealed record MigrationProposal(
             return modules.Count > 0 ? $"module {modules[0].ModuleName};\n" : string.Empty;
         }
 
-        var plan = MigrationPlanner.Plan(
-            replayed.Replay.Final,
-            SchemaShape.Of(project.Modules, convention),
-            convention
-        );
-
-        return plan.Text.Length == 0 ? null : plan.Text;
+        return plan is { Text.Length: > 0 } ? plan.Text : null;
     }
 
     // Without files of a schema there is no convention to disagree about.

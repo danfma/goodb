@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using Goodb.Abstractions.Migrations;
 
 namespace Goodb.Migrations.FunctionalTests.Tool;
@@ -21,11 +23,22 @@ public sealed class WrongUseUseCases
     [Arguments("migration create --project nowhere", "nowhere")]
     [Arguments("migration status --project nowhere -c x=y", "nowhere")]
     [Arguments("migration apply", "GOODB_DB")]
+    [Arguments("migration baseline", "GOODB_DB")]
+    [Arguments("migration mark 1 --applied", "GOODB_DB")]
+    [Arguments("migration mark 1 -c " + Unreachable, "--applied and --forget")]
+    [Arguments("migration mark 1 --applied --forget -c " + Unreachable, "--applied and --forget")]
+    [Arguments("migration mark --applied -c " + Unreachable, "migration")]
+    [Arguments("migration apply --bogus -c " + Unreachable, "--bogus")]
     [Arguments("migration apply -c " + Unreachable, "migrations")]
     [Arguments("migration baseline -c " + Unreachable, "migrations")]
     [Arguments("migration status -c " + Unreachable, "migrations")]
-    [Arguments("migration dry-run", "migrations")]
-    [Arguments("migration dry-run --migrations-dir elsewhere", "elsewhere")]
+    [Arguments("migration script --provider sqlite", "migrations")]
+    [Arguments("migration script --provider sqlite --migrations-dir elsewhere", "elsewhere")]
+    [Arguments("migration script", "--provider")]
+    [Arguments("migration script --provider oracle", "oracle")]
+    [Arguments("migration rebase", "migrations")]
+    [Arguments("migration lock", "migrations")]
+    [Arguments("migration dry-run", "Unknown command")]
     public async Task In_a_folder_without_project_or_migrations(string commandLine, string said)
     {
         using var solution = new UserSolution();
@@ -59,40 +72,63 @@ public sealed class WrongUseUseCases
     public async Task A_database_that_cannot_be_reached_and_a_file_that_cannot_be_read()
     {
         using var solution = new UserSolution();
-        solution.Write("migrations/0001_init.json", "{");
+        solution.Write("migrations/0001_init.goml", "create module m;\n");
+        solution.Write("migrations/migrations.lock", Locked("init", "create module m;\n"));
 
-        var unreadable = await solution.GoodbAsync(".", "migration", "dry-run");
-        await Assert.That(unreadable.ExitCode).IsNotEqualTo(0).Because(unreadable.Transcript);
-        await Assert.That(unreadable.Error).Contains("Cannot read migration file");
-
-        File.Delete(solution.PathOf("migrations", "0001_init.json"));
         var unreachable = await solution.GoodbAsync(".", "migration", "apply", "-c", Unreachable);
-        await Assert.That(unreachable.ExitCode).IsNotEqualTo(0).Because(unreachable.Transcript);
+        await Assert.That(unreachable.ExitCode).IsEqualTo(1).Because(unreachable.Transcript);
         await Assert.That(unreachable.Error).Contains("Failed to connect");
         await Assert.That(unreachable.Error).DoesNotContain("   at ");
+
+        solution.Write("migrations/0001_init.goml", "{}");
+        var unreadable = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "script",
+            "--provider",
+            "sqlite"
+        );
+        await Assert.That(unreadable.ExitCode).IsEqualTo(1).Because(unreadable.Transcript);
+
+        await Assert
+            .That(unreadable.Error)
+            .Contains("migrations/0001_init.goml(1,1): error ORM230")
+            .Because(unreadable.Transcript);
     }
 
-    // 'create' reads the folder through the same load, which needs a project to reach.
     [Test]
-    [Arguments("migration apply -c " + Unreachable)]
-    [Arguments("migration baseline -c " + Unreachable)]
-    [Arguments("migration status -c " + Unreachable)]
-    [Arguments("migration dry-run")]
-    public async Task A_migration_file_that_holds_no_migration_is_named(string commandLine)
+    public async Task JSON_migrations_of_an_earlier_version_are_told_apart_from_none()
     {
         using var solution = new UserSolution();
         solution.Write("migrations/0001_init.json", "{}");
 
-        var run = await solution.GoodbAsync(".", commandLine.Split(' '));
+        var run = await solution.GoodbAsync(".", "migration", "script", "--provider", "sqlite");
 
-        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
-        await Assert.That(run.Error).Contains("0001_init.json").Because(run.Transcript);
-
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Transcript);
         await Assert
             .That(run.Error)
-            .Contains("missing required properties")
-            .Because(run.Transcript);
+            .Contains("JSON migrations")
+            .And.Contains("There is no migration.");
     }
+
+    // Never the default branch for a text that names none.
+    [Test]
+    [Arguments("")]
+    [Arguments(" ")]
+    public async Task A_text_that_names_no_branch_is_refused(string onto)
+    {
+        using var solution = new UserSolution();
+        solution.Write("migrations/0001_init.goml", "create module m;\n");
+
+        var run = await solution.GoodbAsync(".", "migration", "rebase", "--onto", onto);
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("is not the name of a branch");
+    }
+
+    private static string Locked(string name, string text) =>
+        "goodb-migrations 1 naming=snake_case\n"
+        + $"{name} sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))} 1\n";
 
     [Test]
     public async Task Several_projects_are_listed()
@@ -199,8 +235,9 @@ public sealed class WrongUseUseCases
         await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
     }
 
+    // What no migration can do by itself is written as 'declare' with a 'todo', which nothing runs.
     [Test]
-    public async Task A_change_that_cannot_be_generated_is_not_no_change()
+    public async Task A_change_that_cannot_be_generated_is_left_to_be_written()
     {
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
@@ -212,10 +249,19 @@ public sealed class WrongUseUseCases
             UserSolution.Tasks.Replace("title: String", "title: Int", StringComparison.Ordinal)
         );
 
-        var run = await solution.GoodbAsync("App", "migration", "create");
+        var run = await solution.GoodbAsync("App", "migration", "create", "--name", "retype");
 
-        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
-        await Assert.That(run.Error).Contains("title");
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("ORM237").And.Contains("0002_retype.goml");
+
+        await Assert
+            .That(
+                await File.ReadAllTextAsync(
+                    solution.PathOf("App", "migrations", "0002_retype.goml")
+                )
+            )
+            .Contains("declare {")
+            .And.Contains("title: Int");
     }
 
     // A project that refers to a copy of Goodb.Abstractions built with these properties.

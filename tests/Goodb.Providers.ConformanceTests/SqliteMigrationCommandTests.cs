@@ -300,7 +300,10 @@ public sealed class SqliteMigrationCommandTests
 
         var report = await Recorder(database, First, Second).MarkAppliedAsync("2");
 
-        await Assert.That(report.Refusal).IsNotNull();
+        await Assert
+            .That(report.Refusal?.Message)
+            .Contains("'goodb migration script --provider sqlite --from 1 --to 1'");
+
         await Assert.That(await database.EverythingAsync()).IsEmpty();
     }
 }

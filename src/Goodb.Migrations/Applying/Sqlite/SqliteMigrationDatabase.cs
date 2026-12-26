@@ -11,6 +11,8 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
 
     public static SqliteMigrationDatabase Instance { get; } = new();
 
+    public string ScriptProvider => "sqlite";
+
     // A new one: it remembers what the migration rebuilt.
     public IStatementExecution ExecutionOfAMigration() => new SqliteStatementExecution();
 

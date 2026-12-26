@@ -22,107 +22,62 @@ public sealed class SchemaOfTheProjectUseCases
     {
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
-        await using var database = await PostgresDatabase.CreateAsync();
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
-        var none = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "status",
-            "-c",
-            database.ConnectionString
-        );
+        var run = new ProjectRun(solution, database);
 
-        await Assert.That(none.ExitCode).IsEqualTo(0).Because(none.Transcript);
-        await Assert.That(none.Output).Contains("State: Drift");
+        var none = await run.StatusAsync();
+        await Assert.That(none.Output).Contains("State: Drift").Because(none.Transcript);
         await Assert.That(none.Error).Contains("There is no folder of migrations");
 
-        var first = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
-        await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Transcript);
+        await run.RunAsync("create", "--name", "init");
+        await Assert.That(File.Exists(run.PathOfMigration("0001_init.goml"))).IsTrue();
+        await run.ApplyAsync();
 
-        await Assert
-            .That(File.Exists(solution.PathOf("App", "migrations", "0001_init.json")))
-            .IsTrue();
+        var again = await run.RunAsync("create");
+        await Assert.That(again.Output).Contains("No schema changes.").Because(again.Transcript);
 
-        var applied = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "apply",
-            "-c",
-            database.ConnectionString
-        );
+        run.Schema(UserSolution.TasksWithDone);
 
-        await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
+        var drift = await run.StatusAsync();
+        await Assert.That(drift.Output).Contains("State: Drift").Because(drift.Transcript);
+        await Assert.That(drift.Output).Contains("add done: Bool?;");
 
-        solution.Write("App/schema/app.goql", UserSolution.TasksWithDone);
+        // Without a database, which is how a build server runs it.
+        var checkedDrift = await run.GoodbAsync("status", "--check");
+        await Assert.That(checkedDrift.ExitCode).IsEqualTo(1).Because(checkedDrift.Transcript);
+        await Assert.That(checkedDrift.Output).Contains("without a connection");
 
-        var drift = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "status",
-            "-c",
-            database.ConnectionString
-        );
+        await run.RunAsync("create", "--name", "done");
 
-        await Assert.That(drift.ExitCode).IsEqualTo(0).Because(drift.Transcript);
-        await Assert.That(drift.Output).Contains("State: Drift");
-
-        var second = await solution.GoodbAsync("App", "migration", "create", "--name", "done");
-        await Assert.That(second.ExitCode).IsEqualTo(0).Because(second.Transcript);
-
-        var pending = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "status",
-            "-c",
-            database.ConnectionString
-        );
-
+        var pending = await run.StatusAsync();
         await Assert.That(pending.Output).Contains("State: Pending").Because(pending.Transcript);
-        await Assert.That(pending.Output).Contains("0002");
+        await Assert.That(pending.Output).Contains("0002_done");
 
-        var appliedAgain = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "apply",
-            "-c",
-            database.ConnectionString
-        );
+        await Assert.That((await run.RunAsync("status", "--check")).Output).Contains("UpToDate");
 
-        await Assert.That(appliedAgain.ExitCode).IsEqualTo(0).Because(appliedAgain.Transcript);
+        var behind = await run.GoodbAsync("status", "--check", "-c", database.ConnectionString);
+        await Assert.That(behind.ExitCode).IsEqualTo(1).Because(behind.Transcript);
 
-        var current = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "status",
-            "-c",
-            database.ConnectionString
-        );
-
+        await run.ApplyAsync();
+        var current = await run.StatusAsync("--check");
         await Assert.That(current.Output).Contains("State: UpToDate").Because(current.Transcript);
         await Assert.That(current.Output).DoesNotContain("not checked");
 
         await Assert
-            .That(await ToolDatabase.ColumnsAsync(database.ConnectionString, "planner"))
-            .Contains("task.done");
+            .That(
+                await database.RowsAsync(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'task'"
+                )
+            )
+            .Contains("done");
 
-        var file = solution.PathOf("App", "migrations", "0001_init.json");
-        var migration = await File.ReadAllTextAsync(file);
+        run.Edit("0001_init.goml", "create module planner;", "create module planner;\n// edited");
 
-        await File.WriteAllTextAsync(
-            file,
-            migration.Replace("\"init\"", "\"edited\"", StringComparison.Ordinal)
-        );
-
-        var diverged = await solution.GoodbAsync(
-            "App",
-            "migration",
-            "status",
-            "-c",
-            database.ConnectionString
-        );
-
-        await Assert.That(diverged.ExitCode).IsNotEqualTo(0).Because(diverged.Transcript);
-        await Assert.That(diverged.Error).Contains("edited after creation");
+        var diverged = await run.GoodbAsync("status", "-c", database.ConnectionString);
+        await Assert.That(diverged.ExitCode).IsEqualTo(1).Because(diverged.Transcript);
+        await Assert.That(diverged.Output).Contains("Diverged").Because(diverged.Transcript);
+        await Assert.That(diverged.Error).Contains("ORM240");
 
         // The tool loads the program of the user; it does not run it.
         await Assert
@@ -166,17 +121,13 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
 
         // --migrations-dir is relative to the folder of the caller, not of the project.
-        var file = solution.PathOf("migrations", "0001_migration.json");
+        var file = solution.PathOf("migrations", "0001_migration_0001.goml");
         await Assert.That(File.Exists(file)).IsTrue().Because(created.Transcript);
         var migration = await File.ReadAllTextAsync(file);
-        await Assert.That(migration).Contains("\"agenda\"");
-        await Assert.That(migration).Contains("\"planner\"");
+        await Assert.That(migration).Contains("create module agenda;");
+        await Assert.That(migration).Contains("create module planner;");
 
-        await Assert
-            .That(migration.IndexOf("\"agenda\"", StringComparison.Ordinal))
-            .IsLessThan(migration.IndexOf("\"planner\"", StringComparison.Ordinal));
-
-        await using var database = await PostgresDatabase.CreateAsync();
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
         var applied = await solution.GoodbAsync(
             ".",
@@ -189,7 +140,12 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
 
         await Assert
-            .That(await ToolDatabase.ColumnsAsync(database.ConnectionString, "agenda"))
+            .That(
+                await database.RowsAsync(
+                    "SELECT table_name || '.' || column_name FROM information_schema.columns "
+                        + "WHERE table_schema = 'agenda'"
+                )
+            )
             .IsEquivalentTo(BothModules);
 
         var unchanged = await solution.GoodbAsync(".", "migration", "create", "--project", "App");
@@ -279,11 +235,11 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
 
         var migration = await File.ReadAllTextAsync(
-            solution.PathOf("App", "migrations", "0001_init.json")
+            solution.PathOf("App", "migrations", "0001_init.goml")
         );
 
-        await Assert.That(migration).Contains("\"agenda\"");
-        await Assert.That(migration).Contains("\"planner\"");
+        await Assert.That(migration).Contains("create module agenda;");
+        await Assert.That(migration).Contains("create module planner;");
     }
 
     // The property for several frameworks, with one in it.

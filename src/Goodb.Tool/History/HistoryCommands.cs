@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using ConsoleAppFramework;
+using Goodb.Abstractions.Migrations;
+using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
+using Goodb.Tool.CommandLine;
+using Goodb.Tool.CompiledSchema;
+using Goodb.Tool.Databases;
+using Goodb.Tool.Folders;
+using Goodb.Tool.Presentation;
+using Goodb.Tool.Projects;
+
+namespace Goodb.Tool.History;
+
+/// <summary>
+/// The commands about what a database records of the migrations: <c>status</c>, <c>baseline</c> and <c>mark</c>.
+/// </summary>
+internal static class HistoryCommands
+{
+    /// <summary>
+    /// Say what is pending, what of the project has no migration, and what diverged. Without a connection it looks at
+    /// the files alone; without a project it does not look for drift.
+    /// </summary>
+    /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
+    /// <param name="check">End with 1 also when something is pending or drifts, for CI.</param>
+    /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
+    /// <param name="historySchema">Database schema of the history (default: goodb).</param>
+    /// <param name="project">A .csproj or its folder (default: the one project of the current folder, if any).</param>
+    /// <param name="noBuild">Read the assembly that is there instead of building the project.</param>
+    /// <param name="configuration">Build configuration of the project.</param>
+    /// <param name="framework">Target framework, for a project that has several.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public static async Task<int> StatusAsync(
+        string? connection = null,
+        bool check = false,
+        string? migrationsDir = null,
+        string? historySchema = null,
+        string? project = null,
+        bool noBuild = false,
+        string? configuration = null,
+        string? framework = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var request = new ProjectRequest(project, noBuild, configuration, framework);
+        var readsSchema = request.IsGiven || ProjectFile.IsInCurrentFolder();
+        var folder = MigrationsFolder.At(migrationsDir);
+
+        // Without a schema the files are all there is. With one, before the first migration there is no folder yet; from
+        // the wrong folder that is a mistake, which this says.
+        if (!readsSchema)
+        {
+            folder.RequireExisting();
+        }
+        else if (!folder.Exists)
+        {
+            await Console.Error.WriteLineAsync(folder.Missing);
+        }
+
+        var sources = readsSchema ? ProjectSchema.Read(await ProjectBuild.OfAsync(request)) : null;
+
+        var status = await ReadStatusAsync(
+            folder,
+            connection,
+            historySchema,
+            sources,
+            cancellationToken
+        );
+
+        Tell(status, readsSchema);
+
+        var isBehind =
+            status.Standing.HasFlag(Standing.Pending)
+            || status.Standing.HasFlag(Standing.Drift)
+            || !status.IsDriftLookedAt;
+
+        return status.Standing.HasFlag(Standing.Diverged) || (check && isBehind) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Record migrations as applied, without running them, for a database that has their tables.
+    /// </summary>
+    /// <param name="through">Number of the last of them (default: the first migration).</param>
+    /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
+    /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
+    /// <param name="historySchema">Database schema of the history (default: goodb).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public static async Task<int> BaselineAsync(
+        int? through = null,
+        string? connection = null,
+        string? migrationsDir = null,
+        string? historySchema = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await using var target = DatabaseTarget.Required(connection);
+        var recorder = RecorderOf(target, migrationsDir, historySchema);
+        var report = await recorder.BaselineAsync(through, cancellationToken);
+
+        return Tell(report, "Recorded as applied, without running it");
+    }
+
+    /// <summary>Record one migration as applied, or forget its record, without running anything.</summary>
+    /// <param name="migration">The number or name of the migration.</param>
+    /// <param name="applied">Record it as applied.</param>
+    /// <param name="forget">Remove its record.</param>
+    /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
+    /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
+    /// <param name="historySchema">Database schema of the history (default: goodb).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public static async Task<int> MarkAsync(
+        [Argument] string migration,
+        bool applied = false,
+        bool forget = false,
+        string? connection = null,
+        string? migrationsDir = null,
+        string? historySchema = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        // The parser takes what stands first for the argument, an option too.
+        if (migration.StartsWith('-'))
+        {
+            throw new CommandFailedException(
+                "Name the migration before the options: goodb migration mark <number or name> --applied."
+            );
+        }
+
+        if (applied == forget)
+        {
+            throw new CommandFailedException("Give one of --applied and --forget.");
+        }
+
+        await using var target = DatabaseTarget.Required(connection);
+        var recorder = RecorderOf(target, migrationsDir, historySchema);
+
+        return applied
+            ? Tell(
+                await recorder.MarkAppliedAsync(migration, cancellationToken),
+                "Recorded as applied"
+            )
+            : Tell(await recorder.ForgetAsync(migration, cancellationToken), "Forgot");
+    }
+
+    private static MigrationRecorder RecorderOf(
+        DatabaseTarget target,
+        string? migrationsDir,
+        string? historySchema
+    ) =>
+        new(
+            MigrationsFolder.At(migrationsDir).RequireExisting().Read(),
+            target.Database,
+            target.DataSource,
+            ToolRelease.Version,
+            HistoryLocation.Of(historySchema)
+        );
+
+    private static async Task<MigrationStatus> ReadStatusAsync(
+        MigrationsFolder folder,
+        string? connection,
+        string? historySchema,
+        IReadOnlyList<SchemaSource>? sources,
+        CancellationToken cancellationToken
+    )
+    {
+        var directory = folder.Read();
+        var schema = HistoryLocation.Of(historySchema);
+
+        // What is said of the files alone is the same for every database.
+        if (DatabaseTarget.ConnectionOf(connection) is not { Length: > 0 } given)
+        {
+            return await new MigrationStatusReader(
+                directory,
+                PostgreSqlMigrationDatabase.Instance,
+                schema
+            ).ReadAsync(dataSource: null, sources, cancellationToken);
+        }
+
+        await using var target = DatabaseTarget.Of(given);
+
+        return await new MigrationStatusReader(directory, target.Database, schema).ReadAsync(
+            target.DataSource,
+            sources,
+            cancellationToken
+        );
+    }
+
+    private static void Tell(MigrationStatus status, bool readsSchema)
+    {
+        Console.WriteLine($"State: {status.Standing}");
+
+        if (status.Pending.Count > 0)
+        {
+            Console.WriteLine("  pending: " + string.Join(", ", status.Pending));
+        }
+
+        foreach (var divergence in status.Divergences)
+        {
+            ProblemPresenter.Show(divergence);
+        }
+
+        ProblemPresenter.Warn(status.Warnings);
+
+        if (status.Drift.Count > 0)
+        {
+            Console.WriteLine("Drift: 'goodb migration create' would write:");
+            TellLines(status.Drift);
+        }
+
+        ProblemPresenter.Show(status.ProjectProblems);
+
+        if (!readsSchema)
+        {
+            Console.WriteLine(
+                "Drift: not checked, because there is no single project in the current folder. "
+                    + "Name one with --project."
+            );
+        }
+        else if (!status.IsDriftLookedAt)
+        {
+            Console.WriteLine("Drift: not checked, because 'create' would refuse the project.");
+        }
+
+        if (!status.IsDatabaseLookedAt)
+        {
+            Console.WriteLine(
+                "Pending and diverged: not looked at, without a connection (--connection or GOODB_DB)."
+            );
+        }
+
+        if (status.Kept.Count > 0)
+        {
+            Console.WriteLine("Kept (in the database, not in the schema):");
+            TellLines(status.Kept);
+        }
+    }
+
+    private static int Tell(RecordingReport report, string done)
+    {
+        if (report.Refusal is { } refusal)
+        {
+            ProblemPresenter.Show(refusal);
+
+            return 1;
+        }
+
+        Console.WriteLine($"{done}: {string.Join(", ", report.Migrations)}");
+        TellLines(report.Notes);
+
+        return 0;
+    }
+
+    private static void TellLines(IEnumerable<string> lines)
+    {
+        foreach (var line in lines.Select(x => "  " + x))
+        {
+            Console.WriteLine(line);
+        }
+    }
+}

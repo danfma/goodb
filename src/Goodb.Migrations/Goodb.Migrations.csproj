@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Goodb.Migrations.Tests" />
+    <!-- The commands of the tool are a front end of the engine, which has no public types. -->
+    <InternalsVisibleTo Include="Goodb.Tool" />
     <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
   </ItemGroup>
 </Project>

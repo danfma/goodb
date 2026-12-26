@@ -1,5 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.Migrations.Authoring.Rebasing;
 using Goodb.SourceGeneration.Diagnostics;
@@ -22,24 +26,39 @@ internal sealed class MigrationRebase
 
     public MigrationRebase(AuthoredDirectory directory) => _directory = directory;
 
-    /// <summary>Puts what <paramref name="otherLock"/> does not list after what it does.</summary>
-    public RebaseResult Onto(string otherLock) => Make(PlanOnto(otherLock));
+    /// <summary>
+    /// Puts what <paramref name="other"/> does not list after what it does. A branch without a lock to read refuses.
+    /// </summary>
+    public RebaseResult Onto(BranchLock other) =>
+        other.Text is null ? RebaseResult.Refused(other.Problem) : Make(PlanOnto(other));
 
-    /// <summary>The same, with the lock of the default branch.</summary>
-    public RebaseResult Onto(ILockOfBranch branches) => Onto(branches.ReadDefault());
+    /// <summary>The same, with the lock of that branch, or of the default one when none is named.</summary>
+    public async ValueTask<RebaseResult> OntoAsync(
+        ILockOfBranch branches,
+        BranchName? branch,
+        CancellationToken cancellationToken
+    )
+    {
+        var read = branch is { } named
+            ? branches.ReadAsync(named, cancellationToken)
+            : branches.ReadDefaultAsync(cancellationToken);
 
-    /// <summary>The same, with the lock of that branch.</summary>
-    public RebaseResult Onto(ILockOfBranch branches, BranchName branch) =>
-        Onto(branches.Read(branch));
+        return Onto(await read.ConfigureAwait(false));
+    }
 
     /// <summary>Puts the migration of that name after all the others.</summary>
     public RebaseResult Move(MigrationName name) => Make(PlanMove(name));
 
-    /// <summary>What <see cref="Onto(string)"/> would do, without doing it.</summary>
-    public RebasePlan PlanOnto(string otherLock)
+    /// <summary>What <see cref="Onto"/> would do, without doing it.</summary>
+    public RebasePlan PlanOnto(BranchLock otherLock)
     {
+        if (otherLock is not { Text: { } text, Origin: { } origin })
+        {
+            return Refused(otherLock.Problem, []);
+        }
+
         var (files, own) = Read();
-        var reading = MigrationLock.Read(MigrationLock.FileName, otherLock);
+        var reading = MigrationLock.Read(origin, text);
 
         if (reading.Lock is not { } other)
         {
@@ -62,7 +81,7 @@ internal sealed class MigrationRebase
 
         if (missing.Count > 0)
         {
-            return Refused(MergeFirst(missing), []);
+            return Refused(MergeFirst(missing, origin), []);
         }
 
         var listed = new HashSet<MigrationName>(other.Entries.Select(x => x.Name));
@@ -146,14 +165,34 @@ internal sealed class MigrationRebase
     private static List<DiagnosticInfo> SharingNumbers(IEnumerable<NumberedMigration> files) =>
         [.. NumberedMigrations.SharingNumbers(files, "Give one of them another.")];
 
-    private RebaseResult Onto(BranchLock read) =>
-        read.Text is { } text ? Onto(text) : RebaseResult.Refused(read.Problem);
-
+    // A write that fails leaves the changes before it, which a second run goes on from.
     private RebaseResult Make(RebasePlan plan)
     {
-        foreach (var change in plan.Changes)
+        var made = new List<RenumberedMigration>();
+
+        try
         {
-            Make(change);
+            foreach (var change in plan.Changes)
+            {
+                Make(change);
+
+                if (change is MigrationRenaming renaming)
+                {
+                    made.Add(new RenumberedMigration(renaming.From, renaming.To));
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new RebaseResult(
+                [],
+                [.. made.OrderBy(x => x.To.Number)],
+                0,
+                IsLockWritten: false
+            )
+            {
+                Interruption = exception.Message,
+            };
         }
 
         return plan.Result;
@@ -186,9 +225,9 @@ internal sealed class MigrationRebase
         );
     }
 
-    private static string MergeFirst(IEnumerable<LockEntry> missing) =>
-        $"The lock of the other branch lists {string.Join(", ", missing.Select(x => $"'{x.Name}'"))}, which no file "
-        + "here has. Merge that branch first, then run rebase again.";
+    private static string MergeFirst(IEnumerable<LockEntry> missing, string origin) =>
+        $"{origin} lists {string.Join(", ", missing.Select(x => $"'{x.Name}'"))}, which no file here has. Merge that "
+        + "branch first, then run rebase again.";
 
     private static RebasePlan Refused(string? refusal, IReadOnlyList<DiagnosticInfo> diagnostics) =>
         RebasePlan.Refused(RebaseResult.Refused(refusal, diagnostics));
