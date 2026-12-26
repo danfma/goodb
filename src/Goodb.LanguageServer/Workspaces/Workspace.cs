@@ -22,14 +22,12 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
     public WorkspaceSnapshot Analyze(WorkspaceState state, CancellationToken cancellationToken)
     {
         var changes = new WorkspaceChanges(
-            IsDiskChanged: state.DiskRevision != _lookedAt
-                || state.Moved.Any(x =>
-                    _projects.Values.Any(project => project.IsReachedBy(x.Path))
-                ),
-            IsReopened: state.Openings != _lookedAtOpenings
+            IsDiskChanged: state.DiskRevision != _lookedAt,
+            IsReopened: state.Openings != _lookedAtOpenings,
+            MayMoveProjects: state.Changed.Any(MayMoveProjects)
         );
 
-        if (changes.IsDiskChanged || changes.IsReopened)
+        if (changes.IsDiskChanged || changes.IsReopened || changes.MayMoveProjects)
         {
             _projectsByFile = [];
         }
@@ -143,20 +141,22 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
             project.Reload();
             _projects.Add(folder, project);
         }
+        else if (
+            (changes.IsDiskChanged || changes.MayMoveProjects)
+            && store.NearestProject(folder.Path) != folder
+        )
+        {
+            _projects.Remove(folder);
+
+            return null;
+        }
         else if (changes.IsDiskChanged)
         {
-            if (store.NearestProject(folder.Path) != folder)
-            {
-                _projects.Remove(folder);
-
-                return null;
-            }
-
             project.Reload();
         }
         else
         {
-            LookAgain(project, state.Closed, changes.IsReopened);
+            LookAgain(project, state, changes.IsReopened);
         }
 
         // What the client has to be asked to watch is asked for as soon as a project is known.
@@ -167,11 +167,16 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
 
     // The text on the disk counts for a closed document, and the client may not have told that it was saved. What the
     // client does not tell of is read again when it opens or closes one. A shared file that appears is told of by nobody.
-    private void LookAgain(SavedProject project, IEnumerable<DocumentUri> closed, bool isReopened)
+    private void LookAgain(SavedProject project, WorkspaceState state, bool isReopened)
     {
-        foreach (var uri in closed)
+        foreach (var uri in state.Closed)
         {
             project.Reload(uri);
+        }
+
+        foreach (var change in state.Changed)
+        {
+            project.LookAt(change);
         }
 
         if (!isReopened)
@@ -188,6 +193,15 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
             project.Reload();
         }
     }
+
+    // A project file that came, went or says another thing; or a folder that did, with files of a project below it.
+    private bool MayMoveProjects(DiskChange change) =>
+        ProjectBuild.IsProjectFile(change.Uri.Path)
+        || (
+            change.HasMoved
+            && !WatchedNames.Holds(change.Uri.Path)
+            && _projects.Values.Any(x => x.IsReachedBy(change.Uri.Path))
+        );
 
     private Owner OwnerOf(Document document) =>
         guard.Run<Owner>(
@@ -260,7 +274,11 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
     }
 
     // What changed since the last analysis that was not given up.
-    private readonly record struct WorkspaceChanges(bool IsDiskChanged, bool IsReopened);
+    private readonly record struct WorkspaceChanges(
+        bool IsDiskChanged,
+        bool IsReopened,
+        bool MayMoveProjects
+    );
 
     // Which project an open document is of: one, none, or not known, for finding out failed.
     private abstract record Owner

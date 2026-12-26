@@ -19,6 +19,9 @@ internal sealed class SavedFolders : IProjectStore
 
     public List<string> Listed { get; } = [];
 
+    /// <summary>The files that were read, in order.</summary>
+    public List<string> FilesRead { get; } = [];
+
     public ProjectFolder? NearestProject(string folder)
     {
         for (var next = folder; !string.IsNullOrEmpty(next); next = Path.GetDirectoryName(next))
@@ -56,8 +59,12 @@ internal sealed class SavedFolders : IProjectStore
         );
     }
 
-    public SavedFile Read(string path) =>
-        Unreadable.Contains(path) ? SavedFile.Unreadable
-        : Files.TryGetValue(path, out var text) ? SavedFile.Of(text)
-        : SavedFile.Absent;
+    public SavedFile Read(string path)
+    {
+        FilesRead.Add(path);
+
+        return Unreadable.Contains(path) ? SavedFile.Unreadable
+            : Files.TryGetValue(path, out var text) ? SavedFile.Of(text)
+            : SavedFile.Absent;
+    }
 }
