@@ -27,12 +27,14 @@ internal static class MigrationChecks
         // GoodbMigrationChecks=false turns it off: the tool builds so, or the errors would stop what resolves them.
         var enabled = context.AnalyzerConfigOptionsProvider.Select(
             static (provider, _) =>
-                !(
-                    provider.GlobalOptions.TryGetValue(
-                        "build_property.GoodbMigrationChecks",
-                        out var value
-                    ) && value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
-                )
+            {
+                provider.GlobalOptions.TryGetValue(
+                    "build_property." + MigrationCheckSetting.PropertyName,
+                    out var value
+                );
+
+                return MigrationCheckSetting.Parse(value);
+            }
         );
 
         var files = context

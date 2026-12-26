@@ -1,6 +1,7 @@
 using Goodb.LanguageServer.Logging;
 using Goodb.LanguageServer.Projects;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Projects;
 
 namespace Goodb.LanguageServer.Storage;
 
@@ -49,7 +50,7 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         return new ProjectBuild(
             folder,
             NamingConventions.Parse(properties.ValueOf("GoodbNamingConvention")),
-            properties.ValueOf("GoodbMigrationChecks")?.ToLowerInvariant() is not "false",
+            MigrationCheckSetting.Parse(properties.ValueOf(MigrationCheckSetting.PropertyName)),
             properties.ValueOf("RootNamespace") ?? projectName.Replace(' ', '_'),
             ProjectSdk.HasWebAssets(projectText ?? string.Empty),
             sharedFile

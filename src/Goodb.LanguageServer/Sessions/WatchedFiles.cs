@@ -1,9 +1,7 @@
-using System.IO.Enumeration;
 using System.Text.Json;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Projects;
 using Goodb.LanguageServer.Protocol;
-using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.LanguageServer.Sessions;
 
@@ -17,16 +15,6 @@ internal static class WatchedFiles
 
     // The kinds of LSP are bits: 1 is created, 2 changed and 4 deleted.
     private const int CreatedOrDeleted = 1 | 4;
-
-    private static readonly string[] Names =
-    [
-        "*" + ProjectBuild.SourceExtension,
-        "*" + MigrationFileName.Extension,
-        "*" + MigrationFileName.FormerExtension,
-        MigrationLock.FileName,
-        ProjectBuild.ProjectFilePattern,
-        ProjectBuild.SharedFileName,
-    ];
 
     /// <summary>Whether a client takes the request of <see cref="Ask"/>.</summary>
     public static bool AreOffered(JsonValue initialization) =>
@@ -67,14 +55,6 @@ internal static class WatchedFiles
             }
         );
 
-    /// <summary>Whether a file is one of them: a client may tell of others too.</summary>
-    public static bool Holds(DocumentUri uri)
-    {
-        var name = Path.GetFileName(uri.Path);
-
-        return Names.Any(x => FileSystemName.MatchesSimpleExpression(x, name, ignoreCase: false));
-    }
-
     private static void Register(MessageWriter client, string id, Action<Utf8JsonWriter> options) =>
         client.Request(
             id,
@@ -100,7 +80,7 @@ internal static class WatchedFiles
     {
         json.WriteStartArray("watchers"u8);
 
-        foreach (var name in Names)
+        foreach (var name in WatchedNames.All)
         {
             WriteWatcher(json, "**/" + name, baseUri);
         }
