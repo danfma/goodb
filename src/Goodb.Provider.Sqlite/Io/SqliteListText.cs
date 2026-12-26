@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Goodb.Abstractions.Mapping;
@@ -70,7 +71,7 @@ internal static class SqliteListText
                 WriteReal(json, number);
                 break;
             case decimal number:
-                json.WriteStringValue(StoredText.ColumnDecimal(number));
+                json.WriteStringValue(ColumnDecimal(number));
                 break;
             case Guid id:
                 json.WriteStringValue(StoredText.Uuid(id));
@@ -95,6 +96,11 @@ internal static class SqliteListText
                 );
         }
     }
+
+    // A column of one value has at least one place, which a list of 'in' has to match, where a decimal in a collection
+    // keeps the zeros that it has. The two forms are stored: neither may take the other's.
+    private static string ColumnDecimal(decimal number) =>
+        number.ToString("0.0###########################", CultureInfo.InvariantCulture);
 
     // JSON has no infinity; SQLite reads an overflowing literal as one. It stores a NaN as NULL.
     private static void WriteReal(Utf8JsonWriter json, double number)

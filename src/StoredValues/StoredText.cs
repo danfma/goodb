@@ -53,11 +53,6 @@ internal static class StoredText
     // A collection keeps the zeros that the value has.
     public static string CollectionDecimal(decimal number) => number.ToString(Invariant);
 
-    // A column of one value has at least one place, as Microsoft.Data.Sqlite writes it, which a list of 'in' has to
-    // match. The two forms are stored: neither may take the other's.
-    public static string ColumnDecimal(decimal number) =>
-        number.ToString("0.0###########################", Invariant);
-
     // PostgreSQL gives a number where it makes the JSON itself; Goodb stores a text.
     public static decimal ReadDecimal(ref Utf8JsonReader reader) =>
         reader.TokenType == JsonTokenType.Number

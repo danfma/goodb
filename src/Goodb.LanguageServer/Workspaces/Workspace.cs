@@ -156,7 +156,7 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
         }
 
         // What the client has to be asked to watch is asked for as soon as a project is known.
-        sight.Sees(project.Build);
+        sight.EnsureWatched(project.Build);
 
         return project.Analyze(state.Open, cancellationToken);
     }
@@ -231,7 +231,7 @@ internal sealed class Workspace(IProjectStore store, AnalysisGuard guard, DiskSi
             return;
         }
 
-        if (sight.Sees(project.Build))
+        if (sight.EnsureWatched(project.Build))
         {
             project.ReloadIfRebuilt();
         }

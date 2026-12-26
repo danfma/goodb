@@ -13,8 +13,11 @@ src/
 ├── Goodb.Migrations/          migration engine
 ├── Goodb.SourceGeneration/    the source generator: C# emission and diagnostics for Roslyn
 ├── Goodb.Provider.PostgreSql/ PostgreSQL provider adapter
+├── Goodb.Provider.Sqlite/     SQLite provider adapter
 ├── Goodb.Spatial.PostgreSql/  PostGIS/spatial companion package
-└── Goodb.Tool/                command-line tool surface
+├── Goodb.Tool/                command-line tool surface
+├── Shared/                    source of the migrations and the PostgreSQL provider, compiled into both
+└── StoredValues/              source of the stored form of values, compiled into both providers
 
 samples/
 └── Goodb.Sample.Quickstart/   generated-surface sample
@@ -77,7 +80,8 @@ The stable kernel is grouped by capability rather than generic "ports" terminolo
 - `Querying`: prepared statements, compiled queries/commands, row materializers, field and collection readers, parameter writers, and
   `KeyedSet<T>`, the set that a query returns.
 - `Providers`: data source, database session, SQL dialect/provider contracts.
-- `Mapping`: type binding registries.
+- `Mapping`: type binding registries, and the values that both databases store alike (`UtcInstant`, `WallClockDateTime`,
+  `StoredSet`).
 - `Migrations`: the snapshot of the schema that generated code registers.
 - `Native`: provider-native functions and signatures.
 
@@ -100,12 +104,23 @@ GoodbQL files are added to the project as source-generator inputs:
 
 SQL is produced at build time for the core query path. Runtime values are bound as parameters; the query/result shape is not built dynamically at runtime.
 
+## Source Compiled Into Several Projects
+
+Two folders of `src` are no project: their files are compiled into those that need them, as internal types, so that no
+package has to publish what is only about how Goodb stores a value or asks a database.
+
+- `StoredValues`: the JSON of a collection of values (specs/037-value-collections) and the text of the values in it,
+  compiled into both providers. What only one database does stays in its provider. Another provider that stores
+  collections as JSON takes the folder in the same way.
+- `Shared/PostgreSql`: what the migrations and the PostgreSQL provider both ask the database, such as its extensions and
+  the lock of a schema.
+
 ## Provider Boundary
 
 PostgreSQL is the current reference provider. Feature `005` specifies the direction for additional providers:
 
 - SQL engines should plug in through a dialect/render/execute strategy.
-- SQLite is planned as the next relational provider and Docker-free test target.
+- SQLite is the second relational provider and the Docker-free test target.
 - A future non-SQL provider such as NMemory would need a separate non-SQL execution strategy and is deferred.
 
 The goal is that authored GoodbQL remains stable while provider-specific SQL details stay behind provider/dialect boundaries.

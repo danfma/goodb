@@ -14,10 +14,10 @@ internal sealed class DiskSight(WatchedArea area, IOutsideWatch? outside)
     public static DiskSight OfEverything() => new(WatchedArea.Everything, outside: null);
 
     /// <summary>
-    /// Whether the changes of the files of a project are told of. Those that are not among what the client has open are
-    /// asked for here, when it can be asked.
+    /// Asks the client, once, for the files of a project that are not among what it has open, when it can be asked.
     /// </summary>
-    public bool Sees(ProjectBuild project)
+    /// <returns>Whether the changes of all of them are told of.</returns>
+    public bool EnsureWatched(ProjectBuild project)
     {
         var isProjectSeen = IsSeen(project.Folder, _askedProjects, x => outside!.WatchProject(x));
 
