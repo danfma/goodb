@@ -20,16 +20,16 @@ internal sealed class MigrationsFolder
 
     public bool Exists => Directory.Exists(Path);
 
+    public string Missing =>
+        $"There is no folder of migrations '{System.IO.Path.GetFullPath(Path)}'. "
+        + "Run from the folder that holds it, or name it with --migrations-dir.";
+
     /// <summary>The folder of <c>--migrations-dir</c>, or <c>migrations</c>.</summary>
     public static MigrationsFolder At(string? option) => new(option ?? Default);
 
     /// <summary>A folder that is not there holds no migration, which would pass for one that has nothing left.</summary>
     public MigrationsFolder RequireExisting() =>
         Exists ? this : throw new CommandFailedException(Missing);
-
-    public string Missing =>
-        $"There is no folder of migrations '{System.IO.Path.GetFullPath(Path)}'. "
-        + "Run from the folder that holds it, or name it with --migrations-dir.";
 
     public AuthoredDirectory ForWriting() => new(Path);
 
@@ -45,8 +45,10 @@ internal sealed class MigrationsFolder
             ?? throw new CommandFailedException($"The migrations of '{Path}' cannot be read.");
     }
 
-    // The JSON files that earlier versions wrote are not read, which would look like a folder without a migration.
-    private void WarnOfEarlierMigrations()
+    /// <summary>
+    /// The JSON files that earlier versions wrote are not read, which would look like a folder without a migration.
+    /// </summary>
+    public void WarnOfEarlierMigrations()
     {
         if (
             Exists

@@ -9,7 +9,7 @@ namespace Goodb.Migrations.Applying;
 internal interface IMigrationDatabase
 {
     /// <summary>What <c>--provider</c> of <c>goodb migration script</c> calls it.</summary>
-    string ScriptProvider { get; }
+    string Name { get; }
 
     /// <summary>Runs the statements of one migration: it may remember what it did in it.</summary>
     IStatementExecution ExecutionOfAMigration();

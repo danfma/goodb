@@ -111,6 +111,20 @@ public sealed class WrongUseUseCases
             .And.Contains("There is no migration.");
     }
 
+    // 'create' writes a whole first migration there, which a database that the JSON files made would refuse.
+    [Test]
+    public async Task Create_tells_of_the_JSON_migrations_beside_what_it_writes()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", "module shop;\n\nentity Customer {\n  id: Int @primary;\n}\n");
+        solution.Write("App/migrations/0001_init.json", "{}");
+
+        var run = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("JSON migrations").Because(run.Transcript);
+    }
+
     // Never the default branch for a text that names none.
     [Test]
     [Arguments("")]

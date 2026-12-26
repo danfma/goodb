@@ -120,14 +120,27 @@ internal static class DeploymentCommands
         return 0;
     }
 
-    private static IMigrationDatabase DatabaseOf(string? provider) =>
-        provider?.ToLowerInvariant() switch
+    private static IMigrationDatabase DatabaseOf(string? provider)
+    {
+        if (provider is null)
         {
-            "postgres" or "postgresql" => PostgreSqlMigrationDatabase.Instance,
-            "sqlite" => SqliteMigrationDatabase.Instance,
-            null => throw new CommandFailedException("Name the database with --provider."),
-            _ => throw new CommandFailedException(
-                $"Unknown provider '{provider}'. Use 'postgres' or 'sqlite'."
-            ),
-        };
+            throw new CommandFailedException("Name the database with --provider.");
+        }
+
+        var given = provider.ToLowerInvariant();
+        var name = given == "postgresql" ? PostgreSqlMigrationDatabase.Instance.Name : given;
+
+        IMigrationDatabase[] databases =
+        [
+            PostgreSqlMigrationDatabase.Instance,
+            SqliteMigrationDatabase.Instance,
+        ];
+
+        return databases.FirstOrDefault(x => x.Name == name)
+            ?? throw new CommandFailedException(
+                $"Unknown provider '{provider}'. Use "
+                    + string.Join(" or ", databases.Select(x => $"'{x.Name}'"))
+                    + "."
+            );
+    }
 }
