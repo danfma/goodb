@@ -120,15 +120,15 @@ internal sealed class RandomMigrations(int seed)
     private string Referring() =>
         Pick(_schema.Entities) is { IsKept: false } entity
         && Pick(_schema.Entities.Where(x => x.Module == entity.Module)) is { } target
-            ? $"alter entity {Written(entity)} {{ add {Column()}{One(Members)}: {target.Name}?; }}"
+            ? $"alter entity {Written(entity)} {{ add {One(Members)}: {target.Name}?{Column()}; }}"
             : Create();
 
     private string Statement() =>
         _random.Next(24) switch
         {
             0 => $"module {Module()};",
-            1 => $"create {Schema()}module {One(Modules)};",
-            2 => $"alter {Schema()}module {Module()}{(Seldom() ? " { remove @schema; }" : ";")}",
+            1 => $"create module {One(Modules)}{Schema()};",
+            2 => $"alter module {Module()}{Schema()}{(Seldom() ? " { remove @schema; }" : ";")}",
             3 => $"rename module {Module()} to {One(Modules)};",
             4 => $"{Removal()} module {Module()};",
             5 or 6 or 7 or 8 => Create(),
@@ -203,7 +203,7 @@ internal sealed class RandomMigrations(int seed)
             ? target.Name
             : One(Values);
 
-        return $"restore {Column()}{kept.Name}: {type}?;";
+        return $"restore {kept.Name}: {type}?{Column()};";
     }
 
     // A member of an entity of that module, whose references are mostly to what the module has.
@@ -220,9 +220,9 @@ internal sealed class RandomMigrations(int seed)
 
         var annotation = _random.Next(16) switch
         {
-            0 => "@unique ",
-            1 => $"@unique(name: \"{One(Names)}\") ",
-            2 => $"@unique @unique(name: \"{One(Names)}\") ",
+            0 => " @unique",
+            1 => $" @unique(name: \"{One(Names)}\")",
+            2 => $" @unique @unique(name: \"{One(Names)}\")",
             _ => "",
         };
 
@@ -234,13 +234,13 @@ internal sealed class RandomMigrations(int seed)
         {
             annotation += _random.Next(3) switch
             {
-                0 => "@min(0) ",
-                1 => "@default(1) ",
-                _ => "@concurrency ",
+                0 => " @min(0)",
+                1 => " @default(1)",
+                _ => " @concurrency",
             };
         }
 
-        return $"{annotation}{Column()}{name}: {type}{(_random.Next(3) > 0 ? "?" : "")};";
+        return $"{name}: {type}{(_random.Next(3) > 0 ? "?" : "")}{annotation}{Column()};";
     }
 
     private string ConstraintName(EntityObject? entity)
@@ -273,7 +273,7 @@ internal sealed class RandomMigrations(int seed)
 
     // The schema of another module too, so that tables of two modules meet.
     private string Schema() =>
-        _random.Next(3) == 0 ? $"@schema(\"{One(_random.Next(2) == 0 ? Names : Modules)}\") " : "";
+        _random.Next(3) == 0 ? $" @schema(\"{One(_random.Next(2) == 0 ? Names : Modules)}\")" : "";
 
     private string Table() =>
         _random.Next(16) switch
@@ -283,7 +283,7 @@ internal sealed class RandomMigrations(int seed)
             _ => "",
         };
 
-    private string Column() => _random.Next(10) == 0 ? $"@column(\"{One(Names)}\") " : "";
+    private string Column() => _random.Next(10) == 0 ? $" @column(\"{One(Names)}\")" : "";
 
     private string Named() => Seldom() ? $", name: \"{One(Names)}\"" : "";
 
