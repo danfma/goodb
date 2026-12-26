@@ -19,10 +19,12 @@ public sealed class ClientProcessTests
         }
 
         using var client = Process.Start("sleep", "120");
+
         await using var session = await EditorSession.Open(
             new SampleProject(),
             processId: client.Id
         );
+
         await session.OpenDocument("schema.goql", Samples.Schema);
 
         client.Kill();
@@ -41,6 +43,7 @@ public sealed class ClientProcessTests
 
         using var client = Process.Start("sleep", "0");
         await client.WaitForExitAsync();
+
         await using var session = await EditorSession.Open(
             new SampleProject(),
             processId: client.Id

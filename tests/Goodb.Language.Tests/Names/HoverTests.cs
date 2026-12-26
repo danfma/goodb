@@ -60,6 +60,7 @@ public sealed class HoverTests
         await Assert
             .That(hover.Declaration!)
             .StartsWith("@table(\"customers\")\nentity Customer {");
+
         await Assert.That(hover.Declaration!).EndsWith("tags: Set<String>;\n}");
         await Assert.That(hover.Comment).IsEqualTo("Who buys.\nTwo lines.");
     }
@@ -97,6 +98,7 @@ public sealed class HoverTests
         await Assert
             .That(HoverOn(Schema, "Code extending").Declaration)
             .IsEqualTo("scalar Code extending String @max_length(3);");
+
         await Assert
             .That(HoverOn(Schema, "Money =").Declaration)
             .IsEqualTo("alias Money = Decimal;");
@@ -110,7 +112,9 @@ public sealed class HoverTests
         await Assert
             .That(hover.Declaration)
             .IsEqualTo("query by_email(email: String, limit: optional Int)");
+
         await Assert.That(hover.Comment).IsEqualTo("Finds one.");
+
         await Assert
             .That(hover.Signature)
             .IsEqualTo(
@@ -133,6 +137,7 @@ public sealed class HoverTests
             .IsEqualTo(
                 "public global::System.Collections.Generic.IAsyncEnumerable<string?> Fold(string text, global::System.Threading.CancellationToken cancellationToken = default)"
             );
+
         await Assert
             .That(HoverOn(units, "both(").Signature)
             .IsEqualTo(
@@ -159,6 +164,7 @@ public sealed class HoverTests
             .IsEqualTo(
                 "function folded(value: String?): String = postgres::\"lower\", sqlite::\"lower\";"
             );
+
         await Assert.That(called.Comment).IsEqualTo("Without its case.");
         await Assert.That(module.Declaration).IsEqualTo("module shop;");
         await Assert.That(HoverOn(units, "value:").Type).IsEqualTo("String?");
@@ -171,10 +177,13 @@ public sealed class HoverTests
         await Assert.That(HoverOn(Units, "address == email", 0, "email").Type).IsEqualTo("String");
         await Assert.That(HoverOn(Units, "limit: ").Type).IsEqualTo("optional Int");
         await Assert.That(HoverOn(Units, "address = ").Type).IsEqualTo("String");
+
         await Assert
             .That(HoverOn(Units, "address = ").Declaration)
             .IsEqualTo("let address = c.email");
+
         await Assert.That(HoverOn(Units, "placed = ").Type).IsEqualTo("Uuid");
+
         await Assert
             .That(HoverOn(Units, "placed = ").Declaration)
             .IsEqualTo("placed = (insert Order o { o.id = who, o.buyer = who })");
@@ -257,17 +266,19 @@ public sealed class HoverTests
     [Test]
     public async Task A_collection_of_an_ambiguous_entity_names_no_column()
     {
-        List<ProjectFile> files =
-        [
+        var files = new List<ProjectFile>
+        {
             new("/sample/a.goql", "module a;\nentity Part { id: Uuid @primary; owner: Box; }\n"),
             new("/sample/b.goql", "module b;\nentity Part { id: Uuid @primary; owner: Box; }\n"),
             new(
                 "/sample/c.goql",
                 "module c;\nentity Box { id: Uuid @primary; parts: Set<Part>; }\n"
             ),
-        ];
+        };
+
         var names = new NameIndex();
         var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
         var name = names.At(
             "/sample/c.goql",
             files[2].Text.IndexOf("parts", StringComparison.Ordinal)
@@ -295,7 +306,7 @@ public sealed class HoverTests
     // The hover at the start of the marker, or of 'inside' after it.
     private static Hover? Ask(string text, string marker, int skip, string? inside)
     {
-        List<ProjectFile> files = [new("/sample/schema.goql", Schema)];
+        var files = new List<ProjectFile> { new("/sample/schema.goql", Schema) };
         var path = "/sample/schema.goql";
 
         if (!Schema.Contains(text, StringComparison.Ordinal))

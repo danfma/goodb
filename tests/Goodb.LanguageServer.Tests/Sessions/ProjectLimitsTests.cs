@@ -15,10 +15,12 @@ public sealed class ProjectLimitsTests
     public async Task A_project_that_takes_no_file_by_default_is_not_judged(string property)
     {
         var project = new SampleProject();
+
         project.Save(
             "Shop.csproj",
             $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><{property}>false</{property}></PropertyGroup></Project>"
         );
+
         project.Save("wrong.goql", Samples.Broken);
         await using var session = await EditorSession.Open(project);
 
@@ -27,6 +29,7 @@ public sealed class ProjectLimitsTests
 
         await Assert.That(diagnostics).IsEmpty();
         await Assert.That(told.Keys).DoesNotContain("wrong.goql");
+
         await Assert
             .That(Logged(session))
             .Contains("EnableDefaultGoodbItems is false, so the project is not judged");
@@ -36,11 +39,13 @@ public sealed class ProjectLimitsTests
     public async Task A_project_that_takes_its_goql_files_by_default_is_judged()
     {
         var project = new SampleProject();
+
         project.Save(
             "Shop.csproj",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><EnableDefaultItems>false</EnableDefaultItems>"
                 + "<EnableDefaultGoodbItems>true</EnableDefaultGoodbItems></PropertyGroup></Project>"
         );
+
         await using var session = await EditorSession.Open(project);
 
         var diagnostics = await session.OpenDocument("units.goql", Samples.Unit);

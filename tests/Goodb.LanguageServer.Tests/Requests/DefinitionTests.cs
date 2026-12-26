@@ -28,9 +28,11 @@ public sealed class DefinitionTests
         var answer = await session.At(Definition, "units.goql", "name\n");
 
         var found = answer["result"]!;
+
         await Assert
             .That(found["uri"]!.GetValue<string>())
             .IsEqualTo(session.Project.UriOf("schema.goql"));
+
         await Assert.That(EditorSession.RangeOf(found)).IsEqualTo("5:2-5:6");
     }
 

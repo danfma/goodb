@@ -19,7 +19,7 @@ internal static class HoverText
 
     private static string Of(Hover hover, bool isMarkdown)
     {
-        List<string> parts = [];
+        var parts = new List<string>();
 
         if (hover.Declaration is { } declaration)
         {

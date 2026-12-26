@@ -50,6 +50,7 @@ public sealed class CSharpLexicalRulesTests
             .GetContextualKeywordKinds()
             .Select(SyntaxFacts.GetText)
             .ToList();
+
         var ours = CSharpLexicalRules.ContextualKeywords;
 
         await Assert.That(contextual).IsNotEmpty();

@@ -61,7 +61,7 @@ internal sealed class NameIndex(
     /// <summary>The name written at a place of a file: the one that holds it, or else the one that ends there.</summary>
     public Name? At(string filePath, int offset)
     {
-        Name? ended = null;
+        var ended = default(Name?);
 
         foreach (var name in Of(filePath))
         {

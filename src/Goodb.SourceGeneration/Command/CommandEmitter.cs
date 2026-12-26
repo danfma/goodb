@@ -134,12 +134,14 @@ internal static class CommandEmitter
         if (shape.Kind == ReturningKind.Projection)
         {
             var members = shape.Members.Select(x => x.Name).ToArray();
+
             var fields = members.Select(m =>
             {
                 var prop = entity.Properties.First(x => x.Name == m);
                 var type = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
                 return $"{type} {Naming.ToPascalCase(m)}";
             });
+
             var args = members.Select(
                 (m, i) =>
                 {
@@ -150,6 +152,7 @@ internal static class CommandEmitter
                     return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
                 }
             );
+
             return (
                 clr,
                 $"static reader => new {clr}({string.Join(", ", args)})",

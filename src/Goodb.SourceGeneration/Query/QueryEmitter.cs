@@ -180,6 +180,7 @@ internal static class QueryEmitter
             var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
             return $"{clr} {Naming.ToPascalCase(field)}";
         });
+
         return $"public sealed record {resultType}({string.Join(", ", fields)});";
     }
 
