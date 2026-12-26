@@ -1,5 +1,6 @@
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Protocol;
+using Goodb.LanguageServer.Workspaces;
 
 namespace Goodb.LanguageServer.Sessions;
 
@@ -9,6 +10,9 @@ namespace Goodb.LanguageServer.Sessions;
 /// </summary>
 internal static class DocumentParameters
 {
+    // The type of a change of a file that neither came nor went.
+    private const int Changed = 2;
+
     /// <summary>The names of the encodings that the client offers; none from an old client, which knows only one.</summary>
     public static List<string> ReadEncodings(JsonValue initialization)
     {
@@ -48,17 +52,19 @@ internal static class DocumentParameters
     public static DocumentVersion ReadVersion(JsonValue parameters) =>
         DocumentVersion.From(parameters.Property("textDocument"u8).Property("version"u8).Integer());
 
-    /// <summary>The files that changed on the disk, whether they are new, other or gone.</summary>
-    public static List<DocumentUri> ReadChangedFiles(JsonValue parameters)
+    /// <summary>What changed on the disk.</summary>
+    public static List<DiskChange> ReadDiskChanges(JsonValue parameters)
     {
-        var files = new List<DocumentUri>();
+        var changes = new List<DiskChange>();
 
         foreach (var change in parameters.Property("changes"u8))
         {
-            files.Add(ReadUri(change));
+            changes.Add(
+                new DiskChange(ReadUri(change), change.Property("type"u8).Integer() != Changed)
+            );
         }
 
-        return files;
+        return changes;
     }
 
     public static List<ContentChange> ReadChanges(JsonValue parameters)

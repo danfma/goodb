@@ -12,6 +12,8 @@ internal interface IProjectStore
     /// <summary>The paths of the files that the build of the project takes, in ordinal order.</summary>
     IReadOnlyList<string> FilesOf(ProjectBuild project);
 
+    bool IsFolder(string path);
+
     /// <summary>The text of a file; <see langword="null"/> when it is not there or cannot be read.</summary>
     string? Read(string path);
 }

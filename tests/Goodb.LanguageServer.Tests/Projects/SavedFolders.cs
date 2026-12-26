@@ -30,7 +30,16 @@ internal sealed class SavedFolders : IProjectStore
     }
 
     public ProjectBuild BuildOf(ProjectFolder folder) =>
-        new(folder, NamingConvention.SnakeCase, ChecksMigrations: true);
+        new(
+            folder,
+            NamingConvention.SnakeCase,
+            ChecksMigrations: true,
+            RootNamespace: "Shop",
+            HasWebAssets: false
+        );
+
+    public bool IsFolder(string path) =>
+        Files.Keys.Any(x => x.StartsWith(path + "/", StringComparison.Ordinal));
 
     public IReadOnlyList<string> FilesOf(ProjectBuild project)
     {

@@ -24,7 +24,10 @@ internal sealed class WorkspaceDiagnosis(
     /// <exception cref="OperationCanceledException">The token was cancelled, and nothing was told.</exception>
     public void Run(WorkspaceState state, CancellationToken cancellationToken)
     {
-        if (state.DiskRevision != _lookedAt)
+        if (
+            state.DiskRevision != _lookedAt
+            || state.Moved.Any(x => _projects.Values.Any(project => project.IsReachedBy(x.Path)))
+        )
         {
             Reload();
         }

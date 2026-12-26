@@ -5,14 +5,18 @@ namespace Goodb.LanguageServer.Workspaces;
 /// <summary>What there is to diagnose at one moment. A change makes another.</summary>
 /// <param name="Open">The documents that the client has open.</param>
 /// <param name="Closed">The documents that were closed since the last state that was diagnosed.</param>
+/// <param name="Moved">
+/// What came to the disk or left it since then and is not a file that is read by its name: a folder, maybe.
+/// </param>
 /// <param name="DiskRevision">Another number when a file of a project may have changed on the disk.</param>
 internal sealed record WorkspaceState(
     IReadOnlyList<Document> Open,
     IReadOnlyList<DocumentUri> Closed,
+    IReadOnlyList<DocumentUri> Moved,
     DiskRevision DiskRevision
 )
 {
-    public static readonly WorkspaceState Empty = new([], [], DiskRevision.First);
+    public static readonly WorkspaceState Empty = new([], [], [], DiskRevision.First);
 
     public Document? Find(DocumentUri uri) => Open.FirstOrDefault(x => x.Uri == uri);
 
@@ -30,17 +34,22 @@ internal sealed record WorkspaceState(
             Closed = [.. Closed.Append(uri).Distinct()],
         };
 
-    /// <summary>The state from which the next one starts, once this one was handed over to be diagnosed.</summary>
-    public WorkspaceState HandedOver() => Closed.Count == 0 ? this : this with { Closed = [] };
+    public WorkspaceState WithMoved(IReadOnlyList<DocumentUri> moved) =>
+        moved.Count == 0 ? this : this with { Moved = [.. Moved.Union(moved)] };
 
-    /// <summary>This state in place of an earlier one that is not going to be diagnosed.</summary>
+    public WorkspaceState WithChangedDisk() => this with { DiskRevision = DiskRevision.Next() };
+
+    /// <summary>The state from which the next one starts, once this one was handed over to be diagnosed.</summary>
+    public WorkspaceState HandedOver() =>
+        Closed.Count == 0 && Moved.Count == 0 ? this : this with { Closed = [], Moved = [] };
+
+    /// <summary>This state in place of an earlier one that is not going to be diagnosed, or was given up.</summary>
     public WorkspaceState InPlaceOf(WorkspaceState passedOver) =>
-        passedOver.Closed.Count == 0
+        passedOver.Closed.Count == 0 && passedOver.Moved.Count == 0
             ? this
             : this with
             {
                 Closed = [.. passedOver.Closed.Union(Closed)],
+                Moved = [.. passedOver.Moved.Union(Moved)],
             };
-
-    public WorkspaceState WithChangedDisk() => this with { DiskRevision = DiskRevision.Next() };
 }
