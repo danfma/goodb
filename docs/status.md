@@ -45,8 +45,8 @@ Goodb is early project code. This page says what exists in the repository today 
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
-| Migrations engine (`Goodb.Migrations`): create, apply, baseline, status, dry run | **Partial** | Applies and baselines on PostgreSQL only; SQLite gets a dry run. Forward only. |
-| `goodb` command-line tool | **Partial** | `create` and `status` read the schema of the compiled project; `apply` and `baseline` are for PostgreSQL. See [migrations](guides/migrations.md). |
+| Migrations engine (`Goodb.Migrations`): create, apply, status, script, rebase, lock, baseline, mark | **Implemented** | `.goml` files, on PostgreSQL and SQLite. Forward only. |
+| `goodb` command-line tool | **Implemented** | `create` and `status` read the schema of the compiled project; the other commands work from the migration files. See [migrations](guides/migrations.md). |
 | Syntax highlighting for Zed | **Implemented** | Under `tooling/`. |
 | Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written, and the colors of the names of `.goql` files; nothing else yet. Started by the Zed extension. See [the guide](guides/language-server-zed.md). |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |

@@ -100,7 +100,8 @@ What the ports still leave, now that SQLite is behind them:
 ## Phases
 
 In the specification: [Phases](spec.md#phases), with the files, types and tests of pieces A, C, D and E. Each piece is
-test first and ends green on both databases.
+test first and ends green on both databases. H, the switch of the commands to the new engine and the removal of the JSON
+one, is done: [Piece H](spec.md#piece-h).
 
 The random-schema harness of the earlier migration work (two schemas, migrate A to B, compare the catalog with a created B)
 should be rewritten as a test of pieces F, G and I: the person's edits aside, it is the check of SC-001 and SC-002.

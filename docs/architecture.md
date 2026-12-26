@@ -75,7 +75,7 @@ The stable kernel is grouped by capability rather than generic "ports" terminolo
   `KeyedSet<T>`, the set that a query returns.
 - `Providers`: data source, database session, SQL dialect/provider contracts.
 - `Mapping`: type binding registries.
-- `Migrations`: migration storage contracts.
+- `Migrations`: the snapshot of the schema that generated code registers.
 - `Native`: provider-native functions and signatures.
 
 ## Generation Pipeline

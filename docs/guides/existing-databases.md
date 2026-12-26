@@ -118,32 +118,22 @@ goodb migration create --name init
 goodb migration baseline --connection "Host=…;Database=…"
 ```
 
-The same from your own code, where the generated schema is registered. `Current` holds only the assemblies whose module
-initializer has run, so a schema in a library that your code has not used yet is missing from it; the tool runs them all:
+The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQL, `goodb_migration_history` on SQLite.
+`--through <n>` records the migrations up to that number; without it, the first one.
 
-```csharp
-MigrationRunner.Create(SchemaSnapshotRegistry.Current!, "migrations", "init");
+- It **refuses** (`ORM250`), changing nothing, when the history already has a migration, or when a table or a column that
+  those migrations give is not in the database. The message names each one. Names are compared exactly, case included, and a
+  view is not a table.
+- It **lists**, without refusing, the constraints that it does not find by name, such as a foreign key that is there under
+  another name, or is not there at all. No later migration creates them. A later migration that renames or removes a `check`,
+  a `unique` or a key looks for it by name (a `unique` or a key also by its columns), and fails when it finds none.
+- It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.
+- Rows are not read, and `sql` and data statements of the recorded files do not run.
 
-await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
-var result = await MigrationRunner.BaselineAsync(dataSource, "migrations");
-```
+After it, `status` and `apply` go on from the next migration.
 
-The baseline writes only the history table, `goodb_migration_history`.
-
-- It **refuses**, changing nothing, when the history already has a migration, or when a table or a column of the first
-  migration is not in the database. The message names each one. Names are compared exactly, case included, and a view is not a
-  table.
-- It **lists**, without refusing, the constraints of the migration that it does not find by name, such as a foreign key that is
-  there under another name, or is not there at all. No later migration creates them. A later migration that drops or changes
-  one of them fails, so either add it by hand under that name or give its name in the schema with `name:`. The name of a foreign
-  key is `{table}_{column}_fkey` and cannot be chosen.
-- It **does not compare** types, nullability or defaults of the columns, nor what a constraint says. The primary key declared on
-  a member is not looked for.
-- Rows are not read. Rows that refer to nothing stay as they are.
-
-After it, `status` and `apply` go on from the second migration.
-
-The baseline is for PostgreSQL, as `apply` is. SQLite gets a message that says so.
+A database that an earlier version of Goodb migrated has a history of another shape (`ORM246`): drop that table, write the
+first migration and record it with `baseline`.
 
 ## What Is Not Possible Yet
 
