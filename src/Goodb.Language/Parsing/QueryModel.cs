@@ -274,12 +274,19 @@ internal sealed record QueryParameter(
     /// holds (040). Null for every other parameter.
     /// </summary>
     public LocationInfo? EntityTypeLocation { get; init; }
+
+    /// <summary>The module whose entity of that name the parameter holds a key of; null for any other parameter.</summary>
+    public string? KeyModule { get; init; }
 }
 
 /// <summary>An order-by term.</summary>
 /// <param name="Key">What the rows are sorted by.</param>
 /// <param name="Descending">Whether the term is descending.</param>
-internal sealed record OrderTerm(Expression Key, bool Descending);
+internal sealed record OrderTerm(Expression Key, bool Descending)
+{
+    /// <summary>The module whose entity of that name the parameter holds a key of; null for any other parameter.</summary>
+    public string? KeyModule { get; init; }
+}
 
 /// <summary>A <c>skip</c> or <c>take</c>: an integer literal or a parameter.</summary>
 /// <param name="Parameter">The parameter, or null for a literal.</param>

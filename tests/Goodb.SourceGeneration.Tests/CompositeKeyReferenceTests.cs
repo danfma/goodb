@@ -218,8 +218,20 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
     }
 
+    // The unit is of a module that has a 'K' of its own, and the row is of another module.
     [Test]
-    public async Task A_key_of_the_entity_of_that_name_in_another_module_is_not_written()
+    [Arguments(
+        "mutation m(k: K) { update U u where u.id == 1 set { u.k = k } }",
+        "takes a key of 'K'"
+    )]
+    [Arguments(
+        "query q(k: K) { from u in U where u.k == k select u }",
+        "with a key of the same entity"
+    )]
+    public async Task A_key_of_the_entity_of_that_name_in_another_module_is_not_taken(
+        string unit,
+        string expected
+    )
     {
         var result = GeneratorTestHarness
             .CreateDriver(
@@ -229,14 +241,18 @@ public sealed class CompositeKeyReferenceTests
                 ),
                 new TestAdditionalText(
                     "schema/two.goql",
-                    "module two;\n@primary(a, b) entity K { a: Int; b: Int; }\n"
-                        + "mutation m(k: K) { update one::U u where u.id == 1 set { u.k = k } }"
+                    "module two;\n@primary(a, b) entity K { a: Int; b: Int; }\n" + unit
                 )
             )
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 
-        await Assert.That(result.Diagnostics).IsNotEmpty();
+        var messages = result
+            .Diagnostics.Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+            .ToList();
+
+        await Assert.That(messages.Count).IsEqualTo(1);
+        await Assert.That(messages[0]).Contains(expected);
     }
 
     [Test]
