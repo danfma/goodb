@@ -50,6 +50,11 @@ internal sealed record QueryModel(
     /// <summary>Where the group that holds it is named (022).</summary>
     public LocationInfo? GroupLocation { get; init; }
 
+    /// <summary>
+    /// Every parameter of the list, those of a type that is none as well, for the rules that do not read the type.
+    /// </summary>
+    public IEnumerable<QueryParameter> DeclaredParameters => Parameters.Concat(Unfinished.Untyped);
+
     /// <summary>Whether a query without <c>from</c> selects one value rather than named ones (042).</summary>
     public bool SelectsOneValue { get; init; }
 

@@ -64,7 +64,7 @@ internal sealed class ClausePlanner(
         scope.Joins = stages.Current.FilterJoins;
 
         stages.Current.Where.AddRange(
-            WhereClauses.Translate([clause], scope, context.Query.Parameters)
+            WhereClauses.Translate([clause], scope, [.. context.Query.DeclaredParameters])
         );
     }
 
@@ -293,7 +293,7 @@ internal sealed class ClausePlanner(
             bound.Parameter is null ? [] : [bound.Parameter],
             keyword + " " + written,
             scope,
-            context.Query.Parameters
+            [.. context.Query.DeclaredParameters]
         );
 
         if (bound.Parameter is not { } parameter)
@@ -352,7 +352,7 @@ internal sealed class ClausePlanner(
     {
         foreach (var used in expression.DescendantsAndSelf().OfType<ParameterExpression>())
         {
-            if (context.Query.Parameters.Any(x => x.Name == used.Name && x.IsOptional))
+            if (context.Query.DeclaredParameters.Any(x => x.Name == used.Name && x.IsOptional))
             {
                 scope.Invalid(
                     used.Location,

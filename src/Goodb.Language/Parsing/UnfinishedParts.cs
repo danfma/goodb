@@ -13,6 +13,12 @@ internal sealed record UnfinishedParts(bool Parameters, CutShortEnd? End)
 {
     public static UnfinishedParts None { get; } = new(false, null);
 
+    /// <summary>
+    /// Those left out for their type, which is none. The rules that do not read the type are asked about them all the
+    /// same.
+    /// </summary>
+    public EquatableArray<QueryParameter> Untyped { get; init; }
+
     /// <summary>Whether neither a parameter nor the end of the unit is missing.</summary>
     public bool IsNothing => !Parameters && End is null;
 }

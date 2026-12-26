@@ -22,7 +22,7 @@ internal static class WriteFilter
     public static IReadOnlyList<SqlExpr> Translate(
         IEnumerable<WhereClause> clauses,
         UnitScope scope,
-        EquatableArray<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters
     )
     {
         var translator = new PredicateTranslator(scope);
@@ -65,7 +65,7 @@ internal static class WriteFilter
     private static void CheckWhen(
         WhereClause clause,
         UnitScope scope,
-        EquatableArray<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters
     ) =>
         WhereClauses.CheckGuards(
             clause.When,
