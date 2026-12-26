@@ -667,10 +667,9 @@ internal sealed class SchemaParser
 
             // What is said of an annotation before the base is that it goes after it, as the new text has it.
             _tokens.Suggestions.Add(
-                Suggestion(
+                new RemovedFormSuggestion(
                     location,
-                    nameToken,
-                    declared.All,
+                    DeclarationSpan(nameToken, declared.All),
                     [
                         .. ReplacementText.LeftOutOfScalar(held),
                         .. beforeBase.Select(x => x.Location.TextSpan),
@@ -864,7 +863,7 @@ internal sealed class SchemaParser
         void WaitToReport(string removed, RemovedBlock block)
         {
             var held = HeldTo(block, name, valueType);
-            var declaration = _tokens.SpanFrom(nameToken.Start);
+            var declaration = DeclarationSpan(nameToken, annotations.All);
             var isReference = valueType is null;
 
             members.Reports.Add(takes =>
@@ -962,10 +961,30 @@ internal sealed class SchemaParser
 
         var declared = _collections.Declare(member, options, removed);
 
+        var declaration = _tokens.SpanFrom(
+            all.Select(x => x.Location.TextSpan.Start)
+                .Append(reference.NameLocation!.TextSpan.Start)
+                .Min()
+        );
+
+        _tokens.Suggestions.AddRange(
+            removed.Select(x => new RemovedFormSuggestion(x.Location, declaration, []))
+        );
+
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
             var location = _tokens.LocationOf(_tokens.Current);
             ReadRemovedBlock();
+
+            // The new text has none of the annotations.
+            _tokens.Suggestions.Add(
+                new RemovedFormSuggestion(
+                    location,
+                    declaration,
+                    [.. all.Select(x => x.Location.TextSpan)]
+                )
+            );
+
             ReportRemoved(location, "{ … }", ReplacementText.OfCollection(name, type));
         }
         else
@@ -1128,17 +1147,11 @@ internal sealed class SchemaParser
         ParserNames? said = null
     ) => new SchemaParser(filePath, text, names, takes, takesOverEntity, said).ParseSchema();
 
-    private RemovedFormSuggestion Suggestion(
-        LocationInfo reported,
-        Token name,
-        IReadOnlyList<Annotation> annotations,
-        IReadOnlyList<TextSpan> leftOut
-    )
-    {
-        var first = annotations.Select(x => x.Location.TextSpan.Start).Append(name.Start).Min();
-
-        return new RemovedFormSuggestion(reported, _tokens.SpanFrom(first), leftOut);
-    }
+    // From the first of the annotations, which may stand in front, to what was read last.
+    private TextSpan DeclarationSpan(Token name, IReadOnlyList<Annotation> annotations) =>
+        _tokens.SpanFrom(
+            annotations.Select(x => x.Location.TextSpan.Start).Append(name.Start).Min()
+        );
 
     private static void AddEntity(EntityModel? entity, List<EntityModel> entities)
     {

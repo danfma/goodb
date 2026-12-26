@@ -105,13 +105,23 @@ internal static class SchemaReader
             );
         }
 
+        var written = RemovedFormSuggestion.Held(
+            diagnostics,
+            parse.Suggestions,
+            alsoWrong: parse.Suggestions.Count == 0 || parse.LeavesMembersOut
+                ? []
+                : ColumnNameRules.Problems(
+                    parse.Entities,
+                    ReferenceTargets.Of(parse.Entities),
+                    convention
+                )
+        );
+
         return new SchemaModel(
             parse.ModuleName,
             filePath,
             new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([
-                .. RemovedFormSuggestion.Held(diagnostics, parse.Suggestions),
-            ]),
+            new EquatableArray<DiagnosticInfo>([.. written]),
             parse.ModuleSchema
         )
         {

@@ -5,7 +5,8 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>
 /// The declaration that an <c>ORM105</c> writes anew. The new text says what the old one says, so what else is wrong with
-/// the declaration would be refused in it too, and then no text is suggested.
+/// the declaration would be refused in it too, and then no text is suggested. It is judged by what is wrong with its
+/// file: what only the files of a project say together is not known yet.
 /// </summary>
 /// <param name="Reported">Where the <c>ORM105</c> stands.</param>
 /// <param name="Declaration">The text of the declaration that is written anew.</param>
@@ -22,9 +23,13 @@ internal sealed record RemovedFormSuggestion(
         "the annotations in their place once what else is wrong with the declaration is fixed";
 
     /// <summary>The diagnostics, without the text of each suggestion that would be refused.</summary>
+    /// <param name="diagnostics">What is told of the file.</param>
+    /// <param name="suggestions">The declarations that an <c>ORM105</c> of it writes anew.</param>
+    /// <param name="alsoWrong">What is wrong with the file that is told later.</param>
     public static IReadOnlyList<DiagnosticInfo> Held(
         IReadOnlyList<DiagnosticInfo> diagnostics,
-        IReadOnlyList<RemovedFormSuggestion> suggestions
+        IReadOnlyList<RemovedFormSuggestion> suggestions,
+        IEnumerable<DiagnosticInfo> alsoWrong
     )
     {
         if (suggestions.Count == 0)
@@ -33,6 +38,7 @@ internal sealed record RemovedFormSuggestion(
         }
 
         var errors = diagnostics
+            .Concat(alsoWrong)
             .Where(x => x.IsError && x.Descriptor != DiagnosticDescriptors.RemovedDeclarationSyntax)
             .Select(x => x.Location)
             .OfType<LocationInfo>()

@@ -404,4 +404,35 @@ public sealed class RemovedFormSuggestionTests
             .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
             .Contains("'a: Int @min(0);'");
     }
+
+    // What is wrong with an annotation in front of the member is wrong in the new text too, which keeps it.
+    [Test]
+    [Arguments("@max_length(3) o: Int { constraint min(0); }", "@max_length")]
+    [Arguments("@max_length(3) o: Int concurrency;", "@max_length")]
+    [Arguments("a: Int; b: Int { annotation column(\"a\"); }", "@column")]
+    [Arguments("a: Set<E?> { }", "Set<E?>")]
+    public async Task What_is_refused_beside_the_old_form_is_not_suggested(
+        string members,
+        string suggestion
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {members} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain(suggestion);
+        await Assert.That(removed).Contains("once what else is wrong");
+    }
+
+    [Test]
+    public async Task A_removed_option_of_a_member_that_is_not_there_is_not_suggested()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity L { id: Int @primary; e: E; } "
+                + $"entity E {{ {Id} @order_by(nope) lines: List<L>; }}"
+        );
+
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain("order: nope");
+    }
 }
