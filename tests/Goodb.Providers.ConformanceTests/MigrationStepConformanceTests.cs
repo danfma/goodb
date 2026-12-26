@@ -211,7 +211,7 @@ public sealed class MigrationStepConformanceTests
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
-        ).ApplyAsync(directory.Sequence);
+        ).ApplyAsync(directory);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
         await Assert.That(report.Refusal.Message).Contains("SELECT child.*");
@@ -383,12 +383,12 @@ public sealed class MigrationStepConformanceTests
             "1"
         );
 
-        var refused = await applier.ApplyAsync(directory.Sequence);
+        var refused = await applier.ApplyAsync(directory);
 
         await Assert.That(refused.Refusal!.Code).IsEqualTo("ORM245");
         await Assert.That(refused.Refusal.Message).Contains("customer_id");
 
-        var allowed = await applier.ApplyAsync(directory.Sequence, allowDestructive: true);
+        var allowed = await applier.ApplyAsync(directory, allowDestructive: true);
 
         await Assert.That(allowed.Refusal).IsNull();
         await ShouldHoldAsync(directory, database.ConnectionString);
@@ -557,10 +557,7 @@ public sealed class MigrationStepConformanceTests
         );
     }
 
-    private static async Task ShouldHoldAsync(
-        TranslatedDirectory directory,
-        string connectionString
-    )
+    private static async Task ShouldHoldAsync(PreparedDirectory directory, string connectionString)
     {
         var final = directory.InFileOrder.Replay.Final;
         await using var created = await CreatedAsync(final);
@@ -580,7 +577,7 @@ public sealed class MigrationStepConformanceTests
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
-        ).ApplyAsync(directory.Sequence, allowDestructive: true);
+        ).ApplyAsync(directory, allowDestructive: true);
 
         await Assert.That(report.Refusal?.Message).IsNull();
         await ShouldHoldAsync(directory, database.ConnectionString);

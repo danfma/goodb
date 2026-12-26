@@ -345,12 +345,10 @@ internal sealed class ReplayedDatabase
             new OnDemandList<SchemaModel>(() => modules.Select(x => x.Model)),
             new OnDemandList<KeptColumn>(() => columns.Values),
             new OnDemandList<KeptEntity>(() => entities.Values),
-            new OnDemandList<KeptModule>(() => keptModules.Values)
+            new OnDemandList<KeptModule>(() => keptModules.Values),
+            new OnDemandList<EntityIdentity>(() => modules.SelectMany(x => x.Identities))
         )
         {
-            Identities = new OnDemandList<EntityIdentity>(() =>
-                modules.SelectMany(x => x.Identities)
-            ),
             Targets = new OnDemandList<ReferenceTarget>(() =>
                 TargetsOf(modules.SelectMany(x => x.Identities), entities.Values, bindings)
             ),

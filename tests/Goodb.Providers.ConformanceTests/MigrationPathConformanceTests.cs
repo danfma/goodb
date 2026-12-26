@@ -81,14 +81,20 @@ public sealed class MigrationPathConformanceTests
             var sequence = MigrationSequence.Of([.. migrations.Take(i + 1)]);
             var before = i == 0 ? [] : path.Tables[i - 1];
             var values = await ValuesAsync(database, before);
-            var report = await applier.ApplyAsync(sequence, allowDestructive: true);
+            var report = await applier.ApplyAsync(
+                HandMadeMigrations.Of(sequence),
+                allowDestructive: true
+            );
 
             if (report.Refusal is { Code: "ORM244" })
             {
                 // The rows refuse, which is as it should be; over empty tables nothing does.
                 await EmptyAsync(database, before);
                 values = [];
-                report = await applier.ApplyAsync(sequence, allowDestructive: true);
+                report = await applier.ApplyAsync(
+                    HandMadeMigrations.Of(sequence),
+                    allowDestructive: true
+                );
             }
 
             if (report.Refusal is { } refusal)

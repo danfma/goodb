@@ -328,7 +328,7 @@ public sealed class MigrationSafetyConformanceTests
             database.DataSource,
             ToolVersion,
             other
-        ).ApplyAsync(MigrationSequence.Of([migration]));
+        ).ApplyAsync(HandMadeMigrations.Of([migration]));
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0001_create"]);
@@ -441,7 +441,7 @@ public sealed class MigrationSafetyConformanceTests
             PostgreSqlMigrationDatabase.Instance,
             dataSource,
             ToolVersion
-        ).ApplyAsync(MigrationSequence.Of(migrations));
+        ).ApplyAsync(HandMadeMigrations.Of(migrations));
     }
 
     // A migration that leaves in its session all that a session holds, and one that writes down what it finds.

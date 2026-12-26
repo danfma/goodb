@@ -1,7 +1,9 @@
 using System.Text.RegularExpressions;
 using Goodb.Language.Tests.Replay;
 using Goodb.Language.Tests.Replay.Model;
+using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -24,7 +26,7 @@ internal sealed class MigrationPath
     private MigrationPath(
         IReadOnlyList<string> texts,
         IReadOnlyList<IReadOnlyList<PathTable>> tables,
-        TranslatedDirectory directory
+        PreparedDirectory directory
     )
     {
         Texts = texts;
@@ -37,7 +39,7 @@ internal sealed class MigrationPath
     /// <summary>The tables of the model after each migration.</summary>
     public IReadOnlyList<IReadOnlyList<PathTable>> Tables { get; }
 
-    public TranslatedDirectory Directory { get; }
+    public PreparedDirectory Directory { get; }
 
     /// <param name="seed">Which path.</param>
     public static MigrationPath Of(int seed)
@@ -47,7 +49,7 @@ internal sealed class MigrationPath
         var model = new SchemaByIdentity();
         var texts = new List<string>();
         var tables = new List<IReadOnlyList<PathTable>>();
-        var directory = default(TranslatedDirectory);
+        var directory = default(PreparedDirectory);
         var first = "create module m; create module n;";
 
         for (var attempt = 0; attempt < Attempts && texts.Count < Longest; attempt++)
@@ -60,22 +62,23 @@ internal sealed class MigrationPath
                 continue;
             }
 
-            var reading = TranslatedDirectory.From(
-                LanguageMigrations.Files([.. texts, text]),
-                PostgreSqlMigrationDatabase.Instance.Changes
-            );
+            var reading = ReadableDirectory.From(LanguageMigrations.Files([.. texts, text]));
 
-            if (
-                reading.Directory is not { } read
-                || read.InFileOrder.Migrations.Any(x => x.Unwritable is not null)
-            )
+            if (reading.Directory is not { } readable)
+            {
+                continue;
+            }
+
+            var read = PreparedDirectory.Of(readable, PostgreSqlMigrationDatabase.Instance);
+
+            if (read.InFileOrder.Migrations.Any(x => x.Unwritable is not null))
             {
                 continue;
             }
 
             texts.Add(text);
             directory = read;
-            model.Apply(read.Files[^1].File);
+            model.Apply(readable.Files[^1].File);
             tables.Add(TablesOf(model));
         }
 

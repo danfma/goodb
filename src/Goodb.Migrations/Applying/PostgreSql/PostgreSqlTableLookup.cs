@@ -1,0 +1,208 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
+using Goodb.Migrations.Translation;
+using Goodb.Migrations.Translation.PostgreSql;
+
+namespace Goodb.Migrations.Applying.PostgreSql;
+
+/// <summary>
+/// Looks in a PostgreSQL database for the tables of a replayed schema (031, "baseline"). Names are compared exactly, as
+/// the generated SQL quotes them, and cut to 63 bytes, as PostgreSQL cuts them. Types are not compared.
+/// </summary>
+internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
+{
+    private const string OfTable =
+        "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+        + "WHERE n.nspname = coalesce(nullif($1, '')::name, current_schema()) AND c.relname = $2::name ";
+
+    private const string Table =
+        "SELECT c.relname::text FROM pg_catalog.pg_class c "
+        + OfTable
+        + "AND c.relkind IN ('r', 'p', 'f')";
+
+    private const string Column =
+        "SELECT a.attname::text FROM pg_catalog.pg_attribute a "
+        + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
+        + OfTable
+        + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
+
+    private const string Constraint =
+        "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
+        + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
+        + OfTable
+        + "AND k.conname = $3::name";
+
+    private const string ForeignKeyOver =
+        "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
+        + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
+        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (k.conkey) "
+        + OfTable
+        + "AND k.contype = 'f' AND a.attname = $3::name";
+
+    /// <inheritdoc/>
+    public async ValueTask<TableFindings> LookForAsync(
+        PhysicalTable table,
+        bool isLive,
+        IReadOnlySet<string> keptColumns,
+        CancellationToken cancellationToken
+    )
+    {
+        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+
+        if (!await IsThereAsync(looked, cancellationToken).ConfigureAwait(false))
+        {
+            return isLive
+                ? new TableFindings([$"table {looked}"], [])
+                : new TableFindings([], [$"The kept table {looked} is not there."]);
+        }
+
+        var missing = new List<string>();
+        var notes = new List<string>();
+
+        foreach (var (_, column) in table.Columns)
+        {
+            var isKept = !isLive || keptColumns.Contains(column.Name);
+
+            var isThere = await HasColumnAsync(looked, column.Name, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!isThere && isKept)
+            {
+                notes.Add($"The kept column \"{column.Name}\" of {looked} is not there.");
+            }
+            else if (!isThere)
+            {
+                missing.Add($"column \"{column.Name}\" of {looked}");
+            }
+            else if (isKept)
+            {
+                notes.AddRange(
+                    await ForeignKeysLeftAsync(looked, column.Name, cancellationToken)
+                        .ConfigureAwait(false)
+                );
+            }
+        }
+
+        if (isLive)
+        {
+            notes.AddRange(
+                await ConstraintsLackingAsync(looked, table, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
+        return new TableFindings(missing, notes);
+    }
+
+    private async ValueTask<bool> IsThereAsync(
+        LookedTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var found = await FoundAsync(Table, [table.Schema, table.Name], cancellationToken)
+            .ConfigureAwait(false);
+
+        return found.Count > 0;
+    }
+
+    private async ValueTask<bool> HasColumnAsync(
+        LookedTable table,
+        string column,
+        CancellationToken cancellationToken
+    )
+    {
+        var found = await FoundAsync(Column, [table.Schema, table.Name, column], cancellationToken)
+            .ConfigureAwait(false);
+
+        return found.Count > 0;
+    }
+
+    // Those that a kept column still has, which nothing removes by itself.
+    private async ValueTask<IEnumerable<string>> ForeignKeysLeftAsync(
+        LookedTable table,
+        string column,
+        CancellationToken cancellationToken
+    )
+    {
+        var keys = await FoundAsync(
+                ForeignKeyOver,
+                [table.Schema, table.Name, column],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return keys.Select(x =>
+            $"The foreign key \"{x}\" is still on the kept column \"{column}\" of {table}: "
+            + $"nothing removes it but 'remove constraint \"{x}\"' in a new migration."
+        );
+    }
+
+    private async ValueTask<IReadOnlyList<string>> ConstraintsLackingAsync(
+        LookedTable table,
+        PhysicalTable expected,
+        CancellationToken cancellationToken
+    )
+    {
+        var names = PostgreSqlTranslation
+            .Instance.ConstraintsKept(expected)
+            .Select(x => x.Name)
+            .Concat(expected.ForeignKeys.Select(x => x.Definition.Name));
+
+        var notes = new List<string>();
+
+        foreach (var constraint in names)
+        {
+            var found = await FoundAsync(
+                    Constraint,
+                    [table.Schema, table.Name, constraint],
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (found.Count == 0)
+            {
+                notes.Add($"No constraint of {table} has the name \"{constraint}\".");
+            }
+        }
+
+        return notes;
+    }
+
+    private async ValueTask<IReadOnlyList<string>> FoundAsync(
+        string sql,
+        string[] names,
+        CancellationToken cancellationToken
+    )
+    {
+        var statement = new PreparedStatement(
+            sql,
+            writer =>
+            {
+                for (var i = 0; i < names.Length; i++)
+                {
+                    writer.Write(i + 1, names[i]);
+                }
+            }
+        );
+
+        var found = new List<string>();
+
+        var rows = session.QueryAsync(
+            statement,
+            static reader => reader.GetValue<string>(0),
+            cancellationToken
+        );
+
+        await foreach (var row in rows.ConfigureAwait(false))
+        {
+            found.Add(row);
+        }
+
+        return found;
+    }
+
+    private sealed record LookedTable(string Schema, string Name)
+    {
+        public override string ToString() => $"\"{Schema}\".\"{Name}\"";
+    }
+}

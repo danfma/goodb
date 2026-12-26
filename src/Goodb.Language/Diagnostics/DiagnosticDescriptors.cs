@@ -1670,6 +1670,13 @@ internal sealed record DiagnosticInfo(
 {
     public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
 
+    /// <summary>
+    /// Whether it is an error other than a <c>todo</c> that is left, which is work to do in a file that may be read and
+    /// written all the same.
+    /// </summary>
+    public bool IsErrorBesidesTodo =>
+        IsError && Descriptor != DiagnosticDescriptors.UndecidedChange;
+
     /// <summary>The message of the descriptor with its arguments.</summary>
     public string Message =>
         string.Format(

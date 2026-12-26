@@ -313,7 +313,10 @@ public sealed class RandomMigrationRunConformanceTests
                     PostgreSqlMigrationDatabase.Instance,
                     dataSource,
                     ToolVersion
-                ).ApplyAsync(_sequence, cancellationToken: cancellationToken);
+                ).ApplyAsync(
+                    HandMadeMigrations.Of(_sequence),
+                    cancellationToken: cancellationToken
+                );
 
                 Log(
                     $"applied [{string.Join(' ', report.Applied)}] {report.Refusal?.Message.ReplaceLineEndings(" ")}"

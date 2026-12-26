@@ -242,7 +242,7 @@ public sealed class MigrationFailureConformanceTests
                 PostgreSqlMigrationDatabase.Instance,
                 dataSource,
                 ToolVersion
-            ).ApplyAsync(MigrationSequence.Of(migrations))
+            ).ApplyAsync(HandMadeMigrations.Of(migrations))
         );
 
         await database.WaitUntilAsync(Sleeping);
@@ -465,7 +465,7 @@ public sealed class MigrationFailureConformanceTests
                 PostgreSqlMigrationDatabase.Instance,
                 dataSource,
                 ToolVersion
-            ).ApplyAsync(MigrationSequence.Of([Initial(), SlowToCommit()]))
+            ).ApplyAsync(HandMadeMigrations.Of([Initial(), SlowToCommit()]))
         );
 
         await database.WaitUntilAsync(Sleeping);

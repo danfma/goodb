@@ -48,10 +48,7 @@ internal static class HistorySchemaRule
     )
     {
         // A 'todo;' stops no statement from doing what it says, so it does not stop this rule.
-        if (
-            first is null
-            || diagnostics.Any(x => x.Descriptor != DiagnosticDescriptors.UndecidedChange)
-        )
+        if (first is null || diagnostics.Any(x => x.IsErrorBesidesTodo))
         {
             return [];
         }

@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.Migrations.Status;
 
@@ -27,7 +28,13 @@ internal sealed record MigrationStatus
     /// </summary>
     public IReadOnlyList<string> Drift { get; init; } = [];
 
-    /// <summary>False without the schema of a project: then nothing is known of drift.</summary>
+    /// <summary>What keeps <c>create</c> from writing for the project, and so from saying what drift there is.</summary>
+    public IReadOnlyList<DiagnosticInfo> ProjectProblems { get; init; } = [];
+
+    /// <summary>
+    /// False without the schema of a project, or while something keeps <c>create</c> from writing for it: then nothing is
+    /// known of drift.
+    /// </summary>
     public bool IsDriftLookedAt { get; init; }
 
     /// <summary>False without a connection: then nothing is known of what is pending or diverged.</summary>

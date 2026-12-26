@@ -37,7 +37,7 @@ public sealed class MigrationApplierConformanceTests
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             ToolVersion
-        ).ApplyAsync(MigrationSequence.Of([first, second]), onApplied: applied.Add);
+        ).ApplyAsync(HandMadeMigrations.Of([first, second]), onApplied: applied.Add);
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0001_create", "0002_fill"]);

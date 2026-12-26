@@ -1,4 +1,6 @@
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Translation;
+using Goodb.Migrations.Translation.PostgreSql;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -11,6 +13,8 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
 
     public IStatementExecution Statements { get; } = new PostgreSqlStatementExecution();
 
+    public IDatabaseTranslation Translation => PostgreSqlTranslation.Instance;
+
     public IChangeWriter Changes => PostgreSqlChangeWriter.Instance;
 
     public async ValueTask<IRunLock> LockAsync(
@@ -22,4 +26,6 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
         PostgreSqlHistoryTable.Of(session, schema);
 
     public IScriptText ScriptText(HistorySchema schema) => new PostgreSqlScriptText(schema);
+
+    public ITableLookup TablesOf(IDbSession session) => new PostgreSqlTableLookup(session);
 }

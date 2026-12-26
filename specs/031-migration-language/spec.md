@@ -1021,7 +1021,9 @@ Over a history that cannot be read (`ORM246`) `status` says `Diverged`, and noth
 it needs is marked first), and `mark --forget` one that is not recorded, all with `ORM250`;
 `--forget` takes the name of a migration that no file has.
 
-`status` without a connection reports drift and the state of the files, which is what CI needs. It ends with 1 when
+`status` without a connection reports drift and the state of the files, which is what CI needs. Drift is what `create` would
+write, asked under its conditions (below, "Refused"): where `create` refuses, a `todo` left in a file included, drift is
+not looked at, and `status` says why. It ends with 1 when
 `Diverged`, and with `--check` also when `Pending` or `Drift`. A CI job therefore runs
 `goodb migration status --check`.
 

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Planning;
 using Goodb.Migrations.Translation;
+using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.Providers.ConformanceTests;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;
@@ -126,12 +127,12 @@ public class SchemaEqualityTests
             .Select((x, i) => new EntityIdentity(x.ModuleName, x.EntityName, i))
             .ToList();
 
-        var meant = new SchemaState(project.Modules, [], [], []) { Identities = identities };
+        var meant = new SchemaState(project.Modules, [], [], [], identities);
         var given = state with { Columns = [], Entities = [], KeptModules = [] };
 
         var differences = SchemaOutline.Differences(
-            SchemaOutline.Of(meant, Convention),
-            SchemaOutline.Of(given, Convention)
+            SchemaOutline.Of(meant, Convention, PostgreSqlTranslation.Instance),
+            SchemaOutline.Of(given, Convention, PostgreSqlTranslation.Instance)
         );
 
         return plan.Text.Length > 0 || differences.Count == 0

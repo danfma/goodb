@@ -1,7 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
-using Goodb.Migrations.Applying.PostgreSql;
-using Goodb.Migrations.Translation;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Tests.Files;
@@ -33,14 +32,11 @@ public class DirectoryReadingTests
         string.Join('\n', reading.Diagnostics.Select(x => $"{x.Descriptor.Id} {x.Message}"));
 
     private static DirectoryReading Read(string migration) =>
-        TranslatedDirectory.From(
-            [
-                new MigrationDirectoryFile("migrations/0001_one.goml", migration),
-                new MigrationDirectoryFile(
-                    "migrations/migrations.lock",
-                    $"goodb-migrations 1 naming=snake_case\none {MigrationHash.Of(migration).Value} 1\n"
-                ),
-            ],
-            PostgreSqlMigrationDatabase.Instance.Changes
-        );
+        ReadableDirectory.From([
+            new MigrationDirectoryFile("migrations/0001_one.goml", migration),
+            new MigrationDirectoryFile(
+                "migrations/migrations.lock",
+                $"goodb-migrations 1 naming=snake_case\none {MigrationHash.Of(migration).Value} 1\n"
+            ),
+        ]);
 }

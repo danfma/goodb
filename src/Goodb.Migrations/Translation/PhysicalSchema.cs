@@ -21,7 +21,10 @@ internal sealed record PhysicalForeignKey(
 /// <param name="Module">Its module.</param>
 /// <param name="Declared">The table as a <c>CREATE TABLE</c> writes it, without its foreign keys.</param>
 /// <param name="Columns">Its columns, those that are kept last.</param>
-/// <param name="Constraints">The constraints that PostgreSQL keeps, the key that a column declares among them.</param>
+/// <param name="Constraints">
+/// Every constraint that the table is declared with, the key that a column declares and the <c>unique</c>s of kept
+/// columns among them. Which of them a database keeps is for <see cref="IDatabaseTranslation"/> to say.
+/// </param>
 /// <param name="References">The members that are live references, with a foreign key or waiting for their target.</param>
 /// <param name="ForeignKeys">Those of them whose target is in the schema at this point.</param>
 internal sealed record PhysicalTable(

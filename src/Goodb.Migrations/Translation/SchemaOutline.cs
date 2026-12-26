@@ -1,6 +1,4 @@
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Translation;
@@ -12,7 +10,11 @@ namespace Goodb.Migrations.Translation;
 internal static class SchemaOutline
 {
     /// <summary>The live schema, and what is kept when the state has it.</summary>
-    public static IReadOnlySet<string> Of(SchemaState state, NamingConvention convention)
+    public static IReadOnlySet<string> Of(
+        SchemaState state,
+        NamingConvention convention,
+        IDatabaseTranslation database
+    )
     {
         var tables = PhysicalLowering.TablesOf(state, [], convention);
 
@@ -32,7 +34,7 @@ internal static class SchemaOutline
                 .Concat(counted)
                 .Concat(state.Entities.Select(x => $"kept entity {x.Module}.{x.Entity.Name}"))
                 .Concat(state.Columns.Select(x => $"kept member {x.Module}.{x.Entity}.{x.Member}"))
-                .Concat(tables.SelectMany(LinesOf)),
+                .Concat(tables.SelectMany(x => LinesOf(x, database))),
             StringComparer.Ordinal
         );
     }
@@ -49,7 +51,7 @@ internal static class SchemaOutline
             .. actual.Where(x => !expected.Contains(x)).Select(x => "has " + x),
         ];
 
-    private static IEnumerable<string> LinesOf(PhysicalTable table)
+    private static IEnumerable<string> LinesOf(PhysicalTable table, IDatabaseTranslation database)
     {
         var entity = table.Declared.Entity;
 
@@ -63,12 +65,9 @@ internal static class SchemaOutline
                 + $"default {column.Default ?? "none"}{(column.IsGenerated ? ", generated" : "")}";
         }
 
-        // As the database is told it, which has its name, its columns and what it says.
-        foreach (var constraint in table.Constraints)
+        foreach (var constraint in database.ConstraintsKept(table))
         {
-            var alone = new CreateTableStatement(table.Table, [], [constraint]);
-
-            yield return $"constraint of {entity}: {PostgreSqlRenderer.Instance.Render(alone)}";
+            yield return $"constraint of {entity}: {database.Written(table.Table, constraint)}";
         }
 
         foreach (var key in table.ForeignKeys)

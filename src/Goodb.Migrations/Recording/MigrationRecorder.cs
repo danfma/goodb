@@ -22,7 +22,7 @@ internal sealed record RecordingReport(IReadOnlyList<string> Migrations, Migrati
 /// holds the lock of the database, and writes in one transaction.
 /// </summary>
 internal sealed class MigrationRecorder(
-    TranslatedDirectory directory,
+    ReadableDirectory directory,
     IMigrationDatabase database,
     IDataSource dataSource,
     string toolVersion,
@@ -30,6 +30,7 @@ internal sealed class MigrationRecorder(
 )
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
+    private readonly PreparedDirectory _prepared = PreparedDirectory.Of(directory, database);
 
     /// <summary>
     /// Records as applied the migrations up to <paramref name="through"/>, for a database that has their tables.
@@ -212,7 +213,7 @@ internal sealed class MigrationRecorder(
 
         return records.All(x => known.Contains(x.Name))
             ? DatabaseOrder.ProblemAfter(
-                directory,
+                _prepared,
                 records.Select(x => x.Name).Append(migration.FileName.Name)
             )
             : null;
@@ -223,9 +224,9 @@ internal sealed class MigrationRecorder(
     {
         var names = recorded.Select(x => x.FileName.Name).ToHashSet();
 
-        var prepared = directory.Sequence.Migrations.Where(x => names.Contains(x.File.Name));
+        var prepared = _prepared.Sequence.Migrations.Where(x => names.Contains(x.File.Name));
 
-        return directory.Undecided ?? _historySchema.RefusalOf(prepared);
+        return _prepared.Undecided ?? _historySchema.RefusalOf(prepared);
     }
 
     private ReadMigration? FileOf(string migration) =>
@@ -250,8 +251,8 @@ internal sealed class MigrationRecorder(
         CancellationToken cancellationToken
     )
     {
-        var state = directory.Replay(recorded).Replay.Final;
-        var catalog = new PostgreSqlTableLookup(session);
+        var state = directory.Replay(recorded).Final;
+        var catalog = database.TablesOf(session);
         var live = state.Identities.Select(x => x.Id).ToHashSet();
         var kept = state.Columns.ToLookup(x => $"{x.Module}.{x.Entity}", x => x.Column);
         var missing = new List<string>();
@@ -283,7 +284,7 @@ internal sealed class MigrationRecorder(
         CancellationToken cancellationToken
     )
     {
-        var prepared = directory.Sequence.Migrations.ToDictionary(x => x.File.Name);
+        var prepared = _prepared.Sequence.Migrations.ToDictionary(x => x.File.Name);
 
         await session.BeginAsync(cancellationToken).ConfigureAwait(false);
         await history.CreateIfMissingAsync(session, cancellationToken).ConfigureAwait(false);

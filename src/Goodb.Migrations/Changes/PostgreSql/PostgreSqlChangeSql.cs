@@ -48,11 +48,18 @@ internal static class PostgreSqlChangeSql
 
     private static string Alter(TableRef table) => "ALTER TABLE " + Renderer.QualifyTable(table);
 
-    private static ChangeSql Create(CreateTable change, StatementSource source) =>
-        One(
-            $"CREATE TABLE {Renderer.QualifyTable(change.Table.Table)} ({Renderer.TableElements(change.Table)})",
+    // The renderer of the generated code leaves the foreign keys out of a table, as it adds them once all exist. Those
+    // that a change is given are part of the table it creates.
+    private static ChangeSql Create(CreateTable change, StatementSource source)
+    {
+        var keys = (change.Table.ForeignKeys ?? []).Select(Renderer.ForeignKeyDefinition);
+        var elements = keys.Prepend(Renderer.TableElements(change.Table));
+
+        return One(
+            $"CREATE TABLE {Renderer.QualifyTable(change.Table.Table)} ({string.Join(", ", elements.Where(x => x.Length > 0))})",
             source
         );
+    }
 
     private static IEnumerable<ChangeSql> Column(ColumnChange change, StatementSource source)
     {

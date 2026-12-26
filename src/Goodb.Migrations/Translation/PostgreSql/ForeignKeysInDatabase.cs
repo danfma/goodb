@@ -2,7 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Translation.PostgreSql;
 
 /// <summary>
 /// The foreign keys that the database has at one point of the migrations. Those that a statement brings are added later

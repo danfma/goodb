@@ -2,7 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Translation.PostgreSql;
 
 /// <summary>What takes the tables of a database from what they were to what they are to be.</summary>
 internal static class TableComparison
@@ -53,7 +53,7 @@ internal static class TableComparison
         // The names of indexes in each schema that a table is in, before it moves or after.
         var indexNames = freed
             .SelectMany(x =>
-                x.Before.Constraints.Where(IsIndex)
+                x.Before.Constraints.Where(x => x.IsIndex())
                     .SelectMany(c =>
                         new[] { (x.Before.Table.Schema, c.Name), (x.After.Table.Schema, c.Name) }
                     )
@@ -125,7 +125,7 @@ internal static class TableComparison
 
         var taken = there
             .SelectMany(x => x.Constraints)
-            .Where(IsIndex)
+            .Where(x => x.IsIndex())
             .Select(x => x.Name)
             .Concat(there.Select(x => x.Table.Name))
             .ToHashSet();
@@ -137,7 +137,7 @@ internal static class TableComparison
 
         var aside = before
             .Constraints.Where(x =>
-                IsIndex(x) && taken.Contains(x.Name) && staying.Contains(x.Name)
+                x.IsIndex() && taken.Contains(x.Name) && staying.Contains(x.Name)
             )
             .ToDictionary(x => x.Name, x => $"{Aside}{before.Id}_{x.Name}");
 
@@ -161,9 +161,6 @@ internal static class TableComparison
                 ],
             };
     }
-
-    private static bool IsIndex(ConstraintDef constraint) =>
-        constraint.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique;
 
     // A table takes a name that another one gives up, or finds its own in the schema it goes to, by way of one aside.
     // An index is a name of a schema as a table is, so a table does not go to another schema under the name of one.

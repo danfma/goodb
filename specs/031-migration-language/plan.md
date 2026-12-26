@@ -22,11 +22,16 @@ src/Goodb.Language/          net10.0, no Roslyn; its sources also compile as net
   Emit/                      the naming convention, and what naming takes from C#
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
-  Files/                     reading a directory of migrations and replaying it
-  Authoring/                 replayed model vs project model -> statements (`create`), lock file, rebase
-  Translation/               the steps of a replay -> database changes, and the order a database got them in
-  Changes/                   the database changes (they move here from Abstractions), PostgreSql/ for their SQL
-  Applying/                  apply and script, behind ports; PostgreSql/ for the lock, the history and the SQL
+  Files/                     reading a directory of migrations and replaying it, for no database in particular
+  Authoring/                 replayed model vs project model -> statements (`create`, and what `status` calls drift),
+    Comparison/ Matching/    lock file, rebase; its parts: comparing, matching, planning, writing the text, and the
+    Planning/ Writing/       directory on disk
+    Rebasing/ Files/
+  Translation/               the steps of a replay -> tables before and after -> database changes, with the port for
+    PostgreSql/              what a database decides of it, and what PostgreSQL decides
+  Changes/                   the database changes, neutral; PostgreSql/ for their SQL
+  Applying/                  a directory prepared for a database, the order that database got it in, apply and script,
+    PostgreSql/              behind ports; PostgreSql/ for the lock, the history, the SQL and the looking up of tables
   Recording/                 baseline and mark
   Status/                    status
   (Baseline/, History/, MigrationDdl/ and the files at the root are the JSON engine, which goes in H)
@@ -70,16 +75,23 @@ gets its own position and diagnostic types; C# emission stays in the generator.
 
 ## What piece I still meets
 
-The ports of `Applying` hold what PostgreSQL does today. SQLite needs more of them, and other parts are still PostgreSQL:
+A database is behind `Applying/IMigrationDatabase`, which gives what is its own: the decisions of the translation
+(`Translation/IDatabaseTranslation`: what it keeps of a table, when names clash, which changes take the tables of one
+state to the next), the writer of those changes, the lock, the history, the script and the looking up of tables.
+`Translation/PostgreSql` and `Applying/PostgreSql` are what PostgreSQL gives. A translation carries, for each unit, the
+tables before and after it, so a database that rebuilds a table has the whole of it.
 
-- `IChangeWriter` writes all the SQL before a database is opened. SQLite has to look at the real table to choose between
-  altering it in place and rebuilding it, and a refused statement has to lead to the rebuild: running one whole migration
-  has to move behind a port, with the `foreign_key_check` before its commit and the SQL that the history records.
+What SQLite still needs:
+
+- `IChangeWriter` writes all the SQL before a database is opened, from the changes alone. SQLite has to look at the real
+  table to choose between altering it in place and rebuilding it, and a refused statement has to lead to the rebuild:
+  running one whole migration has to move behind a port, with the `foreign_key_check` before its commit and the SQL that
+  the history records.
 - `IRunLock` is a lock of a session that lives through several transactions and can be asked about. SQLite has no
   advisory lock: what takes its place is to be decided.
 - `ORM244` is told from the SQLSTATE of the failure, and `HistorySchema` holds the name rules of PostgreSQL.
-- Outside `Applying`: the translation (`MigrationTranslation`, `ConstraintComparison`, `SchemaOutline`), `status`'s
-  comparison, and `baseline`, which looks with `PostgreSqlTableLookup`.
+- `PreparedMigration` asks the writer whether a `sql` block is one statement, and `MigrationRefusal` words some failures
+  as PostgreSQL's.
 
 ## Phases
 

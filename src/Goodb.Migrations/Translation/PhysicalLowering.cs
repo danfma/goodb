@@ -1,4 +1,3 @@
-using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -111,7 +110,7 @@ internal static class PhysicalLowering
                 .. columns.Select(x => new PhysicalColumn(x.Member!, x)),
                 .. kept.Select(x => new PhysicalColumn(x.Member, Column(x, convention))),
             ],
-            [.. DerivedNames.Kept(declared), .. UniquesOf(kept)],
+            [.. FoldedConstraints.DeclaredBy(declared), .. UniquesOf(kept)],
             entity.IsKept
                 ? new HashSet<string>()
                 : references.Select(x => x.Member.Name).ToHashSet(),
@@ -221,15 +220,15 @@ internal static class PhysicalLowering
         return new PhysicalForeignKey(member, definition, target.Id, key.Name);
     }
 
-    // Of several over one column the database keeps one, the first.
     private static IEnumerable<ConstraintDef> UniquesOf(IEnumerable<KeptColumn> kept) =>
-        kept.Where(x => x.Uniques.Count > 0)
-            .Select(x => new ConstraintDef(
+        kept.SelectMany(x =>
+            x.Uniques.Select(name => new ConstraintDef(
                 ConstraintIrKind.Unique,
                 [x.Column],
                 null,
-                x.Uniques[0]
-            ));
+                name
+            ))
+        );
 
     // Without the constraints that name a member which the entity does not have yet.
     private static EntityModel Complete(EntityModel model) =>
