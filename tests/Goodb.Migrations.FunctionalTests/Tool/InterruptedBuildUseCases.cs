@@ -13,10 +13,7 @@ public sealed class InterruptedBuildUseCases
     [Arguments("status")]
     public async Task An_interruption_of_the_tool_stops_the_build(string command)
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        Skip.When(OperatingSystem.IsWindows(), "Windows has no signals.");
 
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
@@ -27,7 +24,7 @@ public sealed class InterruptedBuildUseCases
             """
             <Project>
               <Target Name="Wait" BeforeTargets="CoreCompile">
-                <Exec Command="echo $$ &gt; waiting.tmp; mv waiting.tmp waiting; exec sleep 600" />
+                <Exec Command="echo $$ &gt; waiting.tmp; mv waiting.tmp waiting; exec sleep 120" />
               </Target>
             </Project>
             """
@@ -46,7 +43,11 @@ public sealed class InterruptedBuildUseCases
                     await Task.Delay(TimeSpan.FromMilliseconds(50), limit);
                 }
 
-                await ProcessRun.RequireAsync("kill", solution.Root, "-INT", $"{tool.Id}");
+                // One that ended by itself says why in what it wrote.
+                if (!tool.HasExited)
+                {
+                    await ProcessRun.RequireAsync("kill", solution.Root, "-INT", $"{tool.Id}");
+                }
             }
         );
 

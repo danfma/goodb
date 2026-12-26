@@ -20,6 +20,8 @@ internal sealed class MigrationSequence
 
     public IReadOnlyList<PreparedMigration> Migrations { get; }
 
+    /// <param name="database">The one that the statements were written for, which who calls answers for.</param>
+    /// <param name="migrations">The migrations, in order.</param>
     /// <exception cref="ArgumentException">The numbers do not go up, or a name appears twice.</exception>
     public static MigrationSequence Of(
         IMigrationDatabase database,

@@ -73,7 +73,7 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             : (Of(database.ConnectionString), null);
     }
 
-    public static DatabaseTarget Of(string connection) =>
+    private static DatabaseTarget Of(string connection) =>
         IsSqlite(connection)
             ? new(SqliteMigrationDatabase.Instance, GoodbSqlite.CreateDataSource(connection))
             : new(PostgreSqlMigrationDatabase.Instance, GoodbPostgres.CreateDataSource(connection));

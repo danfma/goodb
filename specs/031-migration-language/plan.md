@@ -83,8 +83,8 @@ state to the next), the writer of those changes, the lock, the history, the scri
 
 What the ports still leave, now that SQLite is behind them:
 
-- `MigrationApplier` and `MigrationScript` take the database and, apart from it, migrations prepared for one: with two
-  databases they have to come from the same place.
+- What is prepared says its database, but the connection comes apart from it: `MigrationApplier` and `MigrationRecorder`
+  can be given that of another, which only the adapter refuses. The tool takes both from one `DatabaseTarget`.
 - A rebuild is a statement whose SQL is only known where it runs: `SqliteStatementExecution` and `SqliteScriptText` tell it
   by its type. With a third database, running one whole migration moves behind a port.
 - `TranslatedUnit` holds the tables before and after each unit, and nothing but tests reads them.
