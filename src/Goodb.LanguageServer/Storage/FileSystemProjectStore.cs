@@ -12,9 +12,13 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
     private static readonly EnumerationOptions Everything = new()
     {
-        IgnoreInaccessible = true,
+        // A folder that cannot be listed is told apart from an empty one.
+        IgnoreInaccessible = false,
         AttributesToSkip = FileAttributes.None,
     };
+
+    // The project files that each folder had when it was last listed: it has them still when it cannot be listed now.
+    private readonly Dictionary<string, string[]> _projectFiles = [];
 
     public ProjectFolder? NearestProject(string folder)
     {
@@ -54,14 +58,24 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
     public bool IsFolder(string path) => Directory.Exists(path);
 
-    public IReadOnlyList<string> FilesOf(ProjectBuild project)
+    public FileListing FilesOf(ProjectBuild project)
     {
         var files = new List<string>();
+        var unlisted = new List<string>();
         var folders = new Queue<VisitedFolder>([RootOf(project.Folder)]);
 
         for (var left = MostFolders; left > 0 && folders.TryDequeue(out var folder); left--)
         {
-            foreach (var entry in EntriesOf(folder.Path))
+            var entries = TryList(folder.Path, EntriesIn);
+
+            if (entries is null)
+            {
+                unlisted.Add(folder.Path);
+
+                continue;
+            }
+
+            foreach (var entry in entries)
             {
                 if (entry is not DirectoryInfo inner)
                 {
@@ -84,7 +98,10 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             );
         }
 
-        return [.. files.Where(x => project.RoleOf(x) is not null).Order(StringComparer.Ordinal)];
+        return new FileListing(
+            [.. files.Where(x => project.RoleOf(x) is not null).Order(StringComparer.Ordinal)],
+            unlisted
+        );
     }
 
     public SavedFile Read(string path)
@@ -127,29 +144,34 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
     private string[] ProjectFilesOf(string folder)
     {
-        try
+        if (TryList(folder, ProjectFilesIn) is not { } files)
         {
-            return Directory.GetFiles(folder, ProjectBuild.ProjectFilePattern);
+            return _projectFiles.GetValueOrDefault(folder, []);
         }
-        catch (Exception exception) when (IsAbsence(exception))
-        {
-            TellOfUnreadable(folder, exception);
 
-            return [];
-        }
+        _projectFiles[folder] = files;
+
+        return files;
     }
 
-    private List<FileSystemInfo> EntriesOf(string folder)
+    // What is listed of a folder, nothing of one that is not there, and null when it is there and cannot be listed.
+    private T[]? TryList<T>(string folder, Func<string, T[]> list)
     {
         try
         {
-            return [.. new DirectoryInfo(folder).EnumerateFileSystemInfos("*", Everything)];
+            return list(folder);
         }
         catch (Exception exception) when (IsAbsence(exception))
         {
-            TellOfUnreadable(folder, exception);
+            // Without its files the others may be told of names that they do declare, and nothing else would say why.
+            if (exception is DirectoryNotFoundException or ArgumentException)
+            {
+                return [];
+            }
 
-            return [];
+            log.Write($"The files of {folder} cannot be read: {exception.Message}");
+
+            return null;
         }
     }
 
@@ -178,16 +200,13 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         }
     }
 
-    // Without its files the others may be told of names that they do declare, and nothing else would say why.
-    private void TellOfUnreadable(string folder, Exception exception)
-    {
-        if (exception is not (DirectoryNotFoundException or ArgumentException))
-        {
-            log.Write($"The files of {folder} cannot be read: {exception.Message}");
-        }
-    }
-
     // What is not on the disk yet or any more, may not be read, or has a name that no disk takes.
     private static bool IsAbsence(Exception exception) =>
         exception is IOException or UnauthorizedAccessException or ArgumentException;
+
+    private static string[] ProjectFilesIn(string folder) =>
+        Directory.GetFiles(folder, ProjectBuild.ProjectFilePattern);
+
+    private static FileSystemInfo[] EntriesIn(string folder) =>
+        [.. new DirectoryInfo(folder).EnumerateFileSystemInfos("*", Everything)];
 }

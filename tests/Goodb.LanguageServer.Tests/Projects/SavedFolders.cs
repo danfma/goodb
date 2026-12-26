@@ -45,15 +45,15 @@ internal sealed class SavedFolders : IProjectStore
     public bool IsFolder(string path) =>
         Files.Keys.Any(x => x.StartsWith(path + "/", StringComparison.Ordinal));
 
-    public IReadOnlyList<string> FilesOf(ProjectBuild project)
+    public FileListing FilesOf(ProjectBuild project)
     {
         OnList();
         Listed.Add(project.Folder);
 
-        return
-        [
-            .. Files.Keys.Where(x => project.RoleOf(x) is not null).Order(StringComparer.Ordinal),
-        ];
+        return new FileListing(
+            [.. Files.Keys.Where(x => project.RoleOf(x) is not null).Order(StringComparer.Ordinal)],
+            Unlisted: []
+        );
     }
 
     public SavedFile Read(string path) =>
