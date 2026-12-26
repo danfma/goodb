@@ -240,6 +240,29 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(Told()).Contains("ORM013");
     }
 
+    // The two changes of a rename come in either order.
+    [Test]
+    [Arguments("/shop/dish.goql", "/shop/Dish.goql")]
+    [Arguments("/shop/Dish.goql", "/shop/dish.goql")]
+    public async Task A_file_renamed_in_its_case_alone_counts_once(string first, string second)
+    {
+        const string before = "/shop/dish.goql";
+        const string after = "/shop/Dish.goql";
+        _disk.IgnoresCase = true;
+        _disk.Files[before] = Entity;
+        _disk.Files["/shop/other.goql"] = "module menu;\n";
+        var diagnosis = NewDiagnosis();
+        var state = Opened("/shop/other.goql", "module menu;\n");
+        diagnosis.Run(state, CancellationToken.None);
+        Told();
+
+        _disk.Files.Remove(before);
+        _disk.Files[after] = Entity;
+        diagnosis.Run(state.WithChanged([Change(first), Change(second)]), CancellationToken.None);
+
+        await Assert.That(Told()).DoesNotContain("ORM013");
+    }
+
     // A client may open as GoodbQL what has no name of one, as a file that was never saved.
     [Test]
     public async Task A_document_that_is_not_named_as_a_source_is_judged_alone()

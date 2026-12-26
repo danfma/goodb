@@ -179,6 +179,11 @@ public sealed class HoverTests
     [Arguments("id: Uuid @primary; /* about id\n   more */\n", null)]
     [Arguments("id: Uuid @primary;\n    /* about\n       name */\n", "about\nname")]
     [Arguments("/* a */ id: Uuid @primary; /* b */\n", null)]
+    [Arguments("/* a */ id: Uuid @primary; /* b\n   c */\n", null)]
+    [Arguments("id: Uuid @primary;\n    /* every a/*\n     * of them */\n", "every a/*\nof them")]
+    [Arguments("id: Uuid @primary;\n    // first\n    /* a */ /* b */\n", "first\na\nb")]
+    [Arguments("id: Uuid @primary @column(\"/*\");\n    // real\n", "real")]
+    [Arguments("id: Uuid @primary;\n    // gone\n\n    # near\n", "near")]
     public async Task The_comment_above_takes_no_code(string above, string? comment)
     {
         var schema = $"module shop;\nentity Item {{\n    {above}    label: String;\n}}\n";

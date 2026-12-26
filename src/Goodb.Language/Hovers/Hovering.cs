@@ -33,6 +33,7 @@ internal static class Hovering
 
         var written = textOf(name.Location.FilePath)!
             .Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
+
         var declared = WrittenDeclaration.Of(declaration, text, convention);
         var fact = names.FactOf(declaration);
         var isUnit = name.Kind is NameKind.Query or NameKind.Mutation;
@@ -116,6 +117,7 @@ internal static class Hovering
     )
     {
         var module = file.Schema.ModuleName;
+
         var declared =
             project.Entities.Repeated(module, collection.TargetEntity)
             ?? project.Entities.Meant(collection.TargetEntity, module);

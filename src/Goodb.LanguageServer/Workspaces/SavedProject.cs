@@ -85,6 +85,7 @@ internal sealed class SavedProject
 
         // A file that is listed by another spelling of its name stays under the one that is listed.
         var path = ListedSpellingOf(uri.Path)?.Path ?? uri.Path;
+        ForgetRenamedSpellingsOf(path);
 
         if (ReadAgain(path) is { } read)
         {
@@ -177,6 +178,23 @@ internal sealed class SavedProject
             .Where(x => _store.Read(x.Path).Text == text)
             .Select(x => (DocumentUri?)x)
             .FirstOrDefault();
+    }
+
+    // A rename of the case or of the writing of an accent alone leaves a disk that takes both for one name answering to
+    // the old one, which it no longer lists.
+    private void ForgetRenamedSpellingsOf(string path)
+    {
+        var others = _files.Keys.Where(x => x.Path != path && MayBeOneName(x.Path, path)).ToList();
+
+        if (others.Count == 0 || !_store.Lists(path))
+        {
+            return;
+        }
+
+        foreach (var renamed in others.Where(x => !_store.Lists(x.Path)))
+        {
+            _files.Remove(renamed);
+        }
     }
 
     // Folder by folder, the same name, or one that the disk may take for the same: only its case or what is not ASCII
