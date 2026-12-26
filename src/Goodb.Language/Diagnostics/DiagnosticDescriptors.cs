@@ -1566,6 +1566,36 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM380 — what stands before <c>::</c> is not a database.</summary>
+    public static readonly DiagnosticDescriptor UnknownDatabase = new(
+        id: "ORM380",
+        title: "Unknown database",
+        messageFormat: "Unknown database '{0}'; the databases are 'postgres' and 'sqlite'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM381 — a database before an annotation that says something of the model.</summary>
+    public static readonly DiagnosticDescriptor AnnotationTakesNoDatabase = new(
+        id: "ORM381",
+        title: "Annotation that takes no database",
+        messageFormat: "'@{0}' concerns the model and not one database, so it takes no prefix; write '@{0}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM382 — <c>@database::name</c> where no annotation has that name.</summary>
+    public static readonly DiagnosticDescriptor UnknownDatabaseAnnotation = new(
+        id: "ORM382",
+        title: "Unknown annotation of a database",
+        messageFormat: "Unknown annotation '@{0}::{1}'; the annotations are {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

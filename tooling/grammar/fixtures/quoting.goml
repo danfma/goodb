@@ -9,7 +9,7 @@ sql {
   SELECT { '{' };
 }
 
-sql(postgres) {
+postgres::sql {
   CREATE TABLE "quo}ted" ("{v" text NOT NULL, n integer NOT NULL);
   SELECT E'a\'}', E'b\\', e'it''s }';
   SELECT e'c'
@@ -25,7 +25,7 @@ sql(postgres) {
   SELECT U&'\007D', CASE WHEN true THEN '{' END;
 }
 
-sql(sqlite) {
+sqlite::sql {
   CREATE TABLE `quo}ted` ([{v] text NOT NULL, `a``}` integer NOT NULL);
   SELECT [}] FROM "quo}ted";
   SELECT $a(}), :b::c(}), @d(}), #e(});

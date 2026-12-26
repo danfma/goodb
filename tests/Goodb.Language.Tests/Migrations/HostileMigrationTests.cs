@@ -41,9 +41,9 @@ public sealed class HostileMigrationTests
     [Arguments("", "sql { SELECT [ } ", "]}")]
     [Arguments("", "sql { $a", "")]
     [Arguments("sql { ", "$a(", "")]
-    [Arguments("sql(sqlite) { ", ":a(", "")]
+    [Arguments("sqlite::sql { ", ":a(", "")]
     [Arguments("", "sql { $a$ } ; ", "")]
-    [Arguments("sql(postgres) { $ab$ ", "$a ", "}")]
+    [Arguments("postgres::sql { $ab$ ", "$a ", "}")]
     [Arguments("", "sql { COMMIT; } ", "")]
     public async Task Is_refused_in_time(string start, string repeated, string end)
     {

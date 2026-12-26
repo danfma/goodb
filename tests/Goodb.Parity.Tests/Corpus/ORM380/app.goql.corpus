@@ -1,0 +1,4 @@
+module app;
+entity Customer {
+  id: Long @mysql::primary;
+}

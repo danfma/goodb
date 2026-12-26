@@ -29,7 +29,7 @@ public sealed class SpecificationExampleTests
 
             update Customer c where c.phone is null set { c.phone = "" }
 
-            sql(postgres) { UPDATE app.customer SET phone = trim(phone); }   // only on PostgreSQL
+            postgres::sql { UPDATE app.customer SET phone = trim(phone); }   // only on PostgreSQL
             sql { DELETE FROM audit WHERE id < 0; }                          // on every database
             """
         );
@@ -142,7 +142,7 @@ public sealed class SpecificationExampleTests
     )]
     [Arguments(
         """
-            sql(postgres) {
+            postgres::sql {
               DO $$ BEGIN RAISE NOTICE '}'; END $$;   -- braces and quotes inside a dollar quote do not count
             }
             """
@@ -152,8 +152,8 @@ public sealed class SpecificationExampleTests
             declare {
               alter entity Customer { alter id: Uuid @primary; }
             } run {
-              sql(postgres) { … statements written by hand … }
-              sql(sqlite)   { … }
+              postgres::sql { … statements written by hand … }
+              sqlite::sql   { … }
             }
             """
     )]
@@ -161,8 +161,8 @@ public sealed class SpecificationExampleTests
         """
             without transaction;
 
-            sql(postgres) { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
-            sql(postgres) { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }
+            postgres::sql { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
+            postgres::sql { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }
             """
     )]
     [Arguments(
@@ -259,11 +259,11 @@ public sealed class SpecificationExampleTests
               rename mail to email;
             }
 
-            sql(postgres) {
+            postgres::sql {
               INSERT INTO shop.note (id, customer_id, text)
               SELECT id, id, notes FROM shop.customer WHERE notes IS NOT NULL;
             }
-            sql(sqlite) {
+            sqlite::sql {
               INSERT INTO "shop.note" (id, customer_id, text)
               SELECT id, id, notes FROM "shop.customer" WHERE notes IS NOT NULL;
             }

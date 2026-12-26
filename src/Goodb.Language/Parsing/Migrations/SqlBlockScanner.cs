@@ -44,7 +44,7 @@ internal static class SqlBlockScanner
 
             return new SqlBlockEnd(
                 latest,
-                "postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite).",
+                "postgres and sqlite read this block to different ends. Write postgres::sql and sqlite::sql.",
                 System.Math.Max(postgres.StatementCount, sqlite.StatementCount),
                 openBrace
             );
@@ -119,5 +119,5 @@ internal static class SqlBlockScanner
         };
 
     private static string OnlyIn(string dialect, string problem) =>
-        $"as {dialect} reads this block, {problem} Write sql(postgres) and sql(sqlite).";
+        $"as {dialect} reads this block, {problem} Write postgres::sql and sqlite::sql.";
 }

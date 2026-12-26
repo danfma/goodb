@@ -54,7 +54,7 @@ public sealed class SqlBlockScannerTests
                 await Assert
                     .That(end.Problem)
                     .IsEqualTo(
-                        "postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite)."
+                        "postgres and sqlite read this block to different ends. Write postgres::sql and sqlite::sql."
                     );
 
                 await Assert.That(end.ProblemStart).IsEqualTo(0);
@@ -88,7 +88,7 @@ public sealed class SqlBlockScannerTests
             .That(end.Problem)
             .IsEqualTo(
                 "as sqlite reads this block, 'END' is not allowed in a 'sql' block: the migration runs in a transaction of "
-                    + "its own. Write sql(postgres) and sql(sqlite)."
+                    + "its own. Write postgres::sql and sqlite::sql."
             );
     }
 

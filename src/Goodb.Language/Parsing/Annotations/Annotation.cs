@@ -32,4 +32,8 @@ internal sealed record Annotation(
     LocationInfo Location,
     bool EndsInComma,
     bool IsMalformed
-);
+)
+{
+    /// <summary>The database before <c>::</c>, of an annotation that takes one.</summary>
+    public string? Database { get; init; }
+}
