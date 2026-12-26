@@ -144,6 +144,7 @@ internal static class EntityEmitter
                         ? $"this.{column.Property} = {read};"
                         : $"this.{column.Property} = reader.IsNull({ordinal}) ? ({fkClr}?)null : {read};"
                 );
+
                 ordinal++;
             }
         }

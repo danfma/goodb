@@ -127,9 +127,11 @@ public sealed class CompositeKeyReferenceTests
         var diagnostic = result.Diagnostics.Single();
 
         await Assert.That(diagnostic.Id).IsEqualTo("ORM341");
+
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
             .Contains("2 columns");
+
         // Line 3 of the file, at the name of the target.
         await Assert.That(diagnostic.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(2);
     }
@@ -155,6 +157,7 @@ public sealed class CompositeKeyReferenceTests
         var result = Run($"{entities}\nentity U {{ id: Int @primary; k: K; }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
+
         await Assert
             .That(result.Diagnostics.Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM340"]);

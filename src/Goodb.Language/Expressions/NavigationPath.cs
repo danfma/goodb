@@ -83,6 +83,7 @@ internal sealed record NavigationPath(
                     entities.ColumnsOf(owner, reference, convention)
                 )
             );
+
             owner = target;
         }
 
