@@ -59,6 +59,9 @@ internal static class DotnetCli
         );
 
         await EndAsync(process, cancellationToken);
+
+        // A terminal interrupts the command too, which may then end first, as if it had failed.
+        cancellationToken.ThrowIfCancellationRequested();
         await Task.WhenAny(drained, Task.Delay(DrainLimit, CancellationToken.None));
 
         return new DotnetRun(process.ExitCode, Read(output), Read(error));
