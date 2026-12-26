@@ -30,7 +30,11 @@ internal sealed record NumberedMigrations(
         var numbered = new List<NumberedMigration>();
         var unnamed = new List<DiagnosticInfo>();
 
-        foreach (var file in files.Where(x => MigrationDirectoryFile.IsMigration(x.Path)))
+        foreach (
+            var file in files.Where(x =>
+                MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path)
+            )
+        )
         {
             if (MigrationFileName.From(file.Path) is { } fileName)
             {
