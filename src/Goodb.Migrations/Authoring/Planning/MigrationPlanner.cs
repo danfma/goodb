@@ -132,11 +132,31 @@ internal sealed class MigrationPlanner
             }
         }
 
+        WriteSessions();
+
         var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
 
         foreach (var module in moving)
         {
             _migration.Add(new ChangeLine(Moving(module)));
+        }
+    }
+
+    // Before the entities, whose policies and defaults read them.
+    private void WriteSessions()
+    {
+        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        {
+            var lines = new SessionLines(
+                module.Name,
+                _replayed.SessionsOf(module.Name),
+                x => _replayed.Reads(module.Name, x)
+            );
+
+            foreach (var line in lines.To(module.Sessions))
+            {
+                _migration.Add(module.Name, line);
+            }
         }
     }
 
@@ -229,6 +249,7 @@ internal sealed class MigrationPlanner
         var annotations = model
             .Constraints.Where(x => !IsWrittenOnMember(model, x))
             .Select(DeclarationText.OfEntity)
+            .Concat(model.Policies.Select(DeclarationText.OfPolicy))
             .Prepend(DeclarationText.Table(model))
             .Where(x => x is not null)
             .Distinct();

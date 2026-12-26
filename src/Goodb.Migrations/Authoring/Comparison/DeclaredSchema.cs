@@ -83,6 +83,10 @@ internal sealed record DeclaredSchema(
                 ]),
                 new EquatableArray<DiagnosticInfo>([]),
                 x.Select(f => f.ModuleSchema).FirstOrDefault(s => s is not null)
-            ))
+            )
+            {
+                // Every file of a module has all of its session values (041).
+                Sessions = x.First().Sessions,
+            })
             .ToList();
 }

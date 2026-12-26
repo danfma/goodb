@@ -4,8 +4,10 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.Migrations.Authoring.Matching;
 
@@ -28,6 +30,16 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
 
     public KeptEntity? Kept(string module, string name) =>
         state.Entities.FirstOrDefault(x => x.Module == module && x.Entity.Name == name);
+
+    /// <summary>The session values of a module, live or kept (041).</summary>
+    public IReadOnlyList<SessionValueModel> SessionsOf(string module) =>
+        Live.Module(module)?.Sessions
+        ?? state.KeptModules.FirstOrDefault(x => x.Name == module)?.Sessions
+        ?? (IReadOnlyList<SessionValueModel>)[];
+
+    /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
+    public bool Reads(string module, string session) =>
+        DeclaredIn(module).Any(x => x.Reads(session));
 
     /// <summary>The columns of members that were kept, one by one, in an entity.</summary>
     public IReadOnlyList<KeptColumn> KeptColumnsOf(string module, string entity) =>
@@ -61,7 +73,8 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             kept.Module,
             moduleSchema,
             ReferenceTargets.Of(declared),
-            convention
+            convention,
+            SessionsOf(kept.Module)
         );
     }
 

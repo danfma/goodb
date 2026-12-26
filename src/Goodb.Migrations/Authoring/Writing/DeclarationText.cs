@@ -32,6 +32,15 @@ internal static class DeclarationText
     public static string? Schema(string? schema) =>
         schema is null ? null : $"@schema({GoodbqlText.Quoted(schema)})";
 
+    /// <summary>A policy of an entity (041), as it stands before <c>entity</c> or after <c>add</c>.</summary>
+    public static string OfPolicy(PolicyModel policy)
+    {
+        var prefix = policy.HoldsEverywhere ? string.Empty : "postgres::";
+        var name = policy.SqlName is null ? string.Empty : $", name: {GoodbqlText.Quoted(policy.SqlName)}";
+
+        return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{name})";
+    }
+
     /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>
     public static string OfEntity(ConstraintModel constraint) =>
         Annotation(

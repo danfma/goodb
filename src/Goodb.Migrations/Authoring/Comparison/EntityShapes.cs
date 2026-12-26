@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -19,15 +20,23 @@ internal static class EntityShapes
     /// <param name="moduleSchema">The database schema of the module.</param>
     /// <param name="targets">The entities that its references reach.</param>
     /// <param name="convention">The naming convention.</param>
+    /// <param name="sessions">The session values of the module.</param>
     public static EntityShape Of(
         EntityModel entity,
         string module,
         string moduleSchema,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
-        var table = TableLowering.BuildCreateTable(entity, moduleSchema, convention, targets, []);
+        var table = TableLowering.BuildCreateTable(
+            entity,
+            moduleSchema,
+            convention,
+            targets,
+            sessions
+        );
 
         var members = table
             .Columns.Where(x => x.Member is not null)
@@ -82,6 +91,7 @@ internal static class EntityShapes
             property?.IsConcurrency ?? false
         )
         {
+            SessionDefault = property?.Default?.Session,
             Parts = isOfSeveral
                 ? new EquatableArray<KeptPart>([
                     .. targets

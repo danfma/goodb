@@ -23,6 +23,7 @@ internal sealed class EntityChanges
     private readonly SchemaShape _project;
     private readonly NamingConvention _convention;
     private readonly BlockChanges _changes = new();
+    private readonly PolicyLines _policies;
 
     private EntityChanges(
         EntityPair pair,
@@ -35,6 +36,7 @@ internal sealed class EntityChanges
         _pair = pair;
         _declared = declared;
         _project = project;
+        _policies = PolicyLines.Between(pair.Source.Model, pair.Target.Model);
     }
 
     private EntityShape Source => _pair.Source;
@@ -90,6 +92,11 @@ internal sealed class EntityChanges
         }
 
         Constrain(constraints, staged, [.. added, .. restored, .. altered]);
+
+        foreach (var line in _policies.Lines())
+        {
+            _changes.Add(BlockPosition.Constraint, line);
+        }
     }
 
     private bool IsAltered(MemberShape member)
@@ -362,7 +369,20 @@ internal sealed class EntityChanges
             $"drop {member.Name};"
         );
 
-        if (member.IsReference && _declared.Has(member.Name))
+        if (_policies.Holds(member.Name))
+        {
+            _changes.Add(
+                BlockPosition.Keeping,
+                new ChangeLine(
+                    string.Empty,
+                    [
+                        $"'{member.Name}' is read by a policy that stays, so it stays too. Once the policy is removed:",
+                        line.Code,
+                    ]
+                )
+            );
+        }
+        else if (member.IsReference && _declared.Has(member.Name))
         {
             _changes.Unlink(line);
         }

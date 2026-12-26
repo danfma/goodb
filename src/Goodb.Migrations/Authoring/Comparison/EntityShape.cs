@@ -88,6 +88,9 @@ internal sealed record MemberShape(
     /// <summary>The parts that members of the owner hold, as they are written; none for most references.</summary>
     public EquatableArray<string> Shared { get; init; } = new([]);
 
+    /// <summary>The session value that gives the column its default (041), or none.</summary>
+    public string? SessionDefault { get; init; }
+
     public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
 }
 
