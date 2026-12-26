@@ -44,6 +44,10 @@ internal sealed record ReferenceColumn(
 
     /// <summary>The property of the key type of the target that holds it: without the name of the reference.</summary>
     public string KeyProperty => string.Concat(Names.Skip(1).Select(Naming.ToPascalCase));
+
+    /// <summary>What names the part in the column, after the name of the reference.</summary>
+    public string Suffix(NamingConvention convention) =>
+        string.Join("_", Names.Skip(1).Select(x => NamingConventions.Resolve(x, null, convention)));
 }
 
 /// <summary>Why an entity has no key that a reference could hold.</summary>

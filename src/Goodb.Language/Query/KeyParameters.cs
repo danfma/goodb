@@ -37,7 +37,8 @@ internal static class KeyParameters
             {
                 var type = EntityKeyProperties.TypeName(entity.ClrName);
 
-                typed.Add(parameter with { ClrType = type });
+                // The one place that says which entity of that name it is: that of the module of the unit.
+                typed.Add(parameter with { ClrType = type, KeyModule = module });
 
                 continue;
             }
