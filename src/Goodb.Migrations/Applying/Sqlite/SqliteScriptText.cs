@@ -155,6 +155,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             if (statement is SqliteDropTableStatement drop)
             {
                 RefuseUnknownColumns(script, drop);
+                RefuseDependents(script, drop);
             }
 
             Line(script, statement.Terminated);
@@ -174,6 +175,27 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             script,
             $"NOT EXISTS (SELECT 1 FROM pragma_table_xinfo({Literal(table)}) WHERE lower(name) NOT IN ({known}))",
             $"{DiagnosticDescriptors.SqliteWouldLose.Id}: {table} has a column that no migration declares"
+        );
+    }
+
+    // By the name as a statement writes it, which is in quotes where it has a point. A view that only holds the name in a
+    // text is refused too.
+    private static void RefuseDependents(StringBuilder script, SqliteDropTableStatement drop)
+    {
+        var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
+        var name = table.ToLowerInvariant();
+
+        string[] written = name.All(x => char.IsAsciiLetterOrDigit(x) || x == '_')
+            ? [name]
+            : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
+
+        var names = string.Join(" OR ", written.Select(x => $"instr(lower(sql), {Literal(x)}) > 0"));
+
+        Guard(
+            script,
+            "NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE type IN ('view', 'trigger') "
+                + $"AND lower(tbl_name) <> {Literal(name)} AND ({names}))",
+            $"{DiagnosticDescriptors.SqliteWouldLose.Id}: a view or a trigger refers to {table}"
         );
     }
 

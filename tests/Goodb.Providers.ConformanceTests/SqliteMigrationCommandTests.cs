@@ -136,6 +136,11 @@ public sealed class SqliteMigrationCommandTests
         "CREATE TABLE audit (n INTEGER REFERENCES \"app.note\" (id)); INSERT INTO audit VALUES (1)",
         "leaves"
     )]
+    [Arguments("CREATE VIEW v AS SELECT * FROM \"APP.NOTE\"", "refers to")]
+    [Arguments(
+        "CREATE TABLE t (i INT); CREATE TRIGGER w AFTER INSERT ON t BEGIN DELETE FROM \"app.note\" WHERE id = new.i; END",
+        "refers to"
+    )]
     public async Task A_script_stops_before_it_loses_what_no_migration_declares(
         string byHand,
         string said
