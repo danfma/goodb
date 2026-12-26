@@ -66,6 +66,25 @@ internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 internal sealed record NextPositionValue(TableRef Table, string Column, SqlExpr OfOwner, long Start)
     : SqlValue;
 
+/// <summary>
+/// A value that is written only when the shared parts of the key it comes from are those of the row (040): the statement
+/// fails at the first that differs, so that it writes no row.
+/// </summary>
+internal sealed record SharedPartValue(SqlValue Value, EquatableArray<SharedPartTest> Tests)
+    : SqlValue;
+
+/// <summary>One shared part of a key, and what the row holds for it.</summary>
+/// <param name="Claimed">The part of the key; NULL when there is no key, which is not compared.</param>
+/// <param name="Held">What the row holds once it is written.</param>
+/// <param name="Type">What the two are compared as.</param>
+/// <param name="Failure">The text the statement fails with.</param>
+internal sealed record SharedPartTest(
+    SqlExpr Claimed,
+    SqlExpr Held,
+    GoodbType Type,
+    string Failure
+);
+
 /// <summary>An INSERT with one <see cref="SqlValue"/> per column (declaration order) and an optional <c>RETURNING</c> list.</summary>
 internal sealed record InsertStatement(
     TableRef Table,

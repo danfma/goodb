@@ -40,6 +40,7 @@ internal sealed class SqliteDataSource : IDataSource
         DecimalAggregates.Register(connection);
         SinglePrecision.Register(connection);
         IntRange.Register(connection);
+        SharedPartMismatch.Register(connection);
         ValueCollectionFunctions.Register(connection);
         Configure(connection);
 

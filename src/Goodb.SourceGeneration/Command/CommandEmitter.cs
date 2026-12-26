@@ -232,6 +232,18 @@ internal static class CommandEmitter
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitDateTimeGuards(w, mutation);
 
+        // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
+        SharedPartCheckWriter.Write(
+            w,
+            [
+                .. mutation
+                    .Bindings.Select(x => x.Step)
+                    .Append(mutation.Terminal)
+                    .SelectMany(x => x.Checks)
+                    .Where(x => !SharedPartCheckWriter.WaitsForABinding(x)),
+            ]
+        );
+
         w.Line(
             $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
         );
@@ -245,6 +257,8 @@ internal static class CommandEmitter
         {
             var bound = ResultOf(step, methodName + "_" + name + "Result");
 
+            EmitChecksOfBindings(w, step);
+
             EmitCommandStep(
                 w,
                 cancellationToken,
@@ -257,6 +271,8 @@ internal static class CommandEmitter
                 MethodScope.Identifier(name)
             );
         }
+
+        EmitChecksOfBindings(w, mutation.Terminal);
 
         EmitCommandStep(
             w,
@@ -280,6 +296,12 @@ internal static class CommandEmitter
         return w.ToString().TrimEnd('\n');
     }
 
+    private static void EmitChecksOfBindings(SourceWriter w, PlannedCommand step) =>
+        SharedPartCheckWriter.Write(
+            w,
+            [.. step.Checks.Where(SharedPartCheckWriter.WaitsForABinding)]
+        );
+
     // Emits a method whose statement RETURNs rows, materialized per the result shape (entity / projection /
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).
     private static string EmitShapedMethod(
@@ -297,6 +319,7 @@ internal static class CommandEmitter
 
         var w = OpenMethod(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+        SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds);
 
         if (mayReturnNoRow)
@@ -412,6 +435,7 @@ internal static class CommandEmitter
         var command = step.Command;
         var w = OpenMethod(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+        SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds);
 
         w.Line(

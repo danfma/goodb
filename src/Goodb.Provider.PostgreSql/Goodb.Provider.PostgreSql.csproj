@@ -18,6 +18,10 @@
     <Compile Include="..\Shared\PostgreSql\ExtensionOrder.cs" Link="Shared\ExtensionOrder.cs" />
     <Compile Include="..\Shared\PostgreSql\ExtensionNeed.cs" Link="Shared\ExtensionNeed.cs" />
     <Compile Include="..\Shared\PostgreSql\PostgreSqlText.cs" Link="Shared\PostgreSqlText.cs" />
+    <Compile
+      Include="..\Shared\SharedParts\SharedPartMarker.cs"
+      Link="Shared\SharedPartMarker.cs"
+    />
   </ItemGroup>
 
   <ItemGroup>

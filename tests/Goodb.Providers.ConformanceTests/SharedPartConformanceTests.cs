@@ -156,8 +156,7 @@ public sealed class SharedPartConformanceTests
         await Expect(
             async session =>
             {
-                // A key of the other tenant: the id is written and the tenant stays, so the row means its own student.
-                await session.MoveEnrollment(2, Carl);
+                await session.MoveEnrollment(2, Ana);
                 await session.EnrollNewStudent(4, 2, 9, "eva");
 
                 var names = await session.NamesOfEnrollments().ToListAsync();
@@ -341,13 +340,15 @@ public sealed class SharedPartConformanceTests
 
         var expected = new[]
         {
+            // The tenant of the key is not that of the row, which is found before the database is asked.
+            "mismatched",
+            "mismatched",
+            "mismatched",
+            // A course is referred to by one value, which holds no tenant: the database refuses it.
             "refused",
             "refused",
-            "refused",
-            "refused",
-            "refused",
-            "refused",
-            "refused",
+            "mismatched",
+            "mismatched",
             "refused",
             "accepted",
         };
@@ -398,6 +399,10 @@ public sealed class SharedPartConformanceTests
         catch (System.Data.Common.DbException)
         {
             return "refused";
+        }
+        catch (SharedPartMismatchException)
+        {
+            return "mismatched";
         }
     }
 }

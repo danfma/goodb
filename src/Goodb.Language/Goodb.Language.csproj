@@ -9,6 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile
+      Include="..\Shared\SharedParts\SharedPartMarker.cs"
+      Link="Shared\SharedPartMarker.cs"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Goodb.Language.AotSmokeTests" />
     <InternalsVisibleTo Include="Goodb.Language.Tests" />
     <InternalsVisibleTo Include="goodb-language-server" />

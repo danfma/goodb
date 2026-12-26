@@ -161,8 +161,10 @@ internal static class SchemaFill
         return new LogicalExpr(LogicalOperator.Or, same, new GroupExpr(bothNull));
     }
 
-    // What an assignment to a reference writes, to be compared: the same placeholder, so nothing is bound again.
-    private static SqlExpr Expression(SqlValue value, GoodbType type) =>
+    /// <summary>
+    /// What an assignment writes, to be compared: the same placeholder, so nothing is bound again.
+    /// </summary>
+    public static SqlExpr Expression(SqlValue value, GoodbType type) =>
         value switch
         {
             ParamValue x => new ParamExpr(x.Index, type),

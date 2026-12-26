@@ -92,6 +92,11 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     protected override ICheckSqlDialect CheckDialect(SqlExpr? expression) =>
         PostgreSqlCheckSql.Instance;
 
+    // PostgreSQL has no expression that raises an error. A text that is no boolean fails and is quoted by the error,
+    // and concat is not immutable, so the planner does not convert it before the branch is reached.
+    protected override string RenderMismatch(string failure, string value) =>
+        "CASE WHEN CAST(concat('" + failure + "') AS boolean) THEN " + value + " END";
+
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);
 

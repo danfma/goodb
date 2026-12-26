@@ -77,6 +77,7 @@ internal static class MutationPlanner
                     result?.Kind == ReturningKind.Key
                         ? EntityKeyProperties.Of(root.Model, entities.KeyOf(root, convention))
                         : null,
+                Checks = translated.Checks,
             };
         }
 
@@ -193,7 +194,7 @@ internal static class MutationPlanner
             );
 
             // Bound after the values of the insert, which the statement writes first.
-            var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
+            var conflict = TranslateConflictUpdate(command, root, entities, convention, scope);
 
             var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
@@ -208,13 +209,31 @@ internal static class MutationPlanner
                 )
                 .ToList();
 
-            var translated = new TranslatedCommand(
+            // Compared last, so that what only a comparison binds is numbered after everything else.
+            var shared = new SharedPartComparisons(scope);
+
+            var written = shared.Apply(
                 assignments,
-                onConflict,
+                SchemaFill.OfInsert(omitted, convention),
+                translator.Claims,
+                command.Kind == CommandKind.Insert ? null : StoredRow.Bare
+            );
+
+            var overwritten = shared.Apply(
+                conflict.Assignments,
+                filled: [],
+                conflict.Claims,
+                new StoredRow(command.Alias)
+            );
+
+            var translated = new TranslatedCommand(
+                written,
+                overwritten,
                 where,
                 scope.Binds,
                 positions,
-                omitted
+                omitted,
+                shared.Checks
             );
 
             statements.Add(command, translated);
@@ -280,7 +299,10 @@ internal static class MutationPlanner
     }
 
     // What 'on conflict … update' writes; empty without one.
-    private static List<SqlAssignment> TranslateConflictUpdate(
+    private static (
+        IReadOnlyList<SqlAssignment> Assignments,
+        IReadOnlyList<SharedPartClaim> Claims
+    ) TranslateConflictUpdate(
         CommandModel command,
         CatalogEntity root,
         EntityCatalog entities,
@@ -290,7 +312,7 @@ internal static class MutationPlanner
     {
         if (command.Conflict is not { IsIgnore: false } conflict)
         {
-            return [];
+            return ([], []);
         }
 
         // A column alone could be the stored row's or the one the insert proposed.
@@ -301,7 +323,9 @@ internal static class MutationPlanner
 
         var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
 
-        return conflict.Assignments.SelectMany(translator.Translate).ToList();
+        var assignments = conflict.Assignments.SelectMany(translator.Translate).ToList();
+
+        return (assignments, translator.Claims);
     }
 
     private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>

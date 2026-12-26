@@ -21,6 +21,10 @@
       Exclude="../Goodb.Language/bin/**;../Goodb.Language/obj/**"
       LinkBase="Language"
     />
+    <Compile
+      Include="..\Shared\SharedParts\SharedPartMarker.cs"
+      Link="Shared\SharedPartMarker.cs"
+    />
   </ItemGroup>
 
   <!-- Roslyn's release tracking sees only its own descriptors, and these are the front end's: a test of

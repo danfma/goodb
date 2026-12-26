@@ -184,8 +184,30 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             FilledValue f => RenderFilled(f.Literal),
             ComputedValue c => RenderExpr(c.Expr),
             NextPositionValue n => RenderNextPosition(n),
+            SharedPartValue s => RenderSharedPartTests(s),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
+
+    /// <summary>Writes what makes the statement fail with <paramref name="failure"/> when it is evaluated.</summary>
+    /// <param name="failure">The text of the failure.</param>
+    /// <param name="value">The value that would have been written, whose type the expression has to have.</param>
+    protected abstract string RenderMismatch(string failure, string value);
+
+    // CASE evaluates in order and stops, so a failure is reached only by a part that differs. A part that is NULL is
+    // neither equal nor different, and is not compared.
+    private string RenderSharedPartTests(SharedPartValue shared)
+    {
+        var value = RenderValue(shared.Value);
+
+        var failures = shared.Tests.Select(x =>
+            " WHEN "
+            + RenderExpr(new ComparisonExpr(x.Claimed, ComparisonOperator.NotEqual, x.Held, x.Type))
+            + " THEN "
+            + RenderMismatch(x.Failure, value)
+        );
+
+        return "CASE" + string.Concat(failures) + " ELSE " + value + " END";
+    }
 
     private string RenderNextPosition(NextPositionValue next) =>
         "COALESCE((SELECT max("

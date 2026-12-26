@@ -78,6 +78,17 @@ entity Tenant {
   id: Int @primary;
 }
 
+# Two references to the same target that share different members, so that the key of one is copied to the other.
+entity Transfer {
+  id: Int @primary;
+  tenant_id: Int;
+  origin_tenant: Int;
+  student: Student(tenant_id: tenant_id)?;
+  origin: Student(tenant_id: origin_tenant)?;
+  course: Course(tenant_id: tenant_id)?;
+  origin_course: Course(tenant_id: origin_tenant)?;
+}
+
 @unique(holder, id)
 entity Club {
   id: Int @primary;
@@ -309,4 +320,104 @@ query stamps_of_visitor(student: Student) {
   where p.visit.student == student && p.visit.student == p.student
   order by p.id
   select p { id }
+}
+
+mutation add_transfer(id: Int, tenant: Int, origin_tenant: Int) {
+  insert Transfer t { t.id = id, t.tenant_id = tenant, t.origin_tenant = origin_tenant }
+}
+
+mutation set_origin(id: Int, origin: Student) {
+  update Transfer t
+  where t.id == id
+  set { t.origin = origin }
+}
+
+mutation set_origin_course(id: Int, course: Int) {
+  update Transfer t
+  where t.id == id
+  set { t.origin_course = course }
+}
+
+mutation take_origin() {
+  update Transfer t
+  where t.id > 0
+  set { t.student = t.origin }
+}
+
+mutation take_origin_course(id: Int) {
+  update Transfer t
+  where t.id == id
+  set { t.course = t.origin_course }
+}
+
+# The tenant of the row is assigned in the same statement.
+mutation move_to(id: Int, tenant: Int, student: Student) {
+  update Enrollment e
+  where e.id == id
+  set { e.tenant_id = tenant, e.student = student }
+}
+
+# The tenant of the row is computed by the database.
+mutation move_beside(id: Int, step: Int, student: Student) {
+  update Enrollment e
+  where e.id == id
+  set { e.tenant_id = e.tenant_id + step, e.student = student }
+}
+
+mutation enroll_computed(id: Int, tenant: Int, student: Student) {
+  insert Enrollment e { e.id = id, e.tenant_id = tenant + 0, e.student = student }
+}
+
+mutation enroll_literal(id: Int, student: Student) {
+  insert Enrollment e { e.id = id, e.tenant_id = 1, e.student = student }
+}
+
+# Every row of the table, of both tenants.
+mutation move_all(student: Student) {
+  update Enrollment e
+  where e.id > 0
+  set { e.student = student }
+}
+
+mutation advise_all(mentor: Student) {
+  update Enrollment e
+  where e.id > 0
+  set { e.mentor = mentor }
+}
+
+mutation move_returning(id: Int, student: Student) {
+  update Enrollment e
+  where e.id == id
+  set { e.student = student }
+  returning e.id
+}
+
+# The conflict writes the reference over the tenant of the stored row, which the insert does not give it.
+mutation attend_again(id: Int, tenant: Int, student: Student, day: Int, note: String) {
+  insert Attendance a { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
+  on conflict (a.id) update { a.student = student }
+  returning a.id
+}
+
+mutation attend_over(id: Int, tenant: Int, moved: Int, student: Student, day: Int, other: Student) {
+  insert Attendance a { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = "x" }
+  on conflict (a.id) update { a.tenant_id = moved, a.student = other }
+  returning a.id
+}
+
+mutation enroll_new_student_elsewhere(id: Int, tenant: Int, student_tenant: Int, student: Int) {
+  with created = (insert Student s { s.tenant_id = student_tenant, s.id = student, s.name = "new" })
+  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+}
+
+mutation restamp(id: Int, visit: Visit) {
+  update Stamp p
+  where p.id == id
+  set { p.visit = visit }
+}
+
+query transfers() {
+  from t in Transfer
+  order by t.id
+  select { id = t.id, student = t.student.id, origin = t.origin.id, course = t.course.id }
 }

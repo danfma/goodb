@@ -223,7 +223,14 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         using var held = _connection.Hold();
         ThrowIfRolledBackBySqlite();
 
-        return _connection.Count(statement, cancellationToken);
+        try
+        {
+            return _connection.Count(statement, cancellationToken);
+        }
+        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
     }
 
     private List<TRow> ReadAll<TRow>(
@@ -235,7 +242,14 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         using var held = _connection.Hold();
         ThrowIfRolledBackBySqlite();
 
-        return _connection.ReadAll(statement, materialize, cancellationToken);
+        try
+        {
+            return _connection.ReadAll(statement, materialize, cancellationToken);
+        }
+        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
     }
 
     // Outside a transaction the rows of a write are all read before it commits, and given only after it did. Which
@@ -305,7 +319,15 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         using var held = _connection.Hold();
         ThrowIfNotItsTurn(joinsTransaction);
 
-        return _connection.StartReading(command, cancellationToken);
+        // A statement with RETURNING writes every row at its first step, where a mismatch then shows.
+        try
+        {
+            return _connection.StartReading(command, cancellationToken);
+        }
+        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
     }
 
     // Asked while the connection is held for the statement: another thread may have begun or ended a transaction

@@ -218,6 +218,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private string Narrowed(ColumnExpr column, string match, string exact) =>
         "(" + RenderExpr(column) + match + " AND " + exact + ")";
 
+    // A function of the provider, which fails with the text it is given.
+    protected override string RenderMismatch(string failure, string value) =>
+        "goodb_shared_part_mismatch('" + failure + "')";
+
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")
         : literal == ColumnDefaults.EmptyArray ? "'[]'"

@@ -1,0 +1,160 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SharedParts;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>A shared member of a reference, as a failure names it.</summary>
+/// <param name="Entity">The entity that is written, as <c>module.Entity</c>.</param>
+/// <param name="Reference">The reference that is given a key.</param>
+/// <param name="Member">The member of the entity that the reference shares.</param>
+internal sealed record SharedMemberName(string Entity, string Reference, string Member);
+
+/// <summary>What a key that is assigned to a reference says of a column that the reference shares (040).</summary>
+/// <param name="Name">The member.</param>
+/// <param name="Column">The column of the row that holds it.</param>
+/// <param name="Type">The type of the column.</param>
+/// <param name="Carrier">A column of the reference itself that the same assignment writes.</param>
+internal sealed record SharedPartClaim(
+    SharedMemberName Name,
+    string Column,
+    GoodbType Type,
+    string Carrier
+)
+{
+    /// <summary>The part of a key that a parameter or a binding holds; null for a copied one.</summary>
+    public SqlInput? Input { get; init; }
+
+    /// <summary>The part of a key that the row holds; null for one that the caller gives.</summary>
+    public SqlExpr? Copied { get; init; }
+}
+
+/// <summary>A shared part that the caller gives both values of, which C# compares.</summary>
+/// <param name="Name">The member.</param>
+/// <param name="Claimed">The part of the key.</param>
+/// <param name="Held">The value that the member is assigned.</param>
+internal sealed record SharedPartCheck(SharedMemberName Name, SqlBind Claimed, SqlBind Held);
+
+/// <summary>The row that exists when a statement changes it.</summary>
+/// <param name="Alias">What names its columns; null where they are written bare.</param>
+internal sealed record StoredRow(string? Alias)
+{
+    public static StoredRow Bare { get; } = new(Alias: null);
+}
+
+/// <summary>
+/// Decides where each shared part of a key is compared with the member of the row (040): in C# when the caller gives
+/// both, and otherwise in the statement itself, which then fails before it writes a row.
+/// </summary>
+internal sealed class SharedPartComparisons(UnitScope scope)
+{
+    private readonly List<SharedPartCheck> _checks = [];
+
+    /// <summary>The comparisons that are left to C#, of every list of assignments given to <see cref="Apply"/>.</summary>
+    public IReadOnlyList<SharedPartCheck> Checks => _checks;
+
+    /// <summary>Returns the assignments, those that carry a comparison with it.</summary>
+    /// <param name="assigned">What the command assigns.</param>
+    /// <param name="filled">What the schema adds to them.</param>
+    /// <param name="claims">What the assigned keys say of shared members.</param>
+    /// <param name="stored">The row that is changed; null for an insert.</param>
+    public IReadOnlyList<SqlAssignment> Apply(
+        IReadOnlyList<SqlAssignment> assigned,
+        IEnumerable<SqlAssignment> filled,
+        IReadOnlyList<SharedPartClaim> claims,
+        StoredRow? stored
+    )
+    {
+        if (claims.Count == 0)
+        {
+            return assigned;
+        }
+
+        var written = assigned.Concat(filled).ToList();
+
+        var tests = claims
+            .Select(x => (x.Carrier, Test: TestOf(x, written, stored)))
+            .Where(x => x.Test is not null)
+            .ToLookup(x => x.Carrier, x => x.Test!);
+
+        return
+        [
+            .. assigned.Select(x =>
+                tests.Contains(x.Column)
+                    ? x with
+                    {
+                        Value = new SharedPartValue(x.Value, [.. tests[x.Column]]),
+                    }
+                    : x
+            ),
+        ];
+    }
+
+    // The comparison the statement makes, or null where it makes none.
+    private SharedPartTest? TestOf(
+        SharedPartClaim claim,
+        IReadOnlyList<SqlAssignment> written,
+        StoredRow? stored
+    )
+    {
+        var given = written.FirstOrDefault(x => x.Column == claim.Column)?.Value;
+
+        // Every parameter of a command that is assigned as it is comes from the caller: itself, a binding or a literal.
+        if (claim.Input is { } input && given is ParamValue parameter)
+        {
+            _checks.Add(
+                new SharedPartCheck(
+                    claim.Name,
+                    new SqlBind(input, claim.Type, []),
+                    scope.Binds[parameter.Index - 1]
+                )
+            );
+
+            return null;
+        }
+
+        // A key copied from the very column it has to agree with cannot differ from it.
+        if (given is null && claim.Copied is { } copied && Reads(copied, claim.Column))
+        {
+            return null;
+        }
+
+        var claimed =
+            claim.Copied ?? new ParamExpr(scope.Add(claim.Input!, claim.Type), claim.Type);
+
+        var name = claim.Name;
+
+        return new SharedPartTest(
+            claimed,
+            HeldBy(claim, given, stored),
+            claim.Type,
+            SharedPartMarker.Write(name.Entity, name.Reference, name.Member)
+        );
+    }
+
+    private static SqlExpr HeldBy(SharedPartClaim claim, SqlValue? given, StoredRow? stored)
+    {
+        if (given is not null)
+        {
+            return SchemaFill.Expression(given, claim.Type);
+        }
+
+        // The rules of a command refuse an insert that leaves a required member without a value.
+        return stored is not null
+            ? new ColumnExpr(stored.Alias, claim.Column, claim.Type)
+            : throw new System.InvalidOperationException(
+                $"An insert gives '{claim.Name.Member}' of '{claim.Name.Entity}' no value."
+            );
+    }
+
+    private static bool Reads(SqlExpr expression, string column) =>
+        expression switch
+        {
+            GuardedExpr x => Reads(x.Value, column),
+            ColumnExpr x => x.Column == column,
+            _ => false,
+        };
+}

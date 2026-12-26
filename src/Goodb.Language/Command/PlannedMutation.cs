@@ -26,6 +26,9 @@ internal sealed record PlannedCommand(
 {
     /// <summary>The properties of the composite key, where the command returns it (040).</summary>
     public IReadOnlyList<KeyProperty>? Key { get; init; }
+
+    /// <summary>The shared parts that the caller gives both values of, compared before any statement (040).</summary>
+    public IReadOnlyList<SharedPartCheck> Checks { get; init; } = [];
 }
 
 /// <summary>The result of an earlier statement, under its name.</summary>

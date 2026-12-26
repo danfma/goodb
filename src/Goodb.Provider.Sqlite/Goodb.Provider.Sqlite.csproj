@@ -12,6 +12,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile
+      Include="..\Shared\SharedParts\SharedPartMarker.cs"
+      Link="Shared\SharedPartMarker.cs"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
     <ProjectReference Include="..\Goodb.Core\Goodb.Core.csproj" />
   </ItemGroup>

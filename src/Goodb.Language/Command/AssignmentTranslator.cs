@@ -23,6 +23,11 @@ internal sealed class AssignmentTranslator(
     UnitScope scope
 )
 {
+    private readonly List<SharedPartClaim> _claims = [];
+
+    /// <summary>What the keys that were assigned say of the shared members of the row (040).</summary>
+    public IReadOnlyList<SharedPartClaim> Claims => _claims;
+
     /// <summary>
     /// Returns the columns that the assignment writes, with their values: one, or those of a composite reference. Empty
     /// after reporting through the scope why there are none. Expects the target to be a member or a single reference of
@@ -65,7 +70,9 @@ internal sealed class AssignmentTranslator(
         }
 
         // The columns that it shares are assigned by their own members.
-        var columns = entities.ColumnsOf(root, reference, convention).Own();
+        var all = entities.ColumnsOf(root, reference, convention);
+        var columns = all.Own();
+        var shared = all.Where(x => x.IsShared).ToList();
 
         // A name is not an entity: another module may have one of the same name, with a key of its own.
         if (
@@ -84,19 +91,56 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        return assignment.Value.Kind switch
+        var text = assignment.Value.Text;
+
+        System.Func<ReferenceKeyPart, SqlInput>? keyPart = assignment.Value.Kind switch
         {
-            CommandValueKind.Parameter => Bound(
-                columns,
-                part => new ParameterInput(assignment.Value.Text, ReadsValue: false, part)
-            ),
-            CommandValueKind.WithRef => Bound(
-                columns,
-                part => new BindingInput(assignment.Value.Text, part)
-            ),
-            _ => Copied(assignment, reference, columns),
+            CommandValueKind.Parameter => part => new ParameterInput(text, ReadsValue: false, part),
+            CommandValueKind.WithRef => part => new BindingInput(text, part),
+            _ => null,
         };
+
+        if (keyPart is null)
+        {
+            return Copied(assignment, reference, columns, shared);
+        }
+
+        // A shared column is named as the owner names it, so the property of the key is that of the column it holds.
+        var key = entities.KeyOf(entities.Target(root, reference)!, convention).Columns;
+
+        foreach (var column in shared)
+        {
+            var property = key.First(x => x.Column == column.Referenced).Property;
+            var input = keyPart(new ReferenceKeyPart(property));
+            Claim(reference, column, columns, input, copied: null);
+        }
+
+        return Bound(columns, keyPart);
     }
+
+    private void Claim(
+        ReferenceModel reference,
+        ReferenceColumn shared,
+        IReadOnlyList<ReferenceColumn> own,
+        SqlInput? input,
+        SqlExpr? copied
+    ) =>
+        _claims.Add(
+            new SharedPartClaim(
+                new SharedMemberName(
+                    root.Module + "." + root.Model.Name,
+                    reference.Name,
+                    shared.Holder!
+                ),
+                shared.Column,
+                GoodbType.From(shared.DslType),
+                own[0].Column
+            )
+            {
+                Input = input,
+                Copied = copied,
+            }
+        );
 
     private IReadOnlyList<SqlAssignment> Bound(
         IReadOnlyList<ReferenceColumn> columns,
@@ -118,7 +162,8 @@ internal sealed class AssignmentTranslator(
     private IReadOnlyList<SqlAssignment> Copied(
         Assignment assignment,
         ReferenceModel reference,
-        IReadOnlyList<ReferenceColumn> columns
+        IReadOnlyList<ReferenceColumn> columns,
+        IReadOnlyList<ReferenceColumn> shared
     )
     {
         var target = entities.Target(root, reference)!;
@@ -161,6 +206,12 @@ internal sealed class AssignmentTranslator(
             scope.Invalid(assignment.Location, problem);
 
             return [];
+        }
+
+        foreach (var column in shared)
+        {
+            var part = operand.Key!.Part(column.Referenced)!.Sql;
+            Claim(reference, column, columns, input: null, part);
         }
 
         return

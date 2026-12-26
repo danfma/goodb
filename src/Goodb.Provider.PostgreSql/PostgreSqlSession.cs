@@ -134,6 +134,10 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
 
             return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
         finally
         {
             await LeaveAsync(owns).ConfigureAwait(false);
@@ -153,13 +157,13 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         try
         {
             await using var command = CreateCommand(statement);
-            var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var reader = await ExecuteReaderAsync(command, cancellationToken).ConfigureAwait(false);
 
             try
             {
                 var fieldReader = new PostgreSqlFieldReader(reader);
 
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                while (await ReadAsync(reader, cancellationToken).ConfigureAwait(false))
                 {
                     var row = materialize(fieldReader);
                     await LeaveAsync(owns).ConfigureAwait(false);
@@ -291,6 +295,37 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesT
         }
 
         return command;
+    }
+
+    private static async Task<NpgsqlDataReader> ExecuteReaderAsync(
+        NpgsqlCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
+    }
+
+    // A statement that returns rows may fail at a later one.
+    private static async ValueTask<bool> ReadAsync(
+        NpgsqlDataReader reader,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
     }
 
     // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,
