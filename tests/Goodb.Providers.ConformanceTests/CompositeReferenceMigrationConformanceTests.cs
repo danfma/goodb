@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Migrations;
 using Goodb.Migrations;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Planning;
 using Goodb.Provider.PostgreSql;
@@ -199,11 +200,98 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
         await using var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
+    }
+
+    // A key of two levels, with a row that holds all of it.
+    private const string Deep = """
+        create module hall;
+        create entity Hall { id: Int @primary; }
+        create @primary(row, column) entity Seat { row: Int; column: Int; }
+        create @primary(seat, hall) entity Spot { seat: Seat; hall: Hall; }
+        create entity Pass { id: Int @primary; spot: Spot?; }
+        sql {
+          INSERT INTO hall.hall VALUES (9);
+          INSERT INTO hall.seat VALUES (1, 2);
+          INSERT INTO hall.spot VALUES (1, 2, 9);
+          INSERT INTO hall.pass VALUES (7, 1, 2, 9);
+        }
+        """;
+
+    [Test]
+    public async Task One_file_changes_every_level_of_a_key()
+    {
+        await using var database = await AppliesAsync(
+            Deep,
+            """
+            alter entity Hall { alter id: Long @primary; rename id to code; }
+            alter entity Seat { alter column: Long; rename column to number; }
+            alter entity Spot { rename hall to room; rename seat to chair; }
+            rename entity Hall to Room;
+            alter entity Pass { rename spot to place; }
+            """
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, place_chair_row, place_chair_number, place_room_id FROM hall.pass"
+                )
+            )
+            .IsEquivalentTo(["7|1|2|9"]);
+    }
+
+    // A reference means an entity and not its name, for the parts of a key too.
+    [Test]
+    public async Task A_part_of_a_key_stays_with_its_entity_when_another_takes_the_name()
+    {
+        await using var database = await AppliesAsync(
+            Deep,
+            "create module stage;",
+            """
+            rename entity hall.Hall to stage.Hall;
+            module hall;
+            create entity Hall { name: String @primary; }
+            rename entity hall.Seat to stage.Seat;
+            rename entity hall.Spot to stage.Spot;
+            rename entity hall.Pass to stage.Pass;
+            """
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT * FROM stage.pass"))
+            .IsEquivalentTo(["7|1|2|9"]);
+    }
+
+    [Test]
+    public async Task A_restore_over_half_of_a_key_is_refused()
+    {
+        var directory = Directory(
+            Created,
+            Rows,
+            "alter entity Ticket { alter seat: Seat?; }",
+            "alter entity Ticket { keep seat; }",
+            "sql { UPDATE hall.ticket SET seat_row = NULL }",
+            "alter entity Ticket { restore seat: Seat?; }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory);
+
+        await Assert
+            .That(report.Refusal!.Message)
+            .Contains("\"ticket_seat_row_seat_column_check\" does not allow");
     }
 
     [Test]
@@ -370,10 +458,11 @@ public sealed class CompositeReferenceMigrationConformanceTests
         var directory = Directory(texts);
         var database = await AppliedDatabase.CreateAsync();
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence,
-            allowDestructive: true
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory, allowDestructive: true);
 
         await Assert.That(report.Refusal?.Message).IsNull();
 
