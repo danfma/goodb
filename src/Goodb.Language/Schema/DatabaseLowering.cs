@@ -43,10 +43,22 @@ internal static class DatabaseLowering
     /// The table of each entity of a module that has one, in the order of the model. An abstract entity is a template: its
     /// members are in the entities that extend it. A reference reaches only the entities that its module declares.
     /// </summary>
-    public static IEnumerable<EntityTable> TablesOf(SchemaModel module, NamingConvention convention)
+    public static IEnumerable<EntityTable> TablesOf(
+        SchemaModel module,
+        NamingConvention convention
+    ) => TablesOf(module, ReferenceTargets.Of(module.Reachable), convention);
+
+    /// <summary>
+    /// <see cref="TablesOf(SchemaModel, NamingConvention)"/> for who also reads the <paramref name="targets"/> of the
+    /// module, which are then built once.
+    /// </summary>
+    public static IEnumerable<EntityTable> TablesOf(
+        SchemaModel module,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
     {
         var schema = EntityTables.SchemaOf(module, convention);
-        var targets = ReferenceTargets.Of(module.Reachable);
 
         return module
             .Entities.Where(x => !x.IsTemplate)
