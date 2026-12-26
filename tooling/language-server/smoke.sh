@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Proves that a language server starts, answers `initialize`, publishes the problem of a broken file and ends when it is
-# told to (specs/039). What a test of the sources cannot say: that the native executable, or the installed tool, runs.
+# Proves that a language server starts, answers `initialize`, publishes the problem of a broken file, answers a definition
+# and a hover, and ends when it is told to (specs/039). What a test of the sources cannot say: that the native executable, or the installed tool, runs.
 #
 # Usage: smoke.sh <command that starts the server>...
 #   smoke.sh ./publish/goodb-language-server
@@ -74,8 +74,16 @@ send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"tex
 expect 'Nobody'
 [[ $body == *'"method":"textDocument/publishDiagnostics"'* && $body == *'"code":"ORM'* ]] ||
   fail "the problem was not published: $body"
-send '{"jsonrpc":"2.0","id":2,"method":"shutdown"}'
+# The name of the member 'id', which is its own declaration.
+at="{\"textDocument\":{\"uri\":\"$uri\"},\"position\":{\"line\":3,\"character\":2}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/definition\",\"params\":$at}"
 expect '"id":2'
+[[ $body == *'"start":{"line":3,"character":2}'* ]] || fail "the definition was not found: $body"
+send "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/hover\",\"params\":$at}"
+expect '"id":3'
+[[ $body == *'id: Int @primary;'* && $body == *'app.user'* ]] || fail "the hover says nothing: $body"
+send '{"jsonrpc":"2.0","id":4,"method":"shutdown"}'
+expect '"id":4'
 send '{"jsonrpc":"2.0","method":"exit"}'
 exec 3>&-
 
