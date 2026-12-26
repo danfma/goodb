@@ -105,6 +105,6 @@ public sealed class ProjectBuildTests : IDisposable
             ",",
             new FileSystemProjectStore(_log)
                 .FilesOf(Build())
-                .Select(x => Path.GetRelativePath(_project.Folder, x).Replace('\\', '/'))
+                .Files.Select(x => Path.GetRelativePath(_project.Folder, x).Replace('\\', '/'))
         );
 }
