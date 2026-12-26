@@ -1245,7 +1245,7 @@ alter entity Customer {
 }
 ```
 
-(Had the schema said `@default("") phone: String;`, `create` would have written `add phone: String @default("");`, with
+(Had the schema said `phone: String @default("");`, `create` would have written `add phone: String @default("");`, with
 nothing to decide.)
 
 The build fails on `todo` (`ORM237`). Ana writes `""`, decides that the fax numbers are rubbish and uncomments

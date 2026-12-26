@@ -155,7 +155,7 @@ cat >"$work/Planner/schema/app.goql" <<'EOF'
 module app;
 
 entity User {
-  @primary id: Uuid;
+  id: Uuid @primary;
   email: String;
 }
 
@@ -256,7 +256,7 @@ step "A file from outside of the project folder"
 mkdir -p "$work/common" "$work/SharingMore"
 for schema in common/billing common/audit SharingMore/stock; do
   module=${schema#*/}
-  printf 'module %s;\n\nentity Line {\n  @primary id: Int;\n}\n' "$module" >"$work/$schema.goql"
+  printf 'module %s;\n\nentity Line {\n  id: Int @primary;\n}\n' "$module" >"$work/$schema.goql"
 done
 outside='<AdditionalFiles Include="../common/billing.goql" Link="Shared/billing.goql" />'
 outside+='<AdditionalFiles Include="../common/audit.goql;../SharingMore/stock.goql" />'
@@ -344,7 +344,7 @@ cat >"$work/Ledger/schema/ledger.goql" <<'EOF'
 module ledger;
 
 entity Account {
-  @primary id: Int;
+  id: Int @primary;
   Owner: String;
 }
 EOF
@@ -356,7 +356,7 @@ cat >"$work/Books/schema/books.goql" <<'EOF'
 module books;
 
 entity Entry {
-  @primary id: Int;
+  id: Int @primary;
   Memo: String;
 }
 EOF
@@ -388,7 +388,7 @@ cat >"$work/Shop/schema/shop.goql" <<'EOF'
 module shop;
 
 entity Order {
-  @primary id: Int;
+  id: Int @primary;
 }
 EOF
 echo 'Console.WriteLine(typeof(Shop.Schema.Shop.Order).Name + " " + typeof(Domain.Schema.Ledger.Account).Name);' \

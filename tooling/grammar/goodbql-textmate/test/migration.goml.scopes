@@ -1,14 +1,14 @@
 // The statements of a migration, and the SQL of its blocks.
-create @table("tb", schema: "s") entity app.User { @primary id: Int; kind: Kind = todo; }
+create @table("tb", schema: "s") entity app.User { id: Int @primary; kind: Kind = todo; }
 // <- keyword.control
 //      ^ entity.name.function.decorator
 //                  ^ variable.other.property
 //                               ^ keyword.control
 //                                      ^ variable.other
 //                                          ^ entity.name.type
-//                                                  ^ entity.name.function.decorator
-//                                                          ^ variable.other.property
-//                                                              ^ storage.type
+//                                                 ^ variable.other.property
+//                                                     ^ storage.type
+//                                                          ^ entity.name.function.decorator
 //                                                                   ^ variable.other.property
 //                                                                         ^ entity.name.type
 //                                                                                ^ keyword.control
