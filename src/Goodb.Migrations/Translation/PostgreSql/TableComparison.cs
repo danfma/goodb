@@ -53,7 +53,7 @@ internal static class TableComparison
         // The names of indexes in each schema that a table is in, before it moves or after.
         var indexNames = freed
             .SelectMany(x =>
-                x.Before.Constraints.Where(x => x.IsIndex())
+                x.Before.Constraints.Where(c => c.IsIndex())
                     .SelectMany(c =>
                         new[] { (x.Before.Table.Schema, c.Name), (x.After.Table.Schema, c.Name) }
                     )

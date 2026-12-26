@@ -239,8 +239,8 @@ internal sealed partial class Chain : IDisposable
     [GeneratedRegex("(?:with 23502: column|has rows with no) \"(?<name>\\w+)\"")]
     private static partial Regex Column();
 
-    // What one row of each column holds that may be a key, by the identity of its entity and its member: a 'declare' of the migration may make the
-    // key of an entity one that is not its key before it.
+    // What one row holds in each column that may be a key, by the identity of its entity and its member: a 'declare' of
+    // the migration may make the key of an entity one that is not its key before it.
     private static async Task<Dictionary<string, ChainKey>> KeysAsync(
         ChainDatabase database,
         SchemaState state

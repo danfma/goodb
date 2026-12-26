@@ -17,8 +17,8 @@ internal sealed record DirectoryReading(
 );
 
 /// <summary>
-/// The migrations of a directory, read, which replay into a schema. It says nothing of any database: see
-/// what prepares it for a database for what runs on one.
+/// The migrations of a directory, read, which replay into a schema. It says nothing of any database: what runs on one is
+/// known once the directory is prepared for it.
 /// </summary>
 internal sealed class ReadableDirectory
 {

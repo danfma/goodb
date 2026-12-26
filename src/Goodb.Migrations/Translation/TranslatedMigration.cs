@@ -8,8 +8,7 @@ namespace Goodb.Migrations.Translation;
 /// database that rebuilds a table needs the whole of it.
 /// </summary>
 /// <remarks>
-/// A <c>declare</c> is the exception to a chain of states: the unit of what it states as dropped holds the whole of its
-/// transition, and each of its <c>sql</c> blocks holds the tables before it on both sides, since what the SQL of a person
+/// A <c>declare</c> is one unit, with what it states as dropped and all of its <c>sql</c> blocks: what the SQL of a person
 /// leaves halfway is not known.
 /// </remarks>
 /// <param name="Changes">What runs, in order; none for a statement that changes the model alone.</param>
