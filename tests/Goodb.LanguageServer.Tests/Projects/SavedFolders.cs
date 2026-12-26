@@ -75,17 +75,26 @@ internal sealed class SavedFolders : IProjectStore
     {
         FilesRead.Add(path);
 
-        var saved = IgnoresNormalization
-            ? Files.Keys.FirstOrDefault(x => x.Normalize() == path.Normalize()) ?? path
-            : path;
-        saved =
-            IgnoresCase && !Files.ContainsKey(saved)
-                ? Files.Keys.FirstOrDefault(x => x.Equals(path, StringComparison.OrdinalIgnoreCase))
-                    ?? path
-                : saved;
+        var saved = SavedPathOf(path);
 
         return Unreadable.Contains(saved) ? SavedFile.Unreadable
             : Files.TryGetValue(saved, out var text) ? SavedFile.Of(text)
             : SavedFile.Absent;
+    }
+
+    // The path under which a file is saved, which the disk may answer to under another.
+    private string SavedPathOf(string path)
+    {
+        if (Files.ContainsKey(path))
+        {
+            return path;
+        }
+
+        var found = Files.Keys.FirstOrDefault(x =>
+            (IgnoresNormalization && x.Normalize() == path.Normalize())
+            || (IgnoresCase && x.Equals(path, StringComparison.OrdinalIgnoreCase))
+        );
+
+        return found ?? path;
     }
 }
