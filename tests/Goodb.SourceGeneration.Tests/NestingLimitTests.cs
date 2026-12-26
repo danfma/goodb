@@ -41,6 +41,7 @@ public sealed class NestingLimitTests
             ("x.id > 0 ? true : ", "true", ""),
             ("x.s ?? ", "x.s", ""),
             ("x.s.Contains(", "x.s", ")"),
+            ("x.s[", "x.s", "]"),
         ];
 
     public static IEnumerable<(string Link, string Term)> Chains() =>
@@ -50,6 +51,7 @@ public sealed class NestingLimitTests
             (" + ", "x.id"),
             (" * ", "x.id"),
             (".Trim()", ""),
+            ("[x.s]", ""),
         ];
 
     /// <summary>Every place where a unit reads an expression, with a hole for it.</summary>
