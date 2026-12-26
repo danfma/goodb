@@ -536,6 +536,22 @@ public sealed class LoggingConformanceTests
 
         await db.ExecuteAsync(sent);
 
+        // A new property left at its default would compare equal though the copy dropped it, so each one that can be set
+        // has to be set above.
+        if (mayTakeLong)
+        {
+            foreach (
+                var property in typeof(PreparedStatement).GetProperties().Where(x => x.CanWrite)
+            )
+            {
+                var unset = property.PropertyType.IsValueType
+                    ? Activator.CreateInstance(property.PropertyType)
+                    : null;
+
+                await Assert.That(property.GetValue(sent)).IsNotEqualTo(unset);
+            }
+        }
+
         foreach (var property in typeof(PreparedStatement).GetProperties())
         {
             if (property.Name != nameof(PreparedStatement.BindParameters))
