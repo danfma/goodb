@@ -383,7 +383,7 @@ static async Task<string> Loans(ISession session)
 
     await session.AddLocker(tenant, 7, "mine");
     await session.AddLocker(tenant + 1, 7, "theirs");
-    await session.Lend(lent, tenant, new LockerKey(tenant + 1, 7));
+    await session.Lend(lent, tenant, new LockerKey(tenant, 7));
     await session.Reserve(reserved, tenant);
 
     var read = new StringBuilder();
