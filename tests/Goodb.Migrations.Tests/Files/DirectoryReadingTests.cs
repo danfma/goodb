@@ -41,6 +41,6 @@ public class DirectoryReadingTests
                     $"goodb-migrations 1 naming=snake_case\none {MigrationHash.Of(migration).Value} 1\n"
                 ),
             ],
-            PostgreSqlChangeWriter.Instance
+            PostgreSqlMigrationDatabase.Instance.Changes
         );
 }

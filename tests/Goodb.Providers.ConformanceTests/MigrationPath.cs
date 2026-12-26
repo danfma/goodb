@@ -62,7 +62,7 @@ internal sealed class MigrationPath
 
             var reading = TranslatedDirectory.From(
                 LanguageMigrations.Files([.. texts, text]),
-                PostgreSqlChangeWriter.Instance
+                PostgreSqlMigrationDatabase.Instance.Changes
             );
 
             if (
