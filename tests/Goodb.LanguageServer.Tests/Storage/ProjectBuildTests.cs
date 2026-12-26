@@ -85,6 +85,22 @@ public sealed class ProjectBuildTests : IDisposable
     [Arguments("<RootNamespace>Acme.$(MSBuildProjectName)</RootNamespace>", "", "Acme.My Shop")]
     [Arguments("", "<RootNamespace>$(Company).Shop</RootNamespace>", "My_Shop")]
     [Arguments("", "<!-- <RootNamespace>Old</RootNamespace> -->", "My_Shop")]
+    [Arguments(
+        "",
+        "<Choose><When Condition=\"'$(A)' == ''\"><PropertyGroup><RootNamespace>Chosen</RootNamespace></PropertyGroup></When></Choose>",
+        "My_Shop"
+    )]
+    [Arguments(
+        "",
+        "<PropertyGroup><RootNamespace>Own</RootNamespace></PropertyGroup><Choose><When Condition=\"false\" /><Otherwise>"
+            + "<Choose><When Condition=\"false\" /></Choose><PropertyGroup><RootNamespace>Other</RootNamespace></PropertyGroup></Otherwise></Choose>",
+        "Own"
+    )]
+    [Arguments(
+        "",
+        "<Choose><When Condition=\"false\" /></Choose><PropertyGroup><RootNamespace>After</RootNamespace></PropertyGroup>",
+        "After"
+    )]
     public async Task Reads_the_root_namespace(string shared, string own, string expected)
     {
         _project.Save("Directory.Build.props", PropertiesOf(shared));
