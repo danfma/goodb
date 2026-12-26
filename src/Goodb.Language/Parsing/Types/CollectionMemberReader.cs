@@ -9,6 +9,16 @@ namespace Goodb.SourceGeneration.Parsing.Types;
 /// <param name="First">Where its type begins.</param>
 internal readonly record struct CollectionMember(ReferenceModel Reference, Token First);
 
+/// <summary>The options of a collection as read, before what annotations said is added.</summary>
+/// <param name="Declaration">The member and its type, without options.</param>
+/// <param name="Parentheses">The options as written.</param>
+/// <param name="Declared">What they say.</param>
+internal sealed record WrittenCollectionOptions(
+    string Declaration,
+    IReadOnlyList<WrittenOption> Parentheses,
+    DeclaredOptions Declared
+);
+
 /// <summary>
 /// Reads the type of a collection member, written out or an alias of a collection (035), and the options in parentheses
 /// after it (034).
@@ -67,24 +77,37 @@ internal sealed class CollectionMemberReader(
         return new CollectionMember(reference, written);
     }
 
-    /// <summary>
-    /// The member with what the options after its type say, those of <paramref name="removed"/> among them.
-    /// </summary>
+    /// <summary>Reads the options after the type, if any.</summary>
     /// <param name="member">The member, whose type is the last that was read.</param>
-    /// <param name="removed">The annotations of the member that options replaced.</param>
-    public ReferenceModel ReadOptions(CollectionMember member, IReadOnlyList<Annotation> removed)
+    public WrittenCollectionOptions ReadOptions(CollectionMember member)
     {
-        var (reference, first) = member;
-        var declaration = $"{reference.Name}: {tokens.TextFrom(first)}";
-        var (parentheses, declared) = CollectionOptions.Read(tokens, reference.Kind);
+        var declaration = $"{member.Reference.Name}: {tokens.TextFrom(member.First)}";
+        var (parentheses, declared) = CollectionOptions.Read(tokens, member.Reference.Kind);
+
+        return new WrittenCollectionOptions(declaration, parentheses, declared);
+    }
+
+    /// <summary>
+    /// The member with what its options say, those of <paramref name="removed"/> among them.
+    /// </summary>
+    /// <param name="member">The member.</param>
+    /// <param name="written">What its parentheses say.</param>
+    /// <param name="removed">The annotations of the member that options replaced.</param>
+    public ReferenceModel Declare(
+        CollectionMember member,
+        WrittenCollectionOptions written,
+        IReadOnlyList<Annotation> removed
+    )
+    {
+        var reference = member.Reference;
 
         var options = RemovedCollectionAnnotation.Declare(
             tokens,
             removed,
-            parentheses,
+            written.Parentheses,
             reference.Kind,
-            declaration,
-            declared
+            written.Declaration,
+            written.Declared
         );
 
         return reference with

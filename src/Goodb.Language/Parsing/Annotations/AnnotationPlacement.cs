@@ -5,7 +5,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <summary>Why an annotation has no meaning where it stands.</summary>
 internal static class AnnotationPlacement
 {
-    /// <summary><see langword="null"/> when <paramref name="annotation"/> may stand before <paramref name="target"/>.</summary>
+    /// <summary><see langword="null"/> when <paramref name="annotation"/> may be one of <paramref name="target"/>.</summary>
     public static string? Refusal(
         AnnotationDefinition definition,
         Annotation annotation,
@@ -14,7 +14,7 @@ internal static class AnnotationPlacement
     {
         if (target.Kind == DeclarationKind.Alias)
         {
-            return $"'@{definition.Name}' does not go before an alias, which is another name for a type; a type "
+            return $"'@{definition.Name}' does not go on an alias, which is another name for a type; a type "
                 + "with rules is a 'scalar'";
         }
 
@@ -22,12 +22,12 @@ internal static class AnnotationPlacement
         {
             return target.Kind == DeclarationKind.Module
                 ? null
-                : "'@schema' goes before 'module'; an entity takes '@table(schema: \"…\")'";
+                : "'@schema' goes after the name of a module; an entity takes '@table(schema: \"…\")'";
         }
 
         return target.Kind switch
         {
-            DeclarationKind.Module => $"'@{definition.Name}' does not go before 'module'",
+            DeclarationKind.Module => $"'@{definition.Name}' does not go on a module",
             DeclarationKind.Collection =>
                 $"'@{definition.Name}' is not supported on collection member '{target.Name}', which has no column",
             DeclarationKind.Reference => definition.Name == AnnotationCatalog.Column
@@ -50,7 +50,7 @@ internal static class AnnotationPlacement
 
         if (isScalar && definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Default)
         {
-            return $"'@{definition.Name}' means nothing on scalar '{target.Name}'; write it before a member";
+            return $"'@{definition.Name}' means nothing on scalar '{target.Name}'; write it after the type of a member";
         }
 
         if (
@@ -64,7 +64,7 @@ internal static class AnnotationPlacement
         }
 
         return NamesMembers(definition, annotation)
-            ? $"'{annotation.Text}' names members, and over a member an annotation is about that member; "
+            ? $"'{annotation.Text}' names members, and on a member an annotation is about that member; "
                 + $"write '{annotation.Text}' before 'entity {target.Entity ?? "…"}'"
             : null;
     }
@@ -89,13 +89,13 @@ internal static class AnnotationPlacement
 
         if (definition.Constraint is not (ConstraintKind.Primary or ConstraintKind.Unique))
         {
-            return $"'@{definition.Name}' is about one member; write it before the member";
+            return $"'@{definition.Name}' is about one member; write it after the type of the member";
         }
 
         return annotation.Arguments.Any(x => x.Name is null)
             ? null
             : $"'@{definition.Name}' over an entity says which members: write '@{definition.Name}(a, b)' before "
-                + $"'entity {target.Name}', or '@{definition.Name}' before the member";
+                + $"'entity {target.Name}', or '@{definition.Name}' after the type of the member";
     }
 
     private static string NounOf(DeclarationKind kind) =>

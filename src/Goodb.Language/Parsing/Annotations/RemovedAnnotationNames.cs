@@ -21,7 +21,7 @@ internal static class RemovedAnnotationNames
         tokens.Report(
             DiagnosticDescriptors.RemovedDeclarationSyntax,
             annotation.Location,
-            "@" + annotation.Name,
+            $"'@{annotation.Name}'",
             $"'{OptionName(annotation.Name)}:' in parentheses after the type of a collection"
         );
 }

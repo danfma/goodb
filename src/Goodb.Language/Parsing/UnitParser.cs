@@ -126,6 +126,7 @@ internal sealed partial class UnitParser
                 moduleName = Current.Text;
                 _pos++;
                 SkipRemovedDatabaseName();
+                SkipModuleAnnotations();
                 Expect(TokenKind.Semicolon, "';' after the module declaration");
             }
             else
@@ -287,6 +288,19 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.RightParen)
         {
             _pos++;
+        }
+    }
+
+    // Those after the name of a module (038), which the SchemaParser reads. Without the ';' after them they are left, for
+    // they may be of what follows.
+    private void SkipModuleAnnotations()
+    {
+        var start = _pos;
+        SkipAnnotations();
+
+        if (Current.Kind != TokenKind.Semicolon)
+        {
+            _pos = start;
         }
     }
 
