@@ -175,7 +175,7 @@ def main():
         of_unit = report(f"{len(files)} files of the conformance tests, a unit", *edits(executable, unit, "== "))
         entity = next(x for x in files if "@primary" in x.read_text())
         of_entity = report(f"{len(files)} files of the conformance tests, an entity",
-                           *edits(executable, entity, "@primary "))
+                           *edits(executable, entity, "@primary"))
         tokens(executable, max(files, key=lambda x: x.stat().st_size))
         things = many_entities(folder / "things", 1_000)
         report("one file with 1,000 entities, the unit", *edits(executable, things, "t.id == "))
