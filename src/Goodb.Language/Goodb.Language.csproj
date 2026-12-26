@@ -15,6 +15,5 @@
     <InternalsVisibleTo Include="Goodb.Migrations" />
     <InternalsVisibleTo Include="Goodb.Migrations.Tests" />
     <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
-    <InternalsVisibleTo Include="Goodb.Tool" />
   </ItemGroup>
 </Project>

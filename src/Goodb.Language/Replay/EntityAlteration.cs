@@ -182,7 +182,7 @@ internal sealed class EntityAlteration
             && _entity.Module.Entities.ContainsKey(written.TargetEntity)
         )
         {
-            Database.References.Release(_entity, name);
+            Database.ReleaseReference(_entity, name);
         }
 
         _migration.ReferenceFills.Remove((_entity, name));
@@ -226,7 +226,7 @@ internal sealed class EntityAlteration
             && IsNameOf(target, reference.TargetEntity)
         )
         {
-            Database.References.Bind(_entity, name, target);
+            Database.BindReference(_entity, name, target);
         }
 
         _entity.Traces[name] = _migration.Trace(location, "restored");
@@ -344,7 +344,7 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        Database.References.Rename(_entity, from, to);
+        Database.RenameReference(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
         Replace(model, location);
         _entity.Traces[from] = _migration.Trace(location, "renamed");

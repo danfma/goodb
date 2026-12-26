@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.SourceGeneration.Diagnostics;
 
@@ -105,66 +104,27 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, outcome.Refusal) { Warnings = warnings };
             }
 
-            if (outcome.Lost is { } unanswered)
+            var settlement = outcome.Lost is { } unanswered
+                ? await new UnansweredCommit(dataSource, held, history)
+                    .SettleAsync(migration, unanswered, applied, isLast: migration == pending[^1])
+                    .ConfigureAwait(false)
+                : null;
+
+            if (settlement is { IsApplied: false })
             {
-                // The connection is given back first: the pool may have no other.
-                await held.DisposeAsync().ConfigureAwait(false);
-
-                var isRecorded = await IsRecordedAsync(history, migration).ConfigureAwait(false);
-
-                if (isRecorded != true)
-                {
-                    var notKnown = MigrationRefusal.NotKnown(
-                        migration,
-                        unanswered,
-                        wasRead: isRecorded is not null,
-                        applied
-                    );
-
-                    return new ApplyReport(applied, notKnown) { Warnings = warnings };
-                }
+                return new ApplyReport(applied, settlement.Refusal) { Warnings = warnings };
             }
 
             applied.Add(migration.File.Label);
             onApplied?.Invoke(migration.File.Label);
 
-            // Without the session of the lock the run ends here.
-            if (outcome.Lost is { } lost && migration != pending[^1])
+            if (settlement?.Refusal is { } rest)
             {
-                var rest = MigrationRefusal.AppliedUnanswered(migration, lost.Failure);
-
                 return new ApplyReport(applied, rest) { Warnings = warnings };
             }
         }
 
         return new ApplyReport(applied, null) { Warnings = warnings };
-    }
-
-    // With a new connection, and not with the token of the call: the run is over, and this says how it ended.
-    // Null when the history cannot be read, which says nothing of the record.
-    private async ValueTask<bool?> IsRecordedAsync(
-        IHistoryRecords history,
-        PreparedMigration migration
-    )
-    {
-        try
-        {
-            await using var session = await dataSource
-                .OpenAsync(CancellationToken.None)
-                .ConfigureAwait(false);
-
-            var reading = await history
-                .ReadAsync(session, CancellationToken.None)
-                .ConfigureAwait(false);
-
-            return reading.Records.Any(x =>
-                x.Name == migration.File.Name && x.Hash == migration.Hash
-            );
-        }
-        catch (DbException)
-        {
-            return null;
-        }
     }
 
     /// <summary>

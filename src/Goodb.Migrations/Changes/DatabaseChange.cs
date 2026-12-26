@@ -10,10 +10,10 @@ internal abstract class DatabaseChange
     public virtual string? Deletes => null;
 
     /// <summary>
-    /// The database schemas that it names, or whose tables it changes. A <c>sql</c> block names none: what it does is
-    /// not read.
+    /// The database schemas that it names, or whose tables it changes. Each change says it, for the schema of the
+    /// history is one that none may name.
     /// </summary>
-    public virtual IEnumerable<string> Schemas => [];
+    public abstract IEnumerable<string> Schemas { get; }
 }
 
 /// <summary>
@@ -32,6 +32,9 @@ internal sealed class DropStated : DatabaseChange
     }
 
     public override string Deletes => _what;
+
+    // Its SQL is what a person wrote, which is not read.
+    public override IEnumerable<string> Schemas => [];
 }
 
 /// <summary>The statement of a migration file that a change comes from, as an error names it.</summary>

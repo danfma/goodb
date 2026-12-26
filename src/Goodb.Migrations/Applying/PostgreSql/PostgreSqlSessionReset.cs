@@ -19,7 +19,7 @@ internal static class PostgreSqlSessionReset
         "DISCARD PLANS",
         "DISCARD TEMPORARY",
         "DISCARD SEQUENCES",
-        CatalogLookups.Block(
+        PostgreSqlText.Block(
             "DECLARE kept record; BEGIN "
                 + "FOR kept IN SELECT name FROM pg_catalog.pg_prepared_statements WHERE from_sql "
                 + "LOOP EXECUTE pg_catalog.format('DEALLOCATE %I', kept.name); END LOOP; END"
