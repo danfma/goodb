@@ -126,7 +126,7 @@ internal sealed record Declare(
     LocationInfo Location
 ) : ChangeStatement(Location);
 
-/// <summary><c>sql { … }</c>.</summary>
+/// <summary><c>sql { … }</c>, or <c>database::sql { … }</c>.</summary>
 /// <param name="Dialects">Those named, or both.</param>
 /// <param name="Body">What stands between the braces, as written.</param>
 /// <param name="BodyLocation">Where that stands.</param>

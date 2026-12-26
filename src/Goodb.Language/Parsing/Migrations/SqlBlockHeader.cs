@@ -1,6 +1,6 @@
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
-/// <summary>The <c>sql</c> or <c>sql(dialects)</c> in front of the <c>{</c> of a block.</summary>
+/// <summary>The <c>sql</c> or <c>database::sql</c> in front of the <c>{</c> of a block.</summary>
 internal static class SqlBlockHeader
 {
     public const string Keyword = "sql";
@@ -10,8 +10,8 @@ internal static class SqlBlockHeader
     public static SqlDialects? Named(string name) =>
         name switch
         {
-            "postgres" => SqlDialects.PostgreSql,
-            "sqlite" => SqlDialects.Sqlite,
+            DatabaseNames.PostgreSql => SqlDialects.PostgreSql,
+            DatabaseNames.Sqlite => SqlDialects.Sqlite,
             _ => null,
         };
 
@@ -19,12 +19,22 @@ internal static class SqlBlockHeader
     /// The databases of the block that a <c>{</c> after these tokens opens, or <see langword="null"/> when it opens none.
     /// <c>sql</c> is the name of an entity or a module where one is named, and begins a block anywhere else: at the start
     /// of a statement, and where the <c>;</c> before it was left out, so that its body is not read as GoodbQL. A block
-    /// that names no database that exists is read for both, and the parser says what is wrong with its names.
+    /// that names a database before <c>::</c> is one only when there is such a database. A body in the removed form
+    /// <c>sql(…)</c> is read all the same, so that the form is the one thing the parser says is wrong there.
     /// </summary>
     public static SqlDialects? DialectsBefore(IReadOnlyList<Token> tokens)
     {
         var keyword = tokens.Count - 1;
         var named = default(SqlDialects);
+
+        if (
+            keyword > 1
+            && IsKeyword(tokens[keyword])
+            && tokens[keyword - 1].Kind == TokenKind.DoubleColon
+        )
+        {
+            return Named(tokens[keyword - 2].Text);
+        }
 
         if (keyword >= 0 && tokens[keyword].Kind == TokenKind.RightParen)
         {
@@ -53,7 +63,7 @@ internal static class SqlBlockHeader
             }
         }
 
-        if (keyword < 0 || tokens[keyword] is not { Kind: TokenKind.Identifier, Text: Keyword })
+        if (keyword < 0 || !IsKeyword(tokens[keyword]))
         {
             return null;
         }
@@ -66,9 +76,12 @@ internal static class SqlBlockHeader
         return named == 0 ? Both : named;
     }
 
+    private static bool IsKeyword(Token token) =>
+        token is { Kind: TokenKind.Identifier, Text: Keyword };
+
     // 'entity sql {', 'module sql {' and 'entity app.sql {' name what is called so.
     private static bool PrecedesName(Token token) =>
-        token.Kind == TokenKind.Dot
+        token.Kind is TokenKind.Dot or TokenKind.DoubleColon
         || token is { Kind: TokenKind.Identifier, Text: "entity" or "module" };
 
     private static bool IsUnclosedList(Token token) =>

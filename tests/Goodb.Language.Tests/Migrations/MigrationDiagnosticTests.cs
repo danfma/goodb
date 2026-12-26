@@ -62,13 +62,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("declare { declare { } run { } } run { }", "ORM230(1,11)")]
     [Arguments("declare { } run { drop entity A; }", "ORM230(1,19)")]
     [Arguments("declare { } sql { }", "ORM230(1,13)")]
-    [Arguments("sql(mysql) { SELECT 1 }", "ORM230(1,5)")]
-    [Arguments("sql() { }", "ORM230(1,5)")]
-    [Arguments("sql(sqlite, sqlite) { }", "ORM230(1,13)")]
-    [Arguments("sql(sqlite postgres) { }", "ORM230(1,12)")]
     [Arguments("sql SELECT 1;", "ORM230(1,5)")]
-    [Arguments("sql postgres { SELECT '}' }", "ORM230(1,5)")]
-    [Arguments("sql(postgres { SELECT '}' }", "ORM230(1,14)")]
     [Arguments("module app;\nwithout transaction;", "ORM230(2,1)")]
     [Arguments("without foreign keys;", "ORM230(1,9)")]
     [Arguments("-- not a comment\n", "ORM230(1,1)")]
@@ -105,7 +99,7 @@ public sealed class MigrationDiagnosticTests
     [Test]
     [Arguments("drop entity A sql { SELECT '}' }\ndrop;", "ORM230(1,15) ORM230(2,5)")]
     [Arguments(
-        "drop entity A sql(postgres) { SELECT $$ \" $$ }\ndrop;",
+        "drop entity A postgres::sql { SELECT $$ \" $$ }\ndrop;",
         "ORM230(1,15) ORM230(2,5)"
     )]
     [Arguments("alter entity A { add a: Int add b: int; }", "ORM230(1,29) ORM003(1,36)")]

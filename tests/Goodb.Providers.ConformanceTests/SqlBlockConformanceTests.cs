@@ -15,7 +15,7 @@ public sealed class SqlBlockConformanceTests
     // A '--' comment of PostgreSQL ends at a carriage return alone, and an E'…' goes on in the next line. A BEGIN ATOMIC
     // body is left to the tests of the scanner: Npgsql splits what it sends into statements by itself, and cuts one.
     private const string PostgresMigration = """
-        sql(postgres) {
+        postgres::sql {
           CREATE TABLE "quo}ted" ("{v" text NOT NULL, n integer NOT NULL);
           INSERT INTO "quo}ted" VALUES ('it''s }', 1), (E'a\'}' , 2), (E'b\\', 3), (e'c'
             -- goes on
@@ -30,7 +30,7 @@ public sealed class SqlBlockConformanceTests
         """;
 
     private const string SqliteMigration = """
-        sql(sqlite) {
+        sqlite::sql {
           CREATE TABLE `quo}ted` ([{v] text NOT NULL, n integer NOT NULL);
           INSERT INTO "quo}ted" VALUES ('it''s }', 1), ('\', 2), ('$$ }', 3);
           /* not /* nested } */
@@ -79,7 +79,7 @@ public sealed class SqlBlockConformanceTests
     {
         var file = MigrationParser.Parse(
             "0001_x.goml",
-            "sql(postgres) { CREATE TABLE \"quo}ted\" (\"{v\" text, n int); -- x\rINSERT INTO \"quo}ted\" VALUES ('a', 1) -- y\r}"
+            "postgres::sql { CREATE TABLE \"quo}ted\" (\"{v\" text, n int); -- x\rINSERT INTO \"quo}ted\" VALUES ('a', 1) -- y\r}"
         );
 
         var block = (SqlBlock)file.Statements.Single();
@@ -115,7 +115,7 @@ public sealed class SqlBlockConformanceTests
     [Test]
     public async Task A_variable_of_sqlite_holds_what_stands_between_its_parentheses()
     {
-        var file = MigrationParser.Parse("0001_x.goml", "sql(sqlite) { SELECT $a(}) }");
+        var file = MigrationParser.Parse("0001_x.goml", "sqlite::sql { SELECT $a(}) }");
         var block = (SqlBlock)file.Statements.Single();
 
         await using var connection = new SqliteConnection("Data Source=:memory:");

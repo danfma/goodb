@@ -146,6 +146,7 @@ internal sealed partial class MigrationParser
         return _tokens.Current.Kind switch
         {
             TokenKind.EndOfFile => null,
+            TokenKind.Identifier when StartsDatabaseStatement() => ReadDatabaseSql(),
             TokenKind.Identifier => ReadUnannotated(),
             _ => RefuseStatement(),
         };
@@ -372,10 +373,7 @@ internal sealed partial class MigrationParser
     // 'remove @schema;', the one thing the block of a module holds.
     private bool ReadRemovedSchema()
     {
-        if (
-            !_tokens.IsKeyword("remove")
-            || _tokens.Peek is not { Kind: TokenKind.Parameter, Text: AnnotationCatalog.Schema }
-        )
+        if (!_tokens.IsKeyword("remove") || _tokens.Peek.Kind != TokenKind.Parameter)
         {
             Expected("'remove @schema;'");
 
@@ -383,7 +381,21 @@ internal sealed partial class MigrationParser
         }
 
         _tokens.Advance();
-        _tokens.Advance();
+        var removed = AnnotationReader.Read(_tokens);
+
+        // None is left of one that is already reported.
+        if (removed.Count == 0)
+        {
+            return false;
+        }
+
+        if (removed is not [{ Text: "@" + AnnotationCatalog.Schema }])
+        {
+            Expected("'remove @schema;'");
+
+            return false;
+        }
+
         ExpectEnd();
 
         return true;
@@ -589,6 +601,11 @@ internal sealed partial class MigrationParser
 
     private RunStatement? ReadRunStatement()
     {
+        if (StartsDatabaseStatement())
+        {
+            return ReadDatabaseSql();
+        }
+
         if (_tokens.IsKeyword(SqlBlockHeader.Keyword))
         {
             return ReadSql();
@@ -767,6 +784,10 @@ internal sealed partial class MigrationParser
             TokenKind.Parameter => _tokens.Current.Line > _tokens.Previous.Line,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
                 || StatementWords.Contains(_tokens.Current.Text)
+                || (
+                    _tokens.Peek.Kind == TokenKind.DoubleColon
+                    && DatabaseNames.Has(_tokens.Current.Text)
+                )
                 || ChangeWords.Contains(_tokens.Current.Text),
             _ => false,
         };
