@@ -122,7 +122,7 @@ internal sealed class ValueCollectionDeclaration(
                 Key = declared.Key,
                 Owner = declared.Owner,
                 IsOptionRefused = declared.IsRefused,
-                Values = new CollectionValues(element, value.Name, value.Location),
+                Storage = new EntityMemberStorage(element, value.Name, value.Location),
             };
     }
 

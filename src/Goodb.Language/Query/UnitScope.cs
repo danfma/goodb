@@ -862,7 +862,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public override bool IsEntityItem(ItemExpression item) =>
         !IsValueCollection(item.Receiver)
         && IsCollection(item.Receiver)
-        && ReferenceOf(item.Receiver)?.Values is null;
+        && ReferenceOf(item.Receiver)?.Storage is null;
 
     /// <summary>What the collection that an expression names is declared as, or null where it names none.</summary>
     public ReferenceModel? ReferenceOf(Expression collection)
@@ -933,7 +933,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         || expression.Unwrapped is ItemExpression item && IsEntityItem(item);
 
     public override bool IsReadValues(Expression collection) =>
-        IsCollection(collection) && ReferenceOf(collection)?.Values is not null;
+        IsCollection(collection) && ReferenceOf(collection)?.Storage is { IsReadByRows: true };
 
     public override Operand? SearchValues(CallExpression call) =>
         Collections is null ? RefuseCollection(call) : Collections.Search(call);
@@ -1012,7 +1012,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // The value that an element holds of a map that is read from an entity.
     private Operand? ValueOf(RowSymbol row, ItemExpression item)
     {
-        var values = ReferenceOf(item.Receiver)!.Values!;
+        var values = (EntityMemberStorage)ReferenceOf(item.Receiver)!.Storage!;
         var member = row.Entity.Model.Properties.First(x => x.Name == values.Member);
         var type = GoodbType.From(member.DslType);
         var column = EntityColumns.ValueColumn(member, unit.Convention);

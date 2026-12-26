@@ -42,7 +42,7 @@ internal static class CollectionRules
         {
             _ when ValueMemberProblem(collection, element) is not null => false,
             // A set of values tells itself apart, and needs no key of the element.
-            ReferenceKind.Set when collection.Values is not null => true,
+            ReferenceKind.Set when collection.Storage is not null => true,
             // The key of the element ends the order, so it has to be one that can be written.
             ReferenceKind.List => collection.ReadingOrder is not null
                 && !ListProblems(collection, element).Any()
@@ -100,7 +100,7 @@ internal static class CollectionRules
                     yield return problem;
                 }
             }
-            else if (collection is { Kind: ReferenceKind.Set, Key: null, Values: null })
+            else if (collection is { Kind: ReferenceKind.Set, Key: null, Storage: null })
             {
                 if (WithoutKey(collection, element) is { } keyless)
                 {
@@ -130,7 +130,7 @@ internal static class CollectionRules
         EntityModel element
     )
     {
-        if (collection.Values is not { } values)
+        if (collection.Storage is not EntityMemberStorage values)
         {
             return null;
         }
@@ -296,7 +296,9 @@ internal static class CollectionRules
             }
 
             yield return Report(
-                DiagnosticDescriptors.MapWithoutKey,
+                collection.Storage is null
+                    ? DiagnosticDescriptors.MapWithoutKey
+                    : DiagnosticDescriptors.MapOfValuesWithoutKey,
                 collection.NameLocation,
                 collection.Name,
                 element.Name,

@@ -108,7 +108,7 @@ internal sealed class ShapeValidator(
             .ToList();
 
     private static bool IsReadValues(ShapeNode node, EntityModel entity) =>
-        entity.References.Any(x => x.Name == node.Name && x.Values is not null);
+        entity.StorageOf(node.Name) is { IsReadByRows: true };
 
     private bool ValidateReference(
         ShapeNode node,
@@ -194,7 +194,7 @@ internal sealed class ShapeValidator(
             // An 'owner:' that names nothing, or was not read, is reported with the schema.
             0 when reference.Owner is not null => false,
             > 1 when reference.IsOptionRefused => false,
-            1 when reference.Values is not null => true,
+            1 when reference.Storage is not null => true,
             0 => Report(
                 node,
                 DiagnosticDescriptors.CollectionWithoutBacklink,

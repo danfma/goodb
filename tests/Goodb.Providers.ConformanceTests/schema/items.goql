@@ -4,6 +4,15 @@ module items;
 entity Maker {
   id: Int @primary;
   emails: Set<String>(from: Contact, value: address);
+  titles: Map<String, MakerTitle>(key: locale);
+}
+
+@unique(maker, locale)
+entity MakerTitle {
+  id: Int @primary;
+  maker: Maker;
+  locale: String;
+  text: String;
 }
 
 entity Contact {
@@ -72,6 +81,10 @@ mutation give_maker(id: Int, maker: Int) {
 
 mutation add_ware_title(id: Int, ware: Int, locale: String, text: String) {
   insert WareTitle t { t.id = id t.ware = ware t.locale = locale t.text = text }
+}
+
+mutation add_maker_title(id: Int, maker: Int, locale: String, text: String) {
+  insert MakerTitle t { t.id = id t.maker = maker t.locale = locale t.text = text }
 }
 
 mutation relabel(id: Int, key: String, value: String) {
@@ -206,6 +219,9 @@ query ware_asked(id: Int, text: String, key: String, address: String) {
     others = w.texts.Count(x => x != text),
     every = w.every_text.Count(),
     last = w.ordered.Max(x => x),
+    longest = w.texts.Max(x => x.Length),
+    letters = w.texts.Sum(x => x.Length),
+    everyLetter = w.every_text.Sum(x => x.Length),
     has = w.texts.Contains(text),
     hasIn = text in written,
     hasKey = w.names.ContainsKey(key),
@@ -226,4 +242,13 @@ query makers_of(address: String) {
   where w.maker.emails.Contains(address)
   order by w.id
   select { id = w.id }
+}
+
+query items_of_two_owners(locale: String, ware: String, maker: String) {
+  from w in Ware
+  where w.id == 1
+  select {
+    ware = (from x in Ware select x).Any(x => x.titles[locale]?.text == ware),
+    maker = (from x in Maker select x).Any(x => x.titles[locale]?.text == maker)
+  }
 }

@@ -118,9 +118,7 @@ internal sealed class QueryPlanner(PlanningContext context)
 
     // A projection that names a collection of values that the entity holds (047) reads it as a shape does.
     private bool ProjectsReadValues =>
-        query.ProjectionFields.Any(x =>
-            root.Model.References.Any(r => r.Name == x.Name && r.Values is not null)
-        );
+        query.ProjectionFields.Any(x => root.Model.StorageOf(x.Name) is { IsReadByRows: true });
 
     private bool IsRelational => query.IsRelational || ProjectsReadValues;
 
@@ -136,7 +134,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         {
             if (
                 entity.Properties.All(x => x.Name != field.Name)
-                && entity.References.All(x => x.Name != field.Name || x.Values is null)
+                && entity.StorageOf(field.Name) is not { IsReadByRows: true }
             )
             {
                 context.Report(
@@ -153,12 +151,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             context.Report(DiagnosticDescriptors.IntoWithoutObject);
         }
 
-        var nodes = query.Shape?.Nodes;
-
-        if (ProjectsReadValues)
-        {
-            nodes = ShapePlanner.NodesOf(query);
-        }
+        var nodes = ReadNodes();
 
         var isReadable =
             nodes is not { } shaped
@@ -173,6 +166,10 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         return isReadable;
     }
+
+    // What the result reads, as the nodes of a shape; null where it has none.
+    private EquatableArray<ShapeNode>? ReadNodes() =>
+        ProjectsReadValues ? ShapePlanner.NodesOf(query) : query.Shape?.Nodes;
 
     // A query in parentheses that no member of the result was planned from has nothing to give to the types of its 'into'.
     private void ReportTargetsThatBuildNothing(ShapePlan? shape)

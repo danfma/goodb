@@ -123,6 +123,24 @@ public sealed class MapItemConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task Queries_side_by_side_read_each_the_items_of_their_own_rows(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await Fill(session);
+        await session.AddMakerTitle(1, 1, "en", "Workshop");
+
+        var row = (
+            await session.ItemsOfTwoOwners("en", "Chair", "Workshop").ToListAsync()
+        ).Single();
+
+        await Assert.That(row.Ware).IsTrue();
+        await Assert.That(row.Maker).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_condition_and_an_order_read_an_item(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
@@ -219,6 +237,9 @@ public sealed class MapItemConformanceTests
         await Assert.That(asked.Others).IsEqualTo(1);
         await Assert.That(asked.Every).IsEqualTo(3);
         await Assert.That(asked.Last).IsEqualTo("Chaise");
+        await Assert.That(asked.Longest).IsEqualTo(6);
+        await Assert.That(asked.Letters).IsEqualTo(11);
+        await Assert.That(asked.EveryLetter).IsEqualTo(16);
         await Assert.That(asked.Has).IsTrue();
         await Assert.That(asked.HasIn).IsTrue();
         await Assert.That(asked.HasKey).IsTrue();
@@ -230,6 +251,8 @@ public sealed class MapItemConformanceTests
         await Assert.That(none.Any).IsFalse();
         await Assert.That(none.All).IsTrue();
         await Assert.That(none.Count).IsEqualTo(0);
+        await Assert.That(none.Longest).IsNull();
+        await Assert.That(none.Letters).IsEqualTo(0);
         await Assert.That(none.Has).IsFalse();
         await Assert.That(none.HasKey).IsFalse();
         await Assert.That(none.Name).IsNull();

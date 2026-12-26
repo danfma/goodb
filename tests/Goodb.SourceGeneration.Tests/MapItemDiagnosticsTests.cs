@@ -129,6 +129,31 @@ public sealed class MapItemDiagnosticsTests
     }
 
     [Test]
+    [Arguments("from p in Product where p.names.ContainsKey(\"a\") select p")]
+    [Arguments("from p in Product where p.names[\"a\"] == \"b\" select p")]
+    [Arguments("from p in Product where p.names.Count() > 0 select p")]
+    [Arguments("from p in Product where p.names.Any(x => x == \"a\") select p")]
+    [Arguments("from p in Product select p { id, names }")]
+    public async Task A_read_of_a_map_of_values_without_a_key_says_so_and_does_not_crash(
+        string query
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            Schema.Replace(
+                "names: Map<String, String>(from: Title, key: locale, value: text);",
+                "names: Map<String, String>(from: Title, value: text);"
+            ),
+            $"query q() {{ {query} }}"
+        );
+
+        await Assert.That(diagnostics).IsNotEmpty();
+        await Assert.That(diagnostics[0]).Contains("'key: member' beside 'from:'");
+        await Assert
+            .That(diagnostics.Where(x => !x.StartsWith("ORM177", StringComparison.Ordinal)))
+            .IsEmpty();
+    }
+
+    [Test]
     public async Task The_statements_compile()
     {
         const string Units = """

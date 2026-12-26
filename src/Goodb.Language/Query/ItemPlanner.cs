@@ -105,6 +105,7 @@ internal sealed class ItemPlanner(
         var member = owned.Entity.Model.Properties.First(x =>
             x.Name == owned.Reference.Key!.Member
         );
+
         var type = GoodbType.From(member.DslType);
         var translator = new PredicateTranslator(scope);
 
@@ -113,9 +114,19 @@ internal sealed class ItemPlanner(
             return null;
         }
 
-        var found = scope.Items.FirstOrDefault(x =>
-            x.OwnerAlias == owned.OwnerAlias && x.Member == owned.Reference.Name && x.Key == key.Sql
+        var table = EntityTables.Of(
+            owned.Entity.Model,
+            owned.Entity.DefaultSchema,
+            context.Convention
         );
+        // The alias of the owner is not enough: queries side by side give theirs the same one.
+        var map = new MapRead(
+            new TableSource(table, RowName),
+            owned.Correlation(RowName),
+            owned.Reference.Name
+        );
+
+        var found = scope.Items.FirstOrDefault(x => x.Map == map && x.Key == key.Sql);
 
         if (found is not null)
         {
@@ -139,19 +150,12 @@ internal sealed class ItemPlanner(
             return null;
         }
 
-        var table = EntityTables.Of(
-            owned.Entity.Model,
-            owned.Entity.DefaultSchema,
-            context.Convention
-        );
-
         var on = new LogicalExpr(LogicalOperator.And, owned.Correlation(alias), matches);
         var row = new RowSymbol(RowName, alias, owned.Entity, IsOptional: true) { IsItem = true };
 
         return scope.Keep(
             new ItemRow(
-                owned.OwnerAlias,
-                owned.Reference.Name,
+                map,
                 key.Sql,
                 row,
                 new SqlJoin(new TableSource(table, alias), JoinKind.Left, on)
@@ -179,15 +183,14 @@ internal sealed class ItemPlanner(
 }
 
 /// <summary>The row of an item and what joins it, under what names it.</summary>
-/// <param name="OwnerAlias">The alias of the row that has the map.</param>
-/// <param name="Member">The map.</param>
+/// <param name="Map">The map that the item is of.</param>
 /// <param name="Key">The key sought.</param>
 /// <param name="Row">The row of the item.</param>
 /// <param name="Join">What joins it.</param>
-internal sealed record ItemRow(
-    string OwnerAlias,
-    string Member,
-    SqlExpr Key,
-    RowSymbol Row,
-    SqlJoin Join
-);
+internal sealed record ItemRow(MapRead Map, SqlExpr Key, RowSymbol Row, SqlJoin Join);
+
+/// <summary>A map of a row as the statement reads it, whatever the alias of an element of it.</summary>
+/// <param name="Elements">The table of the elements, under a name that stands for any.</param>
+/// <param name="Correlation">What ties an element under that name to the row.</param>
+/// <param name="Member">The map, two of which may hold the same elements under other keys.</param>
+internal sealed record MapRead(TableSource Elements, SqlExpr Correlation, string Member);

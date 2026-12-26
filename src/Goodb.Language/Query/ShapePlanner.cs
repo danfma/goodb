@@ -237,6 +237,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         }
 
         var element = new Owner(row.Entity, row.SqlAlias, IsRoot: false, MayBeAbsent: true);
+
         var members = row
             .Entity.Model.Properties.Select(x => new ConstructionArgument(
                 x.Name,
@@ -611,7 +612,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
     // A name alone is a value of the row, or the collection of values that an entity holds for it.
     private static bool IsReadValues(ShapeNode node, Owner owner) =>
-        owner.Entity.Model.References.Any(x => x.Name == node.Name && x.Values is not null);
+        owner.Entity.Model.StorageOf(node.Name) is { IsReadByRows: true };
 
     private (ResultType Type, ResultValue Read) PlanValue(
         PropertyModel property,
@@ -731,10 +732,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var (target, reference) = (owned.Entity, owned.Reference);
 
         // What 'value:' names stands for each element, as a member written after ':' does.
-        var single = reference.Values is { } values
+        var single = reference.Storage is EntityMemberStorage values
             ? new EquatableArray<string>([values.Member])
             : node.Member;
-        var isSingle = node.IsSingleMember || reference.Values is not null;
+
+        var isSingle = node.IsSingleMember || reference.Storage is not null;
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false);
@@ -768,7 +770,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var order = new ListOrder(target, source.Alias!, Convention, Entities).OwnOrder(reference);
 
         // The value is the key of a set of values, which the database then gives once.
-        var isDistinct = reference is { Kind: ReferenceKind.Set, Values: not null };
+        var isDistinct = reference is { Kind: ReferenceKind.Set, Storage: not null };
         List<SqlSelectItem> items = isDistinct
             ? [.. elementColumns.Items]
             : [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))];

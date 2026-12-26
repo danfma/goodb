@@ -94,8 +94,9 @@ query titled(locale: String) {
 
 ### Where a collection of values is stored
 
-The model keeps it as one thing: a column of the owner (a property, 037), or the members of an entity (a relationship reference
-with a `CollectionValues`). A table of its own (`table:`) is a third form, which this specification does not add.
+The model keeps it as one thing, `ValueStorage`: a column of the owner (a property, 037) or a member of the rows of an entity
+(the relationship reference that has it). What reads or writes a collection asks the storage whether it accepts writes and
+whether its values are read as rows. A table of its own (`table:`) is a third storage, which this specification does not add.
 
 ## Diagnostics
 

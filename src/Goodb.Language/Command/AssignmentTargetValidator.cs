@@ -36,7 +36,7 @@ internal sealed class AssignmentTargetValidator(
         // Values that another entity holds are written there.
         if (
             _entity.References.FirstOrDefault(x => x.Name == assignment.Column) is
-            { Values: not null } read
+            { Storage.AcceptsWrites: false } read
         )
         {
             yield return Report(

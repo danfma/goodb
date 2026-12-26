@@ -314,10 +314,10 @@ internal sealed record ReferenceModel(
     public EquatableArray<SharedPart> Shared { get; init; }
 
     /// <summary>
-    /// What a collection of values reads from the entity that holds them (047), which is its
-    /// <see cref="TargetEntity"/>; null for every other member.
+    /// Where the values of a collection of values are kept when that is not a column, in which case
+    /// <see cref="TargetEntity"/> is the entity that holds them (047); null for every collection of entities.
     /// </summary>
-    public CollectionValues? Values { get; init; }
+    public ValueStorage? Storage { get; init; }
 }
 
 /// <summary>A member of the target of a reference that a member of its owner holds (040).</summary>

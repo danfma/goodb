@@ -1077,6 +1077,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>The same of a map of values that an entity holds (047), whose type is not to be changed.</summary>
+    public static readonly DiagnosticDescriptor MapOfValuesWithoutKey = new(
+        id: "ORM177",
+        title: "Map without a key",
+        messageFormat: "'{0}' is a Map, which has a key: write 'key: member' beside 'from:' and 'value:', naming a required {2} member of '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A <c>key:</c> that names a member that cannot be one (030 FR-006).</summary>
     public static readonly DiagnosticDescriptor UnusableKeyMember = new(
         id: "ORM178",

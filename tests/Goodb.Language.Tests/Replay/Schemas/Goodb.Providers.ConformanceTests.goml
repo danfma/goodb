@@ -992,4 +992,5 @@ create module items;
 create entity Maker { id: Int @primary; }
 create entity Contact { id: Int @primary; maker: Maker; address: String; }
 create entity Ware { id: Int @primary; language: String; day: Date; code: Uuid; maker: Maker?; labels: Map<String, String>; weights: Map<Int, Decimal>; flags: Map<Uuid, Bool>; seen: Map<Date, DateTime>; }
+create @unique(maker, locale) entity MakerTitle { id: Int @primary; maker: Maker; locale: String; text: String; }
 create @unique(ware, locale) entity WareTitle { id: Int @primary; ware: Ware; locale: String; text: String; note: String?; }

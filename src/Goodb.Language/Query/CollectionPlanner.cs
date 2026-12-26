@@ -50,7 +50,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         // A collection of values that an entity holds is read as the query of its values.
         if (
             written is NameExpression path
-            && scope.ReferenceOf(path) is { Values: { } values } read
+            && scope.ReferenceOf(path) is { Storage: EntityMemberStorage values } read
         )
         {
             written = ReadValuesQuery.Of(path, read, values.Member);
@@ -124,7 +124,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     private bool IsQueryOfReadValues(QueryBlockModel? query, OwnedCollection? owned)
     {
         if (
-            owned?.Reference.Values is null
+            owned?.Reference.Storage is null
             || query is null
             || query.Alias[0] == ReadValuesQuery.Hidden
         )
@@ -165,7 +165,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return Refuse(call, $"'{call.Method}' takes one argument");
         }
 
-        var rows = isMap ? KeysOf(call.Receiver, reference) : call.Receiver;
+        // The keys are asked of a member of the element, which a map that cannot be read may not have.
+        var rows =
+            !isMap ? call.Receiver
+            : Owned(call.Receiver) is null ? null
+            : KeysOf(call.Receiver, reference);
 
         if (rows is null)
         {
@@ -506,7 +510,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
 
-        if (lambda is not null && rows.IsDistinct)
+        // Values of an entity are told apart first and then given to the lambda, which only reads the value.
+        if (lambda is not null && rows.IsDistinct && !rows.ReadsValues)
         {
             return Refuse(call, $"'{call.Method}' of distinct values takes no lambda");
         }
@@ -519,6 +524,9 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             );
         }
 
+        // Before the lambda is bound, which hides the names that the values are selected with.
+        var told = rows.IsDistinct && lambda is not null ? Selected(call, rows) : null;
+        scope.Joins = joins;
         var value = Summed(rows, lambda);
 
         if (value is null || TypeOf(call, value.Type) is not { } type)
@@ -536,7 +544,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         };
 
         var sql = PredicateTranslator.Output(value);
-        var block = Aggregated(rows, joins, function, sql, value.Type, type);
+        var block = Aggregated(rows, joins, function, sql, value.Type, type, told);
 
         return new Operand(new ScalarExpr(block), type) { CanBeNull = call.Method != "Sum" };
     }
@@ -560,7 +568,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         AggregateFunction function,
         SqlExpr value,
         GoodbType valueType,
-        GoodbType type
+        GoodbType type,
+        IReadOnlyList<SqlSelectItem>? told
     )
     {
         var item = new ExpressionItem(value) { DistinctAs = valueType };
@@ -592,7 +601,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         return Over(
             rows,
-            [item with { Alias = ValueName }],
+            [.. told ?? [], item with { Alias = ValueName }],
             joins,
             new AggregateExpr(function, column, valueType, type)
         );

@@ -19,6 +19,8 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     // The places a quotient of two Decimal values is rounded to (025 FR-007).
     private const string QuotientScale = "12";
 
+    private const string MomentPattern = "'YYYY-MM-DD HH24:MI:SS.US'";
+
     private static readonly string ExactZero = "0." + new string('0', 60);
 
     // What C# trims (char.IsWhiteSpace); PostgreSQL trims spaces alone by itself.
@@ -155,8 +157,6 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         descending ? " NULLS LAST" : " NULLS FIRST";
 
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
-    private const string MomentPattern = "'YYYY-MM-DD HH24:MI:SS.US'";
-
     public override string ParameterCast(string dslType) =>
         dslType switch
         {

@@ -192,10 +192,7 @@ public sealed class ValueCollectionDeclarationTests
 
     [Test]
     [Arguments("values: Set<String>(table: \"x\");", "'table'")]
-    public async Task A_table_of_the_values_does_not_exist_yet(
-        string member,
-        string says
-    )
+    public async Task A_table_of_the_values_does_not_exist_yet(string member, string says)
     {
         var diagnostics = Of(member);
 
