@@ -103,6 +103,19 @@ public sealed class NarrowingTests
     }
 
     [Test]
+    public async Task A_member_is_not_held_by_the_key_of_an_entity_that_comes_later()
+    {
+        await Assert
+            .That(
+                Replayed.Said(
+                    Hall,
+                    "module hall;alter entity Ticket { alter seat: Late; } create @primary(a, b) entity Late { a: Int; b: Int; }"
+                )
+            )
+            .Contains("Ticket.seat would be held by other columns than it is");
+    }
+
+    [Test]
     [Arguments("alter entity Ticket { alter seat: Seat?; }")]
     [Arguments("alter entity Ticket { alter room: Room?; }")]
     [Arguments("declare { alter entity Ticket { alter seat: Stool; } } run { sql { SELECT 1 } }")]

@@ -21,7 +21,6 @@ internal static class KeyParameters
     )
     {
         var typed = new List<QueryParameter>();
-        var isWhole = true;
 
         foreach (var parameter in parameters)
         {
@@ -43,8 +42,6 @@ internal static class KeyParameters
                 continue;
             }
 
-            isWhole = false;
-
             diagnostics.Add(
                 new DiagnosticInfo(
                     DiagnosticDescriptors.SyntaxError,
@@ -54,6 +51,8 @@ internal static class KeyParameters
             );
         }
 
-        return isWhole ? new EquatableArray<QueryParameter>([.. typed]) : null;
+        return typed.Count == parameters.Count
+            ? new EquatableArray<QueryParameter>([.. typed])
+            : null;
     }
 }
