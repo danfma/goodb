@@ -25,6 +25,7 @@ internal sealed class AlterSqliteTable : DatabaseChange
     )
     {
         ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(keysInDatabase);
         ArgumentNullException.ThrowIfNull(after);
 
         Before = before;
@@ -34,12 +35,15 @@ internal sealed class AlterSqliteTable : DatabaseChange
         RemovedByName = removedByName;
     }
 
-    /// <summary>The table as it was, under the name that it has after the change.</summary>
+    /// <summary>
+    /// The table as it was, under the name that it has after the change. A key says a column of a target that is altered
+    /// later by its old name, here and in <see cref="After"/>, which the database rewrites then.
+    /// </summary>
     public CreateTableStatement Before { get; }
 
     /// <summary>
-    /// The foreign keys of <see cref="Before"/> as the database says them when this change runs: a column of a target
-    /// that is altered later, or of this table, still has its old name.
+    /// The foreign keys of <see cref="Before"/> as the database says them when this change begins: a column of this table
+    /// still has its old name too.
     /// </summary>
     public IReadOnlyList<ForeignKeyDef> KeysInDatabase { get; }
 

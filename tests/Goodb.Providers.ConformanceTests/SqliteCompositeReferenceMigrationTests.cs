@@ -35,7 +35,7 @@ public sealed class SqliteCompositeReferenceMigrationTests
 
     private static async Task GivesAsync(SqliteAppliedDatabase database, params string[] changes)
     {
-        string[] migrations = [Hall, .. changes];
+        var migrations = changes.Prepend(Hall).ToArray();
         await database.AppliesAsync(migrations);
 
         await Assert.That(await database.DifferenceAsync(migrations)).IsEmpty();
@@ -97,6 +97,88 @@ public sealed class SqliteCompositeReferenceMigrationTests
                 )
             )
             .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    // The entity that refers is declared first, and is rebuilt before the names of its target change in the same statement.
+    // Rows that share a part would hold the key of another seat if its parts were crossed.
+    [Test]
+    [Arguments(
+        "rename row to aside; rename column to row; rename aside to column; alter row: Decimal;",
+        "seat_column",
+        "seat_row"
+    )]
+    [Arguments(
+        "rename column to number; rename row to column; alter column: Decimal;",
+        "seat_column",
+        "seat_number"
+    )]
+    public async Task Names_that_are_passed_around_in_a_rebuild_keep_their_pairs(
+        string changes,
+        string row,
+        string column
+    )
+    {
+        const string Admissions = """
+            create module hall;
+            create entity Admission { id: Int @primary; seat: Seat; }
+            create @primary(row, column) entity Seat { row: Int; column: Int; }
+            """;
+
+        var change = $"alter entity Seat {{ {changes} }}";
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Admissions);
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO "hall.seat" ("row", "column") VALUES (1, 1), (1, 2), (3, 1);
+            INSERT INTO "hall.admission" (id, seat_row, seat_column) VALUES (10, 1, 2), (11, 3, 1);
+            """
+        );
+
+        await database.AppliesAsync(Admissions, change);
+
+        await Assert.That(await database.DifferenceAsync(Admissions, change)).IsEmpty();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    $"SELECT id, CAST({row} AS INTEGER), CAST({column} AS INTEGER) FROM \"hall.admission\" ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|3|1"]);
+    }
+
+    // A table that refers to itself has its own names when it is made again.
+    [Test]
+    public async Task A_key_to_its_own_table_is_followed_through_an_exchange_of_names()
+    {
+        const string Tree = """
+            create module hall;
+            create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
+            """;
+
+        const string Change =
+            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; alter row: Decimal; }";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Tree);
+
+        await database.ExecuteAsync(
+            "INSERT INTO \"hall.seat\" (\"row\", \"column\", beside_row, beside_column) "
+                + "VALUES (1, 2, NULL, NULL), (3, 1, 1, 2)"
+        );
+
+        await database.AppliesAsync(Tree, Change);
+
+        await Assert.That(await database.DifferenceAsync(Tree, Change)).IsEmpty();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT \"column\", CAST(beside_column AS INTEGER), CAST(beside_row AS INTEGER) FROM \"hall.seat\" ORDER BY 1"
+                )
+            )
+            .IsEquivalentTo(["1|NULL|NULL", "3|1|2"]);
     }
 
     // A part of a part, whose names both change in the file in which a table is rebuilt.

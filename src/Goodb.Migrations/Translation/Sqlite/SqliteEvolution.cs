@@ -17,6 +17,9 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 {
     private const string Aside = "goodb_aside_table_";
 
+    private static readonly IReadOnlyDictionary<string, string> NoRenames =
+        new Dictionary<string, string>();
+
     // The tables that the database has, by what their entity is.
     private readonly Dictionary<int, SqliteShape> _tables = [];
 
@@ -39,9 +42,8 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             .Select(SqliteShape.Of)
             .ToList();
 
-        changes.AddRange(created.Select(x => new CreateTable(x.Statement)));
-
         var targets = Targets(will, origins);
+        changes.AddRange(created.Select(x => new CreateTable(WithNamesOfNow(x, targets))));
 
         foreach (var table in staying)
         {
@@ -114,7 +116,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         ];
     }
 
-    // What each table that stays is to be, and the new names of the columns that a key of another may refer to.
+    // What each table is to be, and the new names of the columns that a key may refer to.
     private Dictionary<int, Target> Targets(
         IReadOnlyDictionary<int, PhysicalTable> will,
         MemberOrigins origins
@@ -124,13 +126,14 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             x => new Target(
                 x.Value,
                 _tables.TryGetValue(x.Key, out var was)
-                    ? NamesOf(ColumnPair.Of(was.Table, x.Value, origins))
-                    : [],
+                    ? RenamesOf(ColumnPair.Of(was.Table, x.Value, origins))
+                    : new Dictionary<string, string>(),
                 IsAltered: false
             )
         );
 
-    private static Dictionary<string, string> NamesOf(IReadOnlyList<ColumnPair> pairs) =>
+    // The new name of each column that stays, by the old one.
+    private static Dictionary<string, string> RenamesOf(IReadOnlyList<ColumnPair> pairs) =>
         pairs.ToDictionary(x => x.Before.Definition.Name, x => x.After.Definition.Name);
 
     // What one table is to become, or why there is no SQL for it.
@@ -148,7 +151,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             return (null, null, problem);
         }
 
-        var shape = new SqliteShape(table, KeysOf(was, table, NamesOf(pairs), targets, origins));
+        var shape = new SqliteShape(table, KeysOf(was, table, RenamesOf(pairs), targets, origins));
 
         var columns = table
             .Columns.Select(x => new SqliteColumn(
@@ -170,7 +173,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         var change = new AlterSqliteTable(
             AsItIsNow(was, table, targets),
             KeysInDatabase(was, targets),
-            shape.Statement,
+            WithNamesOfNow(shape, targets),
             columns,
             removed
         );
@@ -196,7 +199,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
     private static List<PhysicalForeignKey> KeysOf(
         SqliteShape was,
         PhysicalTable table,
-        Dictionary<string, string> names,
+        Dictionary<string, string> renames,
         IReadOnlyDictionary<int, Target> targets,
         MemberOrigins origins
     )
@@ -213,27 +216,23 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
                 member is null
                 || wanted.Any(x => x.Member == member)
                 || !targets.TryGetValue(key.TargetId, out var target)
-                || !key.Definition.Columns.All(x => names.ContainsKey(x.Column))
+                || !key.Definition.Columns.All(x => renames.ContainsKey(x.Column))
             )
             {
                 continue;
             }
 
+            var renamed = Referring(key.Definition, target, target.Renames);
+
             wanted.Add(
                 key with
                 {
                     Member = member,
-                    Definition = key.Definition with
+                    Definition = renamed with
                     {
                         Columns = new EquatableArray<ForeignKeyColumn>([
-                            .. key.Definition.Columns.Select(x =>
-                                x with
-                                {
-                                    Column = names[x.Column],
-                                }
-                            ),
+                            .. renamed.Columns.Select(x => x with { Column = renames[x.Column] }),
                         ]),
-                        References = target.Table.Table,
                     },
                 }
             );
@@ -242,8 +241,8 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         return wanted;
     }
 
-    // The table as it was, in the names that the tables and the columns have at the end of the unit. SQLite rewrites
-    // what refers to a table or a column that is renamed.
+    // The table as it was, with what its keys refer to under the names of when it is altered. Its own columns have their
+    // new names by then: a rebuild renames them first.
     private static CreateTableStatement AsItIsNow(
         SqliteShape was,
         PhysicalTable table,
@@ -252,33 +251,61 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         was.Statement with
         {
             Table = table.Table,
+            ForeignKeys = ReferringNow(
+                was.Keys,
+                targets,
+                x => x.IsAltered || x.Table.Id == table.Id
+            ),
+        };
+
+    // The keys as the statement of the table says them before anything of it is altered.
+    private static List<ForeignKeyDef> KeysInDatabase(
+        SqliteShape was,
+        IReadOnlyDictionary<int, Target> targets
+    ) => ReferringNow(was.Keys, targets, x => x.IsAltered);
+
+    // Every table is renamed before the first is altered, and a column when its table is.
+    private static List<ForeignKeyDef> ReferringNow(
+        IReadOnlyList<PhysicalForeignKey> keys,
+        IReadOnlyDictionary<int, Target> targets,
+        Func<Target, bool> isRenamed
+    ) =>
+        [
+            .. keys.Select(x =>
+                targets.TryGetValue(x.TargetId, out var target)
+                    ? Referring(
+                        x.Definition,
+                        target,
+                        isRenamed(target) ? target.Renames : NoRenames
+                    )
+                    : x.Definition
+            ),
+        ];
+
+    // The table as it is to be, whose keys say the old name of a column that is renamed later: SQLite rewrites them then,
+    // and a name of the end would be rewritten too where names are exchanged.
+    private static CreateTableStatement WithNamesOfNow(
+        SqliteShape shape,
+        IReadOnlyDictionary<int, Target> targets
+    ) =>
+        shape.Statement with
+        {
             ForeignKeys =
             [
-                .. was.Keys.Select(x =>
+                .. shape.Keys.Select(x =>
                     targets.TryGetValue(x.TargetId, out var target)
-                        ? Referring(x.Definition, target, target.Names)
+                    && !target.IsAltered
+                    && target.Table.Id != shape.Table.Id
+                        ? Referring(x.Definition, target, target.FormerNames)
                         : x.Definition
                 ),
             ],
         };
 
-    // Every table is renamed before the first is altered, and a column when its table is.
-    private static List<ForeignKeyDef> KeysInDatabase(
-        SqliteShape was,
-        IReadOnlyDictionary<int, Target> targets
-    ) =>
-        [
-            .. was.Keys.Select(x =>
-                targets.TryGetValue(x.TargetId, out var target)
-                    ? Referring(x.Definition, target, target.IsAltered ? target.Names : [])
-                    : x.Definition
-            ),
-        ];
-
     private static ForeignKeyDef Referring(
         ForeignKeyDef key,
         Target target,
-        Dictionary<string, string> names
+        IReadOnlyDictionary<string, string> names
     ) =>
         key with
         {
@@ -293,10 +320,14 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             ]),
         };
 
-    // A table that a key may refer to: what it is to be, the new names of its columns, and whether they are taken.
+    // A table that a key may refer to: what it is to be, the new names of its columns, and whether it has them.
     private sealed record Target(
         PhysicalTable Table,
-        Dictionary<string, string> Names,
+        IReadOnlyDictionary<string, string> Renames,
         bool IsAltered
-    );
+    )
+    {
+        public IReadOnlyDictionary<string, string> FormerNames { get; } =
+            Renames.ToDictionary(x => x.Value, x => x.Key);
+    }
 }

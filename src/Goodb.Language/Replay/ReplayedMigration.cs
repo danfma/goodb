@@ -9,8 +9,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
-/// One migration while it is replayed: the module of its names, what it is refused for (ORM236), and what only its end
-/// can judge.
+/// One migration while it is replayed: the module of its names, what it is refused for (ORM236), and what waits
+/// for its end, or for a later statement, to be judged.
 /// </summary>
 internal sealed class ReplayedMigration
 {
