@@ -123,14 +123,31 @@ policy compares no member this way is warned of too: nothing in it tells tenants
 
 - `EnsureCreatedAsync` enables row level security and creates the policy of each table it creates, in the transaction
   that creates the table. A table that exists is left as it is; the check of the role refuses it if it has no policy.
-- The snapshot records the policy of a table and the session defaults.
-- The migration language has `create session`, `alter session` and `drop session`, `@policy` in front of
-  `create entity`, and `add @policy(…);` and `remove @policy(…);` in `alter entity`. A change of a table and its policy
-  is in one transaction.
+
+In the engine of the Goodb Migration Language (031):
+
+- The language has `create session name: Type [@setting("…")];`, `alter session` (the value restated whole) and
+  `drop session name;`, in the module of the scope; `@policy` between `create` and `entity`, and `add @policy(…);` and
+  `remove @policy(…);` in `alter entity`. A policy is removed by its database prefix and its condition.
+- Replay holds at every statement that what a policy or a default reads is there: a member or a value that one reads is
+  not kept, dropped or retyped before it, and the value of `session::` keeps its type while something reads it.
+- `apply` turns row security on and creates the policy in the transaction of its migration. A table that changes has
+  its policy dropped and created again around the change, in that transaction, which holds the table locked.
+- A table whose last policy is removed has row security turned off, unless a policy that Goodb did not write is left.
+  A `remove @policy` has to be allowed as a `drop` is (`allowDestructive`).
 - `create` writes what narrows: a new table with its policy, a policy added to an entity. It never removes or changes a
-  policy by itself: it writes that as a comment to be decided, as it does with a `drop`. The same holds for a change of
-  a session value that a policy reads.
-- `baseline` refuses a database whose policies are not those of the migration.
+  policy by itself: it writes that as a comment to be decided, as it does with a `drop`. The same holds for a session
+  value that goes, or changes while something reads it, and for a member that a policy that stays reads. Drift is what
+  `create` would write, those comments included.
+- The engine has no `baseline`, and `status` compares the schema with the migrations, not with the database: a policy
+  that somebody drops in the database is found by the check of the role, at the first use of the entity.
+
+The `goodb migration` command still runs the engine of 014, whose artifacts hold no policy and no session default. The
+snapshot of the generator marks the tables that have one, and `create` refuses such a schema, and `status` says so,
+instead of making those tables without them. Its `baseline` records such artifacts, which therefore say nothing of
+policies.
+
+`apply` of either engine targets PostgreSQL alone, so neither applies a `@policy` to SQLite.
 
 ## Diagnostics
 
