@@ -20,23 +20,25 @@ internal sealed record LineAnnotations(
 
     /// <summary>
     /// Reports <c>ORM105</c> once when some stand in front. Not when one of them cannot be read: that is said already,
-    /// and its text is not one to write.
+    /// and its text is not one to write. A removed annotation is told about on its own, and is not in the text.
     /// </summary>
     /// <param name="tokens">The tokens of the file.</param>
     /// <param name="what">What they stand in front of, such as <c>a member</c>.</param>
     /// <param name="written">The declaration with the given annotations in their place, without its <c>;</c>.</param>
     public void ReportOldPlace(TokenStream tokens, string what, System.Func<string, string> written)
     {
-        if (Before.Count == 0 || All.Any(x => x.IsMalformed))
+        var misplaced = Before.Where(x => !RemovedAnnotationNames.Is(x.Name)).ToList();
+
+        if (misplaced.Count == 0 || All.Any(x => x.IsMalformed))
         {
             return;
         }
 
         tokens.Report(
             DiagnosticDescriptors.RemovedDeclarationSyntax,
-            Before[0].Location,
+            misplaced[0].Location,
             $"an annotation before {what}",
-            $"'{written(Written(All))};'"
+            $"'{written(Written(All.Where(x => !RemovedAnnotationNames.Is(x.Name))))};'"
         );
     }
 
