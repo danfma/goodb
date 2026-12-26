@@ -73,7 +73,7 @@ internal static class Hovering
                             entity.Name,
                             table.Schema!,
                             table.Name,
-                            EntityColumns.ValueColumn(value, convention)
+                            [EntityColumns.ValueColumn(value, convention)]
                         )
                     );
                 }
@@ -84,17 +84,13 @@ internal static class Hovering
                 {
                     if (reference.Kind == ReferenceKind.Ref)
                     {
-                        // A reference to a composite key has several columns, the shared ones among them (040).
-                        places.AddRange(
-                            ReferenceTargets
-                                .Of(file.Schema.Reachable)
-                                .ColumnsOf(entity, reference, convention)
-                                .Select(x => new MemberPlace(
-                                    entity.Name,
-                                    table.Schema!,
-                                    table.Name,
-                                    x.Column
-                                ))
+                        places.Add(
+                            new MemberPlace(
+                                entity.Name,
+                                table.Schema!,
+                                table.Name,
+                                ColumnsOf(file.Schema, entity, reference, convention)
+                            )
                         );
                     }
                     else
@@ -130,20 +126,33 @@ internal static class Hovering
 
         var table = EntityTables.Of(element.Model, element.DefaultSchema, convention);
 
-        var catalog = new EntityCatalog(project.Entities, string.Empty);
+        // The file of the elements says what their references reach, as it does for their table.
+        var schema = project
+            .Files.Select(x => x.Schema)
+            .First(x => x.Entities.Any(y => y.NameLocation == element.Model.NameLocation));
 
         return Backlinks
             .Of(element.Model, owner, collection)
-            .SelectMany(x =>
-                catalog
-                    .ColumnsOf(element, x, convention)
-                    .Select(column => new MemberPlace(
-                        $"{element.Model.Name}.{x.Name}",
-                        table.Schema!,
-                        table.Name,
-                        column.Column,
-                        IsOfElements: true
-                    ))
-            );
+            .Select(x => new MemberPlace(
+                $"{element.Model.Name}.{x.Name}",
+                table.Schema!,
+                table.Name,
+                ColumnsOf(schema, element.Model, x, convention),
+                IsOfElements: true
+            ));
     }
+
+    // The columns that the DDL gives a reference, those that it shares with its owner among them.
+    private static IReadOnlyList<string> ColumnsOf(
+        SchemaModel schema,
+        EntityModel owner,
+        ReferenceModel reference,
+        NamingConvention convention
+    ) =>
+        [
+            .. ReferenceTargets
+                .Of(schema.Reachable)
+                .ColumnsOf(owner, reference, convention)
+                .Select(x => x.Column),
+        ];
 }

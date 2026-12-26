@@ -21,18 +21,18 @@ internal sealed record Hover(
     IReadOnlyList<MemberPlace> Places
 );
 
-/// <summary>A column that holds a member.</summary>
+/// <summary>The columns that hold a member in one table: a reference to a composite key has several (040).</summary>
 /// <param name="Owner">The entity, or the entity and the member of it, whose table it is.</param>
 /// <param name="Schema">The database schema of the table.</param>
 /// <param name="Table">The table.</param>
-/// <param name="Column">The column.</param>
+/// <param name="Columns">The columns, in the order of the key that they hold.</param>
 /// <param name="IsOfElements">
-/// Whether it is in the table of the elements of a collection, which point back through it.
+/// Whether they are in the table of the elements of a collection, which point back through them.
 /// </param>
 internal sealed record MemberPlace(
     string Owner,
     string Schema,
     string Table,
-    string Column,
+    IReadOnlyList<string> Columns,
     bool IsOfElements = false
 );

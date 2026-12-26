@@ -33,12 +33,7 @@ internal static class HoverText
             parts.Add($"Type: {Code(type, isMarkdown)}");
         }
 
-        // The columns that hold a member in one table are told together: a composite reference has several (040).
-        parts.AddRange(
-            hover
-                .Places.GroupBy(x => x with { Column = string.Empty })
-                .Select(x => Told(x.Key, [.. x.Select(y => y.Column)], isMarkdown))
-        );
+        parts.AddRange(hover.Places.Select(x => Told(x, isMarkdown)));
 
         if (hover.Comment is { } comment)
         {
@@ -77,11 +72,11 @@ internal static class HoverText
             _ => throw new NotSupportedException($"Unknown kind of declaration: {kind}"),
         };
 
-    private static string Told(MemberPlace place, IReadOnlyList<string> columns, bool isMarkdown)
+    private static string Told(MemberPlace place, bool isMarkdown)
     {
-        var noun = columns.Count == 1 ? "column" : "columns";
-        var names = string.Join(", ", columns.Select(x => Code(x, isMarkdown)));
-        var told = $"{noun} {names} of {Code($"{place.Schema}.{place.Table}", isMarkdown)}";
+        var noun = place.Columns.Count == 1 ? "column" : "columns";
+        var columns = string.Join(", ", place.Columns.Select(x => Code(x, isMarkdown)));
+        var told = $"{noun} {columns} of {Code($"{place.Schema}.{place.Table}", isMarkdown)}";
 
         return place.IsOfElements
             ? $"Held by {Code(place.Owner, isMarkdown)}: {told}"

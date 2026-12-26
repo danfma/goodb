@@ -297,7 +297,10 @@ public sealed class HoverTests
     }
 
     private static string Told(IReadOnlyList<MemberPlace> places) =>
-        string.Join(", ", places.Select(x => $"{x.Owner} {x.Schema}.{x.Table}.{x.Column}"));
+        string.Join(
+            ", ",
+            places.Select(x => $"{x.Owner} {x.Schema}.{x.Table}.{string.Join('+', x.Columns)}")
+        );
 
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
         Ask(text, marker, skip, inside)

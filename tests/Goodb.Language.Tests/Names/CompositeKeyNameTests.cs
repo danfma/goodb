@@ -49,9 +49,7 @@ public sealed class CompositeKeyNameTests
     {
         var hover = HoverOn(Schema, "holder:");
 
-        await Assert
-            .That(Told(hover))
-            .IsEqualTo("Badge school.badge.holder_tenant_id, Badge school.badge.holder_id");
+        await Assert.That(Told(hover)).IsEqualTo("Badge school.badge.holder_tenant_id+holder_id");
     }
 
     [Test]
@@ -61,9 +59,7 @@ public sealed class CompositeKeyNameTests
 
         await Assert
             .That(Told(hover))
-            .IsEqualTo(
-                "Enrollment school.enrollment.tenant_id, Enrollment school.enrollment.student_id"
-            );
+            .IsEqualTo("Enrollment school.enrollment.tenant_id+student_id");
     }
 
     [Test]
@@ -73,9 +69,7 @@ public sealed class CompositeKeyNameTests
 
         await Assert
             .That(Told(hover))
-            .IsEqualTo(
-                "Enrollment.student school.enrollment.tenant_id, Enrollment.student school.enrollment.student_id"
-            );
+            .IsEqualTo("Enrollment.student school.enrollment.tenant_id+student_id");
     }
 
     [Test]
@@ -125,7 +119,12 @@ public sealed class CompositeKeyNameTests
     }
 
     private static string Told(Hover hover) =>
-        string.Join(", ", hover.Places.Select(x => $"{x.Owner} {x.Schema}.{x.Table}.{x.Column}"));
+        string.Join(
+            ", ",
+            hover.Places.Select(x =>
+                $"{x.Owner} {x.Schema}.{x.Table}.{string.Join('+', x.Columns)}"
+            )
+        );
 
     private static Hover HoverOn(string text, string marker)
     {
@@ -153,8 +152,8 @@ public sealed class CompositeKeyNameTests
 
         var names = new NameIndex();
         var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
-        var at = text.IndexOf(marker, StringComparison.Ordinal);
-        at = text.IndexOf(inside, at, StringComparison.Ordinal) + skip;
+        var from = text.IndexOf(marker, StringComparison.Ordinal);
+        var at = text.IndexOf(inside, from, StringComparison.Ordinal) + skip;
 
         var path = ReferenceEquals(text, Schema) ? files[0].Path : files[1].Path;
 

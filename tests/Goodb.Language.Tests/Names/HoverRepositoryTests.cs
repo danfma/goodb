@@ -49,7 +49,8 @@ public sealed class HoverRepositoryTests
                     RepositoryProjects.Settings.Naming
                 )!
                 from place in hover.Places
-                select $"{files[0].Path} {place.Schema}.{place.Table}.{place.Column}"
+                from column in place.Columns
+                select $"{files[0].Path} {place.Schema}.{place.Table}.{column}"
             );
         }
 
