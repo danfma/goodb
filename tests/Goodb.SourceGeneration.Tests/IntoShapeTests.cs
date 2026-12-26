@@ -211,7 +211,7 @@ public sealed class IntoShapeTests
             }
             """;
 
-        await Assert.That(Errors(units, type)).IsEquivalentTo(["CS0117", "CS1061"]);
+        await Assert.That(Errors(units, type)).IsEquivalentTo(["CS0117"]);
     }
 
     [Test]
@@ -369,6 +369,40 @@ public sealed class IntoShapeTests
         );
 
         await Assert.That(Diagnostics(units)).Count().IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("public sealed record Tag(string Code, Owner? Owner);")]
+    [Arguments("public readonly record struct Tag(string Code, Owner Owner);")]
+    public async Task A_struct_on_the_way_to_the_key_compiles_also_when_the_type_declares_it_as_nullable(
+        string tag
+    )
+    {
+        const string schema = """
+            module app;
+
+            entity Owner { id: Int @primary; }
+
+            entity Box { id: Int @primary; tags: Set<Tag>; }
+
+            @primary(owner, code)
+            entity Tag { code: String; owner: Owner; box: Box; }
+            """;
+
+        const string units = """
+            query boxes() {
+              from b in Box
+              select b { tags: { code, owner: { id } into Domain.Owner } into Domain.Tag }
+            }
+            """;
+
+        var errors = GeneratedCodeCompilation.Errors(
+            $"{schema}\n{units}",
+            $"namespace Domain; public readonly record struct Owner(int Id); {tag}"
+        );
+
+        await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
+        await Assert.That(errors.Select(x => x.Id)).IsEmpty();
     }
 
     [Test]

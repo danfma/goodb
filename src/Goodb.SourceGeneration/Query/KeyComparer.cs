@@ -16,8 +16,8 @@ internal static class KeyComparer
 
     /// <summary>
     /// The comparer of two elements of a type of the user (046), which may be a class or a struct: only lambdas take
-    /// either without saying which. An element and its key are never null, whatever the type declares; the patterns let
-    /// both be asked about it.
+    /// either without saying which. An element and its key are never null, whatever the type declares, which may be a
+    /// nullable struct on the way to the key; the patterns let each be asked about it.
     /// </summary>
     public static string OfUserType(
         string recordType,
@@ -36,7 +36,12 @@ internal static class KeyComparer
             )
         );
 
-        var hash = HashOf([.. paths.Select(x => "element." + x.Replace(".", "!.") + "!")]);
+        var isWhole = string.Join(
+            " && ",
+            paths.Select((x, i) => $"element is {Holding(x, "h" + i)}")
+        );
+
+        var hash = $"{isWhole} ? {HashOf([.. paths.Select((_, i) => "h" + i)])} : 0";
 
         var writer = new SourceWriter()
             .Line(
