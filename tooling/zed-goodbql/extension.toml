@@ -17,14 +17,14 @@ repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goodbql-tree-sitter"
 # Pinned to a pushed commit that contains tooling/grammar/goodbql-tree-sitter/src/parser.c.
 # Bump this whenever the grammar changes (regenerate parser.c, push, update SHA).
-commit = "a5928ebc26102c3b1cdde3b1b8f7a6933a16e816"
+commit = "6fd99cab10463cbcc3bbb3add2d8c5e90d557fa7"
 
 # Migrations (.goml) have a grammar of their own, which extends the one above and has a scanner (src/scanner.c) for the
 # body of 'sql' blocks.
 [grammars.goml]
 repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goml-tree-sitter"
-commit = "a5928ebc26102c3b1cdde3b1b8f7a6933a16e816"
+commit = "6fd99cab10463cbcc3bbb3add2d8c5e90d557fa7"
 
 # One server for both, because a migration is read beside the others of its folder and the schemas it leads to. Without
 # the identifiers Zed would send "goodb migration language".
