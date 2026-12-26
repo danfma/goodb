@@ -28,9 +28,11 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
             return (NameKind.Alias, alias.Location);
         }
 
-        // What another module declares is reached only by the name of an entity.
+        // The name of a function is of no type. What another module declares is reached only by the name of an entity.
         var declared =
-            ofModule.SelectMany(x => x.Named).FirstOrDefault(x => x.Name == written)
+            ofModule
+                .SelectMany(x => x.Named)
+                .FirstOrDefault(x => x.Name == written && x.Kind != DeclaredName.Function)
             ?? (
                 EntityOf(module, written) is null
                     ? null

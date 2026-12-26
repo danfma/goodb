@@ -12,7 +12,7 @@ public sealed class NameIndexTests
         scalar Code extending String;
 
         entity User {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
           tags: Set<String>;
           books: Set<Book>(owner: owner);
@@ -20,7 +20,7 @@ public sealed class NameIndexTests
 
         @unique(owner, title)
         entity Book {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: Title;
           code: Code;
           owner: User;
@@ -108,11 +108,11 @@ public sealed class NameIndexTests
             .That(names)
             .IsEqualTo(
                 "app:Module Title:Alias String:ValueType Code:Scalar String:ValueType "
-                    + "User:Entity primary:Annotation id:Member Uuid:ValueType name:Member String:ValueType "
+                    + "User:Entity id:Member Uuid:ValueType primary:Annotation name:Member String:ValueType "
                     + "tags:Member Set:CollectionType String:ValueType "
                     + "books:Member Set:CollectionType Book:Entity owner:CollectionOption owner:Member "
                     + "unique:Annotation owner:Member title:Member "
-                    + "Book:Entity primary:Annotation id:Member Uuid:ValueType title:Member Title:Alias "
+                    + "Book:Entity id:Member Uuid:ValueType primary:Annotation title:Member Title:Alias "
                     + "code:Member Code:Scalar owner:Member User:Entity"
             );
     }
@@ -147,6 +147,71 @@ public sealed class NameIndexTests
                 "Module:units.goql Query:units.goql RowAlias:units.goql Entity:schema.goql "
                     + "RowAlias:units.goql Member:schema.goql"
             );
+    }
+
+    [Test]
+    public async Task The_members_of_a_check_are_named_after_the_type_of_any_member()
+    {
+        var names = Index(
+            """
+            entity Span {
+              id: Uuid @primary;
+              first: Int;
+              last: Int @check(last >= first);
+              notes: List<String> @check(first > 0);
+            }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "Span:Entity id:Member Uuid:ValueType primary:Annotation first:Member Int:ValueType "
+                    + "last:Member Int:ValueType check:Annotation last:Member first:Member "
+                    + "notes:Member List:CollectionType String:ValueType check:Annotation first:Member"
+            );
+    }
+
+    [Test]
+    public async Task A_function_of_the_database_and_its_calls_are_named()
+    {
+        var names = Index(
+            """
+            function folded(value: Title): String? = postgres::"unaccent", sqlite::"lower";
+            function joined(parts: List<String>): String = "joined";
+            query titles(wanted: String) {
+              from b in Book
+              where folded(b.title) == app::folded(wanted)
+              select b
+            }
+            query unknown() { from b in Book where other::folded(b.title) == "" select b }
+            """
+        );
+
+        // What no module declares has no name, nor has the module that is written before it.
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "folded:DatabaseFunction value:Parameter Title:Alias String:ValueType postgres:Database sqlite:Database "
+                    + "joined:DatabaseFunction parts:Parameter List:CollectionType String:ValueType String:ValueType "
+                    + "titles:Query wanted:Parameter String:ValueType b:RowAlias Book:Entity "
+                    + "folded:DatabaseFunction b:RowAlias title:Member "
+                    + "app:Module folded:DatabaseFunction wanted:Parameter b:RowAlias "
+                    + "unknown:Query b:RowAlias Book:Entity b:RowAlias"
+            );
+    }
+
+    [Test]
+    public async Task A_function_is_no_type_of_a_member_with_its_name()
+    {
+        var names = Index(
+            """
+            function folded(value: String): String = "lower";
+            entity Odd { id: Uuid @primary; value: folded; }
+            """
+        );
+
+        await Assert.That(names).EndsWith("primary:Annotation value:Member");
     }
 
     [Test]
@@ -189,9 +254,9 @@ public sealed class NameIndexTests
         [
             new(
                 "/sample/a.goql",
-                "module a;\nscalar Ticket extending String;\nentity X { @primary id: Uuid; c: Ticket; }\n"
+                "module a;\nscalar Ticket extending String;\nentity X { id: Uuid @primary; c: Ticket; }\n"
             ),
-            new("/sample/b.goql", "module b;\nentity Ticket { @primary id: Uuid; }\n"),
+            new("/sample/b.goql", "module b;\nentity Ticket { id: Uuid @primary; }\n"),
         ];
         var names = new NameIndex();
 

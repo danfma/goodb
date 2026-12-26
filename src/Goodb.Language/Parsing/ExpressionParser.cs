@@ -774,7 +774,7 @@ internal sealed class ExpressionParser(
 
         if (library.Text != NativeFunction.Now.Library)
         {
-            return ParseDatabaseCall(library.Text, library);
+            return ParseDatabaseCall(library, library);
         }
 
         var name = Current.Text;
@@ -810,9 +810,9 @@ internal sealed class ExpressionParser(
     }
 
     // 'name(arguments)' from its name on; 'first' is where the call starts.
-    private Expression? ParseDatabaseCall(string? library, Token first)
+    private Expression? ParseDatabaseCall(Token? library, Token first)
     {
-        var name = Current.Text;
+        var name = Current;
         Position++;
 
         if (Current.Kind != TokenKind.LeftParen)
@@ -820,6 +820,7 @@ internal sealed class ExpressionParser(
             return Fail(Current, "expected '(' after the function name");
         }
 
+        said?.Function(library, name);
         Position++;
 
         if (ParseArguments() is not { } arguments)
@@ -830,8 +831,8 @@ internal sealed class ExpressionParser(
         var close = tokens[Position - 1];
 
         return new FunctionExpression(
-            library,
-            name,
+            library?.Text,
+            name.Text,
             new EquatableArray<Expression>([.. arguments]),
             TokenLocation.Between(filePath, first, close)
         );

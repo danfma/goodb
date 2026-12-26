@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
@@ -48,6 +49,7 @@ internal sealed class ValueCollectionDeclaration(
         CollectionOptions.RefuseForValues(tokens, collection.Kind);
         var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
         var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
+        MemberNamesInAnnotations.Say(tokens.Said, annotations.All, entity, isOfEntity: false);
         annotations.ReportOldPlace(tokens, "a member", x => $"{name}: {type}{x}");
 
         var declared = DeclarationAnnotations.Read(

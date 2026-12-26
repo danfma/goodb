@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -46,6 +47,7 @@ internal sealed class FunctionSyntax
         }
 
         var nameToken = _tokens.Advance();
+        _tokens.Said?.Declare(nameToken, NameKind.DatabaseFunction);
         _function = nameToken.Text;
         var location = _tokens.LocationOf(nameToken);
         CheckName(location);
@@ -108,6 +110,7 @@ internal sealed class FunctionSyntax
             }
 
             var name = _tokens.Advance();
+            _tokens.Said?.Declare(name, NameKind.Parameter);
 
             if (!_tokens.Expect(TokenKind.Colon, "':' after the name of the parameter"))
             {
@@ -196,6 +199,7 @@ internal sealed class FunctionSyntax
             return collection is null ? null : Resolved(collection.ToTypeReference());
         }
 
+        _tokens.Said?.Type(first);
         _tokens.Advance();
         var meaning = _names.Resolve(first.Text);
         _isBroken |= meaning is AliasMeaning.Broken;
@@ -317,6 +321,11 @@ internal sealed class FunctionSyntax
                 unknown.Text,
                 DatabaseName.Listed()
             );
+        }
+
+        if (prefix is { } known && database is not null)
+        {
+            _tokens.Said?.Word(known, NameKind.Database);
         }
 
         if (_tokens.Current.Kind != TokenKind.String)

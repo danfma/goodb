@@ -29,6 +29,13 @@ internal sealed class NameIndex(System.Func<string, bool>? wants = null)
         string Entity
     )> _members = [];
 
+    private readonly List<(
+        LocationInfo Location,
+        string Written,
+        string Module,
+        LocationInfo? ModuleLocation
+    )> _functions = [];
+
     /// <summary>Whether the names of a file are kept.</summary>
     public bool Wants(string filePath) => wants is null || wants(filePath);
 
@@ -102,14 +109,34 @@ internal sealed class NameIndex(System.Func<string, bool>? wants = null)
         }
     }
 
-    /// <summary>Says what the names of types and of members mean, once every file is read.</summary>
+    /// <summary>A call of a function of the database, which may be of a file that is not read yet.</summary>
+    /// <param name="location">Where the function is named.</param>
+    /// <param name="written">Its name.</param>
+    /// <param name="module">The module that declares it.</param>
+    /// <param name="moduleLocation">Where the call names the module, or <see langword="null"/> when it does not.</param>
+    public void Function(
+        LocationInfo location,
+        string written,
+        string module,
+        LocationInfo? moduleLocation
+    )
+    {
+        if (Wants(location.FilePath))
+        {
+            _functions.Add((location, written, module, moduleLocation));
+        }
+    }
+
+    /// <summary>Says what the names of types, members and functions mean, once every file is read.</summary>
     /// <param name="typeOf">
     /// What a module means by the name of a type, or <see langword="null"/> when it means nothing by it.
     /// </param>
     /// <param name="entityOf">The entity that a module means by a name, or <see langword="null"/>.</param>
+    /// <param name="functionOf">Where a module declares the function of a name, or <see langword="null"/>.</param>
     public void Resolve(
         System.Func<string, string, (NameKind Kind, LocationInfo? Declaration)?> typeOf,
-        System.Func<string, string, EntityModel?> entityOf
+        System.Func<string, string, EntityModel?> entityOf,
+        System.Func<string, string, LocationInfo?> functionOf
     )
     {
         foreach (var (location, written, module) in _types)
@@ -128,8 +155,18 @@ internal sealed class NameIndex(System.Func<string, bool>? wants = null)
             }
         }
 
+        foreach (var (location, written, module, moduleLocation) in _functions)
+        {
+            if (functionOf(module, written) is { } declaration)
+            {
+                Add(moduleLocation, module, NameKind.Module);
+                Add(location, written, NameKind.DatabaseFunction, declaration);
+            }
+        }
+
         _types.Clear();
         _members.Clear();
+        _functions.Clear();
     }
 
     private bool IsWritten(LocationInfo location, string written)

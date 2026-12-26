@@ -16,6 +16,7 @@ public sealed class NameIndexRepositoryTests
         "trait",
         "alias",
         "extending",
+        "function",
         "group",
         "query",
         "mutation",

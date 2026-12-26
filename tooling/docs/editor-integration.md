@@ -77,18 +77,18 @@ The server settles these in `.goql` files, from what the library says each name 
 `semantic_tokens` of the language is `combined` ([how to turn it on](../../docs/guides/language-server-zed.md#4-turn-on-the-colors-of-the-server)):
 over the captures, so what has no token keeps theirs. The extension's `semantic_token_rules.json` gives each token the
 style of the capture, so that only what the queries have wrong changes color. A name that is not resolved, the words
-`Set`, `List`, `Bag` and `Map`, and the migrations have no tokens.
+`Set`, `List`, `Bag` and `Map`, the module or the database before a `::`, and the migrations have no tokens.
 
 | Name | Token | Style |
 | --- | --- | --- |
-| Module | `namespace` | `variable` |
+| Module where it is declared | `namespace` | `variable` |
 | Entity, trait, custom scalar, alias, record of `into` | `type` | `type` |
 | Built-in type | `type.defaultLibrary` | `type.builtin` |
 | Parameter | `parameter` | `variable.special` |
 | `let`, `with`, parameter of a lambda over values where used | `variable.readonly` | `variable.special` |
 | Alias of a row, parameter of a lambda over rows, declaration of any lambda parameter | `variable` | `variable` |
 | Member, field of a result, group, name of an argument or of an option | `property` | `property` |
-| Unit | `function` | `function` |
+| Unit, function of the database | `function` | `function` |
 | `std::now` and the like | `function.defaultLibrary` | `function.builtin` |
 | Method | `method` | `function` |
 | Annotation | `decorator` | `attribute` |

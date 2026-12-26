@@ -34,6 +34,9 @@ internal static class TokenLegend
         {
             // The queries color the declaration of every lambda parameter alike: nothing there says it is a value.
             NameKind.LambdaValue when name.Location == name.Declaration => Of("variable"),
+
+            // The queries color the module of a call as a member, and its declaration as a variable.
+            NameKind.Module when name.Declaration is null => null,
             NameKind.Module => Of("namespace"),
             NameKind.Entity
             or NameKind.Trait
@@ -50,12 +53,13 @@ internal static class TokenLegend
             or NameKind.Group
             or NameKind.ArgumentName
             or NameKind.CollectionOption => Of("property"),
-            NameKind.Query or NameKind.Mutation => Of("function"),
+            NameKind.Query or NameKind.Mutation or NameKind.DatabaseFunction => Of("function"),
             NameKind.Function => Of("function", DefaultLibrary),
             NameKind.Method => Of("method"),
             NameKind.Annotation => Of("decorator"),
-            // The words 'Set', 'List', 'Bag' and 'Map' have no style of their own in the queries.
-            NameKind.CollectionType => null,
+            // The words 'Set', 'List', 'Bag' and 'Map' have no style of their own in the queries, and a database has two:
+            // one before an annotation, and one before the name of a function.
+            NameKind.CollectionType or NameKind.Database => null,
             _ => throw new NotSupportedException($"Unknown kind of name: {name.Kind}"),
         };
 

@@ -324,16 +324,14 @@ internal sealed class SchemaParser
             kind == EntityKind.Trait ? NameKind.Trait : NameKind.Entity
         );
 
-        if (_tokens.Said is { } said)
-        {
-            MemberNamesInAnnotations.Say(said, annotations, name, isOfEntity: true);
-        }
+        MemberNamesInAnnotations.Say(_tokens.Said, annotations, name, isOfEntity: true);
 
         var brokenBefore = _brokenTypes.Count;
         var written = $"{kind.Noun()} {name}";
         var afterName = AnnotationReader.ReadAfterName(_tokens, written);
         var extends = ParseExtends();
         afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
+        MemberNamesInAnnotations.Say(_tokens.Said, afterName, name, isOfEntity: true);
 
         var declared = DeclarationAnnotations.Read(
             _tokens,
@@ -649,11 +647,6 @@ internal sealed class SchemaParser
 
         _tokens.Said?.Declare(nameToken, NameKind.Member);
 
-        if (_tokens.Said is { } said)
-        {
-            MemberNamesInAnnotations.Say(said, annotations, entity, isOfEntity: false);
-        }
-
         if (_members.StartsCollection(out _))
         {
             if (_collections.Read(nameToken) is { } collection)
@@ -712,6 +705,7 @@ internal sealed class SchemaParser
 
         var type = _tokens.TextFrom(signature.Type);
         var declared = new LineAnnotations(annotations, AnnotationReader.Read(_tokens));
+        MemberNamesInAnnotations.Say(_tokens.Said, declared.All, entity, isOfEntity: false);
 
         var block = EndMember(
             members,
@@ -848,6 +842,7 @@ internal sealed class SchemaParser
         var options = _collections.ReadOptions(member);
         var type = _tokens.TextFrom(first);
         List<Annotation> all = [.. annotations, .. AnnotationReader.Read(_tokens)];
+        MemberNamesInAnnotations.Say(_tokens.Said, all, entity, isOfEntity: false);
         var removed = all.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
 
         DeclarationAnnotations.Read(

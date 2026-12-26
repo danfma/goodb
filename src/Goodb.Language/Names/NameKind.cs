@@ -41,6 +41,12 @@ internal enum NameKind
 
     /// <summary>A function of a library, as <c>std::now</c>.</summary>
     Function,
+
+    /// <summary>A function of the database, which a module declares.</summary>
+    DatabaseFunction,
+
+    /// <summary>The database before a <c>::</c>, as <c>postgres</c>.</summary>
+    Database,
     Annotation,
 
     /// <summary>The label of an argument of an annotation.</summary>

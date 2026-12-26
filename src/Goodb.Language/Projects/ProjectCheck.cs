@@ -104,7 +104,11 @@ internal static class ProjectCheck
         if (names is not null)
         {
             var types = new DeclaredTypes(declarations, entities);
-            names.Resolve(types.TypeOf, types.EntityOf);
+            names.Resolve(
+                types.TypeOf,
+                types.EntityOf,
+                (module, name) => entities.Functions.Find(module, name)?.Location
+            );
         }
 
         var located = diagnostics.ToLookup(

@@ -117,6 +117,10 @@ internal static class AnnotationReader
                 DatabaseName.Listed()
             );
         }
+        else
+        {
+            tokens.Said?.Word(database, NameKind.Database);
+        }
 
         if (definition is null)
         {

@@ -73,6 +73,15 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     public void MemberOf(string entity, LocationInfo location, string written) =>
         index.MemberOf(location, written, module, entity);
 
+    /// <summary>A call of a function of the database, of the module that is written before it or of this one.</summary>
+    public void Function(Token? writtenModule, Token name) =>
+        index.Function(
+            TokenLocation.Of(filePath, name),
+            name.Text,
+            writtenModule?.Text ?? module,
+            writtenModule is { } written ? TokenLocation.Of(filePath, written) : null
+        );
+
     /// <summary>Forgets the names of a unit, which the next one may give to something else.</summary>
     public void EndUnit()
     {

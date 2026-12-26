@@ -50,7 +50,8 @@ The result of a diagnosis is the snapshot that every request reads. A request is
 - Names are recorded for the open documents alone. Recording those of every file of a project took the edit of the
   conformance tests, of 52 files, from 92 ms to 127 ms, over the limit below.
 - A name that is not resolved has no token, and keeps the color the editor gave it.
-- The words `Set`, `List`, `Bag` and `Map` have none: the highlighting has no style of their own for them.
+- The words `Set`, `List`, `Bag` and `Map` have none: the highlighting has no style of their own for them. Nor has
+  what stands before a `::`, a module or a database, which the highlighting already tells apart.
 - The server asks `workspace/semanticTokens/refresh`, of a client that offers it, when an analysis changes the tokens of
   an open document that was asked about, as when another file changes what a name means.
 - In Zed the tokens have the styles of the tree-sitter queries (`semantic_token_rules.json`), and the user turns them on
