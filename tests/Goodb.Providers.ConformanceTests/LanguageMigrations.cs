@@ -48,7 +48,7 @@ internal static class LanguageMigrations
 
     private static TranslatedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
     {
-        var reading = TranslatedDirectory.From(files, PostgreSqlChangeWriter.Instance);
+        var reading = TranslatedDirectory.From(files, PostgreSqlMigrationDatabase.Instance.Changes);
 
         return reading.Directory
             ?? throw new InvalidOperationException(

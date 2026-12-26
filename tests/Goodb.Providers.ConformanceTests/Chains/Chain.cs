@@ -115,9 +115,10 @@ internal sealed partial class Chain : IDisposable
         }
 
         var isLeftOut = ChainPerson.Complete(_directory, file, await KeysAsync(rows, _state));
+
         var read = TranslatedDirectory.From(
             new MigrationDirectory(_directory).Read(),
-            PostgreSqlChangeWriter.Instance
+            PostgreSqlMigrationDatabase.Instance.Changes
         );
 
         if (read.Directory is not { Undecided: null } directory)
