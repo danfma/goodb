@@ -36,6 +36,31 @@ internal static class DocumentParameters
         return names;
     }
 
+    /// <summary>
+    /// The paths of the folders that the client has open: <c>workspaceFolders</c>, or else <c>rootUri</c>. None when it
+    /// names none.
+    /// </summary>
+    public static List<string> ReadOpenFolders(JsonValue initialization)
+    {
+        var folders = initialization.Property("workspaceFolders"u8);
+        var uris = new List<DocumentUri>();
+
+        if (folders.Exists && !folders.IsNull)
+        {
+            foreach (var folder in folders)
+            {
+                uris.Add(ReadUri(folder));
+            }
+        }
+        else if (initialization.Property("rootUri"u8) is { IsText: true } root)
+        {
+            var uri = root.Text();
+            uris.Add(Valid(() => DocumentUri.From(uri)));
+        }
+
+        return [.. uris.Where(x => x.IsFile).Select(x => x.Path)];
+    }
+
     /// <summary>The document that is opened, whole.</summary>
     public static Document ReadDocument(JsonValue parameters) =>
         Document.Open(
