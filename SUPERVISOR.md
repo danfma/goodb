@@ -2,10 +2,11 @@
 
 ## State
 
-- `integration/night` is at `17a1d25e`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`.
-- Draft pull request to `main`: #7. Its CI at `a9b8bf03` is green; that of `17a1d25e` has not been looked at yet: the next run does.
+- `integration/night` is at `d3adf6e4`. In: `31-engine-order`, `41-database-prefix`, `10-sql-functions`, `41-semantic-tokens`.
+- Draft pull request to `main`: #7. Its CI at `17a1d25e` is green; that of `d3adf6e4` has not been looked at: the next run does. It has a new step, which installs the tree-sitter CLI in the `build` job.
 - Parked: nothing. Waiting for the owner: nothing.
 - Before `041-policies` comes in: the points under "For 041" of `41-database-prefix` and of `10-sql-functions`.
+- Before `039-definition` comes in: the points under "For 43" of `41-semantic-tokens`.
 - In the own queue: `CommitAsync` on a connection that already fell.
 
 ## Check that the night can work
@@ -231,3 +232,69 @@ Those are of the final commit. `Goodb.Migrations.FunctionalTests` (53), the gram
 3. `DatabaseCallExpr` carries the whole declaration, with its place in the file, into the SQL model. "A function of the module has it" is asked in three places. `FunctionSyntax` fills lists that it is given.
 4. A module that declares only functions gets no `create module`, and `migration create` writes nothing for it, by the report. It has no table, so nothing is missing; but the test that compares outlines of schemas says `lacks module`.
 5. From the report, not reproduced here: `NestingLimitTests` overflows the stack in Debug, on `main` too. Release passes.
+
+## 41-semantic-tokens: what each name is, and its color (039, second slice)
+
+**What came in**: the 8 commits of `039-names` after `8e10ba9d`, rebased over `17a1d25e`, and three of the integration. Last commit: `d3adf6e4`. What stood below them is in `main` with other hashes.
+
+- Conflicts, in seven files: both sides stay. The check that an edit came meanwhile, which `main` had gained, stands between the analysis and what is shown.
+- No grammar and no query changed, so the pin of the Zed extension stays.
+
+**Corrected in the integration**
+
+- The index did not know what the base had gained: the members in a `@check` after the type, and the functions of the database (declaration, parameters, types, calls). The test of the branch over every `.goql` said so. A function has the token `function`; the module or the database before a `::` has none and keeps the color of the queries.
+- By reading: the name of a function written as the type of a member would have thrown in the analysis of the project. It has a test now, which was not run before the fix.
+- **Found by both reviewers**: a name used again after a subquery was taken for the one of that subquery, with the wrong color or the wrong declaration, in valid files. The parser asks the names in scope now.
+- An alias refused because an entity has its name was indexed as the alias.
+- A test about positions after a character of four bytes would have lost its point with the new syntax: the names stand after it again.
+- The example in the guide of Zed was refused by the language. It is another one.
+- `measure.py` did not run to its end since 038 (it looked for `@primary ` with a space).
+
+**Verification.** One full run at `947493d0`, everything green:
+
+| Check | Result |
+| --- | --- |
+| Build, Debug and Release | 0 warnings |
+| `Goodb.Core.Tests` | 20 |
+| `Goodb.Language.Tests` | 806 (+17) |
+| `Goodb.Migrations.Tests` | 305 |
+| `Goodb.LanguageServer.Tests` | 101 (+21), with the comparison of colors |
+| `Goodb.Parity.Tests` | 217 |
+| `Goodb.SourceGeneration.Tests` | 3353 |
+| `Goodb.Providers.ConformanceTests` | 1384 |
+| `Goodb.FunctionalTests` | 21 |
+| `Goodb.Migrations.FunctionalTests` | 53 |
+| `Goodb.Provider.PostgreSql.Tests` | 15 |
+| `dotnet format`, CSharpier, grammars, packages | pass |
+| Native AOT: three publications and their smoke tests | 0 IL/AOT warnings, they run |
+
+The one commit after it changes a word of `measure.py`, which ran after that.
+
+**Measured** (AOT, `linux-arm64`): 8,102,568 bytes, 199,648 more than before the branch; `initialize` 5 ms; tokens of the largest conformance file 2.2 ms, of 1,000 entities 2.5 ms (medians). An edit of the conformance project until its problem: 100 ms with the branch and 102 to 103 ms before it, medians of 60, taking turns. **The limit of 100 ms of the spec is reached or passed on this machine, with the branch and without it** (`measure.py` says 103 ms and fails).
+
+**Claims of the report tried**, by undoing the core together: the isolation of a follower that fails, the request to refresh without `params`, the refusal when the document changed, the color of a lambda parameter where it is declared. The tests of each failed (5 of 101).
+
+**Not run**: Zed, so no color was seen on a screen; the benchmarks; the time and allocation of the generator, and its output byte by byte (its snapshots pass).
+
+**Reviewers**
+
+- `architecture-reviewer`: refused, for the two wrong resolutions above; approved with remarks in the second round.
+- `backend-reviewer`: refused, for the first of them and blank lines; approved in the second round. In its random changes of files, no exception came from the index and no diagnostic changed.
+
+**Decisions**: what the two reviewers asked for the next slice was not done here, because `039-definition` stands on this code.
+
+**For the owner**: nothing to decide. To know: Zed uses these colors only with `"semantic_tokens": "combined"` for GoodbQL (`docs/guides/language-server-zed.md`).
+
+**For 43** (definition and hover):
+
+1. A question gets its own document alone. A definition in a closed file needs the address and the text of that file.
+2. The index has no type of a value. It should be said where `UnitScope` resolves it, not inferred again.
+3. The branch has its own copy of `ParserNames`, `DeclaredTypes` and `TokenLegend` from before these corrections: keep those of here.
+4. A function of the database, and the module before a call, need a definition and a hover too.
+
+**Follow-ups**
+
+1. The limit of an edit: 54 files now, where 52 were measured. Make it faster, or set the limit by the machine.
+2. `NameIndex` collects and is read: two types. `ParserNames` belongs to `Parsing`.
+3. `NamesInScope.IsRow` and `IsLet` allocate a closure in each call, in the build too. Not measured.
+4. While somebody types without a pause, a request about another document waits. After an analysis that failed as a whole, tokens answered with `null` are not asked to refresh. Neither was reproduced.
