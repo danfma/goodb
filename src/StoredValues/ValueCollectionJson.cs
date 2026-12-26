@@ -199,7 +199,7 @@ internal static class ValueCollectionJson
         }
         else if (typeof(T) == typeof(decimal))
         {
-            json.WriteStringValue(Unsafe.As<T, decimal>(ref value).ToString(Invariant));
+            json.WriteStringValue(StoredText.CollectionDecimal(Unsafe.As<T, decimal>(ref value)));
         }
         else if (typeof(T) == typeof(Guid))
         {

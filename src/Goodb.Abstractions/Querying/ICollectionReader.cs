@@ -16,20 +16,17 @@ public interface ICollectionReader
     T[] ReadColumn<T>();
 
     /// <summary>
-    /// Reads the collection of values (037) that one element of a column holds. Such an element travels as one text,
-    /// read with <see cref="ReadColumn{T}"/> as a <see cref="string"/>: a database has no array of arrays of different
-    /// lengths.
+    /// Reads the next column, which holds a collection of values (037) in each element, as
+    /// <see cref="ReadColumn{T}"/> reads one of values. How the collections travel is between the provider and its SQL.
     /// </summary>
     /// <typeparam name="T">The CLR type of one value.</typeparam>
-    /// <param name="element">The element, not NULL.</param>
-    /// <returns>The values, in their order.</returns>
-    T[] ReadArray<T>(string element);
+    /// <returns>The values of each element, in their order; null for an element whose column is NULL.</returns>
+    T[]?[] ReadArrayColumn<T>();
 
-    /// <summary>As <see cref="ReadArray{T}"/>, for a <c>Map</c>.</summary>
+    /// <summary>As <see cref="ReadArrayColumn{T}"/>, for a <c>Map</c>.</summary>
     /// <typeparam name="TKey">The CLR type of the keys.</typeparam>
     /// <typeparam name="TValue">The CLR type of the values.</typeparam>
-    /// <param name="element">The element, not NULL.</param>
-    /// <returns>The entries.</returns>
-    System.Collections.Generic.Dictionary<TKey, TValue> ReadMap<TKey, TValue>(string element)
+    /// <returns>The entries of each element; null for an element whose column is NULL.</returns>
+    System.Collections.Generic.Dictionary<TKey, TValue>?[] ReadMapColumn<TKey, TValue>()
         where TKey : notnull;
 }

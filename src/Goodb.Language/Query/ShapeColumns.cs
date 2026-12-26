@@ -146,7 +146,7 @@ internal sealed class ElementColumns : IShapeColumns
         );
 
         _types.Add(type);
-        _readAs.Add(isCollection ? readAs with { ClrType = "string" } : readAs);
+        _readAs.Add(isCollection ? readAs with { Collection = type } : readAs);
 
         return column;
     }
