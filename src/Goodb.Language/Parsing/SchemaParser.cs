@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
@@ -73,10 +74,11 @@ internal sealed class SchemaParser
         string text,
         ModuleNames names,
         ConstraintAcceptance takes,
-        EntityConstraintAcceptance takesOverEntity
+        EntityConstraintAcceptance takesOverEntity,
+        ParserNames? said
     )
     {
-        _tokens = new TokenStream(filePath, text, _diagnostics);
+        _tokens = new TokenStream(filePath, text, _diagnostics) { Said = said };
         _names = names;
         _members = new MemberParser(_tokens, _scalars, names);
         _composition = new EntityComposition(_tokens, names);
@@ -129,6 +131,7 @@ internal sealed class SchemaParser
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
             _moduleLocation = _tokens.LocationOf(_tokens.Current);
+            _tokens.Said?.Declare(_tokens.Current, NameKind.Module);
             name = _tokens.Advance().Text;
         }
 
@@ -281,6 +284,16 @@ internal sealed class SchemaParser
 
         var nameToken = _tokens.Advance();
         var name = nameToken.Text;
+        _tokens.Said?.Declare(
+            nameToken,
+            kind == EntityKind.Trait ? NameKind.Trait : NameKind.Entity
+        );
+
+        if (_tokens.Said is { } said)
+        {
+            MemberNamesInAnnotations.Say(said, annotations, name, isOfEntity: true);
+        }
+
         var brokenBefore = _brokenTypes.Count;
         var extends = ParseExtends();
 
@@ -359,6 +372,7 @@ internal sealed class SchemaParser
                 break;
             }
 
+            _tokens.Said?.Type(_tokens.Current);
             var written = _tokens.Advance().Text;
 
             var meaning = _brokenTypes.ResolveRecording(_names, written);
@@ -483,6 +497,7 @@ internal sealed class SchemaParser
 
         var nameToken = _tokens.Advance();
         var name = nameToken.Text;
+        _tokens.Said?.Declare(nameToken, NameKind.Scalar);
 
         if (!_tokens.IsKeyword("extending"))
         {
@@ -501,6 +516,7 @@ internal sealed class SchemaParser
         }
 
         var baseToken = _tokens.Advance();
+        _tokens.Said?.Type(baseToken);
         var written = baseToken.Text;
         var brokenBefore = _brokenTypes.Count;
 
@@ -575,6 +591,13 @@ internal sealed class SchemaParser
             return;
         }
 
+        _tokens.Said?.Declare(nameToken, NameKind.Member);
+
+        if (_tokens.Said is { } said)
+        {
+            MemberNamesInAnnotations.Say(said, annotations, entity, isOfEntity: false);
+        }
+
         if (_members.StartsCollection(out _))
         {
             if (_collections.Read(nameToken) is { } collection)
@@ -588,6 +611,12 @@ internal sealed class SchemaParser
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
             var meaning = _brokenTypes.ResolveRecording(_names, _tokens.Current.Text);
+
+            // An alias of a collection is read, and said, by the reader of collections.
+            if (meaning is not AliasMeaning.OfCollection)
+            {
+                _tokens.Said?.Type(_tokens.Current);
+            }
 
             if (meaning is AliasMeaning.Broken)
             {
@@ -918,13 +947,15 @@ internal sealed class SchemaParser
     /// <param name="names">The names of its module, from every file of it.</param>
     /// <param name="takes">Whether a value takes a constraint.</param>
     /// <param name="takesOverEntity">Whether an entity takes a constraint over its members.</param>
+    /// <param name="said">What is told of the names that are read, if anything is.</param>
     public static ParseResult Parse(
         string filePath,
         string text,
         ModuleNames names,
         ConstraintAcceptance takes,
-        EntityConstraintAcceptance takesOverEntity
-    ) => new SchemaParser(filePath, text, names, takes, takesOverEntity).ParseSchema();
+        EntityConstraintAcceptance takesOverEntity,
+        ParserNames? said = null
+    ) => new SchemaParser(filePath, text, names, takes, takesOverEntity, said).ParseSchema();
 
     // Where the annotation that replaces a statement of an entity is written.
     private static string NewPlaceOf(string declaration, string keyword, RemovedStatement removed)

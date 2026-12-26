@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -24,6 +25,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private VisibleNames _names = VisibleNames.Of(
         new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
+        {
+            Declaration = unit.AliasLocation,
+        }
     );
 
     // Apart from the names: where a named collection is read, fewer rows are visible than have their alias taken.
@@ -100,11 +104,24 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     public void Declare(RowSymbol row)
     {
+        if (row.IsLambda)
+        {
+            unit.Names?.Declare(row.Declaration, row.Name, NameKind.LambdaParameter);
+        }
+
         _names = _names.With(row);
         _takenAliases.Add(row.SqlAlias);
     }
 
-    public void Declare(string name, LetSymbol let) => _names = _names.With(name, let);
+    public void Declare(string name, LetSymbol let)
+    {
+        unit.Names?.Declare(
+            let.Declaration,
+            name,
+            let.IsLambda ? NameKind.LambdaValue : NameKind.Let
+        );
+        _names = _names.With(name, let);
+    }
 
     public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
 
@@ -148,6 +165,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
+        Say(first, row);
+
         if (!CheckConditionalAccess(name.Segments, row))
         {
             return null;
@@ -168,6 +187,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         if (row.SqlAlias == Joining && IsReferencedKey(path))
         {
+            SayMembers(name.Segments, path);
             var foreignKey = EntityColumns.ForeignKeyColumn(
                 path.Hops[0].Reference,
                 unit.Convention
@@ -183,6 +203,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             };
         }
 
+        SayMembers(name.Segments, path);
         var alias = JoinPath.Add(path, row, Joins, unit.Convention);
 
         var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
@@ -201,6 +222,34 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             CanBeNull = path.Member.IsNullable || path.MayBeAbsent || row.IsOptional,
         };
+    }
+
+    /// <summary>Says that <paramref name="segment"/> is the name of that row.</summary>
+    public void Say(NameSegment segment, RowSymbol row) =>
+        unit.Names?.Add(
+            segment.Location,
+            segment.Text,
+            row.IsLambda ? NameKind.LambdaParameter : NameKind.RowAlias,
+            row.Declaration
+        );
+
+    // The references followed and the member read, after the segment of the row.
+    private void SayMembers(EquatableArray<NameSegment> segments, NavigationPath path)
+    {
+        if (unit.Names is not { } names)
+        {
+            return;
+        }
+
+        for (var i = 0; i < path.Hops.Count; i++)
+        {
+            var reference = path.Hops[i].Reference;
+            var hop = segments[i + 1];
+            names.Add(hop.Location, hop.Text, NameKind.Member, reference.NameLocation);
+        }
+
+        var last = segments[segments.Count - 1];
+        names.Add(last.Location, last.Text, NameKind.Member, path.Member.NameLocation);
     }
 
     // 'alias.reference.key', which the row holds itself.
@@ -254,6 +303,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             return null;
         }
+
+        Say(name.Segments[0], row);
 
         if (PresenceColumn(row.Entity) is not var (column, type))
         {
@@ -547,23 +598,28 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         }
 
         // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text.
-        if (Row(segments[0].Text) is not { } row)
-        {
-            return segments.Count == 2
+        var isLength = Row(segments[0].Text) is not { } row
+            ? segments.Count == 2
                 && (
                     unit.Bindings.ContainsKey(segments[0].Text)
                     || _names.Lets.ContainsKey(segments[0].Text)
-                );
+                )
+            : segments.Count > 2
+                && NavigationPath.Resolve(
+                    row.Entity,
+                    [.. segments.Skip(1).Select(x => x.Text)],
+                    unit.Entities,
+                    out _
+                )
+                    is null;
+
+        if (isLength)
+        {
+            var last = segments[segments.Count - 1];
+            unit.Names?.Add(last.Location, last.Text, NameKind.BuiltinMember);
         }
 
-        return segments.Count > 2
-            && NavigationPath.Resolve(
-                row.Entity,
-                [.. segments.Skip(1).Select(x => x.Text)],
-                unit.Entities,
-                out _
-            )
-                is null;
+        return isLength;
     }
 
     /// <summary>Whether an expression reads a member of another entity through a reference of the row.</summary>
@@ -773,6 +829,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         if (Let(segment.Text) is { } let)
         {
+            unit.Names?.Add(
+                segment.Location,
+                segment.Text,
+                let.IsLambda ? NameKind.LambdaValue : NameKind.Let,
+                let.Declaration
+            );
+
             if (let.Value is null && let.Collection is not null)
             {
                 Report(
@@ -787,6 +850,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         if (unit.Bindings.TryGetValue(segment.Text, out var binding))
         {
+            unit.Names?.Add(
+                segment.Location,
+                segment.Text,
+                NameKind.Binding,
+                unit.BindingLocations.TryGetValue(segment.Text, out var declared) ? declared : null
+            );
+
             if (binding is { } held)
             {
                 return Bind(new BindingInput(segment.Text), held.Type) with
@@ -859,7 +929,14 @@ internal sealed record RowSymbol(
     CatalogEntity Entity,
     bool IsRoot = false,
     bool IsOptional = false
-);
+)
+{
+    /// <summary>Where the name is declared.</summary>
+    public LocationInfo? Declaration { get; init; }
+
+    /// <summary>Whether a lambda gives the name.</summary>
+    public bool IsLambda { get; init; }
+}
 
 /// <summary>A name given by <c>let</c> or by a lambda.</summary>
 /// <param name="Value">What it holds, or null for a collection and for a value that is wrong.</param>
@@ -867,6 +944,12 @@ internal sealed record RowSymbol(
 /// <param name="ReadsRow">Whether it depends on a row.</param>
 internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool ReadsRow)
 {
+    /// <summary>Where the name is declared.</summary>
+    public LocationInfo? Declaration { get; init; }
+
+    /// <summary>Whether a lambda gives the name.</summary>
+    public bool IsLambda { get; init; }
+
     /// <summary>The names a collection was named among, which it is read with.</summary>
     public VisibleNames? Among { get; init; }
 }
@@ -893,6 +976,16 @@ internal sealed record UnitContext(
     /// <summary>The <c>with</c> bindings in scope; null when the result is not a single value.</summary>
     public IReadOnlyDictionary<string, BindingValue?> Bindings { get; init; } =
         new Dictionary<string, BindingValue?>();
+
+    /// <summary>Where each binding in scope is declared.</summary>
+    public IReadOnlyDictionary<string, LocationInfo> BindingLocations { get; init; } =
+        new Dictionary<string, LocationInfo>();
+
+    /// <summary>Where the alias of the row is declared.</summary>
+    public LocationInfo? AliasLocation { get; init; }
+
+    /// <summary>What is told of the names that are resolved, if anything is.</summary>
+    public NameIndex? Names { get; init; }
 
     /// <summary>Whether the statement reads its row under the alias, as a statement with joins does.</summary>
     public bool QualifiesRoot { get; init; }

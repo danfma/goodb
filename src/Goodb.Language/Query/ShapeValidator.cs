@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -14,7 +15,8 @@ namespace Goodb.SourceGeneration.Query;
 internal sealed class ShapeValidator(
     string queryName,
     EntityCatalog entities,
-    List<DiagnosticInfo> diagnostics
+    List<DiagnosticInfo> diagnostics,
+    NameIndex? names = null
 )
 {
     /// <summary>Validates the shape of <paramref name="entity"/>; returns whether it can be planned.</summary>
@@ -44,6 +46,8 @@ internal sealed class ShapeValidator(
 
         foreach (var node in nodes)
         {
+            Say(node, entity);
+
             // A computed member is checked where it is translated.
             if (node.Value is not null)
             {
@@ -56,6 +60,27 @@ internal sealed class ShapeValidator(
         }
 
         return isValid;
+    }
+
+    // The member that a node names, and those of the path to the one member that stands for the elements.
+    private void Say(ShapeNode node, CatalogEntity entity)
+    {
+        if (names is null || node.Value is not null)
+        {
+            return;
+        }
+
+        names.Member(node.Location, node.Name, entity.Model);
+        var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
+        var owner = reference is null ? null : entities.Target(entity, reference);
+
+        for (var i = 0; i < node.Member.Count && owner is not null; i++)
+        {
+            var written = node.Member[i];
+            names.Member(node.MemberLocations[i], written, owner.Model);
+            var next = owner.Model.References.FirstOrDefault(x => x.Name == written);
+            owner = next is null ? null : entities.Target(owner, next);
+        }
     }
 
     private List<DiagnosticInfo> Clashes(EquatableArray<ShapeNode> nodes, string recordType) =>

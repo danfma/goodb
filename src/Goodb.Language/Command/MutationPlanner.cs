@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
@@ -22,10 +23,11 @@ internal static class MutationPlanner
         string module,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names = null
     )
     {
-        var statements = Translate(command, module, entities, convention, diagnostics);
+        var statements = Translate(command, module, entities, convention, diagnostics, names);
 
         return statements is null
             ? null
@@ -106,7 +108,8 @@ internal static class MutationPlanner
         string module,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names
     )
     {
         var statements = new Dictionary<CommandModel, TranslatedCommand>(
@@ -132,6 +135,12 @@ internal static class MutationPlanner
                 {
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
+                    AliasLocation = command.AliasLocation,
+                    BindingLocations = terminal.Bindings.ToDictionary(
+                        x => x.Name,
+                        x => x.NameLocation!
+                    ),
+                    Names = names,
                 },
                 diagnostics
             );

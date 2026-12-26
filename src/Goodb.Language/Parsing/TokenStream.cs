@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -45,6 +46,9 @@ internal sealed class TokenStream
     }
 
     public string FilePath => _filePath;
+
+    /// <summary>What is told of the names that are read, if anything is.</summary>
+    public ParserNames? Said { get; init; }
 
     public int Position => _pos;
 
@@ -158,7 +162,8 @@ internal sealed class TokenStream
             _diagnostics,
             TextLiteral.DecodeSchema,
             [],
-            inCheck: true
+            inCheck: true,
+            said: Said
         );
 
         var expression = parser.Parse();

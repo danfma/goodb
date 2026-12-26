@@ -2,6 +2,7 @@ using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -40,6 +41,9 @@ internal sealed partial class UnitParser
     private readonly string _filePath;
     private readonly string _source;
     private readonly ModuleNames _moduleNames;
+
+    // What is said of the names; none in a build.
+    private readonly ParserNames? _said;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
@@ -73,8 +77,15 @@ internal sealed partial class UnitParser
     // The levels of expressions around the query in parentheses being read.
     private int _nesting;
 
-    private UnitParser(string filePath, string source, List<Token> tokens, ModuleNames names)
+    private UnitParser(
+        string filePath,
+        string source,
+        List<Token> tokens,
+        ModuleNames names,
+        ParserNames? said
+    )
     {
+        _said = said;
         _moduleNames = names;
         _filePath = filePath;
         _source = source;
@@ -86,10 +97,16 @@ internal sealed partial class UnitParser
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
     /// <param name="names">The names of its module, from every file of it.</param>
-    public static UnitParseResult Parse(string filePath, string text, ModuleNames names)
+    /// <param name="said">What is told of the names that are read, if anything is.</param>
+    public static UnitParseResult Parse(
+        string filePath,
+        string text,
+        ModuleNames names,
+        ParserNames? said = null
+    )
     {
         var tokens = Lexer.Tokenize(text, out var unclosedComment);
-        var parser = new UnitParser(filePath, text, tokens, names);
+        var parser = new UnitParser(filePath, text, tokens, names, said);
 
         // Said here for the whole file, whatever declares what is wrong: the schema side reads the same text.
         parser._diagnostics.AddRange(LexicalProblems.Of(filePath, parser._tokens, unclosedComment));
@@ -125,6 +142,7 @@ internal sealed partial class UnitParser
             )
             {
                 moduleName = Current.Text;
+                _said?.Declare(Current, NameKind.Module);
                 _pos++;
                 SkipRemovedDatabaseName();
                 Expect(TokenKind.Semicolon, "';' after the module declaration");
@@ -310,6 +328,7 @@ internal sealed partial class UnitParser
 
         var authored = Current.Text;
         var groupLocation = LocationOf(Current);
+        _said?.Declare(Current, NameKind.Group);
 
         if (!GroupName.IsSnakeCase(authored))
         {
@@ -426,6 +445,7 @@ internal sealed partial class UnitParser
         _isAbandoned = false;
         _leavesParametersOut = false;
         _end = null;
+        _said?.EndUnit();
 
         ParseDeclaredUnit(queries, commands, inGroup);
 
@@ -611,6 +631,7 @@ internal sealed partial class UnitParser
 
         var name = Current.Text;
         var nameLocation = LocationOf(Current);
+        _said?.Declare(Current, NameKind.Query);
         _pos++;
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
@@ -883,6 +904,7 @@ internal sealed partial class UnitParser
         var name = Current;
         RefuseReservedName(name);
         CheckNewName(name);
+        _said?.Declare(name, NameKind.Let);
         _pos++;
 
         if (!Expect(TokenKind.Equals, "'=' after the name of a 'let'"))
@@ -934,6 +956,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
+        _said?.Introduce(alias, NameKind.RowAlias, entity.Text);
         _pos++;
 
         if (!ExpectKeyword("on"))
@@ -1049,6 +1072,12 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (isPath)
+        {
+            // The row whose collection is read.
+            _said?.Use(Current);
+        }
+
         var first = isPath ? new NameSegment(Current.Text, LocationOf(Current)) : SourceEntity();
 
         if (first is null)
@@ -1056,6 +1085,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        _said?.Introduce(aliasToken, NameKind.RowAlias, isPath ? string.Empty : first.Text);
         var source = new List<NameSegment> { first };
         _pos++;
 
@@ -1147,6 +1177,7 @@ internal sealed partial class UnitParser
 
         var sb = new System.Text.StringBuilder(Current.Text);
         var members = 0;
+        _said?.Word(Current, NameKind.RecordType);
         _pos++;
         while (Current.Kind == TokenKind.Dot)
         {
@@ -1168,6 +1199,7 @@ internal sealed partial class UnitParser
             }
 
             sb.Append('.').Append(Current.Text);
+            _said?.Word(Current, NameKind.RecordType);
             _pos++;
         }
 
@@ -1187,6 +1219,7 @@ internal sealed partial class UnitParser
 
         var name = Current.Text;
         var nameLocation = LocationOf(Current);
+        _said?.Declare(Current, NameKind.Mutation);
         _pos++;
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
@@ -1237,6 +1270,7 @@ internal sealed partial class UnitParser
             );
 
             CheckBindingName(Current);
+            _said?.Introduce(Current, NameKind.Binding);
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -1358,6 +1392,8 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        _said?.Introduce(aliasToken, NameKind.RowAlias, entity);
+
         var written = $"{kind.ToString().ToLowerInvariant()} {entity} {alias}";
         CheckAlias(aliasToken, written);
 
@@ -1424,6 +1460,7 @@ internal sealed partial class UnitParser
         )
         {
             RootLocation = root.Location,
+            AliasLocation = LocationOf(aliasToken),
             RootAliasName = root.AliasName,
             LeavesAssignmentsOut = !isWhole,
         };
@@ -1642,6 +1679,8 @@ internal sealed partial class UnitParser
             }
 
             // One of a type that is none is left out as well: what its uses would be told follows from that (036).
+            _said?.Introduce(declaration, NameKind.Parameter);
+
             if (TypeMap.TryMap(parameter.DslType, out _))
             {
                 parameters.Add(parameter);
@@ -1685,6 +1724,7 @@ internal sealed partial class UnitParser
 
         if (whole is AliasMeaning.OfCollection { Collection: { Kind: ReferenceKind.List } list })
         {
+            _said?.Type(Current);
             _pos++;
 
             return ValueParameter(name, list.Name, isOptional, isList: true, wholeName);
@@ -1693,6 +1733,7 @@ internal sealed partial class UnitParser
         if (whole is AliasMeaning.OfCollection { Collection: var aliased })
         {
             var location = LocationOf(Current);
+            _said?.Type(Current);
             _pos++;
 
             return CollectionParameter(
@@ -1712,6 +1753,7 @@ internal sealed partial class UnitParser
 
         if (isList)
         {
+            _said?.Word(Current, NameKind.CollectionType);
             _pos += 2;
         }
 
@@ -1724,6 +1766,7 @@ internal sealed partial class UnitParser
         var written = Current.Text;
         var meaning = isList ? ResolveOrAbandon(written) : whole;
         var dslType = meaning is AliasMeaning.OfType type ? type.Type : written;
+        _said?.Type(Current);
         _pos++;
 
         var parameter = ValueParameter(name, dslType, isOptional, isList, written);
@@ -1755,6 +1798,7 @@ internal sealed partial class UnitParser
     )
     {
         var location = LocationOf(Current);
+        _said?.Word(Current, NameKind.CollectionType);
         _pos += 2;
         var key = kind == ReferenceKind.Map ? ParseKeyType() : null;
         var element = Current;
@@ -1766,6 +1810,12 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (key is { } keyWritten)
+        {
+            _said?.Type(keyWritten);
+        }
+
+        _said?.Type(element);
         _pos++;
 
         var places = new CollectionPlaces(
@@ -1895,6 +1945,7 @@ internal sealed partial class UnitParser
     private NameSegment EntityNamed(Token written)
     {
         var location = LocationOf(written);
+        _said?.Type(written);
 
         return ResolveOrAbandon(written.Text) is AliasMeaning.OfType { IsEntity: true } alias
             ? new NameSegment(alias.Type, location) { AliasName = written.Text }
@@ -2011,6 +2062,7 @@ internal sealed partial class UnitParser
         if (StartsName())
         {
             var parameter = new ParameterExpression(Current.Text, LocationOf(Current));
+            _said?.Use(Current);
             _pos++;
             return (parameter, 0);
         }
@@ -2077,6 +2129,7 @@ internal sealed partial class UnitParser
             }
 
             guards.Add(new ParameterExpression(Current.Text, LocationOf(Current)));
+            _said?.Use(Current);
             _pos++;
         } while (ConsumeToken(TokenKind.AmpAmp));
 
@@ -2216,6 +2269,11 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (first == subjectAlias)
+        {
+            _said?.Use(Current);
+        }
+
         _pos++; // alias
         _pos++; // '.'
 
@@ -2226,6 +2284,12 @@ internal sealed partial class UnitParser
         }
 
         var member = Current.Text;
+
+        if (first == subjectAlias)
+        {
+            _said?.MemberAfter(first, Current);
+        }
+
         _pos++;
 
         if (first != subjectAlias)
@@ -2290,6 +2354,7 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.LeftBrace)
         {
             var selectedAlias = Current.Text;
+            _said?.Use(Current);
             _pos++; // alias
 
             if (selectedAlias != alias)
@@ -2326,6 +2391,11 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            if (value is NameExpression { Segments.Count: 1 } single)
+            {
+                _said?.Use(single.Segments[0].Text, single.Segments[0].Location);
+            }
+
             return
                 value is NameExpression { Segments.Count: 1 } name && name.Segments[0].Text == alias
                 ? whole
@@ -2339,6 +2409,7 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Identifier)
         {
             var selected = Current.Text;
+            _said?.Use(Current);
             _pos++;
 
             if (selected != alias)
@@ -2426,6 +2497,7 @@ internal sealed partial class UnitParser
 
             if (isNamed)
             {
+                _said?.Declare(start, NameKind.ResultMember);
                 _pos += 2;
             }
 
@@ -2537,10 +2609,12 @@ internal sealed partial class UnitParser
 
             var name = Current.Text;
             var location = LocationOf(Current);
+            var nameToken = Current;
             _pos++;
 
             if (_inQuery && Current.Kind == TokenKind.Equals)
             {
+                _said?.Declare(nameToken, NameKind.ResultMember);
                 _pos++;
 
                 if (ParseExpression() is not { } value)
@@ -2601,6 +2675,7 @@ internal sealed partial class UnitParser
     private ShapeNode? ParseShapeMember(string collection, LocationInfo location)
     {
         var path = new List<string>();
+        var places = new List<LocationInfo>();
 
         do
         {
@@ -2612,12 +2687,14 @@ internal sealed partial class UnitParser
             }
 
             path.Add(Current.Text);
+            places.Add(LocationOf(Current));
             _pos++;
         } while (SkipDot());
 
         return new ShapeNode(collection, true, new EquatableArray<ShapeNode>([]), location)
         {
             Member = new EquatableArray<string>([.. path]),
+            MemberLocations = new EquatableArray<LocationInfo>([.. places]),
         };
     }
 
@@ -2692,6 +2769,7 @@ internal sealed partial class UnitParser
         }
 
         var selected = Current.Text;
+        _said?.Use(Current);
         _pos++;
         if (selected != alias)
         {
@@ -2827,7 +2905,8 @@ internal sealed partial class UnitParser
             inCheck: false,
             _inQuery ? ParseSubquery : null,
             _inQuery ? _names : null,
-            _nesting
+            _nesting,
+            _said
         );
 
         var expression = parser.Parse();
@@ -2887,13 +2966,17 @@ internal sealed partial class UnitParser
                 x.Location
             ),
             NameExpression { Segments.Count: 1 } x
-                when _bindingNames.Contains(x.Segments[0].Text) => new CommandValue(
-                CommandValueKind.WithRef,
-                x.Segments[0].Text,
-                x.Location
-            ),
+                when _bindingNames.Contains(x.Segments[0].Text) => Referred(x.Segments[0]),
             var x => Computed(x),
         };
+    }
+
+    // The value of a binding, by its name.
+    private CommandValue Referred(NameSegment binding)
+    {
+        _said?.Use(binding.Text, binding.Location);
+
+        return new CommandValue(CommandValueKind.WithRef, binding.Text, binding.Location);
     }
 
     private static CommandValue Computed(Expression expression)

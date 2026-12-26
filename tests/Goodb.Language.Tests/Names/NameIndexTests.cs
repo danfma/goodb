@@ -1,0 +1,146 @@
+using Goodb.SourceGeneration.Projects;
+
+namespace Goodb.SourceGeneration.Names;
+
+public sealed class NameIndexTests
+{
+    private const string Schema = """
+        module app;
+
+        alias Title = String;
+
+        scalar Code extending String;
+
+        entity User {
+          @primary id: Uuid;
+          name: String;
+          tags: Set<String>;
+          books: Set<Book>(owner: owner);
+        }
+
+        @unique(owner, title)
+        entity Book {
+          @primary id: Uuid;
+          title: Title;
+          code: Code;
+          owner: User;
+        }
+
+        """;
+
+    [Test]
+    public async Task A_name_is_what_it_resolves_to_and_not_what_it_looks_like()
+    {
+        var names = Index(
+            """
+            query titles(wanted: String) {
+              from b in Book
+              let next = b.owner.name
+              where b.title == wanted && b.owner.name.Length > 0
+              select { next, b.title, size = b.title.Trim().Length, mine = b.owner.books.Any(o => o.title == wanted), tagged = b.owner.tags.Contains(wanted), other = (from x in Book select x.title).Any(t => t == wanted) }
+            }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "titles:Query wanted:Parameter String:ValueType "
+                    + "b:RowAlias Book:Entity "
+                    + "next:Let b:RowAlias owner:Member name:Member "
+                    + "b:RowAlias title:Member wanted:Parameter b:RowAlias owner:Member name:Member Length:BuiltinMember "
+                    + "next:Let b:RowAlias title:Member "
+                    + "size:ResultMember b:RowAlias title:Member Trim:Method Length:BuiltinMember "
+                    + "mine:ResultMember b:RowAlias owner:Member books:Member Any:Method o:LambdaParameter o:LambdaParameter title:Member wanted:Parameter "
+                    + "tagged:ResultMember b:RowAlias owner:Member tags:Member Contains:Method wanted:Parameter "
+                    + "other:ResultMember x:RowAlias Book:Entity x:RowAlias title:Member Any:Method t:LambdaValue t:LambdaValue wanted:Parameter"
+            );
+    }
+
+    [Test]
+    public async Task The_names_of_a_mutation_and_of_its_bindings_are_told_apart()
+    {
+        var names = Index(
+            """
+            mutation add(title: Title, who: Uuid, key: Uuid, code: String) {
+              with found = (update User u where u.id == who set { u.name = title } returning u.id)
+              insert Book b { b.id = key, b.code = code, b.title = title, b.owner = found } returning b
+            }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "add:Mutation title:Parameter Title:Alias who:Parameter Uuid:ValueType key:Parameter Uuid:ValueType "
+                    + "code:Parameter String:ValueType "
+                    + "found:Binding User:Entity u:RowAlias u:RowAlias id:Member who:Parameter "
+                    + "u:RowAlias name:Member title:Parameter u:RowAlias id:Member "
+                    + "Book:Entity b:RowAlias b:RowAlias id:Member key:Parameter b:RowAlias code:Member code:Parameter "
+                    + "b:RowAlias title:Member title:Parameter b:RowAlias owner:Member found:Binding b:RowAlias"
+            );
+    }
+
+    [Test]
+    public async Task A_file_with_a_syntax_error_gives_the_names_of_what_was_read()
+    {
+        var names = Index(
+            """
+            query good() { from b in Book select b }
+            query broken(who: Uuid) { from b in Book where b.owner == select b }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "good:Query b:RowAlias Book:Entity b:RowAlias "
+                    + "broken:Query who:Parameter Uuid:ValueType b:RowAlias Book:Entity"
+            );
+    }
+
+    [Test]
+    public async Task The_declarations_of_the_schema_are_named()
+    {
+        var names = Index(string.Empty, Schema);
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "app:Module Title:Alias String:ValueType Code:Scalar String:ValueType "
+                    + "User:Entity primary:Annotation id:Member Uuid:ValueType name:Member String:ValueType "
+                    + "tags:Member Set:CollectionType String:ValueType "
+                    + "books:Member Set:CollectionType Book:Entity owner:CollectionOption owner:Member "
+                    + "unique:Annotation owner:Member title:Member "
+                    + "Book:Entity primary:Annotation id:Member Uuid:ValueType title:Member Title:Alias "
+                    + "code:Member Code:Scalar owner:Member User:Entity"
+            );
+    }
+
+    // The names of the units, or of the schema when there are none, each with its kind.
+    private static string Index(string units, string? schemaOnly = null)
+    {
+        var files = new List<ProjectFile> { new("/sample/schema.goql", Schema) };
+
+        if (schemaOnly is null)
+        {
+            files.Add(new("/sample/units.goql", "module app;\n" + units));
+        }
+
+        var names = new NameIndex();
+        ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        var read = files[^1];
+        var skipped = schemaOnly is null ? 1 : 0;
+
+        return string.Join(
+            " ",
+            names
+                .Of(read.Path)
+                .Skip(skipped)
+                .Select(x =>
+                    $"{read.Text.Substring(x.Location.TextSpan.Start, x.Location.TextSpan.Length)}:{x.Kind}"
+                )
+        );
+    }
+}

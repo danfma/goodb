@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Names;
+
 namespace Goodb.SourceGeneration.Parsing.Types;
 
 /// <summary>A collection type as it stands in the text: <c>Set&lt;T&gt;</c>, <c>List&lt;T&gt;</c>, <c>Bag&lt;T&gt;</c> or <c>Map&lt;K, V&gt;</c>.</summary>
@@ -43,6 +45,7 @@ internal sealed record CollectionSyntax(
     public static CollectionSyntax? Read(TokenStream tokens, bool readsOptional = false)
     {
         var first = tokens.Advance();
+        tokens.Said?.Word(first, NameKind.CollectionType);
         var kind = KindOf(first.Text)!.Value;
 
         tokens.Expect(TokenKind.LeftAngle, "'<' after the collection kind");
@@ -94,6 +97,7 @@ internal sealed record CollectionSyntax(
         }
 
         var name = tokens.Advance();
+        tokens.Said?.Type(name);
 
         return (name, readsOptional && tokens.Accept(TokenKind.Question));
     }

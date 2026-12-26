@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Units;
@@ -37,6 +38,17 @@ internal static class MutationJudge
         CommandFile file,
         ProjectEntities project,
         CancellationToken cancellationToken = default
+    ) => Judge(file, project, names: null, cancellationToken);
+
+    /// <summary>
+    /// As the other overload, and tells <paramref name="names"/> what the names of the units name, as far as they are
+    /// resolved.
+    /// </summary>
+    public static JudgedMutations Judge(
+        CommandFile file,
+        ProjectEntities project,
+        NameIndex? names,
+        CancellationToken cancellationToken
     )
     {
         var settings = project.Settings;
@@ -59,7 +71,7 @@ internal static class MutationJudge
                 IsWhole: !x.WritesLessThanWritten
             ),
             (command, root, diagnostics) =>
-                Plan(command, root, file.ModuleName, entities, settings.Naming, diagnostics),
+                Plan(command, root, file.ModuleName, entities, settings.Naming, diagnostics, names),
             cancellationToken
         );
 
@@ -77,7 +89,8 @@ internal static class MutationJudge
         string module,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names
     )
     {
         if (!Validate(command, root, entities, diagnostics))
@@ -93,7 +106,7 @@ internal static class MutationJudge
         }
 
         return ValidateBindings(command, root, module, entities, diagnostics)
-            ? MutationPlanner.Plan(command, module, entities, convention, diagnostics)
+            ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
             : null;
     }
 
