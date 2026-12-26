@@ -45,6 +45,10 @@ internal sealed record MigrationStatus
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    /// <summary>
+    /// What was found. It is <see cref="Standing.UpToDate"/> too for what was not looked at: see
+    /// <see cref="IsDriftLookedAt"/> and <see cref="IsDatabaseLookedAt"/>.
+    /// </summary>
     public Standing Standing =>
         (Pending.Count > 0 ? Standing.Pending : Standing.UpToDate)
         | (Drift.Count > 0 ? Standing.Drift : Standing.UpToDate)

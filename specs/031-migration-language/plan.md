@@ -79,7 +79,7 @@ A database is behind `Applying/IMigrationDatabase`, which gives what is its own:
 (`Translation/IDatabaseTranslation`: what it keeps of a table, when names clash, which changes take the tables of one
 state to the next), the writer of those changes, the lock, the history, the script and the looking up of tables.
 `Translation/PostgreSql` and `Applying/PostgreSql` are what PostgreSQL gives. A translation carries, for each unit, the
-tables before and after it, so a database that rebuilds a table has the whole of it.
+tables before and after it, which a database that rebuilds a table needs.
 
 What SQLite still needs:
 
@@ -89,8 +89,22 @@ What SQLite still needs:
   the history records.
 - `IRunLock` is a lock of a session that lives through several transactions and can be asked about. SQLite has no
   advisory lock: what takes its place is to be decided.
-- The comparison of a schema with the replayed one (`Authoring/Comparison`), which `create` and `status` share, still writes
-  its checks and defaults as PostgreSQL does.
+- That port has to get the units and not the changes alone: `PreparedDirectory` flattens them today, so the tables before
+  and after do not reach what runs. Nor do they say which column became which, or what the existing rows get, and a
+  rebuild copies rows by both: `MemberOrigins` and the fills go with them.
+- Switching the foreign keys off does nothing on SQLite inside a transaction, and `MigrationRun` begins one before it
+  prepares the session. It also records the SQL before running it, when SQLite does not know yet what will run.
+- A reference whose target is created by a later statement has no foreign key in the `PhysicalTable` of its own creation,
+  only the name of the member in `References`: the key comes with the target, and would be a rebuild of a table just
+  created. The table has to say which keys wait for their target.
+- `PreparedMigration.Unwritable` stops `apply` and `script` alike. A rebuild is refused by `script` alone, and
+  `IScriptText` cannot refuse.
+- `MigrationApplier` and `MigrationScript` take the database and, apart from it, migrations prepared for one: with two
+  databases they have to come from the same place.
+- Some of `Translation/PostgreSql` is of the language and not of PostgreSQL, and moves up before it is written twice: the
+  pairing of columns by member, the refusals of `ORM243`, and the finding of two keys or two columns of one name.
+- `DropConstraint.OthersRemain` is there for the `unique`s that PostgreSQL folds, and `SchemaNames` takes `public` for a
+  schema of every database.
 - `ORM244` is told from the SQLSTATE of the failure, and `HistorySchema` holds the name rules of PostgreSQL.
 - `PreparedMigration` asks the writer whether a `sql` block is one statement, and `MigrationRefusal` words some failures
   as PostgreSQL's.

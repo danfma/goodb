@@ -39,7 +39,7 @@ internal sealed class ReplayedSchemaRules
 
         CheckReferences(migration, live);
 
-        if (migration.Diagnostics.Count > 0)
+        if (migration.IsRefused)
         {
             return;
         }
@@ -51,7 +51,7 @@ internal sealed class ReplayedSchemaRules
 
         CheckReferenceFills(migration);
 
-        if (migration.Diagnostics.Count > 0)
+        if (migration.IsRefused)
         {
             return;
         }

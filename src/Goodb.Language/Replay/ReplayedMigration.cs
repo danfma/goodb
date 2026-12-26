@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
@@ -39,6 +40,12 @@ internal sealed class ReplayedMigration
 
     public IReadOnlyList<DiagnosticInfo> Diagnostics => _diagnostics;
 
+    /// <summary>
+    /// Whether an error was reported. A warning refuses nothing: the replay goes on, or what comes after it would have no
+    /// SQL and still be recorded as applied.
+    /// </summary>
+    public bool IsRefused => _diagnostics.Any(x => x.IsError);
+
     /// <summary>The values for existing rows of the references, whose type is that of the key at the end.</summary>
     public Dictionary<(ReplayedEntity Owner, string Member), MemberDefault> ReferenceFills { get; }
 
@@ -53,7 +60,7 @@ internal sealed class ReplayedMigration
 
     public void Report(DiagnosticInfo diagnostic) => _diagnostics.Add(diagnostic);
 
-    /// <summary>Reports each problem at that place, and says whether there was one.</summary>
+    /// <summary>Reports each problem at that place, and says whether one of them is an error.</summary>
     public bool RefuseForEach(IReadOnlyList<DiagnosticInfo> problems, LocationInfo location)
     {
         foreach (var problem in problems)
@@ -61,7 +68,7 @@ internal sealed class ReplayedMigration
             Report(problem with { Location = location });
         }
 
-        return problems.Count > 0;
+        return problems.Any(x => x.IsError);
     }
 
     public Trace Trace(LocationInfo location, string happened) =>

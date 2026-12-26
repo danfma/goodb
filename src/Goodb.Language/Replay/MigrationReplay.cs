@@ -72,15 +72,15 @@ internal static class MigrationReplay
                 state = database.Snapshot();
             }
 
-            if (migration.Diagnostics.Count == 0)
+            if (!migration.IsRefused)
             {
                 rules.Check(migration);
             }
 
-            if (migration.Diagnostics.Count > 0)
-            {
-                diagnostics.AddRange(migration.Diagnostics);
+            diagnostics.AddRange(migration.Diagnostics);
 
+            if (migration.IsRefused)
+            {
                 break;
             }
         }

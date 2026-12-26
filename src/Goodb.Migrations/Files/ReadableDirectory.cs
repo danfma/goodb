@@ -31,6 +31,7 @@ internal sealed class ReadableDirectory
         Files = replayed.Migrations;
         Convention = replayed.Convention;
         Replayed = replayed.Replay;
+
         IsUndecided = replayed.Diagnostics.Any(x =>
             x.Descriptor == DiagnosticDescriptors.UndecidedChange
         );
