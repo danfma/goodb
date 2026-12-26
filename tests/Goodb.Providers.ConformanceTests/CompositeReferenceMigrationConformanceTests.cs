@@ -81,6 +81,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
     public async Task What_create_writes_for_an_entity_that_comes_back_keeps_its_rows()
     {
         const string Seat = "@primary(row, column) entity Seat { row: Int; column: Int; } ";
+
         const string Pass =
             "@unique(seat) entity Pass { id: Int @primary; seat: Seat; other: Seat?; }";
 
