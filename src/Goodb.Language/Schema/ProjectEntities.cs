@@ -129,7 +129,7 @@ internal sealed class ProjectEntities
 
     /// <summary>
     /// The members of an entity that a list keeps the position of its elements in: those that the declaration which
-    /// counts has.
+    /// counts has, with the reference to the owner of the list. One list for each member.
     /// </summary>
     public IReadOnlyList<ListPosition> PositionsOf(string module, string name)
     {
@@ -142,10 +142,16 @@ internal sealed class ProjectEntities
             return [];
         }
 
-        return [.. positions.Where(x => PositionMember.CanKeep(x.Member, counted.Model))];
+        return
+        [
+            .. positions
+                .Where(x => IsOf(x, counted.Model))
+                .GroupBy(x => x.Member, System.StringComparer.Ordinal)
+                .Select(x => x.First()),
+        ];
     }
 
-    // Once per member: two files that declare the element may each keep a list of it.
+    // Every one of them: which count is known only once the declaration that counts is.
     private void Keep(string module, string element, IReadOnlyList<ListPosition> positions)
     {
         if (!_positions.TryGetValue((module, element), out var kept))
@@ -154,8 +160,15 @@ internal sealed class ProjectEntities
             _positions[(module, element)] = kept;
         }
 
-        kept.AddRange(positions.Where(x => kept.All(y => y.Member != x.Member)));
+        kept.AddRange(positions);
     }
+
+    // A list whose elements the declaration that is ignored refers to, and not this one, fills nothing of this one.
+    private static bool IsOf(ListPosition position, EntityModel counted) =>
+        PositionMember.CanKeep(position.Member, counted)
+        && counted.References.Any(x =>
+            x.Name == position.Owner.Name && x.TargetEntity == position.Owner.TargetEntity
+        );
 
     private void Add(ProjectEntity declared)
     {
