@@ -67,7 +67,7 @@ public sealed class CompositeKeyCollectionConformanceTests
         await Expect(
             async session =>
             {
-                await session.ChangeBin(Low, "n", "more", 9, "w", 4.50m);
+                await session.ChangeBin(Low.Aisle, Low.Level, "n", "more", 9, "w", 4.50m);
                 await session.ChangeParcel(High, "n", "more", 9, "w", 4.50m);
 
                 var bins = await session.BinsWithParcels().ToListAsync();

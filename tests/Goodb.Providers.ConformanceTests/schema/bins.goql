@@ -44,9 +44,9 @@ mutation add_parcel(id: Int, aisle: Int, bin: Bin, tags: Set<String>, steps: Lis
   }
 }
 
-mutation change_bin(bin: Bin, tag: String, step: String, mark: Int, name: String, price: Decimal) {
+mutation change_bin(aisle: Int, level: Int, tag: String, step: String, mark: Int, name: String, price: Decimal) {
   update Bin b
-  where b.aisle == 1 && b.level == 1
+  where b.aisle == aisle && b.level == level
   set { b.tags += tag, b.steps += step, b.marks += mark, b.prices[name] = price }
 }
 
