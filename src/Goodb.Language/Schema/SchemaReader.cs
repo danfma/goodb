@@ -107,8 +107,9 @@ internal static class SchemaReader
         {
             LeavesMembersOut = parse.LeavesMembersOut,
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
-            // Only a file that says something of the schema is told that it disagrees, and keeping the place of no other
-            // keeps the model of a file of units as it was when a line moves in it.
+            // Only a file that says something of the schema is told that it disagrees, or has a function whose call may
+            // name the module. Keeping the place of no other keeps the model of a file of units as it was when a line
+            // moves in it.
             ModuleLocation =
                 parse.ModuleSchema is not null
                 || parse.Entities.Count > 0
