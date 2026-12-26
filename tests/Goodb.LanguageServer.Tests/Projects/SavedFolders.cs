@@ -17,6 +17,9 @@ internal sealed class SavedFolders : IProjectStore
     /// </summary>
     public bool IgnoresNormalization { get; set; }
 
+    /// <summary>Whether a name is found in either case, as on the disk of macOS.</summary>
+    public bool IgnoresCase { get; set; }
+
     /// <summary>The files that are there and cannot be read now.</summary>
     public HashSet<string> Unreadable { get; } = [];
 
@@ -75,6 +78,11 @@ internal sealed class SavedFolders : IProjectStore
         var saved = IgnoresNormalization
             ? Files.Keys.FirstOrDefault(x => x.Normalize() == path.Normalize()) ?? path
             : path;
+        saved =
+            IgnoresCase && !Files.ContainsKey(saved)
+                ? Files.Keys.FirstOrDefault(x => x.Equals(path, StringComparison.OrdinalIgnoreCase))
+                    ?? path
+                : saved;
 
         return Unreadable.Contains(saved) ? SavedFile.Unreadable
             : Files.TryGetValue(saved, out var text) ? SavedFile.Of(text)

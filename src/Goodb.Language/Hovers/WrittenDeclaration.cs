@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
@@ -73,67 +74,103 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         return string.Join("\n", lines);
     }
 
-    // The comment lines that end where the declaration's line begins, with no blank line between.
+    // The comments that end where the declaration's line begins, with no blank line between them.
     private static string? CommentAbove(string text, int lineStart)
     {
-        var lines = Lines(text.Substring(0, lineStart));
-        var comment = new List<string>();
-        var isInBlock = false;
-        var beforeBlock = 0;
+        var comments = CommentsBefore(text, lineStart);
+        var above = new List<(int Start, int End)>();
+        var position = lineStart;
 
-        // The last piece is what stands before the declaration on its own line.
-        for (var i = lines.Length - 2; i >= 0; i--)
+        for (var i = comments.Count - 1; i >= 0 && IsGap(text, comments[i].End, position); i--)
         {
-            var line = lines[i].Trim();
+            above.Add(comments[i]);
+            position = comments[i].Start;
+        }
 
-            if (isInBlock)
+        // What follows code on its line is that code's.
+        while (above.Count > 0 && !IsFirstOfItsLine(text, above[above.Count - 1].Start))
+        {
+            above.RemoveAt(above.Count - 1);
+        }
+
+        above.Reverse();
+
+        var said = string.Join(
+                "\n",
+                above.Select(x => WithoutMarks(text.Substring(x.Start, x.End - x.Start)))
+            )
+            .Trim();
+
+        return said.Length == 0 ? null : said;
+    }
+
+    // Where each comment starts and ends, as the lexer tells them from the texts that hold their marks.
+    private static List<(int Start, int End)> CommentsBefore(string text, int limit)
+    {
+        var comments = new List<(int Start, int End)>();
+
+        for (var i = 0; i < limit; i++)
+        {
+            var next = i + 1 < text.Length ? text[i + 1] : '\0';
+
+            if (text[i] == '"')
             {
-                // A comment that opens after code is that code's, with every line of it.
-                if (line.IndexOf("/*", System.StringComparison.Ordinal) > 0)
+                for (i++; i < text.Length && text[i] != '"'; i++)
                 {
-                    comment.RemoveRange(beforeBlock, comment.Count - beforeBlock);
-                    break;
+                    i += text[i] == '\\' ? 1 : 0;
+                }
+            }
+            else if (text[i] == '#' || (text[i] == '/' && next == '/'))
+            {
+                var start = i;
+
+                while (i < text.Length && !CSharpLexicalRules.IsNewLine(text[i]))
+                {
+                    i++;
                 }
 
-                isInBlock = !line.StartsWith("/*", System.StringComparison.Ordinal);
-                comment.Add(isInBlock ? line.TrimStart('*').Trim() : line.Substring(2).Trim());
+                comments.Add((start, i));
+                i--;
             }
-            else if (line.StartsWith("//", System.StringComparison.Ordinal))
+            else if (text[i] == '/' && next == '*')
             {
-                comment.Add(line.TrimStart('/').Trim());
-            }
-            else if (line.StartsWith("#", System.StringComparison.Ordinal))
-            {
-                comment.Add(line.TrimStart('#').Trim());
-            }
-            else if (line.EndsWith("*/", System.StringComparison.Ordinal))
-            {
-                var body = line.Substring(0, line.Length - 2);
-                var opening = body.LastIndexOf("/*", System.StringComparison.Ordinal);
-
-                // A comment that follows code is that code's.
-                if (opening > 0)
-                {
-                    break;
-                }
-
-                isInBlock = opening < 0;
-                beforeBlock = comment.Count;
-
-                comment.Add(
-                    opening == 0 ? body.Substring(2).Trim() : body.TrimStart().TrimStart('*').Trim()
-                );
-            }
-            else
-            {
-                break;
+                var close = text.IndexOf("*/", i + 2, System.StringComparison.Ordinal);
+                var end = close < 0 ? text.Length : close + 2;
+                comments.Add((i, end));
+                i = end - 1;
             }
         }
 
-        comment.Reverse();
-        var said = string.Join("\n", comment).Trim();
+        return comments;
+    }
 
-        return said.Length == 0 ? null : said;
+    // Blanks with at most one end of a line: a blank line parts a comment from what follows.
+    private static bool IsGap(string text, int start, int end)
+    {
+        var between = text.Substring(start, end - start);
+
+        return string.IsNullOrWhiteSpace(between) && Lines(between).Length <= 2;
+    }
+
+    private static bool IsFirstOfItsLine(string text, int index)
+    {
+        var lineStart = LineStartBefore(text, index);
+
+        return string.IsNullOrWhiteSpace(text.Substring(lineStart, index - lineStart));
+    }
+
+    private static string WithoutMarks(string comment)
+    {
+        if (!comment.StartsWith("/*", System.StringComparison.Ordinal))
+        {
+            return comment.TrimStart(comment[0]).Trim();
+        }
+
+        var isClosed =
+            comment.Length >= 4 && comment.EndsWith("*/", System.StringComparison.Ordinal);
+        var body = comment.Substring(2, comment.Length - (isClosed ? 4 : 2));
+
+        return string.Join("\n", Lines(body).Select(x => x.Trim().TrimStart('*').Trim())).Trim();
     }
 
     private static string[] Lines(string text) => text.Replace("\r\n", "\n").Split('\n', '\r');
