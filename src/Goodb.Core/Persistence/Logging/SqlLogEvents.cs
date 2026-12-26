@@ -69,7 +69,7 @@ public static class SqlLogEvents
     /// <summary>The name of <see cref="TransactionCancelled"/>.</summary>
     public const string TransactionCancelledName = nameof(TransactionCancelled);
 
-    /// <summary>The connection of a session could not be opened.</summary>
+    /// <summary>The connection of a session could not be opened, or the function of the application that configures it failed.</summary>
     public const int ConnectionFailed = 1021;
 
     /// <summary>The name of <see cref="ConnectionFailed"/>.</summary>

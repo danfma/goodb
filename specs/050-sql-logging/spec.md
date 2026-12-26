@@ -42,12 +42,13 @@ await using var factory = GoodbPostgres.CreateSessionFactory(
 - **FR-006** A read is a stream: its duration goes from the call to the end of the enumeration or its disposal. An enumeration
   stopped early has an event of its own, with the rows read until then. A query that is never enumerated sends nothing and logs
   nothing. One statement has one entry, never two.
-- **FR-007** A connection that does not open is `Error`, or `Debug` when the caller cancelled it; one that opens has no entry.
+- **FR-007** The connection of a session that does not open, or that the application fails to configure, is `Error`, or `Debug` when the caller cancelled it; one that opens has no entry.
   Begin, commit and rollback are `Debug`, and so is the schema lock. One that fails is `Error`.
 - **FR-008** The wrapper changes nothing of the semantics of `IDbSession`: two calls at once, disposing while a call runs and a
   commit given up behave as without it. The values of a session and the tables whose policy is checked (041) go through, and are
   not logged. The ports `IDataSource`, `IDbSession` and `IParameterWriter` have no member with a default, so that a wrapper
-  cannot leave one out.
+  cannot leave one out; nor do `ISession` and `ISessionFactory`, but for the overload that opens a session with one record of
+  values, which calls the one for several.
 
 ### Values of parameters
 

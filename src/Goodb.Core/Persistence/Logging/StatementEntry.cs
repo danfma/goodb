@@ -41,7 +41,7 @@ internal sealed class StatementEntry
     {
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Debug))
         {
-            var elapsed = Elapsed();
+            var elapsed = SqlLog.Elapsed(_started);
             var parameters = _parameters.ToString();
 
             SqlLogMessages.StatementExecuted(
@@ -58,7 +58,7 @@ internal sealed class StatementEntry
     {
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Debug))
         {
-            var elapsed = Elapsed();
+            var elapsed = SqlLog.Elapsed(_started);
             var parameters = _parameters.ToString();
 
             SqlLogMessages.StatementStopped(_log.Logger, elapsed, rows, parameters, _statement.Sql);
@@ -76,7 +76,7 @@ internal sealed class StatementEntry
 
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Error))
         {
-            var elapsed = Elapsed();
+            var elapsed = SqlLog.Elapsed(_started);
             NoteNow();
             var parameters = _parameters.ToString();
 
@@ -95,7 +95,7 @@ internal sealed class StatementEntry
     {
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Debug))
         {
-            var elapsed = Elapsed();
+            var elapsed = SqlLog.Elapsed(_started);
             NoteNow();
             var parameters = _parameters.ToString();
 
@@ -111,8 +111,6 @@ internal sealed class StatementEntry
 
     // Claimed also when the level is off, so that a level turned on meanwhile does not give a statement a second entry.
     private bool Claim() => Interlocked.Exchange(ref _written, 1) == 0;
-
-    private double Elapsed() => Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
 
     private PreparedStatement Noting(PreparedStatement statement) =>
         new(

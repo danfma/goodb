@@ -69,12 +69,14 @@ internal sealed class LoggedRows<TRow>(
 
         public async ValueTask DisposeAsync()
         {
+            // Disposed while a row is read, which a provider may refuse: how the statement ended is for that read to say.
+            var interruptsRead = _isReading;
+
             try
             {
                 await rows.DisposeAsync().ConfigureAwait(false);
             }
-            // Disposed while a row is read, which a provider may refuse: how the statement ended is for that read to say.
-            catch (Exception exception) when (!_isReading)
+            catch (Exception exception) when (!interruptsRead)
             {
                 Failed(exception);
 

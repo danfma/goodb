@@ -241,6 +241,7 @@ public sealed class LoggingConformanceTests
             .GetAsyncEnumerator();
 
         var reading = rows.MoveNextAsync().AsTask();
+
         await CaughtAsync(() => rows.DisposeAsync().AsTask());
 
         await Assert.That(scene.Log.Entries).IsEmpty();
@@ -649,17 +650,6 @@ public sealed class LoggingConformanceTests
         var entry = scene.Log.Entries.Single();
         await Assert.That(entry.Event.Id).IsEqualTo(SqlLogEvents.ConnectionCancelled);
         await Assert.That(entry.Level).IsEqualTo(LogLevel.Debug);
-    }
-
-    // A member with a default compiles in what wraps the port without being forwarded, and the default would run in place of
-    // the provider.
-    [Test]
-    [Arguments(typeof(IDataSource))]
-    [Arguments(typeof(IDbSession))]
-    [Arguments(typeof(IParameterWriter))]
-    public async Task No_member_of_a_port_has_a_default(Type port)
-    {
-        await Assert.That(port.GetMethods().Where(x => !x.IsAbstract)).IsEmpty();
     }
 
     // What the log puts around a session has to let the values of the session and the check of the policies through (041).

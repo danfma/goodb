@@ -116,8 +116,7 @@ public interface ISession : IAsyncDisposable
     /// <returns>The values.</returns>
     /// <exception cref="InvalidOperationException">The session was opened without them.</exception>
     TValues SessionValues<TValues>()
-        where TValues : class, ISessionValues =>
-        throw new NotSupportedException("This session holds no session values.");
+        where TValues : class, ISessionValues;
 
     /// <summary>
     /// Refuses, before anything is sent, a unit whose tables have policies that the session cannot hold (041).
@@ -127,6 +126,5 @@ public interface ISession : IAsyncDisposable
     /// <exception cref="InvalidOperationException">
     /// The session was opened without the values that a policy reads.
     /// </exception>
-    void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
-        throw new NotSupportedException("This session cannot hold the policy of a table.");
+    void RequirePolicies(IReadOnlyList<PolicedTable> tables);
 }

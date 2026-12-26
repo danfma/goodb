@@ -8,18 +8,18 @@ namespace Goodb.Core.Persistence.Logging;
 internal sealed class LoggedDataSource(IDataSource dataSource, SqlLog log) : IDataSource
 {
     public ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
-        ObserveAsync(dataSource.OpenAsync, cancellationToken);
+        OpenLoggedAsync(settings: null, cancellationToken);
 
     // The settings are not logged.
     public ValueTask<IDbSession> OpenAsync(
         IReadOnlyList<SessionSetting> settings,
         CancellationToken cancellationToken = default
-    ) => ObserveAsync(x => dataSource.OpenAsync(settings, x), cancellationToken);
+    ) => OpenLoggedAsync(settings, cancellationToken);
 
     public ValueTask DisposeAsync() => dataSource.DisposeAsync();
 
-    private async ValueTask<IDbSession> ObserveAsync(
-        Func<CancellationToken, ValueTask<IDbSession>> open,
+    private async ValueTask<IDbSession> OpenLoggedAsync(
+        IReadOnlyList<SessionSetting>? settings,
         CancellationToken cancellationToken
     )
     {
@@ -27,7 +27,11 @@ internal sealed class LoggedDataSource(IDataSource dataSource, SqlLog log) : IDa
 
         try
         {
-            var session = await open(cancellationToken).ConfigureAwait(false);
+            var opening = settings is null
+                ? dataSource.OpenAsync(cancellationToken)
+                : dataSource.OpenAsync(settings, cancellationToken);
+
+            var session = await opening.ConfigureAwait(false);
 
             return new LoggedSession(session, log);
         }

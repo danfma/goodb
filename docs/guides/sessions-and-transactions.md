@@ -117,7 +117,8 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
   that returns a row take the first row and stop, so this is their usual entry.
 - A statement that the caller cancelled with its token is not an error. A `TransactionCancelled` of a rollback on SQLite
   comes after the transaction was rolled back: only the call was cancelled.
-- A connection that opens has no entry; one that does not, as with a wrong password, is `ConnectionFailed`.
+- A connection that opens has no entry; one that does not, as with a wrong password, is `ConnectionFailed`, and
+  so is one whose `ConfigureConnection` throws.
 - An exception thrown by your logger is not caught, as is usual with `ILogger`: it reaches the caller, also after a commit
   that did keep its work.
 - On PostgreSQL, `BEGIN` travels with the next statement, so `TransactionBegun` takes no time of its own.

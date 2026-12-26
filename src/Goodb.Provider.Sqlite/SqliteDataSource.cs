@@ -35,7 +35,25 @@ internal sealed class SqliteDataSource : IDataSource
     public async ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default)
     {
         var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            Configure(connection);
+        }
+        catch
+        {
+            // One that is not ready is not handed to a session.
+            await connection.DisposeAsync().ConfigureAwait(false);
+
+            throw;
+        }
+
+        return new SqliteSession(connection);
+    }
+
+    private void Configure(SqliteConnection connection)
+    {
         DecimalCollation.Register(connection);
         DecimalFunctions.Register(connection);
         DecimalAggregates.Register(connection);
@@ -43,23 +61,7 @@ internal sealed class SqliteDataSource : IDataSource
         IntRange.Register(connection);
         SharedPartMismatch.Register(connection);
         ValueCollectionFunctions.Register(connection);
-        Configure(connection);
-
-        return new SqliteSession(connection);
-    }
-
-    // A connection that the program could not configure is not handed to a session.
-    private void Configure(SqliteConnection connection)
-    {
-        try
-        {
-            _configureConnection?.Invoke(connection);
-        }
-        catch
-        {
-            connection.Dispose();
-            throw;
-        }
+        _configureConnection?.Invoke(connection);
     }
 
     // SQLite has no settings: a unit binds the values that it reads, and a policy is not held here.

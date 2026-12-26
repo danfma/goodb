@@ -24,5 +24,5 @@ public interface ISessionFactory : IAsyncDisposable
     ValueTask<ISession> OpenSessionAsync(
         IReadOnlyList<ISessionValues> values,
         CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException("This session factory holds no session values.");
+    );
 }

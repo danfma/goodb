@@ -19,11 +19,11 @@
 ### Runtime — logging the SQL (050)
 
 - `PostgreSqlOptions` and `SqliteOptions` take an `ILoggerFactory`: every statement, and begin, commit and rollback, are logged in the category
-  `Goodb.Sql`, with stable event ids (`SqlLogEvents`). Values of parameters are written only with `LogParameterValues`.
+  `Goodb.Sql`, and so is a connection that does not open, with stable event ids (`SqlLogEvents`). Values of parameters are written only with `LogParameterValues`.
 - Every `CreateSessionFactory` and `CreateDataSource` takes the options of its provider. The function that configured each
   SQLite connection is now `SqliteOptions.ConfigureConnection`. `Goodb.Core` now depends on
   `Microsoft.Extensions.Logging.Abstractions`.
-- `IDataSource` and `IDbSession` have no member with a default: whoever wraps them implements every one.
+- `IDataSource`, `IDbSession`, `ISession` and `ISessionFactory` have no member with a default: whoever wraps them implements every one.
 
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
