@@ -218,6 +218,7 @@ internal static class PhysicalLowering
 
         // What names a member of a target is read with it, whichever of them is stood in for first.
         var referring = ReachedFrom(model, references, module, targets);
+
         var pending = new Queue<(string Name, EntityModel? Target, StandInKey Key)>(
             references.Select(x =>
                 (x.Member.TargetEntity, x.Target?.Entity.Model, StandInKey.Of(x.Frozen))

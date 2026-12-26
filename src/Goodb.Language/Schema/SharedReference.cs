@@ -32,6 +32,8 @@ internal sealed class SharedReference<TEntity>(
         var held = new Dictionary<string, ReferenceColumn>(StringComparer.Ordinal);
         var parts = new HashSet<string>(StringComparer.Ordinal);
 
+        var deferred = (SharedProblem?)null;
+
         foreach (var pair in reference.Shared)
         {
             if (!parts.Add(pair.Part))
@@ -43,10 +45,14 @@ internal sealed class SharedReference<TEntity>(
                 );
             }
 
-            if (Hold(owner, reference, referred, pair, held) is { } problem)
+            var problem = Hold(owner, reference, referred, pair, held);
+
+            if (problem is { HoldsColumns: false })
             {
                 return new ResolvedReference(resolution.Plain(reference, key), problem);
             }
+
+            deferred ??= problem;
         }
 
         var members = ReferredMembers(referredModel, parts);
@@ -73,7 +79,7 @@ internal sealed class SharedReference<TEntity>(
                 reference.Shared[0].Location,
                 $"it comes to more than {KeyColumns.MaxColumns} columns"
             )
-            : new ResolvedReference(columns);
+            : new ResolvedReference(columns, deferred);
 
         ResolvedReference Without(
             SharedProblemKind kind,
@@ -126,88 +132,119 @@ internal sealed class SharedReference<TEntity>(
     )
     {
         var referredModel = model(referred);
-        var ownerModel = model(owner);
 
         if (pair.Member == reference.Name)
         {
-            return Unfit("it is the reference itself");
+            return UnfitMember(pair, "it is the reference itself");
         }
 
         if (referredModel.Properties.FirstOrDefault(x => x.Name == pair.Part) is { } part)
         {
-            if (part.IsNullable || part.IsValueCollection)
-            {
-                return Unfit($"'{pair.Part}' is optional or a collection, which identifies no row");
-            }
-
-            var member = ownerModel.Properties.FirstOrDefault(x => x.Name == pair.Member);
-
-            if (member is null)
-            {
-                return Unfit($"'{pair.Member}' is no value member of the owner");
-            }
-
-            if (member.IsGenerated || member.IsConcurrency)
-            {
-                return Unfit($"'{pair.Member}' is written by the database or by the schema alone");
-            }
-
-            if (member.IsNullable)
-            {
-                return Unfit(
-                    $"'{pair.Member}' is optional, and a row without it would refer to anything"
-                );
-            }
-
-            if (member.DslType != part.DslType)
-            {
-                return Unfit(
-                    $"'{pair.Member}' is a {member.TypeName} and '{pair.Part}' a {part.TypeName}"
-                );
-            }
-
-            var column = EntityColumns.ValueColumn(part, convention);
-
-            held[column] = new ReferenceColumn(
-                EntityColumns.ValueColumn(member, convention),
-                column,
-                part.DslType,
-                new EquatableArray<string>([pair.Part]),
-                new EquatableArray<string>([pair.Member])
-            )
-            {
-                Holder = pair.Member,
-                HolderPath = new EquatableArray<string>([pair.Member]),
-            };
-
-            return null;
+            return HoldValue(owner, part, pair, held);
         }
 
-        if (
+        return
             EntityColumns.ToOne(referredModel).FirstOrDefault(x => x.Name == pair.Part)
-            is not { } partReference
-        )
-        {
-            // 'owner:' and the like on a reference are options of a collection, unless the target has such a member.
-            if (CollectionOptions.IsOption(pair.Part))
-            {
-                return new SharedProblem(
-                    SharedProblemKind.CollectionOption,
-                    pair.Location,
-                    new EquatableArray<string>([CollectionOptions.RefusalOf(reference.Name)])
-                );
-            }
+                is { } partReference
+            ? HoldReference(owner, referred, partReference, pair, held)
+            : NoSuchPart(reference, pair);
+    }
 
-            return new SharedProblem(
+    // 'owner:' and the like on a reference are options of a collection, unless the target has such a member.
+    private static SharedProblem NoSuchPart(ReferenceModel reference, SharedPart pair) =>
+        CollectionOptions.IsOption(pair.Part)
+            ? new SharedProblem(
+                SharedProblemKind.CollectionOption,
+                pair.Location,
+                new EquatableArray<string>([CollectionOptions.RefusalOf(reference.Name)])
+            )
+            : new SharedProblem(
                 SharedProblemKind.UnknownPart,
                 pair.Location,
                 new EquatableArray<string>([pair.Part])
             );
+
+    // A part that is a value is held by a value member of the same type, which every row has.
+    private SharedProblem? HoldValue(
+        TEntity owner,
+        PropertyModel part,
+        SharedPart pair,
+        Dictionary<string, ReferenceColumn> held
+    )
+    {
+        if (part.IsNullable || part.IsValueCollection)
+        {
+            return Unfit($"'{pair.Part}' is optional or a collection, which identifies no row");
         }
 
-        return HoldReference(owner, referred, partReference, pair, held);
+        var member = model(owner).Properties.FirstOrDefault(x => x.Name == pair.Member);
+
+        if (member is null)
+        {
+            return Unfit($"'{pair.Member}' is no value member of the owner");
+        }
+
+        if (member.IsGenerated || member.IsConcurrency)
+        {
+            return Unfit($"'{pair.Member}' is written by the database or by the schema alone");
+        }
+
+        if (member.IsNullable)
+        {
+            return Unfit(
+                $"'{pair.Member}' is optional, and a row without it would refer to anything"
+            );
+        }
+
+        var column = EntityColumns.ValueColumn(part, convention);
+
+        var holding = new ReferenceColumn(
+            EntityColumns.ValueColumn(member, convention),
+            column,
+            part.DslType,
+            new EquatableArray<string>([pair.Part]),
+            new EquatableArray<string>([pair.Member])
+        )
+        {
+            Holder = pair.Member,
+            HolderPath = new EquatableArray<string>([pair.Member]),
+        };
+
+        if (Put(held, pair, holding) is { } taken)
+        {
+            return taken;
+        }
+
+        return member.DslType == part.DslType
+            ? null
+            : Unfit(
+                $"'{pair.Member}' is a {member.TypeName} and '{pair.Part}' a {part.TypeName}"
+            ) with
+            {
+                HoldsColumns = true,
+            };
 
         SharedProblem Unfit(string why) => UnfitMember(pair, why);
+    }
+
+    // One column of the target is held by one column of the owner, however many parts lead to it.
+    private static SharedProblem? Put(
+        Dictionary<string, ReferenceColumn> held,
+        SharedPart pair,
+        ReferenceColumn holding
+    )
+    {
+        if (held.TryGetValue(holding.Referenced, out var there) && there.Column != holding.Column)
+        {
+            return UnfitMember(
+                pair,
+                $"'{holding.Referenced}' of the target is held by '{there.Column}' already"
+            );
+        }
+
+        held[holding.Referenced] = holding;
+
+        return null;
     }
 
     // A part that is a reference is held by a reference to the same entity, column by column of its key.
@@ -247,9 +284,10 @@ internal sealed class SharedReference<TEntity>(
         var partColumns = resolution.ColumnsOf(referred, part, next);
         var memberColumns = resolution.ColumnsOf(owner, member, next);
 
-        if (memberColumns.Problem is { } problem)
+        // What is wrong with the member is said of it, under its own name.
+        if (memberColumns.Problem is { HoldsColumns: false })
         {
-            return problem;
+            return UnfitMember(pair, $"the shared parts of '{pair.Member}' cannot be held");
         }
 
         foreach (var column in partColumns.Columns)
@@ -267,7 +305,7 @@ internal sealed class SharedReference<TEntity>(
             }
 
             // The column of the part in the table of the target, and that of the member in the table of the owner.
-            held[column.Column] = new ReferenceColumn(
+            var shared = new ReferenceColumn(
                 holding.Column,
                 column.Column,
                 holding.DslType,
@@ -280,6 +318,11 @@ internal sealed class SharedReference<TEntity>(
                     ? holding.HolderPath
                     : new EquatableArray<string>([pair.Member, .. holding.Path]),
             };
+
+            if (Put(held, pair, shared) is { } taken)
+            {
+                return taken;
+            }
         }
 
         return null;

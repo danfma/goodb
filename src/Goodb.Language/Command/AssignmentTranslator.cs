@@ -167,7 +167,7 @@ internal sealed class AssignmentTranslator(
         [
             .. columns.Select(x => new SqlAssignment(
                 x.Column,
-                new ComputedValue(operand.Key!.Part(string.Join(".", x.Path))!.Sql)
+                new ComputedValue(operand.Key!.Part(x.Referenced)!.Sql)
             )),
         ];
     }

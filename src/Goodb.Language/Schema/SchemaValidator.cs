@@ -48,6 +48,7 @@ internal static class SchemaValidator
         diagnostics.AddRange(ReferencesToTemplates(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
         diagnostics.AddRange(ReferencesWithoutHeldKey(referred, convention));
+
         diagnostics.AddRange(
             UnheldSharedParts(entities.Where(x => !x.IsTemplate), referred, convention)
         );

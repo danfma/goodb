@@ -164,7 +164,7 @@ internal sealed class ReplayedSchemaRules
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
         var targets = Targets(entity).Where(x => x != entity).ToList();
-        EntityModel[] referring = [entity.Model, .. targets.Select(x => x.Model)];
+        var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
         var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
         var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention);
 

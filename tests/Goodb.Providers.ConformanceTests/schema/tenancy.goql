@@ -289,3 +289,24 @@ query stamps() {
   order by p.id
   select { id = p.id, code = p.visit.code, visitor = p.visit.student.name, student = p.student.name }
 }
+
+# The key of a visit holds a reference that shares a part: it is compared and copied as any key.
+mutation keep_visit(id: Int) {
+  update Stamp p
+  where p.id == id
+  set { p.visit = p.visit }
+}
+
+query stamps_of_visit(visit: Visit) {
+  from p in Stamp
+  where p.visit == visit
+  order by p.id
+  select p { id }
+}
+
+query stamps_of_visitor(student: Student) {
+  from p in Stamp
+  where p.visit.student == student && p.visit.student == p.student
+  order by p.id
+  select p { id }
+}

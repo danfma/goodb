@@ -26,9 +26,9 @@ internal static class OrphanQuery
         NamingConvention convention
     )
     {
-        // Each column of the reference, with the column of the key that it holds.
         var reference = child.Model.References.First(x => x.Name == member.Name);
 
+        // Each column of the reference, with the column of the key that it holds.
         var pairs =
             member.Parts.Count == 0 && member.Shared.Count == 0
                 ? [(member.Column, Referenced: parent.Member(parent.Key[0])!.Column)]
