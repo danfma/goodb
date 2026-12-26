@@ -42,7 +42,8 @@ internal sealed class SavedFolders : IProjectStore
             ChecksMigrations: true,
             RootNamespace: "Shop",
             HasWebAssets: false,
-            SharedFile: null
+            SharedFile: null,
+            TakesDefaultItems: true
         );
 
     public bool IsFolder(string path) =>
