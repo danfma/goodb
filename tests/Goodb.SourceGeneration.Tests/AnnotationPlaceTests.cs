@@ -218,4 +218,64 @@ public sealed class AnnotationPlaceTests
         await Assert.That(diagnostics.Count).IsEqualTo(1);
         await Assert.That(string.Join("\n", unit)).DoesNotContain("ORM036");
     }
+
+    // A module may be called as a declaration is: what follows its name is what says that it is one.
+    [Test]
+    [Arguments("entity")]
+    [Arguments("abstract")]
+    [Arguments("scalar")]
+    [Arguments("trait")]
+    [Arguments("alias")]
+    [Arguments("query")]
+    [Arguments("mutation")]
+    [Arguments("group")]
+    public async Task A_module_named_as_a_declaration_takes_its_annotation(string name)
+    {
+        var diagnostics = Filled.Diagnostics($"module {name} @schema(\"s\"); entity E {{ {Id} }}");
+
+        await Assert.That(string.Join("\n", diagnostics)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    [Arguments("@table(\"x\")", "table")]
+    [Arguments("@unique(id)", "unique")]
+    public async Task A_module_without_its_semicolon_is_told_where_the_next_line_starts(
+        string next,
+        string found
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d @schema(\"s\")\n{next}\nentity E {{ {Id} }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).EndsWith($"found '{found}'");
+    }
+
+    [Test]
+    [Arguments("@table(\"x\")")]
+    [Arguments("@unique(t)")]
+    public async Task An_alias_without_its_semicolon_leaves_the_annotations_of_the_next_entity(
+        string next
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d;\nalias Title = String\n{next}\nentity E {{ {Id} t: Title; }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM001 ");
+    }
+
+    // A constraint over a member that is not there is said only where it was applied to the entity.
+    [Test]
+    public async Task An_alias_without_its_semicolon_does_not_drop_what_the_next_entity_says()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d;\nalias Title = String\n@unique(nope)\nentity E {{ {Id} t: Title; }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(2);
+        await Assert.That(string.Join("\n", diagnostics)).Contains("nope");
+    }
 }

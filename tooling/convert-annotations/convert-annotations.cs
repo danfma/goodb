@@ -2181,6 +2181,13 @@ internal static class GoqlFile
     public static string Convert(string text, List<Note> notes)
     {
         NoteUnclosedComment(text, notes);
+
+        return ConvertFragment(text, notes);
+    }
+
+    // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
+    public static string ConvertFragment(string text, List<Note> notes)
+    {
         var rewritten = Apply(text, GoqlDocument.Edits(text, inline: false, notes));
 
         return Apply(rewritten, AfterType.Edits(rewritten, inline: false, notes));
@@ -3014,7 +3021,7 @@ internal static class MarkdownFile
             {
                 var found = new List<Note>();
                 var ticks = span.Groups["ticks"].Value;
-                var converted = GoqlFile.Convert(span.Groups["code"].Value, found);
+                var converted = GoqlFile.ConvertFragment(span.Groups["code"].Value, found);
                 notes.AddRange(found.Select(x => x with { Line = number }));
 
                 return ticks + converted + ticks;

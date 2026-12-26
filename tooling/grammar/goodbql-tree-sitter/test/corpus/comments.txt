@@ -59,9 +59,7 @@ entity A {
 A line comment ends at a carriage return alone
 ==================
 
-# a
-module app; // b
-module c;
+# amodule app; // bmodule c;
 
 ---
 
