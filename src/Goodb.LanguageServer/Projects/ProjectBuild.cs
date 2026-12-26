@@ -45,17 +45,7 @@ internal sealed record ProjectBuild(
     /// </summary>
     public ProjectFileRole? RoleOf(string path)
     {
-        var separator = Path.DirectorySeparatorChar;
-        var start = Folder.Path.TrimEnd(separator) + separator;
-
-        if (!path.StartsWith(start, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var folders = path[start.Length..].Split(separator)[..^1];
-
-        if (folders.Index().Any(x => Excludes(x.Item, isTopmost: x.Index == 0)))
+        if (FoldersTo(path) is not { } folders || AreExcluded(folders))
         {
             return null;
         }
@@ -68,6 +58,27 @@ internal sealed record ProjectBuild(
         return folders is [MigrationsFolder] && MigrationDirectoryFile.IsOne(path)
             ? ProjectFileRole.Migration
             : null;
+    }
+
+    /// <summary>Whether the path goes through a folder of the project that the build passes over.</summary>
+    public bool PassesOver(string path) => FoldersTo(path) is { } folders && AreExcluded(folders);
+
+    /// <summary>Whether what the file says may change what the project sets.</summary>
+    public bool IsSetBy(string path)
+    {
+        var folder = Path.GetDirectoryName(path);
+
+        if (IsProjectFile(path))
+        {
+            return folder == Folder.Path;
+        }
+
+        return Path.GetFileName(path) == SharedFileName
+            && folder is not null
+            && (Folder.Path + Path.DirectorySeparatorChar).StartsWith(
+                folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                StringComparison.Ordinal
+            );
     }
 
     /// <summary>Whether the build takes a source file that is put in a folder of the project.</summary>
@@ -84,4 +95,21 @@ internal sealed record ProjectBuild(
         name.StartsWith('.')
         || (isTopmost && name is "bin" or "obj")
         || (HasWebAssets && name is "node_modules" or "jspm_packages" or "bower_components");
+
+    public static bool IsProjectFile(string path) =>
+        path.EndsWith(ProjectFilePattern[1..], StringComparison.Ordinal);
+
+    // The names of the folders from that of the project to the file; null when it is not below.
+    private string[]? FoldersTo(string path)
+    {
+        var separator = Path.DirectorySeparatorChar;
+        var start = Folder.Path.TrimEnd(separator) + separator;
+
+        return path.StartsWith(start, StringComparison.Ordinal)
+            ? path[start.Length..].Split(separator)[..^1]
+            : null;
+    }
+
+    private bool AreExcluded(string[] folders) =>
+        folders.Index().Any(x => Excludes(x.Item, isTopmost: x.Index == 0));
 }

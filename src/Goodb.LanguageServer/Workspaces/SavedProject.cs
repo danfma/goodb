@@ -47,6 +47,26 @@ internal sealed class SavedProject
             .ToDictionary(x => x.Uri);
     }
 
+    /// <summary>Reads what a change of the disk may have changed of the project, and nothing else.</summary>
+    public void LookAt(DiskChange change)
+    {
+        var path = change.Uri.Path;
+
+        if (_build.IsSetBy(path))
+        {
+            ReloadIfRebuilt();
+        }
+        else if (WatchedNames.Holds(path))
+        {
+            Reload(change.Uri);
+        }
+        else if (change.HasMoved && IsReachedBy(path))
+        {
+            // A folder that came or went.
+            Reload();
+        }
+    }
+
     /// <summary>Reads one file again, if it is of the project.</summary>
     public void Reload(DocumentUri uri)
     {
@@ -73,9 +93,12 @@ internal sealed class SavedProject
     {
         var below = path + Path.DirectorySeparatorChar;
 
-        return _files.Keys.Any(x =>
-                x.Path == path || x.Path.StartsWith(below, StringComparison.Ordinal)
-            ) || (_store.IsFolder(path) && _build.TakesFilesOf(path));
+        return !_build.PassesOver(path)
+            && (
+                _files.Keys.Any(x =>
+                    x.Path == path || x.Path.StartsWith(below, StringComparison.Ordinal)
+                ) || (_build.TakesFilesOf(path) && _store.IsFolder(path))
+            );
     }
 
     /// <summary>Forgets everything but its folder. It has no files until it is loaded again.</summary>
