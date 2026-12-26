@@ -118,6 +118,37 @@ public sealed class NameIndexTests
     }
 
     // The names of the units, or of the schema when there are none, each with its kind.
+    [Test]
+    public async Task An_index_of_some_files_keeps_what_they_name_in_the_others()
+    {
+        List<ProjectFile> files =
+        [
+            new("/sample/schema.goql", Schema),
+            new(
+                "/sample/units.goql",
+                "module app;\nquery all() { from b in Book select { b.title } }"
+            ),
+        ];
+        var names = new NameIndex(path => path == "/sample/units.goql");
+
+        ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        await Assert.That(names.Of("/sample/schema.goql")).IsEmpty();
+        await Assert
+            .That(
+                string.Join(
+                    " ",
+                    names
+                        .Of("/sample/units.goql")
+                        .Select(x => $"{x.Kind}:{Path.GetFileName(x.Declaration?.FilePath)}")
+                )
+            )
+            .IsEqualTo(
+                "Module:units.goql Query:units.goql RowAlias:units.goql Entity:schema.goql "
+                    + "RowAlias:units.goql Member:schema.goql"
+            );
+    }
+
     private static string Index(string units, string? schemaOnly = null)
     {
         var files = new List<ProjectFile> { new("/sample/schema.goql", Schema) };
