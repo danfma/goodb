@@ -46,7 +46,9 @@ public sealed class DeploymentOptionUseCases
 
     // A status only reads: a path that is mistyped must not leave a database behind.
     [Test]
-    public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none()
+    [Arguments("")]
+    [Arguments("file:")]
+    public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none(string form)
     {
         using var solution = new UserSolution();
         solution.Write("migrations/0001_init.goml", "create module m;\n");
@@ -57,7 +59,7 @@ public sealed class DeploymentOptionUseCases
             "migration",
             "status",
             "-c",
-            $"Data Source={solution.PathOf("none.db")}"
+            $"Data Source={form}{solution.PathOf("none.db")}"
         );
 
         await Assert.That(status.ExitCode).IsEqualTo(0).Because(status.Transcript);
