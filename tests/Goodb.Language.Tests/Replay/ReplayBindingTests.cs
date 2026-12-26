@@ -72,7 +72,12 @@ public sealed class ReplayBindingTests
             .That(string.Join(";", between.Targets.Select(x => $"{x.Owner}.{x.Member} {x.Target}")))
             .IsEqualTo("a.Order.customer b.Client");
         await Assert
-            .That(string.Join(";", replay.Final.Targets.Select(x => $"{x.Owner}.{x.Member} {x.Target}")))
+            .That(
+                string.Join(
+                    ";",
+                    replay.Final.Targets.Select(x => $"{x.Owner}.{x.Member} {x.Target}")
+                )
+            )
             .IsEqualTo("b.Order.customer b.Client");
     }
 
