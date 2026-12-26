@@ -18,9 +18,11 @@ public sealed class CreateChainConformanceTests
     public async Task Random_chains_apply_over_rows_without_losing_any()
     {
         var only = Environment.GetEnvironmentVariable("GOODB_CHAIN_SEED");
+
         var seeds = only is null
             ? Enumerable.Range(Seed, Chains)
             : only.Split(',').Select(int.Parse);
+
         var outcomes = new ConcurrentDictionary<int, ChainOutcome>();
 
         await Parallel.ForEachAsync(

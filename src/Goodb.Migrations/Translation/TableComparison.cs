@@ -62,16 +62,20 @@ internal static class TableComparison
 
         Move(tables, indexNames, changes);
 
-        var problem = default(string);
-
-        foreach (var (old, table) in freed)
-        {
-            var comparison = columns[table.Id];
-
-            problem ??=
-                comparison.Write(changes)
-                ?? ConstraintComparison.Write(old, table, comparison, origins, changes, renames);
-        }
+        // Up to the first table with a problem: the changes of a migration that has one never run.
+        var problem = freed
+            .Select(x =>
+                columns[x.After.Id].Write(changes)
+                ?? ConstraintComparison.Write(
+                    x.Before,
+                    x.After,
+                    columns[x.After.Id],
+                    origins,
+                    changes,
+                    renames
+                )
+            )
+            .FirstOrDefault(x => x is not null);
 
         foreach (var change in DerivedNames.InOrder(renames))
         {
