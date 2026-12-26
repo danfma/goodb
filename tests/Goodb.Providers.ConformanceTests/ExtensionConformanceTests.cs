@@ -263,7 +263,11 @@ public sealed class ExtensionConformanceTests
     }
 
     [Test]
-    public async Task A_module_has_its_schema_when_the_extension_that_would_create_it_is_already_where_it_ends()
+    [Arguments("create module other;")]
+    [Arguments("declare { create module other; } run { postgres::sql { CREATE SCHEMA other; } }")]
+    public async Task A_module_has_its_schema_when_the_extension_that_would_create_it_is_already_where_it_ends(
+        string between
+    )
     {
         await using var database = await ExtensionDatabase.CreateAsync();
         await database.ExecuteAsync("CREATE SCHEMA ext; CREATE EXTENSION unaccent SCHEMA ext;");
@@ -271,12 +275,58 @@ public sealed class ExtensionConformanceTests
         var report = await ExtensionDatabase.ApplyAsync(
             database.Owner,
             "create postgres::extension unaccent @schema(\"tools\");",
+            between,
             "create module tools;\nmodule tools;\ncreate entity Hammer { id: Int @primary; }",
             "alter postgres::extension unaccent @schema(\"ext\");"
         );
 
         await Assert.That(report.Refusal).IsNull();
-        await Assert.That(report.Applied.Count).IsEqualTo(3);
+        await Assert.That(report.Applied.Count).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task A_renamed_module_goes_to_a_schema_that_a_later_extension_already_has()
+    {
+        await using var database = await ExtensionDatabase.CreateAsync();
+        await database.ExecuteAsync(
+            $"CREATE SCHEMA ext AUTHORIZATION {database.OwnerRole}; CREATE EXTENSION unaccent SCHEMA ext;"
+        );
+
+        var report = await ExtensionDatabase.ApplyAsync(
+            database.Owner,
+            Unaccent,
+            "create module tools;\nmodule tools;\ncreate entity Hammer { id: Int @primary; }",
+            "rename module tools to ext;",
+            "alter postgres::extension unaccent @schema(\"ext\");"
+        );
+
+        await Assert.That(report.Refusal).IsNull();
+        await Assert
+            .That(await database.RowsAsync("SELECT to_regclass('ext.hammer')::text"))
+            .IsEquivalentTo(["ext.hammer"]);
+    }
+
+    // The extension is already in 'ext', where the last migration takes it: the schema is not of the module alone.
+    [Test]
+    [Arguments("rename module ext to other;")]
+    [Arguments("drop module ext;")]
+    public async Task A_schema_that_may_hold_an_extension_is_neither_renamed_nor_dropped(string end)
+    {
+        await using var database = await ExtensionDatabase.CreateAsync();
+        await database.ExecuteAsync(
+            $"CREATE SCHEMA ext AUTHORIZATION {database.OwnerRole}; CREATE EXTENSION unaccent SCHEMA ext;"
+        );
+
+        var report = await ExtensionDatabase.ApplyAsync(
+            database.Owner,
+            "create postgres::extension unaccent @schema(\"tools\");",
+            "create module ext;",
+            end,
+            "alter postgres::extension unaccent @schema(\"ext\");"
+        );
+
+        await Assert.That(report.Refusal).IsNull();
+        await Assert.That(await database.ExtensionsAsync()).IsEquivalentTo(["unaccent in ext"]);
     }
 
     [Test]

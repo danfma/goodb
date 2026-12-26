@@ -89,7 +89,7 @@ nothing.
   those types (`PREPARE`), which runs nothing. `status --check` fails for them.
 - **FR-031**: `apply` with `--project` (or another option of the project) ends by saying the same as a warning. Without it
   `apply` works from the migrations alone, as before, also in the folder of a project: a deployment builds nothing. A
-  project that cannot be built or read is a warning and changes no exit code.
+  project that cannot be built or read is a warning and changes no exit code. An `apply` that is refused looks for none.
 
 ## Diagnostics
 

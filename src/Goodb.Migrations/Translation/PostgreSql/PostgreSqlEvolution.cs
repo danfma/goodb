@@ -45,19 +45,9 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
     {
         var changes = ExtensionTranslation.Of(statement, before, laterSchemas);
 
-        foreach (
-            var change in changes.OfType<ExtensionChange>().Where(x => x is not RemoveExtension)
-        )
+        foreach (var change in changes.OfType<ExtensionChange>())
         {
-            // The statement creates the schema, but for an extension that it finds where a later one takes it.
-            if (change.LaterSchemas.Count == 0)
-            {
-                _schemas.TakeAsMade(change.Schema);
-            }
-            else
-            {
-                _schemas.TakeAsUncertain(change.Schema);
-            }
+            _schemas.Follow(change);
         }
 
         return changes;

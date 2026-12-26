@@ -18,6 +18,9 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
     // Those that are there or not, which only the database knows.
     private readonly HashSet<string> _uncertain = [];
 
+    // Where an extension may be beside the schema it is declared in: those that a later migration moves it to.
+    private readonly Dictionary<string, IReadOnlyList<string>> _laterSchemas = [];
+
     /// <summary>
     /// Writes what the statements on modules ask for, and gives the tables as they are before the rest of the unit: a
     /// renamed schema takes its tables with it.
@@ -59,20 +62,38 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
         }
     }
 
-    /// <summary>Takes it that the schema is there, as one that another statement creates.</summary>
-    public void TakeAsMade(string schema) => _made.Add(schema);
+    /// <summary>
+    /// Takes what the change of an extension does to schemas. It creates that of the extension, but for an extension that
+    /// it finds where a later migration takes it. Then each of them may be there or not: who needs one still asks for
+    /// it, and no other schema takes its name.
+    /// </summary>
+    public void Follow(ExtensionChange change)
+    {
+        if (change is RemoveExtension)
+        {
+            _laterSchemas.Remove(change.Name);
+        }
+        else if (change.LaterSchemas.Count == 0)
+        {
+            _laterSchemas.Remove(change.Name);
+            _made.Add(change.Schema);
+        }
+        else
+        {
+            _laterSchemas[change.Name] = change.LaterSchemas;
+            _uncertain.UnionWith([change.Schema, .. change.LaterSchemas]);
+        }
+    }
 
     /// <summary>
-    /// Takes it that the schema may be there: who needs it still asks for it, and no other schema takes its name.
+    /// Takes it that the schemas of the state are there, as after SQL that a person wrote. Where an extension is remains
+    /// as uncertain as it was: that SQL does not say.
     /// </summary>
-    public void TakeAsUncertain(string schema) => _uncertain.Add(schema);
-
-    /// <summary>Takes it that these schemas are there, as after SQL that a person wrote.</summary>
     public void Take(SchemaState state, IEnumerable<PhysicalTable> tables)
     {
         _made.UnionWith(tables.Select(x => x.Table.Schema!));
         _made.UnionWith(ModulesOf(state).Select(x => x.Schema));
-        _made.UnionWith(state.Extensions.Select(x => x.Schema));
+        _made.UnionWith(state.Extensions.Select(x => x.Schema).Except(_uncertain));
     }
 
     private void Ensure(string schema, OrderedChanges changes)
@@ -97,7 +118,7 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
         var isShared =
             ModulesOf(unit.Before).Any(x => x.Name != rename.From.Name && x.Schema == from)
             || before.Any(x => x.Table.Schema == from && x.Module != rename.From.Name)
-            || unit.Before.Extensions.Any(x => x.Schema == from);
+            || MayHoldAnExtension(unit.Before, from);
 
         var isFree = !_made.Contains(to) && !_uncertain.Contains(to);
 
@@ -136,13 +157,17 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
             schema == Always
             || after.Any(x => x.Table.Schema == schema)
             || ModulesOf(unit.After).Any(x => x.Schema == schema)
-            || unit.After.Extensions.Any(x => x.Schema == schema);
+            || MayHoldAnExtension(unit.After, schema);
 
         if (!isUsed && _made.Remove(schema))
         {
             changes.Add(ChangePhase.DroppedSchemas, new DropSchema(schema));
         }
     }
+
+    private bool MayHoldAnExtension(SchemaState state, string schema) =>
+        state.Extensions.Any(x => x.Schema == schema)
+        || _laterSchemas.Values.Any(x => x.Contains(schema));
 
     private string SchemaOf(SchemaState state, string module) =>
         ModulesOf(state).First(x => x.Name == module).Schema;
