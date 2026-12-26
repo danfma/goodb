@@ -1,0 +1,59 @@
+# The language server in Zed
+
+It shows the diagnostics of the build in `.goql` files and migrations while they are written.
+
+Nothing of it is published yet, so both the server and the extension come from a clone of the repository.
+
+## 1. The server
+
+Choose one.
+
+**A native executable** (needs the .NET 10 SDK and what Native AOT needs: clang and zlib on Linux, the Xcode command
+line tools on macOS):
+
+```sh
+dotnet publish src/Goodb.LanguageServer -c Release -r osx-arm64 -o ~/goodb-language-server
+```
+
+Use the identifier of your machine (`linux-x64`, `win-x64`, …; `dotnet --info` says it). Then either put the folder in
+your `PATH`, or name the executable in the settings of Zed, or of the project in `.zed/settings.json`:
+
+```json
+{ "lsp": { "goodbql": { "binary": { "path": "/full/path/to/goodb-language-server" } } } }
+```
+
+**A local .NET tool** of your project, which pins the version of the server beside the one of the packages. Pack it
+into a folder of packages, with the identifier of your machine:
+
+```sh
+dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages
+dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages -r osx-arm64
+```
+
+and in the folder of your project:
+
+```sh
+dotnet new tool-manifest
+dotnet tool install Goodb.LanguageServer --prerelease --add-source ~/goodb-packages
+```
+
+Open that folder in Zed, not one of its subfolders: the extension looks for the manifest at its root.
+
+## 2. The extension
+
+Zed compiles it, which needs [`rustup`](https://rustup.rs). In Zed, run **zed: install dev extension** and choose
+`tooling/zed-goodbql`. See its [README](../../tooling/zed-goodbql/README.md) for how the grammars are pinned.
+
+## 3. See that it works
+
+Open a `.goql` file and write a member of a type that does not exist:
+
+```
+entity User {
+  @primary id: Int;
+  boss: Nobody;
+}
+```
+
+`Nobody` is underlined with the message of the build. When nothing happens, **zed: open language server logs** shows
+what the server wrote, and the status bar why it did not start.
