@@ -23,7 +23,7 @@ public sealed class DiagnosisThreadTests : IDisposable
         _disk.Projects.Add("/shop");
         _disk.Files["/shop/schema.goql"] = Samples.Schema;
 
-        _disk.OnList = () =>
+        _disk.OnList = _ =>
         {
             _entered.Release();
             _released.Wait(TimeSpan.FromSeconds(30));
