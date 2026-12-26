@@ -1,0 +1,17 @@
+[package]
+name = "zed_goodbql"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/goodbql.rs"
+
+[dependencies]
+zed_extension_api = "0.7.0"
+
+# The extension is a workspace of its own, wherever it is copied.
+[workspace]
