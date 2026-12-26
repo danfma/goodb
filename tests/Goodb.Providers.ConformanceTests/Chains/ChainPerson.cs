@@ -18,8 +18,8 @@ namespace Goodb.Providers.ConformanceTests.Chains;
 /// </summary>
 internal static partial class ChainPerson
 {
-    private const string Fill = "sql(postgres) { SELECT 'zz_fill' }";
-    private const string Declaration = "sql(postgres) { SELECT 'zz_declare' }";
+    private const string Fill = "postgres::sql { SELECT 'zz_fill' }";
+    private const string Declaration = "postgres::sql { SELECT 'zz_declare' }";
 
     /// <param name="directory">The directory of the migrations.</param>
     /// <param name="file">The migration to complete.</param>
@@ -194,7 +194,7 @@ internal static partial class ChainPerson
         return string.Join('\n', sql);
     }
 
-    private static string Block(string sql) => $"sql(postgres) {{\n{sql}\n}}";
+    private static string Block(string sql) => $"postgres::sql {{\n{sql}\n}}";
 
     private static void Save(string directory, string file, string text)
     {
