@@ -74,6 +74,7 @@ public sealed class DatabaseSqlBlockTests
         var file = Parse(text);
 
         await Assert.That(Places(file)).IsEqualTo(places);
+
         await Assert
             .That(Messages(file))
             .IsEqualTo("Unknown database 'mysql'; the databases are 'postgres' and 'sqlite'");
@@ -117,6 +118,7 @@ public sealed class DatabaseSqlBlockTests
         await Assert
             .That(file.Diagnostics.Select(x => x.Descriptor.Id).Single())
             .IsEqualTo("ORM230");
+
         await Assert.That(Blocks(file)).IsEqualTo(databases);
     }
 
@@ -126,6 +128,7 @@ public sealed class DatabaseSqlBlockTests
         var file = Parse("alter module m { remove @table; }");
 
         await Assert.That(Places(file)).IsEqualTo("ORM230(1,18)");
+
         await Assert
             .That(Messages(file))
             .IsEqualTo("expected 'remove @schema;' but found 'remove'");

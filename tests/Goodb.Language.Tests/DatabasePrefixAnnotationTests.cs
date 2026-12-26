@@ -74,6 +74,7 @@ public sealed class DatabasePrefixAnnotationTests
         var schema = Read("module d; entity E { id: Int @mysql::primary; }");
 
         await Assert.That(Ids(schema.Diagnostics)).IsEqualTo("ORM380");
+
         await Assert
             .That(schema.Diagnostics.Single().Message)
             .IsEqualTo("Unknown database 'mysql'; the databases are 'postgres' and 'sqlite'");
@@ -87,6 +88,7 @@ public sealed class DatabasePrefixAnnotationTests
         var schema = Read($"module d; @postgres::{name} entity E {{ id: Int @primary; }}");
 
         await Assert.That(Ids(schema.Diagnostics)).IsEqualTo("ORM382");
+
         await Assert
             .That(schema.Diagnostics.Single().Message)
             .IsEqualTo(
@@ -110,6 +112,7 @@ public sealed class DatabasePrefixAnnotationTests
     public async Task Refuses_it_in_a_migration_as_in_a_schema(string text)
     {
         var file = MigrationParser.Parse("migrations/0001_test.goml", text);
+
         var plain = MigrationParser.Parse(
             "migrations/0001_test.goml",
             text.Replace("postgres::", "").Replace("sqlite::", "")
