@@ -219,6 +219,33 @@ public sealed class CompositeKeyReferenceTests
 
     // Each entity of the chain doubles the values of the key, so a long one has too many columns, which is found without
     // walking all of them.
+    // Each level is resolved once: twice at each would be a million times here, and the build would not end.
+    [Test]
+    [Timeout(30_000)]
+    public async Task A_deep_key_is_resolved_in_time(CancellationToken token)
+    {
+        const int Length = 20;
+
+        var chain = string.Join(
+            " ",
+            Enumerable
+                .Range(0, Length)
+                .Select(x => $"@primary(n, v) entity C{x} {{ n: C{x + 1}; v: Int; }}")
+        );
+
+        var result = await Task.Run(
+                () =>
+                    Run(
+                        $"{chain} entity C{Length} {{ id: Int @primary; }} entity U {{ id: Int @primary; k: C0; }}"
+                    ),
+                token
+            )
+            .WaitAsync(token);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     [Test]
     [Timeout(30_000)]
     [Arguments(6)]
