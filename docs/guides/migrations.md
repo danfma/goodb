@@ -242,7 +242,8 @@ The hash of a migration is that of its text, so run `goodb migration lock` after
 ## Applying
 
 `apply` takes a lock of the database for its whole run, so that processes that start together take turns, and runs each
-migration in a transaction. It stops at the first one that fails. It prints what it applied, and then the failure: the file,
+migration in a transaction. On SQLite the lock is a file beside the database, `<database>.goodb-lock`, which stays there
+after the run: keep it out of version control. `apply` stops at the first one that fails. It prints what it applied, and then the failure: the file,
 the line, the SQL, what the database said, and what was applied before (`ORM244` when rows refuse, with the query that finds
 them; `ORM251` otherwise).
 

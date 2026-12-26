@@ -1,10 +1,9 @@
 using Goodb.Abstractions.Migrations;
-using Goodb.Migrations;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Planning;
-using Goodb.Provider.PostgreSql;
+using Goodb.Migrations.Recording;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
@@ -507,57 +506,44 @@ public sealed class CompositeReferenceMigrationConformanceTests
             .IsEquivalentTo(["1|1|2|3"]);
     }
 
-    // The snapshot that the generator registers for the tables of this assembly, and the migration written from it.
+    // The files that the generator registers for this assembly are what the tool reads of a project.
     [Test]
-    public async Task The_snapshot_of_the_generator_creates_the_tables_and_a_baseline_finds_them()
+    public async Task What_create_writes_for_a_compiled_schema_gives_its_tables_and_a_baseline_finds_them()
     {
-        var all = SchemaSnapshotRegistry.Current!;
-
-        var seating = all with
-        {
-            Schemas = ["seating"],
-            Tables = [.. all.Tables.Where(x => x.Schema == "seating")],
-        };
-
-        var directory = Path.Combine(
-            Path.GetTempPath(),
-            "goodb_seating_" + Guid.NewGuid().ToString("N")
+        var sources = SchemaSnapshotRegistry.Current!.Sources.Where(x =>
+            x.Path == "schema/seating.goql"
         );
 
-        try
-        {
-            MigrationRunner.Create(seating, directory, "init");
-            await using var database = await ProviderHarness.CreateEmptyAsync("postgres");
-            await using var dataSource = GoodbPostgres.CreateDataSource(database.ConnectionString);
+        var migration = Written(SchemaState.Empty, [.. sources]);
+        await using var database = await AppliesAsync(migration);
 
-            var applied = await MigrationRunner.ApplyAsync(dataSource, directory);
+        await database.ExecuteAsync("INSERT INTO seating.hall VALUES (1)");
 
-            await Assert.That(applied.Refusal).IsNull();
-            await database.ExecuteAsync("INSERT INTO seating.hall VALUES (1)");
+        await database.ExecuteAsync(
+            "INSERT INTO seating.seat (\"row\", \"column\", hall_id, label) VALUES (1, 2, 1, 'a'), (2, 1, 1, 'b')"
+        );
 
-            await database.ExecuteAsync(
-                "INSERT INTO seating.seat (\"row\", \"column\", hall_id, label) VALUES (1, 2, 1, 'a'), (2, 1, 1, 'b')"
-            );
-
-            await Assert
-                .That(async () =>
-                    await database.ExecuteAsync(
-                        "INSERT INTO seating.ticket (id, seat_row, seat_column) VALUES (1, 1, 1)"
-                    )
+        // Each part is there, and no seat has the two.
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO seating.ticket (id, seat_row, seat_column) VALUES (1, 1, 1)"
                 )
-                .ThrowsException();
+            )
+            .ThrowsException();
 
-            await database.ExecuteAsync("DROP TABLE goodb_migration_history");
+        await database.ExecuteAsync("DROP TABLE goodb.migration_history");
 
-            var baseline = await MigrationRunner.BaselineAsync(dataSource, directory);
+        var baseline = await new MigrationRecorder(
+            Directory(migration).Directory,
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).BaselineAsync();
 
-            await Assert.That(baseline.Refusal).IsNull();
-            await Assert.That(baseline.ConstraintsNotFound).IsEmpty();
-        }
-        finally
-        {
-            System.IO.Directory.Delete(directory, recursive: true);
-        }
+        await Assert.That(baseline.Refusal?.Message).IsNull();
+        await Assert.That(baseline.Migrations).IsEquivalentTo(["0001_m1"]);
+        await Assert.That(baseline.Notes).IsEmpty();
     }
 
     [Test]
@@ -596,21 +582,29 @@ public sealed class CompositeReferenceMigrationConformanceTests
         {
             var state = migrations.Count == 0 ? SchemaState.Empty : Replayed([.. migrations]);
 
-            var declared = DeclaredSchema.Read(
-                [new SchemaSource("schema/app.goql", "module app; " + project, "snake_case")],
-                NamingConvention.SnakeCase
+            migrations.Add(
+                Written(
+                    state,
+                    [new SchemaSource("schema/app.goql", "module app; " + project, "snake_case")]
+                )
             );
-
-            var plan = MigrationPlanner.Plan(
-                state,
-                SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
-                NamingConvention.SnakeCase
-            );
-
-            migrations.Add(plan.Text);
         }
 
         return [.. migrations];
+    }
+
+    // The migration that 'create' writes to take a state to what these files declare.
+    private static string Written(SchemaState state, IReadOnlyList<SchemaSource> sources)
+    {
+        var declared = DeclaredSchema.Read(sources, NamingConvention.SnakeCase);
+
+        return MigrationPlanner
+            .Plan(
+                state,
+                SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
+                NamingConvention.SnakeCase
+            )
+            .Text;
     }
 
     private static SchemaState Replayed(string[] texts) =>

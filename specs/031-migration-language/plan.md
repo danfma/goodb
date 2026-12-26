@@ -36,14 +36,13 @@ src/Goodb.Migrations/        net10.0; references Goodb.Language
                              in Sqlite/ the rebuild of a table with its guards
   Recording/                 baseline and mark
   Status/                    status
-  (Baseline/, History/, MigrationDdl/ and the files at the root are the JSON engine, which goes in H)
 src/Goodb.Tool/              commands only; gains a reference to Goodb.Provider.Sqlite
 src/Shared/                  a source compiled into two assemblies that have none in common for it
 ```
 
 `CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Ir`; `Changes` uses it and adds the
 `ALTER` statements. The DDL type maps that `Goodb.Migrations` copies today go away in piece C; its rendering of a check,
-which starts from the text in a snapshot, goes with the JSON engine in H.
+which started from the text in a snapshot, went with the JSON engine in H.
 
 The types of `Goodb.Language` are internal, since they are also compiled into the generator, with `InternalsVisibleTo` for
 `Goodb.Migrations` and the tests. No test project references both the generator's internals and the library's.

@@ -104,6 +104,21 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(status.Output).Contains("State: UpToDate").Because(status.Transcript);
     }
 
+    [Test]
+    public async Task A_status_reads_a_SQLite_file_whose_name_has_the_text_of_a_mode()
+    {
+        using var solution = new UserSolution();
+        solution.Write("mode=rwc.db", "");
+
+        var status = await StatusOfAsync(
+            solution,
+            $"Data Source=file:{solution.PathOf("mode=rwc.db")}?mode=rwc"
+        );
+
+        await Assert.That(status.ExitCode).IsEqualTo(0).Because(status.Transcript);
+        await Assert.That(status.Error).DoesNotContain("unable to open");
+    }
+
     // A file that is there and cannot be opened is a failure, not a database with nothing applied.
     [Test]
     [Arguments("", "private/app.db")]

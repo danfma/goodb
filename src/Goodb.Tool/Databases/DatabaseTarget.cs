@@ -53,7 +53,7 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
         // A URI that asks to create is refused by an opening that may not.
         if (IsUri(given.DataSource))
         {
-            given.DataSource = given.DataSource.Replace("mode=rwc", "mode=rw");
+            given.DataSource = WithoutCreating(given.DataSource);
         }
 
         return CanBeOpened(given)
@@ -112,6 +112,14 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
         }
 
         return false;
+    }
+
+    // The mode stands after the '?', and a file may have the same text in its name.
+    private static string WithoutCreating(string uri)
+    {
+        var query = uri.IndexOf('?');
+
+        return query < 0 ? uri : uri[..query] + uri[query..].Replace("mode=rwc", "mode=rw");
     }
 
     private static bool IsUri(string dataSource) =>

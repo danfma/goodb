@@ -116,10 +116,10 @@ internal static class SchemaSnapshotEmitter
         foreach (var key in t.ForeignKeys ?? [])
         {
             var columns = key.Columns.Select(x => Str(x.Column));
-            var referenced = key.Columns.Select(x => Str(x.Referenced)).ToList();
+            var referenced = key.Columns.Select(x => Str(x.Referenced));
 
             sb.AppendLine(
-                $"                        new({Mig}.ConstraintSnapshotKind.ForeignKey, {Str(key.Name)}, new {ListT}<string> {{ {string.Join(", ", columns)} }}, null) {{ References = new({NullableStr(key.References.Schema)}, {Str(key.References.Name)}, {referenced[0]}){TargetMarks(key.References.IsNameExplicit, referenced)} }},"
+                $"                        new({Mig}.ConstraintSnapshotKind.ForeignKey, {Str(key.Name)}, new {ListT}<string> {{ {string.Join(", ", columns)} }}, null) {{ References = new({NullableStr(key.References.Schema)}, {Str(key.References.Name)}, new {ListT}<string> {{ {string.Join(", ", referenced)} }}){(key.References.IsNameExplicit ? " { IsNameExplicit = true }" : "")} }},"
             );
         }
 
@@ -164,26 +164,6 @@ internal static class SchemaSnapshotEmitter
         if (table.Entity is { } entity)
         {
             marks.Add($"Entity = {Str(entity)}");
-        }
-
-        return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";
-    }
-
-    // A name that @table gave (027), and the columns of a composite key after the first one (040).
-    private static string TargetMarks(bool isNameExplicit, List<string> referenced)
-    {
-        var marks = new List<string>();
-
-        if (isNameExplicit)
-        {
-            marks.Add("IsNameExplicit = true");
-        }
-
-        if (referenced.Count > 1)
-        {
-            marks.Add(
-                $"MoreColumns = new {ListT}<string> {{ {string.Join(", ", referenced.Skip(1))} }}"
-            );
         }
 
         return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";

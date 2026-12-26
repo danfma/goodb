@@ -1,24 +1,14 @@
 <!-- SPECKIT START -->
 For additional context about technologies, project structure, conventions, and
-important decisions for the active feature, read the current plan:
-`specs/014-schema-migrations/plan.md` (with `research.md`, `data-model.md`,
-`contracts/`, `quickstart.md`).
+important decisions for the migrations, read `specs/031-migration-language/plan.md` and its `spec.md`.
 
-**Feature 014 – Schema Migrations** prototypes a GelData/EdgeDB-style migration tool. The generator emits
-the resolved GoodbQL schema as a **dialect-neutral `SchemaSnapshot`** registered at module init (like
-`EntityBindings`, reflection-free/AOT-clean). `migration create` diffs the current snapshot vs the
-snapshot embedded in the last migration → a **neutral operation list** (additive generated; **drops
-flagged destructive**; non-derivable alters reported), written as an immutable **sequential-ordinal**
-artifact (`migrations/0001_*.json`) carrying a **parent content-hash** (git-style chain; divergent fork
-point ⇒ refuse + rebase). `migration apply` renders ops to per-dialect DDL **at runtime** (net-new
-runtime renderer — the `Ir/Dialects` ones are build-time/netstandard2.0 only) and runs pending migrations
-in order, each in a transaction, recording a history table (`goodb_migration_history`); idempotent;
-destructive gated behind `--allow-destructive`; refuses on divergence. `migration status`
-(up-to-date/pending/drift/diverged) + `dry-run --output-sql --provider`. **Forward-only**,
-**PostgreSQL-first** for apply (SQLite dry-run only). New `Goodb.Migrations` engine lib + contract types
-in `Abstractions.Migrations`; `Goodb.Tool` CLI uses **ConsoleAppFramework** (source-generated, AOT-clean
-— fits Goodb). CLI/engine not AOT-published (Npgsql), but the generated snapshot stays AOT-clean
-(`Goodb.Aot.SmokeTests`). The background plans below remain completed-feature context:
+**Feature 031 – Migration Language** (`specs/031-migration-language/spec.md`): migrations are `.goml` files
+(`migrations/0001_*.goml`) with a `migrations.lock`, applied by name to PostgreSQL and SQLite. `migration create` compares
+the text of the `.goql` files that the generator registers (`SchemaSnapshot.Sources`) with the replay of the files; `apply`,
+`status`, `script`, `rebase`, `lock`, `baseline` and `mark` are the other commands. **Forward-only**; nothing is dropped
+unless a file says so, and then only with `--allow-destructive`. The engine is `Goodb.Migrations`, with no public types;
+`Goodb.Tool` is its command line (**ConsoleAppFramework**). It replaced the JSON artifacts of feature 014. The background
+plans below remain completed-feature context:
 
 **Feature 013 – Showcase Samples** re-introduces the two removed samples (`Todo`, `Scheduling`) as a
 **single TUnit functional-test project** `tests/Goodb.FunctionalTests` that doubles as the project's
