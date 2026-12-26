@@ -51,7 +51,7 @@ public sealed class RefusedTraitTests
     }
 
     [Test]
-    [Arguments("trait Audited { at: DateTime @unique; }")]
+    [Arguments("trait Audited { at: DateTime { constraint unique; } }")]
     [Arguments("trait Audited { at: DateTime; constraint unique on (at); }")]
     public async Task The_removed_forms_of_a_refused_trait_are_still_told(string trait)
     {

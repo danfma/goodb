@@ -137,7 +137,7 @@ public sealed class ValueCollectionDeclarationTests
     [Arguments("@default(\"a\")")]
     public async Task An_annotation_of_one_value_is_refused(string annotation)
     {
-        var diagnostics = Of($"{annotation} values: Set<String>;");
+        var diagnostics = Of($"values: Set<String> {annotation};");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM332 ");

@@ -210,7 +210,7 @@ public sealed class ConstraintDiagnosticsTests
     [Test]
     public async Task Removed_modifier_reports_ORM105()
     {
-        var ids = DiagnosticIds("module d;\nentity E { id: Uuid @primary; }");
+        var ids = DiagnosticIds("module d;\nentity E { id: Uuid primary; }");
         await Assert.That(ids).Contains("ORM105");
     }
 

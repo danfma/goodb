@@ -181,7 +181,7 @@ public sealed class DiagnosticPositionTests
             )
             .Single(x => x.Id == "ORM100");
 
-        await Assert.That(Place(found)).IsEqualTo("schema/b.goql 1:25+4");
+        await Assert.That(Place(found)).IsEqualTo("schema/b.goql 1:8+4");
     }
 
     [Test]
