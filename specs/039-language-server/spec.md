@@ -4,8 +4,8 @@
 
 `goodb-language-server` (`src/Goodb.LanguageServer`) speaks LSP over its standard streams and shows, while a file is
 written, the diagnostics that the build would report: of the schema and the units of each project with an open file, of
-its migrations and of their lock. It also answers the semantic tokens of `.goql` files, which color each name by what it
-is. It does nothing else yet.
+its migrations and of their lock. It also answers, for `.goql` files, the semantic tokens, which color each name by what
+it is, where a name is declared, and what there is to show of it. It does nothing else yet.
 
 It is a native AOT executable, and the .NET tool `Goodb.LanguageServer` (one package for each platform, and `any` for
 the rest). It uses `Goodb.Language` and neither Roslyn nor MSBuild: `ProjectCheck.Run` for schema and units,
@@ -72,6 +72,28 @@ The result of a diagnosis is the snapshot that every request reads. A request is
 - In Zed the tokens have the styles of the tree-sitter queries (`semantic_token_rules.json`), and the user turns them on
   with `"semantic_tokens": "combined"`. `tooling/docs/editor-integration.md` has the table.
 
+## Definition and hover
+
+`textDocument/definition` and `textDocument/hover`, for `.goql` files; migrations have neither yet. Both read the same
+index of names as the tokens: the name at the position, or else the one that ends there.
+
+- A definition is where the declared name stands, in the same file or another of the project, open or not. A name that
+  no file declares (a value type, a function, an annotation, a word of a collection) or that was not resolved answers
+  `null`. No unit is used by another in the language, so a unit is only its own declaration.
+- A hover shows the declaration as it is written, what it is, the comments directly above it, and for a parameter, a
+  `let`, a `with` and the alias of a row its type; for a query or mutation its method in C#; for a member its columns.
+  What the parsers say the text of is shown whole, a unit up to its parameters; a lambda parameter and a member of a
+  result are shown by what they are alone.
+- The column of a member is the one of the tables that the DDL creates. A member of a trait or of an abstract entity has
+  one in each table that holds it. A collection of entities has none of its own: the hover names the column of its
+  elements that points back.
+- The signature comes from the code that the generator writes it with (`UnitSignature`). A unit with an error has none.
+- The text of a declaration is read again from its file when it is asked for, so a check keeps nothing of the files
+  that are not open.
+- A hover is markdown for a client that offers it in `textDocument.hover.contentFormat`, and else plain text. What a
+  file wrote is never read as markdown.
+- Over a file with a syntax error, both answer for what was read.
+
 ## Transport
 
 The server keeps its own reading and writing of messages. `StreamJsonRpc` 2.26.154 was measured on `linux-arm64`: it
@@ -113,13 +135,14 @@ run by hand, on a machine at rest.
 |---|---|
 | `initialize`, the executable started directly | 50 ms |
 | An edit until its problem, project of the conformance tests | 100 ms |
+| A definition or a hover, after the edit before it is diagnosed, same project | 20 ms |
 | The executable | 10 MB |
 
 ## Slices that follow, in this order
 
 1. Diagnostics (done).
 2. The symbols of the project.
-3. Go to definition and hover, over the index of names that the tokens already use.
+3. Go to definition and hover (done, for `.goql` files).
 4. Semantic tokens (done, for `.goql` files).
 5. Migrations.
 6. Find references.
