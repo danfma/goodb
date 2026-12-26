@@ -31,3 +31,14 @@ entity Badge {
 }
 
 create entity Note { id: Int @primary; ticket: Ticket; }
+
+create module vault;
+
+create entity Shelf { id: Int @primary; }
+
+create entity Upload {
+  id: Int @primary;
+  digest: Bytes @unique;
+  previous: Bytes?;
+  shelf: Shelf;
+}

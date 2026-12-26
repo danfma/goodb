@@ -57,3 +57,10 @@ public sealed class TicketStateConverter : IDatabaseConverter<TicketState, strin
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
         };
 }
+
+public sealed class DigestConverter : IDatabaseConverter<Digest, byte[]>
+{
+    public static Digest FromDatabase(byte[] value) => Digest.From(value);
+
+    public static byte[] ToDatabase(Digest value) => value.ToBytes();
+}

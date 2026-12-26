@@ -1,0 +1,57 @@
+# Features 045 and 054: a type of the user whose base is Bytes.
+module vault;
+
+scalar Digest extending Bytes @csharp("Goodb.UserTypes.Domain.Digest", converter: "Goodb.UserTypes.Persistence.DigestConverter");
+
+entity Shelf {
+  id: Int @primary;
+  uploads: Set<Upload>;
+}
+
+entity Upload {
+  id: Int @primary;
+  digest: Digest @unique;
+  previous: Digest?;
+  shelf: Shelf;
+}
+
+mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
+
+mutation add_upload(id: Int, digest: Digest, shelf: Int) {
+  insert Upload u {
+    u.id = id
+    u.digest = digest
+    u.shelf = shelf
+  } returning u
+}
+
+mutation follow(id: Int, previous: Digest) {
+  update Upload u where u.id == id set { u.previous = previous }
+}
+
+# What the update returns is bound, and goes back as a parameter.
+mutation succeed(id: Int, next: Int, digest: Digest) {
+  with written = (update Upload u where u.id == id set { u.digest = digest } returning u.digest)
+  update Upload u where u.id == next set { u.previous = written }
+}
+
+query upload_by_digest(digest: Digest) { from u in Upload where u.digest == digest select u }
+
+query uploads_of(digests: List<Digest>) {
+  from u in Upload
+  where u.digest in digests
+  order by u.id
+  select u
+}
+
+query previous_or(fallback: Digest) {
+  from u in Upload
+  order by u.id
+  select { u.id  digest = u.previous ?? fallback  size = u.digest.Length }
+}
+
+query shelf_uploads(id: Int) {
+  from s in Shelf
+  where s.id == id
+  select s { id, uploads: { id, digest, previous } }
+}

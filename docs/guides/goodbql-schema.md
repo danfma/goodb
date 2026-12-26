@@ -557,7 +557,7 @@ entity Attachment {
   no element of a [collection of values](#collections-of-values). C# compares a `byte[]` by reference, so a lookup by it in
   memory would miss. `@unique` works.
 - **The generated records compare references.** Two results with the same bytes are not `Equals`; compare them with
-  `SequenceEqual`.
+  `SequenceEqual`, or give a `scalar` over `Bytes` a [type of your own](#types-of-your-own-in-c) that compares by content.
 - In a collection of a shape, SQLite sends the rows as JSON, which holds no bytes: each value travels as twice its size in
   hexadecimal text and is decoded as it is read. PostgreSQL sends an array of `bytea`.
 
