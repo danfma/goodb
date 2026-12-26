@@ -1261,6 +1261,13 @@ public class CreateTests
         await Assert.That(Place("create entity M {")).IsBetween(0, run);
         await Assert.That(Place("create entity Apart {")).IsGreaterThan(run);
 
+        await Assert
+            .That(text)
+            .Contains(
+                "# Nothing here runs by itself: the SQL also creates the tables of these new entities, with their\n"
+                    + "# keys: N, M."
+            );
+
         int Place(string statement) => text.IndexOf(statement, StringComparison.Ordinal);
     }
 

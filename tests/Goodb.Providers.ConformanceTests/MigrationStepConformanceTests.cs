@@ -127,6 +127,25 @@ public sealed class MigrationStepConformanceTests
             .IsEquivalentTo(["1|x|3", "2|a|0"]);
     }
 
+    // 'AppliesAsync' holds the catalog to the schema: a rule that only the replay still has would be told there.
+    [Test]
+    [Arguments("add @unique(a, b, name: \"u\");", "add @unique(a, b, name: \"u\");")]
+    [Arguments("alter @unique(name: \"u\") a: Int;", "alter @unique(name: \"u\") a: Int;")]
+    [Arguments("add @check(a < b, name: \"u\");", "add @check(a < b, name: \"u\");")]
+    [Arguments("add @unique(a, b, name: \"u\");", "add @unique(b, a, name: \"u\");")]
+    [Arguments("add @unique(a, b, name: \"u\");", "add @unique(a, b, name: \"w\");")]
+    public async Task A_constraint_removed_by_its_name_and_said_again_is_there(
+        string first,
+        string again
+    )
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create entity E { @primary id: Int; a: Int; b: Int; }",
+            $"alter entity E {{ {first} }}",
+            $"alter entity E {{ remove constraint \"u\"; {again} }}"
+        );
+    }
+
     [Test]
     public async Task A_collection_of_values_is_added_kept_and_restored_over_rows()
     {

@@ -143,6 +143,14 @@ internal sealed class MigrationRecorder(
             return Refused($"{found.FileName.Name.Value} is already recorded.");
         }
 
+        if (ProblemOfRecording(found, reading.Records) is { } problem)
+        {
+            return Refused(
+                $"{found.FileName.Label} cannot come next in this history: {problem}. Mark first the migrations it "
+                    + "needs; forget those that need it, and mark them after it."
+            );
+        }
+
         await RecordAsync(held.Session, history, [found], RecordedBy.Marked, cancellationToken)
             .ConfigureAwait(false);
 
@@ -189,6 +197,22 @@ internal sealed class MigrationRecorder(
                 Notes = ["Nothing of the database was changed but its history."],
             }
             : Refused($"{name} is not recorded.");
+    }
+
+    // An order that 'apply' would refuse is not recorded. A history with a name that no file has is for 'apply' to refuse.
+    private string? ProblemOfRecording(
+        ReadMigration migration,
+        IReadOnlyList<HistoryRecord> records
+    )
+    {
+        var known = directory.Files.Select(x => x.FileName.Name).ToHashSet();
+
+        return records.All(x => known.Contains(x.Name))
+            ? DatabaseOrder.ProblemAfter(
+                directory,
+                records.Select(x => x.Name).Append(migration.FileName.Name)
+            )
+            : null;
     }
 
     // What 'apply' refuses for what the files say is not recorded either.

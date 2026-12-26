@@ -13,6 +13,7 @@ namespace Goodb.Migrations.Authoring.Planning;
 internal sealed class DeclareBlock
 {
     private readonly List<Statement> _statements = [];
+    private readonly List<QualifiedEntityName> _created = [];
 
     /// <summary>Adds a statement of one line about an entity, written with the name that the block reads it by.</summary>
     /// <param name="entity">The entity.</param>
@@ -24,11 +25,25 @@ internal sealed class DeclareBlock
     public void Alter(QualifiedEntityName entity, IReadOnlyList<ChangeLine> changes) =>
         Block(entity, name => $"alter entity {name}", changes);
 
+    /// <summary>Adds a <c>create entity</c>: its table is one more thing that the SQL of the person has to make.</summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="head">What stands before the block, given the name that the block reads the entity by.</param>
+    /// <param name="members">What the block holds.</param>
+    public void Create(
+        QualifiedEntityName entity,
+        Func<string, string> head,
+        IReadOnlyList<ChangeLine> members
+    )
+    {
+        _created.Add(entity);
+        Block(entity, head, members);
+    }
+
     /// <summary>Adds a statement over an entity that has a block.</summary>
     /// <param name="entity">The entity.</param>
     /// <param name="head">What stands before the block, given the name that the block reads the entity by.</param>
     /// <param name="changes">What the block holds.</param>
-    public void Block(
+    private void Block(
         QualifiedEntityName entity,
         Func<string, string> head,
         IReadOnlyList<ChangeLine> changes
@@ -58,8 +73,17 @@ internal sealed class DeclareBlock
         {
             "# create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`",
             "# if every database already has it (see `migration mark`).",
-            "declare {",
         };
+
+        if (_created.Count > 0)
+        {
+            lines.Add(
+                "# Nothing here runs by itself: the SQL also creates the tables of these new entities, with their"
+            );
+            lines.Add($"# keys: {string.Join(", ", _created.Select(x => NameIn(module, x)))}.");
+        }
+
+        lines.Add("declare {");
 
         foreach (var statement in _statements)
         {
@@ -70,16 +94,12 @@ internal sealed class DeclareBlock
         migration.AddVerbatim(module, lines);
     }
 
-    // Names of another module than the one the block stands in are written with theirs.
-    private static IEnumerable<string> Lines(string module, Statement statement)
-    {
-        var name =
-            statement.Entity.Module == module
-                ? statement.Entity.Entity
-                : statement.Entity.ToString();
+    private static IEnumerable<string> Lines(string module, Statement statement) =>
+        statement.Lines(NameIn(module, statement.Entity));
 
-        return statement.Lines(name);
-    }
+    // Names of another module than the one the block stands in are written with theirs.
+    private static string NameIn(string module, QualifiedEntityName entity) =>
+        entity.Module == module ? entity.Entity : entity.ToString();
 
     private sealed record Statement(
         QualifiedEntityName Entity,

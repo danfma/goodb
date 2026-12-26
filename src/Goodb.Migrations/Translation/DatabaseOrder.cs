@@ -1,6 +1,7 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Translation;
@@ -21,8 +22,7 @@ internal static class DatabaseOrder
         IReadOnlyList<HistoryRecord> records
     )
     {
-        var byName = directory.Files.ToDictionary(x => x.FileName.Name);
-        var recorded = records.Select(x => byName[x.Name]).ToList();
+        var recorded = FilesOf(directory, records.Select(x => x.Name));
         var pending = directory.Files.Except(recorded).ToList();
         var order = recorded.Concat(pending).ToList();
 
@@ -49,6 +49,32 @@ internal static class DatabaseOrder
         }
 
         return Pending(replayed, pending, WarningsOf(directory, order));
+    }
+
+    /// <summary>Why a database could not get the rest after these, in this order, or null when it could.</summary>
+    /// <param name="directory">The migrations of the files.</param>
+    /// <param name="recorded">The names its history would have, in order; each has a file.</param>
+    public static string? ProblemAfter(
+        TranslatedDirectory directory,
+        IEnumerable<MigrationName> recorded
+    )
+    {
+        var first = FilesOf(directory, recorded);
+        var order = first.Concat(directory.Files.Except(first)).ToList();
+
+        return order.SequenceEqual(directory.Files)
+            ? null
+            : ProblemOf(directory, directory.Replay(order));
+    }
+
+    private static List<ReadMigration> FilesOf(
+        TranslatedDirectory directory,
+        IEnumerable<MigrationName> names
+    )
+    {
+        var byName = directory.Files.ToDictionary(x => x.FileName.Name);
+
+        return [.. names.Select(x => byName[x])];
     }
 
     private static PendingMigrations Pending(

@@ -43,8 +43,8 @@ internal static class ConstraintComparison
 
         foreach (var (_, name) in origins.RemovedByName.Where(x => x.Entity == after.Id))
         {
-            // One that another takes the place of is renamed to that one's name.
-            if (staying.Any(x => IsNamed(x.Before, name) && x.Before.Name != x.After.Name))
+            // One that says what another is to say stays: under its name, or renamed to that one's.
+            if (staying.Any(x => IsNamed(x.Before, name)))
             {
                 continue;
             }

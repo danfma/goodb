@@ -812,6 +812,9 @@ declare {
 }
 ```
 
+Nothing in the block runs by itself. When it also creates an entity, because a reference in it points there, a comment
+names the tables that the SQL has to make.
+
 A new entity whose table is that of a kept one is `ORM236`.
 
 ## Warnings and errors over existing rows
@@ -1004,7 +1007,8 @@ The client gives each statement the time limit of its connection (`Command Timeo
 which a large index or table needs raised.
 
 Over a history that cannot be read (`ORM246`) `status` says `Diverged`, and nothing of what is pending.
-`mark --applied` refuses a migration that is recorded, and `mark --forget` one that is not, both with `ORM250`;
+`mark --applied` refuses a migration that is recorded, one that would give the history an order that does not replay (what
+it needs is marked first), and `mark --forget` one that is not recorded, all with `ORM250`;
 `--forget` takes the name of a migration that no file has.
 
 `status` without a connection reports drift and the state of the files, which is what CI needs. It ends with 1 when

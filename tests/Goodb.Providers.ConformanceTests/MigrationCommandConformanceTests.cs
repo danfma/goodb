@@ -266,11 +266,38 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That((await recorder.ForgetAsync("base")).Refusal?.Code).IsEqualTo("ORM250");
 
         // A record whose file is gone is forgotten by its name.
-        await recorder.MarkAppliedAsync("add_a");
+        await recorder.MarkAppliedAsync("base");
+        await Assert.That((await recorder.MarkAppliedAsync("add_a")).Refusal).IsNull();
 
         var without = new MigrationRecorder(Directory(("base", Base)), database.DataSource, "1");
 
         await Assert.That((await without.ForgetAsync("add_a")).Refusal).IsNull();
+    }
+
+    [Test]
+    public async Task A_mark_is_refused_where_the_history_would_not_replay()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
+        var recorder = new MigrationRecorder(directory, database.DataSource, "1");
+
+        var early = await recorder.MarkAppliedAsync("add_a");
+
+        await Assert.That(early.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(early.Refusal!.Message).Contains("0002_add_a cannot come next");
+
+        // 'add_b' does not need 'add_a', so the history may have it first.
+        await Assert.That((await recorder.MarkAppliedAsync("base")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("add_b")).Refusal).IsNull();
+        await Assert.That((await recorder.MarkAppliedAsync("add_a")).Refusal).IsNull();
+
+        var status = await new MigrationStatusReader(directory).ReadAsync(
+            database.DataSource,
+            null
+        );
+
+        await Assert.That(status.Divergences).IsEmpty();
+        await Assert.That(status.Pending).IsEmpty();
     }
 
     [Test]

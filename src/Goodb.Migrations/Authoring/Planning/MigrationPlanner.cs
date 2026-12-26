@@ -313,7 +313,7 @@ internal sealed class MigrationPlanner
 
         foreach (var entity in created)
         {
-            _declare.Block(entity.QualifiedName, name => Head(entity, name), Members(entity));
+            _declare.Create(entity.QualifiedName, name => Head(entity, name), Members(entity));
         }
 
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))
