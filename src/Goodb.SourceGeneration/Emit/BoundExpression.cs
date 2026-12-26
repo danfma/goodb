@@ -10,7 +10,7 @@ internal static class BoundExpression
     public static string Of(SqlBind bind) =>
         bind.Input switch
         {
-            // The writer stores by the type it infers, and what is bound may be narrower: an Int for a Decimal.
+            // The writer stores by the type it infers, which is that of the map whatever the type of what is bound.
             MapKeyInput x => $"({ClrTypeOf(x.Type)}){One(x.Value, x.Type)}",
             MapValueInput x => $"({ClrTypeOf(x.Type)}){One(x.Value, x.Type)}",
             var input => ValueCollectionType.Of(bind.Type.Name) is { } collection
