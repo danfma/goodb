@@ -20,10 +20,7 @@ public sealed class ReferenceJoinKeyTests
     [Test]
     [Arguments(SeveralColumns, new string[0])]
     [Arguments(NoKey, new[] { "ORM166", "ORM098" })]
-    public async Task A_filter_through_a_reference_needs_a_key(
-        string target,
-        string[] expected
-    )
+    public async Task A_filter_through_a_reference_needs_a_key(string target, string[] expected)
     {
         var diagnostics = Diagnose(
             target,

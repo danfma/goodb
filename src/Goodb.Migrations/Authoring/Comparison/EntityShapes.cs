@@ -81,7 +81,12 @@ internal static class EntityShapes
                     ? new EquatableArray<KeptPart>([
                         .. targets
                             .ColumnsOf(reference, convention)
-                            .Select(x => new KeptPart(x.Column, x.Referenced, x.DslType)),
+                            .Select(x => new KeptPart(
+                                x.Column,
+                                x.Referenced,
+                                x.DslType,
+                                x.KeyProperty
+                            )),
                     ])
                     : new EquatableArray<KeptPart>([]),
         };

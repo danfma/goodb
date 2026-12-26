@@ -151,6 +151,7 @@ ORM333  | GoodbQL | Error    | Optional collection of values
 ORM340  | GoodbQL | Error    | Key that leads back to itself
 ORM341  | GoodbQL | Error    | One column name for several columns
 ORM342  | GoodbQL | Error    | Several columns where one value is expected
+ORM343  | GoodbQL | Error    | Entity named as the key type of another
 ORM370  | GoodbQL | Error    | Invalid function declaration
 ORM371  | GoodbQL | Error    | Function name taken
 ORM372  | GoodbQL | Error    | Unknown function

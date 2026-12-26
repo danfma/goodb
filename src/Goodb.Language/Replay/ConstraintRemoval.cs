@@ -203,15 +203,14 @@ internal sealed class ConstraintRemoval
     }
 
     private bool IsNamed(ConstraintModel constraint, PropertyModel? owner, string name) =>
-        MemberDeclarations.IsSameName(Model.NameOf(constraint, owner, Targets, Database.Convention), name);
+        MemberDeclarations.IsSameName(
+            Model.NameOf(constraint, owner, Targets, Database.Convention),
+            name
+        );
 
     private string? ForeignKeyNamed(string name) =>
         ForeignKeys
-            .Named(
-                Model,
-                Targets,
-                Database.Convention
-            )
+            .Named(Model, Targets, Database.Convention)
             .FirstOrDefault(x => MemberDeclarations.IsSameName(x.Name, name))
             .Member;
 

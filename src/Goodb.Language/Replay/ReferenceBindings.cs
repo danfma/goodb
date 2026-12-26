@@ -59,72 +59,48 @@ internal sealed class ReferenceBindings : IReferenceBindings
             ? target
             : null;
 
-    public IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner)
+    public IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner) =>
+        Following(
+            EntityColumns
+                .ToOne(owner.Model)
+                .Select(x => TargetOf(owner, x.Name))
+                .OfType<ReplayedEntity>()
+        );
+
+    public ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model)
+    {
+        var direct = EntityColumns
+            .ToOne(model)
+            .Select(x =>
+                TargetOf(owner, x.Name) is { } bound && bound.Name == x.TargetEntity ? bound
+                : owner.Module.Entities.TryGetValue(x.TargetEntity, out var named) ? named
+                : null
+            )
+            .OfType<ReplayedEntity>();
+
+        // The owner stands as it is written, which a reference to itself reads.
+        return ReferenceTargets.Of([
+            model,
+            .. Following(direct).Where(x => x != owner).Select(x => x.Model),
+        ]);
+    }
+
+    private List<ReplayedEntity> Following(IEnumerable<ReplayedEntity> direct)
     {
         var reached = new List<ReplayedEntity>();
-        var pending = new Queue<ReplayedEntity>();
-
-        Enqueue(owner, EntityColumns.ToOne(owner.Model));
+        var seen = new HashSet<ReplayedEntity>();
+        var pending = new Queue<ReplayedEntity>(direct);
 
         while (pending.Count > 0)
         {
             var target = pending.Dequeue();
 
-            if (reached.Contains(target))
+            if (!seen.Add(target))
             {
                 continue;
             }
 
             reached.Add(target);
-            var key = EntityColumns.KeyMemberNames(target.Model);
-            Enqueue(target, EntityColumns.ToOne(target.Model).Where(x => key.Contains(x.Name)));
-        }
-
-        return reached;
-
-        void Enqueue(ReplayedEntity from, IEnumerable<ReferenceModel> references)
-        {
-            foreach (var reference in references)
-            {
-                if (TargetOf(from, reference.Name) is { } target)
-                {
-                    pending.Enqueue(target);
-                }
-            }
-        }
-    }
-
-    public ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model)
-    {
-        var declared = new List<EntityModel> { model };
-        var reached = new HashSet<ReplayedEntity>();
-        var pending = new Queue<ReplayedEntity>();
-
-        foreach (var reference in EntityColumns.ToOne(model))
-        {
-            var bound = TargetOf(owner, reference.Name);
-
-            if (bound?.Name == reference.TargetEntity)
-            {
-                pending.Enqueue(bound);
-            }
-            else if (owner.Module.Entities.TryGetValue(reference.TargetEntity, out var named))
-            {
-                pending.Enqueue(named);
-            }
-        }
-
-        while (pending.Count > 0)
-        {
-            var target = pending.Dequeue();
-
-            // The owner stands as it is written, which a reference to itself reads.
-            if (target == owner || !reached.Add(target))
-            {
-                continue;
-            }
-
-            declared.Add(target.Model);
             var key = EntityColumns.KeyMemberNames(target.Model);
 
             foreach (var part in EntityColumns.ToOne(target.Model))
@@ -136,7 +112,7 @@ internal sealed class ReferenceBindings : IReferenceBindings
             }
         }
 
-        return ReferenceTargets.Of(declared);
+        return reached;
     }
 
     public IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target) =>

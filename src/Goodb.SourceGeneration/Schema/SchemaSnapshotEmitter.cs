@@ -1,5 +1,5 @@
-using System.Linq;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -189,7 +189,9 @@ internal static class SchemaSnapshotEmitter
 
         if (referenced.Count > 1)
         {
-            marks.Add($"MoreColumns = new {ListT}<string> {{ {string.Join(", ", referenced.Skip(1))} }}");
+            marks.Add(
+                $"MoreColumns = new {ListT}<string> {{ {string.Join(", ", referenced.Skip(1))} }}"
+            );
         }
 
         return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";

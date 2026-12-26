@@ -137,7 +137,7 @@ internal sealed class MigrationStatusReader(
             .. state.Entities.Select(x => $"entity {x.Module}.{x.Entity.Name}, since {x.Since}"),
             .. state.Columns.Select(x =>
                 $"column {string.Join(", ", x.Parts.Select(y => y.Column))} of {x.Module}.{x.Entity} "
-                    + $"(member {x.Member}), since {x.Since}"
+                + $"(member {x.Member}), since {x.Since}"
             ),
         ];
 }

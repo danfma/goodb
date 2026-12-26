@@ -162,9 +162,7 @@ internal static class MemberDeclarations
         }
 
         var columns = constraint
-            .Targets.SelectMany(x =>
-                entity.Has(x) ? entity.ColumnsOf(x, targets, convention) : [x]
-            )
+            .Targets.SelectMany(x => entity.Has(x) ? entity.ColumnsOf(x, targets, convention) : [x])
             .ToList();
 
         return ConstraintNames.OfEntity(constraint.Kind, table, columns);

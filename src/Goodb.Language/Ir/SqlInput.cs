@@ -14,9 +14,9 @@ internal abstract record SqlInput;
 /// <summary>A parameter of the unit.</summary>
 /// <param name="Name">The name it is declared with.</param>
 /// <param name="ReadsValue">
-/// <param name="Part">The property of the composite key it holds that is bound; null for a value.</param>
 /// Whether what is bound is the value that an optional parameter of a value type holds, which its clause has made sure of.
 /// </param>
+/// <param name="Part">The property of the composite key it holds that is bound; null for a value.</param>
 internal sealed record ParameterInput(string Name, bool ReadsValue, ReferenceKeyPart? Part = null)
     : SqlInput;
 
@@ -144,5 +144,4 @@ internal sealed record SqlBind(
 
 /// <summary>One property of a composite key that a parameter or a binding holds (040).</summary>
 /// <param name="Property">The property of the key type.</param>
-/// <param name="IsNullConditional">Whether the key may be null where its part is written to an optional column.</param>
-internal sealed record ReferenceKeyPart(string Property, bool IsNullConditional = false);
+internal sealed record ReferenceKeyPart(string Property);

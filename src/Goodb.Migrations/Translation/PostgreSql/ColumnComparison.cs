@@ -37,22 +37,27 @@ internal sealed class ColumnComparison
 
     public IReadOnlyList<ColumnPair> Pairs => _pairs;
 
-    // The column of the member that held the same part of the key, under the name that the part had then.
+    // The column of the member that held the same part of the key. A part is the members it is read through, under the
+    // names they had then; without them, as for a kept column, it is the column of the same name.
     private PhysicalColumn? Counterpart(string member, PhysicalColumn column)
     {
         var columns = _before.Columns.Where(x => x.Member == member).ToList();
-        var same = columns.FirstOrDefault(x => x.Part == column.Part);
 
-        if (same is not null || column.Part.Length == 0)
+        if (column.Part.Length == 0)
         {
-            return same;
+            return columns.FirstOrDefault(x => x.Part.Length == 0);
         }
 
-        var target = _after.ForeignKeys.FirstOrDefault(x => x.Member == column.Member)?.TargetId;
+        if (column.Path.Count == 0 || columns.Any(x => x.Path.Count == 0))
+        {
+            return columns.FirstOrDefault(x => x.Definition.Name == column.Definition.Name);
+        }
 
-        return target is { } id && _origins.Before(new(id, column.Part)) is { } part
-            ? columns.FirstOrDefault(x => x.Part == part)
-            : null;
+        var path = column.Path.Select(x => (x.Entity, Member: _origins.Before(x))).ToList();
+
+        return columns.FirstOrDefault(x =>
+            x.Path.Select(y => (y.Entity, Member: (string?)y.Member)).SequenceEqual(path)
+        );
     }
 
     // A member that stays and is held by other columns than it was: nothing says what the new ones hold.
@@ -68,7 +73,11 @@ internal sealed class ColumnComparison
             var held = _before.Columns.Count(x => x.Member == was);
             var paired = _pairs.Count(x => x.After.Member == member.Key);
 
-            if (held > 0 && (held > 1 || member.Count() > 1) && (paired < held || paired < member.Count()))
+            if (
+                held > 0
+                && (held > 1 || member.Count() > 1)
+                && (paired < held || paired < member.Count())
+            )
             {
                 return $"'{member.Key}' is held by other columns than it was; write it with 'declare'";
             }

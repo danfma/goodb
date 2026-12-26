@@ -1,0 +1,3 @@
+module app;
+@primary(a, b) entity Slot { a: Int; b: Int; }
+entity SlotKey { id: Int @primary; }

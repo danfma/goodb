@@ -109,6 +109,53 @@ public sealed class CompositeReferenceMigrationConformanceTests
             .IsEquivalentTo(["10|1|2", "11|2|1"]);
     }
 
+    // Each column follows the member of the key that it holds, whatever names are passed around.
+    [Test]
+    public async Task Parts_of_a_key_that_exchange_their_names_take_their_values_with_them()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, seat_column, seat_row FROM hall.ticket ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    // The names of the columns differ from those of the members, at both levels of a part of a part.
+    [Test]
+    public async Task A_part_of_a_part_of_a_key_is_followed_through_its_renames()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module hall;
+            create @primary(rowNumber, column) entity Seat { rowNumber: Int; column: Int; }
+            create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
+            create entity CheckIn { id: Int @primary; booking: Booking; }
+            """,
+            "sql { INSERT INTO hall.seat (row_number, \"column\") VALUES (1, 2); "
+                + "INSERT INTO hall.booking (seat_row_number, seat_column, day) VALUES (1, 2, 3); "
+                + "INSERT INTO hall.check_in (id, booking_seat_row_number, booking_seat_column, booking_day) "
+                + "VALUES (7, 1, 2, 3) }",
+            "alter entity Seat { rename rowNumber to seatNumber; }",
+            "alter entity Booking { rename seat to place; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, booking_place_seat_number, booking_place_column, booking_day FROM hall.check_in"
+                )
+            )
+            .IsEquivalentTo(["7|1|2|3"]);
+    }
+
     [Test]
     public async Task A_kept_reference_leaves_its_columns_and_comes_back_to_them()
     {

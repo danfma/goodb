@@ -1,6 +1,6 @@
 using System.Linq;
-using Goodb.SourceGeneration;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 

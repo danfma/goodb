@@ -227,7 +227,9 @@ internal sealed class ChainDeclaration
         // The keys first, which the references are pointed at.
         foreach (var table in _after)
         {
-            var references = table.ForeignKeys.Select(x => x.Definition.Columns[0].Column).ToHashSet();
+            var references = table
+                .ForeignKeys.Select(x => x.Definition.Columns[0].Column)
+                .ToHashSet();
 
             foreach (var column in table.Columns.Select(x => x.Definition))
             {
@@ -406,7 +408,8 @@ internal sealed class ChainDeclaration
     }
 
     private static string CandidatesOf(PhysicalTable table, ColumnDef column) =>
-        table.ForeignKeys.FirstOrDefault(x => x.Definition.Columns[0].Column == column.Name) is { } key
+        table.ForeignKeys.FirstOrDefault(x => x.Definition.Columns[0].Column == column.Name)
+            is { } key
             ? ChainFill.CandidatesOf(
                 Renderer.QualifyTable(key.Definition.References),
                 key.Definition.Columns[0].Referenced

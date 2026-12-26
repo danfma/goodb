@@ -771,7 +771,7 @@ entity Reservation {
 - **Optional.** `?` makes every column optional, and a `check` keeps them all null or all set.
 - **`@column`** names one column, so it cannot be written on such a reference (`ORM341`). `@check` cannot name it (`ORM342`).
 - **C#.** The entity holds `SlotRow` and `SlotColumn`. An entity with a composite key is equal by all of its parts, and
-  has a `readonly record struct` for the key: `GetAsync<Slot>(new SlotKey(3, 4))`.
+  has a `readonly record struct` for the key: `GetAsync<Slot>(new SlotKey(3, 4))`. No entity of the namespace can have that name (`ORM343`).
 
 A query compares, reads and writes the reference as a whole; see
 [references to a composite key](queries-and-mutations.md#references-to-a-composite-key).

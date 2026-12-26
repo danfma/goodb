@@ -13,7 +13,8 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class CompositeKeyReferenceTests
 {
-    private const string Key = "@primary(a, b) entity K { a: Int; b: String; us: Set<U>(owner: k); }";
+    private const string Key =
+        "@primary(a, b) entity K { a: Int; b: String; us: Set<U>(owner: k); }";
 
     private const string Referring = "entity U { id: Int @primary; k: K; other: K?; n: Int; }";
 
@@ -25,7 +26,9 @@ public sealed class CompositeKeyReferenceTests
     [Arguments("@primary(k, n)", "k: K; n: Int;")]
     public async Task A_reference_to_a_composite_key_is_accepted(string annotations, string members)
     {
-        var key = annotations.StartsWith("@primary", StringComparison.Ordinal) ? "" : "id: Int @primary; ";
+        var key = annotations.StartsWith("@primary", StringComparison.Ordinal)
+            ? ""
+            : "id: Int @primary; ";
 
         var result = Run(
             $"@primary(a, b) entity K {{ a: Int; b: String; }}\n{annotations} entity U {{ {key}{members} }}"
@@ -98,7 +101,9 @@ public sealed class CompositeKeyReferenceTests
             $"{Key}\n@check(k != other) entity U {{ id: Int @primary; k: K; other: K; }}"
         );
 
-        await Assert.That(result.Diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM342"]);
+        await Assert
+            .That(result.Diagnostics.Select(x => x.Id).Distinct())
+            .IsEquivalentTo(["ORM342"]);
     }
 
     [Test]
@@ -109,7 +114,9 @@ public sealed class CompositeKeyReferenceTests
         var diagnostic = result.Diagnostics.Single();
 
         await Assert.That(diagnostic.Id).IsEqualTo("ORM341");
-        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).Contains("2 columns");
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("2 columns");
         // Line 3 of the file, at the name of the target.
         await Assert.That(diagnostic.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(2);
     }
@@ -127,19 +134,26 @@ public sealed class CompositeKeyReferenceTests
 
     [Test]
     [Arguments("@primary(a, n) entity K { a: K; n: Int; }")]
-    [Arguments("@primary(a, n) entity K { a: L; n: Int; }\n@primary(k, n) entity L { k: K; n: Int; }")]
+    [Arguments(
+        "@primary(a, n) entity K { a: L; n: Int; }\n@primary(k, n) entity L { k: K; n: Int; }"
+    )]
     public async Task A_key_that_leads_back_to_itself_is_a_build_error(string entities)
     {
         var result = Run($"{entities}\nentity U {{ id: Int @primary; k: K; }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM340"]);
+        await Assert
+            .That(result.Diagnostics.Select(x => x.Id).Distinct())
+            .IsEquivalentTo(["ORM340"]);
     }
 
     [Test]
     [Arguments("entity Inner { x: Int; }", "without a primary key")]
     [Arguments("", "without a primary key")]
-    public async Task A_key_with_a_part_that_leads_to_no_key_cannot_be_held(string inner, string why)
+    public async Task A_key_with_a_part_that_leads_to_no_key_cannot_be_held(
+        string inner,
+        string why
+    )
     {
         var result = Run(
             $"@primary(o, n) entity K {{ o: Inner; n: Int; }} {inner}\nentity U {{ id: Int @primary; k: K; }}"
@@ -168,7 +182,10 @@ public sealed class CompositeKeyReferenceTests
         );
 
         var result = await Task.Run(
-                () => Run($"{chain} entity C{length} {{ id: Int @primary; }} entity U {{ id: Int @primary; k: C0; }}"),
+                () =>
+                    Run(
+                        $"{chain} entity C{length} {{ id: Int @primary; }} entity U {{ id: Int @primary; k: C0; }}"
+                    ),
                 token
             )
             .WaitAsync(token);
@@ -181,6 +198,70 @@ public sealed class CompositeKeyReferenceTests
                     .Any(x => x.Contains("more than 32 columns", StringComparison.Ordinal))
             )
             .IsTrue();
+    }
+
+    // Each value of a key is checked before the first statement of a mutation, and bound by the one that writes it.
+    [Test]
+    public async Task A_key_with_date_and_time_parts_compiles()
+    {
+        const string Schema = """
+            module app;
+            @primary(at, local) entity K { at: DateTime; local: LocalDateTime; }
+            entity U { id: Int @primary; k: K?; other: K?; }
+            """;
+
+        const string Units =
+            "mutation m(k: K) { update U u where u.id == 1 set { u.k = k, u.other = k } } "
+            + "query q(k: optional K) { from u in U where u.k == k when k select u }";
+
+        await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_key_of_the_entity_of_that_name_in_another_module_is_not_written()
+    {
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/one.goql",
+                    "module one;\n@primary(a, b) entity K { a: Int; b: Int; }\nentity U { id: Int @primary; k: K; }"
+                ),
+                new TestAdditionalText(
+                    "schema/two.goql",
+                    "module two;\n@primary(a, b) entity K { a: Int; b: Int; }\n"
+                        + "mutation m(k: K) { update one::U u where u.id == 1 set { u.k = k } }"
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task An_entity_cannot_take_the_name_of_a_key_type()
+    {
+        var result = Run(
+            "@primary(a, b) entity K { a: Int; b: Int; }\nentity KKey { id: Int @primary; }"
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM343"]);
+    }
+
+    // As 'u.k' is not, of an entity with a key of one member.
+    [Test]
+    public async Task A_part_that_refers_to_a_key_of_one_member_is_not_compared_as_a_whole()
+    {
+        const string Schema =
+            "entity P { id: Int @primary; }\n@primary(p, n) entity K { p: P; n: Int; }\n"
+            + "entity U { id: Int @primary; k: K; }\n";
+
+        var whole = Run(Schema + "query q(p: Int) { from u in U where u.k.p == p select u }");
+        var named = Run(Schema + "query q(p: Int) { from u in U where u.k.p.id == p select u }");
+
+        await Assert.That(whole.Diagnostics).IsNotEmpty();
+        await Assert.That(named.Diagnostics).IsEmpty();
     }
 
     private static GeneratorDriverRunResult Run(string declarations) =>
