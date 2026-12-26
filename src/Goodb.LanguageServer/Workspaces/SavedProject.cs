@@ -1,3 +1,4 @@
+using System.Text;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Projects;
 
@@ -82,13 +83,16 @@ internal sealed class SavedProject
             return;
         }
 
-        if (ReadAgain(uri.Path) is { } read)
+        // A file that is listed by another spelling of its name stays under the one that is listed.
+        var path = ListedSpellingOf(uri.Path)?.Path ?? uri.Path;
+
+        if (ReadAgain(path) is { } read)
         {
-            _files[uri] = read;
+            _files[read.Uri] = read;
         }
         else
         {
-            _files.Remove(uri);
+            _files.Remove(DocumentUri.OfFile(path));
         }
     }
 
@@ -128,6 +132,11 @@ internal sealed class SavedProject
 
         foreach (var document in open)
         {
+            if (ListedSpellingOf(document.Uri.Path) is { } listed)
+            {
+                documents.Remove(listed);
+            }
+
             documents.Remove(document.Uri);
             documents.Add(document.Uri, document);
         }
@@ -143,6 +152,47 @@ internal sealed class SavedProject
             [.. judged],
             cancellationToken
         );
+    }
+
+    // The name under which the listing has a file that the disk also answers to under this one: macOS takes an accent
+    // written in one code point or in two for the same name, and an editor may write it otherwise than the disk lists it.
+    // The disk is asked, not the names normalized: with invariant globalization they cannot be.
+    private DocumentUri? ListedSpellingOf(string path)
+    {
+        if (_files.ContainsKey(DocumentUri.OfFile(path)))
+        {
+            return null;
+        }
+
+        // Only what may be the same name has the disk asked, which is at every analysis.
+        var candidates = _files.Keys.Where(x => MayBeOneName(x.Path, path)).ToList();
+
+        if (candidates.Count == 0 || _store.Read(path).Text is not { } text)
+        {
+            return null;
+        }
+
+        return candidates
+            .Where(x => _store.Read(x.Path).Text == text)
+            .Select(x => (DocumentUri?)x)
+            .FirstOrDefault();
+    }
+
+    // Folder by folder, the same name, or one that the disk may take for the same: only its case or what is not ASCII
+    // may differ.
+    private static bool MayBeOneName(string listed, string named)
+    {
+        var listedNames = listed.Split(Path.DirectorySeparatorChar);
+        var names = named.Split(Path.DirectorySeparatorChar);
+
+        return listedNames.Length == names.Length
+            && listedNames
+                .Zip(names)
+                .All(x =>
+                    string.Equals(x.First, x.Second, StringComparison.OrdinalIgnoreCase)
+                    || !Ascii.IsValid(x.First)
+                    || !Ascii.IsValid(x.Second)
+                );
     }
 
     // Its open documents are answered with nothing: judged alone they would be told of names that the project declares.
