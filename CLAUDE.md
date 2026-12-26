@@ -39,8 +39,9 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
 **Feature 039 – Language Server** (`specs/039-language-server/spec.md`): `goodb-language-server` shows the diagnostics
-of the build while `.goql` files and migrations are written, from `ProjectCheck.Run` and `MigrationCheck.Run`; no rule
-is written in it, and it says no less than the generator in the projects whose settings it reads. The Zed extension
+of the build while `.goql` files and migrations are written, from `ProjectCheck.Run` and `MigrationCheck.Run`; in
+`.goql` files it also answers semantic tokens, definition and hover from the `NameIndex` that `ProjectCheck.Run` fills.
+No rule is written in it, and it says no less than the generator in the projects whose settings it reads. The Zed extension
 starts it; `tooling/language-server` smokes and measures it.
 
 **Feature 035 – Alias and Trait** (`specs/035-alias-and-trait/spec.md`): `alias Name = Type;` is another name for a type,

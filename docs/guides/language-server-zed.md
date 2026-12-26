@@ -1,7 +1,9 @@
 # The language server in Zed
 
-It shows the diagnostics of the build in `.goql` files and migrations while they are written, and colors the names of
-`.goql` files by what they are.
+It shows the diagnostics of the build in `.goql` files and migrations while they are written. In `.goql` files it also
+colors the names by what they are, goes to the declaration of a name (**editor: go to definition**) and shows what
+there is to know of it under the cursor (**editor: hover**): the declaration, the column of a member, the type of a
+`let`, the C# signature of a query or mutation.
 
 Nothing of it is published yet, so both the server and the extension come from a clone of the repository.
 
