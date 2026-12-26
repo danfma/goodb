@@ -27,7 +27,7 @@ alter entity app.User { add fax: String?; rename mail to email; keep notes; drop
 //                                                                          ^ keyword.control
 //                                                                               ^ variable.other.property
 //                                                                                         ^ entity.name.function.decorator
-//                                                                                                ^ variable.other
+//                                                                                                ^ variable.other.property
 //                                                                                                       ^ keyword.control
 //                                                                                                              ^ keyword.control
 //                                                                                                                          ^ string.quoted.double

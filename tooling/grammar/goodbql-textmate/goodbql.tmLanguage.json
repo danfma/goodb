@@ -173,7 +173,7 @@
         },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*",
-          "name": "variable.other.goodbql"
+          "name": "variable.other.property.goodbql"
         },
         {
           "include": "#operator"
@@ -561,7 +561,7 @@
         },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*=>)",
-          "name": "variable.parameter.goodbql"
+          "name": "variable.other.goodbql"
         },
         {
           "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.))?",
@@ -602,7 +602,7 @@
               "name": "keyword.control.goodbql"
             },
             "2": {
-              "name": "variable.other.goodbql"
+              "name": "variable.other.constant.goodbql"
             }
           }
         },
@@ -633,6 +633,20 @@
                   "name": "entity.name.type.goodbql"
                 }
               ]
+            }
+          }
+        },
+        {
+          "match": "\\b(order)\\s+(by)\\s+(?!(?:not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            },
+            "3": {
+              "name": "variable.parameter.goodbql"
             }
           }
         },
@@ -709,7 +723,18 @@
           }
         },
         {
-          "match": "\\b(where|select|returning|distinct|by|on)\\s+(?!(?:distinct|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "match": "\\b(where|by|on)\\s+(?!(?:distinct|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(select|returning|distinct)\\s+(?!(?:distinct|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -737,7 +762,7 @@
           "patterns": [
             {
               "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
-              "name": "variable.other.goodbql"
+              "name": "variable.parameter.goodbql"
             },
             {
               "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[]|\\?(?![.?])|,|:(?!:))\\s*(?!(?:true|false|not|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
@@ -746,7 +771,7 @@
                   "name": "keyword.operator.goodbql"
                 },
                 "2": {
-                  "name": "variable.other.goodbql"
+                  "name": "variable.parameter.goodbql"
                 }
               }
             }
@@ -814,7 +839,7 @@
         },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*=>)",
-          "name": "variable.parameter.goodbql"
+          "name": "variable.other.goodbql"
         },
         {
           "match": "(?<=[A-Za-z0-9_])\\s*(:)(?!:)\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\.)",
@@ -842,7 +867,7 @@
           "patterns": [
             {
               "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
-              "name": "variable.other.goodbql"
+              "name": "variable.parameter.goodbql"
             },
             {
               "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[])\\s*(?!(?:true|false|not|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
@@ -851,7 +876,7 @@
                   "name": "keyword.operator.goodbql"
                 },
                 "2": {
-                  "name": "variable.other.goodbql"
+                  "name": "variable.parameter.goodbql"
                 }
               }
             }

@@ -15,7 +15,7 @@ query user_by_email(email: String, limit: optional Int) {
 #       ^ variable.other
 #         ^ variable.other.property
 #               ^ keyword.operator
-#                  ^ variable.other
+#                  ^ variable.parameter
 #                             ^ variable.other.property
 #                                  ^ entity.name.function
 #                                           ^ string.quoted.double
@@ -43,7 +43,7 @@ group users {
 #                             ^ entity.name.type
     with first = (insert User n { overwrite id = id })
 #   ^ keyword.control
-#        ^ variable.other
+#        ^ variable.other.constant
 #                 ^ keyword.control
 #                        ^ entity.name.type
 #                             ^ variable.other
@@ -74,12 +74,12 @@ query members(minimum: Int) {
   where w?.address.city == "x" && score > minimum
 #          ^ variable.other.property
 #                  ^ variable.other.property
-#                                 ^ variable.other
+#                                 ^ variable.parameter
   select a { title, points = score, tags: label, ids: writer.id, writer: { name } }
 #        ^ variable.other
 #            ^ variable.other.property
 #                   ^ variable.other.property
-#                            ^ variable.other
+#                            ^ variable.parameter
 #                                   ^ variable.other.property
 #                                         ^ variable.other.property
 #                                                     ^ variable.other.property
@@ -96,4 +96,46 @@ mutation change(name: String) {
 #                                                 ^ variable.other.property
 #                                                      ^ keyword.operator
 #                                                             ^ variable.other.property
+}
+
+mutation add_book(isbn: String, author: Long) {
+#                 ^ variable.parameter
+#                               ^ variable.parameter
+  insert Book b {
+#             ^ variable.other
+    b.isbn = isbn
+#   ^ variable.other
+#     ^ variable.other.property
+#            ^ variable.parameter
+    b.author = author
+#     ^ variable.other.property
+#              ^ variable.parameter
+  }
+  returning b
+# ^ keyword.control
+#           ^ variable.other
+}
+
+query search(statuses: List<String>, text: optional String, offset: optional Int) {
+  from b in Book
+  where b.title.Contains(text) when text
+#         ^ variable.other.property
+#               ^ entity.name.function
+#                        ^ variable.parameter
+#                                   ^ variable.parameter
+  where b.status in statuses && b.title like "The %"
+#                ^ keyword.control
+#                   ^ variable.parameter
+#                            ^ keyword.operator
+#                                       ^ keyword.operator.word
+  where (from r in b.reviews where r.stars > offset).Any(r => r.words > offset)
+#                                            ^ variable.parameter
+#                                                        ^ variable.other
+#                                                             ^ variable.other
+#                                                                       ^ variable.parameter
+  skip offset when offset
+#      ^ variable.parameter
+#                  ^ variable.parameter
+  select b
+#        ^ variable.other
 }

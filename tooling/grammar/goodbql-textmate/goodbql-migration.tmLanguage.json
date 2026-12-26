@@ -173,7 +173,7 @@
         },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*",
-          "name": "variable.other.goodbql"
+          "name": "variable.other.property.goodbql"
         },
         {
           "include": "#operator"

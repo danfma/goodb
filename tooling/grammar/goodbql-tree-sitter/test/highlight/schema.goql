@@ -49,3 +49,13 @@ abstract entity Owned { }
 #                                ^ property
 #                                      ^ keyword
 }
+
+@check(starts < ends && (price > 0 || !free))
+#      ^ property
+#               ^ property
+#                        ^ property
+#                                      ^ property
+entity Offer {
+  @check(value > 0) price: Int;
+#        ^ property
+}

@@ -29,10 +29,10 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | `like` | `keyword.operator.word` |
 | Entity, trait, custom scalar and alias, where declared and where used; the record of `into` | `entity.name.type` |
 | Built-in type (`String`, `Int`, `Uuid`, …) | `storage.type` |
-| Field: declared member, member after a dot, field of a shape, target of an assignment, name of an option or of an annotation's argument | `variable.other.property` |
-| Parameter: its declaration; its name after `skip`, `take`, `when` and `in`, and before `=>` | `variable.parameter` |
-| Local variable of `let`, where declared | `variable.other.constant` |
-| Alias of a row, `with` binding, module name, and a name alone in an expression (a parameter or a `let` used there) | `variable.other` |
+| Field: declared member, member after a dot, field of a shape, target of an assignment, name of an option or of an annotation's argument, name in a `@check` | `variable.other.property` |
+| Parameter: its declaration, and a name alone in an expression (a parameter, or a `let` or `with` used there) | `variable.parameter` |
+| Local variable of `let` and `with`, where declared | `variable.other.constant` |
+| Alias of a row, the name before `=>`, module name | `variable.other` |
 | Unit (`query`, `mutation`) and method (`.Contains(…)`, `.Sum(…)`) | `entity.name.function` |
 | `std::now` | `support.function.builtin` |
 | Group | `entity.name.namespace` |
@@ -42,15 +42,22 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | `postgres`, `sqlite` of a `sql` block | `support.constant.dialect` |
 | Embedded SQL, between the braces of a `sql` block | `meta.embedded.block.sql`, with the SQL grammar's own scopes |
 
-A TextMate grammar reads by syntax, one line at a time. A name alone in an expression is `variable.other` whether it names
-a parameter or a `let`: only a language server can tell. What is cut between lines may be read wrong, for example:
+A TextMate grammar reads by syntax, one line at a time. A name alone in an expression is `variable.parameter` whether it
+names a parameter or a `let`: only a language server can tell. What is cut between lines may be read wrong, for example:
 
 - a declaration cut between its word and its name, such as `entity` or `insert` alone on a line;
 - `from u` with `in User` on the next line;
 - in a shape or an assignment block, a bare name on the line after the operator or the `:` of a choice that takes it,
   which is read as a field;
-- a parameter on the line after `when a &&`;
+- a parameter on the line after `when a &&`, or after the `:` of a choice;
 - `rename module sales` with `to commerce` on the next line.
+
+## Colors: the captures of the Tree-sitter queries
+
+Zed reads `highlights.scm`. The names of values (parameters, `let` and `with`) are `variable.special` there, and
+`variable.parameter` where a theme has no color for that: the One themes that come with Zed give `variable.parameter` the red
+of `property`, so a parameter would look like a field. Aliases of rows are `variable`. The language server is to tell a
+parameter from a `let`.
 
 ## Repository Viewers (GitHub, GitLab, etc.)
 

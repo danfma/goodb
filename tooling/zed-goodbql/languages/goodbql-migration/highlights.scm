@@ -7,6 +7,16 @@
 ; Generic identifier fallback
 (identifier) @variable
 
+; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use.
+(argument (expression (identifier) @property))
+(argument (expression (_ (expression (identifier) @property))))
+(argument (expression (_ (expression (_ (expression (identifier) @property))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))))))
+(argument (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (_ (expression (identifier) @property))))))))))))))))
+
 ; Keywords
 [
   "module"
@@ -43,6 +53,8 @@
 
 ; Operators
 (binary_operator) @operator
+((binary_operator) @keyword
+  (#eq? @keyword "like"))
 "!" @operator
 "=" @operator
 "?" @operator

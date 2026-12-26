@@ -5,3 +5,8 @@
 # 'r.name' as two names of an error; TextMate still reads what follows a dot as a member.
 tooling/grammar/fixtures/recovery.goqm:name:variable:property:1
 tooling/grammar/goodbql-migration-tree-sitter/test/highlight/recovery.goqm:name:variable:property:1
+
+# A condition of 500 terms, which tests a limit of the compiler. A query cannot ask for a name at any depth, so past eight
+# operators the names of a '@check' are not told from others by tree-sitter.
+tests/Goodb.Language.Tests/Replay/Schemas/Goodb.Providers.ConformanceTests.goqm:n:variable:property:494
+tests/Goodb.Providers.ConformanceTests/schema/nesting.goql:n:value:property:494
