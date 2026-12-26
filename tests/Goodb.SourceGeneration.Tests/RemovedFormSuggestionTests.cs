@@ -411,6 +411,8 @@ public sealed class RemovedFormSuggestionTests
     [Arguments("@max_length(3) o: Int concurrency;", "@max_length")]
     [Arguments("a: Int; b: Int { annotation column(\"a\"); }", "@column")]
     [Arguments("a: Set<E?> { }", "Set<E?>")]
+    [Arguments("a: Int { annotation column(\"b\"); } b: Int;", "@column")]
+    [Arguments("@column(\"b\") a: Int; b: Int;", "@column")]
     public async Task What_is_refused_beside_the_old_form_is_not_suggested(
         string members,
         string suggestion
@@ -421,6 +423,19 @@ public sealed class RemovedFormSuggestionTests
 
         await Assert.That(removed).DoesNotContain(suggestion);
         await Assert.That(removed).Contains("once what else is wrong");
+    }
+
+    [Test]
+    public async Task A_table_that_the_entity_has_already_is_not_suggested_again()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; @table(\"t\") entity E db(\"u\") {{ {Id} }}"
+        );
+
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain("@table(\"u\")");
+        await Assert.That(removed).Contains("one '@table', as the declaration takes it once");
     }
 
     [Test]

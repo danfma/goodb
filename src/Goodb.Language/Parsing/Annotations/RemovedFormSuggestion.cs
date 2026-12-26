@@ -25,11 +25,13 @@ internal sealed record RemovedFormSuggestion(
     /// <summary>The diagnostics, without the text of each suggestion that would be refused.</summary>
     /// <param name="diagnostics">What is told of the file.</param>
     /// <param name="suggestions">The declarations that an <c>ORM105</c> of it writes anew.</param>
-    /// <param name="alsoWrong">What is wrong with the file that is told later.</param>
+    /// <param name="namesCollide">
+    /// Whether column names are refused, which is told of one of the two members alone: no text is suggested then.
+    /// </param>
     public static IReadOnlyList<DiagnosticInfo> Held(
         IReadOnlyList<DiagnosticInfo> diagnostics,
         IReadOnlyList<RemovedFormSuggestion> suggestions,
-        IEnumerable<DiagnosticInfo> alsoWrong
+        bool namesCollide
     )
     {
         if (suggestions.Count == 0)
@@ -38,25 +40,25 @@ internal sealed record RemovedFormSuggestion(
         }
 
         var errors = diagnostics
-            .Concat(alsoWrong)
             .Where(x => x.IsError && x.Descriptor != DiagnosticDescriptors.RemovedDeclarationSyntax)
             .Select(x => x.Location)
             .OfType<LocationInfo>()
             .ToList();
 
-        return [.. diagnostics.Select(x => Held(x, suggestions, errors))];
+        return [.. diagnostics.Select(x => Held(x, suggestions, errors, namesCollide))];
     }
 
     private static DiagnosticInfo Held(
         DiagnosticInfo diagnostic,
         IReadOnlyList<RemovedFormSuggestion> suggestions,
-        IReadOnlyList<LocationInfo> errors
+        IReadOnlyList<LocationInfo> errors,
+        bool namesCollide
     )
     {
         var isRefused =
             diagnostic.Descriptor == DiagnosticDescriptors.RemovedDeclarationSyntax
             && suggestions.FirstOrDefault(x => x.Reported == diagnostic.Location) is { } suggestion
-            && errors.Any(suggestion.Writes);
+            && (namesCollide || errors.Any(suggestion.Writes));
 
         return isRefused
             ? diagnostic with

@@ -15,12 +15,24 @@ internal static class ReplacementText
     }
 
     /// <summary>In the place of the <c>db("…")</c> of an entity.</summary>
-    public static string OfTable(string entity, bool isAbstract, string? table, string? schema) =>
+    /// <param name="entity">The name of the entity.</param>
+    /// <param name="isAbstract">Whether it is abstract.</param>
+    /// <param name="table">The table that the old form names, if it does.</param>
+    /// <param name="schema">The schema that it names, if it does.</param>
+    /// <param name="isNamedBefore">Whether an <c>@table</c> names the table as well.</param>
+    public static string OfTable(
+        string entity,
+        bool isAbstract,
+        string? table,
+        string? schema,
+        bool isNamedBefore
+    ) =>
         (table, schema) switch
         {
             // It has no table of its own, so the name there said nothing and '@table' would be refused.
             _ when isAbstract => $"'abstract entity {entity}'",
             (null, _) => $"'entity {entity}'",
+            _ when isNamedBefore => "one '@table', as the declaration takes it once",
             (_, null) => $"'@table(\"{table}\")' before 'entity {entity}'",
             _ => $"'@table(\"{table}\", schema: \"{schema}\")' before 'entity {entity}'",
         };

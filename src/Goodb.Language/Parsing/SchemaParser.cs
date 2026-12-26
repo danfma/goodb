@@ -417,7 +417,11 @@ internal sealed class SchemaParser
         var (table, schema) =
             kind == EntityKind.Trait
                 ? default
-                : ParseRemovedTable(name, kind == EntityKind.Abstract);
+                : ParseRemovedTable(
+                    name,
+                    kind == EntityKind.Abstract,
+                    [.. annotations, .. afterName]
+                );
 
         if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
         {
@@ -505,7 +509,11 @@ internal sealed class SchemaParser
     }
 
     // The `db("table")` or `db("schema", "table")` that '@table' replaced.
-    private (string? Table, string? Schema) ParseRemovedTable(string entity, bool isAbstract)
+    private (string? Table, string? Schema) ParseRemovedTable(
+        string entity,
+        bool isAbstract,
+        IReadOnlyList<Annotation> annotations
+    )
     {
         if (RemovedDatabaseName.Read(_tokens, most: 2) is not { } removed)
         {
@@ -515,10 +523,12 @@ internal sealed class SchemaParser
         var table = removed.Names.Count > 0 ? removed.Names[removed.Names.Count - 1] : null;
         var schema = removed.Names.Count > 1 ? removed.Names[0] : null;
 
+        var isNamedBefore = annotations.Any(x => x.Name == AnnotationCatalog.Table);
+
         ReportRemoved(
             removed.Location,
             "db(…)",
-            ReplacementText.OfTable(entity, isAbstract, table, schema)
+            ReplacementText.OfTable(entity, isAbstract, table, schema, isNamedBefore)
         );
 
         return (table, schema);

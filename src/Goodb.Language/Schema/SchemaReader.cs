@@ -105,17 +105,14 @@ internal static class SchemaReader
             );
         }
 
-        var written = RemovedFormSuggestion.Held(
-            diagnostics,
-            parse.Suggestions,
-            alsoWrong: parse.Suggestions.Count == 0 || parse.LeavesMembersOut
-                ? []
-                : ColumnNameRules.Problems(
-                    parse.Entities,
-                    ReferenceTargets.Of(parse.Entities),
-                    convention
-                )
-        );
+        var namesCollide =
+            parse.Suggestions.Count > 0
+            && !parse.LeavesMembersOut
+            && ColumnNameRules
+                .Problems(parse.Entities, ReferenceTargets.Of(parse.Entities), convention)
+                .Any();
+
+        var written = RemovedFormSuggestion.Held(diagnostics, parse.Suggestions, namesCollide);
 
         return new SchemaModel(
             parse.ModuleName,
