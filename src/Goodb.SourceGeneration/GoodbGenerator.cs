@@ -29,13 +29,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var goqlTexts = context.AdditionalTextsProvider.Where(static text =>
-            text.Path.EndsWith(".goql", StringComparison.Ordinal)
+            text.Path.EndsWith(ProjectCheck.Extension, StringComparison.Ordinal)
         );
 
         // The Link of each file that has one, which says where a file from outside of the project folder belongs.
         var links = context
             .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
+                text.Path.EndsWith(ProjectCheck.Extension, StringComparison.Ordinal)
                 || MigrationDirectoryFile.IsOne(text.Path)
             )
             .Combine(context.AnalyzerConfigOptionsProvider)
@@ -191,13 +191,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
                 // types it.
-                var refPkDslTypes = EntityColumns.KeyTypes(schema.Reachable);
+                var targets = ReferenceTargets.Of(schema.Reachable);
 
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
                 // no type and no table.
                 foreach (
                     var (entity, createTable) in DatabaseLowering.TablesOf(
                         schema,
+                        targets,
                         generatorConfig.Naming
                     )
                 )
@@ -206,7 +207,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)
                             .HintName(shared),
-                        EntityEmitter.Emit(@namespace, entity, refPkDslTypes)
+                        EntityEmitter.Emit(@namespace, entity, targets.KeyTypes)
                     );
 
                     productionContext.AddSource(
