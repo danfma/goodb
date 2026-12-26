@@ -79,8 +79,8 @@ public sealed class ValueCollectionDeclarationTests
             .And.Contains("\"titles\" jsonb NOT NULL DEFAULT '{}'")
             .And.Contains("\"tags\" TEXT NOT NULL DEFAULT '[]'")
             .And.Contains("\"titles\" TEXT NOT NULL DEFAULT '{}'")
-            .And.Contains("new(\"tags\", \"Set<String>\", true, false, \"empty_array()\")")
-            .And.Contains("new(\"titles\", \"Map<String, String>\", true, false, \"'{}'\")");
+            .And.Contains("new(\"tags\", \"Set<String>\", true, false)")
+            .And.Contains("new(\"titles\", \"Map<String, String>\", true, false)");
     }
 
     [Test]

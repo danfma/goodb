@@ -148,6 +148,26 @@ public sealed class MigrationStepConformanceTests
     }
 
     [Test]
+    public async Task Entities_that_refer_to_each_other_are_dropped()
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create entity A { id: Int @primary; b: B?; } create entity B { id: Int @primary; a: A?; }",
+            "alter entity A { keep b; } alter entity B { keep a; }",
+            "drop entity A; drop entity B;"
+        );
+    }
+
+    [Test]
+    public async Task Tables_whose_schema_and_name_read_alike_are_told_apart()
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create @table(\"c\", schema: \"a.b\") entity X { id: Int @primary; } "
+                + "create @table(\"b.c\", schema: \"a\") entity Y { id: Int @primary; }",
+            "alter entity X { add added: Int?; }"
+        );
+    }
+
+    [Test]
     public async Task A_collection_of_values_is_added_kept_and_restored_over_rows()
     {
         await using var database = await AppliesAsync(

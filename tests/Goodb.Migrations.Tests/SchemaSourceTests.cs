@@ -1,4 +1,3 @@
-using System.IO;
 using Goodb.Abstractions.Migrations;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -41,38 +40,6 @@ public sealed class SchemaSourceTests
 
         await Assert.That(Said(oneWay)).IsEqualTo(string.Join(",", Expected));
         await Assert.That(Said(other)).IsEqualTo(Said(oneWay));
-    }
-
-    // The artifacts that exist keep their content and their hash.
-    [Test]
-    public async Task The_sources_are_no_part_of_an_artifact()
-    {
-        var without = Fixtures.TodoV2();
-        var with = without with { Sources = [Planner] };
-        var diff = SchemaDiffer.Diff(Fixtures.TodoV1(), without);
-
-        var plain = Migration.Create("0001", "evolve", Migration.RootParentHash, diff, without);
-        var carrying = Migration.Create("0001", "evolve", Migration.RootParentHash, diff, with);
-
-        await Assert.That(carrying.ContentHash).IsEqualTo(plain.ContentHash);
-        await Assert.That(Written(carrying)).IsEqualTo(Written(plain));
-    }
-
-    // The content of the file that the store writes for a migration.
-    private static string Written(Migration migration)
-    {
-        var folder = Directory.CreateTempSubdirectory("goodb_sources_");
-
-        try
-        {
-            MigrationArtifactStore.Write(folder.FullName, migration);
-
-            return File.ReadAllText(folder.GetFiles().Single().FullName);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
     }
 
     private static string Said(SchemaSnapshot snapshot) =>

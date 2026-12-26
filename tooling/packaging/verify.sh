@@ -215,9 +215,15 @@ step "A migration, created by the installed tool"
 # As the guide says: from a folder below the one of nuget.config.
 (cd "$work/Planner" && dotnet tool install Goodb.Tool --prerelease --tool-path "$work/tools")
 (cd "$work/Planner" && "$work/tools/goodb" migration create --name init)
-grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migration does not have the schema"
+grep -q 'email: String;' "$work/Planner/migrations/0001_init.goml" || fail "the migration does not have the schema"
 (cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
   fail "a second migration found changes"
+# The type of a column is written by Goodb.Language, one for each database.
+for provider in postgres:UUID sqlite:TEXT; do
+  (cd "$work/Planner" && "$work/tools/goodb" migration script --provider "${provider%:*}") >"$work/script.sql"
+  grep -qi "\"id\" ${provider#*:}" "$work/script.sql" ||
+    { cat "$work/script.sql"; fail "the tool did not write the table for ${provider%:*}"; }
+done
 
 step "The language server, as a native tool of the project"
 # What `dotnet pack` leaves names a package for each system; the one of this system is packed here, as a release does on
@@ -384,10 +390,17 @@ EOF
 
 build Books
 [[ $(dotnet "$work/Books/bin/Release/net10.0/Books.dll") == "Entry Account" ]] || fail "the library's schema is missing"
+# The naming convention of the application reaches the generator for the application, not for the library, and one
+# folder of migrations is of one convention.
+if (cd "$work/Books" && "$work/tools/goodb" migration create --name init >"$work/books.log" 2>&1); then
+  fail "the tool wrote one migration for two naming conventions"
+fi
+grep -q 'ORM234' "$work/books.log" || { cat "$work/books.log"; fail "the tool refused for another reason than ORM234"; }
+replace "$work/Ledger/Ledger.csproj" '<Nullable>' '<GoodbNamingConvention>verbatim</GoodbNamingConvention><Nullable>'
 (cd "$work/Books" && "$work/tools/goodb" migration create --name init)
-# The naming convention of the application reaches the generator for the application, not for the library.
-grep -q '"Memo"' "$work/Books/migrations/0001_init.json" || fail "GoodbNamingConvention did not reach the generator"
-grep -q '"owner"' "$work/Books/migrations/0001_init.json" || fail "the schema of the library is not in the migration"
+(cd "$work/Books" && "$work/tools/goodb" migration script --provider postgres) >"$work/books.sql"
+grep -q '"Memo"' "$work/books.sql" || fail "GoodbNamingConvention did not reach the tool"
+grep -q '"Owner"' "$work/books.sql" || fail "the schema of the library is not in the migration"
 
 step "A library that only has a schema: no engine, no driver, and one file left out"
 project Domain Library "$(package Goodb.Abstractions)$(package Goodb.SourceGeneration)" \
@@ -416,29 +429,16 @@ build Shop
   fail "the application does not have the schema of the library"
 
 step "The migration engine by itself, published with Native AOT"
-project Migrator Exe "$(package Goodb.Migrations)" "<PublishAot>true</PublishAot>"
-cat >"$work/Migrator/Program.cs" <<'EOF'
-using Goodb.Abstractions.Migrations;
-using Goodb.Abstractions.Providers;
-using Goodb.Migrations;
-
-var table = new TableSnapshot("app", "users", [new ColumnSnapshot("id", "Uuid", true, true, null)], []);
-var folder = Directory.CreateTempSubdirectory().FullName;
-var created = MigrationRunner.Create(new SchemaSnapshot(1, ["app"], [table]), folder, "init");
-
-Console.Write(MigrationRunner.DryRun(created.Migration!, DialectId.PostgreSql));
-Console.Write(MigrationRunner.DryRun(created.Migration!, DialectId.Sqlite));
-Directory.Delete(folder, recursive: true);
-EOF
+# It has no public type: the whole of it, and of the language, is kept, so that the publish looks at all of it.
+roots='<TrimmerRootAssembly Include="Goodb.Migrations" /><TrimmerRootAssembly Include="Goodb.Language" />'
+project Migrator Exe "$(package Goodb.Migrations)$roots" "<PublishAot>true</PublishAot>"
+echo 'Console.WriteLine("kept");' >"$work/Migrator/Program.cs"
 build Migrator
 dotnet publish "$work/Migrator" -c Release -r "$rid" -o "$work/aot-migrator" -nodeReuse:false | tee "$work/publish-migrator.log"
 if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-migrator.log"; then
   fail "the publish of the migration engine has warnings"
 fi
-"$work/aot-migrator/Migrator" >"$work/migrator.log"
-# The type of a column is written by Goodb.Language, one for each database.
-grep -qi '"id" uuid' "$work/migrator.log" && grep -qi '"id" text' "$work/migrator.log" ||
-  { cat "$work/migrator.log"; fail "the engine did not write the table for both databases"; }
+[[ $("$work/aot-migrator/Migrator") == "kept" ]] || fail "the native program that has the engine did not run"
 
 step "Migrations that the project does not list"
 project Moving Library "$(package Goodb.Abstractions)$(package Goodb.SourceGeneration)"
