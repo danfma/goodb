@@ -45,9 +45,6 @@ internal sealed class PlanningContext(
     /// </summary>
     public bool IsUnreadable { get; set; }
 
-    /// <summary>Where the <c>into</c> of each query in parentheses that a member of the result was planned from is.</summary>
-    public HashSet<LocationInfo> PlannedTargets { get; } = [];
-
     /// <summary>The caller's values that must not be negative.</summary>
     public List<QueryParameter> NonNegative { get; } = [];
 

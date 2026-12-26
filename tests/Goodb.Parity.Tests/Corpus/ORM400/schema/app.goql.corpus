@@ -1,0 +1,4 @@
+module app;
+
+entity P { id: Int @primary; name: String; parent: P?; children: Bag<P>(owner: parent); }
+query q() { from p in P select p { children: name into Does.Not.Exist } }

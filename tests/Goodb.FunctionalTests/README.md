@@ -29,14 +29,15 @@ dotnet test tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj --treenode-
 
 ```text
 Domain/      GoodbQL (.goql)      for the modules + user-owned records
-             → generated namespaces Goodb.FunctionalTests.Domain.Todo / .Scheduling / .Sales
+             → generated namespaces Goodb.FunctionalTests.Domain.Todo / .Scheduling
 Infra/       one shared PostgreSQL Testcontainers fixture → namespace ...Infra
 UseCases/
   Todo/        the [Test] demonstrations for the Todo domain        → ...UseCases.Todo
   Scheduling/  the [Test] demonstrations for the Scheduling domain  → ...UseCases.Scheduling
-  Sales/       queries that fill, through 'into', the types of Goodb.FunctionalTests.Sales,
-               a project with no reference to Goodb
 ```
+
+`Goodb.FunctionalTests.Reservations`, beside this project, is a domain with no reference to Goodb, which a query of the
+scheduling module fills through `into`.
 
 Each domain is a separate GoodbQL **module** (its own DB schema), so both apply to one database
 without table collisions. `Infra/PostgresFixture` starts the container once for the whole assembly.

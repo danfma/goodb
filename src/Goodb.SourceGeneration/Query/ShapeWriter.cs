@@ -179,15 +179,11 @@ internal static class ShapeWriter
         );
     }
 
-    // A record has its comparer in a class, and a type of the user in a field.
-    private static string Instance(string record, string element) =>
-        element == record ? KeyComparer.InstanceOf(record) : KeyComparer.FieldOf(record);
-
     // A member that stands alone is the key, and compares as its type does. The class that compares records is written
     // beside the reader that gives it to the set.
     private static string Comparer(CollectionReaderPlan reader, string element) =>
-        reader.ComparesByKey
-            ? Instance(reader.Record, element)
+        reader.Comparer is { } comparer
+            ? KeyComparer.InstanceOf(comparer)
             : $"{EqualityComparer}<{element}>.Default";
 
     // The length of an array of arrays goes into the first brackets.

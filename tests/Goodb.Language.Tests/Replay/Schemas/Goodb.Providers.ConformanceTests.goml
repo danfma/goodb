@@ -291,6 +291,24 @@ create entity Probe {
 }
 create entity Counted { id: Int @primary; text: String; n: Int; price: Decimal; }
 
+create module dispatch;
+
+create entity Addressee { id: Int @primary; name: String; aliases: Set<String>; }
+create entity Crate { id: Int @primary; }
+create entity Dispatch {
+  id: Int @primary;
+  code: String;
+  addressee: Addressee;
+  referrer: Addressee?;
+}
+create entity DispatchLine { id: Int @primary; quantity: Int; dispatch: Dispatch; }
+create entity DispatchStop { id: Int @primary; position: Int; dispatch: Dispatch; }
+create entity DispatchRemark { id: Int @primary; text: String; dispatch: Dispatch; }
+create @unique(dispatch, name)
+entity DispatchMark { id: Int @primary; name: String; dispatch: Dispatch; }
+create @primary(crate, number)
+entity DispatchSlot { number: Int; crate: Crate; dispatch: Dispatch; }
+
 create module documents;
 
 create @check(body != "{\"banned\": true, \"why\": \"it's a test\"}")

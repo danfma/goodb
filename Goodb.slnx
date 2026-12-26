@@ -20,7 +20,7 @@
     <Project Path="tests/Goodb.Benchmarks.PostgreSql/Goodb.Benchmarks.PostgreSql.csproj" />
     <Project Path="tests/Goodb.Core.Tests/Goodb.Core.Tests.csproj" />
     <Project Path="tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj" />
-    <Project Path="tests/Goodb.FunctionalTests.Sales/Goodb.FunctionalTests.Sales.csproj" />
+    <Project Path="tests/Goodb.FunctionalTests.Reservations/Goodb.FunctionalTests.Reservations.csproj" />
     <Project Path="tests/Goodb.Language.AotSmokeTests/Goodb.Language.AotSmokeTests.csproj" />
     <Project Path="tests/Goodb.Language.Tests/Goodb.Language.Tests.csproj" />
     <Project Path="tests/Goodb.LanguageServer.Tests/Goodb.LanguageServer.Tests.csproj" />

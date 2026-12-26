@@ -18,12 +18,15 @@ public sealed class IntoShapeTests
           customer: Customer;
           referrer: Customer?;
           items: Set<Item>;
+          spares: Set<Spare>;
           steps: List<Step>(order: [position]);
           notes: Bag<Note>;
           labels: Map<String, Label>(key: name);
         }
 
         entity Item { id: Int @primary; quantity: Int; order: Order; }
+
+        entity Spare { id: Int @primary; quantity: Int; order: Order; }
 
         entity Step { id: Int @primary; position: Int; order: Order; }
 
@@ -191,7 +194,7 @@ public sealed class IntoShapeTests
         var units = Query("select o { items: { id, quantity } into Domain.Item }");
 
         await Assert.That(Errors(units, $"namespace Domain;\n{type}")).IsEmpty();
-        await Assert.That(Generated(units)).Contains("a.Id.Equals(b.Id)");
+        await Assert.That(Generated(units)).Contains("a.Id!.Equals(b.Id!)");
     }
 
     [Test]
@@ -228,7 +231,7 @@ public sealed class IntoShapeTests
             """
             select o {
                 items: { id, quantity } into Domain.Item,
-                others = (from i in o.items select i { id, quantity } into Domain.Item)
+                spares: { id, quantity } into Domain.Item
               }
             """
         );
@@ -343,12 +346,58 @@ public sealed class IntoShapeTests
     [Arguments(
         "where (from i in o.items select i { id } into Domain.Item).Count() > 0\n  select o { id }"
     )]
+    [Arguments("select { n = (from i in o.items select i { order: { code } into A.B }).Count() }")]
+    [Arguments(
+        "let unread = (from i in o.items select i { order: { code } into A.B })\n  select { id = o.id }"
+    )]
     public async Task Into_in_a_query_that_builds_no_member_of_the_result_is_refused(string rest)
     {
         var diagnostics = Diagnostics(Query(rest));
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM401 ");
+    }
+
+    [Test]
+    public async Task A_refused_into_that_two_members_read_is_said_once()
+    {
+        var units = Query(
+            """
+            let codes = (from i in o.items select i.id into Domain.Item)
+              select { one = codes, other = codes }
+            """
+        );
+
+        await Assert.That(Diagnostics(units)).Count().IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_key_that_the_type_declares_as_nullable_gives_no_warning()
+    {
+        const string schema = """
+            module app;
+
+            entity Box { id: Int @primary; tags: Set<Tag>(key: code); }
+
+            @unique(box, code)
+            entity Tag { id: Int @primary; code: String; box: Box; }
+            """;
+
+        var units = """
+            query boxes() {
+              from b in Box
+              select b { tags: { code } into Domain.Tag }
+            }
+            """;
+
+        var warnings = GeneratedCodeCompilation.Errors(
+            $"{schema}\n{units}",
+            "#nullable enable\nnamespace Domain; public sealed record Tag(string? Code);",
+            "CS8602",
+            "CS8604"
+        );
+
+        await Assert.That(warnings).IsEmpty();
     }
 
     [Test]

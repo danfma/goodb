@@ -19,6 +19,13 @@ internal static class GeneratedCodeCompilation
     public static IReadOnlyList<Diagnostic> Errors(string goql, string userCode) =>
         Errors([goql], userCode);
 
+    /// <summary>The same, with the warnings named counted as errors.</summary>
+    public static IReadOnlyList<Diagnostic> Errors(
+        string goql,
+        string userCode,
+        params string[] warnings
+    ) => Errors([new TestAdditionalText("schema/app0.goql", goql)], userCode, warnings);
+
     /// <summary>The same, for units split over several files of one folder.</summary>
     public static IReadOnlyList<Diagnostic> Errors(
         IReadOnlyList<string> files,
@@ -33,7 +40,8 @@ internal static class GeneratedCodeCompilation
     /// <summary>The same, for files of any path.</summary>
     public static IReadOnlyList<Diagnostic> Errors(
         IReadOnlyList<AdditionalText> files,
-        string userCode
+        string userCode,
+        IReadOnlyList<string>? warnings = null
     )
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
@@ -42,7 +50,12 @@ internal static class GeneratedCodeCompilation
             "Generated",
             [CSharpSyntaxTree.ParseText(userCode, parseOptions)],
             References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                specificDiagnosticOptions: (warnings ?? []).Select(x =>
+                    KeyValuePair.Create(x, ReportDiagnostic.Error)
+                )
+            )
         );
 
         CSharpGeneratorDriver

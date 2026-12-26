@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
 
@@ -16,7 +17,11 @@ internal sealed record ShapePlan(
     ResultValue Result,
     IReadOnlyList<RecordPlan> Records,
     IReadOnlyList<CollectionDeclaration> Declarations
-);
+)
+{
+    /// <summary>Where the queries in parentheses that a member of the result was planned from are.</summary>
+    public IReadOnlyCollection<LocationInfo> PlannedQueries { get; init; } = [];
+}
 
 /// <summary>The type of a member of a result.</summary>
 /// <param name="IsNullable">Whether it may hold no value.</param>
@@ -117,9 +122,9 @@ internal sealed record CollectionReaderPlan(
     public ResultValue? Key { get; init; }
 
     /// <summary>
-    /// Whether the elements of a <c>Set</c> are compared by the comparer of their key, and not as their type compares.
+    /// What compares the elements of a <c>Set</c> by their key; null where they compare as their type does.
     /// </summary>
-    public bool ComparesByKey { get; init; }
+    public KeyComparerPlan? Comparer { get; init; }
 }
 
 /// <summary>Compares the elements of a <c>Set</c> by their key.</summary>

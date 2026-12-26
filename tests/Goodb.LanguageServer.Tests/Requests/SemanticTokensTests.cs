@@ -148,9 +148,7 @@ public sealed class SemanticTokensTests
 
         await Assert
             .That(tokens)
-            .Contains(
-                "owner=property name=property App=type Owner=type App=type Card=type"
-            );
+            .Contains("owner=property name=property App=type Owner=type App=type Card=type");
     }
 
     // Names are kept of the open documents alone: one that is opened after the analysis has to be analyzed again, also

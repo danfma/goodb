@@ -72,7 +72,7 @@ internal sealed record QueryModel(
     public FreeComposition? Composition => Body.Select.Composition;
 
     /// <summary>The 009 US3 <c>into</c> target — a user-owned record type name to materialize into, or null.</summary>
-    public string? IntoType => Body.Select.IntoType;
+    public string? IntoType => Body.Select.Into?.TypeName;
 
     /// <summary>Whether the result is a flat projection (vs a full entity).</summary>
     public bool IsProjection => ProjectionFields.Count > 0;
@@ -182,13 +182,14 @@ internal sealed record SelectModel(
     EquatableArray<SelectedMember> Projection,
     SelectShape? Shape = null,
     FreeComposition? Composition = null,
-    string? IntoType = null,
+    IntoTarget? Into = null,
     Expression? Value = null,
     bool Distinct = false
 )
 {
-    /// <summary>Where <c>into</c> is written; null without it.</summary>
-    public LocationInfo? IntoLocation { get; init; }
+    /// <summary>Every <c>into</c> of what is selected: its own, and those of the nodes of its shape.</summary>
+    public IEnumerable<IntoTarget> Targets =>
+        (Into is null ? [] : new[] { Into }).Concat(Shape is null ? [] : TargetsOf(Shape.Nodes));
 
     public IEnumerable<Expression> Expressions =>
         (Composition?.Members.Select(x => x.Value) ?? [])
@@ -199,7 +200,17 @@ internal sealed record SelectModel(
         nodes.SelectMany(x =>
             (x.Value is null ? [] : new[] { x.Value }).Concat(ComputedMembers(x.Children))
         );
+
+    private static IEnumerable<IntoTarget> TargetsOf(EquatableArray<ShapeNode> nodes) =>
+        nodes.SelectMany(x =>
+            (x.Into is null ? [] : new[] { x.Into }).Concat(TargetsOf(x.Children))
+        );
 }
+
+/// <summary>The <c>into</c> of a select or of a node of a shape: the type of the user that it builds (046).</summary>
+/// <param name="TypeName">The type as it is written.</param>
+/// <param name="Location">Where <c>into</c> is written.</param>
+internal sealed record IntoTarget(string TypeName, LocationInfo Location);
 
 /// <summary>
 /// A free-composition select: <c>select { name = expr, … }</c> — a brand-new result object whose named
@@ -254,11 +265,8 @@ internal sealed record ShapeNode(
     /// <summary>Where each name of <see cref="Member"/> is written.</summary>
     public EquatableArray<LocationInfo> MemberLocations { get; init; }
 
-    /// <summary>The type of the user that the shape of a reference or of a collection builds (046), or null.</summary>
-    public string? IntoType { get; init; }
-
-    /// <summary>Where the <c>into</c> of the node is written; null without it.</summary>
-    public LocationInfo? IntoLocation { get; init; }
+    /// <summary>The <c>into</c> of the shape of a reference or of a collection (046), or null.</summary>
+    public IntoTarget? Into { get; init; }
 
     /// <summary>Whether <see cref="Member"/> stands for the elements.</summary>
     public bool IsSingleMember => Member.Count > 0;
