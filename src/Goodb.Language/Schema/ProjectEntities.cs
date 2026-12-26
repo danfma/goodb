@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="defaultSchema">The database schema of the module.</param>
 /// <param name="namespace">The namespace of its type.</param>
 /// <param name="hasHomonym">Whether another module declares an entity of the same name.</param>
-internal sealed class DeclaredEntity(
+internal sealed class ProjectEntity(
     EntityModel model,
     string module,
     string defaultSchema,
@@ -41,14 +41,14 @@ internal sealed class DeclaredEntity(
 /// </summary>
 internal sealed class ProjectEntities
 {
-    private readonly Dictionary<string, SortedDictionary<string, DeclaredEntity>> _tables = new(
+    private readonly Dictionary<string, SortedDictionary<string, ProjectEntity>> _tables = new(
         System.StringComparer.Ordinal
     );
 
-    private readonly Dictionary<(string Module, string Name), DeclaredEntity> _templates = new();
+    private readonly Dictionary<(string Module, string Name), ProjectEntity> _templates = new();
 
     // Those declared before (ORM013, ORM131), which only a reference of their own module may still reach.
-    private readonly Dictionary<(string Module, string Name), DeclaredEntity> _repeated = new();
+    private readonly Dictionary<(string Module, string Name), ProjectEntity> _repeated = new();
 
     private readonly Dictionary<(string Module, string Name), List<ListPosition>> _positions =
         new();
@@ -68,7 +68,7 @@ internal sealed class ProjectEntities
             var @namespace = settings.NamespaceOf(schema.FilePath, schema.ModuleName);
             var defaultSchema = EntityTables.SchemaOf(schema, settings.Naming);
 
-            DeclaredEntity Declared(EntityModel entity) =>
+            ProjectEntity Declared(EntityModel entity) =>
                 new(
                     entity,
                     schema.ModuleName,
@@ -101,28 +101,28 @@ internal sealed class ProjectEntities
     public ProjectFunctions Functions { get; }
 
     /// <summary>The entities with a table that have the name, by their module; null when there is none.</summary>
-    public IReadOnlyDictionary<string, DeclaredEntity>? Named(string name) =>
+    public IReadOnlyDictionary<string, ProjectEntity>? Named(string name) =>
         _tables.TryGetValue(name, out var byModule) ? byModule : null;
 
     /// <summary>
     /// The entity with a table that the module means by the name: its own, or the only one of the name; null when it
     /// means none, or more than one.
     /// </summary>
-    public DeclaredEntity? Meant(string name, string module) =>
+    public ProjectEntity? Meant(string name, string module) =>
         Named(name) is not { } byModule ? null
         : byModule.TryGetValue(module, out var own) ? own
         : byModule.Count == 1 ? byModule.Values.First()
         : null;
 
     /// <summary>The abstract entity or trait that the module declares by the name, if any.</summary>
-    public DeclaredEntity? Template(string module, string name) =>
+    public ProjectEntity? Template(string module, string name) =>
         _templates.TryGetValue((module, name), out var template) ? template : null;
 
     public bool IsTrait(string name) =>
         _templates.Values.Any(x => x.Model.Kind == EntityKind.Trait && x.Model.Name == name);
 
     /// <summary>The entity that a reference of the module reaches without its being the one of its name.</summary>
-    public DeclaredEntity? Repeated(string module, string name) =>
+    public ProjectEntity? Repeated(string module, string name) =>
         Named(name)?.ContainsKey(module) != true && _repeated.TryGetValue((module, name), out var x)
             ? x
             : null;
@@ -157,7 +157,7 @@ internal sealed class ProjectEntities
         kept.AddRange(positions.Where(x => kept.All(y => y.Member != x.Member)));
     }
 
-    private void Add(DeclaredEntity declared)
+    private void Add(ProjectEntity declared)
     {
         if (declared.Model.IsTemplate)
         {
@@ -168,7 +168,7 @@ internal sealed class ProjectEntities
 
         if (!_tables.TryGetValue(declared.Model.Name, out var byModule))
         {
-            byModule = new SortedDictionary<string, DeclaredEntity>(System.StringComparer.Ordinal);
+            byModule = new SortedDictionary<string, ProjectEntity>(System.StringComparer.Ordinal);
             _tables[declared.Model.Name] = byModule;
         }
 
