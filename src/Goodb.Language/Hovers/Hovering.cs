@@ -84,13 +84,17 @@ internal static class Hovering
                 {
                     if (reference.Kind == ReferenceKind.Ref)
                     {
-                        places.Add(
-                            new MemberPlace(
-                                entity.Name,
-                                table.Schema!,
-                                table.Name,
-                                EntityColumns.ForeignKeyColumn(reference, convention)
-                            )
+                        // A reference to a composite key has several columns, the shared ones among them (040).
+                        places.AddRange(
+                            ReferenceTargets
+                                .Of(file.Schema.Reachable)
+                                .ColumnsOf(entity, reference, convention)
+                                .Select(x => new MemberPlace(
+                                    entity.Name,
+                                    table.Schema!,
+                                    table.Name,
+                                    x.Column
+                                ))
                         );
                     }
                     else
@@ -126,14 +130,20 @@ internal static class Hovering
 
         var table = EntityTables.Of(element.Model, element.DefaultSchema, convention);
 
+        var catalog = new EntityCatalog(project.Entities, string.Empty);
+
         return Backlinks
             .Of(element.Model, owner, collection)
-            .Select(x => new MemberPlace(
-                $"{element.Model.Name}.{x.Name}",
-                table.Schema!,
-                table.Name,
-                EntityColumns.ForeignKeyColumn(x, convention),
-                IsOfElements: true
-            ));
+            .SelectMany(x =>
+                catalog
+                    .ColumnsOf(element, x, convention)
+                    .Select(column => new MemberPlace(
+                        $"{element.Model.Name}.{x.Name}",
+                        table.Schema!,
+                        table.Name,
+                        column.Column,
+                        IsOfElements: true
+                    ))
+            );
     }
 }

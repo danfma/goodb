@@ -46,6 +46,31 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task The_columns_of_a_composite_reference_are_told_together()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "schema.goql",
+            """
+            module shop;
+
+            @primary(row, column)
+            entity Seat { row: Int; column: Int; }
+
+            entity Ticket { id: Int @primary; seat: Seat; }
+
+            """
+        );
+
+        var answer = await session.At(Hover, "schema.goql", "seat: Seat");
+
+        await Assert
+            .That(answer["result"]!["contents"]!["value"]!.GetValue<string>())
+            .EndsWith("Columns `seat_row`, `seat_column` of `shop.ticket`");
+    }
+
+    [Test]
     public async Task The_comment_above_a_declaration_is_text_and_not_markdown()
     {
         await using var session = await Open("markdown");

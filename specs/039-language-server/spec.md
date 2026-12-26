@@ -87,6 +87,8 @@ index of names as the tokens: the name at the position, or else the one that end
 - The column of a member is the one of the tables that the DDL creates. A member of a trait or of an abstract entity has
   one in each table that holds it. A collection of entities has none of its own: the hover names the column of its
   elements that points back.
+- A reference to a composite key has several columns (040), those that it shares with its owner among them; the hover
+  names them all for their table. So does the hover of the collection that it is the other side of.
 - The signature comes from the code that the generator writes it with (`UnitSignature`). A unit with an error has none.
 - The text of a declaration is read again from its file when it is asked for, so a check keeps nothing of the files
   that are not open.
