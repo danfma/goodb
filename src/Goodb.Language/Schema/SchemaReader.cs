@@ -107,10 +107,12 @@ internal static class SchemaReader
 
         var namesCollide =
             parse.Suggestions.Count > 0
-            && !parse.LeavesMembersOut
-            && ColumnNameRules
-                .Problems(parse.Entities, ReferenceTargets.Of(parse.Entities), convention)
-                .Any();
+            && (
+                parse.LeavesMembersOut
+                || ColumnNameRules
+                    .Problems(parse.Entities, ReferenceTargets.Of(parse.Entities), convention)
+                    .Any()
+            );
 
         var written = RemovedFormSuggestion.Held(diagnostics, parse.Suggestions, namesCollide);
 

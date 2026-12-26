@@ -438,6 +438,19 @@ public sealed class RemovedFormSuggestionTests
         await Assert.That(removed).Contains("one '@table', as the declaration takes it once");
     }
 
+    // A member left out is not there to be judged, so what it would collide with is not known.
+    [Test]
+    public async Task Nothing_is_suggested_when_a_member_is_left_out()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; alias X = Set<X>; entity E {{ {Id} z: X; @column(\"b\") a: Int; b: Int; }}"
+        );
+
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).Contains("once what else is wrong");
+    }
+
     [Test]
     public async Task A_removed_option_of_a_member_that_is_not_there_is_not_suggested()
     {
