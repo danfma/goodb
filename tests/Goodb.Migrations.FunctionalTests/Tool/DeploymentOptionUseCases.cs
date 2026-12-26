@@ -48,6 +48,8 @@ public sealed class DeploymentOptionUseCases
     [Test]
     [Arguments("")]
     [Arguments("file:")]
+    [Arguments("FILE:")]
+    [Arguments("|DataDirectory|")]
     public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none(string form)
     {
         using var solution = new UserSolution();
@@ -66,6 +68,28 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(status.Output).Contains("State: Pending").Because(status.Transcript);
         await Assert.That(status.Error).Contains("There is no database");
         await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
+    }
+
+    [Test]
+    [Arguments("", "")]
+    [Arguments("file:", "")]
+    [Arguments("file:", "#part")]
+    public async Task A_status_reads_the_SQLite_file_that_the_connection_names(
+        string before,
+        string after
+    )
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop");
+        await run.ApplyAsync();
+        var file = database.ConnectionString["Data Source=".Length..].Split(';')[0];
+
+        var status = await run.RunAsync("status", "-c", $"Data Source={before}{file}{after}");
+
+        await Assert.That(status.Output).Contains("State: UpToDate").Because(status.Transcript);
     }
 
     [Test]
