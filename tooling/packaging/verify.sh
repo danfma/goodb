@@ -226,9 +226,15 @@ dotnet pack "$repository/src/Goodb.LanguageServer" -c Release -r "$rid" -o "$fee
 if grep -E 'warning [A-Z]+[0-9]+' "$work/pack-server.log"; then
   fail "the publish of the language server has warnings"
 fi
-(cd "$work/Planner" && dotnet new tool-manifest && dotnet tool install Goodb.LanguageServer --prerelease)
-(cd "$work/Planner" && bash "$repository/tooling/language-server/smoke.sh" dotnet tool run goodb-language-server) ||
-  fail "the language server of the tool manifest did not answer"
+# The SDK notes, under its home, where the executable of a local tool is: in a home of its own, this run leaves no note
+# of a folder that it removes, which would keep the same version from running anywhere else.
+(
+  export DOTNET_CLI_HOME=$work/home
+  cd "$work/Planner"
+  dotnet new tool-manifest
+  dotnet tool install Goodb.LanguageServer --prerelease
+  bash "$repository/tooling/language-server/smoke.sh" dotnet tool run goodb-language-server
+) || fail "the language server of the tool manifest did not answer"
 
 step "A project built against another build of Goodb"
 # Only Goodb.Abstractions of another version, or of another commit, put where the project has it from. It is built

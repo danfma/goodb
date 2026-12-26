@@ -19,6 +19,7 @@ Trying Goodb in code:
 - Check [naming and generated code](guides/naming-and-generated-code.md).
 - Change a database with [migrations](guides/migrations.md).
 - Map a schema onto an [existing database](guides/existing-databases.md).
+- See the diagnostics while you write, with the [language server in Zed](guides/language-server-zed.md).
 
 Reviewing or contributing:
 
@@ -34,6 +35,7 @@ Reviewing or contributing:
 - [Queries and mutations guide](guides/queries-and-mutations.md)
 - [Sessions and transactions](guides/sessions-and-transactions.md)
 - [Naming and generated code](guides/naming-and-generated-code.md)
+- [Language server in Zed](guides/language-server-zed.md)
 - [Migrations](guides/migrations.md)
 - [Existing databases](guides/existing-databases.md)
 - [Architecture](architecture.md)
