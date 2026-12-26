@@ -97,6 +97,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
         )
         && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
+        && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
         && Matches(
             provider,
             "shares",
@@ -345,6 +346,47 @@ static async Task<string> Basket(ISession session)
 }
 
 // Aggregates of a collection of Decimals, its values as a list, and a joined row that is not there.
+// A collection of each kind is written, changed, searched and read through the codec of the providers.
+static async Task<string> Stickers(ISession session)
+{
+    var drawer = Random.Shared.Next();
+    var sticker = Random.Shared.Next();
+    var tag = $"a{sticker}";
+    var at = new DateTime(2026, 1, 2, 10, 0, 0, DateTimeKind.Utc);
+    await session.CreateDrawer(drawer);
+    await session.CreateSticker(
+        sticker,
+        drawer,
+        new System.Collections.Generic.HashSet<string> { tag },
+        [1.50m],
+        new System.Collections.Generic.HashSet<TimeOnly> { new(9, 30) }
+    );
+    await session.ChangeSticker(sticker, "b", at);
+
+    var alone = "";
+
+    await foreach (var row in session.Sticker(tag))
+    {
+        var tags = string.Join(',', row.Tags.Select(x => x == tag ? "a" : x).Order());
+        var seen = row.Seen["last"];
+        alone = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{tags}/{row.Amounts[0]}/{seen:HH:mm}{seen.Kind}/{row.Alarms.Count}"
+        );
+    }
+
+    var inside = "";
+
+    await foreach (var row in session.DrawerStickers(drawer))
+    {
+        var label = row.Labels[0];
+        var tags = string.Join(',', label.Tags.Select(x => x == tag ? "a" : x).Order());
+        inside = $"{tags}/{label.Alarms.Count}";
+    }
+
+    return $"{alone} {inside}";
+}
+
 static async Task<string> Totals(ISession session)
 {
     var order = Random.Shared.Next();
