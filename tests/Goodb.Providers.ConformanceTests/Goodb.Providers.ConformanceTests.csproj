@@ -33,6 +33,7 @@
 
   <!-- The random migrations of the replay's tests and their model, which the migrations are applied with (031). -->
   <ItemGroup>
+    <Compile Include="../Goodb.Migrations.Tests/Authoring/RandomSchema.cs" LinkBase="Chains" />
     <Compile Include="../Goodb.Language.Tests/Replay/RandomMigrations.cs" LinkBase="Replay" />
     <Compile Include="../Goodb.Language.Tests/Replay/Model/SchemaByIdentity.cs" LinkBase="Replay" />
     <Compile Include="../Goodb.Language.Tests/Replay/Model/SchemaObjects.cs" LinkBase="Replay" />
