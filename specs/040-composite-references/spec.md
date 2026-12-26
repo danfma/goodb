@@ -71,6 +71,7 @@ refused.
 The replay, `create`, `keep` and `restore`, the schema snapshot and `baseline` take a composite reference as one member
 with several columns. A rename of the reference or of a part of the key renames them. No one value fills them (`ORM342`).
 A member that stays and is held by other columns than it was is a change for `declare`.
+The columns that are kept do not follow a rename of a part of the key: restore them under the name the part had.
 
 ## Not done, and left open
 
@@ -85,3 +86,4 @@ are not decided. The list of pairs does not forbid either.
 | `ORM340` | the key of an entity leads back to itself |
 | `ORM341` | `@column` on a reference of several columns |
 | `ORM342` | a composite reference or key where one value is expected, or compared with a key of another entity |
+| `ORM343` | an entity with the name of the key type of another one, in its namespace |

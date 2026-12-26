@@ -16,7 +16,11 @@ internal sealed record KeyColumn(
     string DslType,
     EquatableArray<string> Path,
     EquatableArray<string> Names
-);
+)
+{
+    /// <summary>The property of the key type that holds the column, as <c>Row</c>.</summary>
+    public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
+}
 
 /// <summary>
 /// A column of a reference and the part of the key of its target that it holds. A reference is a list of these pairs,
@@ -37,6 +41,9 @@ internal sealed record ReferenceColumn(
 {
     /// <summary>The C# property of the entity that holds the column, as <c>SeatRow</c> or <c>WriterId</c>.</summary>
     public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
+
+    /// <summary>The property of the key type of the target that holds it: without the name of the reference.</summary>
+    public string KeyProperty => string.Concat(Names.Skip(1).Select(Naming.ToPascalCase));
 }
 
 /// <summary>Why an entity has no key that a reference could hold.</summary>
@@ -192,8 +199,8 @@ internal static class KeyColumns
                     );
                 }
                 else if (
-                    EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == member)
-                    is { } reference
+                    EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == member) is
+                    { } reference
                 )
                 {
                     var next = target(entity, reference);

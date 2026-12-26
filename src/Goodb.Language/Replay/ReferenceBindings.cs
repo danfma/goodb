@@ -34,40 +34,13 @@ internal sealed class ReferenceBindings
     /// The entities that the columns of the references of an entity are read from: the targets, and those of the
     /// references that are parts of their keys, all the way down.
     /// </summary>
-    public IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner)
-    {
-        var reached = new List<ReplayedEntity>();
-        var pending = new Queue<ReplayedEntity>();
-
-        Enqueue(owner, EntityColumns.ToOne(owner.Model));
-
-        while (pending.Count > 0)
-        {
-            var target = pending.Dequeue();
-
-            if (reached.Contains(target))
-            {
-                continue;
-            }
-
-            reached.Add(target);
-            var key = EntityColumns.KeyMemberNames(target.Model);
-            Enqueue(target, EntityColumns.ToOne(target.Model).Where(x => key.Contains(x.Name)));
-        }
-
-        return reached;
-
-        void Enqueue(ReplayedEntity from, IEnumerable<ReferenceModel> references)
-        {
-            foreach (var reference in references)
-            {
-                if (TargetOf(from, reference.Name) is { } target)
-                {
-                    pending.Enqueue(target);
-                }
-            }
-        }
-    }
+    public IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner) =>
+        Following(
+            EntityColumns
+                .ToOne(owner.Model)
+                .Select(x => TargetOf(owner, x.Name))
+                .OfType<ReplayedEntity>()
+        );
 
     /// <summary>
     /// What the columns of an entity as written are read from: its own declaration and every entity it reaches. A
@@ -75,35 +48,38 @@ internal sealed class ReferenceBindings
     /// </summary>
     public ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model)
     {
-        var declared = new List<EntityModel> { model };
-        var reached = new HashSet<ReplayedEntity>();
-        var pending = new Queue<ReplayedEntity>();
+        var direct = EntityColumns
+            .ToOne(model)
+            .Select(x =>
+                TargetOf(owner, x.Name) is { } bound && bound.Name == x.TargetEntity ? bound
+                : owner.Module.Entities.TryGetValue(x.TargetEntity, out var named) ? named
+                : null
+            )
+            .OfType<ReplayedEntity>();
 
-        foreach (var reference in EntityColumns.ToOne(model))
-        {
-            var bound = TargetOf(owner, reference.Name);
+        // The owner stands as it is written, which a reference to itself reads.
+        return ReferenceTargets.Of([
+            model,
+            .. Following(direct).Where(x => x != owner).Select(x => x.Model),
+        ]);
+    }
 
-            if (bound?.Name == reference.TargetEntity)
-            {
-                pending.Enqueue(bound);
-            }
-            else if (owner.Module.Entities.TryGetValue(reference.TargetEntity, out var named))
-            {
-                pending.Enqueue(named);
-            }
-        }
+    private List<ReplayedEntity> Following(IEnumerable<ReplayedEntity> direct)
+    {
+        var reached = new List<ReplayedEntity>();
+        var seen = new HashSet<ReplayedEntity>();
+        var pending = new Queue<ReplayedEntity>(direct);
 
         while (pending.Count > 0)
         {
             var target = pending.Dequeue();
 
-            // The owner stands as it is written, which a reference to itself reads.
-            if (target == owner || !reached.Add(target))
+            if (!seen.Add(target))
             {
                 continue;
             }
 
-            declared.Add(target.Model);
+            reached.Add(target);
             var key = EntityColumns.KeyMemberNames(target.Model);
 
             foreach (var part in EntityColumns.ToOne(target.Model))
@@ -115,7 +91,7 @@ internal sealed class ReferenceBindings
             }
         }
 
-        return ReferenceTargets.Of(declared);
+        return reached;
     }
 
     /// <summary>The members that mean that entity, in the order their entities were created.</summary>

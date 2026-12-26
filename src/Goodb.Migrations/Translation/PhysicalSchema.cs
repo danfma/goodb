@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
 
@@ -9,7 +10,14 @@ namespace Goodb.Migrations.Translation;
 /// <param name="Part">
 /// The part of the key that the column holds, of a reference to a key of several; empty for a member of one column.
 /// </param>
-internal sealed record PhysicalColumn(string Member, ColumnDef Definition, string Part = "");
+internal sealed record PhysicalColumn(string Member, ColumnDef Definition, string Part = "")
+{
+    /// <summary>
+    /// The members from the target of a reference to a key of several to the value that the column holds, each in its
+    /// entity, which a rename of any of them follows; empty for any other column, a kept one included.
+    /// </summary>
+    public EquatableArray<MemberKey> Path { get; init; } = new([]);
+}
 
 /// <summary>A foreign key that a table is to have: that of a reference whose target is in the schema.</summary>
 internal sealed record PhysicalForeignKey(

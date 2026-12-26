@@ -1237,6 +1237,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>An entity named as the key type of another (040).</summary>
+    public static readonly DiagnosticDescriptor NameOfAKeyType = new(
+        id: "ORM343",
+        title: "Entity named as the key type of another",
+        messageFormat: "Entity '{0}' has the name of the type generated for the composite key of '{1}'; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>Several columns where one value is expected (040).</summary>
     public static readonly DiagnosticDescriptor SeveralColumnsForOneValue = new(
         id: "ORM342",

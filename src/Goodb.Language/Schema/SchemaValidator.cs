@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -43,11 +43,7 @@ internal static class SchemaValidator
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
-            EntityMemberNames.Problems(
-                entities.Where(x => !x.IsTemplate),
-                referred,
-                convention
-            )
+            EntityMemberNames.Problems(entities.Where(x => !x.IsTemplate), referred, convention)
         );
         diagnostics.AddRange(ReferencesToTemplates(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));

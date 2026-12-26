@@ -372,11 +372,8 @@ internal static class CommandEmitter
             .Append(mutation.Terminal)
             .SelectMany(x => x.Binds)
             .Select(x =>
-                x.Input is ParameterInput { Part: { } part } parameter
-                    ? ValueConversion.Guard(
-                        x.Type.Name,
-                        MethodScope.Identifier(parameter.Name) + "." + part.Property
-                    )
+                x.Input is ParameterInput { Part: not null } parameter
+                    ? ValueConversion.Guard(x.Type.Name, BoundExpression.Parameter(parameter))
                     : null
             )
             .OfType<string>()

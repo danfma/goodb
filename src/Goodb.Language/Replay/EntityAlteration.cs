@@ -129,7 +129,9 @@ internal sealed class EntityAlteration
         var model = Model.With(change.Member.Parsed);
         var columns = ColumnsOf(model, name);
 
-        if (RefuseHeld(Model, columns, name, location) || RefuseKeptColumns(columns, name, location))
+        if (
+            RefuseHeld(Model, columns, name, location) || RefuseKeptColumns(columns, name, location)
+        )
         {
             return false;
         }
@@ -291,7 +293,8 @@ internal sealed class EntityAlteration
                 location,
                 $"{_entity.Name}.{name} was kept with the columns "
                     + $"{string.Join(", ", parts.Select(x => $"'{x.Column}'"))}, which are not those of the member; "
-                    + "drop it and add the member."
+                    + "a part of the key that was renamed has to take its name again for the restore; otherwise drop "
+                    + "the member and add it."
             );
 
             return true;
@@ -494,11 +497,7 @@ internal sealed class EntityAlteration
             .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member));
 
     private IReadOnlyList<string> ColumnsOf(EntityModel model, string member) =>
-        model.ColumnsOf(
-            member,
-            Database.References.TargetsOf(_entity, model),
-            Database.Convention
-        );
+        model.ColumnsOf(member, Database.References.TargetsOf(_entity, model), Database.Convention);
 
     // Whether another member of the model has one of the columns, which it says.
     private bool RefuseHeld(
@@ -538,7 +537,10 @@ internal sealed class EntityAlteration
             .Where(x => x.Member != member)
             .SelectMany(x => x.Parts.Select(part => (Kept: x, part.Column)))
             .Select(x =>
-                (x.Kept, Column: columns.FirstOrDefault(y => MemberDeclarations.IsSameName(x.Column, y)))
+                (
+                    x.Kept,
+                    Column: columns.FirstOrDefault(y => MemberDeclarations.IsSameName(x.Column, y))
+                )
             )
             .FirstOrDefault(x => x.Column is not null);
 

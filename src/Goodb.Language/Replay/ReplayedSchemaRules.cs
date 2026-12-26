@@ -345,12 +345,7 @@ internal sealed class ReplayedSchemaRules
                     _database.Convention
                 );
 
-                Take(
-                    name,
-                    isIndex,
-                    CoverageOf(entity, constraint, owner, position),
-                    description
-                );
+                Take(name, isIndex, CoverageOf(entity, constraint, owner, position), description);
             }
         }
 

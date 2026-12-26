@@ -151,6 +151,7 @@ ORM333  | GoodbQL | Error    | Optional collection of values
 ORM340  | GoodbQL | Error    | Key that leads back to itself
 ORM341  | GoodbQL | Error    | One column name for several columns
 ORM342  | GoodbQL | Error    | Several columns where one value is expected
+ORM343  | GoodbQL | Error    | Entity named as the key type of another
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database

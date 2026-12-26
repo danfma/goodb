@@ -299,11 +299,21 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             entity = found;
         }
 
-        // A part that refers to an entity with a key of one member is that key, and no key of several.
-        var isOneValue = member is not null || columns.Count == 1 && !entity.HasCompositeKey;
+        // A part that refers to an entity with a key of one member is no key of several, and is not compared as a
+        // whole, as no such reference is.
+        if (member is null && !entity.HasCompositeKey)
+        {
+            return null;
+        }
 
-        return new HeldColumns(hops, reference, entity, columns, member, isOneValue);
+        return new HeldColumns(hops, reference, entity, columns, member, member is not null);
     }
+
+    /// <summary>The entity whose key a parameter of the unit holds, or null.</summary>
+    public CatalogEntity? KeyEntityOf(string parameter) =>
+        unit.Parameters.FirstOrDefault(x => x.Name == parameter) is { } declared
+            ? unit.Entities.Find(declared.DslType, unit.Root.Module)
+            : null;
 
     private Operand Read(HeldColumns held, RowSymbol row)
     {
@@ -347,9 +357,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Columns.Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
-                var property = string.Concat(x.Names.Select(Naming.ToPascalCase));
-
-                return Bind(input(new ReferenceKeyPart(property)), type);
+                return Bind(input(new ReferenceKeyPart(x.Property)), type);
             })
             .ToList();
 
