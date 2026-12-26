@@ -20,11 +20,12 @@ Queries return either full entities or generated projection types. Goodb does no
 
 Rationale: If a field is absent from the query result, accessing it should fail at compile time rather than becoming a runtime surprise.
 
-## Explicit Relationship Load State
+## Flat Entities And Explicit Shapes
 
-Relationships use `Ref<T>` and collection variants such as `RefSet<T>` instead of pretending unloaded relationships are empty.
+An entity holds its columns and the keys of what it refers to, with no member for the related entities. A query names the
+related data that it wants in its `select` shape, and reads it in the same round trip.
 
-Rationale: The loaded/unloaded distinction is part of the type-level contract. It avoids accidental lazy loading and makes missing related data explicit.
+Rationale: What was not asked for is not there to be read, so it cannot be taken for empty, and nothing is loaded lazily.
 
 ## Immutable, Command-Driven Writes
 
@@ -50,9 +51,10 @@ Generated SQL is emitted as C# raw string literals where static SQL is embedded 
 
 Rationale: Generated code is a surface developers may inspect. Raw string literals make quoted identifiers readable without changing SQL values.
 
-## PostgreSQL First, Dialect Framework Next
+## PostgreSQL First, One SQL Text Per Dialect
 
-PostgreSQL is the primary reference provider. The next provider direction is SQLite plus a generalized SQL dialect strategy. NMemory is deferred as future non-AOT work.
+PostgreSQL is the primary reference provider. SQLite runs the same units, through a dialect of its own whose SQL is also
+rendered at build time. NMemory is deferred as future non-AOT work.
 
 Rationale: PostgreSQL gives a strong real-provider reference. SQLite exercises provider abstraction without Docker and stays AOT-friendly. NMemory has a different execution model and should not leak non-AOT tradeoffs into the core.
 

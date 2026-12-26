@@ -148,7 +148,7 @@ entity Customer {
 }
 ```
 
-```dql
+```goql
 scalar Money extending Decimal @min(0);
 
 @table("tb_invoices")
@@ -341,7 +341,7 @@ The order of the *rows*, and of the elements of a collection, is another matter:
 
 ## Member Syntax
 
-A member is a name, a type and, optionally, a block of constraints and annotations:
+A member is a name, a type and, optionally, annotations:
 
 ```goql
 entity Account {
@@ -741,7 +741,7 @@ the schema has: `baseline` lists it, and nothing adds it later.
 
 A reference to an entity with `@primary(a, b)` is written as any other. It is held by one column for each part of the key:
 
-```dql
+```goql
 @primary(row, column)
 entity Slot {
   row: Int;
@@ -786,7 +786,7 @@ members into one.
 Parentheses after the type of a reference say which of its values members of the owner already hold. Before the colon
 stands a member of the target, after it the member of the owner:
 
-```dql
+```goql
 @unique(tenant_id, id)
 entity Student {
   id: Uuid @primary;
@@ -910,7 +910,10 @@ A `List<T>` has the order that `order` gives it: one or more members of the elem
 Several go in brackets.
 
 ```goql
+entity Invoice {
+  id: Long @primary;
   lines: List<InvoiceLine>(order: [priority desc, position]);
+}
 ```
 
 - The key of the element ends the order, so two elements that agree in every member named still come in the same order on every

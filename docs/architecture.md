@@ -75,7 +75,7 @@ uses its internals and neither Roslyn nor MSBuild (specs/039-language-server).
 
 The stable kernel is grouped by capability rather than generic "ports" terminology:
 
-- `Entities`: `Ref<T>`, `RefSet<T>`, `RefList<T>`, `RefBag<T>`, `RefMap<TKey, TValue>`, entity binding support.
+- `Entities`: entity binding support, the contract between a generated entity and the engine.
 - `Sessions`: session, explicit transaction and session factory abstractions.
 - `Querying`: prepared statements, compiled queries/commands, row materializers, field and collection readers, parameter writers, and
   `KeyedSet<T>`, the set that a query returns.
@@ -117,10 +117,10 @@ package has to publish what is only about how Goodb stores a value or asks a dat
 
 ## Provider Boundary
 
-PostgreSQL is the current reference provider. Feature `005` specifies the direction for additional providers:
+PostgreSQL is the reference provider, and SQLite runs the same units without Docker:
 
-- SQL engines should plug in through a dialect/render/execute strategy.
-- SQLite is the second relational provider and the Docker-free test target.
+- A SQL engine plugs in through a dialect: the generator renders one SQL text per dialect at build time, and the session
+  says which of them it takes.
 - A future non-SQL provider such as NMemory would need a separate non-SQL execution strategy and is deferred.
 
 The goal is that authored GoodbQL remains stable while provider-specific SQL details stay behind provider/dialect boundaries.
@@ -131,7 +131,7 @@ Goodb avoids partially-loaded entities:
 
 - A query returns a full entity or a distinct projection type.
 - Projection types contain exactly the selected fields.
-- Relationship references carry explicit loaded/unloaded state.
+- An entity holds its columns and the keys of what it refers to; related data is read only by a query whose shape asks for it.
 - There is no implicit lazy loading hidden behind property access.
 
 Those choices follow the constitution's safe-by-default data access principle.
