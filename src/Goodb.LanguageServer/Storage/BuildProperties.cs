@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
 namespace Goodb.LanguageServer.Storage;
 
 /// <summary>
@@ -5,7 +8,7 @@ namespace Goodb.LanguageServer.Storage;
 /// not run, which would take a second: what depends on a condition, on another property or on another file is not known.
 /// </summary>
 /// <remarks>The texts are searched, not parsed: an XML parser would add 5 MB to an executable of 6.</remarks>
-internal sealed class BuildProperties
+internal sealed partial class BuildProperties
 {
     private const string GroupStart = "<PropertyGroup";
 
@@ -31,7 +34,7 @@ internal sealed class BuildProperties
     /// <param name="texts">The files, in the order that the build reads them.</param>
     /// <param name="projectName">The name of the project file, without its extension.</param>
     public static BuildProperties Of(IEnumerable<string> texts, string projectName) =>
-        new([.. texts.Select(XmlComments.RemovedFrom)], projectName);
+        new([.. texts.Select(x => Unconditional(XmlComments.RemovedFrom(x)))], projectName);
 
     // A property with a condition has more than its name in its tag.
     private string? ValueIn(string text, string name)
@@ -57,6 +60,36 @@ internal sealed class BuildProperties
         return value.Length == 0 || value.Contains("$(", StringComparison.Ordinal) ? null : value;
     }
 
+    // What is in a <Choose> is of a <When Condition=…> or of the <Otherwise> of one: conditional all of it.
+    private static string Unconditional(string text)
+    {
+        var kept = new StringBuilder();
+        var depth = 0;
+        var from = 0;
+
+        foreach (Match tag in ChooseTag().Matches(text))
+        {
+            var closes = tag.Value.StartsWith("</", StringComparison.Ordinal);
+
+            if (depth == 0 && !closes)
+            {
+                kept.Append(text, from, tag.Index - from);
+            }
+
+            depth += closes ? -1 : 1;
+
+            if (depth <= 0)
+            {
+                depth = 0;
+                from = tag.Index + tag.Length;
+            }
+        }
+
+        return depth == 0
+            ? kept.Append(text, from, text.Length - from).ToString()
+            : kept.ToString();
+    }
+
     private static bool IsInConditionalGroup(string before)
     {
         var start = before.LastIndexOf(GroupStart, StringComparison.OrdinalIgnoreCase);
@@ -66,4 +99,7 @@ internal sealed class BuildProperties
                 .Split('>')[0]
                 .Contains("Condition", StringComparison.OrdinalIgnoreCase);
     }
+
+    [GeneratedRegex(@"</?Choose\s*>", RegexOptions.IgnoreCase)]
+    private static partial Regex ChooseTag();
 }
