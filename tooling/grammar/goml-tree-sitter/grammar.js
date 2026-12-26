@@ -30,8 +30,8 @@ module.exports = grammar(goodbql, {
     $._error_sentinel,
   ],
 
-  // The conflict of the base grammar is between rules that no migration reaches.
-  conflicts: _ => [],
+  // The conflicts of the base grammar are those of the assignments of a data statement.
+  conflicts: ($, previous) => previous,
 
   rules: {
     // A query in parentheses is only written in a 'query' (026), which no migration has.
@@ -55,8 +55,15 @@ module.exports = grammar(goodbql, {
       $._structural_statement,
       $.module_declaration,
       $.declare_statement,
+      $.data_statement,
       $.sql_block,
       $.todo_statement,
+    ),
+
+    // A statement over rows (031), written as that of a mutation, without its 'returning'.
+    data_statement: $ => seq(
+      choice($.insert_statement, $.update_statement, $.delete_statement),
+      optional($._end),
     ),
 
     // What 'declare' may hold.

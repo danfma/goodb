@@ -1,0 +1,36 @@
+==================
+Data statements, ended with a ';' or without one
+==================
+
+delete Coupon c where c.code == "expired";
+insert Coupon c { c.code = "a" }
+
+---
+
+(source_file
+  (data_statement
+    (delete_statement
+      (identifier)
+      (identifier)
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (string_literal)))))))
+  (data_statement
+    (insert_statement
+      (identifier)
+      (identifier)
+      (assignment
+        (member_expression
+          (expression
+            (identifier))
+          (identifier))
+        (expression
+          (string_literal))))))

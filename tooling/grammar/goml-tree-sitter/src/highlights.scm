@@ -7,6 +7,16 @@
 ; Generic identifier fallback
 (identifier) @variable
 
+; The values and the rows of a data statement (031), captured as those of a mutation are.
+(expression (identifier) @variable.parameter @variable.special)
+(member_expression . (expression (identifier) @variable))
+(call_expression function: (member_expression . (expression (identifier) @variable.parameter @variable.special)))
+((member_expression . (expression (identifier) @variable.parameter @variable.special) (identifier) @property)
+  (#eq? @property "Length"))
+(member_expression (expression) (identifier) @property)
+(qualified_identifier (identifier) (identifier) @property)
+(assignment (identifier) @property . ["=" "+=" "-="])
+
 ; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use.
 (argument (expression (identifier) @property))
 (argument (expression (_ (expression (identifier) @property))))
@@ -37,12 +47,24 @@
   "remove"
   "constraint"
   "sql"
+  "insert"
+  "update"
+  "delete"
+  "where"
+  "set"
+  "when"
+  "on"
+  "conflict"
+  "ignore"
   ; what the condition of a check is written with
   "in"
   "is"
   "not"
   "null"
 ] @keyword
+
+((assignment modifier: (identifier) @keyword)
+  (#eq? @keyword "overwrite"))
 
 (dialect) @constant.builtin
 
@@ -61,12 +83,24 @@
   (#eq? @keyword "like"))
 "!" @operator
 "=" @operator
+"+=" @operator
+"-=" @operator
+"=>" @operator
+"?." @operator
 "?" @operator
 "-" @operator
+(negation_expression "-" @operator)
 (prefix_expression ["+" "~"] @operator)
 
 ; Text methods
 (call_expression function: (member_expression (identifier) @function .))
+(function_call function: (identifier) @function)
+(function_call module: (identifier) @property)
+(membership_expression (identifier) @variable.parameter @variable.special)
+
+(insert_statement "insert" . (identifier) @type)
+(update_statement "update" . (identifier) @type)
+(delete_statement "delete" . (identifier) @type)
 
 ; The standard library
 (builtin_call "std::now" @function.builtin)
