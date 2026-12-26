@@ -80,6 +80,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         foreach (var key in _change.Before.ForeignKeys ?? [])
         {
             var target = SqliteRenderer.TableName(key.References);
+
             var columns = await catalog
                 .ColumnsAsync(target, cancellationToken)
                 .ConfigureAwait(false);

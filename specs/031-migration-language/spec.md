@@ -1146,9 +1146,9 @@ Where the text above did not decide, the reading that cannot lose anything was t
   `without transaction` runs with them on.
 - **A `drop` of a table is guarded as a rebuild is**: a column that the files do not have, or a view or a trigger of
   another table that refers to it, refuses (`ORM249`). A rebuild refuses such a trigger too.
-- **A constraint that is dropped by name is checked**: what `DROP CONSTRAINT` took away must be that foreign key alone,
-  or the statement is undone and the table rebuilt (SQLite takes the first constraint of a name, which may be a `check`).
-  Where a `check` that goes shares its name with another constraint, the table is rebuilt.
+- **A constraint that is dropped by name is checked**: what `DROP CONSTRAINT` took away must be that foreign key, or that
+  `check`, and nothing else (no other rule, no `NOT NULL` of a column). Otherwise the statement is undone and the table
+  rebuilt: SQLite takes the first constraint of a name, which may be another.
 - **`remove constraint` is never scripted** (`ORM243`): it removes what is there, which a script cannot look for.
 - A rebuild keeps the row id of each row and the highest number that a `@generated` key has given. What `ANALYZE` measured
   is not kept.

@@ -21,6 +21,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         var script = new StringBuilder();
 
         Line(script, "-- Migrations of Goodb, for SQLite.");
+
         Line(
             script,
             "-- Run it with 'sqlite3 -bail': without it, the statements after one that fails run all the same."
@@ -177,6 +178,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
     private static void RefuseUnknownColumns(StringBuilder script, SqliteDropTableStatement drop)
     {
         var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
+
         var known = string.Join(
             ", ",
             drop.Drop.Table.Columns.Select(x => Literal(x.Name.ToLowerInvariant()))
@@ -196,9 +198,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
         var name = table.ToLowerInvariant();
 
-        string[] written = name.All(x => char.IsAsciiLetterOrDigit(x) || x == '_')
-            ? [name]
-            : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
+        var written = WrittenForms(name);
 
         var names = string.Join(
             " OR ",
@@ -213,6 +213,11 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         );
     }
 
+    private static string[] WrittenForms(string name) =>
+        name.All(x => char.IsAsciiLetterOrDigit(x) || x == '_')
+            ? [name]
+            : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
+
     // A check that fails is an error, whose message holds its name.
     private static void Guard(StringBuilder script, string condition, string failure)
     {
@@ -220,6 +225,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             script,
             $"CREATE TEMP TABLE {Guards} (ok INTEGER CONSTRAINT {Renderer.Quote(failure)} CHECK (ok));"
         );
+
         Line(script, $"INSERT INTO {Guards} SELECT {condition};");
         Line(script, $"DROP TABLE temp.{Guards};");
     }

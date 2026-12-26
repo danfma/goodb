@@ -64,6 +64,10 @@ internal static class ConstraintPairs
         }
     }
 
+    /// <summary>The name that a column has after the renames.</summary>
+    public static string Renamed(IReadOnlyDictionary<string, string> renamed, string column) =>
+        renamed.TryGetValue(column, out var name) ? name : column;
+
     private static bool TakeSame(
         List<ConstraintDef> left,
         string says,
@@ -94,9 +98,6 @@ internal static class ConstraintPairs
 
         return $"{constraint.Kind}|{string.Join(",", constraint.Columns)}|{WithNames(written, renamed)}";
     }
-
-    private static string Renamed(IReadOnlyDictionary<string, string> renamed, string column) =>
-        renamed.TryGetValue(column, out var name) ? name : column;
 
     // A text of SQL has its quote doubled inside, so every other piece between quotes is outside of one.
     private static string WithNames(string sql, IReadOnlyDictionary<string, string> renamed)

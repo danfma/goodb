@@ -58,7 +58,7 @@ internal static class DerivedNames
     {
         foreach (var key in table.Before.ForeignKeys ?? [])
         {
-            var column = Renamed(table.Columns, key.Column);
+            var column = ConstraintPairs.Renamed(table.Columns, key.Column);
             var after = table.After.ForeignKeys?.FirstOrDefault(x => x.Column == column);
 
             if (after is not null && after.Name != key.Name)
@@ -133,9 +133,6 @@ internal static class DerivedNames
     /// </summary>
     public static IEnumerable<ConstraintDef> Kept(CreateTableStatement table) =>
         FoldedConstraints.KeptByPostgreSql([.. FoldedConstraints.DeclaredBy(table)]);
-
-    private static string Renamed(IReadOnlyDictionary<string, string> renamed, string column) =>
-        renamed.TryGetValue(column, out var name) ? name : column;
 }
 
 /// <summary>A rename that waits for its turn.</summary>
