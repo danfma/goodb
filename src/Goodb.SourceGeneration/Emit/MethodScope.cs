@@ -1,7 +1,4 @@
-using System.Collections.Generic;
-using System.Linq;
 using Goodb.SourceGeneration.Parsing;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -31,22 +28,6 @@ internal static class MethodScope
     public const string CollectionReaderPrefix = ReservedPrefix + "Read";
     public const string KeyComparerPrefix = ReservedPrefix + "KeyOf";
 
-    private const string PublicCancellationToken = "cancellationToken";
-
-    /// <summary>The C# identifier of a parameter or binding: escaped where C# gives the word another meaning.</summary>
-    public static string Identifier(string name) =>
-        name == "_"
-        || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None
-        || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None
-            ? "@" + name
-            : name;
-
-    /// <summary>
-    /// The name of the method's cancellation token. Callers may pass it by name, so it changes only for a unit that
-    /// declares that very name.
-    /// </summary>
-    public static string CancellationToken(IEnumerable<string> declaredNames) =>
-        declaredNames.Contains(PublicCancellationToken)
-            ? ReservedPrefix + PublicCancellationToken
-            : PublicCancellationToken;
+    /// <inheritdoc cref="UnitSignature.Identifier"/>
+    public static string Identifier(string name) => UnitSignature.Identifier(name);
 }
