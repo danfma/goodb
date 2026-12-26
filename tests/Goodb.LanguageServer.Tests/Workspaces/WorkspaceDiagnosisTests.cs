@@ -98,7 +98,8 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(Told()).IsEqualTo("untitled:Untitled-1@1=ORM010");
     }
 
-    private WorkspaceDiagnosis NewDiagnosis() => new(_disk, new AnalysisGuard(_told), _told);
+    private WorkspaceDiagnosis NewDiagnosis() =>
+        new(_disk, new AnalysisGuard(_told), _told, DiskSight.OfEverything());
 
     private string Told() => string.Join(";", _told.Take());
 
