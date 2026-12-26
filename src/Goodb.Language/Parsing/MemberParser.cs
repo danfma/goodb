@@ -121,7 +121,7 @@ internal sealed class MemberParser
     /// PascalCase → single reference (validated against the entity set → ORM002 if undefined).
     /// </summary>
     /// <param name="signature">The name and the type.</param>
-    /// <param name="annotations">The annotations in front of the member.</param>
+    /// <param name="annotations">The annotations of the member.</param>
     /// <param name="block">What the block or the modifiers of before annotations said.</param>
     /// <param name="target">The member as its annotations see it; its kind is set here.</param>
     public ParsedMember? Declare(

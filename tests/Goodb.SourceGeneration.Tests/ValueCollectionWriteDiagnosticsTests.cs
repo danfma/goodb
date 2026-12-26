@@ -11,7 +11,7 @@ public sealed class ValueCollectionWriteDiagnosticsTests
         module app;
         alias Labels = Set<String>;
         entity Product {
-          @primary id: Long;
+          id: Long @primary;
           name: String;
           tags: Set<String>;
           images: List<String>;

@@ -17,7 +17,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SchemaSourceEmitTests
 {
     private const string Schema =
-        "module app;\nentity User { @primary id: Uuid; email: String; }\n";
+        "module app;\nentity User { id: Uuid @primary; email: String; }\n";
 
     private static readonly string[] Both = ["schema/b.goql", "schema/odd.goql"];
 
@@ -27,7 +27,7 @@ public sealed class SchemaSourceEmitTests
         // Quotes that would end a raw string, escapes, both line ends and a surrogate without its pair.
         var odd =
             "module app;\r\n# \"\"\" \\\" \\n {0} \uD800 \uDFFF 😀 \u2028 \u0085 \0 é\n"
-            + "entity User { @primary id: Uuid; }\n\"\"\"";
+            + "entity User { id: Uuid @primary; }\n\"\"\"";
 
         var units = "module app;\nquery all_users() { from u in User select u }\n";
 

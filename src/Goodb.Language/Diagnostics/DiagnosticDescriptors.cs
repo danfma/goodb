@@ -866,15 +866,15 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM105 — a form that annotations replaced.</summary>
+    /// <summary>ORM105 — a form that annotations replaced, or an annotation where it stood before 038.</summary>
     public static readonly DiagnosticDescriptor RemovedDeclarationSyntax = new(
         id: "ORM105",
         title: "Removed declaration syntax",
-        messageFormat: "'{0}' was removed; write {1}",
+        messageFormat: "{0} was removed; write {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Constraints and database names are annotations in front of what they describe. tooling/convert-annotations rewrites a file."
+        description: "Constraints and database names are annotations: in front of an entity or a trait, after the type of anything else. tooling/convert-annotations rewrites a file."
     );
 
     /// <summary>ORM106 — no annotation has that name.</summary>

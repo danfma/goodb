@@ -13,8 +13,8 @@ public sealed class ModuleScopeTests
     private const string Sales = """
         module sales;
 
-        entity Customer { @primary id: Int; name: String; }
-        entity Order { @primary id: Int; customer: Customer; }
+        entity Customer { id: Int @primary; name: String; }
+        entity Order { id: Int @primary; customer: Customer; }
 
         query sales_customers() { from c in Customer select c }
         mutation delete_sales_customer(id: Int) { delete Customer c where c.id == id }
@@ -23,8 +23,8 @@ public sealed class ModuleScopeTests
     private const string Crm = """
         module crm;
 
-        entity Customer { @primary id: Uuid; name: String; }
-        entity Order { @primary id: Uuid; customer: Customer; }
+        entity Customer { id: Uuid @primary; name: String; }
+        entity Order { id: Uuid @primary; customer: Customer; }
         """;
 
     [Test]
@@ -70,7 +70,7 @@ public sealed class ModuleScopeTests
         var app = $$"""
             module app;
 
-            entity Ticket { @primary id: String; }
+            entity Ticket { id: String @primary; }
 
             {{unit}}
             """;
@@ -108,7 +108,7 @@ public sealed class ModuleScopeTests
         const string app = """
             module app;
 
-            entity Customer { @primary id: Int; name: String; }
+            entity Customer { id: Int @primary; name: String; }
 
             query q(name: String) { from t in Ticket where t.buyer.name == name select t }
             """;
@@ -116,8 +116,8 @@ public sealed class ModuleScopeTests
         const string support = """
             module support;
 
-            entity Customer { @primary id: Int; name: String; }
-            entity Ticket { @primary id: Int; buyer: Customer; }
+            entity Customer { id: Int @primary; name: String; }
+            entity Ticket { id: Int @primary; buyer: Customer; }
             """;
 
         var result = Run(app, support);
@@ -140,7 +140,7 @@ public sealed class ModuleScopeTests
         var app = $$"""
             module app;
 
-            entity Customer { @primary id: {{ownKey}}; name: String; }
+            entity Customer { id: {{ownKey}} @primary; name: String; }
 
             mutation q(id: Int, key: {{ownKey}}, name: String) {
               with c = (insert Customer x { x.id = key x.name = name })
@@ -154,12 +154,12 @@ public sealed class ModuleScopeTests
             {{(
                 borrowedKey is null
                     ? ""
-                    : $"entity Customer {{ @primary id: {borrowedKey}; }}"
+                    : $"entity Customer {{ id: {borrowedKey} @primary; }}"
             )}}
-            entity Ticket { @primary id: Int; note: Int; }
+            entity Ticket { id: Int @primary; note: Int; }
             """;
 
-        var other = "module other; entity Customer { @primary id: Int; }";
+        var other = "module other; entity Customer { id: Int @primary; }";
 
         var result = borrowedKey is null ? Run(app, support, other) : Run(app, support);
 

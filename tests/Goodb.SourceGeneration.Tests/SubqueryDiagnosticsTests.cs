@@ -197,7 +197,7 @@ public sealed class SubqueryDiagnosticsTests
     // Parentheses around a path leave it a path: a column, which is read and not computed.
     public async Task A_path_in_parentheses_read_twice_stays_a_path()
     {
-        var declarations = "entity Document { @primary id: Int; doc: Json; }\n";
+        var declarations = "entity Document { id: Int @primary; doc: Json; }\n";
         var query =
             "query q(p: String) { from d in Document let a = ((d.doc)) where a == p && a != p select d }";
 
@@ -292,7 +292,7 @@ public sealed class SubqueryDiagnosticsTests
     public async Task A_name_or_a_form_is_refused(string body, string expected)
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Document { @primary id: Uuid; text: JsonText; }\n"
+            "entity Document { id: Uuid @primary; text: JsonText; }\n"
                 + $"query q(p: optional String, top: optional Int) {{ {body} }}"
         );
 
@@ -397,8 +397,8 @@ public sealed class SubqueryDiagnosticsTests
     public async Task A_json_text_in_a_query_is_checked_or_refused(string body, string expected)
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Payload { @primary id: Uuid; body: Json; parts: Set<Part>; } "
-                + "entity Part { @primary id: Uuid; payload: Payload; }\n"
+            "entity Payload { id: Uuid @primary; body: Json; parts: Set<Part>; } "
+                + "entity Part { id: Uuid @primary; payload: Payload; }\n"
                 + $"query q() {{ {body} }}"
         );
 
@@ -417,9 +417,9 @@ public sealed class SubqueryDiagnosticsTests
     public async Task A_distinct_list_of_a_shape_with_a_json_text_is_refused(string body)
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Note { @primary id: Uuid; raw: JsonText; parts: Set<Part>; } "
+            "entity Note { id: Uuid @primary; raw: JsonText; parts: Set<Part>; } "
                 + "scalar Document extending JsonText; "
-                + "entity Part { @primary id: Uuid; note: Note; raw: JsonText; maybe: JsonText?; doc: Document; }\n"
+                + "entity Part { id: Uuid @primary; note: Note; raw: JsonText; maybe: JsonText?; doc: Document; }\n"
                 + $"query q() {{ {body} }}"
         );
 
@@ -431,7 +431,7 @@ public sealed class SubqueryDiagnosticsTests
     public async Task A_distinct_shape_through_an_optional_reference_is_counted()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Node { @primary id: Uuid; label: String; next: Node?; }\n"
+            "entity Node { id: Uuid @primary; label: String; next: Node?; }\n"
                 + "query q() { from n in Node select { c = (from m in Node select distinct m { next: { label } }).Count() } }"
         );
 

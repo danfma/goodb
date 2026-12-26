@@ -1,6 +1,6 @@
 module app;
 
 entity Product {
-  @primary id: Long;
-  @max_length(3) tags: Set<String>;
+  id: Long @primary;
+  tags: Set<String> @max_length(3);
 }

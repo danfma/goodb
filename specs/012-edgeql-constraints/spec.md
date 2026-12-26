@@ -270,31 +270,28 @@ keeps explicit identity/concurrency but now expresses them through the same `con
 Illustrative DormantQL surface (mirrors EdgeQL; exact grammar finalized in planning):
 
 ```dqls
-scalar Status extending String {
-  constraint one_of("Open", "Closed", "Merged");
-}
+scalar Status extending String @one_of("Open", "Closed", "Merged");
 
 abstract entity Timestamped {
   created_at: DateTime;
   updated_at: DateTime;
 }
 
+@unique(first_name, last_name, name: "users_full_name_key")
+@check(created_at <= updated_at)
 entity User extending Timestamped {
-  id: Uuid { constraint primary; }
-  email: String {
-    annotation column("email_addr");        # metadata: DB column name (replaces old db("…"))
-    constraint unique as users_email_key;
-    constraint max_length(255);
-    constraint regex("^[^@]+@[^@]+$");
-  }
-  age: Int { constraint range(min = 0, max = 130); }   # multi-arg constraint, named args
+  id: Uuid @primary;
+  # metadata: DB column name (replaces old db("…"))
+  email: String @column("email_addr")
+    @unique(name: "users_email_key")
+    @max_length(255)
+    @regex("^[^@]+@[^@]+$");
+  age: Int @range(0, 130);   # multi-arg constraint, named args
   first_name: String;
   last_name: String;
   status: Status;
-  version: Int { constraint concurrency; }
+  version: Int @concurrency;
 
-  constraint unique on (first_name, last_name) as users_full_name_key;
-  constraint check (created_at <= updated_at);
 }
 ```
 

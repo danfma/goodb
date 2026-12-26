@@ -1,5 +1,5 @@
 module shop;
 
 group products {
-entity Archive { @primary id: Int; }
+entity Archive { id: Int @primary; }
 }

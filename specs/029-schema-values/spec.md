@@ -16,14 +16,10 @@ command that forgot to was not protected, and nothing said so.
 
 ```goodbql
 entity Order {
-  @primary @generated
-  id: Long;
-  @default(std::now())
-  created_at: DateTime;
-  @default("open")
-  status: String;
-  @concurrency
-  version: Int;
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
+  version: Int @concurrency;
   total: Decimal;
 }
 

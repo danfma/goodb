@@ -1,5 +1,5 @@
 module app;
 
-entity P { @primary id: Int; first: String; author: Q?; }
-entity Q { @primary id: Int; name: String; }
+entity P { id: Int @primary; first: String; author: Q?; }
+entity Q { id: Int @primary; name: String; }
 query q() { from p in P select p into Does.Not.Exist }

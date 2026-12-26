@@ -21,7 +21,7 @@ public sealed class EntityAliasUseTests
         alias Buyer = Customer;
 
         entity Customer {
-          @primary id: Int;
+          id: Int @primary;
         }
 
         query through_alias() { from c in Buyer join d in Buyer on d.id == c.id select c }

@@ -12,7 +12,7 @@ that is not closed is an error. There is no other comment: `--` is two minus sig
 ```goql
 # A comment on a line of its own.
 entity Link {            // after a brace
-  @primary id: Uuid;     # after a member
+  id: Uuid @primary;     # after a member
   url: String;
   /* A comment
      over two lines. */
@@ -46,12 +46,12 @@ An `abstract entity` has no table, so no reference or collection targets one (`O
 
 ```goql
 entity User {
-  @primary id: Uuid;
-  @unique email: String;
+  id: Uuid @primary;
+  email: String @unique;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
-  @concurrency version: Int;
+  version: Int @concurrency;
 }
 ```
 
@@ -77,7 +77,7 @@ else has `ORM323`.
 alias Money = Decimal;
 
 entity Invoice {
-  @primary id: Uuid;
+  id: Uuid @primary;
   total: Money;
   discount: Money?;
 }
@@ -86,10 +86,10 @@ entity Invoice {
 A **scalar** is a type of its own name with rules that every member of it gets:
 
 ```goql
-@max_length(5) scalar Locale extending String;
+scalar Locale extending String @max_length(5);
 
 entity Title {
-  @primary id: Uuid;
+  id: Uuid @primary;
   locale: Locale;
 }
 ```
@@ -107,7 +107,7 @@ trait Audited {
 }
 
 abstract entity Party {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
 }
 
@@ -120,7 +120,7 @@ An **abstract entity** says that each entity that extends it *is* one of it, wit
 
 ```goql
 abstract entity Party {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
 }
 
@@ -135,18 +135,17 @@ An annotation is `@name` or `@name(arguments)`, written **before** what it descr
 `abstract entity`, `trait` or a member. A member and a scalar end in `;` and have no block.
 
 ```dql
-@min(0)
-scalar Money extending Decimal;
+scalar Money extending Decimal @min(0);
 
 @table("tb_invoices")
 @unique(customer, number)
 @check(issued_at <= due_at, name: "invoice_dates")
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   number: Int;
   issued_at: Date;
   due_at: Date;
-  @column("customer_ref") customer: Customer;
+  customer: Customer @column("customer_ref");
   total: Money;
 }
 
@@ -302,7 +301,7 @@ abstract entity Audited {
 }
 
 entity Post extending Audited {
-  @primary id: Uuid;
+  id: Uuid @primary;
   editor: User?;
   title: String;
 }
@@ -318,8 +317,8 @@ A member is a name, a type and, optionally, a block of constraints and annotatio
 
 ```goql
 entity Account {
-  @primary id: Uuid;
-  @unique @max_length(200) email: String;
+  id: Uuid @primary;
+  email: String @unique @max_length(200);
   nickname: String?;
 }
 ```
@@ -433,8 +432,8 @@ is read. It is a `System.DateTime` in C#.
 
 ```goql
 entity Appointment {
-  @primary id: Uuid;
-  @min("2000-01-01T00:00:00") starts: LocalDateTime;
+  id: Uuid @primary;
+  starts: LocalDateTime @min("2000-01-01T00:00:00");
   cancelled: LocalDateTime?;
 }
 ```
@@ -573,9 +572,9 @@ A parameter has the type of the member. The one exception is a narrower number o
 
 ```goql
 entity Account {
-  @primary id: Uuid;
+  id: Uuid @primary;
   balance: Decimal;
-  @concurrency version: Int;
+  version: Int @concurrency;
 }
 ```
 
@@ -606,9 +605,9 @@ PostgreSQL; SQLite stores the number, and reading it fails. A `Float` no longer 
 
 ```goql
 entity Order {
-  @primary @generated id: Long;
-  @default(std::now()) created_at: DateTime;
-  @default("open") status: String;
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
   total: Decimal;
 }
 ```
@@ -634,7 +633,7 @@ A unique constraint over several members is written on the entity. It may name a
 ```goql
 @unique(warehouse, code)
 entity Shelf {
-  @primary id: Int;
+  id: Int @primary;
   warehouse: Warehouse;
   code: String;
 }
@@ -648,7 +647,7 @@ A single reference is written as the target entity type, with `?` when it may be
 
 ```goql
 entity Post {
-  @primary id: Uuid;
+  id: Uuid @primary;
   author: User;
   reviewer: User?;
 }
@@ -726,7 +725,7 @@ entity Slot {
 
 @unique(slot_row, slot_column)
 entity Reservation {
-  @primary id: Uuid;
+  id: Uuid @primary;
   slot_row: Int;
   slot_column: Int;
 }
@@ -768,21 +767,21 @@ What is about the collection stands in parentheses after its type. A name there,
 
 ```goql
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   lines: List<InvoiceLine>(order: [group_no desc, position]);
   discounts: Map<String, Discount>(key: code);
   notes: Set<Note>;
   marks: Bag<Mark>;
 }
 
-entity InvoiceLine { @primary id: Long; invoice: Invoice; group_no: Int; position: Int; description: String; }
+entity InvoiceLine { id: Long @primary; invoice: Invoice; group_no: Int; position: Int; description: String; }
 
 @unique(invoice, code)
-entity Discount { @primary id: Long; invoice: Invoice; code: String; amount: Decimal; }
+entity Discount { id: Long @primary; invoice: Invoice; code: String; amount: Decimal; }
 
-entity Note { @primary id: Long; invoice: Invoice; text: String; }
+entity Note { id: Long @primary; invoice: Invoice; text: String; }
 
-entity Mark { @primary id: Long; invoice: Invoice; text: String; }
+entity Mark { id: Long @primary; invoice: Invoice; text: String; }
 ```
 
 Nothing of the options is in the database, and no migration changes because of them. They are about reading, save that
@@ -800,12 +799,12 @@ with several, `owner:` says which one (`ORM039`):
 
 ```goql
 entity User {
-  @primary id: Uuid;
+  id: Uuid @primary;
   written: Set<Post>(owner: writer);
   edited: Set<Post>(owner: editor);
 }
 
-entity Post { @primary id: Uuid; title: String; writer: User; editor: User?; }
+entity Post { id: Uuid @primary; title: String; writer: User; editor: User?; }
 ```
 
 The name has to be a single reference of the element to the entity that has the collection (`ORM301`). An entity that
@@ -857,14 +856,14 @@ written.
 
 ```goql
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   lines: List<InvoiceLine>(index: position);
   notes: List<Note>(index: seq, start: 1);
 }
 
-entity InvoiceLine { @primary @generated id: Long; invoice: Invoice; position: Int; description: String; }
+entity InvoiceLine { id: Long @primary @generated; invoice: Invoice; position: Int; description: String; }
 
-entity Note { @primary @generated id: Long; invoice: Invoice; seq: Short; text: String; }
+entity Note { id: Long @primary @generated; invoice: Invoice; seq: Short; text: String; }
 ```
 
 A read orders the elements by the member, ascending, and then by the primary key.
@@ -973,9 +972,9 @@ A collection whose element is a value, not an entity, is **one column of the tab
 
 ```goql
 entity Product {
-  @primary id: Long;
+  id: Long @primary;
   tags: Set<String>;
-  @column("image_urls") images: List<String>;
+  images: List<String> @column("image_urls");
   titles: Map<String, String>;
 }
 ```
@@ -1015,16 +1014,16 @@ a surrogate pair fails on both databases, as in a column of its own.
 module app;
 
 entity User {
-  @primary id: Uuid;
+  id: Uuid @primary;
   email: String;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
-  @concurrency version: Int;
+  version: Int @concurrency;
 }
 
 entity Post {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   author: User;
 }

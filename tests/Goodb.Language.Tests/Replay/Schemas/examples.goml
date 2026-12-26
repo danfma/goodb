@@ -2,33 +2,33 @@
 // The migrations of the examples are held to the same tables by ExampleTests.
 module bookshop;
 
-create @schema("bookshop") module bookshop;
+create module bookshop @schema("bookshop");
 
 create @table("authors") entity Author {
-  @primary @generated id: Long;
-  @max_length(120) name: String;
-  @length(2) country: String?;
+  id: Long @primary @generated;
+  name: String @max_length(120);
+  country: String? @length(2);
 }
 
 create entity Customer {
-  @primary @generated id: Long;
-  @max_length(120) name: String;
-  @default(std::now()) created_at: DateTime;
-  @unique @regex("^[^@]+@[^@]+$") email: String;
+  id: Long @primary @generated;
+  name: String @max_length(120);
+  created_at: DateTime @default(std::now());
+  email: String @unique @regex("^[^@]+@[^@]+$");
   fax: String?;
 }
 
 create @check(pages > 0, name: "book_has_pages")
 @unique(author, title)
 entity Book {
-  @default(std::now()) created_at: DateTime;
-  @concurrency version: Int;
-  @primary id: Uuid;
-  @unique isbn: String;
-  @column("book_title") @min_length(1) @max_length(200) title: String;
-  @default("draft") @one_of("draft", "published", "retired") status: String;
-  @range(1, 5000) pages: Int;
-  @min(0) @max(100000) price: Decimal;
+  created_at: DateTime @default(std::now());
+  version: Int @concurrency;
+  id: Uuid @primary;
+  isbn: String @unique;
+  title: String @column("book_title") @min_length(1) @max_length(200);
+  status: String @default("draft") @one_of("draft", "published", "retired");
+  pages: Int @range(1, 5000);
+  price: Decimal @min(0) @max(100000);
   author: Author;
   translator: Author?;
 }
@@ -40,15 +40,15 @@ create @primary(book, number) entity Chapter {
 }
 
 create entity Review {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
-  @range(1, 5) rating: Int;
-  @max_length(2000) body: String?;
+  rating: Int @range(1, 5);
+  body: String? @max_length(2000);
 }
 
 create @unique(book, language)
 entity Edition {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
   language: String;
   format: Char?;
@@ -66,18 +66,18 @@ entity Edition {
 
 create @unique(customer, placed_at)
 entity Order {
-  @primary id: Uuid;
+  id: Uuid @primary;
   customer: Customer;
   book: Book;
-  @min(1) @max_exclusive(1000) quantity: Int;
-  @min(0) @max(100000) @min_exclusive(0) total: Decimal;
+  quantity: Int @min(1) @max_exclusive(1000);
+  total: Decimal @min(0) @max(100000) @min_exclusive(0);
   placed_at: DateTime;
 }
 
-create entity Coupon { @primary id: Uuid; @unique code: String; }
+create entity Coupon { id: Uuid @primary; code: String @unique; }
 
 create entity Illustration {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
   position: Int;
   caption: String;

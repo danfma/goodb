@@ -1,1 +1,1 @@
-entity Widget { @primary id: Int; }
+entity Widget { id: Int @primary; }

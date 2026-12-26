@@ -79,7 +79,7 @@ internal static class RemovedCollectionAnnotation
             tokens.Report(
                 DiagnosticDescriptors.RemovedDeclarationSyntax,
                 annotation.Location,
-                "@" + annotation.Name,
+                $"'@{annotation.Name}'",
                 advice
             );
         }

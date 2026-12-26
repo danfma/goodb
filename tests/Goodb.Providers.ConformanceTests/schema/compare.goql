@@ -2,7 +2,7 @@
 module compare;
 
 entity Sample {
-  @primary id: Int;
+  id: Int @primary;
   byte_v: Byte;
   short_v: Short;
   int_v: Int;

@@ -1,5 +1,5 @@
 module app;
 abstract entity Listed { items: List<Line>; }
-entity Order extending Listed { @primary id: Long; }
-entity Quote extending Listed { @primary id: Long; }
-entity Line { @primary id: Long; order: Order; }
+entity Order extending Listed { id: Long @primary; }
+entity Quote extending Listed { id: Long @primary; }
+entity Line { id: Long @primary; order: Order; }

@@ -16,11 +16,11 @@ public sealed class MigrationGrammarTests
     [Test]
     [Arguments("module app;", "ModuleScope")]
     [Arguments("create module app;", "CreateModule")]
-    [Arguments("create @schema(\"public\") module sales;", "CreateModule")]
-    [Arguments("create entity Customer { @primary id: Int; }", "CreateEntity")]
+    [Arguments("create module sales @schema(\"public\");", "CreateModule")]
+    [Arguments("create entity Customer { id: Int @primary; }", "CreateEntity")]
     [Arguments("create entity app.Customer { };", "CreateEntity")]
     [Arguments("alter module sales;", "AlterModule")]
-    [Arguments("alter @schema(\"shop\") module sales;", "AlterModule")]
+    [Arguments("alter module sales @schema(\"shop\");", "AlterModule")]
     [Arguments("alter module sales { remove @schema; }", "AlterModule")]
     [Arguments("alter module sales { remove @schema; };", "AlterModule")]
     [Arguments("alter @table(\"tb_customer\") entity Customer;", "AlterEntity")]
@@ -79,13 +79,13 @@ public sealed class MigrationGrammarTests
         var file = Parse(
             """
             create @table("tb", schema: "shop") @unique(a, b) @check(a > 0, name: "positive") entity Customer {
-              @primary @generated id: Long;
-              @column("e_mail") @unique email: String;
-              @default("open") status: String;
+              id: Long @primary @generated;
+              email: String @column("e_mail") @unique;
+              status: String @default("open");
               a: Int = 0;
               b: Int?;
               referrer: Customer?;
-              @column("author_ref") author: User;
+              author: User @column("author_ref");
             }
             """
         );
@@ -119,7 +119,7 @@ public sealed class MigrationGrammarTests
             """
             alter entity Customer {
               add phone: String?;
-              alter @max_length(80) phone: String?;
+              alter phone: String? @max_length(80);
               restore notes: String = "";
               rename mail to email;
               keep notes;
@@ -199,7 +199,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Takes_a_constraint_repeated_on_a_member()
     {
-        var file = Parse("create entity A { @min(0) @min(10, name: \"floor\") total: Decimal; }");
+        var file = Parse("create entity A { total: Decimal @min(0) @min(10, name: \"floor\"); }");
         var member = ((CreateEntity)file.Statements.Single()).Members.Single();
 
         await Assert.That(Messages(file)).IsEmpty();
@@ -209,7 +209,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Still_refuses_a_column_said_twice()
     {
-        var file = Parse("create entity A { @column(\"a\") @column(\"b\") x: Int; }");
+        var file = Parse("create entity A { x: Int @column(\"a\") @column(\"b\"); }");
 
         await Assert.That(Places(file)).IsEqualTo("ORM107(1,33)");
     }

@@ -7,9 +7,9 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>035: what extends a refused <c>trait</c> lacks its members, and says nothing more.</summary>
 public sealed class RefusedTraitTests
 {
-    private const string Holder = "entity Audited { @primary id: Uuid; }";
+    private const string Holder = "entity Audited { id: Uuid @primary; }";
     private const string Trait = "trait Audited { at: DateTime; }";
-    private const string Extender = "entity E extending Audited { @primary id: Uuid; }";
+    private const string Extender = "entity E extending Audited { id: Uuid @primary; }";
     private const string Unit = "query q() { from e in E select { at = e.at } }";
 
     [Test]
@@ -34,13 +34,13 @@ public sealed class RefusedTraitTests
     [Arguments(Trait + " " + Extender + " " + Holder + " " + Unit)]
     [Arguments("scalar Audited extending Int; " + Trait + " " + Extender + " " + Unit)]
     [Arguments(Trait + " " + Extender + " scalar Audited extending Int; " + Unit)]
-    [Arguments("trait Int { at: DateTime; } entity E extending Int { @primary id: Uuid; } " + Unit)]
+    [Arguments("trait Int { at: DateTime; } entity E extending Int { id: Uuid @primary; } " + Unit)]
     [Arguments("trait Audited { x: Int; } " + Trait + " " + Extender + " " + Unit)]
     [Arguments(
         Holder
             + " "
             + Trait
-            + " trait Stamped extending Audited { } @unique(at) entity E extending Stamped { @primary id: Uuid; } "
+            + " trait Stamped extending Audited { } @unique(at) entity E extending Stamped { id: Uuid @primary; } "
             + Unit
     )]
     public async Task What_extends_a_refused_trait_says_nothing_more(string schema)
@@ -51,7 +51,7 @@ public sealed class RefusedTraitTests
     }
 
     [Test]
-    [Arguments("trait Audited { at: DateTime { constraint unique; } }")]
+    [Arguments("trait Audited { at: DateTime @unique; }")]
     [Arguments("trait Audited { at: DateTime; constraint unique on (at); }")]
     public async Task The_removed_forms_of_a_refused_trait_are_still_told(string trait)
     {

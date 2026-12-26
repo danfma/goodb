@@ -11,8 +11,8 @@ abstract entity Timestamped {
 }
 
 entity Resource extending Timestamped {
-  @primary id: Uuid;
-  @unique name: String;
+  id: Uuid @primary;
+  name: String @unique;
   bookings: Set<Booking>;
 }
 
@@ -24,7 +24,7 @@ entity Resource extending Timestamped {
 # named explicitly so it does not collide with the flattened ts_order_check on the same table.
 @check(start_at <= end_at, name: "booking_interval_check")
 entity Booking extending Timestamped {
-  @primary id: Uuid;
+  id: Uuid @primary;
   resource: Resource;
   day: Int;
   slot: Int;
@@ -35,7 +35,7 @@ entity Booking extending Timestamped {
 }
 
 entity Participant {
-  @primary id: Uuid;
+  id: Uuid @primary;
   booking: Booking;
   name: String;
 }

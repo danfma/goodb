@@ -12,7 +12,7 @@ public sealed class DecimalEmitTests
     private const string Schema = """
         module app;
 
-        entity Item { @primary id: Int; price: Decimal; name: String; }
+        entity Item { id: Int @primary; price: Decimal; name: String; }
 
         """;
 

@@ -15,8 +15,8 @@ public sealed class NamingOverrideTests
 
         @table("posts")
         entity RecentPost {
-          @primary id: Uuid;
-          @column("created") createdAt: DateTime;
+          id: Uuid @primary;
+          createdAt: DateTime @column("created");
           title: String;
         }
         """;

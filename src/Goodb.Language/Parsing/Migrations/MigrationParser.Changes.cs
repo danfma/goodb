@@ -125,7 +125,8 @@ internal sealed partial class MigrationParser
     private MigrationMember? ReadAnnotatedMember(string entity) =>
         ReadMember(entity, AnnotationReader.Read(_tokens));
 
-    // member := annotations Name ":" Type ["?"] ["=" value] ";"
+    // member := Name ":" Type ["?"] annotations ["=" value] ";"
+    // Those in `annotations` stood in front of the name.
     private MigrationMember? ReadMember(string entity, IReadOnlyList<Annotation> annotations)
     {
         if (_tokens.Current.Kind != TokenKind.Identifier)
@@ -155,7 +156,10 @@ internal sealed partial class MigrationParser
             return null;
         }
 
+        var type = _tokens.TextFrom(signature.Type);
+        var after = AnnotationReader.Read(_tokens);
         var hasFill = _tokens.Accept(TokenKind.Equals);
+        var valueStart = _tokens.Current;
         var fill = hasFill ? ReadFill() : null;
 
         if (hasFill && fill is null)
@@ -165,16 +169,20 @@ internal sealed partial class MigrationParser
             return null;
         }
 
+        var value = hasFill ? $" = {_tokens.TextFrom(valueStart)}" : string.Empty;
+        after.AddRange(ReadAnnotationsAfterValue());
         ExpectEnd();
+
+        var declared = new LineAnnotations(annotations, after);
+        declared.ReportOldPlace(_tokens, "a member", x => $"{name.Text}: {type}{x}{value}");
 
         var target = new AnnotationTarget(DeclarationKind.Member, name.Text, entity)
         {
             RepeatsConstraints = true,
         };
 
-        return
-            _members.Declare(signature, annotations, new RemovedBlock([]), target) is { } declared
-            ? new MigrationMember(declared, fill)
+        return _members.Declare(signature, declared.All, new RemovedBlock([]), target) is { } member
+            ? new MigrationMember(member, fill)
             : null;
     }
 
@@ -208,6 +216,23 @@ internal sealed partial class MigrationParser
         ExpectEnd();
 
         return property is null ? null : new MigrationMember(new ValueMember(property), null);
+    }
+
+    // The value is of the statement and not of the member, so it comes last (038).
+    private List<Annotation> ReadAnnotationsAfterValue()
+    {
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (annotations.Count > 0)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                annotations[0].Location,
+                "the annotations of a member go before its '= value'"
+            );
+        }
+
+        return annotations;
     }
 
     // value := literal | "std::now()" | "todo"

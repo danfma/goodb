@@ -15,7 +15,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 // Story 3 of specs/031, "Two branches that meet", on real Git repositories.
 public class RebaseOverGitTests
 {
-    private const string Base = "module shop; entity Customer { @primary id: Int; name: String; }";
+    private const string Base = "module shop; entity Customer { id: Int @primary; name: String; }";
 
     [Test]
     [Arguments("")]
@@ -194,7 +194,7 @@ public class RebaseOverGitTests
             .IsEquivalentTo(["0002_davi>0003_davi"]);
 
         var created = repository.Create(
-            "module shop; entity Customer { @primary id: Int; name: String; "
+            "module shop; entity Customer { id: Int @primary; name: String; "
                 + "mobile: String?; nickname: String?; }",
             "nothing"
         );

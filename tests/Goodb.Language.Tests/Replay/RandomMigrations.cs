@@ -92,7 +92,7 @@ internal sealed class RandomMigrations(int seed)
         {
             renames.Insert(
                 _random.Next(renames.Count + 1),
-                $"create entity {Written(Pick(moved)!)} {{ @primary id: Int; }}"
+                $"create entity {Written(Pick(moved)!)} {{ id: Int @primary; }}"
             );
         }
 
@@ -112,7 +112,7 @@ internal sealed class RandomMigrations(int seed)
         var next =
             Pick(_schema.Entities) is { } other && _random.Next(2) == 0
                 ? $"rename entity {Written(other)} to {Written(entity)};"
-                : $"create entity {Written(entity)} {{ @primary id: Int; }}";
+                : $"create entity {Written(entity)} {{ id: Int @primary; }}";
 
         return $"rename entity {Written(entity)} to {away};\n{next}";
     }
@@ -149,7 +149,7 @@ internal sealed class RandomMigrations(int seed)
             .ToList();
 
         return $"create {Table()}{(Seldom() ? $"@unique({One(Members)}, {One(Members)}{Named()}) " : "")}"
-            + $"entity {module}.{One(Entities)} {{ {(Seldom() ? "" : "@primary id: Int; ")}"
+            + $"entity {module}.{One(Entities)} {{ {(Seldom() ? "" : "id: Int @primary; ")}"
             + string.Join(" ", members)
             + " }";
     }

@@ -82,8 +82,8 @@ public sealed class WriteFilterTests
         var source = $$"""
             module app;
 
-            entity Author { @primary id: Uuid; name: String; city: String; }
-            entity Article { @primary id: Uuid; name: String; writer: Author; }
+            entity Author { id: Uuid @primary; name: String; city: String; }
+            entity Article { id: Uuid @primary; name: String; writer: Author; }
 
             {{mutation}}
             """;

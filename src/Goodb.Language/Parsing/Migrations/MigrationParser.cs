@@ -211,7 +211,7 @@ internal sealed partial class MigrationParser
         return new Todo(_tokens.LocationOf(keyword));
     }
 
-    // "create" annotations ( "module" | "entity" ) …
+    // "create" ( "module" Name annotations | annotations "entity" … )
     private StructuralStatement? ReadCreate()
     {
         var keyword = _tokens.Advance();
@@ -227,8 +227,10 @@ internal sealed partial class MigrationParser
                 return null;
             }
 
-            var schema = ReadModuleSchema(annotations, module);
+            var declared = new LineAnnotations(annotations, AnnotationReader.Read(_tokens));
+            var schema = ReadModuleSchema(declared.All, module);
             ExpectEnd();
+            declared.ReportOldPlace(_tokens, "'module'", x => $"create module {module.Name}{x}");
 
             return new CreateModule(module, schema, location);
         }
@@ -301,7 +303,7 @@ internal sealed partial class MigrationParser
         }
     }
 
-    // "alter" annotations ( "module" | "entity" ) …
+    // "alter" ( "module" Name annotations … | annotations "entity" … )
     private StructuralStatement? ReadAlter()
     {
         var keyword = _tokens.Advance();
@@ -339,7 +341,9 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        var schema = ReadModuleSchema(annotations, module);
+        var declared = new LineAnnotations(annotations, AnnotationReader.Read(_tokens));
+        var schema = ReadModuleSchema(declared.All, module);
+        declared.ReportOldPlace(_tokens, "'module'", x => $"alter module {module.Name}{x}");
 
         if (!_tokens.Accept(TokenKind.LeftBrace))
         {
@@ -684,15 +688,29 @@ internal sealed partial class MigrationParser
             .Read(_tokens, annotations, new AnnotationTarget(DeclarationKind.Module, module.Name))
             .Schema;
 
+    // Those in front of 'entity', which is their place, and any after the name, which are refused and applied.
     private DeclaredAnnotations ReadEntityAnnotations(
         IReadOnlyList<Annotation> annotations,
         DeclarationName entity
-    ) =>
-        DeclarationAnnotations.Read(
+    )
+    {
+        var afterName = AnnotationReader.Read(_tokens);
+
+        foreach (var annotation in afterName)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                $"'@{annotation.Name}' goes before 'entity {entity.Name}', not after its name"
+            );
+        }
+
+        return DeclarationAnnotations.Read(
             _tokens,
-            annotations,
+            [.. annotations, .. afterName],
             new AnnotationTarget(DeclarationKind.Entity, entity.Name)
         );
+    }
 
     private LocationInfo LocationBetween(Token first, Token last) =>
         TokenLocation.Between(_tokens.FilePath, first, last);

@@ -1,7 +1,7 @@
 module warehouse;
 
 entity Bin {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   stock: Int;
   reserved: Int?;

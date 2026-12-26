@@ -16,7 +16,7 @@ the element; quotes are kept for names of the database, which no option takes ye
 
 ```goql
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   lines: List<InvoiceLine>(order: [group desc, position]);
   discounts: Map<String, Discount>(key: code);
   notes: Set<Note>;
@@ -24,7 +24,7 @@ entity Invoice {
 }
 
 entity User {
-  @primary id: Uuid;
+  id: Uuid @primary;
   written: Set<Post>(owner: writer);
   edited: Set<Post>(owner: editor);
 }
@@ -126,7 +126,7 @@ Each read on PostgreSQL and SQLite.
 
 ```goql
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   lines: List<InvoiceLine>(index: position);
   notes: List<Note>(index: seq, start: 1);
 }

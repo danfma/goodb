@@ -2,15 +2,15 @@
 module stash;
 
 entity Shelf {
-  @primary id: Long;
+  id: Long @primary;
   crates: Set<Crate>;
 }
 
 entity Crate {
-  @primary id: Long;
+  id: Long @primary;
   shelf: Shelf;
   tags: Set<String>;
-  @column("image_urls") images: List<String>;
+  images: List<String> @column("image_urls");
   marks: Bag<Int>;
   titles: Map<String, String>;
   flags: List<Bool>;
@@ -32,13 +32,13 @@ entity Crate {
 
 # The version counts every change of the row, those of its collections among them.
 entity Counter {
-  @primary id: Long;
-  @concurrency version: Int;
+  id: Long @primary;
+  version: Int @concurrency;
   tags: Set<String>;
 }
 
 entity Note {
-  @primary id: Long;
+  id: Long @primary;
   crate: Crate?;
 }
 

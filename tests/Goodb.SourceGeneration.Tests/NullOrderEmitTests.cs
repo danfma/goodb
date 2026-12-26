@@ -13,14 +13,14 @@ public sealed class NullOrderEmitTests
         module catalog;
 
         entity Crate {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
           rank: Int?;
           contents: Set<CrateItem>;
         }
 
         entity CrateItem {
-          @primary id: Uuid;
+          id: Uuid @primary;
           label: String;
           crate: Crate;
         }

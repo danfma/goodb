@@ -16,7 +16,7 @@ public sealed class TypedLiteralTests
         scalar Ticket extending Uuid;
 
         entity Moment {
-          @primary id: Int;
+          id: Int @primary;
           key: Uuid;
           ticket: Ticket;
           at: DateTime;

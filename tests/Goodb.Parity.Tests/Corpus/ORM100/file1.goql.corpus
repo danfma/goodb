@@ -1,2 +1,2 @@
 module sales;
-entity Order { @primary id: Int; }
+entity Order { id: Int @primary; }

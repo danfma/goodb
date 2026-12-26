@@ -3,14 +3,14 @@
 module app;
 
 create module app;
-create @schema("public") module sales;
+create module sales @schema("public");
 
 create @table("tb_customer", schema: "shop") @unique(name, code) @check(limit > 0, name: "positive") entity Customer {
-  @primary @generated id: Long;
-  @column("e_mail") @unique email: String;
-  @default("open") status: String;
-  @max_length(80) @min_length(1, name: "short") name: String;
-  @min(0) @min(10, name: "floor") limit: Decimal = -1.5;
+  id: Long @primary @generated;
+  email: String @column("e_mail") @unique;
+  status: String @default("open");
+  name: String @max_length(80) @min_length(1, name: "short");
+  limit: Decimal @min(0) @min(10, name: "floor") = -1.5;
   code: Int = 0;
   phone: String?;
   since: DateTime = std::now();
@@ -18,21 +18,21 @@ create @table("tb_customer", schema: "shop") @unique(name, code) @check(limit > 
   note: String = "a \"quoted\" { } value";
   nickname: String = todo;
   referrer: Customer?;
-  @column("author_ref") author: User;
-  @concurrency version: Int;
+  author: User @column("author_ref");
+  version: Int @concurrency;
 };
 
-create entity app.User { @primary id: Int; }
+create entity app.User { id: Int @primary; }
 
 alter module sales;
-alter @schema("shop") module sales;
+alter module sales @schema("shop");
 alter module sales { remove @schema; };
 alter entity Customer;
 alter @table("tb_client") entity app.Customer;
 
 alter entity Customer {
   add fax: String?;
-  alter @max_length(80) phone: String?;
+  alter phone: String? @max_length(80);
   restore notes: String = "";
   rename mail to email;
   keep notes;
@@ -58,8 +58,8 @@ drop entity app.Coupon;
 
 declare {
   create module archive;
-  create entity Old { @primary id: Int; }
-  alter entity Customer { alter @primary id: Uuid; }
+  create entity Old { id: Int @primary; }
+  alter entity Customer { alter id: Uuid @primary; }
   alter module archive;
   rename entity Old to Older;
   rename module archive to attic;

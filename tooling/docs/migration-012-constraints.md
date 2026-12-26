@@ -52,13 +52,10 @@ positional.
 @unique(email, name: "users_email_alt") # entity-level / multi-field
 @check(age >= 0) # cross-field boolean expression
 entity User {
-  @primary id: Uuid;
-  @unique(name: "users_email_key")
-  @max_length(255)
-  @regex("^[^@]+@[^@]+$")
-  email: String;
-  @range(0, 130) age: Int;
-  @one_of("Active", "Closed") status: String;
+  id: Uuid @primary;
+  email: String @unique(name: "users_email_key") @max_length(255) @regex("^[^@]+@[^@]+$");
+  age: Int @range(0, 130);
+  status: String @one_of("Active", "Closed");
 
 }
 ```
@@ -75,7 +72,7 @@ Standard library: `unique`, `check`, `one_of`, `max`, `min`, `max_exclusive`, `m
 ## 4. Annotations (metadata)
 
 ```dqls
-@column("note_title") title: String;
+title: String @column("note_title");
 ```
 
 `@column("…")` sets the database column name (replaces `db("…")`). Unknown annotation names report
@@ -84,11 +81,9 @@ Standard library: `unique`, `check`, `one_of`, `max`, `min`, `max_exclusive`, `m
 ## 5. Custom scalar types
 
 ```dqls
-@min_length(3)
-@max_length(30)
-scalar Username extending String;
+scalar Username extending String @min_length(3) @max_length(30);
 
-entity Account { @primary id: Uuid; handle: Username; }
+entity Account { id: Uuid @primary; handle: Username; }
 ```
 
 A member typed with a scalar inherits the scalar's constraints. Scalars must be declared **before**
@@ -104,8 +99,8 @@ abstract entity Timestamped {
 }
 
 entity Article extending Timestamped {
-  @primary id: Uuid;
-  @max_length(200) title: String;
+  id: Uuid @primary;
+  title: String @max_length(200);
 }
 ```
 

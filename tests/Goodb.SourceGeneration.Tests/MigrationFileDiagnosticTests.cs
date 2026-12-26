@@ -13,7 +13,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>The build reads the migrations and the lock (specs/031, piece E).</summary>
 public sealed class MigrationFileDiagnosticTests
 {
-    private const string Schema = "module app;\nentity User { @primary id: Uuid; }\n";
+    private const string Schema = "module app;\nentity User { id: Uuid @primary; }\n";
     private const string Folder = "/work/App/migrations/";
 
     private static readonly string[] MissingLock = ["ORM234"];
@@ -54,9 +54,9 @@ public sealed class MigrationFileDiagnosticTests
     [Test]
     [Arguments("create module goodb;")]
     [Arguments("create module goodb;\nrename module goodb to app;")]
-    [Arguments("create @schema(\"goodb\") module app;")]
+    [Arguments("create module app @schema(\"goodb\");")]
     [Arguments(
-        "create module app;\ncreate @table(\"item\", schema: \"goodb\") entity Item { @primary id: Int; }"
+        "create module app;\ncreate @table(\"item\", schema: \"goodb\") entity Item { id: Int @primary; }"
     )]
     public async Task Refuses_tables_in_the_schema_of_the_history(string migration)
     {
@@ -206,7 +206,7 @@ public sealed class MigrationFileDiagnosticTests
                 schema,
                 new TestAdditionalText(
                     "schema/app.goql",
-                    Schema + "entity Note { @primary id: Int; }"
+                    Schema + "entity Note { id: Int @primary; }"
                 )
             )
             .RunGenerators(compilation);
@@ -248,7 +248,7 @@ public sealed class MigrationFileDiagnosticTests
             File("0002_more.goml", "alter entity Gone { add a: Int; }\n"),
             File(
                 "0001_create.goml",
-                "create module app;\ncreate entity User { @primary id: Uuid; }"
+                "create module app;\ncreate entity User { id: Uuid @primary; }"
             ),
             Listed("create", "more")
         );

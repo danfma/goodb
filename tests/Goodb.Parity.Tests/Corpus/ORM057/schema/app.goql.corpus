@@ -1,5 +1,5 @@
 module app;
 
-entity A { @primary id: Int; name: String; }
+entity A { id: Int @primary; name: String; }
 query q() { from a in A select a }
 query q() { from a in A select a }

@@ -107,8 +107,8 @@ internal sealed record RandomTable(IReadOnlyList<RandomMember> Members)
                 + (HasPairUnique ? "@unique(id, extra) " : "")
                 + (Check is { } pair ? $"@check({pair.Low} <= {pair.High}) " : "");
 
-            return "module app; entity Other { @primary id: Int; } "
-                + $"{annotations}entity Item {{ @primary id: Int; extra: Int; "
+            return "module app; entity Other { id: Int @primary; } "
+                + $"{annotations}entity Item {{ id: Int @primary; extra: Int; "
                 + string.Join(' ', Members.Select(x => x.Declaration))
                 + " }";
         }

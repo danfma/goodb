@@ -14,7 +14,7 @@ namespace Goodb.Language.Tests;
 // Feature 036 (FR-009): a unit that anything is left out of has no plan.
 public sealed class UnfinishedPlanTests
 {
-    private const string Schema = "module app; entity User { @primary id: Int; name: String; } ";
+    private const string Schema = "module app; entity User { id: Int @primary; name: String; } ";
 
     private static readonly ProjectSettings Settings = new(
         "",

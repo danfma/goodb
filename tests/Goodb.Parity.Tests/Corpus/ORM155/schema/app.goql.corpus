@@ -1,1 +1,1 @@
-module d; entity E { @generated id: Int; x: Int?; }
+module d; entity E { id: Int @generated; x: Int?; }

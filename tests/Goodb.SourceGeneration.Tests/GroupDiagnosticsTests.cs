@@ -15,7 +15,7 @@ public sealed class GroupDiagnosticsTests
         module shop;
 
         entity Product {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
         }
         """;
@@ -41,7 +41,7 @@ public sealed class GroupDiagnosticsTests
     [Test]
     public async Task A_type_declared_in_a_group_is_refused()
     {
-        var ids = Report(Group("products", "entity Archive { @primary id: Int; }"));
+        var ids = Report(Group("products", "entity Archive { id: Int @primary; }"));
 
         await Assert.That(ids).Contains("ORM001");
     }
@@ -76,7 +76,7 @@ public sealed class GroupDiagnosticsTests
             module shop;
 
             entity {{entity}} {
-              @primary id: Int;
+              id: Int @primary;
             }
             """
         );

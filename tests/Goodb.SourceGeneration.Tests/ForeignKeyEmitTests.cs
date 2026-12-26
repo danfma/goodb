@@ -10,9 +10,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ForeignKeyEmitTests
 {
     [Test]
-    [Arguments("entity Target { @primary id: Int; }", "id")]
+    [Arguments("entity Target { id: Int @primary; }", "id")]
     [Arguments("@primary(code) entity Target { code: Int; }", "code")]
-    [Arguments("entity Target { @primary @column(\"target_key\") id: Int; }", "target_key")]
+    [Arguments("entity Target { id: Int @primary @column(\"target_key\"); }", "target_key")]
     public async Task Reference_to_a_single_column_key_is_a_foreign_key(
         string target,
         string column
@@ -21,7 +21,7 @@ public sealed class ForeignKeyEmitTests
         var generated = Generate(
             $$"""
             {{target}}
-            entity Owner { @primary id: Int; target: Target; }
+            entity Owner { id: Int @primary; target: Target; }
             """
         );
 
@@ -34,13 +34,13 @@ public sealed class ForeignKeyEmitTests
     }
 
     [Test]
-    [Arguments("abstract entity Target { @primary id: Int; }")]
+    [Arguments("abstract entity Target { id: Int @primary; }")]
     public async Task Reference_to_an_abstract_entity_is_no_foreign_key(string target)
     {
         var generated = Generate(
             $$"""
             {{target}}
-            entity Owner { @primary id: Int; target: Target; }
+            entity Owner { id: Int @primary; target: Target; }
             """
         );
 
@@ -55,8 +55,8 @@ public sealed class ForeignKeyEmitTests
 
         var generated = Generate(
             $$"""
-            entity Target { @primary id: Int; }
-            entity Owner { @primary id: Int; {{reference}}: Target; }
+            entity Target { id: Int @primary; }
+            entity Owner { id: Int @primary; {{reference}}: Target; }
             """
         );
 

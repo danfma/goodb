@@ -1,2 +1,2 @@
 module app;
-entity Owner { @primary id: Int; target: Trget?; } query q() { from o in Owner select o { target: { id } } }
+entity Owner { id: Int @primary; target: Trget?; } query q() { from o in Owner select o { target: { id } } }

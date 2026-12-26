@@ -22,7 +22,7 @@ public sealed class SubqueryNestingLimitTests
     private const int SmallStack = 1024 * 1024;
 
     private const string Schema =
-        "module app;\nentity A { @primary id: Int; all: Set<B>; }\nentity B { @primary id: Int; a: A; }\n";
+        "module app;\nentity A { id: Int @primary; all: Set<B>; }\nentity B { id: Int @primary; a: A; }\n";
 
     // '#' stands for the level, so that no name is taken twice.
     public static IEnumerable<(string Open, string Core, string Close)> Nestings() =>
@@ -232,7 +232,7 @@ public sealed class SubqueryNestingLimitTests
         var text = string.Join(" + ", Enumerable.Repeat("x.name", 200));
         var reads = string.Join(" && ", Enumerable.Range(0, 200).Select(i => $"m > {i}"));
         var result = Run(
-            "module app;\nentity A { @primary id: Int; name: String; }\n"
+            "module app;\nentity A { id: Int @primary; name: String; }\n"
                 + $"query q() {{ from x in A let s = {text} let m = s.Length where {reads} select {{ x.id }} }}"
         );
 

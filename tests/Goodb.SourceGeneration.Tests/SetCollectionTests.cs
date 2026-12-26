@@ -9,7 +9,7 @@ public sealed class SetCollectionTests
 {
     private const string Others = """
         entity Note {
-          @primary id: Long;
+          id: Long @primary;
           owner: Owner;
           code: String;
           position: Int;
@@ -116,7 +116,7 @@ public sealed class SetCollectionTests
         var diagnostics = Filled.Diagnostics(
             """
             module app;
-            entity Owner { @primary id: Long; notes: Set<Note>; }
+            entity Owner { id: Long @primary; notes: Set<Note>; }
             entity Note { owner: Owner; code: String; }
             """
         );
@@ -132,7 +132,7 @@ public sealed class SetCollectionTests
     {
         const string Schema = """
             module app;
-            entity Owner { @primary id: Long; lines: Set<Line>; }
+            entity Owner { id: Long @primary; lines: Set<Line>; }
             @primary(owner, number)
             entity Line { owner: Owner; number: Int; text: String; }
             """;
@@ -166,7 +166,7 @@ public sealed class SetCollectionTests
     {
         var schema = $$"""
             module app;
-            entity Owner { @primary id: Long; lines: Set<Line>; }
+            entity Owner { id: Long @primary; lines: Set<Line>; }
             @primary(owner, part)
             entity Line { owner: Owner; part: Part; number: Int; }
             {{part}}
@@ -199,7 +199,7 @@ public sealed class SetCollectionTests
     }
 
     private static string Schema(string member, string annotation = "") =>
-        $"module app;\nentity Owner {{ @primary id: Long; {member} }}\n{annotation} {Others}";
+        $"module app;\nentity Owner {{ id: Long @primary; {member} }}\n{annotation} {Others}";
 
     private static string Read(string members) =>
         $"query read() {{ from o in Owner select o {{ notes: {{ {members} }} }} }}";

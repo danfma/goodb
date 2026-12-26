@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class SourceNameTests
 {
-    private const string Schema = "module app;\nentity A { @primary id: Int; n: Int; }\n";
+    private const string Schema = "module app;\nentity A { id: Int @primary; n: Int; }\n";
 
     [Test]
     [Arguments("my_dir/q.goql", "MyDir/q.goql")]
@@ -65,7 +65,7 @@ public sealed class SourceNameTests
         "mutation q(k: Int) { delete A a where a.id == k }",
         "mutation r(k: Int) { delete A a where a.id == k }"
     )]
-    [Arguments("entity B { @primary id: Int; }", "entity C { @primary id: Int; }")]
+    [Arguments("entity B { id: Int @primary; }", "entity C { id: Int @primary; }")]
     public async Task One_path_with_two_contents_is_one_file_the_first(string first, string second)
     {
         var result = Run(
@@ -100,8 +100,8 @@ public sealed class SourceNameTests
     public async Task Entities_of_two_modules_that_come_to_one_type_are_reported(string second)
     {
         var result = Run(
-            ("s/a.goql", "module app_x;\nentity A { @primary id: Int; }"),
-            ("s/b.goql", $"module appX;\n{second} entity A {{ @primary id: Int; }}")
+            ("s/a.goql", "module app_x;\nentity A { id: Int @primary; }"),
+            ("s/b.goql", $"module appX;\n{second} entity A {{ id: Int @primary; }}")
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();

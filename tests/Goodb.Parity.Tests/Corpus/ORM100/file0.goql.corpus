@@ -1,3 +1,2 @@
-@schema("crm")
-module sales;
-entity Customer { @primary id: Int; }
+module sales @schema("crm");
+entity Customer { id: Int @primary; }

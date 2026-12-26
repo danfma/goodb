@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Both parsers read every file; what is wrong outside a declaration is said once.</summary>
 public sealed class TopLevelSyntaxTests
 {
-    private const string Entity = "entity A { @primary id: Int; }\n";
+    private const string Entity = "entity A { id: Int @primary; }\n";
 
     [Test]
     [Arguments("module ;\n" + Entity)]

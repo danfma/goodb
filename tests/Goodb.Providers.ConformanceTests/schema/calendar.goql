@@ -1,13 +1,13 @@
 module calendar;
 
 entity Host {
-  @primary id: Int;
+  id: Int @primary;
   since: DateTime;
   meetings: Set<Meeting>;
 }
 
 entity Meeting {
-  @primary id: Int;
+  id: Int @primary;
   at: DateTime;
   host: Host;
 }
@@ -15,8 +15,8 @@ entity Meeting {
 # Literals in constraints are instants too: each one says its offset.
 @check(starts < ends && ends <= "2030-01-01T00:00:00-03:00")
 entity Booking {
-  @primary id: Int;
-  @min("2024-01-01T00:00:00Z") starts: DateTime;
+  id: Int @primary;
+  starts: DateTime @min("2024-01-01T00:00:00Z");
   ends: DateTime;
 }
 
@@ -147,7 +147,7 @@ query host_meetings(id: Int) {
 
 # An absent instant: it is bound as null from a binding.
 entity Reminder {
-  @primary id: Int;
+  id: Int @primary;
   due: DateTime?;
   copied: DateTime?;
 }

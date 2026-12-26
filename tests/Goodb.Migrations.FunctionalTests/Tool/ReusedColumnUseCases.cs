@@ -10,12 +10,12 @@ public sealed class ReusedColumnUseCases
         $$"""
             module planner;
 
-            entity Person { @primary id: Int; }
+            entity Person { id: Int @primary; }
 
             entity Article {
-              @primary id: Int;
-              @column("{{writer}}") writer: Person;
-              @column("{{editor}}") editor: Person;
+              id: Int @primary;
+              writer: Person @column("{{writer}}");
+              editor: Person @column("{{editor}}");
             }
             """;
 
@@ -24,10 +24,10 @@ public sealed class ReusedColumnUseCases
             module planner;
 
             @table("{{inbox}}")
-            entity Inbox { @primary id: Int; title: String; }
+            entity Inbox { id: Int @primary; title: String; }
 
             @table("{{archive}}")
-            entity Archive { @primary id: Int; title: String; }
+            entity Archive { id: Int @primary; title: String; }
             """;
 
     [Test]

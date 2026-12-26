@@ -11,15 +11,14 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Feature 027: the database schema that <c>@table</c> or <c>@schema</c> names, and what may not be written with it.</summary>
 public sealed class SchemaNameEmitTests
 {
-    private const string Id = "@primary id: Int;";
+    private const string Id = "id: Int @primary;";
 
     [Test]
     public async Task A_schema_from_db_qualifies_the_table_on_PostgreSQL_and_not_the_namespace()
     {
         var generated = Generate(
             $$"""
-            @schema("public")
-            module sales;
+            module sales @schema("public");
             @table("tb_customers", schema: "legacy")
             entity Customer { {{Id}} orders: Set<Order>; }
             @table("tb_orders")
@@ -45,13 +44,11 @@ public sealed class SchemaNameEmitTests
     {
         var generated = Generate(
             $$"""
-            @schema("Crm")
-            module sales;
+            module sales @schema("Crm");
             entity Customer { {{Id}} }
             """,
             """
-            @schema("Crm")
-            module sales;
+            module sales @schema("Crm");
             query customers() { from c in Customer select c }
             """
         );
@@ -64,8 +61,7 @@ public sealed class SchemaNameEmitTests
     {
         var diagnostics = Diagnostics(
             $$"""
-            @schema("crm")
-            module sales;
+            module sales @schema("crm");
             entity Customer { {{Id}} }
             """,
             """
@@ -79,13 +75,12 @@ public sealed class SchemaNameEmitTests
 
     [Test]
     [Arguments("module sales;")]
-    [Arguments("@schema(\"other\") module sales;")]
+    [Arguments("module sales @schema(\"other\");")]
     public async Task Files_of_a_module_that_disagree_on_its_schema_are_reported(string header)
     {
         var diagnostics = Diagnostics(
             $$"""
-            @schema("crm")
-            module sales;
+            module sales @schema("crm");
             entity Customer { {{Id}} }
             """,
             $$"""
@@ -106,8 +101,7 @@ public sealed class SchemaNameEmitTests
             entity Customer { {{Id}} }
             """,
             """
-            @schema("crm")
-            module sales;
+            module sales @schema("crm");
             query customers() { from c in Customer select c }
             """
         );
@@ -149,9 +143,9 @@ public sealed class SchemaNameEmitTests
     }
 
     [Test]
-    [Arguments("@schema(\"a\", \"b\") module sales; entity A { ID }")]
-    [Arguments("@schema() module sales; entity A { ID }")]
-    [Arguments("@schema(\"\") module sales; entity A { ID }")]
+    [Arguments("module sales @schema(\"a\", \"b\"); entity A { ID }")]
+    [Arguments("module sales @schema(); entity A { ID }")]
+    [Arguments("module sales @schema(\"\"); entity A { ID }")]
     [Arguments("module sales; @table(\"a\", \"b\") entity A { ID }")]
     [Arguments("module sales; @table(\"a\", schema: \"\") entity A { ID }")]
     [Arguments("module sales; @table(\"\", schema: \"b\") entity A { ID }")]
@@ -166,7 +160,7 @@ public sealed class SchemaNameEmitTests
     public async Task A_schema_of_several_lines_is_refused_once()
     {
         var diagnostics = Diagnostics(
-            $"@schema(\"a\nb\") module sales; entity A {{ {Id} }} entity B {{ {Id} }}"
+            $"module sales @schema(\"a\nb\"); entity A {{ {Id} }} entity B {{ {Id} }}"
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);

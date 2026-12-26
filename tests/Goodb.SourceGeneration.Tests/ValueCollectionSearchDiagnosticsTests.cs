@@ -10,7 +10,7 @@ public sealed class ValueCollectionSearchDiagnosticsTests
     private const string Schema = """
         module app;
         entity Product {
-          @primary id: Long;
+          id: Long @primary;
           name: String;
           nick: String?;
           tags: Set<String>;
@@ -18,7 +18,7 @@ public sealed class ValueCollectionSearchDiagnosticsTests
           titles: Map<String, String>;
           sizes: Set<Size>;
         }
-        entity Size { @primary id: Long; product: Product; }
+        entity Size { id: Long @primary; product: Product; }
         """;
 
     [Test]

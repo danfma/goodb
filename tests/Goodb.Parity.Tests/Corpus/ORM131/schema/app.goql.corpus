@@ -1,2 +1,2 @@
 module app;
-entity X { @primary id: Int; } entity XBinding { @primary id: Int; }
+entity X { id: Int @primary; } entity XBinding { id: Int @primary; }

@@ -24,7 +24,7 @@ public sealed class DiagnosticPositionTests
         }
 
         entity Product {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
           price: Int;
           created: DateTime?;
@@ -63,7 +63,7 @@ public sealed class DiagnosticPositionTests
     )]
     [Arguments(
         "ORM054",
-        "entity ProductGroup { @primary id: Int; }\ngroup product { query q() { from p in Product select p } }",
+        "entity ProductGroup { id: Int @primary; }\ngroup product { query q() { from p in Product select p } }",
         "product"
     )]
     [Arguments("ORM055", "group dialect { query q() { from p in Product select p } }", "dialect")]
@@ -172,11 +172,11 @@ public sealed class DiagnosticPositionTests
         var found = Run(
                 new TestAdditionalText(
                     "schema/a.goql",
-                    "module shop;\n\nentity A {\n  @primary id: Int;\n}\n"
+                    "module shop;\n\nentity A {\n  id: Int @primary;\n}\n"
                 ),
                 new TestAdditionalText(
                     "schema/b.goql",
-                    "@schema(\"other\") module shop;\n\nentity B {\n  @primary id: Int;\n}\n"
+                    "module shop @schema(\"other\");\n\nentity B {\n  id: Int @primary;\n}\n"
                 )
             )
             .Single(x => x.Id == "ORM100");
@@ -185,16 +185,16 @@ public sealed class DiagnosticPositionTests
     }
 
     [Test]
-    [Arguments("ORM013", "module shop;\n\nentity A {\n  @primary id: Int;\n}\n", "A")]
+    [Arguments("ORM013", "module shop;\n\nentity A {\n  id: Int @primary;\n}\n", "A")]
     [Arguments(
         "ORM100",
-        "@schema(\"other\") module shop;\n\nentity B {\n  @primary id: Int;\n}\n",
+        "module shop @schema(\"other\");\n\nentity B {\n  id: Int @primary;\n}\n",
         "shop"
     )]
-    [Arguments("ORM131", "module shop;\n\nentity ABinding {\n  @primary id: Int;\n}\n", "A")]
+    [Arguments("ORM131", "module shop;\n\nentity ABinding {\n  id: Int @primary;\n}\n", "A")]
     public async Task A_clash_of_two_files_is_at_a_name(string id, string second, string written)
     {
-        var first = "module shop;\n\nentity A {\n  @primary id: Int;\n}\n";
+        var first = "module shop;\n\nentity A {\n  id: Int @primary;\n}\n";
 
         var found = Run(
                 new TestAdditionalText("schema/a.goql", first),
@@ -219,7 +219,7 @@ public sealed class DiagnosticPositionTests
     [Arguments("mutation m() { delete Twice p where p.id == 1 }")]
     public async Task An_ambiguous_entity_is_where_it_is_named(string unit)
     {
-        var declaring = "module {0};\n\nentity Twice {{\n  @primary id: Int;\n}}\n";
+        var declaring = "module {0};\n\nentity Twice {{\n  id: Int @primary;\n}}\n";
         var text = "module c;\n\n" + unit + "\n";
 
         var found = Run(

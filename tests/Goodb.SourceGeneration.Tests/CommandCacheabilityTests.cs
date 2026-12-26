@@ -12,7 +12,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CommandCacheabilityTests
 {
     private const string Schema =
-        "module catalog;\nentity Widget { @primary id: Uuid; name: String; quantity: Int; }";
+        "module catalog;\nentity Widget { id: Uuid @primary; name: String; quantity: Int; }";
     private const string Commands =
         "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } }";
 

@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CheckConditionTests
 {
     private const string Members = """
-        @primary id: Int;
+        id: Int @primary;
           n: Int; m: Int; d: Double; price: Decimal; s: String; t: String; b: Bool; day: Date;
         """;
 

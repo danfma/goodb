@@ -1,4 +1,4 @@
 module app;
 
-abstract entity Party { @primary id: Int; }
+abstract entity Party { id: Int @primary; }
 abstract entity Owned { owner: Party; }

@@ -20,12 +20,12 @@ public sealed class TraitTests
         var composed = GeneratedOutput.Run(
             $$"""
             module app;
-            entity User { @primary id: Uuid; }
-            trait Stamped { @column("made_at") created_at: DateTime; }
+            entity User { id: Uuid @primary; }
+            trait Stamped { created_at: DateTime @column("made_at"); }
             @check(created_at <= updated_at)
             trait Audited extending Stamped { updated_at: DateTime?; }
             trait Owned { owner: User; }
-            abstract entity Party { @primary id: Uuid; name: String; }
+            abstract entity Party { id: Uuid @primary; name: String; }
             entity Person extending Party, Audited, Owned { birth: Date; }
             {{Units}}
             """
@@ -33,11 +33,11 @@ public sealed class TraitTests
         var written = GeneratedOutput.Run(
             $$"""
             module app;
-            entity User { @primary id: Uuid; }
+            entity User { id: Uuid @primary; }
             @check(created_at <= updated_at)
             entity Person {
-              @primary id: Uuid; name: String;
-              @column("made_at") created_at: DateTime;
+              id: Uuid @primary; name: String;
+              created_at: DateTime @column("made_at");
               updated_at: DateTime?;
               owner: User;
               birth: Date;
@@ -63,14 +63,14 @@ public sealed class TraitTests
             trait Pair { a: Int; b: Int; }
             trait Left extending Pair { l: Int; }
             abstract entity Right extending Pair { r: Int; }
-            entity E extending Left, Right, Pair, Pair { @primary id: Int; }
+            entity E extending Left, Right, Pair, Pair { id: Int @primary; }
             """
         );
         var written = GeneratedOutput.Run(
             """
             module app;
             @unique(a, b)
-            entity E { a: Int; b: Int; l: Int; r: Int; @primary id: Int; }
+            entity E { a: Int; b: Int; l: Int; r: Int; id: Int @primary; }
             """
         );
 
@@ -82,12 +82,12 @@ public sealed class TraitTests
 
     [Test]
     [Arguments(
-        "trait A { x: Int; } trait B { x: Int; } entity E extending A, B { @primary id: Int; }"
+        "trait A { x: Int; } trait B { x: Int; } entity E extending A, B { id: Int @primary; }"
     )]
-    [Arguments("trait A { x: Int; } entity E extending A { @primary id: Int; x: Int; }")]
+    [Arguments("trait A { x: Int; } entity E extending A { id: Int @primary; x: Int; }")]
     [Arguments("trait A { x: Int; x: Int; }")]
     [Arguments(
-        "trait A { x: Int; } abstract entity B { x: Int; } entity E extending A, B { @primary id: Int; }"
+        "trait A { x: Int; } abstract entity B { x: Int; } entity E extending A, B { id: Int @primary; }"
     )]
     public async Task Two_members_of_one_name_from_two_places_are_a_conflict(string schema)
     {
@@ -105,7 +105,7 @@ public sealed class TraitTests
             abstract entity R { x: Int; }
             abstract entity A extending R { }
             abstract entity B extending R { }
-            entity E extending A, B { @primary id: Int; }
+            entity E extending A, B { id: Int @primary; }
             """
         );
 
@@ -113,7 +113,7 @@ public sealed class TraitTests
     }
 
     [Test]
-    [Arguments("entity A { @primary id: Int; } trait T extending A { x: Int; }")]
+    [Arguments("entity A { id: Int @primary; } trait T extending A { x: Int; }")]
     [Arguments("abstract entity A { x: Int; } trait T extending A { y: Int; }")]
     public async Task A_trait_extends_traits_alone(string schema)
     {
@@ -123,20 +123,20 @@ public sealed class TraitTests
     }
 
     [Test]
-    [Arguments("entity E { @primary id: Int; t: T; }")]
-    [Arguments("entity E { @primary id: Int; t: T?; }")]
-    [Arguments("entity E { @primary id: Int; all: Set<T>; }")]
-    [Arguments("entity E { @primary id: Int; all: Map<Int, T>(key: x); }")]
+    [Arguments("entity E { id: Int @primary; t: T; }")]
+    [Arguments("entity E { id: Int @primary; t: T?; }")]
+    [Arguments("entity E { id: Int @primary; all: Set<T>; }")]
+    [Arguments("entity E { id: Int @primary; all: Map<Int, T>(key: x); }")]
     [Arguments("abstract entity E { t: T; }")]
     [Arguments("alias U = T;")]
     [Arguments("alias U = List<T>;")]
     [Arguments("query q() { from t in T select t }")]
     [Arguments("mutation m() { delete T t where t.x == 1 }")]
     [Arguments(
-        "entity E { @primary id: Int; } query q() { from e in E join t in T on t.x == e.id select e }"
+        "entity E { id: Int @primary; } query q() { from e in E join t in T on t.x == e.id select e }"
     )]
     [Arguments(
-        "entity E { @primary id: Int; } query q() { from e in E where (from t in T select t).Any() select e }"
+        "entity E { id: Int @primary; } query q() { from e in E where (from t in T select t).Any() select e }"
     )]
     public async Task A_trait_is_no_type(string use)
     {
@@ -154,14 +154,14 @@ public sealed class TraitTests
     {
         var result = GeneratedOutput.Run(
             ("schema/t.goql", "module app; trait T { x: Int; }"),
-            ("schema/app.goql", "module app; entity E { @primary id: Int; t: T; }")
+            ("schema/app.goql", "module app; entity E { id: Int @primary; t: T; }")
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM324"]);
     }
 
     [Test]
-    [Arguments("entity T { @primary id: Int; }")]
+    [Arguments("entity T { id: Int @primary; }")]
     [Arguments("abstract entity T { y: Int; }")]
     [Arguments("scalar T extending String;")]
     [Arguments("trait T { z: Int; }")]
@@ -186,11 +186,11 @@ public sealed class TraitTests
         var result = GeneratedOutput.Run(
             (
                 "schema/a.goql",
-                "module app; trait T { x: Int; } entity A extending T { @primary id: Int; }"
+                "module app; trait T { x: Int; } entity A extending T { id: Int @primary; }"
             ),
             (
                 "schema/b.goql",
-                "module app; trait T { x: Int; } entity B extending T { @primary id: Int; }"
+                "module app; trait T { x: Int; } entity B extending T { id: Int @primary; }"
             )
         );
 
@@ -212,9 +212,9 @@ public sealed class TraitTests
         var result = GeneratedOutput.Run(
             """
             module app;
-            trait T { @min(1) x: String; }
-            entity A extending T { @primary id: Int; }
-            entity B extending T { @primary id: Int; }
+            trait T { x: String @min(1); }
+            entity A extending T { id: Int @primary; }
+            entity B extending T { id: Int @primary; }
             """
         );
 
@@ -228,7 +228,7 @@ public sealed class TraitTests
     public async Task No_type_is_generated_for_a_trait()
     {
         var result = GeneratedOutput.Run(
-            "module app; trait Audited { x: Int; } entity A extending Audited { @primary id: Int; }"
+            "module app; trait Audited { x: Int; } entity A extending Audited { id: Int @primary; }"
         );
 
         await Assert.That(GeneratedOutput.Sources(result)).DoesNotContain("Audited");
@@ -238,7 +238,7 @@ public sealed class TraitTests
     public async Task The_word_stays_a_name_elsewhere()
     {
         var result = GeneratedOutput.Run(
-            "module trait; entity trait { @primary id: Int; trait: String; } entity A { @primary id: Int; alias: String; trait: Int; }"
+            "module trait; entity trait { id: Int @primary; trait: String; } entity A { id: Int @primary; alias: String; trait: Int; }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();

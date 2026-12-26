@@ -3,14 +3,14 @@ module press;
 
 @table("press_authors")
 entity Author {
-  @primary @column("author_key") id: Int;
+  id: Int @primary @column("author_key");
   name: String;
   posts: Set<Post>;
 }
 
 @table("press_desks")
 entity Desk {
-  @primary id: Int;
+  id: Int @primary;
   label: String;
 }
 
@@ -18,10 +18,10 @@ entity Desk {
 @unique(writer, title)
 @check(writer != desk)
 entity Post {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
-  @column("author_ref") writer: Author;
-  @column("DeskKey") desk: Desk?;
+  writer: Author @column("author_ref");
+  desk: Desk? @column("DeskKey");
 }
 
 mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } }

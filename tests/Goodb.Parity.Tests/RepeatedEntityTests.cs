@@ -21,12 +21,12 @@ public sealed class RepeatedEntityTests
         module app;
 
         entity Book {
-          @primary id: Int;
+          id: Int @primary;
           chapters: List<Chapter>(index: position);
         }
 
         entity Chapter {
-          @primary id: Int;
+          id: Int @primary;
           book: Book;
           position: Int;
         }
@@ -41,8 +41,8 @@ public sealed class RepeatedEntityTests
         {
             (
                 "schema/a.goql",
-                "module app;\n\nentity Book { @primary id: Int; }\n"
-                    + "entity Chapter { @primary id: Int; book: Book; position: Int; }"
+                "module app;\n\nentity Book { id: Int @primary; }\n"
+                    + "entity Chapter { id: Int @primary; book: Book; position: Int; }"
             ),
             // The first Chapter has a book to give, and only the position is the list's to compute.
             (
@@ -58,9 +58,9 @@ public sealed class RepeatedEntityTests
     }
 
     [Test]
-    [Arguments("entity Chapter { @primary id: Int; position: Int; }")]
+    [Arguments("entity Chapter { id: Int @primary; position: Int; }")]
     // With no member to keep the position in, which is for ORM013 to say and no more.
-    [Arguments("entity Chapter { @primary id: Int; }")]
+    [Arguments("entity Chapter { id: Int @primary; }")]
     public async Task An_insert_is_not_told_to_give_the_position_of_a_list_of_a_repeated_element(
         string first
     )
@@ -79,15 +79,15 @@ public sealed class RepeatedEntityTests
     {
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app;\n\nentity User { @primary id: Int; name: String; }"),
+            ("schema/a.goql", "module app;\n\nentity User { id: Int @primary; name: String; }"),
             (
                 "schema/b.goql",
                 """
                 module app;
 
-                entity USER { @primary id: Int; name: String; }
+                entity USER { id: Int @primary; name: String; }
 
-                entity Post { @primary id: Int; writer: USER; }
+                entity Post { id: Int @primary; writer: USER; }
 
                 query by_writer() { from p in Post where p.writer.name == "a" select p }
 

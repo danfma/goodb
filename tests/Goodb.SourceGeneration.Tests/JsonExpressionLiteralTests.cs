@@ -17,7 +17,7 @@ public sealed class JsonExpressionLiteralTests
         module app;
 
         entity T {
-          @primary id: Int;
+          id: Int @primary;
           doc: Json?;
           raw: JsonText?;
         }

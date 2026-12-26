@@ -15,7 +15,7 @@ public sealed class DialectBoundaryTests
         module catalog;
 
         entity Doc {
-          @primary id: Uuid;
+          id: Uuid @primary;
           data: Json;
         }
         """;

@@ -11,40 +11,40 @@ abstract entity Placed {
 }
 
 entity Invoice extending Billed {
-  @primary id: Int;
-  @default(0) touches: Int;
+  id: Int @primary;
+  touches: Int @default(0);
   notes: List<Note>(index: seq, start: 1);
 }
 
 entity InvoiceLine extending Placed {
-  @primary @generated id: Long;
+  id: Long @primary @generated;
   invoice: Invoice;
   text: String;
 }
 
 # The owner is optional, and both columns have names of their own.
 entity Note {
-  @primary id: Int;
-  @column("of_invoice") invoice: Invoice?;
-  @column("seq_no") seq: Short;
+  id: Int @primary;
+  invoice: Invoice? @column("of_invoice");
+  seq: Short @column("seq_no");
   text: String;
 }
 
 entity Draft {
-  @primary id: Int;
+  id: Int @primary;
   invoice_number: Int?;
 }
 
 # A position that the database keeps unique.
 entity Plan {
-  @primary id: Uuid;
+  id: Uuid @primary;
   steps: List<Step>(index: position);
 }
 
 @unique(plan, position)
 @unique(plan, name)
 entity Step {
-  @primary id: Int;
+  id: Int @primary;
   plan: Plan;
   position: Long;
   name: String;
