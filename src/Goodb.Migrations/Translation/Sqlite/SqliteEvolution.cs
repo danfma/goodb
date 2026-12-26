@@ -161,7 +161,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         MemberOrigins origins
     ) =>
         UnwritableChange.OfTheKey(before, after, origins)
-        ?? pairs.Select(x => x.Problem).FirstOrDefault(x => x is not null)
+        ?? pairs.Select(UnwritableChange.OfAColumn).FirstOrDefault(x => x is not null)
         ?? after
             .Columns.Where(x => pairs.All(y => y.After != x))
             .Select(UnwritableChange.OfANewColumn)

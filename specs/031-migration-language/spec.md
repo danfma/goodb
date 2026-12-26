@@ -1142,9 +1142,10 @@ Where the text above did not decide, the reading that cannot lose anything was t
 - **Every migration in a transaction runs with foreign keys off**, not only one that rebuilds: a `sql` block may rebuild a
   table by hand, and with them on its `DROP TABLE` would delete the rows that cascade from it. They are checked before the
   commit: a row without its parent refuses (`ORM244`), but for one that was there before the migration, in a table that
-  nothing rebuilt. That row is known by its number, its table and its column: under a new name of one of these it counts
-  as new, and refuses. So a `sql` `DELETE` that counts on `ON DELETE CASCADE` is refused, not done. A migration
-  `without transaction` runs with them on.
+  nothing rebuilt. That row is known by its number, its table, its column and the table that it refers to: under a new
+  name of one of these it counts as new, and refuses. So does any row of a table `WITHOUT ROWID`, which has no number.
+  A `sql` `DELETE` that counts on `ON DELETE CASCADE` is refused, not done. A migration `without transaction` runs with
+  them on.
 - **A foreign key to a table that is not there refuses every migration in a transaction** (`ORM249`), also one that was so
   before it: every write to its table fails until it is mended, by hand or in a `sql` block of that migration.
 - **A `drop` of a table is guarded as a rebuild is**: a column that the files do not have, or a view or a trigger of

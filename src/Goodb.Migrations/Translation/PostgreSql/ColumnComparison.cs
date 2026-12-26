@@ -114,7 +114,7 @@ internal sealed class ColumnComparison
         var table = _after.Table;
         var name = after.Name;
 
-        if (pair.Problem is { } problem)
+        if (UnwritableChange.OfAColumn(pair) is { } problem)
         {
             return problem;
         }

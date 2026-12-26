@@ -30,7 +30,10 @@ internal interface IStatementExecution
     ValueTask AfterTransactionAsync(IDbSession session) => ValueTask.CompletedTask;
 
     /// <summary>Runs a statement.</summary>
-    /// <returns>The SQL that ran, when it is not the text of the statement.</returns>
+    /// <returns>
+    /// The SQL that ran, when it is not the text of the statement; empty when the database asked for none, and null when
+    /// it is that text.
+    /// </returns>
     /// <exception cref="StatementRefusedException">The database holds what the statement must not meet.</exception>
     ValueTask<string?> ExecuteAsync(
         IDbSession session,

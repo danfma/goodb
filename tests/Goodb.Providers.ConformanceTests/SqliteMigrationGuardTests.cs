@@ -266,10 +266,18 @@ public sealed class SqliteMigrationGuardTests
     }
 
     // By a count alone the row that is mended would hide the one that is orphaned.
+    // Where rows have no number they cannot be told apart, so none is known to have been there.
     [Test]
-    [Arguments("UPDATE \"app.child\" SET a_id = 1, b_id = 98 WHERE id = 1")]
-    [Arguments("UPDATE \"app.child\" SET a_id = CASE id WHEN 1 THEN 1 ELSE 98 END")]
-    public async Task A_row_that_is_mended_does_not_hide_one_that_is_orphaned(string update)
+    [Arguments("UPDATE \"app.child\" SET a_id = 1, b_id = 98 WHERE id = 1", "")]
+    [Arguments("UPDATE \"app.child\" SET a_id = CASE id WHEN 1 THEN 1 ELSE 98 END", "")]
+    [Arguments(
+        "UPDATE \"app.child\" SET a_id = CASE id WHEN 1 THEN 1 ELSE 98 END",
+        " WITHOUT ROWID"
+    )]
+    public async Task A_row_that_is_mended_does_not_hide_one_that_is_orphaned(
+        string update,
+        string option
+    )
     {
         const string Family =
             "create module app; create entity Parent { id: Int @primary; } "
@@ -286,13 +294,17 @@ public sealed class SqliteMigrationGuardTests
             """
         );
 
-        await database.AppliesAsync(
-            Family,
-            "sql { UPDATE \"app.child\" SET b_id = NULL WHERE id = 2 }"
-        );
+        const string Untouched = "sql { UPDATE \"app.child\" SET b_id = NULL WHERE id = 2 }";
+
+        // An orphan that is left as it was refuses nothing.
+        await database.AppliesAsync(Family, Untouched);
+
+        if (option.Length > 0)
+        {
+            await database.RewriteAsync("app.child", x => x + option);
+        }
 
         var before = await database.EverythingAsync();
-        const string Untouched = "sql { UPDATE \"app.child\" SET b_id = NULL WHERE id = 2 }";
 
         await RefusesAsync(database, "ORM244", Family, Untouched, $"sql {{ {update} }}");
 

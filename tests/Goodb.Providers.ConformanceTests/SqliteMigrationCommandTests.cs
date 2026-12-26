@@ -238,8 +238,16 @@ public sealed class SqliteMigrationCommandTests
         await Assert.That(await database.TableSqlAsync("app.child")).DoesNotContain("CONSTRAINT");
     }
 
+    // SQLite would drop the NOT NULL, which comes first or is all that has the name.
     [Test]
-    public async Task A_script_stops_at_a_check_whose_name_two_constraints_have()
+    [Arguments("CONSTRAINT \"item_n_min\" NOT NULL,", true, "is not the check alone")]
+    [Arguments("CONSTRAINT item_n_min NOT NULL,", true, "is not the check alone")]
+    [Arguments("CONSTRAINT \"item_n_min\" NOT NULL,", false, "has not one check")]
+    public async Task A_script_does_not_drop_another_constraint_of_the_name_of_a_check(
+        string byHand,
+        bool hasTheCheck,
+        string stops
+    )
     {
         const string One =
             "create module app; create entity Item { id: Int @primary; n: Int @min(0); }";
@@ -249,20 +257,26 @@ public sealed class SqliteMigrationCommandTests
 
         await database.RewriteAsync(
             "app.item",
-            x => x.Replace("NOT NULL,", "CONSTRAINT \"item_n_min\" NOT NULL,")
+            x =>
+            {
+                var named = x.Replace("\"n\" INTEGER NOT NULL,", "\"n\" INTEGER " + byHand);
+
+                return hasTheCheck
+                    ? named
+                    : named.Replace(", CONSTRAINT \"item_n_min\" CHECK (\"n\" >= 0)", "");
+            }
         );
 
+        var sql = await database.TableSqlAsync("app.item");
+        await Assert.That(sql.Contains(byHand[..^1])).IsTrue();
+        await Assert.That(sql.Contains("CHECK")).IsEqualTo(hasTheCheck);
         var before = await database.EverythingAsync();
-
-        await Assert
-            .That(await database.TableSqlAsync("app.item"))
-            .Contains("\"item_n_min\" NOT NULL");
 
         var said = await database.RunScriptAsync(
             Script([One, "alter entity Item { alter n: Int; }"], from: 2).Script!
         );
 
-        await Assert.That(said).Contains("has not one constraint");
+        await Assert.That(said).Contains(stops);
         await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
     }
 

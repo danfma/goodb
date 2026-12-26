@@ -1,5 +1,3 @@
-using Goodb.SourceGeneration.Schema;
-
 namespace Goodb.Migrations.Translation;
 
 /// <summary>A column as it was and as it is to be.</summary>
@@ -26,24 +24,5 @@ internal sealed record ColumnPair(PhysicalColumn Before, PhysicalColumn After)
         }
 
         return pairs;
-    }
-
-    /// <summary>Why no database is given SQL for this change, or null.</summary>
-    public string? Problem
-    {
-        get
-        {
-            var (before, after) = (Before.Definition, After.Definition);
-
-            if (before.IsGenerated != after.IsGenerated)
-            {
-                return $"'{After.Member}' gains or loses '@generated'; write it with 'declare'";
-            }
-
-            return TypeWidening.Allows(before.DslType.Name, after.DslType.Name)
-                ? null
-                : $"'{After.Member}' does not widen from {before.DslType.Name} to "
-                    + $"{after.DslType.Name}; write it with 'declare'";
-        }
     }
 }

@@ -8,11 +8,10 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// <param name="Table">The table of the row.</param>
 /// <param name="Parent">The table that it refers to.</param>
 /// <param name="Column">The column that refers to it.</param>
-/// <param name="Row">The number of the row, or 0 in a table whose rows have none.</param>
-internal sealed record SqliteOrphan(string Table, string Parent, string Column, long Row);
-
-/// <summary>How many rows are one <see cref="SqliteOrphan"/>: more than one where rows have no number.</summary>
-internal sealed record SqliteOrphans(SqliteOrphan Orphan, long Count);
+/// <param name="Row">
+/// The number of the row, or null in a table whose rows have none, where it cannot be told from another.
+/// </param>
+internal sealed record SqliteOrphan(string Table, string Parent, string Column, long? Row);
 
 /// <summary>
 /// The check of the foreign keys before a migration commits, which SQLite does not make of itself: they are off while a
@@ -27,9 +26,9 @@ internal static class SqliteForeignKeyCheck
     /// orphaned.
     /// </summary>
     public const string Orphans =
-        "SELECT c.\"table\" AS child, c.parent AS parent, coalesce(f.\"from\", '') AS via, "
-        + "coalesce(c.\"rowid\", 0) AS number, count(*) AS n FROM pragma_foreign_key_check AS c "
-        + "LEFT JOIN pragma_foreign_key_list(c.\"table\") AS f ON f.id = c.fkid AND f.seq = 0 GROUP BY 1, 2, 3, 4";
+        "SELECT DISTINCT c.\"table\" AS child, c.parent AS parent, coalesce(f.\"from\", '') AS via, "
+        + "c.\"rowid\" AS number FROM pragma_foreign_key_check AS c "
+        + "LEFT JOIN pragma_foreign_key_list(c.\"table\", 'main') AS f ON f.id = c.fkid AND f.seq = 0";
 
     /// <summary>Each foreign key to a table that is not there, as a person reads it.</summary>
     public const string MissingTables =
@@ -39,20 +38,17 @@ internal static class SqliteForeignKeyCheck
         + "AND t.name = f.\"table\" COLLATE NOCASE) ORDER BY 1";
 
     /// <summary>The rows that have no parent.</summary>
-    public static ValueTask<List<SqliteOrphans>> OrphansAsync(
+    public static ValueTask<List<SqliteOrphan>> OrphansAsync(
         SqliteCatalog catalog,
         CancellationToken cancellationToken
     ) =>
         catalog.RowsAsync(
             Orphans + " ORDER BY 1, 2, 3, 4",
-            static x => new SqliteOrphans(
-                new SqliteOrphan(
-                    x.GetValue<string>(0),
-                    x.GetValue<string>(1),
-                    x.GetValue<string>(2),
-                    x.GetValue<long>(3)
-                ),
-                x.GetValue<long>(4)
+            static x => new SqliteOrphan(
+                x.GetValue<string>(0),
+                x.GetValue<string>(1),
+                x.GetValue<string>(2),
+                x.IsNull(3) ? null : x.GetValue<long>(3)
             ),
             cancellationToken
         );
@@ -63,7 +59,7 @@ internal static class SqliteForeignKeyCheck
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async ValueTask RefuseAsync(
         SqliteCatalog catalog,
-        IReadOnlyList<SqliteOrphans> before,
+        IReadOnlyList<SqliteOrphan> before,
         IReadOnlySet<string> rebuilt,
         CancellationToken cancellationToken
     )
@@ -72,16 +68,11 @@ internal static class SqliteForeignKeyCheck
 
         var after = await OrphansAfterAsync(catalog, cancellationToken).ConfigureAwait(false);
 
-        var known = before.ToDictionary(x => x.Orphan, x => x.Count);
+        var known = before.Where(x => x.Row is not null).ToHashSet();
 
-        var refused = after
-            .Where(x =>
-                rebuilt.Contains(x.Orphan.Table)
-                || rebuilt.Contains(x.Orphan.Parent)
-                || x.Count > known.GetValueOrDefault(x.Orphan)
-            )
-            .Select(x => x.Orphan)
-            .FirstOrDefault();
+        var refused = after.FirstOrDefault(x =>
+            rebuilt.Contains(x.Table) || rebuilt.Contains(x.Parent) || !known.Contains(x)
+        );
 
         if (refused is null)
         {
@@ -90,7 +81,7 @@ internal static class SqliteForeignKeyCheck
 
         var keys = await catalog
             .RowsAsync(
-                "SELECT \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1) "
+                "SELECT \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1, 'main') "
                     + "WHERE \"table\" = @p2 AND \"from\" = @p3 ORDER BY id",
                 static x => (From: x.GetValue<string>(0), To: x.GetValue<string>(1)),
                 cancellationToken,
@@ -110,7 +101,7 @@ internal static class SqliteForeignKeyCheck
         );
     }
 
-    private static async ValueTask<List<SqliteOrphans>> OrphansAfterAsync(
+    private static async ValueTask<List<SqliteOrphan>> OrphansAfterAsync(
         SqliteCatalog catalog,
         CancellationToken cancellationToken
     )

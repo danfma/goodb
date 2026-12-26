@@ -140,7 +140,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             script,
             $"NOT EXISTS (SELECT 1 FROM ({SqliteForeignKeyCheck.Orphans}) AS o LEFT JOIN {Orphans} AS b "
                 + "ON b.child = o.child AND b.parent = o.parent AND b.via = o.via AND b.number = o.number "
-                + "WHERE o.n > coalesce(b.n, 0))",
+                + "WHERE b.child IS NULL)",
             $"{migration.File.Name.Value} leaves rows without the row they refer to"
         );
 
@@ -199,8 +199,8 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             {
                 Guard(
                     script,
-                    IsOfOneConstraint(alteration.Table, step.Name!),
-                    $"{alteration.Table} has not one constraint {step.Name}"
+                    ChecksNamed(alteration.Table, step.Name!) + " = 1",
+                    $"{alteration.Table} has not one check {step.Name}"
                 );
             }
 
@@ -214,6 +214,14 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
                     $"{step.Name} is not the foreign key of {step.Column} alone"
                 );
             }
+            else if (step.Kind == SqliteStepKind.DropCheck)
+            {
+                Guard(
+                    script,
+                    ChecksNamed(alteration.Table, step.Name!) + " = 0",
+                    $"{step.Name} is not the check alone"
+                );
+            }
         }
     }
 
@@ -222,13 +230,14 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         + $"{Literal(SqliteNameComparer.Fold(step.Column!))} AND lower(\"table\") = "
         + Literal(SqliteNameComparer.Fold(step.Target!));
 
-    // As Goodb writes a constraint; one that is written in another way stops the script.
-    private static string IsOfOneConstraint(string table, string name)
+    // How many checks of a name there are, as Goodb writes them. One that is written in another way is not counted, so the
+    // script stops; and so it does when what was dropped was not the one that was.
+    private static string ChecksNamed(string table, string name)
     {
-        var written = "constraint " + SqliteNameComparer.Fold(Renderer.Quote(name));
+        var written = $"constraint {SqliteNameComparer.Fold(Renderer.Quote(name))} check";
 
-        return $"(SELECT length(sql) - length(replace(lower(sql), {Literal(written)}, '')) FROM sqlite_schema "
-            + $"WHERE type = 'table' AND lower(name) = {Literal(SqliteNameComparer.Fold(table))}) = length({Literal(written)})";
+        return $"(SELECT (length(sql) - length(replace(lower(sql), {Literal(written)}, ''))) / length({Literal(written)}) "
+            + $"FROM sqlite_schema WHERE type = 'table' AND lower(name) = {Literal(SqliteNameComparer.Fold(table))})";
     }
 
     private static void Settings(StringBuilder script)

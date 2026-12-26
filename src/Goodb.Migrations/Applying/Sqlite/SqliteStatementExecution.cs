@@ -17,7 +17,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
 
     private readonly HashSet<string> _rebuilt = new(SqliteNameComparer.Instance);
 
-    private IReadOnlyList<SqliteOrphans> _orphans = [];
+    private IReadOnlyList<SqliteOrphan> _orphans = [];
 
     public async ValueTask BeforeTransactionAsync(
         IDbSession session,
@@ -168,7 +168,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
 
     // A database whose keys cannot be checked at all has no rows that are known to lack a parent: the check before
     // the commit then fails.
-    private static async ValueTask<IReadOnlyList<SqliteOrphans>> OrphansBeforeAsync(
+    private static async ValueTask<IReadOnlyList<SqliteOrphan>> OrphansBeforeAsync(
         SqliteCatalog catalog,
         CancellationToken cancellationToken
     )
