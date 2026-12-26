@@ -26,7 +26,11 @@ try
 {
     await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
-    await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
+    // The smoke connects as the owner of the tables, which no policy holds: the check of the role still runs.
+    await using var factory = GoodbPostgres.CreateSessionFactory(
+        connectionString,
+        new PostgreSqlPolicyOptions { DangerouslyAllowRoleThatBypassesPolicies = true }
+    );
 
     if (!await ReadsAsExpected("PostgreSQL", factory))
     {
@@ -74,7 +78,10 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
     var items = await Items(factory);
     await using var session = await factory.OpenSessionAsync();
 
-    return Matches(
+    var parcels = await Parcels(factory);
+
+    return Matches(provider, "parcels", parcels, "parcel:True/parcel")
+        && Matches(
             provider,
             "items",
             items,
@@ -124,6 +131,24 @@ static bool Matches(string provider, string reading, string read, string expecte
 
 // What one session committed, in its own transaction and in the one a unit begins, as another session reads it: by
 // key, by a filter, through a composition and with its collection.
+static async Task<string> Parcels(ISessionFactory factory)
+{
+    var owner = Random.Shared.Next(1, int.MaxValue);
+    var values = new SmokeSessionValues { OwnerId = owner };
+    await using var session = await factory.OpenSessionAsync(values);
+    await session.CreateParcel(owner, "parcel");
+    var read = new StringBuilder();
+
+    await foreach (var parcel in session.ParcelsOfOwner())
+    {
+        read.Append(parcel.Label).Append(':').Append(parcel.OwnerId == owner);
+    }
+
+    var found = await session.GetAsync<Parcel>(owner);
+
+    return read.Append('/').Append(found?.Label).ToString();
+}
+
 static async Task<string> Items(ISessionFactory factory)
 {
     var id = Guid.NewGuid();

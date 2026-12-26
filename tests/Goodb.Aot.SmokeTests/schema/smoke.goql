@@ -449,3 +449,27 @@ query loan_by_id(id: Int) {
   where l.id == id
   select l { id, locker: { tenant, number, label } }
 }
+
+# A session value and a policy (041): the values record, the settings sent with a statement and the role check.
+session owner_id: Int;
+
+@postgres::policy(owner_id == session::owner_id)
+entity Parcel {
+  id: Int @primary;
+  owner_id: Int @default(session::owner_id);
+  label: String;
+}
+
+query parcels_of_owner() {
+  from p in Parcel
+  where p.owner_id == session::owner_id
+  order by p.id
+  select p
+}
+
+mutation create_parcel(id: Int, label: String) {
+  insert Parcel p {
+    p.id = id
+    p.label = label
+  }
+}
