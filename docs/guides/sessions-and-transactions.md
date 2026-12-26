@@ -42,10 +42,14 @@ and 0.03 KB more with the category turned off; the difference in time was within
 
 ### ASP.NET Core
 
+ASP.NET Core has a `SessionOptions` of its own, for the HTTP session, in a namespace that web projects import by themselves.
+The alias says which one is meant; without it the compiler answers `CS0104`.
+
 ```csharp
 using Goodb.Abstractions.Sessions;
 using Goodb.Core.Persistence;
 using Goodb.Provider.PostgreSql;
+using SessionOptions = Goodb.Core.Persistence.SessionOptions;
 
 var builder = WebApplication.CreateBuilder(args);
 
