@@ -1013,8 +1013,9 @@ others are pending, to be run again). Not there: `ORM251` says that **it is not 
 writing it. A commit that has begun is not cancelled. Without a transaction, the message also lists the statements that
 ran, and one whose answer was lost is said to have perhaps taken effect.
 
-The client gives each statement the time limit of its connection (`Command Timeout`, 30 seconds by default in Npgsql),
-which a large index or table needs raised.
+A statement of a migration takes as long as it needs: it has not the time limit of the client (30 seconds by default in
+Npgsql), which a large index or table outlasts. A `Command Timeout` that the connection names is kept. What the tool runs for
+itself (the history, the session) keeps the limit, so that a server that is gone does not hold it.
 
 Over a history that cannot be read (`ORM246`) `status` says `Diverged`, and nothing of what is pending.
 `mark --applied` refuses a migration that is recorded, one that would give the history an order that does not replay (what

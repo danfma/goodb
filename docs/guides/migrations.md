@@ -155,6 +155,9 @@ Every command is `goodb migration …` and takes `--migrations-dir`. `apply`, `s
 `apply`, `status`, `baseline` and `mark` work on PostgreSQL and on SQLite, told apart by the connection string
 (`Data Source=app.db` is SQLite).
 
+On PostgreSQL a statement of a migration takes as long as it needs. Put `Command Timeout=…`, in seconds, in the connection
+string to limit it, and interrupt `apply` (Ctrl+C) to stop it.
+
 ### Finding The Project
 
 ```bash

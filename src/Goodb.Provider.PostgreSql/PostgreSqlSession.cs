@@ -10,7 +10,8 @@ using Npgsql;
 namespace Goodb.Provider.PostgreSql;
 
 /// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and its active transaction, if any.</summary>
-internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSession
+internal sealed class PostgreSqlSession(NpgsqlConnection connection, bool namesTimeLimit)
+    : IDbSession
 {
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(" + SchemaLockKey.Value + ")";
 
@@ -283,6 +284,12 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         command.CommandText = statement.Sql;
         command.Transaction = _transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
+
+        if (statement.MayTakeLong && !namesTimeLimit)
+        {
+            command.CommandTimeout = 0;
+        }
+
         return command;
     }
 

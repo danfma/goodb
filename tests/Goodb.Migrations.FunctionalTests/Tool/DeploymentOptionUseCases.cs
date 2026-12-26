@@ -264,6 +264,26 @@ public sealed class DeploymentOptionUseCases
         await Assert.That(process.ExitCode).IsEqualTo(130).Because(await output + await error);
     }
 
+    // The driver gives a statement 30 seconds unless it is told otherwise.
+    [Test]
+    public async Task A_statement_takes_as_long_as_it_needs()
+    {
+        var applied = await ApplySleepAsync(seconds: 32, "");
+
+        await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
+    }
+
+    [Test]
+    [Arguments("Command Timeout")]
+    [Arguments("CommandTimeout")]
+    public async Task A_time_limit_that_the_connection_names_is_kept(string key)
+    {
+        var refused = await ApplySleepAsync(seconds: 20, $";{key}=1");
+
+        await Assert.That(refused.ExitCode).IsEqualTo(1).Because(refused.Transcript);
+        await Assert.That(refused.Error).Contains("ORM251").And.Contains("0001_init");
+    }
+
     private static Task<ProcessRun> StatusOfAsync(UserSolution solution, string connection) =>
         GoodbOverAMigrationAsync(solution, "status", "-c", connection);
 
@@ -276,5 +296,19 @@ public sealed class DeploymentOptionUseCases
         solution.Write("migrations/migrations.lock", Locked);
 
         return await solution.GoodbAsync(".", ["migration", .. arguments]);
+    }
+
+    private static async Task<ProcessRun> ApplySleepAsync(int seconds, string options)
+    {
+        using var solution = new UserSolution();
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        solution.Write("migrations/0001_init.goml", $"sql {{ SELECT pg_sleep({seconds}) }}\n");
+        solution.Write("migrations/migrations.lock", Locked);
+        await solution.GoodbAsync(".", ["migration", "lock"]);
+
+        return await solution.GoodbAsync(
+            ".",
+            ["migration", "apply", "--connection", database.ConnectionString + options]
+        );
     }
 }

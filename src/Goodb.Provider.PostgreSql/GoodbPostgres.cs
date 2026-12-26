@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Providers;
@@ -29,7 +30,15 @@ public static class GoodbPostgres
         var builder = new NpgsqlSlimDataSourceBuilder(connectionString);
         builder.EnableArrays(); // collections travel as one array per column
 
-        return new PostgreSqlDataSource(builder.Build());
+        return new PostgreSqlDataSource(builder.Build(), NamesTimeLimit(connectionString));
+    }
+
+    // Read from the text: the driver answers its default for a limit that is not written.
+    private static bool NamesTimeLimit(string connectionString)
+    {
+        var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
+
+        return written.ContainsKey("Command Timeout") || written.ContainsKey("CommandTimeout");
     }
 
     /// <summary>The PostgreSQL SQL dialect (identifiers, positional placeholders, capabilities).</summary>
