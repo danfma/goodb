@@ -218,9 +218,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private string Narrowed(ColumnExpr column, string match, string exact) =>
         "(" + RenderExpr(column) + match + " AND " + exact + ")";
 
+    protected override string LiteralFor(string literal, GoodbType type) =>
+        ColumnDefaults.IsEmptyArray(literal, type.Name) ? "'[]'" : literal;
+
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")
-        : literal == ColumnDefaults.EmptyArray ? "'[]'"
         // A text is left as it is, whatever it holds.
         : literal.StartsWith("'", System.StringComparison.Ordinal) ? literal
         : BareLiterals(literal);

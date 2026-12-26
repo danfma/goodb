@@ -69,10 +69,12 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         null;
 
+    protected override string LiteralFor(string literal, string dslType) =>
+        ColumnDefaults.IsEmptyArray(literal, dslType) ? "'[]'" : literal;
+
     // As the generator's SqliteRenderer.
     protected override string RenderColumnDefault(string literal) =>
         literal == Now ? "(strftime('%Y-%m-%d %H:%M:%f000', 'now'))"
-        : literal == ColumnDefaults.EmptyArray ? "'[]'"
         : literal.StartsWith('\'') ? literal
         : BareLiterals(literal);
 

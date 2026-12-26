@@ -49,6 +49,9 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     /// <summary>Writes the default of a column, which the snapshot has as PostgreSQL reads it.</summary>
     protected virtual string RenderColumnDefault(string literal) => literal;
 
+    /// <summary>The literal that stands for the default of the snapshot in a column of that type.</summary>
+    protected virtual string LiteralFor(string literal, string dslType) => literal;
+
     /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
     protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
 
@@ -216,7 +219,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
         if (c.Default is not null)
         {
-            sql += " DEFAULT " + RenderColumnDefault(c.Default);
+            sql += " DEFAULT " + RenderColumnDefault(LiteralFor(c.Default, c.DslType));
         }
 
         return sql;

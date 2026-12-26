@@ -30,10 +30,6 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
             set.Default is null ? "DROP DEFAULT" : "SET DEFAULT " + RenderColumnDefault(set.Default)
         );
 
-    // As the generator's PostgreSqlRenderer: the snapshot names the empty array of a collection of values (037).
-    protected override string RenderColumnDefault(string literal) =>
-        literal == ColumnDefaults.EmptyArray ? "'{}'" : literal;
-
     // As the generator's PostgreSqlRenderer.
     protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
         (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";

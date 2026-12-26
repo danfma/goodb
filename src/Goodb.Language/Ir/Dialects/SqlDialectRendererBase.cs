@@ -161,7 +161,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             ParamValue p => Placeholder(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
-            FilledValue f => RenderFilled(f.Literal),
+            FilledValue f => RenderFilled(LiteralFor(f.Literal, f.Type)),
             ComputedValue c => RenderExpr(c.Expr),
             NextPositionValue n => RenderNextPosition(n),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
@@ -267,7 +267,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return string.IsNullOrEmpty(column.Default)
             ? definition
-            : definition + " DEFAULT " + DefaultExpression(column.Default!);
+            : definition
+                + " DEFAULT "
+                + DefaultExpression(LiteralFor(column.Default!, column.DslType));
     }
 
     public string DefaultExpression(string literal) => RenderColumnDefault(literal);
@@ -890,6 +892,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes an argument of a function of the database, already written.</summary>
     protected virtual string RenderArgument(string sql, SqlExpr argument, string dslType) => sql;
+
+    /// <summary>
+    /// The literal that stands for <paramref name="literal"/>, which PostgreSQL reads, in a column of
+    /// <paramref name="type"/>.
+    /// </summary>
+    protected virtual string LiteralFor(string literal, GoodbType type) => literal;
 
     /// <summary>Writes a value that the schema fills in, given as PostgreSQL reads it.</summary>
     protected virtual string RenderFilled(string literal) => literal;

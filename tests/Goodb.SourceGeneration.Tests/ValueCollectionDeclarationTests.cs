@@ -79,8 +79,23 @@ public sealed class ValueCollectionDeclarationTests
             .And.Contains("\"titles\" jsonb NOT NULL DEFAULT '{}'")
             .And.Contains("\"tags\" TEXT NOT NULL DEFAULT '[]'")
             .And.Contains("\"titles\" TEXT NOT NULL DEFAULT '{}'")
-            .And.Contains("new(\"tags\", \"Set<String>\", true, false, \"empty_array()\")")
+            .And.Contains("new(\"tags\", \"Set<String>\", true, false, \"'{}'\")")
             .And.Contains("new(\"titles\", \"Map<String, String>\", true, false, \"'{}'\")");
+    }
+
+    // A text that is written the same way is the text on both databases.
+    [Test]
+    public async Task A_text_that_reads_as_an_empty_collection_keeps_its_default()
+    {
+        var generated = Filled.Generated(
+            Schema("""braces: String @default("{}");"""),
+            string.Empty
+        );
+
+        await Assert
+            .That(generated)
+            .Contains("\"braces\" TEXT NOT NULL DEFAULT '{}'")
+            .And.DoesNotContain("DEFAULT '[]'");
     }
 
     [Test]

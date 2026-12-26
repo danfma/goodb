@@ -54,7 +54,7 @@ internal sealed record ParamValue(int Index, GoodbType? DslType) : SqlValue;
 /// <summary>
 /// A value that the schema fills in (029), written in the text of the statement as the column definition writes it.
 /// </summary>
-internal sealed record FilledValue(string Literal) : SqlValue;
+internal sealed record FilledValue(string Literal, GoodbType Type) : SqlValue;
 
 /// <summary>A value the database computes (025).</summary>
 internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
