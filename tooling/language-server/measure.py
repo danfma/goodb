@@ -9,6 +9,7 @@ It reads the schemas of the repository and writes only to a temporary folder.
 import json
 import os
 import pathlib
+import re
 import shutil
 import statistics
 import subprocess
@@ -24,6 +25,7 @@ STARTS = 20
 # The limits of specs/039.
 MOST_INITIALIZE_MS = 50
 MOST_EDIT_MS = 100
+MOST_ANSWER_MS = 20
 MOST_BYTES = 10 * 1024 * 1024
 
 
@@ -126,6 +128,41 @@ def tokens(executable, path):
           f"median {statistics.median(times):.1f} ms, worst of {len(times)} {max(times):.1f} ms")
 
 
+def asks(executable, path, what, pattern):
+    """Asks for the definition and the hover of what the pattern finds, each right after an edit is diagnosed."""
+    text = path.read_text()
+    offset = re.search(pattern, text).start(1)
+    position = {"line": text.count("\n", 0, offset), "character": offset - text.rfind("\n", 0, offset) - 1}
+    uri = path.as_uri()
+    server, _ = start(executable)
+    server.notify("textDocument/didOpen",
+                  {"textDocument": {"uri": uri, "languageId": "goodbql", "version": 1, "text": text}})
+    server.diagnosed(uri, 1)
+    end = {"line": text.count("\n"), "character": len(text) - text.rfind("\n") - 1}
+    times = {"definition": [], "hover": []}
+    version = 1
+
+    for _ in range(ROUNDS):
+        for method, taken in times.items():
+            version += 1
+            server.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                          "contentChanges": [{"range": {"start": end, "end": end}, "text": " "}]})
+            server.diagnosed(uri, version)
+            end = {**end, "character": end["character"] + 1}
+            began = time.perf_counter()
+            answer = server.request(f"textDocument/{method}", {"textDocument": {"uri": uri}, "position": position})
+            taken.append((time.perf_counter() - began) * 1000)
+            assert answer, f"no {method} of the {what} in {path.name}"
+
+    server.leave()
+
+    for method, taken in times.items():
+        print(f"{method} of {what} in {path.name}: median {statistics.median(taken):.1f} ms, "
+              f"worst of {len(taken)} {max(taken):.1f} ms")
+
+    return max(statistics.median(x) for x in times.values())
+
+
 def saves(executable, path):
     """Says that the open file was saved, and waits until what follows from reading it is answered."""
     text = path.read_text()
@@ -199,6 +236,12 @@ def main():
                            *edits(executable, entity, "id: "))
         tokens(executable, max(files, key=lambda x: x.stat().st_size))
         saves(executable, unit)
+        largest = max(files, key=lambda x: x.stat().st_size)
+        answers = max(
+            asks(executable, unit, "an entity", r"\bin ([A-Z]\w*)"),
+            asks(executable, unit, "a unit", r"\b(?:query|mutation) (\w+)"),
+            asks(executable, largest, "a member", r"\b[a-z]\.(\w+)"),
+        )
         things = many_entities(folder / "things", 1_000)
         report("one file with 1,000 entities, the unit", *edits(executable, things, "t.id == "))
         report("one file with 1,000 entities, an entity", *edits(executable, things, "name: "))
@@ -207,6 +250,7 @@ def main():
     exceeded = [name for name, is_over in (
         ("initialize", statistics.median(starts) > MOST_INITIALIZE_MS),
         ("an edit of the conformance tests", max(of_unit, of_entity) > MOST_EDIT_MS),
+        ("a definition or a hover", answers > MOST_ANSWER_MS),
         ("the size", size > MOST_BYTES),
     ) if is_over]
 
