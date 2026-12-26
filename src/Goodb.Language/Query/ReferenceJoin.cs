@@ -34,8 +34,17 @@ internal static class ReferenceJoin
                     var type = GoodbType.From(x.DslType);
 
                     return (
-                        (SqlExpr)new ColumnExpr(ownerAlias, x.Column, type),
-                        (SqlExpr)new ColumnExpr(alias, x.Referenced, type),
+                        (SqlExpr)
+                            new ColumnExpr(ownerAlias, x.Column, type)
+                            {
+                                ColumnType = x.ColumnType,
+                            },
+                        (SqlExpr)
+                            new ColumnExpr(alias, x.Referenced, type)
+                            {
+                                ColumnType = x.ColumnType,
+                                IsKey = true,
+                            },
                         type
                     );
                 })

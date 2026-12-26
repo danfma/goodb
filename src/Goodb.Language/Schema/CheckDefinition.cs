@@ -103,7 +103,9 @@ internal static class CheckDefinition
             var column = EntityColumns.ValueColumn(member, convention);
             var type = GoodbType.From(member.DslType);
 
-            return new Operand(new ColumnExpr(null, column, type), type, member);
+            var read = new ColumnExpr(null, column, type) { ColumnType = member.ColumnType };
+
+            return new Operand(read, type, member);
         }
 
         public override Operand? Parameter(ParameterExpression parameter)

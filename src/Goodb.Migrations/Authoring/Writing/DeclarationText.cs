@@ -103,6 +103,11 @@ internal static class DeclarationText
             annotations.AddRange(Written(constraints, ConstraintKind.Concurrency));
         }
 
+        if (property.ColumnType is { } type)
+        {
+            annotations.Add($"@postgres::column_type({GoodbqlText.Quoted(type.Sql)})");
+        }
+
         if (property.NameOverride is { } column)
         {
             annotations.Add($"@column({GoodbqlText.Quoted(column)})");

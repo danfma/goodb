@@ -35,6 +35,9 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         literal == ColumnDefaults.EmptyArray ? "'{}'" : literal;
 
     // As the generator's PostgreSqlRenderer.
+    protected override string ColumnTypeName(ColumnSnapshot column) =>
+        column.ColumnType ?? base.ColumnTypeName(column);
+
     protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
         (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
 

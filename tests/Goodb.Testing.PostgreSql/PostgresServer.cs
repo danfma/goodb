@@ -1,3 +1,4 @@
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace Goodb.Testing.PostgreSql;
@@ -13,7 +14,25 @@ namespace Goodb.Testing.PostgreSql;
 /// </remarks>
 public static class PostgresServer
 {
+    private static readonly List<string> Preparations = [];
+
     private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);
+
+    /// <summary>
+    /// SQL that every database of the server starts with, such as the types that the schemas of an assembly name. It is
+    /// run in the template that databases are copied from, so it has to be given before the server starts.
+    /// </summary>
+    public static void PrepareDatabasesWith(string sql)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+
+        if (Container.IsValueCreated)
+        {
+            throw new InvalidOperationException("The server has started already.");
+        }
+
+        Preparations.Add(sql);
+    }
 
     /// <summary>The connection string of the default database of the server.</summary>
     internal static async Task<string> ConnectionStringAsync()
@@ -46,6 +65,7 @@ public static class PostgresServer
         try
         {
             await server.StartAsync();
+            await PrepareTemplateAsync(server);
 
             return server;
         }
@@ -53,6 +73,24 @@ public static class PostgresServer
         {
             await server.DisposeAsync();
             throw;
+        }
+    }
+
+    private static async Task PrepareTemplateAsync(PostgreSqlContainer server)
+    {
+        var template = new NpgsqlConnectionStringBuilder(server.GetConnectionString())
+        {
+            Database = "template1",
+            // A connection left to the template would refuse the databases that are copied from it.
+            Pooling = false,
+        }.ConnectionString;
+
+        foreach (var sql in Preparations)
+        {
+            await using var connection = new NpgsqlConnection(template);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(sql, connection);
+            await command.ExecuteNonQueryAsync();
         }
     }
 }

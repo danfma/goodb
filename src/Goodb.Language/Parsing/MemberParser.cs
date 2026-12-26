@@ -146,6 +146,13 @@ internal sealed class MemberParser
                 .. block.OfTheMember().Constraints(),
             ];
 
+            var ownType = ColumnTypes.Held(
+                _tokens,
+                declared.ColumnType,
+                signature.ValueType,
+                $"Member '{name}'"
+            );
+
             var property = new PropertyModel(
                 name,
                 signature.ValueType,
@@ -160,6 +167,7 @@ internal sealed class MemberParser
             {
                 IsGenerated = declared.IsGenerated,
                 Default = declared.Default,
+                ColumnType = ColumnTypes.Of(_tokens, name, signature.Scalar, ownType, declared),
                 Alias = signature.Alias?.Alias,
             };
 

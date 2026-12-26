@@ -86,18 +86,28 @@ internal sealed class CheckSqlWriter
     private string ComparedWhole(ComparedWholeExpr whole) =>
         _dialect.ComparedWhole(Text(whole.Operand), whole);
 
-    private static string Comparison(ComparisonExpr comparison, Func<SqlExpr, string> side) =>
-        side(comparison.Left)
-        + " "
-        + SqlOperator.Of(comparison.Operator)
-        + " "
-        + side(comparison.Right);
+    private string Comparison(ComparisonExpr comparison, Func<SqlExpr, string> side)
+    {
+        var (left, right) = Sides(comparison.Left, comparison.Right, side);
 
-    private static string Membership(InExpr membership, Func<SqlExpr, string> side) =>
-        side(membership.Operand)
-        + (membership.Negated ? " NOT IN ( " : " IN ( ")
-        + string.Join(" , ", membership.Items.Select(side))
-        + " )";
+        return left + " " + SqlOperator.Of(comparison.Operator) + " " + right;
+    }
+
+    private string Membership(InExpr membership, Func<SqlExpr, string> side)
+    {
+        var sides = membership.Items.Select(x => Sides(membership.Operand, x, side)).ToList();
+
+        return sides[0].Left
+            + (membership.Negated ? " NOT IN ( " : " IN ( ")
+            + string.Join(" , ", sides.Select(x => x.Right))
+            + " )";
+    }
+
+    private (string Left, string Right) Sides(
+        SqlExpr left,
+        SqlExpr right,
+        Func<SqlExpr, string> side
+    ) => _dialect.Sides(left, side(left), right, side(right));
 
     // Literals alone, one with more digits than a double holds, have no column to say how they compare: PostgreSQL
     // compares two quoted ones as texts, and SQLite reads an unquoted one as a double. Where one of them is converted

@@ -25,8 +25,14 @@ internal static class KeptKeys
 
     private static IEnumerable<PropertyModel> MembersOf(KeptColumn? kept) =>
         kept is { More.Count: > 0 }
-            ? kept.Parts.Select(x => Member(x.Suffix, x.Type) with { NameOverride = x.Referenced })
-            : [Member(PlainName, kept?.Type ?? UnknownType)];
+            ? kept.Parts.Select(x =>
+                Member(x.Suffix, x.Type) with
+                {
+                    NameOverride = x.Referenced,
+                    ColumnType = x.ColumnType,
+                }
+            )
+            : [Member(PlainName, kept?.Type ?? UnknownType) with { ColumnType = kept?.ColumnType }];
 
     private static PropertyModel Member(string name, string type) =>
         new(name, type, type, IsNullable: false, IsPrimary: true, IsConcurrency: false);

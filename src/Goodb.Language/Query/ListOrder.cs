@@ -50,7 +50,10 @@ internal sealed class ListOrder(
                         alias,
                         EntityColumns.ValueColumn(property, convention),
                         GoodbType.From(property.DslType)
-                    ),
+                    )
+                    {
+                        ColumnType = property.ColumnType,
+                    },
                     descending,
                     GoodbType.From(property.DslType),
                     property.IsNullable
@@ -67,7 +70,7 @@ internal sealed class ListOrder(
                 var type = GoodbType.From(x.DslType);
 
                 return new SqlOrderExpr(
-                    new ColumnExpr(alias, x.Column, type),
+                    new ColumnExpr(alias, x.Column, type) { ColumnType = x.ColumnType },
                     descending,
                     type,
                     !reference.IsRequired

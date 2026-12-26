@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -80,6 +81,9 @@ internal sealed record KeptColumn(
     /// <summary>The part of the key that <see cref="Column"/> holds, of a reference to a key of several.</summary>
     public string Referenced { get; init; } = string.Empty;
 
+    /// <summary>The type of <see cref="Column"/> in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     /// <summary>What names the part in <see cref="Column"/>, after the name of the reference.</summary>
     public string Suffix { get; init; } = string.Empty;
 
@@ -88,7 +92,7 @@ internal sealed record KeptColumn(
 
     /// <summary>Every column that the member left, each with the part of the key that it holds.</summary>
     public IEnumerable<KeptPart> Parts =>
-        More.Prepend(new KeptPart(Column, Referenced, Type, Suffix));
+        More.Prepend(new KeptPart(Column, Referenced, Type, Suffix) { ColumnType = ColumnType });
 }
 
 /// <summary>A column that a member left.</summary>
@@ -96,7 +100,11 @@ internal sealed record KeptColumn(
 /// <param name="Referenced">The part of the key that it holds; empty for a member of one column.</param>
 /// <param name="Type">The GoodbQL type of the column.</param>
 /// <param name="Suffix">What names the part in the column, after the name of the reference.</param>
-internal sealed record KeptPart(string Column, string Referenced, string Type, string Suffix);
+internal sealed record KeptPart(string Column, string Referenced, string Type, string Suffix)
+{
+    /// <summary>The type of the column in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+}
 
 /// <summary>What a kept reference referred to.</summary>
 /// <param name="Entity">

@@ -136,6 +136,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
         try
         {
             await container.StartAsync();
+            await PrepareAsync(container.GetConnectionString());
         }
         catch
         {
@@ -144,6 +145,17 @@ internal sealed class ProviderHarness : IAsyncDisposable
         }
 
         return await SetUpPostgresAsync(container, container.GetConnectionString(), createSchema);
+    }
+
+    // A server of its own has no template that was prepared.
+    private static async Task PrepareAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString
+        );
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(ColumnTypesSetup.Sql, connection);
+        await command.ExecuteNonQueryAsync();
     }
 
     // Owns the server or the database from here on.

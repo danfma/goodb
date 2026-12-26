@@ -40,7 +40,10 @@ internal static class TableLowering
                     reference.IsRequired,
                     false,
                     Member: reference.Name
-                ))
+                )
+                {
+                    ColumnType = x.ColumnType,
+                })
             );
         }
 
@@ -100,7 +103,10 @@ internal static class TableLowering
             }
 
             var col = EntityColumns.ValueColumn(property, convention);
-            var column = new ColumnExpr(null, col, GoodbType.From(property.DslType));
+            var column = new ColumnExpr(null, col, GoodbType.From(property.DslType))
+            {
+                ColumnType = property.ColumnType,
+            };
 
             foreach (var c in property.Constraints)
             {
@@ -238,7 +244,10 @@ internal static class TableLowering
                                 [col],
                                 new PatternCondition(
                                     c.Args.Count > 0 ? c.Args[0].Value : string.Empty
-                                ),
+                                )
+                                {
+                                    ColumnType = property.ColumnType,
+                                },
                                 c.SqlName ?? ConstraintNames.OfMember(c.Kind, table, col)
                             )
                             {
@@ -404,6 +413,7 @@ internal static class TableLowering
         )
         {
             IsGenerated = p.IsGenerated,
+            ColumnType = p.ColumnType,
         };
     }
 

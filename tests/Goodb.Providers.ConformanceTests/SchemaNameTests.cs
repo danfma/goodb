@@ -129,7 +129,8 @@ public sealed class SchemaNameTests
     public async Task Schema_creation_makes_public_again_when_it_is_missing()
     {
         await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
-        await harness.ExecuteAsync("DROP SCHEMA public;");
+        // The types that the assembly prepares its databases with live there.
+        await harness.ExecuteAsync("DROP SCHEMA public CASCADE;");
 
         await harness.ExecuteAsync(
             EntityBindings.Get<Jotting>().CreateSchemaSql(DialectId.PostgreSql)

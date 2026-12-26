@@ -98,6 +98,13 @@ public sealed record ColumnSnapshot(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Member { get; init; }
+
+    /// <summary>
+    /// The type of the column in PostgreSQL when it is not that of <see cref="DslType"/> (044), as it is written in SQL.
+    /// Left out of migration artifacts when not, so those written before keep their content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ColumnType { get; init; }
 }
 
 /// <summary>The kind of a table-level constraint in a snapshot.</summary>

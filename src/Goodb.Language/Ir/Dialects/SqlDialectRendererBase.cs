@@ -73,12 +73,28 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract string RenderTableExists(TableExistsStatement exists);
 
     /// <summary>Writes a comparison, without what keeps it apart from the expression around it.</summary>
-    protected virtual string RenderComparison(ComparisonExpr comparison, bool numbered) =>
-        RenderCompared(comparison.Left, comparison.Type, numbered)
-        + " "
-        + SqlOperator.Of(comparison.Operator)
-        + " "
-        + RenderCompared(comparison.Right, comparison.Type, numbered);
+    protected virtual string RenderComparison(ComparisonExpr comparison, bool numbered)
+    {
+        var (left, right) = RenderSides(
+            comparison.Left,
+            comparison.Right,
+            comparison.Type,
+            numbered
+        );
+
+        return left + " " + SqlOperator.Of(comparison.Operator) + " " + right;
+    }
+
+    /// <summary>
+    /// Writes two operands that meet in a comparison made as <paramref name="type"/>, each as the database has to be
+    /// given it for the other.
+    /// </summary>
+    protected virtual (string Left, string Right) RenderSides(
+        SqlExpr left,
+        SqlExpr right,
+        GoodbType type,
+        bool numbered
+    ) => (RenderCompared(left, type, numbered), RenderCompared(right, type, numbered));
 
     /// <summary>Writes the membership of a value in the list bound as one parameter.</summary>
     protected virtual string RenderMembership(InListExpr membership, bool numbered) =>
@@ -126,7 +142,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         switch (statement)
         {
             case SelectBlock block:
-                ComposeBlock(composer, block, placeholders);
+                ComposeResult(composer, block, placeholders);
                 break;
             default:
                 composer.Append(Render(statement));
@@ -156,7 +172,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
         };
 
-    protected string RenderValue(SqlValue value) =>
+    /// <summary>Writes a value that a statement stores in a column.</summary>
+    protected virtual string RenderValue(SqlValue value) =>
         value switch
         {
             ParamValue p => Placeholder(p.Index)
@@ -254,7 +271,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public string ColumnDefinition(ColumnDef column, ConstraintDef? tableKey)
     {
-        var definition = Quote(column.Name) + " " + TypeName(column.DslType);
+        var definition = Quote(column.Name) + " " + ColumnTypeName(column);
 
         if (column.NotNull)
         {
@@ -267,8 +284,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return string.IsNullOrEmpty(column.Default)
             ? definition
-            : definition + " DEFAULT " + DefaultExpression(column.Default!);
+            : definition + " DEFAULT " + ColumnDefaultOf(column);
     }
+
+    /// <summary>The type a column is created with.</summary>
+    public virtual string ColumnTypeName(ColumnDef column) => TypeName(column.DslType);
+
+    /// <summary>The default that a column is created with.</summary>
+    public virtual string ColumnDefaultOf(ColumnDef column) => DefaultExpression(column.Default!);
 
     public string DefaultExpression(string literal) => RenderColumnDefault(literal);
 
@@ -329,7 +352,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     public string CheckCondition(ConstraintDef constraint) =>
         constraint.Condition switch
         {
-            PatternCondition x => RenderPattern(constraint.Columns[0], x.Pattern),
+            PatternCondition x => RenderPattern(constraint.Columns[0], x),
             ExpressionCondition x => CheckSqlWriter.Write(x.Expression, CheckDialect(x.Expression)),
             { } x => BoundCheckSqlWriter.Write(x, CheckDialect(null)),
             null => throw new System.InvalidOperationException(
@@ -345,12 +368,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// The condition of a regular expression over a column. Default: empty, no database-level enforcement, for a
     /// dialect without a regular expression operator (SQLite).
     /// </summary>
-    protected virtual string RenderPattern(string column, string pattern) => string.Empty;
+    protected virtual string RenderPattern(string column, PatternCondition pattern) => string.Empty;
 
     private string RenderFixedSelect(SelectBlock block)
     {
         var composer = new SqlComposer();
-        ComposeBlock(composer, block, numbered: true);
+        ComposeResult(composer, block, numbered: true);
 
         return composer.FixedText();
     }
@@ -358,8 +381,64 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Puts a block in the form the dialect writes it in (default: the block as it is).</summary>
     protected virtual SelectBlock Lower(SelectBlock block) => block;
 
+    /// <summary>
+    /// What reads the value of <paramref name="expression"/>, already written, where it leaves the statement; null
+    /// where it leaves as it is.
+    /// </summary>
+    protected virtual string? RenderRead(string sql, SqlExpr expression) => null;
+
+    // The block whose rows the statement returns.
+    private void ComposeResult(SqlComposer composer, SelectBlock block, bool numbered)
+    {
+        if (!block.Distinct || !block.Items.Any(IsConvertedOnRead))
+        {
+            ComposeBlock(composer, block, numbered, isResult: true);
+
+            return;
+        }
+
+        // Rows are told apart and ordered as the columns are, so they are read from around the block that does so.
+        var names = Enumerable.Range(0, block.Items.Count).Select(ResultName).ToList();
+
+        var read = block.Items.Select(
+            (x, i) =>
+                x is ExpressionItem item && RenderRead(Quote(names[i]), item.Expr) is { } converted
+                    ? converted
+                    : Quote(names[i])
+        );
+
+        composer.Append("SELECT " + string.Join(", ", read) + " FROM (");
+
+        ComposeBlock(
+            composer,
+            block with
+            {
+                Items =
+                [
+                    .. block.Items.Select(
+                        (x, i) => x is ExpressionItem item ? item with { Alias = names[i] } : x
+                    ),
+                ],
+            },
+            numbered
+        );
+
+        composer.Append(") AS \"__result\"");
+    }
+
+    private bool IsConvertedOnRead(SqlSelectItem item) =>
+        item is ExpressionItem x && RenderRead(string.Empty, x.Expr) is not null;
+
+    private static string ResultName(int index) =>
+        "__r" + index.ToString(CultureInfo.InvariantCulture);
+
     // Every SELECT of a statement is written here, down to the one a FROM reads.
-    private void ComposeBlock(SqlComposer composer, SelectBlock written, bool numbered)
+    private void ComposeBlock(
+        SqlComposer composer,
+        SelectBlock written,
+        bool numbered,
+        bool isResult = false
+    )
     {
         var block = Lower(written);
 
@@ -370,7 +449,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             composer.Append(") ");
         }
 
-        var items = block.Items.SelectMany(x => RenderSelectItem(x, block.Distinct, numbered));
+        var items = block.Items.SelectMany(
+            (x, i) =>
+                isResult && x is ExpressionItem item && ReadItem(item, numbered) is { } read
+                    ? [read + " AS " + Quote(ResultName(i))]
+                    : RenderSelectItem(x, block.Distinct, numbered)
+        );
 
         composer.Append(
             (block.Distinct ? "SELECT DISTINCT " : "SELECT ") + string.Join(", ", items)
@@ -743,6 +827,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ),
         };
 
+    // Named after no column, so that an ORDER BY that names one still means the column.
+    private string? ReadItem(ExpressionItem item, bool numbered) =>
+        RenderRead(RenderExpr(item.Expr, numbered), item.Expr);
+
     // Rows are told apart as the values are compared.
     private string RenderItem(ExpressionItem item, bool distinct, bool numbered)
     {
@@ -809,29 +897,31 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             CollectionChangeExpr c => RenderCollectionChange(
                 c,
                 RenderExpr(c.Column, numbered),
-                RenderExpr(c.Operand, numbered),
-                c.Value is null ? string.Empty : RenderExpr(c.Value, numbered)
+                RenderAsText(c.Operand, numbered),
+                c.Value is null ? string.Empty : RenderAsText(c.Value, numbered)
             ),
             FitExpr f => RenderFit(RenderExpr(f.Operand, numbered)),
             ByteRangeExpr b => RenderByteRange(RenderExpr(b.Operand, numbered)),
-            ConcatExpr c => RenderExpr(c.Left, numbered) + " || " + RenderExpr(c.Right, numbered),
+            ConcatExpr c => RenderAsText(c.Left, numbered)
+                + " || "
+                + RenderAsText(c.Right, numbered),
             TextFunctionExpr t => RenderTextFunction(
                 t.Function,
-                RenderExpr(t.Text, numbered),
-                t.Argument is null ? string.Empty : RenderExpr(t.Argument, numbered)
+                RenderAsText(t.Text, numbered),
+                t.Argument is null ? string.Empty : RenderAsText(t.Argument, numbered)
             ),
-            LikeExpr l => "(" + RenderLike(RenderExpr(l.Text, numbered), l.Pattern) + ")",
+            LikeExpr l => "(" + RenderLike(RenderAsText(l.Text, numbered), l.Pattern) + ")",
             CaseExpr c => "CASE WHEN "
                 + RenderExpr(c.Condition, numbered)
                 + " THEN "
-                + RenderExpr(c.Then, numbered)
+                + RenderBranch(c.Then, c, numbered)
                 + " ELSE "
-                + RenderExpr(c.Otherwise, numbered)
+                + RenderBranch(c.Otherwise, c, numbered)
                 + " END",
             CoalesceExpr c => "COALESCE("
-                + RenderExpr(c.Value, numbered)
+                + RenderBranch(c.Value, c, numbered)
                 + ", "
-                + RenderExpr(c.Fallback, numbered)
+                + RenderBranch(c.Fallback, c, numbered)
                 + ")",
             DatabaseCallExpr c => RenderCall(c, numbered),
             ExistsExpr x => RenderExists(x, numbered),
@@ -881,6 +971,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return written + "(" + string.Join(", ", arguments) + ")";
     }
+
+    /// <summary>Writes a value where a text is wanted.</summary>
+    protected virtual string RenderAsText(SqlExpr expression, bool numbered) =>
+        RenderExpr(expression, numbered);
+
+    /// <summary>Writes one of the values that <paramref name="whole"/> takes.</summary>
+    protected virtual string RenderBranch(SqlExpr branch, SqlExpr whole, bool numbered) =>
+        RenderExpr(branch, numbered);
 
     /// <summary>Writes an argument of a function of the database, already written.</summary>
     protected virtual string RenderArgument(string sql, SqlExpr argument, string dslType) => sql;
@@ -990,9 +1088,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             return expr.Negated ? "TRUE" : "FALSE";
         }
 
-        var items = expr.Items.Select(x => RenderCompared(x, expr.Type, numbered));
+        var sides = expr
+            .Items.Select(x => RenderSides(expr.Operand, x, expr.Type, numbered))
+            .ToList();
 
-        return RenderCompared(expr.Operand, expr.Type, numbered)
+        var items = sides.Select(x => x.Right);
+
+        return sides[0].Left
             + (expr.Negated ? " NOT IN (" : " IN (")
             + string.Join(", ", items)
             + ")";
@@ -1055,13 +1157,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sb.Append(" WHERE ").Append(string.Join(" AND ", conditions)).Append(')').ToString();
     }
 
-    private void AppendReturning(StringBuilder sb, IReadOnlyList<string>? columns)
+    private void AppendReturning(StringBuilder sb, IReadOnlyList<ColumnExpr>? columns)
     {
         if (columns is null || columns.Count == 0)
         {
             return;
         }
 
-        sb.Append(" RETURNING ").Append(string.Join(", ", columns.Select(Quote)));
+        var returned = columns.Select(x => RenderRead(Quote(x.Column), x) ?? Quote(x.Column));
+
+        sb.Append(" RETURNING ").Append(string.Join(", ", returned));
     }
 }

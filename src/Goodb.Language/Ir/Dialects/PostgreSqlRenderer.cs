@@ -13,7 +13,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// JSON casts, real <c>CREATE SCHEMA</c>, PostgreSQL column types, and the placement of NULL in an
 /// <c>ORDER BY</c>.
 /// </summary>
-internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
+internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 {
     // The places a quotient of two Decimal values is rounded to (025 FR-007).
     private const string QuotientScale = "12";
@@ -86,8 +86,11 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     }
 
     // PostgreSQL has a native regex match operator, so a `regex` constraint becomes a CHECK.
-    protected override string RenderPattern(string column, string pattern) =>
-        Quote(column) + " ~ '" + pattern.Replace("'", "''") + "'";
+    protected override string RenderPattern(string column, PatternCondition pattern) =>
+        ColumnCasts.ReadAsText(Quote(column), pattern.ColumnType)
+        + " ~ '"
+        + pattern.Pattern.Replace("'", "''")
+        + "'";
 
     protected override ICheckSqlDialect CheckDialect(SqlExpr? expression) =>
         PostgreSqlCheckSql.Instance;
@@ -291,7 +294,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             var arrays = collection.Columns.Select(
                 (x, i) =>
                     "array_agg("
-                    + (elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)))
+                    + Element(elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)), x)
                     + order
                     + ") AS "
                     + ElementName(i)
@@ -314,6 +317,8 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             sb.Append(") ").Append(Quote(collection.Alias));
         }
     }
+
+    private string Element(string sql, SqlExpr column) => RenderRead(sql, column) ?? sql;
 
     // OFFSET 0 keeps the subquery from being flattened, which would compute the value once for each use.
     protected override string RenderCompute(ComputeJoin compute, string value) =>

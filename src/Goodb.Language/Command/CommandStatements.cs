@@ -136,7 +136,7 @@ internal static class CommandStatements
 
     // The RETURNING column list (database names) for a result shape: Entity → all columns; Projection → the
     // projected members; Scalar → the single member; Key → the columns of the key.
-    private static List<string> ReturningColumns(
+    private static List<ColumnExpr> ReturningColumns(
         ReturningShape shape,
         CatalogEntity root,
         EntityCatalog entities,
@@ -144,21 +144,35 @@ internal static class CommandStatements
     ) =>
         shape.Kind switch
         {
-            ReturningKind.Entity => EntityColumns.SelectColumnNames(
+            ReturningKind.Entity => EntityColumns.InSelectOrder(
                 root.Model,
                 x => entities.ColumnsOf(root, x, convention),
-                convention
+                property => Returned(property, convention),
+                (_, column) => Returned(column.Column, column.DslType, column.ColumnType)
             ),
             ReturningKind.Key =>
             [
-                .. entities.KeyOf(root, convention).Columns.Select(x => x.Column),
+                .. entities
+                    .KeyOf(root, convention)
+                    .Columns.Select(x => Returned(x.Column, x.DslType, x.ColumnType)),
             ],
             _ => shape
                 .Members.Select(m =>
-                {
-                    var prop = root.Model.Properties.First(x => x.Name == m.Name);
-                    return EntityColumns.ValueColumn(prop, convention);
-                })
+                    Returned(root.Model.Properties.First(x => x.Name == m.Name), convention)
+                )
                 .ToList(),
         };
+
+    private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>
+        Returned(
+            EntityColumns.ValueColumn(property, convention),
+            property.DslType,
+            property.ColumnType
+        );
+
+    private static ColumnExpr Returned(
+        string column,
+        string dslType,
+        DatabaseColumnType? columnType
+    ) => new(Alias: null, column, GoodbType.From(dslType)) { ColumnType = columnType };
 }

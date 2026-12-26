@@ -114,13 +114,24 @@ internal static class AnnotationArguments
                 : "it takes one argument at most";
         }
 
+        if (
+            definition.Name == AnnotationCatalog.ColumnType
+            && positional.Any(x => x.Kind != TokenKind.String)
+        )
+        {
+            return "a type is a text";
+        }
+
         // '@column', '@schema' and '@table' take database names.
         if (positional.Any(x => x.Kind != TokenKind.String))
         {
             return "a database name is a text";
         }
 
-        if (positional.Any(x => x.Value.Length == 0))
+        if (
+            definition.Name != AnnotationCatalog.ColumnType
+            && positional.Any(x => x.Value.Length == 0)
+        )
         {
             return "a database name cannot be empty";
         }

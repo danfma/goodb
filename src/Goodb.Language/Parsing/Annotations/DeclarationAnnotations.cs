@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -41,6 +42,10 @@ internal static class DeclarationAnnotations
                     Default = DefaultOf(positional[0], annotation.Location),
                 };
             }
+            else if (definition.Name == AnnotationCatalog.ColumnType)
+            {
+                declared = declared with { ColumnType = ColumnTypeOf(tokens, annotation) };
+            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
@@ -63,6 +68,32 @@ internal static class DeclarationAnnotations
         }
 
         return declared;
+    }
+
+    // Null once what is wrong with it is said.
+    private static DeclaredColumnType? ColumnTypeOf(TokenStream tokens, Annotation annotation)
+    {
+        var text = TextLiteral.DecodeSchema(annotation.Arguments[0].Value);
+
+        if (annotation.Database is null)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.ColumnTypeWithoutDatabase,
+                annotation.Location,
+                text
+            );
+
+            return null;
+        }
+
+        if (DatabaseColumnType.From(text) is not { } type)
+        {
+            tokens.Report(DiagnosticDescriptors.InvalidColumnType, annotation.Location, text);
+
+            return null;
+        }
+
+        return new DeclaredColumnType(type, annotation.Location);
     }
 
     // Said here for a module; the names of an entity and its members are judged with its table.

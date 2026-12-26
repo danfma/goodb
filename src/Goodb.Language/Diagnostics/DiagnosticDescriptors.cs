@@ -1467,6 +1467,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A change of the type of a column that has to be written with <c>declare</c> (044).</summary>
+    public static readonly DiagnosticDescriptor UnwrittenColumnTypeChange = new(
+        id: "ORM252",
+        title: "Change of column type to write by hand",
+        messageFormat: "'{0}' does not go from a column of type {1} to one of type {2} without refusing or losing values; write it with 'declare'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A text where a <c>Uuid</c> is wanted is not one (033).</summary>
     public static readonly DiagnosticDescriptor UuidLiteralForm = new(
         id: "ORM270",
@@ -1702,6 +1712,56 @@ internal static class DiagnosticDescriptors
         id: "ORM382",
         title: "Unknown annotation of a database",
         messageFormat: "Unknown annotation '@{0}::{1}'; the annotations are {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM390 — <c>@column_type</c> without a database (044).</summary>
+    public static readonly DiagnosticDescriptor ColumnTypeWithoutDatabase = new(
+        id: "ORM390",
+        title: "Column type without a database",
+        messageFormat: "'@column_type' is a type of one database; write '@postgres::column_type(\"{0}\")'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM391 — <c>@sqlite::column_type</c> (044).</summary>
+    public static readonly DiagnosticDescriptor SqliteColumnType = new(
+        id: "ORM391",
+        title: "Column type of SQLite",
+        messageFormat: "'@sqlite::column_type' is not supported: SQLite has no type that a value is converted to; remove it, and write '@postgres::column_type' for PostgreSQL",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM392 — the text of a column type is not the name of a type (044).</summary>
+    public static readonly DiagnosticDescriptor InvalidColumnType = new(
+        id: "ORM392",
+        title: "Invalid column type",
+        messageFormat: "'{0}' is not the name of a type; write 'name' or 'schema.name', either followed by '(n)' or '(n, m)'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM393 — a column type that cannot keep the values of the member (044).</summary>
+    public static readonly DiagnosticDescriptor UnusableColumnType = new(
+        id: "ORM393",
+        title: "Column type that does not fit",
+        messageFormat: "{0} cannot be kept in a column of type '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM394 — two column types for one column (044).</summary>
+    public static readonly DiagnosticDescriptor ConflictingColumnTypes = new(
+        id: "ORM394",
+        title: "Two column types for one column",
+        messageFormat: "{0} has the column types '{1}' and '{2}'; a column has one",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// The text of one check as SQLite reads it. Its conversions depend on the whole check: where one of them converts
 /// something computed, every whole number is converted as a statement converts it.
 /// </summary>
-internal sealed class SqliteCheckSql : PostgreSqlCheckSql
+internal sealed class SqliteCheckSql : UncastCheckSql
 {
     // What a conversion is rewritten for when the check converts nothing computed: a column, a text or a number.
     private static readonly Regex ColumnOrLiteral = new(

@@ -124,6 +124,7 @@ ORM248  | GoodbQL | Error    | Migrations of a newer language
 ORM249  | GoodbQL | Error    | A rebuild or a drop would lose something
 ORM250  | GoodbQL | Error    | Baseline or mark refused
 ORM251  | GoodbQL | Error    | Statement failed when applied
+ORM252  | GoodbQL | Error    | Change of column type to write by hand
 ORM270  | GoodbQL | Error    | Text that is not a Uuid
 ORM271  | GoodbQL | Error    | Text that is not a DateTime
 ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
@@ -162,3 +163,8 @@ ORM375  | GoodbQL | Error    | Query without from
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database
+ORM390  | GoodbQL | Error    | Column type without a database
+ORM391  | GoodbQL | Error    | Column type of SQLite
+ORM392  | GoodbQL | Error    | Invalid column type
+ORM393  | GoodbQL | Error    | Column type that does not fit
+ORM394  | GoodbQL | Error    | Two column types for one column

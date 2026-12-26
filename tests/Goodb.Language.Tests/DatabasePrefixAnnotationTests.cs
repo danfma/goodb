@@ -93,7 +93,7 @@ public sealed class DatabasePrefixAnnotationTests
             .That(schema.Diagnostics.Single().Message)
             .IsEqualTo(
                 $"Unknown annotation '@postgres::{name}'; the annotations are '@check', '@column', "
-                    + "'@concurrency', '@default', '@generated', '@length', '@max', '@max_exclusive', "
+                    + "'@column_type', '@concurrency', '@default', '@generated', '@length', '@max', '@max_exclusive', "
                     + "'@max_length', '@min', '@min_exclusive', '@min_length', '@one_of', '@primary', "
                     + "'@range', '@regex', '@schema', '@table', '@unique'"
             );

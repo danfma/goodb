@@ -36,6 +36,9 @@ internal sealed record ColumnDef(
 {
     /// <summary>Whether the database fills the column at the insert (029 FR-003).</summary>
     public bool IsGenerated { get; init; }
+
+    /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
 }
 
 /// <summary>
@@ -43,7 +46,11 @@ internal sealed record ColumnDef(
 /// dialects cast) or an inline native function call. The renderer turns it into dialect text — keeping
 /// <c>$1::jsonb</c> / <c>?</c> / <c>now()</c> spelling out of the neutral IR (005 D8/D10).
 /// </summary>
-internal abstract record SqlValue;
+internal abstract record SqlValue
+{
+    /// <summary>The column that takes the value, where <c>@postgres::column_type</c> gave its type (044).</summary>
+    public ColumnCast? Cast { get; init; }
+}
 
 /// <summary>
 /// A bound positional parameter at one-based <paramref name="Index"/>, for a column of GoodbQL type
@@ -71,7 +78,7 @@ internal sealed record InsertStatement(
     TableRef Table,
     IReadOnlyList<string> Columns,
     IReadOnlyList<SqlValue> Values,
-    IReadOnlyList<string>? Returning = null,
+    IReadOnlyList<ColumnExpr>? Returning = null,
     ConflictResolution? OnConflict = null
 ) : SqlStatement
 {
@@ -93,7 +100,7 @@ internal sealed record ConflictUpdate(string RowAlias, IReadOnlyList<SqlAssignme
 internal sealed record DeleteStatement(
     TableRef Table,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<string>? Returning = null,
+    IReadOnlyList<ColumnExpr>? Returning = null,
     string? Alias = null
 ) : SqlStatement;
 
@@ -105,7 +112,7 @@ internal sealed record UpdateStatement(
     TableRef Table,
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<string>? Returning = null,
+    IReadOnlyList<ColumnExpr>? Returning = null,
     string? Alias = null
 ) : SqlStatement;
 
@@ -230,7 +237,14 @@ internal enum JoinKind
 internal abstract record SqlExpr;
 
 /// <summary>A column, qualified by the alias of its source when there is one.</summary>
-internal sealed record ColumnExpr(string? Alias, string Column, Schema.GoodbType Type) : SqlExpr;
+internal sealed record ColumnExpr(string? Alias, string Column, Schema.GoodbType Type) : SqlExpr
+{
+    /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
+    /// <summary>Whether it is part of the key of its table, whose index a comparison keeps (044).</summary>
+    public bool IsKey { get; init; }
+}
 
 /// <summary>A one-based positional bound parameter of type <paramref name="Type"/>.</summary>
 internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;

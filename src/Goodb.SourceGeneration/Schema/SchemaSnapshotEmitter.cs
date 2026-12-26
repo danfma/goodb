@@ -96,7 +96,7 @@ internal static class SchemaSnapshotEmitter
         foreach (var c in t.Columns)
         {
             sb.AppendLine(
-                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){ColumnMarks(c)},"
+                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(DefaultOf(c))}){ColumnMarks(c)},"
             );
         }
 
@@ -138,10 +138,34 @@ internal static class SchemaSnapshotEmitter
     // Said only of a check that SQLite cannot get by rewriting the text of PostgreSQL, which is what the migration
     // engine does with a snapshot (until 031 replaces it).
     private static string CheckMarks(ConstraintDef constraint) =>
-        constraint.Condition is ExpressionCondition x
-        && SqliteCheckSql.ConvertsComputed(x.Expression)
-            ? $" {{ SqliteCheckSql = {Str(CheckSqlWriter.Write(x.Expression, SqliteDefinedCheckSql.Instance))} }}"
-            : string.Empty;
+        SqliteText(constraint) is { } text ? $" {{ SqliteCheckSql = {Str(text)} }}" : string.Empty;
+
+    private static string? SqliteText(ConstraintDef constraint)
+    {
+        if (
+            constraint.Condition is ExpressionCondition x
+            && SqliteCheckSql.ConvertsComputed(x.Expression)
+        )
+        {
+            return CheckSqlWriter.Write(x.Expression, SqliteDefinedCheckSql.Instance);
+        }
+
+        // The casts of a column of another type are PostgreSQL's alone (044).
+        var uncast = constraint.Condition switch
+        {
+            null or PatternCondition => null,
+            ExpressionCondition y => CheckSqlWriter.Write(y.Expression, UncastCheckSql.Instance),
+            { } y => BoundCheckSqlWriter.Write(y, UncastCheckSql.Instance),
+        };
+
+        return uncast == CheckSql(constraint) ? null : uncast;
+    }
+
+    // A 'Uuid' in a text is written in lower case (044).
+    private static string? DefaultOf(ColumnDef column) =>
+        column.Default is { } value
+            ? ColumnCasts.LiteralFor(column.ColumnType, column.DslType, value)
+            : null;
 
     private static string ColumnMarks(ColumnDef column)
     {
@@ -155,6 +179,11 @@ internal static class SchemaSnapshotEmitter
         if (column.Member is not null)
         {
             marks.Add($"Member = {Str(column.Member)}");
+        }
+
+        if (column.ColumnType is { } type)
+        {
+            marks.Add($"ColumnType = {Str(type.Sql)}");
         }
 
         return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";

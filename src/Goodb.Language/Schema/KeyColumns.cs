@@ -18,6 +18,9 @@ internal sealed record KeyColumn(
     EquatableArray<string> Names
 )
 {
+    /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     /// <summary>The property of the key type that holds the column, as <c>Row</c>.</summary>
     public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
 }
@@ -39,6 +42,9 @@ internal sealed record ReferenceColumn(
     EquatableArray<string> Names
 )
 {
+    /// <summary>The PostgreSQL type of the column, which is that of the key it holds (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
     /// <summary>The C# property of the entity that holds the column, as <c>SeatRow</c> or <c>WriterId</c>.</summary>
     public string Property => string.Concat(Names.Select(Naming.ToPascalCase));
 
@@ -133,7 +139,10 @@ internal static class KeyColumns
                     single?.DslType ?? "Uuid",
                     single?.Path ?? new EquatableArray<string>(["id"]),
                     new EquatableArray<string>([reference.Name, "id"])
-                ),
+                )
+                {
+                    ColumnType = single?.ColumnType,
+                },
             ];
         }
 
@@ -149,7 +158,10 @@ internal static class KeyColumns
                 x.DslType,
                 x.Path,
                 new EquatableArray<string>([reference.Name, .. x.Names])
-            )),
+            )
+            {
+                ColumnType = x.ColumnType,
+            }),
         ];
     }
 
@@ -172,7 +184,10 @@ internal static class KeyColumns
                     single.DslType,
                     new EquatableArray<string>([single.Name]),
                     new EquatableArray<string>([single.Name])
-                ),
+                )
+                {
+                    ColumnType = single.ColumnType,
+                },
             ]);
         }
 
@@ -200,6 +215,9 @@ internal static class KeyColumns
                             new EquatableArray<string>([member]),
                             new EquatableArray<string>([member])
                         )
+                        {
+                            ColumnType = property.ColumnType,
+                        }
                     );
                 }
                 else if (
@@ -235,7 +253,10 @@ internal static class KeyColumns
                                 x.DslType,
                                 new EquatableArray<string>([member, .. x.Path]),
                                 x.Names
-                            ))
+                            )
+                            {
+                                ColumnType = x.ColumnType,
+                            })
                     );
                 }
                 else

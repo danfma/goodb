@@ -1,3 +1,6 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Schema;
+
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>What the annotations of one declaration say.</summary>
@@ -14,4 +17,11 @@ internal sealed record DeclaredAnnotations(
     string? Schema = null,
     bool IsGenerated = false,
     MemberDefault? Default = null
-);
+)
+{
+    /// <summary>The type that <c>@postgres::column_type</c> gives the column (044), and where it stands.</summary>
+    public DeclaredColumnType? ColumnType { get; init; }
+}
+
+/// <summary>A column type as declared.</summary>
+internal sealed record DeclaredColumnType(DatabaseColumnType Type, LocationInfo Location);

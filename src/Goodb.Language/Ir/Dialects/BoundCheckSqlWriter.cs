@@ -18,15 +18,23 @@ internal static class BoundCheckSqlWriter
                     + " "
                     + SqlOperator.Of(bound.Operator)
                     + " "
-                    + Literal(bound.Literal, x.Column.Type, dialect)
+                    + dialect.ComparedLiteral(
+                        x.Column,
+                        Literal(bound.Literal, x.Column.Type, dialect)
+                    )
                 )
             ),
             OneOfCondition x => Bounded(x.Column, dialect, [.. x.Values.Select(v => v.Value)])
                 + " IN ("
-                + string.Join(", ", x.Values.Select(v => Listed(v, x.Column.Type, dialect)))
+                + string.Join(
+                    ", ",
+                    x.Values.Select(v =>
+                        dialect.ComparedLiteral(x.Column, Listed(v, x.Column.Type, dialect))
+                    )
+                )
                 + ")",
             LengthCondition x => "length("
-                + Quoted(x.Column)
+                + dialect.AsText(x.Column, Quoted(x.Column))
                 + ") "
                 + SqlOperator.Of(x.Operator)
                 + " "

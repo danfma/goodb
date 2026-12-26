@@ -453,7 +453,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var key = Entities.KeyOf(target, Convention).Columns[0];
 
         var isAbsent = columns.IsAbsent(
-            new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType)),
+            new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType))
+            {
+                ColumnType = key.ColumnType,
+                IsKey = true,
+            },
             EntityKeyProperties.ClrType(key.DslType)
         );
 
@@ -595,7 +599,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             element.Alias,
             EntityColumns.ForeignKeyColumn(reference, Convention),
             GoodbType.From(key.DslType)
-        );
+        )
+        {
+            ColumnType = key.ColumnType,
+        };
 
         return (
             new NamedResultType(key.ClrType, key.IsNullable),
@@ -612,7 +619,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             owner.Alias,
             EntityColumns.ValueColumn(property, Convention),
             GoodbType.From(property.DslType)
-        );
+        )
+        {
+            ColumnType = property.ColumnType,
+            IsKey = property.IsPrimary,
+        };
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);

@@ -104,6 +104,9 @@ internal sealed class AssignmentTranslator(
                     ),
                     null
                 )
+                {
+                    Cast = ColumnCast.Of(x.ColumnType, GoodbType.From(x.DslType)),
+                }
             )),
         ];
 
@@ -159,7 +162,14 @@ internal sealed class AssignmentTranslator(
         [
             .. columns.Zip(
                 operand.Key!.Parts,
-                (column, part) => new SqlAssignment(column.Column, new ComputedValue(part.Sql))
+                (column, part) =>
+                    new SqlAssignment(
+                        column.Column,
+                        new ComputedValue(part.Sql)
+                        {
+                            Cast = ColumnCast.Of(column.ColumnType, GoodbType.From(column.DslType)),
+                        }
+                    )
             ),
         ];
     }
@@ -273,7 +283,10 @@ internal sealed class AssignmentTranslator(
                 type,
                 property.IsNullable,
                 IsReference: false
-            );
+            )
+            {
+                ColumnType = property.ColumnType,
+            };
         }
 
         // `alias.author = value` writes the `author_id` column with the key of the target.
@@ -290,12 +303,18 @@ internal sealed class AssignmentTranslator(
             CastType: null,
             !reference.IsRequired,
             IsReference: true
-        );
+        )
+        {
+            ColumnType = entities.ColumnsOf(root, reference, convention)[0].ColumnType,
+        };
     }
 
     // A parameter, a literal or a binding is bound as a positional parameter, as the type of the member.
     private ParamValue Bound(CommandValue value, Target target) =>
-        new(scope.Add(Input(value, target.Type), target.Type), target.CastType);
+        new(scope.Add(Input(value, target.Type), target.Type), target.CastType)
+        {
+            Cast = ColumnCast.Of(target.ColumnType, target.Type),
+        };
 
     private static SqlInput Input(CommandValue value, GoodbType type) =>
         value.Kind switch
@@ -341,7 +360,12 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        return new SqlAssignment(target.Column, new ComputedValue(Stored(operand, target)));
+        var stored = new ComputedValue(Stored(operand, target))
+        {
+            Cast = ColumnCast.Of(target.ColumnType, target.Type),
+        };
+
+        return new SqlAssignment(target.Column, stored);
     }
 
     private bool CanBeInserted(Assignment assignment)
@@ -502,5 +526,9 @@ internal sealed class AssignmentTranslator(
         GoodbType? CastType,
         bool IsNullable,
         bool IsReference
-    );
+    )
+    {
+        /// <summary>The type that <c>@postgres::column_type</c> gave the column (044).</summary>
+        public DatabaseColumnType? ColumnType { get; init; }
+    }
 }

@@ -171,6 +171,13 @@ internal sealed class EntityAlteration
         if (
             RefuseOtherKey(model, name, location)
             || RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location)
+            || RefuseColumnType(
+                name,
+                TypeOfColumn(model, name),
+                ColumnTypeOf(name),
+                ColumnTypeOf(model, name),
+                location
+            )
         )
         {
             return false;
@@ -295,7 +302,14 @@ internal sealed class EntityAlteration
 
         if (parts.Count == 1 && columns.Count <= 1)
         {
-            return RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location);
+            return RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location)
+                || RefuseColumnType(
+                    name,
+                    TypeOfColumn(restored, name),
+                    kept.ColumnType,
+                    ColumnTypeOf(restored, name),
+                    location
+                );
         }
 
         var isSameKey =
@@ -316,13 +330,12 @@ internal sealed class EntityAlteration
         }
 
         return columns.Any(x =>
-            RefuseNarrowing(
-                name,
-                parts.First(y => y.Referenced == x.Referenced).Type,
-                x.DslType,
-                location
-            )
-        );
+        {
+            var was = parts.First(y => y.Referenced == x.Referenced);
+
+            return RefuseNarrowing(name, was.Type, x.DslType, location)
+                || RefuseColumnType(name, x.DslType, was.ColumnType, x.ColumnType, location);
+        });
     }
 
     // Outside 'declare', a column takes a type that holds every value it has (031, "Members"). A reference to an entity
@@ -337,6 +350,30 @@ internal sealed class EntityAlteration
         Refuse(
             location,
             $"{_entity.Name}.{name} does not widen from {from} to {to}; write it with 'declare'."
+        );
+
+        return true;
+    }
+
+    // Outside 'declare', the column takes another type only when that refuses and loses no value (044).
+    private bool RefuseColumnType(
+        string name,
+        string? type,
+        DatabaseColumnType? from,
+        DatabaseColumnType? to,
+        LocationInfo location
+    )
+    {
+        if (_migration.IsDeclared || type is null || ColumnTypeChange.Allows(type, from, to))
+        {
+            return false;
+        }
+
+        _migration.RefuseColumnType(
+            $"{_entity.Name}.{name}",
+            ColumnTypeChange.Named(type, from),
+            ColumnTypeChange.Named(type, to),
+            location
         );
 
         return true;
@@ -408,6 +445,17 @@ internal sealed class EntityAlteration
         Database.References.TargetOf(_entity, name) is { } target
             ? EntityColumns.SingleKey(target.Model)?.DslType
             : TypeOfColumn(Model, name);
+
+    private DatabaseColumnType? ColumnTypeOf(string name) =>
+        Database.References.TargetOf(_entity, name) is { } target
+            ? EntityColumns.SingleKey(target.Model)?.ColumnType
+            : Model.Properties.FirstOrDefault(x => x.Name == name)?.ColumnType;
+
+    private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name) =>
+        model.Properties.FirstOrDefault(x => x.Name == name) is { } property ? property.ColumnType
+        : WrittenTarget(model, name) is { } target
+            ? EntityColumns.SingleKey(target.Model)?.ColumnType
+        : null;
 
     // And of a member as it is written, which means the entity of the name it has.
     private string? TypeOfColumn(EntityModel model, string name)

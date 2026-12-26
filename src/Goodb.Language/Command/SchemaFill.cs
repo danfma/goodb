@@ -22,6 +22,9 @@ internal static class SchemaFill
         select new SqlAssignment(
             EntityColumns.ValueColumn(member, convention),
             new FilledValue(value)
+            {
+                Cast = ColumnCast.Of(member.ColumnType, GoodbType.From(member.DslType)),
+            }
         );
 
     /// <summary>
@@ -63,7 +66,10 @@ internal static class SchemaFill
             .Select(part =>
             {
                 var type = GoodbType.From(part.DslType);
-                var column = new ColumnExpr(Alias: null, part.Column, type);
+                var column = new ColumnExpr(Alias: null, part.Column, type)
+                {
+                    ColumnType = part.ColumnType,
+                };
 
                 return Grouped(
                     OfColumn(column, type, reference.IsRequired, written),

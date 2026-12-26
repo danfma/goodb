@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation.PostgreSql;
@@ -75,7 +76,7 @@ internal sealed class ColumnComparison
                 return problem;
             }
 
-            var fill = _origins.Fill(new(_after.Id, column.Member), column.Definition.DslType.Name);
+            var fill = FillOf(column.Member, column.Definition);
 
             changes.Add(ChangePhase.AddedColumns, new AddColumn(table, column.Definition, fill));
         }
@@ -126,10 +127,7 @@ internal sealed class ColumnComparison
 
         if (IsRetyped(pair))
         {
-            changes.Add(
-                ChangePhase.AlteredColumns,
-                new ChangeColumnType(table, name, before.DslType, after.DslType)
-            );
+            changes.Add(ChangePhase.AlteredColumns, new ChangeColumnType(table, before, after));
         }
 
         // A default is set again under a new type, so that it is written as one that the column was created with.
@@ -143,7 +141,7 @@ internal sealed class ColumnComparison
                     table,
                     name,
                     ColumnLiteral.OrNone(was),
-                    ColumnLiteral.OrNone(after.Default)
+                    ColumnLiteral.OrNone(DefaultOf(after))
                 )
             );
         }
@@ -157,7 +155,7 @@ internal sealed class ColumnComparison
     {
         var (before, after) = (pair.Before.Definition, pair.After.Definition);
         var table = _after.Table;
-        var fill = _origins.Fill(new(_after.Id, pair.After.Member), after.DslType.Name);
+        var fill = FillOf(pair.After.Member, after);
 
         // A column of the key is required whatever its declaration says.
         var wasRequired = before.NotNull || before.PrimaryKey;
@@ -178,6 +176,18 @@ internal sealed class ColumnComparison
         }
     }
 
+    private ColumnLiteral? FillOf(string member, ColumnDef column) =>
+        _origins.Fill(new(_after.Id, member), column.DslType.Name) is { } fill
+            ? ColumnLiteral.From(ColumnCasts.LiteralFor(column.ColumnType, column.DslType, fill))
+            : null;
+
+    // A default as the column holds it, which for a 'Uuid' in a text is in lower case.
+    private static string? DefaultOf(ColumnDef column) =>
+        column.Default is { } value
+            ? ColumnCasts.LiteralFor(column.ColumnType, column.DslType, value)
+            : null;
+
     private static bool IsRetyped(ColumnPair pair) =>
-        pair.Before.Definition.DslType != pair.After.Definition.DslType;
+        pair.Before.Definition.DslType != pair.After.Definition.DslType
+        || pair.Before.Definition.ColumnType != pair.After.Definition.ColumnType;
 }

@@ -141,11 +141,31 @@ internal static class PostgreSqlChangeSql
         StatementSource source
     )
     {
-        var type = Renderer.TypeName(change.To);
+        var (before, after) = (change.Before, change.After);
+        var type = Renderer.ColumnTypeName(after);
 
-        return type == Renderer.TypeName(change.From)
-            ? []
-            : [One($"{alterColumn} TYPE {type}", source)];
+        if (type == Renderer.ColumnTypeName(before))
+        {
+            yield break;
+        }
+
+        if (before.ColumnType == after.ColumnType)
+        {
+            yield return One($"{alterColumn} TYPE {type}", source);
+            yield break;
+        }
+
+        // PostgreSQL does not convert a default with its column, and is told how to convert the values. The cast has no
+        // length, so that a longer value is refused rather than cut.
+        if (before.Default is not null)
+        {
+            yield return One($"{alterColumn} DROP DEFAULT", source);
+        }
+
+        var cast = after.ColumnType?.Unlimited ?? Renderer.TypeName(after.DslType);
+        var column = Renderer.Quote(change.Column);
+
+        yield return One($"{alterColumn} TYPE {type} USING {column}::{cast}", source);
     }
 
     private static IEnumerable<ChangeSql> Require(RequireColumn change, StatementSource source)

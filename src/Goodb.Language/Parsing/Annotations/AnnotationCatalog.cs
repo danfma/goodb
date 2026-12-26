@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// </param>
 /// <param name="TakesDatabase">
 /// Whether it may be written <c>@database::name</c> (spec 028): only what changes the database without changing the C#
-/// or the meaning of the model may. None does yet.
+/// or the meaning of the model may, as <c>@postgres::column_type</c> (044).
 /// </param>
 internal sealed record AnnotationDefinition(
     string Name,
@@ -27,6 +27,7 @@ internal static class AnnotationCatalog
     public const string Schema = "schema";
     public const string Generated = "generated";
     public const string Default = "default";
+    public const string ColumnType = "column_type";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -49,6 +50,7 @@ internal static class AnnotationCatalog
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
         new(Default, null, IsArgumentRequired: true),
+        new(ColumnType, null, IsArgumentRequired: true, TakesDatabase: true),
     ];
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>

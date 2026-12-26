@@ -59,10 +59,15 @@ internal static class UnwritableChange
             return $"'{pair.After.Member}' gains or loses '@generated'; write it with 'declare'";
         }
 
-        return TypeWidening.Allows(before.DslType.Name, after.DslType.Name)
-            ? null
-            : $"'{pair.After.Member}' does not widen from {before.DslType.Name} to "
+        if (!TypeWidening.Allows(before.DslType.Name, after.DslType.Name))
+        {
+            return $"'{pair.After.Member}' does not widen from {before.DslType.Name} to "
                 + $"{after.DslType.Name}; write it with 'declare'";
+        }
+
+        return ColumnTypeChange.Allows(after.DslType.Name, before.ColumnType, after.ColumnType)
+            ? null
+            : $"'{pair.After.Member}' takes a type that may refuse or lose values; write it with 'declare'";
     }
 
     /// <summary>Why a column that a table gains has no SQL, or null.</summary>

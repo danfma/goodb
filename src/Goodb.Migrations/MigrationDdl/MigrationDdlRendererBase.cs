@@ -203,7 +203,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     protected string RenderColumn(ColumnSnapshot c, ConstraintSnapshot? key)
     {
-        var sql = $"{Quote(c.Name)} {SchemaRenderer.TypeName(c.DslType)}";
+        var sql = $"{Quote(c.Name)} {ColumnTypeName(c)}";
         if (c.NotNull)
         {
             sql += " NOT NULL";
@@ -221,6 +221,9 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
         return sql;
     }
+
+    protected virtual string ColumnTypeName(ColumnSnapshot column) =>
+        SchemaRenderer.TypeName(column.DslType);
 
     protected virtual string RenderConstraint(ConstraintSnapshot c)
     {

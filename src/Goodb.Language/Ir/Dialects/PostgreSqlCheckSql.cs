@@ -28,6 +28,19 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
             _ => throw new NotSupportedException($"A check cannot compare as {to}."),
         };
 
+    public virtual string AsText(ColumnExpr column, string sql) =>
+        ColumnCasts.ReadAsText(sql, column.ColumnType);
+
+    public virtual string ComparedLiteral(ColumnExpr column, string sql) =>
+        ColumnCasts.LiteralFor(column.ColumnType, column.Type, sql);
+
+    public virtual (string Left, string Right) Sides(
+        SqlExpr left,
+        string leftSql,
+        SqlExpr right,
+        string rightSql
+    ) => ColumnCasts.Sides(left, leftSql, right, rightSql);
+
     public virtual string Instant(long utcTicks) => InstantLiteral.Sql(utcTicks);
 
     public virtual string WallClock(long ticks) => LocalDateTimeLiteral.Sql(ticks);

@@ -129,6 +129,19 @@ internal sealed class ValueCollectionDeclaration(
             return null;
         }
 
+        if (scalar?.ColumnType is { } columnType)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.UnusableColumnType,
+                location,
+                $"Collection '{collection}' of '{written}'",
+                columnType.Sql,
+                "a column that holds several values is an array, which is not supported"
+            );
+
+            return null;
+        }
+
         if (!TypeMap.TryMap(type, out _) && type.Length > 0 && char.IsLower(type[0]))
         {
             tokens.Report(DiagnosticDescriptors.UnknownPropertyType, location, collection, type);

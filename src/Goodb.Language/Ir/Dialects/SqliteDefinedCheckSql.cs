@@ -4,7 +4,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// A check that states what PostgreSQL does and compares as SQLite does, which the schema snapshot records for the
 /// migration engine to rewrite (031: until that engine goes).
 /// </summary>
-internal sealed class SqliteDefinedCheckSql : PostgreSqlCheckSql
+internal sealed class SqliteDefinedCheckSql : UncastCheckSql
 {
     public static new readonly SqliteDefinedCheckSql Instance = new();
 

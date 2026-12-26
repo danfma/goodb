@@ -75,28 +75,35 @@ internal sealed class RenameColumn : ColumnChange
 
 /// <summary>
 /// Widens the type of a column (031, "Members"): <c>Byte</c> to <c>Short</c> to <c>Int</c> to <c>Long</c>,
-/// <c>Float</c> to <c>Double</c>, <c>Char</c> to <c>String</c>, and <c>Int</c> or <c>Long</c> to <c>Decimal</c>.
-/// Any other is written by hand.
+/// <c>Float</c> to <c>Double</c>, <c>Char</c> to <c>String</c>, and <c>Int</c> or <c>Long</c> to <c>Decimal</c>; or gives
+/// it another type of PostgreSQL that refuses and loses no value (044). Any other is written by hand.
 /// </summary>
 internal sealed class ChangeColumnType : ColumnChange
 {
-    public ChangeColumnType(TableRef table, string column, GoodbType from, GoodbType to)
-        : base(table, column)
+    public ChangeColumnType(TableRef table, ColumnDef before, ColumnDef after)
+        : base(table, after.Name)
     {
-        if (from.Name == to.Name || !TypeWidening.Allows(from.Name, to.Name))
+        var (from, to) = (before.DslType.Name, after.DslType.Name);
+        var changes = from != to || before.ColumnType != after.ColumnType;
+
+        if (
+            !changes
+            || !TypeWidening.Allows(from, to)
+            || !ColumnTypeChange.Allows(to, before.ColumnType, after.ColumnType)
+        )
         {
             throw new ArgumentException(
-                $"A column of {from.Name} does not widen to {to.Name}: the change is written with 'declare'."
+                $"A column of {from} does not widen to {to}: the change is written with 'declare'."
             );
         }
 
-        From = from;
-        To = to;
+        Before = before;
+        After = after;
     }
 
-    public GoodbType From { get; }
+    public ColumnDef Before { get; }
 
-    public GoodbType To { get; }
+    public ColumnDef After { get; }
 }
 
 /// <summary>Sets, changes or drops the default of a column.</summary>

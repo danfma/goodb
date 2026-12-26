@@ -881,3 +881,38 @@ create @primary(seat, round) entity Visit { round: Round; seat: Seat; }
 create @unique(seat, code) entity Tag { id: Int @primary; seat: Seat; code: String; }
 create @primary(code, serial) entity Plan { code: Int; serial: Int; title: String; }
 create entity Printout { id: Long @primary @generated; revision: Int @concurrency; plan: Plan; }
+
+create module column_types;
+
+create @table("column_accounts")
+entity Account {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  email: String @unique @postgres::column_type("public.citext");
+  address: String? @postgres::column_type("inet");
+  feeling: String? @postgres::column_type("mood");
+  legacy: Uuid? @postgres::column_type("char(36)");
+  external: Uuid? @postgres::column_type("text");
+  nickname: String? @postgres::column_type("varchar(8)");
+  code: String @postgres::column_type("char(4)") @default("ab") @max_length(4);
+  native: Uuid?;
+  backup_email: String?;
+}
+create @table("column_notes")
+entity Note {
+  id: Uuid @primary @postgres::column_type("char(36)");
+  account: Account;
+  label: String;
+}
+create @table("column_memberships")
+@primary(tenant, account)
+entity Membership {
+  tenant: Uuid @postgres::column_type("text");
+  account: Account;
+  role: String;
+}
+create @table("column_grants")
+entity Grant {
+  id: Int @primary;
+  membership: Membership;
+  email: String;
+}

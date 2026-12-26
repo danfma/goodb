@@ -228,7 +228,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             );
 
             return new Operand(
-                new ColumnExpr(row.SqlAlias, foreignKey, GoodbType.From(path.Member.DslType)),
+                new ColumnExpr(row.SqlAlias, foreignKey, GoodbType.From(path.Member.DslType))
+                {
+                    ColumnType = path.Member.ColumnType,
+                },
                 GoodbType.From(path.Member.DslType),
                 path.Member
             )
@@ -249,7 +252,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 QualifiesRoot || !row.IsRoot || path.Hops.Count > 0 ? alias : null,
                 column,
                 type
-            ),
+            )
+            {
+                ColumnType = path.Member.ColumnType,
+                IsKey = path.Member.IsPrimary,
+            },
             type,
             path.Member
         )
@@ -416,10 +423,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             {
                 var type = GoodbType.From(x.DslType);
 
-                return new Operand(new ColumnExpr(qualifier, x.Column, type), type, held.Member)
+                var column = new ColumnExpr(qualifier, x.Column, type)
                 {
-                    CanBeNull = mayBeAbsent,
+                    ColumnType = x.ColumnType,
                 };
+
+                return new Operand(column, type, held.Member) { CanBeNull = mayBeAbsent };
             })
             .ToList();
 
