@@ -101,7 +101,7 @@ internal static class SqliteTableGuard
     {
         if (await catalog.HasTemporaryAsync(table, cancellationToken).ConfigureAwait(false))
         {
-            throw Lost(table, "is hidden by a temporary object of that name");
+            throw Lost(table, "has a temporary object of its name, or one on it");
         }
 
         await catalog

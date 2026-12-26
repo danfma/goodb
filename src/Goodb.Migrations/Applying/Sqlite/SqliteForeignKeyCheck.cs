@@ -15,13 +15,24 @@ internal static class SqliteForeignKeyCheck
 {
     private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
 
+    /// <summary>How many rows have no parent, by table and parent.</summary>
+    public const string Orphans =
+        "SELECT \"table\", parent, count(*) AS n FROM pragma_foreign_key_check GROUP BY 1, 2";
+
+    /// <summary>Each foreign key to a table that is not there, as a person reads it.</summary>
+    public const string MissingTables =
+        "SELECT 'the table \"' || s.name || '\" has a foreign key to \"' || f.\"table\" || '\", which is not there' "
+        + "FROM main.sqlite_schema s, pragma_foreign_key_list(s.name, 'main') f WHERE s.type = 'table' "
+        + "AND NOT EXISTS (SELECT 1 FROM main.sqlite_schema t WHERE t.type = 'table' "
+        + "AND t.name = f.\"table\" COLLATE NOCASE) ORDER BY 1";
+
     /// <summary>The rows that have no parent, by table and parent.</summary>
     public static ValueTask<List<SqliteOrphans>> OrphansAsync(
         SqliteCatalog catalog,
         CancellationToken cancellationToken
     ) =>
         catalog.RowsAsync(
-            "SELECT \"table\", \"parent\", count(*) FROM pragma_foreign_key_check GROUP BY 1, 2 ORDER BY 1, 2",
+            Orphans + " ORDER BY 1, 2",
             static x => new SqliteOrphans(
                 x.GetValue<string>(0),
                 x.GetValue<string>(1),
@@ -43,19 +54,7 @@ internal static class SqliteForeignKeyCheck
     {
         await RefuseMissingTablesAsync(catalog, cancellationToken).ConfigureAwait(false);
 
-        IReadOnlyList<SqliteOrphans> after;
-
-        try
-        {
-            after = await OrphansAsync(catalog, cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbException failure)
-        {
-            throw new StatementRefusedException(
-                DiagnosticDescriptors.FailedMigrationStatement,
-                $"A foreign key refers to columns that are no longer unique: {failure.Message}"
-            );
-        }
+        var after = await OrphansAfterAsync(catalog, cancellationToken).ConfigureAwait(false);
 
         var refused = after.FirstOrDefault(x =>
             rebuilt.Contains(x.Table)
@@ -71,7 +70,7 @@ internal static class SqliteForeignKeyCheck
 
         var keys = await catalog
             .RowsAsync(
-                "SELECT \"from\", \"to\" FROM pragma_foreign_key_list(@p1) WHERE \"table\" = @p2 ORDER BY id",
+                "SELECT \"from\", coalesce(\"to\", 'rowid') FROM pragma_foreign_key_list(@p1) WHERE \"table\" = @p2 ORDER BY id",
                 static x => (From: x.GetValue<string>(0), To: x.GetValue<string>(1)),
                 cancellationToken,
                 refused.Table,
@@ -88,6 +87,24 @@ internal static class SqliteForeignKeyCheck
             $"{child} has rows whose {columns} matches no row of {Renderer.Quote(refused.Parent)}. "
                 + string.Join(" ", queries)
         );
+    }
+
+    private static async ValueTask<List<SqliteOrphans>> OrphansAfterAsync(
+        SqliteCatalog catalog,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await OrphansAsync(catalog, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbException failure)
+        {
+            throw new StatementRefusedException(
+                DiagnosticDescriptors.FailedMigrationStatement,
+                $"A foreign key refers to columns that are no longer unique: {failure.Message}"
+            );
+        }
     }
 
     private static string Query(SqliteOrphans orphans, string from, string to)
@@ -117,11 +134,4 @@ internal static class SqliteForeignKeyCheck
             );
         }
     }
-
-    /// <summary>Each foreign key to a table that is not there, as a person reads it.</summary>
-    public const string MissingTables =
-        "SELECT 'the table \"' || s.name || '\" has a foreign key to \"' || f.\"table\" || '\", which is not there' "
-        + "FROM main.sqlite_schema s, pragma_foreign_key_list(s.name, 'main') f WHERE s.type = 'table' "
-        + "AND NOT EXISTS (SELECT 1 FROM main.sqlite_schema t WHERE t.type = 'table' "
-        + "AND t.name = f.\"table\" COLLATE NOCASE) ORDER BY 1";
 }

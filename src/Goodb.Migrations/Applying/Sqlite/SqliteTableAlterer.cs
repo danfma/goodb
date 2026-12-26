@@ -84,27 +84,18 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
     {
         var steps = new List<SqliteStep>();
 
-        var removed = real.Rules.Where(x =>
-            x.Kind is SqliteRuleKind.Check or SqliteRuleKind.ForeignKey && IsRemovedByName(x.Name)
+        steps.AddRange(
+            real.Rules.Where(x =>
+                    x.Kind is SqliteRuleKind.Check or SqliteRuleKind.ForeignKey
+                    && IsRemovedByName(x.Name)
+                )
+                .Select(x => Drop(x.Name!) with { Kind = DropOf(x.Kind), Name = x.Name })
         );
-
-        // DROP CONSTRAINT takes one of those that have a name, whatever it is.
-        if (removed.Any(x => IsShared(real, x.Name!)))
-        {
-            return null;
-        }
-
-        steps.AddRange(removed.Select(x => Drop(x.Name!)));
 
         foreach (var step in alteration.Steps)
         {
             if (step.Kind == SqliteStepKind.DropCheck)
             {
-                if (IsShared(real, step.Name!))
-                {
-                    return null;
-                }
-
                 // A check that is not there, or that is removed by its name already, is skipped.
                 if (real.Rules.Any(x => IsNamed(x, step.Name!)) && !IsRemovedByName(step.Name))
                 {
@@ -136,7 +127,7 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
         return steps;
     }
 
-    // False when SQLite does not drop a foreign key, which it does not document, or takes something else away:
+    // False when SQLite does not drop a constraint (it does not document that of a foreign key), or takes something else:
     // nothing of the steps then stays.
     private async ValueTask<bool> TryAsync(
         IReadOnlyList<SqliteStep> steps,
@@ -149,9 +140,9 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
 
         foreach (var step in steps)
         {
-            if (step.Kind == SqliteStepKind.DropForeignKey)
+            if (step.Kind is SqliteStepKind.DropForeignKey or SqliteStepKind.DropCheck)
             {
-                if (await DropsTheKeyAsync(step, cancellationToken).ConfigureAwait(false))
+                if (await DropsItAloneAsync(step, cancellationToken).ConfigureAwait(false))
                 {
                     continue;
                 }
@@ -191,13 +182,14 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
         return true;
     }
 
-    // Whether the statement ran and took the key, and nothing else.
-    private async ValueTask<bool> DropsTheKeyAsync(
+    // Whether the statement ran and took the constraint, and nothing else: SQLite takes the first of a name, which may
+    // be a check, or the NOT NULL of a column.
+    private async ValueTask<bool> DropsItAloneAsync(
         SqliteStep step,
         CancellationToken cancellationToken
     )
     {
-        var before = await RulesAsync(cancellationToken).ConfigureAwait(false);
+        var before = await DefinitionAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -208,22 +200,23 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             return false;
         }
 
-        var after = await RulesAsync(cancellationToken).ConfigureAwait(false);
+        var after = await DefinitionAsync(cancellationToken).ConfigureAwait(false);
 
         var expected = before
-            .Where(x => !(IsTheKey(x, step) && IsNamed(x, step.Name!)))
+            .Rules.Where(x => !IsNamed(x, step.Name!) || DropOf(x.Kind) != step.Kind)
             .Select(x => x.Says);
 
-        return expected.SequenceEqual(after.Select(x => x.Says), StringComparer.Ordinal);
+        return before.Columns.SequenceEqual(after.Columns)
+            && expected.SequenceEqual(after.Rules.Select(x => x.Says), StringComparer.Ordinal);
     }
 
-    private async ValueTask<IReadOnlyList<SqliteRule>> RulesAsync(
+    private async ValueTask<SqliteTableDefinition> DefinitionAsync(
         CancellationToken cancellationToken
     )
     {
         var sql = await catalog.TableSqlAsync(_name, cancellationToken).ConfigureAwait(false);
 
-        return SqliteTableDefinition.Of(sql!).Rules;
+        return SqliteTableDefinition.Of(sql!);
     }
 
     private SqliteStep Drop(string name) =>
@@ -236,8 +229,13 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
     private static bool IsNamed(SqliteRule rule, string name) =>
         rule.Name is { } own && SqliteNameComparer.Instance.Equals(own, name);
 
-    private static bool IsShared(SqliteTableDefinition real, string name) =>
-        real.Rules.Count(x => IsNamed(x, name)) > 1;
+    private static SqliteStepKind DropOf(SqliteRuleKind kind) =>
+        kind switch
+        {
+            SqliteRuleKind.ForeignKey => SqliteStepKind.DropForeignKey,
+            SqliteRuleKind.Check => SqliteStepKind.DropCheck,
+            _ => SqliteStepKind.Other,
+        };
 
     private static bool IsTheKey(SqliteRule rule, SqliteStep step) =>
         rule.Kind == SqliteRuleKind.ForeignKey

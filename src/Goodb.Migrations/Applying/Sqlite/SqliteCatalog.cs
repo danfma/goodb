@@ -63,7 +63,7 @@ internal sealed class SqliteCatalog(IDbSession session)
         CancellationToken cancellationToken
     ) =>
         await NumberAsync(
-                "SELECT count(*) FROM sqlite_temp_schema WHERE name = @p1 COLLATE NOCASE",
+                "SELECT count(*) FROM sqlite_temp_schema WHERE name = @p1 COLLATE NOCASE OR tbl_name = @p1 COLLATE NOCASE",
                 cancellationToken,
                 name
             )

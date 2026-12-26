@@ -28,7 +28,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         var origins = MemberOrigins.Of(unit);
         var will = after.ToDictionary(x => x.Id);
         var dropped = _tables.Keys.Where(x => !will.ContainsKey(x)).Order().ToList();
-        List<DatabaseChange> changes = [.. dropped.Select(x => Drop(x))];
+        var changes = new List<DatabaseChange>(dropped.Select(x => Drop(x)));
         var staying = after.Where(x => _tables.ContainsKey(x.Id)).ToList();
         changes.AddRange(Renames(staying));
 

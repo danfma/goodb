@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Goodb.Abstractions.Providers;
 
 namespace Goodb.Migrations.Applying.Sqlite;
@@ -14,9 +13,8 @@ internal sealed class SqliteRunLock : IRunLock
 
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(200);
 
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> InMemory = new(
-        StringComparer.Ordinal
-    );
+    // The databases in memory share one: they cannot be told apart by a name.
+    private static readonly SemaphoreSlim InMemory = new(1, 1);
 
     private readonly IDisposable _held;
     private bool _isGivenUp;
@@ -127,8 +125,7 @@ internal sealed class SqliteRunLock : IRunLock
                     FileShare.None
                 );
             }
-            catch (IOException exception)
-                when (exception is not (DirectoryNotFoundException or PathTooLongException))
+            catch (IOException exception) when (IsOfAHeldFile(exception))
             {
                 await Task.Delay(Pause, cancellationToken).ConfigureAwait(false);
             }
@@ -139,11 +136,15 @@ internal sealed class SqliteRunLock : IRunLock
         CancellationToken cancellationToken
     )
     {
-        var gate = InMemory.GetOrAdd(string.Empty, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await InMemory.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-        return new Released(gate);
+        return new Released(InMemory);
     }
+
+    // EWOULDBLOCK of Linux and of macOS, and the sharing and lock violations of Windows. Any other failure, as of a
+    // disk, would not pass by waiting.
+    private static bool IsOfAHeldFile(IOException failure) =>
+        failure.HResult is 11 or 35 or unchecked((int)0x80070020) or unchecked((int)0x80070021);
 
     private sealed class Released(SemaphoreSlim gate) : IDisposable
     {

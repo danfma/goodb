@@ -34,15 +34,7 @@ internal sealed class SqliteStatementExecution : IStatementExecution
     )
     {
         var catalog = new SqliteCatalog(session);
-
-        // With it on, a rename leaves what refers to the table under its old name.
-        await catalog
-            .ExecuteAsync("PRAGMA legacy_alter_table = 0", cancellationToken)
-            .ConfigureAwait(false);
-
-        await catalog
-            .ExecuteAsync("PRAGMA ignore_check_constraints = 0", cancellationToken)
-            .ConfigureAwait(false);
+        await GuardAsync(catalog, cancellationToken).ConfigureAwait(false);
 
         if (forTransactionOnly)
         {
@@ -57,6 +49,12 @@ internal sealed class SqliteStatementExecution : IStatementExecution
     )
     {
         var catalog = new SqliteCatalog(session);
+
+        // A block before this statement may have set them.
+        if (statement is not { IsAsWritten: true })
+        {
+            await GuardAsync(catalog, cancellationToken).ConfigureAwait(false);
+        }
 
         switch (statement)
         {
@@ -126,6 +124,17 @@ internal sealed class SqliteStatementExecution : IStatementExecution
         await SqliteTableGuard
             .RefuseDependentsAsync(catalog, table, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static async ValueTask GuardAsync(
+        SqliteCatalog catalog,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var setting in SqliteSessionReset.Guarded)
+        {
+            await catalog.ExecuteAsync(setting, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     // With them on, the drop of a table deletes rows of others. Nothing here turns them on; this says so, if a

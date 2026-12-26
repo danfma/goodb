@@ -36,8 +36,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         }
 
         Line(script, ".bail on");
-        Line(script, "PRAGMA legacy_alter_table = 0;");
-        Line(script, "PRAGMA ignore_check_constraints = 0;");
+        Settings(script);
         Line(script, history.Creation + ";");
 
         foreach (var (migration, previous) in migrations)
@@ -126,15 +125,13 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         const string Orphans = "goodb_orphans";
 
         Line(script, record);
-        Line(
-            script,
-            $"CREATE TEMP TABLE {Orphans} AS SELECT count(*) AS n FROM pragma_foreign_key_check;"
-        );
+        Line(script, $"CREATE TEMP TABLE {Orphans} AS {SqliteForeignKeyCheck.Orphans};");
         Statements(script, migration);
 
         Guard(
             script,
-            $"(SELECT count(*) FROM pragma_foreign_key_check) <= (SELECT n FROM {Orphans})",
+            $"NOT EXISTS (SELECT 1 FROM ({SqliteForeignKeyCheck.Orphans}) AS o LEFT JOIN {Orphans} AS b "
+                + "ON b.\"table\" = o.\"table\" AND b.parent = o.parent WHERE o.n > coalesce(b.n, 0))",
             $"{migration.File.Name.Value} leaves rows without the row they refer to"
         );
 
@@ -159,6 +156,20 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             }
 
             Line(script, statement.Terminated);
+
+            // As apply does after a block, before what counts on them.
+            if (statement.IsAsWritten)
+            {
+                Settings(script);
+            }
+        }
+    }
+
+    private static void Settings(StringBuilder script)
+    {
+        foreach (var setting in SqliteSessionReset.Guarded)
+        {
+            Line(script, setting + ";");
         }
     }
 
@@ -189,7 +200,10 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
             ? [name]
             : [$"\"{name}\"", $"[{name}]", $"`{name}`", $"'{name}'"];
 
-        var names = string.Join(" OR ", written.Select(x => $"instr(lower(sql), {Literal(x)}) > 0"));
+        var names = string.Join(
+            " OR ",
+            written.Select(x => $"instr(lower(sql), {Literal(x)}) > 0")
+        );
 
         Guard(
             script,

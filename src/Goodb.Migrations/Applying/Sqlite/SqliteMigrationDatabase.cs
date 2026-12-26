@@ -11,8 +11,8 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
 
     public static SqliteMigrationDatabase Instance { get; } = new();
 
-    // One for each migration: it remembers what that one rebuilt.
-    public IStatementExecution Statements => new SqliteStatementExecution();
+    // A new one: it remembers what the migration rebuilt.
+    public IStatementExecution ExecutionOfAMigration() => new SqliteStatementExecution();
 
     public IDatabaseTranslation Translation => SqliteTranslation.Instance;
 

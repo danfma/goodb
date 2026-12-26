@@ -92,9 +92,26 @@ internal sealed class MigrationRun(
 
             return await RunInTransactionAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (DbException failure)
+        {
+            return RunOutcome.Refused(Failed(null, failure, []));
+        }
         finally
         {
+            await RestoreAsync().ConfigureAwait(false);
+        }
+    }
+
+    // A session that cannot be given back is cleaned before the next migration, or fails there.
+    private async ValueTask RestoreAsync()
+    {
+        try
+        {
             await statements.AfterTransactionAsync(Session).ConfigureAwait(false);
+        }
+        catch (DbException)
+        {
+            // What became of the migration is said, not this.
         }
     }
 

@@ -29,10 +29,6 @@ internal interface IStatementExecution
     /// <summary>Gives the session back what it had, however the transaction ended.</summary>
     ValueTask AfterTransactionAsync(IDbSession session) => ValueTask.CompletedTask;
 
-    /// <summary>Whether the failure is that by which rows refuse the statement.</summary>
-    bool IsRefusalOfRows(DbException failure, RowsThatRefuse rows) =>
-        failure.SqlState == rows.SqlState;
-
     /// <summary>Runs a statement.</summary>
     /// <returns>The SQL that ran, when it is not the text of the statement.</returns>
     /// <exception cref="StatementRefusedException">The database holds what the statement must not meet.</exception>

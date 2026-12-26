@@ -140,9 +140,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
     )
     {
         var refusing =
-            statement?.Refusal is { } rows && statements.IsRefusalOfRows(failure, rows)
-                ? rows
-                : null;
+            statement?.Refusal is { } rows && failure.SqlState == rows.SqlState ? rows : null;
 
         var parts = new List<string>();
 

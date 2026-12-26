@@ -1,5 +1,4 @@
 using Goodb.Migrations.Changes;
-using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -134,10 +133,11 @@ internal sealed class SqliteAlterationPlanner
     // renames no constraint.
     private IReadOnlyList<ConstraintDef> DropChecks()
     {
-        var pairing = DerivedNames.Pair(
+        var pairing = ConstraintPairs.Of(
             Checks(_change.Before).ToList(),
             Checks(_change.After).ToList(),
-            _renamed
+            _renamed,
+            Renderer.CheckCondition
         );
 
         var renamed = pairing.Pairs.Where(x => x.Before.Name != x.After.Name).ToList();

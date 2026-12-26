@@ -8,7 +8,8 @@ namespace Goodb.Migrations.Applying;
 /// </summary>
 internal interface IMigrationDatabase
 {
-    IStatementExecution Statements { get; }
+    /// <summary>Runs the statements of one migration: it may remember what it did in it.</summary>
+    IStatementExecution ExecutionOfAMigration();
 
     /// <summary>What it decides of the translation of migrations.</summary>
     IDatabaseTranslation Translation { get; }

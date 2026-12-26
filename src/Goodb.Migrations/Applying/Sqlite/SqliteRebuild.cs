@@ -36,7 +36,8 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         CancellationToken cancellationToken
     )
     {
-        SqliteTableGuard.RefuseUnknown(_name, real, _change.Before, _change.RemovedByName);
+        var declared = await AsNamedNowAsync(cancellationToken).ConfigureAwait(false);
+        SqliteTableGuard.RefuseUnknown(_name, real, declared, _change.RemovedByName);
 
         await SqliteTableGuard
             .RefuseDependentsAsync(catalog, _name, cancellationToken)
@@ -66,6 +67,42 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         }
 
         return string.Join(";\n", _ran);
+    }
+
+    // The table as it was says a renamed key by its new name, which the database takes when the table of the key is
+    // altered. Until then its statement says the old one.
+    private async ValueTask<CreateTableStatement> AsNamedNowAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        var keys = new List<ForeignKeyDef>();
+
+        foreach (var key in _change.Before.ForeignKeys ?? [])
+        {
+            var target = SqliteRenderer.TableName(key.References);
+            var columns = await catalog
+                .ColumnsAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+
+            var isNamed = columns.Contains(key.ReferencedColumn, SqliteNameComparer.Instance);
+
+            var named = isNamed
+                ? []
+                : await catalog
+                    .TextsAsync(
+                        "SELECT name FROM pragma_table_xinfo(@p1, 'main') WHERE pk > 0",
+                        cancellationToken,
+                        target
+                    )
+                    .ConfigureAwait(false);
+
+            keys.Add(named is [var now] ? key with { ReferencedColumn = now } : key);
+        }
+
+        return _change.Before with
+        {
+            ForeignKeys = keys,
+        };
     }
 
     // SQLite rewrites the indexes and triggers with the new names. A column that goes is renamed too, so that what
