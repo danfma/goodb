@@ -497,6 +497,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 .Entities.ColumnsOf(entity, reference, unit.Convention)
                 .First(x => x.Column == referred)
                 .Referenced;
+
             entity = unit.Entities.Target(entity, reference)!;
         }
 
