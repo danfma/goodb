@@ -66,7 +66,8 @@ internal sealed class MessageQueue
         }
     }
 
-    private void End()
+    /// <summary>No more messages will come: those that are there are taken, and then none.</summary>
+    public void End()
     {
         lock (_messages)
         {

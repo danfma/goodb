@@ -61,6 +61,14 @@ internal static class DocumentParameters
         return [.. uris.Where(x => x.IsFile).Select(x => x.Path)];
     }
 
+    /// <summary>The process of the client; <see langword="null"/> when it names none.</summary>
+    public static int? ReadProcessId(JsonValue initialization)
+    {
+        var id = initialization.Property("processId"u8);
+
+        return id.Exists && !id.IsNull ? id.Integer() : null;
+    }
+
     /// <summary>The document that is opened, whole.</summary>
     public static Document ReadDocument(JsonValue parameters) =>
         Document.Open(
