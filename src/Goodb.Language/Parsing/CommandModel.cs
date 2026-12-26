@@ -99,6 +99,11 @@ internal sealed record CommandModel(
     /// <summary>What the parser could not take of the unit (036).</summary>
     public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
 
+    /// <summary>
+    /// Every parameter of the list, those of a type that is none as well, for the rules that do not read the type.
+    /// </summary>
+    public IEnumerable<QueryParameter> DeclaredParameters => Parameters.Concat(Unfinished.Untyped);
+
     /// <summary>Whether an assignment of any statement of the unit was left out.</summary>
     public bool WritesLessThanWritten =>
         LeavesAssignmentsOut

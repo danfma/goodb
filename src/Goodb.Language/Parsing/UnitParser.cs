@@ -55,6 +55,9 @@ internal sealed partial class UnitParser
     private readonly HashSet<string> _listParameterNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<int> _prefixed = [];
 
+    // Every parameter of the list of the unit, those of a type that is none as well.
+    private readonly List<QueryParameter> _declared = [];
+
     // The tokens as written, where the '@' of an annotation still tells it from a name.
     private readonly List<Token> _written;
 
@@ -682,7 +685,7 @@ internal sealed partial class UnitParser
         }
 
         var parameters = ParseParameters();
-        DeclareScope(parameters);
+        DeclareScope();
 
         // Removed 002 form: `query Name(...) = select …;`.
         if (Current.Kind == TokenKind.Equals)
@@ -835,7 +838,15 @@ internal sealed partial class UnitParser
         return (new FreeComposition(new EquatableArray<CompositionMember>([member])), true);
     }
 
-    private UnfinishedParts Unfinished() => new(_leavesParametersOut, _end);
+    private UnfinishedParts Unfinished() =>
+        new(_leavesParametersOut, _end)
+        {
+            Untyped = new EquatableArray<QueryParameter>([
+                .. _declared.Where(x =>
+                    x.EntityTypeLocation is null && !TypeMap.TryMap(x.DslType, out _)
+                ),
+            ]),
+        };
 
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
     private (QueryBlockModel Model, bool HasSelect)? ParseBlock(bool isNested)
@@ -1377,8 +1388,8 @@ internal sealed partial class UnitParser
 
         var declarationStart = _pos;
         var parameters = ParseParameters();
-        DeclareScope(parameters);
-        CheckNoOptional(declarationStart, parameters);
+        DeclareScope();
+        CheckNoOptional(declarationStart);
 
         // Removed 002 form: `command Name(...) = insert …;` (now also if a mutation used `=`).
         if (Current.Kind == TokenKind.Equals)
@@ -1413,7 +1424,7 @@ internal sealed partial class UnitParser
 
             RefuseRepeatedName(
                 Current,
-                isParameter: parameters.Any(x => x.Name == bindingName),
+                isParameter: _declared.Any(x => x.Name == bindingName),
                 isBinding: _bindingNames.Contains(bindingName)
             );
 
@@ -1756,20 +1767,20 @@ internal sealed partial class UnitParser
         }
     }
 
-    private void DeclareScope(List<QueryParameter> parameters)
+    private void DeclareScope()
     {
         _boundAliases.Clear();
         _bindingNames.Clear();
         _parameterNames.Clear();
-        _parameterNames.UnionWith(parameters.Select(x => x.Name));
+        _parameterNames.UnionWith(_declared.Select(x => x.Name));
         _listParameterNames.Clear();
-        _listParameterNames.UnionWith(parameters.Where(x => x.IsList).Select(x => x.Name));
+        _listParameterNames.UnionWith(_declared.Where(x => x.IsList).Select(x => x.Name));
     }
 
     // No clause of a mutation can be left out, so an optional parameter would become required or widen the write.
-    private void CheckNoOptional(int declarationStart, List<QueryParameter> parameters)
+    private void CheckNoOptional(int declarationStart)
     {
-        foreach (var parameter in parameters.Where(x => x.IsOptional))
+        foreach (var parameter in _declared.Where(x => x.IsOptional))
         {
             var declaration = _tokens.Skip(declarationStart).First(x => x.Text == parameter.Name);
 
@@ -1800,6 +1811,7 @@ internal sealed partial class UnitParser
     {
         var parameters = new List<QueryParameter>();
         var declarations = new List<Token>();
+        _declared.Clear();
 
         while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
         {
@@ -1816,7 +1828,7 @@ internal sealed partial class UnitParser
 
             RefuseRepeatedName(
                 declaration,
-                isParameter: parameters.Any(x => x.Name == declaration.Text),
+                isParameter: _declared.Any(x => x.Name == declaration.Text),
                 isBinding: false
             );
 
@@ -1832,6 +1844,8 @@ internal sealed partial class UnitParser
             }
 
             _said?.Introduce(declaration, NameKind.Parameter);
+            _declared.Add(parameter);
+            declarations.Add(declaration);
 
             // One of a type that is none is left out as well: what its uses would be told follows from that (036).
             // The name of an entity is looked for by the rules of the unit (040).
@@ -1841,7 +1855,6 @@ internal sealed partial class UnitParser
             )
             {
                 parameters.Add(parameter);
-                declarations.Add(declaration);
             }
             else
             {
@@ -1855,7 +1868,7 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightParen, "')' to close the parameter list");
-        CheckDeclarations(parameters, declarations);
+        CheckDeclarations(declarations);
 
         return parameters;
     }
@@ -2119,13 +2132,13 @@ internal sealed partial class UnitParser
     }
 
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.
-    private void CheckDeclarations(List<QueryParameter> parameters, List<Token> declarations)
+    private void CheckDeclarations(List<Token> declarations)
     {
         var optionalSeen = false;
 
-        for (var i = 0; i < parameters.Count; i++)
+        for (var i = 0; i < _declared.Count; i++)
         {
-            var parameter = parameters[i];
+            var parameter = _declared[i];
 
             if (ReservedName(parameter.Name) is { } reason)
             {

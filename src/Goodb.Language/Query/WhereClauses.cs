@@ -13,7 +13,7 @@ internal static class WhereClauses
     public static IReadOnlyList<SqlExpr> Translate(
         IEnumerable<WhereClause> clauses,
         UnitScope scope,
-        EquatableArray<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters
     )
     {
         var translator = new PredicateTranslator(scope);
@@ -63,7 +63,7 @@ internal static class WhereClauses
         IEnumerable<ParameterExpression> used,
         string clauseText,
         UnitScope scope,
-        EquatableArray<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters
     )
     {
         foreach (var guard in when)

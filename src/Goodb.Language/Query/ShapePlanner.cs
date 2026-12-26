@@ -117,7 +117,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         foreach (var used in value.DescendantsAndSelf().OfType<ParameterExpression>())
         {
-            if (context.Query.Parameters.Any(x => x.Name == used.Name && x.IsOptional))
+            if (context.Query.DeclaredParameters.Any(x => x.Name == used.Name && x.IsOptional))
             {
                 scope.Invalid(
                     used.Location,

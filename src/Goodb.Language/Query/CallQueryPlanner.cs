@@ -117,7 +117,7 @@ internal sealed class CallQueryPlanner(
     // An optional parameter is only read under a 'when', which a query without 'from' has not.
     private void CheckParameters()
     {
-        foreach (var parameter in query.Parameters.Where(x => x.IsOptional))
+        foreach (var parameter in query.DeclaredParameters.Where(x => x.IsOptional))
         {
             Refuse(
                 query.NameLocation!,
