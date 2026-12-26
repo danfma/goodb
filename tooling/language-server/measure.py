@@ -126,6 +126,27 @@ def tokens(executable, path):
           f"median {statistics.median(times):.1f} ms, worst of {len(times)} {max(times):.1f} ms")
 
 
+def saves(executable, path):
+    """Says that the open file was saved, and waits until what follows from reading it is answered."""
+    text = path.read_text()
+    uri = path.as_uri()
+    server, _ = start(executable)
+    server.notify("textDocument/didOpen",
+                  {"textDocument": {"uri": uri, "languageId": "goodbql", "version": 1, "text": text}})
+    assert not server.diagnosed(uri, 1), "the file has problems as it is"
+    times = []
+
+    for _ in range(ROUNDS):
+        began = time.perf_counter()
+        server.notify("workspace/didChangeWatchedFiles", {"changes": [{"uri": uri, "type": 2}]})
+        server.request("textDocument/semanticTokens/full", {"textDocument": {"uri": uri}})
+        times.append((time.perf_counter() - began) * 1000)
+
+    server.leave()
+    print(f"a save of {path.name}, until the tokens that follow it: median {statistics.median(times):.1f} ms, "
+          f"worst of {len(times)} {max(times):.1f} ms")
+
+
 def report(name, opening, times):
     """Prints what was measured, and returns the median of the edits."""
     median = statistics.median(times)
@@ -173,10 +194,11 @@ def main():
         files = conformance(folder / "conformance")
         unit = next(x for x in files if "\n  where " in x.read_text() and "==" in x.read_text())
         of_unit = report(f"{len(files)} files of the conformance tests, a unit", *edits(executable, unit, "== "))
-        entity = next(x for x in files if "@primary" in x.read_text())
+        entity = next(x for x in files if "id: Uuid @primary" in x.read_text())
         of_entity = report(f"{len(files)} files of the conformance tests, an entity",
-                           *edits(executable, entity, "@primary "))
+                           *edits(executable, entity, "id: "))
         tokens(executable, max(files, key=lambda x: x.stat().st_size))
+        saves(executable, unit)
         things = many_entities(folder / "things", 1_000)
         report("one file with 1,000 entities, the unit", *edits(executable, things, "t.id == "))
         report("one file with 1,000 entities, an entity", *edits(executable, things, "name: "))
