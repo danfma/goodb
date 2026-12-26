@@ -1,6 +1,7 @@
 # GoodbQL for Zed
 
-Syntax highlighting support for GoodbQL (`.goql` files) and its migrations (`.goqm` files) in the Zed editor.
+Support for GoodbQL (`.goql` files) and its migrations (`.goqm` files) in the Zed editor: highlighting, and the
+diagnostics of the build while a file is written.
 
 ## How Zed loads the grammar (important)
 
@@ -59,7 +60,27 @@ Commit and push the regenerated `src/parser.c`, then bump the `commit` SHA in `e
 - In a migration, the body of a `sql` block is highlighted as SQL by injection. Zed has no SQL of its own: install its
   **SQL** extension for that. Without it the body has no colour, and the rest of the file is as usual.
 
+## The language server
+
+The diagnostics come from `goodb-language-server` (`src/Goodb.LanguageServer`). The first of these that there is runs:
+
+1. `lsp.goodbql.binary.path`, of Zed's settings or of the project's `.zed/settings.json`.
+2. The local .NET tool, when `.config/dotnet-tools.json` of the open folder, or else `dotnet-tools.json` of its root, has
+   the command `goodb-language-server`. A project that names it never gets another one: a tool that was not restored is
+   an error that asks for `dotnet tool restore`. The extension sees only the open folder, and in it only what Zed has
+   indexed; a project opened by one of its subfolders is served as if it named no tool.
+3. `goodb-language-server` in the `PATH`.
+
+Nothing is downloaded: there is no release of the server yet. [How to turn it on](../../docs/guides/language-server-zed.md).
+
+The extension is Rust, compiled by Zed to WebAssembly, so installing it needs `rustup`. To check it:
+
+```sh
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo build --release --target wasm32-wasip2
+```
+
 ## Status
 
-Early implementation — syntax highlighting only. Outline/runnables and richer queries can be added
-later via additional `.scm` files.
+Highlighting and diagnostics. Nothing else of the language server protocol yet (specs/039).
