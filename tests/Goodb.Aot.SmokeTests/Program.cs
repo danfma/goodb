@@ -104,7 +104,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
         )
         && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
-        && Matches(provider, "into", await IntoTargets(session), "typed/1/True b,a/9.5 7/back -")
+        && Matches(provider, "into", await IntoTargets(session), "True/1/True b,a/9.5 7/back -")
         && Matches(provider, "seats", await Seats(session), "2/10:00Utc 1:1,2 1/1,2 none")
         && Matches(provider, "loans", await Loans(session), "mine none")
         && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
@@ -399,6 +399,8 @@ static async Task<string> Loans(ISession session)
 // Types of the user filled by a shape: a class, structs, a Set compared by its key, a list, a map and an optional object.
 static async Task<string> IntoTargets(ISession session)
 {
+    var item = Guid.NewGuid();
+    var name = $"typed {item}";
     var note = Guid.NewGuid();
     var basket = Random.Shared.Next();
     var line = Random.Shared.Next(int.MaxValue - 2);
@@ -407,7 +409,7 @@ static async Task<string> IntoTargets(ISession session)
     var day = new DateOnly(2024, 1, 1);
     var read = new StringBuilder();
 
-    await session.CreateItemWithNote(Guid.NewGuid(), "typed", note, "noted");
+    await session.CreateItemWithNote(item, name, note, "noted");
     await session.CreateBasket(basket);
     await session.CreateBasketLine(line, basket, "a", 1, day, 9.5m);
     await session.CreateBasketLine(line + 1, basket, "b", 2, day.AddDays(1), 100m);
@@ -415,11 +417,11 @@ static async Task<string> IntoTargets(ISession session)
     await session.Lend(loan, tenant, new LockerKey(tenant, 7));
     await session.Reserve(loan + 1, tenant);
 
-    await foreach (var item in session.TypedItem("typed"))
+    await foreach (var row in session.TypedItem(name))
     {
         read.Append(
             CultureInfo.InvariantCulture,
-            $"{item.Name}/{item.Notes.Count}/{item.Notes.Contains(new TypedNote(note, "other"))} "
+            $"{row.Name == name}/{row.Notes.Count}/{row.Notes.Contains(new TypedNote(note, "other"))} "
         );
     }
 
