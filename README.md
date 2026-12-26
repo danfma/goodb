@@ -24,7 +24,7 @@ Goodb is pre-release project code. The current repository includes the core abst
 Status highlights:
 
 - Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers.
-- Partial: migrations apply on PostgreSQL only.
+- Implemented: `.goml` migrations (create, apply, status, script, rebase, baseline) on PostgreSQL and SQLite.
 - Planned: grouping, spatial types, publishing the NuGet packages.
 - Deferred: NMemory provider support as a future, opt-in, non-AOT provider.
 
@@ -33,7 +33,8 @@ See [docs/status.md](docs/status.md) for the detailed capability matrix.
 ## Install
 
 The packages are **not published yet**: nuget.org does not have them. [Getting started](docs/getting-started.md#install)
-says how to pack them from the sources and how to make sure that yours are the ones installed. An application then
+says how to pack them from the sources and how to make sure that yours are the ones installed. [Migrations](docs/guides/migrations.md)
+are `.goml` files that `goodb migration create` writes from the schema and `goodb migration apply` runs. An application then
 refers to one package, `Goodb.Provider.Sqlite` or `Goodb.Provider.PostgreSql`, and writes `.goql` files; `Goodb.Tool` is
 the `goodb` command, for migrations.
 

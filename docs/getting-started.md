@@ -63,6 +63,17 @@ it, such as the one of your project:
 dotnet tool install --global Goodb.Tool --prerelease
 ```
 
+From the folder of a project with `.goql` files, the first migration and the database it gives:
+
+```sh
+goodb migration create --name init
+goodb migration apply --connection "Data Source=app.db"    # or a PostgreSQL connection string
+goodb migration status --connection "Data Source=app.db"
+```
+
+`create` writes `migrations/0001_init.goml` and `migrations.lock`; keep both in version control. The
+[migrations guide](guides/migrations.md) has the rest.
+
 NuGet keeps what it restored once: after packing changed sources under the same version, delete the `goodb.*` folders
 of your packages folder (`dotnet nuget locals global-packages --list` names it).
 

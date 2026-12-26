@@ -231,8 +231,8 @@ dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or direct
 ```
 
 It keeps comments and blank lines, and lists what it could not convert. It also rewrites `.goml` files, and says so when
-the hash of a migration changed; `goodb migration lock`, which writes the hash to the lock, is not in the tool yet. A
-converted file is left as it is.
+the hash of a migration changed; `goodb migration lock` then writes the hash to the lock. A converted file is left as it
+is.
 
 | Earlier | Now |
 | --- | --- |
@@ -264,8 +264,8 @@ A module is a database schema, an entity a table and a member a column. The name
   error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
   does.
 
-Changing the name of a column that a migration already recorded is, to `migration create`, one column dropped and another
-added, which loses the values of the column: `apply` refuses it without `--allow-destructive`.
+When `@column` changes the name of a column of a member that a migration already recorded, `migration create` writes an
+`alter` of the member, which renames the column and keeps its values.
 
 A `@unique(…)` or `@check(…)` of an entity names a reference by its member name, such as
 `@unique(writer, title)`, and it stands for its column, whatever that is called.
@@ -275,8 +275,8 @@ whole name of the table: `"recent_posts"`.
 
 The schema can be named as well, as written: `module sales @schema("public");` for the tables of the module, and
 `@table("tb_customers", schema: "legacy")` for one table. The C# namespace still comes from the module
-name. See [existing databases](existing-databases.md#schemas). To `migration create`, a table that changes schema is one
-table dropped and another created.
+name. See [existing databases](existing-databases.md#schemas). For a table that changes schema, `migration create`
+writes an `alter` of the entity, which moves the table with its rows.
 
 ### Table Names On SQLite
 
@@ -307,9 +307,8 @@ SQLite makes the foreign keys of the other tables follow the new name. Skipping 
 it: `EnsureCreated` creates an empty `"app.user"` beside `"app_user"`, and without it every statement fails with
 `no such table`. PostgreSQL is not affected.
 
-A migration written by an earlier version does not record which names came from `@table("…")`, so `dry-run --provider sqlite`
-prints it with `{module}.{entity}` for those too. Adding `@table("…")` with the name an entity already had changes nothing on
-PostgreSQL and no migration is created for it: on SQLite, rename the table yourself.
+Adding `@table("…")` with the name an entity already had changes nothing on PostgreSQL. The migration that `create` writes
+for it renames the table on SQLite, from `{module}.{entity}` to that name.
 
 ## Column Order
 
@@ -402,8 +401,8 @@ not parse is a syntax error (`ORM001`, `ORM020`).
 
 A check computes in the types C# gives, so `b * b` over two `Byte` or `Short` columns is an `Int` and `n + 0.5` over a `Long`
 is a `Double`. Where PostgreSQL would compute in a narrower type, or exactly, the definition states the type
-(`CAST("b" AS integer) * "b"`), and only there. A check that gains such a `CAST` is a changed definition: a migration drops and
-adds it once, and the drop needs `--allow-destructive`. `EnsureCreated` leaves a table that exists as it is. Whole numbers
+(`CAST("b" AS integer) * "b"`), and only there. `EnsureCreated` and the migrations leave a constraint that exists as it is,
+also when a later version of Goodb would write it in another way: replace it with a `sql` block. Whole numbers
 written together stay whole, as in C#: `price >= 1 + 2` compares with 3, and `1 / 2` is 0. A computation of them that
 [leaves its type](queries-and-mutations.md#computations-over-literals) is refused (`ORM132`).
 
@@ -451,8 +450,8 @@ WHERE "at" GLOB '????-??-?? ??:??:??*' AND substr("at", 20) NOT GLOB '*[^.0-9]*'
 
 A text with a `T` or an offset was not written by Goodb from a `DateTime` parameter, so the statement leaves it alone.
 
-- **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
-  `migration create` replaces that constraint. A table that already exists keeps the old one until then.
+- **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression. A table that
+  already exists keeps the old one until you replace it, with a `sql` block of a migration.
 
 ## LocalDateTime
 
@@ -482,8 +481,8 @@ entity Appointment {
   is already `Unspecified`.
 - **Mixing** the two types in a filter, an assignment or a `check` is a build error (`ORM048`; `ORM044` through a `with` binding).
 - **Precision.** Microseconds, as for `DateTime`. On SQLite the text is `yyyy-MM-dd HH:mm:ss.ffffff`, so it sorts by time.
-- **Changing** a member from one type to the other is reported by `migration create`. The values are not converted for you:
-  only the application knows which zone they are in.
+- **Changing** a member from one type to the other is a change that `migration create` leaves to you, as a `declare` with a
+  `todo`. The values are not converted for you: only the application knows which zone they are in.
 
 ## Decimal
 
@@ -522,9 +521,8 @@ The generator does not number them, because a number would change with the order
 A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
 a member declares the key without a name and the `unique` has one, the key takes that name.
 
-A migration recorded before names were shortened holds the long name, and the database holds it cut. The next
-`migration create` records a rename, so the constraint is not dropped and checked again. `EnsureCreated` leaves a table
-that exists as it is, so a table it created earlier keeps the cut names until a migration renames them.
+A table that was created before names were shortened holds the long name cut by PostgreSQL. A migration that renames or
+removes such a constraint looks it up by that cut name. `EnsureCreated` leaves a table that exists as it is.
 
 ## Assigned Values
 
@@ -581,11 +579,11 @@ any [expression](queries-and-mutations.md#predicates) does.
 A `Time` is held to the microsecond on both databases, parameters included: the seventh decimal of a `TimeOnly` is dropped.
 
 A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written
-differently in the DDL, so the next `migration create` after an upgrade replaces such a constraint. The drop counts as
-destructive: `migration apply` asks for `--allow-destructive`.
+differently in the DDL. A table that already exists keeps the old constraint until you replace it, with a `sql` block of a
+migration.
 
 A `Uuid` literal in a constraint is checked too, and written in the form SQLite stores a key in (upper case), which is what
-a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
+a `Guid` parameter is bound as. A constraint that already had one stays until you replace it. On SQLite, a key
 that another tool stored in lower case is still another text.
 
 `std::now()` is an instant: it goes into a `DateTime`, or, assigned alone, into a `String` as the text each database writes
@@ -644,7 +642,8 @@ entity Order {
 `@generated` stands on a `Short`, `Int` or `Long` member that alone is the primary key. The column is
 `GENERATED ALWAYS AS IDENTITY` on PostgreSQL and `INTEGER PRIMARY KEY AUTOINCREMENT` on SQLite. Over a table that exists,
 a `serial` column and either kind of identity work, `overwrite` included. A migration creates such a column with a new
-table; a member that gains or loses `@generated` in an existing table is reported, and you change it yourself. A `Uuid`
+table; for a member that gains or loses `@generated` in an existing table, `create` writes a `declare` with a `todo`, and
+you write the SQL. A `Uuid`
 key, a computed column and a value from a trigger are not supported.
 
 `@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are, or
@@ -718,10 +717,10 @@ member of the target with `@primary`, or declare a value member instead. A refer
 
 `EnsureCreated` gives foreign keys to the tables it creates and leaves a table that exists as it is.
 
-On **PostgreSQL**, `migration create` finds the foreign keys that the last migration does not have, even when the schema is
-unchanged, and `migration apply` adds them. If a row refers to nothing, `apply` fails, names the table, the column and the
-constraint, and changes nothing of that migration. The message has the query that lists those rows; here for `writer: Author` of entity `Article`
-of module `app`:
+A migration creates the foreign key with the reference. When rows of the database refer to nothing, as they may where a
+reference is added by `restore` or a table is rebuilt, `apply` fails with `ORM244`, names the table and the column, and
+changes nothing of that migration. The message has the query that lists those rows; here for `writer: Author` of entity
+`Article` of module `app`:
 
 ```sql
 SELECT child.*
@@ -731,14 +730,11 @@ WHERE child."writer_id" IS NOT NULL AND parent."id" IS NULL;
 ```
 
 Correct each row (point it to a row that exists, set it to `NULL` if the reference is optional, or delete it) and apply again.
-The constraint is added while PostgreSQL holds a lock that stops writes to both tables until every row is checked.
+The constraint is added while PostgreSQL holds a lock that stops writes to both tables until every row is checked. On
+SQLite, which cannot add a constraint to a table that exists, `apply` rebuilds the table.
 
-A column whose type was not the type of the key it refers to (a reference to a key declared with `@primary(…)`
-was typed `Uuid`) is reported by `migration create` as a change to make by hand. Change it before applying the migration.
-
-**SQLite** cannot add a constraint to a table that exists, and `dry-run` reports it as unsupported. To get the foreign keys,
-[rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app.article"` and
-`"app.author"`, finds the rows that would break them.
+A database that was taken over by [`baseline`](existing-databases.md#migrations-the-baseline) may lack a foreign key that
+the schema has: `baseline` lists it, and nothing adds it later.
 
 ### A Composite Key Cannot Be Referred To
 
@@ -768,8 +764,8 @@ A navigation cannot use those members yet, and the database does not check that 
 is read through the reference of its elements, so an entity with a composite key has no collection of its own either. It can be
 the element of a collection of an entity with a key of one column.
 
-Earlier versions built such a reference as a `uuid` column that could never hold the key. In a database that has that
-column, replacing the reference with the value members is, to `migration create`, one column dropped and others added.
+Earlier versions built such a reference as a `uuid` column that could never hold the key. When you replace the reference
+with the value members, `migration create` writes a `keep` of the reference and the members that are added.
 
 ## Collections
 

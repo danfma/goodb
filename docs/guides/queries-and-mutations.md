@@ -310,7 +310,8 @@ true for `n = 16777217`. SQLite has no single precision, so the provider registe
 compares an `Int` or a `Long` column with a `Float` uses it, and another tool writing to such a table needs it too.
 
 A `check`, `min`, `max`, `range` or `one_of` of the schema that makes such a comparison now writes the conversion in its definition, so the
-next migration drops and adds that constraint, which needs `--allow-destructive`.
+next `EnsureCreated` or migration that creates it writes it. A constraint that exists stays as it is until you replace it,
+with a `sql` block of a migration.
 
 On SQLite, an equality or `in` with an integer column still uses the column's index; `<`, `<=`, `>`, `>=` between an integer column and a
 `Decimal` do not.
@@ -943,8 +944,8 @@ unit with a parameter or binding called `cancellationToken` takes its token as `
 
 An entity member, or a reference to one entity, keeps its column when it is renamed:
 `version: Int @column("xmin_value");`.
-`migration create` has nothing to write for such a rename, and lists a column that passes to another member: see
-[migrations](migrations.md#a-column-that-passes-to-another-member).
+For such a rename `migration create` writes a `todo` with the `rename` in a comment: take the comment out, and the column
+stays as it is ([migrations](migrations.md#the-files)).
 
 ## Parameters Compared With Values
 

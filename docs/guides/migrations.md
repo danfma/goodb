@@ -1,7 +1,8 @@
 # Migrations
 
 This guide goes from an empty folder to the second migration of a PostgreSQL database, and then says how the `goodb` tool
-behaves.
+behaves. The language of the migration files and every rule behind the commands are in
+[the specification](../../specs/031-migration-language/spec.md).
 
 You need the .NET 10 SDK, Git and Docker (for the database of this guide).
 
@@ -46,11 +47,8 @@ Replace `Planner.csproj` with:
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <ItemGroup>
-    <CompilerVisibleProperty Include="RootNamespace" />
-    <CompilerVisibleProperty Include="ProjectDir" />
-    <AdditionalFiles Include="schema/*.goql" />
-  </ItemGroup>
+  <!-- What a project that takes the packages gets by itself: the schema files and the migrations of the project. -->
+  <Import Project="../goodb/src/Goodb.SourceGeneration/build/Goodb.SourceGeneration.targets" />
 </Project>
 ```
 
@@ -85,8 +83,18 @@ goodb migration apply
 goodb migration status
 ```
 
-`create` builds the project and writes `migrations/0001_init.json`; `apply` answers `Applied: 0001`; `status` answers
-`State: UpToDate`. Keep the `migrations` folder in version control.
+`create` builds the project and writes `migrations/0001_init.goml` and `migrations/migrations.lock`:
+
+```goml
+create module planner;
+
+create entity Task {
+  id: Int @primary;
+  title: String;
+}
+```
+
+`apply` answers `Applied: 0001_init`; `status` answers `State: UpToDate`. Keep the `migrations` folder in version control.
 
 ### 5. The Second Migration
 
@@ -106,33 +114,46 @@ entity Task {
 goodb migration status
 ```
 
-`State: Drift`: the schema is ahead of the last migration.
+```text
+State: Drift
+Drift: 'goodb migration create' would write:
+  module planner;
+  alter entity Task {
+    add done: Bool?;
+  }
+```
 
 ```bash
 goodb migration create --name add_done
-goodb migration dry-run
-goodb migration status
+goodb migration script --provider postgres --from 2
 goodb migration apply
 goodb migration status
 ```
 
-`create` writes `migrations/0002_add_done.json`; `dry-run` prints its SQL without touching the database; `status` answers
-`State: Pending` with `0002`, and after `apply`, `State: UpToDate`.
+`create` writes `migrations/0002_add_done.goml`; `script` prints its SQL without touching the database; `apply` runs it, and
+`status` answers `State: UpToDate`.
 
 To throw the database of this guide away: `docker rm -f planner-db`. To remove the tool:
 `dotnet tool uninstall --global Goodb.Tool`.
 
-## Which Commands Read The Project
+## The Commands
 
-| Command | Reads | Needs a database |
-| --- | --- | --- |
-| `create` | The schema of the project and the migration files | No |
-| `status` | The migration files, and the schema of the project for drift | Yes |
-| `apply` | The migration files alone | Yes |
-| `baseline` | The migration files alone | Yes |
-| `dry-run` | The migration files alone | No |
+| Command | Does | Reads | Needs a database |
+| --- | --- | --- | --- |
+| `create [--name n] [--empty]` | Writes the next migration and its line of the lock | The project and the files | No |
+| `apply [--allow-destructive]` | Runs what is pending | The files | Yes |
+| `status [--check]` | Says `UpToDate`, or each of `Pending`, `Drift` and `Diverged` that holds | The files, and the project for drift | For pending and diverged |
+| `script --provider p [--from n] [--to n] [--allow-destructive]` | Writes the SQL for `postgres` or `sqlite` | The files | No |
+| `rebase [--onto ref] [--move name]` | Numbers the migrations of a branch after those of another | The files and Git | No |
+| `lock` | Writes the hashes of the files into the lock | The files | No |
+| `baseline [--through n]` | Records as applied, for a database that has its tables | The files | Yes |
+| `mark <number or name> --applied \| --forget` | Records, or forgets, one migration without running it | The files | Yes |
 
-So a machine that deploys needs the `migrations` folder and the tool, not the sources.
+Every command is `goodb migration …` and takes `--migrations-dir`. `apply`, `status`, `script`, `baseline` and `mark` take
+`--history-schema`. A machine that deploys needs the `migrations` folder and the tool, not the sources.
+
+`apply`, `status`, `baseline` and `mark` work on PostgreSQL and on SQLite, told apart by the connection string
+(`Data Source=app.db` is SQLite).
 
 ### Finding The Project
 
@@ -148,25 +169,39 @@ goodb migration create --no-build
 - A project with several target frameworks needs `--framework`.
 - When the build fails, the tool shows its errors and ends with the exit code of the build.
 
-The tool loads the assembly of the project and runs its module initializers, which register the schema. It does not run its
-entry point. Module initializers that you wrote run too.
+The tool loads the assembly of the project and runs its module initializers, which register the schema and the text of its
+`.goql` files. It does not run its entry point. Module initializers that you wrote run too.
 
 ### Schemas In Libraries
 
 The schema of the project and of every project and package it refers to, directly or not, add up to one schema, so entities
 may be in a library. Each table has to be declared by one assembly. The schema of a project referenced with
-`Private="false"`, which the build does not copy, is not read.
+`Private="false"`, which the build does not copy, is not read. The assemblies have to be built under one
+`GoodbNamingConvention`: a folder of migrations has one, and a mix is `ORM234`.
 
 ### Where The Migrations Are
 
 `--migrations-dir` is relative to the **current folder**, also when `--project` names another one, and is `migrations` by
 default. So every command finds the same folder from the same place, with or without a project. Run the tool from the folder
-that holds `migrations`, or name it.
+that holds `migrations`, or name it. The build of a project checks the files of its own `migrations` folder.
 
-### Status Without A Project
+## The Files
 
-When there is no `--project` and the current folder does not hold exactly one project, `status` still compares the files with
-the database, and says `Drift: not checked`. `UpToDate` then means that every migration of the folder is applied.
+`migrations/0001_init.goml`, `0002_add_done.goml`, …, numbered without a gap, and `migrations.lock`, with one line per file.
+`create` writes what it can, in the [Goodb Migration Language](../../specs/031-migration-language/spec.md#the-language), and
+you edit it as you need:
+
+- `keep` for a member, entity or module that left the schema: the data stays. `drop` deletes it, and `apply` then asks for
+  `--allow-destructive`.
+- `rename` is never guessed. `create` writes an `add` and a `keep`, with the `rename` in a comment.
+- `todo` where only you know the answer, such as the value of a required member for the rows that exist. The build, `apply`
+  and `script` refuse the file (`ORM237`) until it is replaced.
+- `declare { … } run { … }` for a change that cannot be written, such as another type or key, or one already made by hand.
+
+After editing a file, run `goodb migration lock`. A stale hash is a warning (`ORM235`). What protects an **applied** migration
+is the hash in the history of the database: a changed one is refused (`ORM240`).
+
+`migration create --empty --name fill_titles` writes a file with the next number, to be written by hand.
 
 ## SQL Blocks
 
@@ -191,72 +226,71 @@ dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or direct
 
 The hash of a migration is that of its text, so run `goodb migration lock` after it.
 
-## A Column That Passes To Another Member
+## Applying
 
-A migration changes columns, not members. When a column stays and the member that it holds is another one, no statement
-is needed, and what the rows hold is read as something else: two references that exchange their column names, or a member
-that moves from its own column to that of another. `create` lists each such column as a change that it cannot generate,
-with both members, and `status` shows it as drift:
+`apply` takes a lock of the database for its whole run, so that processes that start together take turns, and runs each
+migration in a transaction. It stops at the first one that fails. It prints what it applied, and then the failure: the file,
+the line, the SQL, what the database said, and what was applied before (`ORM244` when rows refuse, with the query that finds
+them; `ORM251` otherwise).
 
-```text
-! unsupported (handle manually): Column 'article.first_person' held member 'writer' and now holds member 'editor': …
+A migration with `drop` is refused without `--allow-destructive` (`ORM245`). The history is `"goodb"."migration_history"` on
+PostgreSQL and `goodb_migration_history` on SQLite. It is recorded by name, so a migration that was renumbered by a rebase is
+not run again.
+
+SQLite changes a table in place where `ALTER TABLE` can, and rebuilds it otherwise, keeping the rows. It refuses a rebuild
+that would lose a column, a view or a trigger that the files do not know (`ORM249`).
+
+## Scripts For Another Tool
+
+```bash
+goodb migration script --provider postgres --from 3 > deploy.sql
+psql -v ON_ERROR_STOP=1 -f deploy.sql
 ```
 
-- If the data has to follow the members, move it with your own SQL, or undo the change of the column names.
-- A member renamed with the column it had (`@column("…")`) is not listed: the old name is gone, and no column held the new
-  one. A new member that takes the column of one that left looks the same, so it is not listed either.
-- As with every change that cannot be generated, a migration is created only when there is something else to write, and
-  records the new members then. Until that, `status` answers `Drift` and `create` fails with the same list.
+Each migration is one block that records itself and refuses to run twice, or without the one before it. A SQLite script is for
+`sqlite3 -bail`. A script cannot look into a database, so it refuses a SQLite table rebuild (`ORM243`): apply that one with
+`apply`, or run your own SQL and record it with `mark --applied`.
 
-Tables are compared the same way: two entities that exchange their table names, and an entity that takes the table of
-another one, are listed, and an entity renamed with the table it had (`@table("…")`) is not:
+## Two Branches
 
-```text
-! unsupported (handle manually): Table 'first_list' held entity 'planner.Inbox' and now holds entity 'planner.Archive': …
+Two branches that each add a migration conflict in `migrations.lock`. Keep both lines while you resolve it, or take those of
+the other branch, and then:
+
+```bash
+goodb migration rebase --onto main
 ```
 
-A rename that keeps the name in the database writes no migration, so the recorded schema keeps the earlier name until the
-next one that `create` writes. Until then:
+It reads the lock of `main` from Git (without `--onto`, that of the default branch of `origin`, as it was fetched last),
+numbers your files after those, replays everything and only then renames them. When the replay fails it names both files and
+the lines, and changes nothing. If it stops half way, run it again. Without Git, `rebase --move <name>` puts one migration
+after all the others.
 
-- two names that were both renamed and afterwards exchanged are not listed, and neither is one that was renamed and
-  afterwards takes the place of one that left;
-- a new member or entity that takes the earlier name makes the renamed one be listed, with nothing to move.
+## A Database That Already Has Its Tables
 
-Everyone who works on one `migrations` folder updates the tool together: an earlier version does not know the recorded
-members and entities, and reports a migration that holds them as edited after creation.
+See [`baseline`](existing-databases.md#migrations-the-baseline). `mark <migration> --applied` records one migration without
+running it, and `--forget` removes its record. Neither looks at the database. A migration of an earlier version of Goodb (a
+`.json` file) is not read: drop its history table and take the database over with `baseline`.
 
-`create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
-not record the members or the entities. They are recorded by the next migration that `create` writes.
+## Status In CI
 
-## A File That Cannot Be Read
-
-Every `.json` file of the folder is a migration. A command that reads the folder stops at the first one that is not, and
-says which and why, such as a file that is no JSON, one that lacks a member (also one that could be `null`, which Goodb
-writes out), or one of a later format:
-
-```text
-Cannot read migration file '/work/migrations/0002_add_due.json': JSON deserialization for type … was missing required properties…
+```bash
+goodb migration status --check
 ```
 
-## A Migration That Fails
+Without a connection it looks at the files and, when there is a project, for drift. It ends with 1 when something diverged,
+and with `--check` also when something is pending or drifts, or when drift could not be looked at. `status` only reads: it
+takes no lock and creates no table, so it answers while an `apply` runs. It compares the history with the files, not the
+tables with the files, so what `sql` or a hand changed goes unseen.
 
-`apply` runs each migration in a transaction and stops at the first one that fails. It prints the migrations it applied
-before, then which one failed, then what the database said:
-
-```text
-Applied: 0001
-Migration 0002 failed.
-23505: could not create unique index "member_code_key"
-```
-
-A program that calls `MigrationRunner.ApplyAsync` gets the exception of the database as it was thrown, with the id of the
-migration in `exception.Data[MigrationRunner.FailedMigrationKey]`.
+When there is no `--project` and the current folder does not hold exactly one project, `status` still works, and says
+`Drift: not checked`.
 
 ## Exit Codes
 
-`0` when the command did what was asked, `status` with `Pending` or `Drift` too: read the `State:` line. Any other code comes
-with a message on standard error: an unknown command or option, a project that cannot be found, built or loaded, a folder of
-migrations that is not there, a database that cannot be reached, a refused `apply` or a `Diverged` history.
+`0` when the command did what was asked, `status` with `Pending` or `Drift` too (without `--check`): read the `State:` line.
+`130` when it was cancelled. Any other code comes with a message on standard error: an unknown command or option, a missing
+connection, a project that cannot be found, built or loaded, a folder of migrations that is not there, a database that cannot
+be reached, a refused command or a `Diverged` history.
 
 ## What The Tool Cannot Load
 
@@ -268,16 +302,11 @@ migrations that is not there, a database that cannot be reached, a refused `appl
 
 The check of `Goodb.Abstractions` compares versions with their prerelease part, so `0.1.0-preview.1` is not
 `0.1.0-preview.2`. The commit a build comes from is not compared: builds of the sources that give the same version are not
-told apart, so install the tool again when you update the sources.
+told apart, so install the tool again when you update the sources. An assembly built before the schema carried its `.goql`
+text is refused: build it again.
 
 ## Limits
 
-- A migration written before this version keeps the text of its checks. Where one compares a computed whole number, as
-  `price >= count + 1` over a `Decimal` does, the SQLite script of `dry-run` still compares it in floating point.
-- `apply` and `baseline` are for PostgreSQL; `dry-run` also renders SQLite.
 - There are no down migrations.
-- Changes that cannot be generated, such as the type of a member, are listed by `create`. When there is nothing else to
-  write, it creates no migration and fails.
-- A changed `@default` is an operation (`setDefault`) that destroys nothing. A member that gains or loses `@generated` in
-  an existing table is listed as a change that cannot be generated.
-- A database that already has its tables starts with [`baseline`](existing-databases.md#migrations-the-baseline).
+- `baseline` compares names, not types.
+- A script cannot rebuild a SQLite table, nor remove a constraint by name on SQLite.

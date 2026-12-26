@@ -610,8 +610,8 @@ know from the files: both are [rebuilds](#sqlite). `@generated` on a table that 
 present engine refuses it.
 
 **Snapshots.** The snapshot of the generated code carries the `.goql` text, so the tool reads the neutral form from there.
-`ColumnSnapshot.Default`, which holds the text PostgreSQL reads (`now()`, `DATE '…'`), stays as long as the JSON engine
-does and goes with it; nothing parses that text back. So existing snapshots are read like this:
+`ColumnSnapshot.Default`, which held the text PostgreSQL reads (`now()`, `DATE '…'`), went with the JSON engine (H).
+So existing snapshots are read like this:
 
 - those inside JSON artifacts are not read: there is no converter;
 - an assembly built before this feature carries no `.goql` text, and the tool refuses it by name and says to build it with
@@ -1232,7 +1232,8 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goml(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
 
 **The build** reads the migrations when the project lists them, as it does schemas:
-`<AdditionalFiles Include="migrations/*.goml;migrations/migrations.lock" />`. It reports what the files alone can show (the
+`<AdditionalFiles Include="migrations/*.goml;migrations/migrations.lock" />`, once the lock is there: a path that is
+listed and missing fails the build before the first `create`. It reports what the files alone can show (the
 "yes" rows). A project that uses the packages (032) lists nothing: the build targets of `Goodb.SourceGeneration` add
 `migrations/*.goml` and the lock, as they add `**/*.goql`. It does **not** fail because the schema differs from the replay: that is the normal state between editing a
 schema and running `create`. For CI, `goodb migration status` reports drift.
@@ -1435,8 +1436,8 @@ stop it, and stays, with its numbers, until a `drop coupon;`.
 | `SchemaDiffer` | **Replaced**: it compares database snapshots and returns operations. The new comparison is between two models and returns **statements**. Its rules (order of drops, names that change hands, `PassedOn`) move there and into SQL generation |
 | `DeclaredConstraints` | Its folding rules are written again over the lowered model (C); removed in H |
 | `PostgreSqlNames` | **Replaced** by the generator's `ConstraintNames` (C) |
-| `QualifiedTableName` | **Stays** with the operations |
-| Neutral operations (`MigrationOperation`) | **Stay**, moved from `Abstractions` into `Goodb.Migrations` as internal types, as the step between a statement and SQL. `SetDefault` and `RenameConstraint` exist. New: alter column, rename table and column, set schema, drop schema, fill, raw SQL, data. Their JSON attributes go |
+| `QualifiedTableName` | **Removed** (H): only the removed code used it |
+| Neutral operations (`MigrationOperation`) | **Replaced** by `DatabaseChange` (`Goodb.Migrations/Changes`), internal, as the step between a statement and SQL; the public types are removed (H) |
 | DDL renderers (PostgreSQL, SQLite) | **Stay**, extended; the SQLite rebuild is new. Their type maps and constraint rendering merge with the generator's, which they copy today |
 | A changed primary key | Generated today (`DROP` and `ADD`); becomes `declare` |
 | `MigrationRunner` | **Stays** in shape (refuse, lock, one transaction per migration, report what was applied), rewritten around names |
@@ -1547,7 +1548,7 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | G | Operations to SQL on PostgreSQL, the new history, `apply`, `status`, `script`, `baseline`, `mark`, as a library. A failed statement names the migration; `status` only reads | E | `MigrationRunner`, `History/`, `Baseline/`, `PostgreSqlMigrationDdl` (beside them until H) | Catalog equals `EnsureCreated`; rows survive |
 | I | SQL, `apply` and `script` on SQLite, in place where it can be and with the rebuild where not | G | `SqliteMigrationDdl` (beside it until H) | Each row of [the SQLite table](#sqlite), the statement SQLite does not document first; every refusal of the rebuild; cascading children survive |
 | J | `rebase`, as a library | F | — | Story 3 with a real Git repository |
-| H | The switch: the commands use the new engine; guides rewritten | F, G, I, J | Removes `SchemaDiffer`, `DeclaredConstraints`, `MigrationArtifact`, `MigrationJson`, `MigrationChain`, both present renderers, the types of `Abstractions.Migrations` that only they use, and from the public snapshot `ColumnSnapshot.Default` and `ConstraintSnapshot.SqliteCheckSql`; `dry-run` | Stories 1, 2 and 4; `tooling/packaging/verify.sh` |
+| H | **Done.** The switch: the commands use the new engine; guides rewritten | F, G, I, J | Removes `SchemaDiffer`, `DeclaredConstraints`, `MigrationArtifact`, `MigrationJson`, `MigrationChain`, both present renderers, the types of `Abstractions.Migrations` that only they use, and from the public snapshot `ColumnSnapshot.Default` and `ConstraintSnapshot.SqliteCheckSql`; `dry-run` | Stories 1, 2 and 4; `tooling/packaging/verify.sh` |
 | K | Literals of dates, times and `Uuid` in `where` (no change outside of the compiler of units) | A | The refusal behind `ORM065` for those types | A filter by each finds the row a parameter finds |
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
 | M | Grammars and editor support for `.goml` | D | — | `tooling/grammar` fixtures |
@@ -1681,7 +1682,7 @@ same columns all stay in the table. Which of them PostgreSQL keeps is a separate
   `SqliteDefinedCheckSql`.
 - `Goodb.Migrations.csproj` references `GL`; `GL` becomes packable, listed in 032 and in `tooling/packaging/verify.sh`.
 
-`QualifiedTableName`, `DeclaredConstraints` and the operations stay where they are.
+`QualifiedTableName`, `DeclaredConstraints` and the operations stayed where they were until H.
 
 **Public types**: none new. **Must not change**: the generated code byte for byte (snapshot included) and the cacheability of
 the pipeline; the SQL of the JSON
@@ -1846,3 +1847,18 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
 - **`migration lock`** replaces the stale hashes in their lines and keeps every other byte. A lock that is missing, or that
   names other files than the directory, is `ORM234` and is left as it is: it adds no line and makes no lock. For a lock
   that is missing the message says to restore the file from version control.
+
+### Piece H
+
+**It is done.** The commands of `goodb` are those of [Commands](#commands), and the JSON engine is gone with its tests.
+What the sections above leave open, as built:
+
+- **The tool reaches the libraries** by `InternalsVisibleTo Goodb.Tool`, in `Goodb.Migrations` and `Goodb.Language`.
+- **`script` needs `--provider`**: it has no connection to tell the database by. A range with no migration is an error.
+- **`--history-schema`** is the option for the schema of the history, on `apply`, `status`, `script`, `baseline` and `mark`.
+- **`mark`** takes the migration before the options.
+- **A folder that only has `.json` files** of an earlier version gets a warning.
+- **A project whose assembly registers tables and no `.goql` text** was built before this feature and is refused by name.
+- **Assemblies under different naming conventions** are `ORM234`, which the JSON engine accepted.
+- **Cancellation** ends with exit code 130.
+- **A rebase that the file system stops half way** says what was renamed, and that running it again finishes.
