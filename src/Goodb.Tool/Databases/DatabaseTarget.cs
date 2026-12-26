@@ -23,33 +23,34 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
         option ?? Environment.GetEnvironmentVariable(Variable);
 
     /// <exception cref="CommandFailedException">No connection was given.</exception>
-    public static DatabaseTarget Required(string? option) =>
-        ConnectionOf(option) is { Length: > 0 } connection
-            ? Of(connection)
-            : throw new CommandFailedException(
-                $"No database connection. Pass --connection or set {Variable}."
-            );
+    public static DatabaseTarget Required(string? option) => Of(RequiredConnection(option));
 
     /// <summary>
-    /// For who writes about a database that is there: a SQLite file that is not, which an opening would create, is refused.
+    /// For who writes about a database that is there: a SQLite file that is not, which an opening would create, is refused,
+    /// and so is a database that goes with the process.
     /// </summary>
-    /// <exception cref="CommandFailedException">No connection was given, or it names no database.</exception>
+    /// <exception cref="CommandFailedException">No connection was given, or it names no such database.</exception>
     public static DatabaseTarget Existing(string? option)
     {
-        var target = Required(option);
+        var connection = RequiredConnection(option);
 
-        if (target.Database is not SqliteMigrationDatabase)
+        if (!IsSqlite(connection))
         {
-            return target;
+            return Of(connection);
         }
 
-        var database = ExistingSqliteDatabase.Of(ConnectionOf(option)!);
+        var database = ExistingSqliteDatabase.Of(connection);
 
-        return database.IsAbsent
-            ? throw new CommandFailedException(
+        return database.Look() switch
+        {
+            SqlitePresence.Kept => Of(database.ConnectionString),
+            SqlitePresence.Fleeting => throw new CommandFailedException(
+                "The connection names no SQLite file, so nothing that is recorded would stay. Nothing was recorded."
+            ),
+            _ => throw new CommandFailedException(
                 $"There is no database '{database.Name}'. Nothing was recorded, and no file was created."
-            )
-            : Of(database.ConnectionString);
+            ),
+        };
     }
 
     /// <summary>
@@ -65,7 +66,7 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
 
         var database = ExistingSqliteDatabase.Of(connection);
 
-        return database.IsAbsent
+        return database.Look() == SqlitePresence.Absent
             ? (Of("Data Source=:memory:"), database.Name)
             : (Of(database.ConnectionString), null);
     }
@@ -74,6 +75,13 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
         IsSqlite(connection)
             ? new(SqliteMigrationDatabase.Instance, GoodbSqlite.CreateDataSource(connection))
             : new(PostgreSqlMigrationDatabase.Instance, GoodbPostgres.CreateDataSource(connection));
+
+    private static string RequiredConnection(string? option) =>
+        ConnectionOf(option) is { Length: > 0 } connection
+            ? connection
+            : throw new CommandFailedException(
+                $"No database connection. Pass --connection or set {Variable}."
+            );
 
     // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
     private static bool IsSqlite(string connection)
@@ -88,6 +96,12 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
         }
 
         var keys = new DbConnectionStringBuilder { ConnectionString = connection };
+
+        // A key without a value is left out, as of an empty variable.
+        if (keys.Count == 0)
+        {
+            throw new CommandFailedException("The connection string names no database.");
+        }
 
         return keys.ContainsKey("Data Source")
             || keys.ContainsKey("DataSource")

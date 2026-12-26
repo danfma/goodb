@@ -995,8 +995,8 @@ this database's order, since a statement's SQL depends on what stands before it.
 structure goes unseen (Q10).
 
 `status` only reads. It never takes the database lock and creates no table: a database without a history table has
-nothing applied. So it answers while an `apply` runs, reporting what is committed. (The present `status` already reads
-without the lock when the history table is there; without one it creates it, and waits for the lock.)
+nothing applied. So it answers while an `apply` runs, reporting what is committed. (The JSON engine
+created the table when it was not there, and waited for the lock.)
 
 A migration that fails is named: file, line, the SQL, the message of the database, and what was applied before it
 (`ORM244` for rows that refuse, `ORM251` otherwise). A migration with no SQL for PostgreSQL (`ORM243`) stops `apply` in
@@ -1869,7 +1869,7 @@ What the sections above leave open, as built:
 - **`script` needs `--provider`**: it has no connection to tell the database by. A range with no migration is an error.
 - **`--history-schema`** is the option for the schema of the history, on `apply`, `status`, `script`, `baseline` and `mark`.
 - **`mark`** takes the migration before the options.
-- **`mark` and `baseline`** refuse a SQLite file that is not there, and create none.
+- **`mark` and `baseline`** refuse a SQLite file that is not there, and create none; a database in memory is refused too.
 - **A folder that only has `.json` files** of an earlier version gets a warning.
 - **A project whose assembly registers tables and no `.goql` text** was built before this feature and is refused by name.
 - **Assemblies under different naming conventions** are `ORM234`, which the JSON engine accepted.

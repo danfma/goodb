@@ -1,3 +1,4 @@
+using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -47,6 +48,46 @@ public sealed class SqliteSpecificTests
         {
             var widget = await session.GetAsync<Widget>(id);
             await Assert.That(widget).IsNull();
+        }
+    }
+
+    // A database in memory is held open by its source, which would create a file that only has the word in its path.
+    [Test]
+    public async Task A_file_with_memory_in_its_path_is_no_database_in_memory()
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-memory-");
+
+        try
+        {
+            var file = Path.Combine(directory.FullName, "mode=memory.db");
+            await using var plain = GoodbSqlite.CreateDataSource($"Data Source={file}");
+            await using var uri = GoodbSqlite.CreateDataSource($"Data Source=file:{file}");
+
+            await Assert.That(File.Exists(file)).IsFalse();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    [Arguments("Data Source={0};Mode=Memory;Cache=Shared")]
+    [Arguments("Data Source=file:{0}?mode=memory&cache=shared")]
+    public async Task A_shared_database_in_memory_lives_as_long_as_its_source(string form)
+    {
+        await using var source = GoodbSqlite.CreateDataSource(
+            form.Replace("{0}", "kept_" + Guid.NewGuid().ToString("N"))
+        );
+
+        await using (var session = await source.OpenAsync())
+        {
+            await session.ExecuteAsync(new("CREATE TABLE kept (id INTEGER)"));
+        }
+
+        await using (var session = await source.OpenAsync())
+        {
+            await session.ExecuteAsync(new("INSERT INTO kept VALUES (1)"));
         }
     }
 }

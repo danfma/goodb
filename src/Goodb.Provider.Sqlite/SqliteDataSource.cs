@@ -87,7 +87,31 @@ internal sealed class SqliteDataSource : IDataSource
         return builder.ToString();
     }
 
-    private static bool IsInMemory(string connectionString) =>
-        connectionString.Contains("Memory", StringComparison.OrdinalIgnoreCase)
-        || connectionString.Contains(":memory:", StringComparison.OrdinalIgnoreCase);
+    // Said by the mode, the name or the URI. A file may have the word in its path, and would be created here.
+    private static bool IsInMemory(string connectionString)
+    {
+        var builder = new SqliteConnectionStringBuilder(connectionString);
+        var name = builder.DataSource;
+
+        return builder.Mode == SqliteOpenMode.Memory
+            || name.Equals(":memory:", StringComparison.OrdinalIgnoreCase)
+            || IsUriInMemory(name);
+    }
+
+    private static bool IsUriInMemory(string name)
+    {
+        if (!name.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var query = name.IndexOf('?');
+        var path = query < 0 ? name : name[..query];
+
+        return path.EndsWith("::memory:", StringComparison.OrdinalIgnoreCase)
+            || (
+                query >= 0
+                && name[query..].Contains("mode=memory", StringComparison.OrdinalIgnoreCase)
+            );
+    }
 }

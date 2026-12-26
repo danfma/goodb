@@ -60,26 +60,52 @@ public sealed class DeploymentOptionUseCases
 
     // One that is mistyped would be recorded in a new database, while the real one stays without its record.
     [Test]
-    [Arguments("mark 1 --applied", "")]
-    [Arguments("mark 1 --forget", "")]
-    [Arguments("baseline", "")]
-    [Arguments("mark 1 --applied", "file:")]
+    [Arguments("mark 1 --applied", "", "none.db")]
+    [Arguments("mark 1 --forget", "", "none.db")]
+    [Arguments("baseline", "", "none.db")]
+    [Arguments("mark 1 --applied", "file:", "none.db")]
+    [Arguments("mark 1 --applied", "", "memory.db")]
+    [Arguments("mark 1 --applied", "file:", "memory.db")]
     public async Task A_record_in_a_SQLite_file_that_is_not_there_is_refused_and_creates_none(
         string command,
-        string form
+        string form,
+        string file
     )
     {
         using var solution = new UserSolution();
 
         var recording = await GoodbOverAMigrationAsync(
             solution,
-            [.. command.Split(' '), "-c", $"Data Source={form}{solution.PathOf("none.db")}"]
+            [.. command.Split(' '), "-c", $"Data Source={form}{solution.PathOf(file)}"]
         );
 
         await Assert.That(recording.ExitCode).IsEqualTo(1).Because(recording.Transcript);
         await Assert.That(recording.Output).DoesNotContain("Recorded");
-        await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
-        await Assert.That(File.Exists(solution.PathOf("none.db.goodb-lock"))).IsFalse();
+        await Assert.That(File.Exists(solution.PathOf(file))).IsFalse();
+        await Assert.That(File.Exists(solution.PathOf(file + ".goodb-lock"))).IsFalse();
+    }
+
+    // As an empty variable leaves the connection, or one in memory: the record would go with the command.
+    [Test]
+    [Arguments("")]
+    [Arguments(":memory:")]
+    [Arguments("m;Mode=Memory;Cache=Shared")]
+    [Arguments("file:m?mode=memory")]
+    public async Task A_record_in_a_SQLite_database_without_a_file_is_refused(string name)
+    {
+        using var solution = new UserSolution();
+
+        var recording = await GoodbOverAMigrationAsync(
+            solution,
+            "mark",
+            "1",
+            "--applied",
+            "-c",
+            $"Data Source={name}"
+        );
+
+        await Assert.That(recording.ExitCode).IsEqualTo(1).Because(recording.Transcript);
+        await Assert.That(recording.Error).Contains("names no");
     }
 
     // Which file these name is not known to the tool, so it does not say that there is none.

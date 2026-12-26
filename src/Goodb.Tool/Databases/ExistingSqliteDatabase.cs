@@ -20,29 +20,6 @@ internal sealed class ExistingSqliteDatabase
     /// <summary>The connection that was given, without the leave to create.</summary>
     public string ConnectionString => _connection.ConnectionString;
 
-    /// <summary>
-    /// True only where it is proven that there is no file: any other failure to open is thrown as it is.
-    /// </summary>
-    public bool IsAbsent
-    {
-        get
-        {
-            using var probe = new SqliteConnection(ConnectionString);
-
-            try
-            {
-                probe.Open();
-            }
-            catch (SqliteException failure)
-                when (failure.SqliteErrorCode == CannotOpen && IsAbsentPath(Name))
-            {
-                return true;
-            }
-
-            return false;
-        }
-    }
-
     public static ExistingSqliteDatabase Of(string connection)
     {
         var given = new SqliteConnectionStringBuilder(connection);
@@ -59,6 +36,33 @@ internal sealed class ExistingSqliteDatabase
         }
 
         return new ExistingSqliteDatabase(given);
+    }
+
+    /// <summary>
+    /// Opens it to see what is there. Absent only where it is proven that there is no file: any other failure to open is
+    /// thrown as it is.
+    /// </summary>
+    public SqlitePresence Look()
+    {
+        using var connection = new SqliteConnection(ConnectionString);
+
+        try
+        {
+            connection.Open();
+        }
+        catch (SqliteException failure)
+            when (failure.SqliteErrorCode == CannotOpen && IsAbsentPath(Name))
+        {
+            return SqlitePresence.Absent;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT file FROM pragma_database_list WHERE name = 'main'";
+
+        // One in memory, and the temporary one that an empty name gives, have no file.
+        return command.ExecuteScalar() is string { Length: > 0 }
+            ? SqlitePresence.Kept
+            : SqlitePresence.Fleeting;
     }
 
     // Only SQLite and its provider know which file a URI or |DataDirectory| names, so of those nothing is proven.

@@ -4,8 +4,7 @@
 
 ## Before starting
 
-Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). Piece A is being built on
-`031-language-library`. The data statements (second phase) need literals of dates, times
+Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). The data statements (second phase) need literals of dates, times
 and `Uuid` in `where` (piece K of the [phases](spec.md#phases)).
 
 ## Structure
@@ -41,7 +40,7 @@ src/Shared/                  a source compiled into two assemblies that have non
 ```
 
 `CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Ir`; `Changes` uses it and adds the
-`ALTER` statements. The DDL type maps that `Goodb.Migrations` copies today go away in piece C; its rendering of a check,
+`ALTER` statements. The DDL type maps that `Goodb.Migrations` copied went away in piece C; its rendering of a check,
 which started from the text in a snapshot, went with the JSON engine in H.
 
 The types of `Goodb.Language` are internal, since they are also compiled into the generator, with `InternalsVisibleTo` for
