@@ -127,7 +127,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
                 x.Value,
                 _tables.TryGetValue(x.Key, out var was)
                     ? RenamesOf(ColumnPair.Of(was.Table, x.Value, origins))
-                    : new Dictionary<string, string>(),
+                    : NoRenames,
                 IsAltered: false
             )
         );
@@ -195,7 +195,8 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             .Select(UnwritableChange.OfANewColumn)
             .FirstOrDefault(x => x is not null);
 
-    // The keys that the table has after the unit. One whose target is between two modules stays as it is.
+    // The keys that the table has after the unit. One whose target is between two modules
+    // is kept, under the new names of what it refers to.
     private static List<PhysicalForeignKey> KeysOf(
         SqliteShape was,
         PhysicalTable table,
@@ -222,16 +223,16 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
                 continue;
             }
 
-            var renamed = Referring(key.Definition, target, target.Renames);
+            var referring = Referring(key.Definition, target, target.Renames);
 
             wanted.Add(
                 key with
                 {
                     Member = member,
-                    Definition = renamed with
+                    Definition = referring with
                     {
                         Columns = new EquatableArray<ForeignKeyColumn>([
-                            .. renamed.Columns.Select(x => x with { Column = renames[x.Column] }),
+                            .. referring.Columns.Select(x => x with { Column = renames[x.Column] }),
                         ]),
                     },
                 }
