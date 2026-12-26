@@ -137,7 +137,26 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        var columns = first.Parts.Zip(second.Parts, (x, y) => (x.Sql, y.Sql, x.Type));
+        // A reference may refer to more than the key, which a key alone does not hold.
+        var missing = first
+            .Held.Except(second.Held)
+            .Concat(second.Held.Except(first.Held))
+            .FirstOrDefault();
+
+        if (missing is not null)
+        {
+            scope.Report(
+                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                comparison.Location,
+                $"'{missing}' is compared on one side alone: compare two references that refer by the same members"
+            );
+
+            return null;
+        }
+
+        var columns = first.Held.Select(x =>
+            (first.Part(x)!.Sql, second.Part(x)!.Sql, first.Part(x)!.Type)
+        );
         var sql = isEquality ? KeyMatch.Equal(columns) : KeyMatch.NotEqual(columns);
 
         return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };

@@ -63,6 +63,10 @@ internal static class EntityShapes
         var column = columns[0];
         var name = column.Member!;
         var reference = entity.References.FirstOrDefault(x => x.Name == name);
+        var isOfSeveral =
+            reference is not null
+            && targets.Target(reference) is { } referred
+            && EntityColumns.HasCompositeKey(referred);
         var property = entity.Properties.FirstOrDefault(x => x.Name == name);
 
         return new MemberShape(
@@ -76,19 +80,25 @@ internal static class EntityShapes
             property?.IsConcurrency ?? false
         )
         {
-            Parts =
-                reference is not null && columns.Count > 1
-                    ? new EquatableArray<KeptPart>([
-                        .. targets
-                            .ColumnsOf(reference, convention)
-                            .Select(x => new KeptPart(
-                                x.Column,
-                                x.Referenced,
-                                x.DslType,
-                                x.Suffix(convention)
-                            )),
-                    ])
-                    : new EquatableArray<KeptPart>([]),
+            Parts = isOfSeveral
+                ? new EquatableArray<KeptPart>([
+                    .. targets
+                        .ColumnsOf(entity, reference!, convention)
+                        .Own()
+                        .Select(x => new KeptPart(
+                            x.Column,
+                            x.Referenced,
+                            x.DslType,
+                            x.Suffix(convention)
+                        )),
+                ])
+                : new EquatableArray<KeptPart>([]),
+            // In the order of their parts: the order of the key is that of a constraint of the target.
+            Shared = new EquatableArray<string>([
+                .. (reference?.Shared ?? [])
+                    .Select(x => $"{x.Part}: {x.Member}")
+                    .OrderBy(x => x, System.StringComparer.Ordinal),
+            ]),
         };
     }
 

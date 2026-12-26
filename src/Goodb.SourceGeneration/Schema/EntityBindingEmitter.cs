@@ -37,7 +37,7 @@ internal static class EntityBindingEmitter
         // order the entity materializer ctor reads.
         var colNames = EntityColumns.SelectColumnNames(
             entity,
-            x => targets.ColumnsOf(x, convention),
+            x => targets.ColumnsOf(entity, x, convention),
             convention
         );
 

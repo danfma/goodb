@@ -77,8 +77,9 @@ internal static class KeptColumns
 
         var convention = migration.Database.Convention;
         var targets = migration.Database.References.TargetsOf(entity, entity.Model);
-        var columns = targets.ColumnsOf(reference, convention);
-        var isComposite = columns.Count > 1;
+        // A column that the reference shares stays with the member that holds it.
+        var columns = targets.ColumnsOf(entity.Model, reference, convention).Own();
+        var isComposite = EntityColumns.HasCompositeKey(target.Model);
 
         var parts = columns
             .Select(x => new KeptPart(
