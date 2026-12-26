@@ -144,6 +144,7 @@ internal sealed class ElementColumns : IShapeColumns
         _expressions.Add(
             isCollection ? new CollectionTextExpr(expression, type!.Value) : expression
         );
+
         _types.Add(type);
         _readAs.Add(isCollection ? readAs with { ClrType = "string" } : readAs);
 

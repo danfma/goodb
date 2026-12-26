@@ -52,6 +52,8 @@ internal static class BoundExpression
                 + ")",
             "DateTime" when collection.IsSet =>
                 $"global::Goodb.Abstractions.Mapping.UtcInstant.Distinct({values})",
+            "Time" when collection.IsSet =>
+                $"global::Goodb.Abstractions.Mapping.StoredTime.Distinct({values})",
             _ => values,
         };
 

@@ -51,8 +51,12 @@ internal sealed class ValueCollectionDeclaration(
         );
 
         var isMap = collection.Kind == ReferenceKind.Map;
-        var key = isMap ? TypeOf(collection, member.DeclaredKey!, "a key") : null;
-        var element = TypeOf(collection, collection.TargetEntity, isMap ? "a value" : "an element");
+        var key = isMap ? TypeOf(collection, member.DeclaredKey!, CollectionPart.Key) : null;
+        var element = TypeOf(
+            collection,
+            collection.TargetEntity,
+            isMap ? CollectionPart.Value : CollectionPart.Element
+        );
 
         if (isOptional)
         {
@@ -86,10 +90,9 @@ internal sealed class ValueCollectionDeclaration(
     }
 
     // The value type that 'written' names, or null after reporting why the collection cannot hold it.
-    private string? TypeOf(ReferenceModel collection, string written, string role)
+    private string? TypeOf(ReferenceModel collection, string written, CollectionPart part)
     {
         var type = scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
-        var isKey = role == "a key";
 
         if (scalar is { Constraints.Count: > 0 })
         {
@@ -115,7 +118,10 @@ internal sealed class ValueCollectionDeclaration(
             return null;
         }
 
-        var accepted = isKey ? ValueCollectionType.KeyTypes : ValueCollectionType.ElementTypes;
+        var accepted =
+            part == CollectionPart.Key
+                ? ValueCollectionType.KeyTypes
+                : ValueCollectionType.ElementTypes;
 
         if (accepted.Contains(type))
         {
@@ -126,12 +132,28 @@ internal sealed class ValueCollectionDeclaration(
             DiagnosticDescriptors.UnusableCollectionValueType,
             collection.TargetLocation,
             written,
-            role,
+            Named(part),
             collection.Name,
             written == type ? string.Empty : $" (a '{type}')",
             string.Join(", ", accepted)
         );
 
         return null;
+    }
+
+    private static string Named(CollectionPart part) =>
+        part switch
+        {
+            CollectionPart.Key => "a key",
+            CollectionPart.Value => "a value",
+            _ => "an element",
+        };
+
+    // The place of a type in the collection, which says what it can be.
+    private enum CollectionPart
+    {
+        Key,
+        Value,
+        Element,
     }
 }

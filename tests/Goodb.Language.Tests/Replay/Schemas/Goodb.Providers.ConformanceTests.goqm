@@ -848,6 +848,8 @@ create entity Crate {
   times: List<Time>;
   prices: Map<Int, Decimal>;
   log: Map<DateTime, LocalDateTime>;
+  answers: Map<Bool, String>;
+  alarms: Set<Time>;
 }
 create entity Note { @primary id: Long; crate: Crate?; }
 create entity Counter { @primary id: Long; @concurrency version: Int; tags: Set<String>; }

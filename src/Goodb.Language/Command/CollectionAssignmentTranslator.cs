@@ -169,7 +169,7 @@ internal sealed class CollectionAssignmentTranslator(
         switch (value.Kind)
         {
             case CommandValueKind.Parameter when Declared(value.Text) is { } parameter:
-                return OfParameter(parameter, expected);
+                return OfParameter(parameter, expected, value.Location);
 
             case CommandValueKind.Parameter:
                 scope.ReportUnknown(value.Text, value.Location);
@@ -181,7 +181,8 @@ internal sealed class CollectionAssignmentTranslator(
                 return OfLiteral(
                     value.Text,
                     isQuoted: value.Kind == CommandValueKind.StringLiteral,
-                    type
+                    type,
+                    value.Location
                 );
 
             case CommandValueKind.Computed
@@ -205,7 +206,11 @@ internal sealed class CollectionAssignmentTranslator(
         }
     }
 
-    private ParameterInput? OfParameter(QueryParameter parameter, string expected)
+    private ParameterInput? OfParameter(
+        QueryParameter parameter,
+        string expected,
+        LocationInfo location
+    )
     {
         if (
             !parameter.IsList
@@ -216,19 +221,24 @@ internal sealed class CollectionAssignmentTranslator(
             return new ParameterInput(parameter.Name, ReadsValue: false);
         }
 
-        Mismatched(parameter, expected);
+        Mismatched(parameter, expected, location);
 
         return null;
     }
 
-    private ConstantInput? OfLiteral(string text, bool isQuoted, GoodbType type)
+    private ConstantInput? OfLiteral(
+        string text,
+        bool isQuoted,
+        GoodbType type,
+        LocationInfo location
+    )
     {
         if (LiteralTypes.CanBeAssigned(text, isQuoted, type))
         {
             return ConstantInput.Assigned(text, type);
         }
 
-        Refuse(assignment.Value.Location, $"'{text}' is not a {type.Name}");
+        Refuse(location, $"'{text}' is not a {type.Name}");
 
         return null;
     }
@@ -243,13 +253,17 @@ internal sealed class CollectionAssignmentTranslator(
     private static string TypeOf(QueryParameter parameter) =>
         parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;
 
-    private SqlAssignment? Mismatched(QueryParameter parameter, string? expected = null)
+    private SqlAssignment? Mismatched(
+        QueryParameter parameter,
+        string? expected = null,
+        LocationInfo? location = null
+    )
     {
         var optional = parameter.IsOptional ? "optional " : string.Empty;
 
         scope.Report(
             DiagnosticDescriptors.ParameterOfAnotherType,
-            assignment.Value.Location,
+            location ?? assignment.Value.Location,
             scope.Unit.Name,
             optional + TypeOf(parameter),
             parameter.Name,

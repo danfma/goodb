@@ -26,6 +26,8 @@ entity Crate {
   times: List<Time>;
   prices: Map<Int, Decimal>;
   log: Map<DateTime, LocalDateTime>;
+  answers: Map<Bool, String>;
+  alarms: Set<Time>;
 }
 
 # The version counts every change of the row, those of its collections among them.
@@ -65,6 +67,20 @@ query note_crates() {
   order by n.id
   select n { id, crate: { id, tags, instants, titles } }
 }
+
+query shelf_notes(id: Long) {
+  from s in Shelf
+  where s.id == id
+  select { id = s.id, notes = (from n in Note order by n.id select { t = n.crate.tags, i = n.crate.images, m = n.crate.titles }) }
+}
+
+query crates_flag_keyed() { from c in Crate where c.answers.ContainsKey(true) order by c.id select c }
+
+mutation answer_crate(id: Long) { update Crate c where c.id == id set { c.answers[true] = "yes" } }
+
+mutation replace_alarms(id: Long, alarms: Set<Time>) { update Crate c where c.id == id set { c.alarms = alarms } }
+
+mutation add_alarms(id: Long, alarms: Set<Time>) { update Crate c where c.id == id set { c.alarms += alarms } }
 
 query shelf_crates(id: Long) {
   from s in Shelf
