@@ -1,7 +1,7 @@
 module bench;
 
 entity Product {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   category: String;
   price: Decimal;

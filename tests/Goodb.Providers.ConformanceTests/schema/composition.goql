@@ -1,7 +1,7 @@
 # 035: aliases and traits on a real database.
 module composition;
 
-@max_length(5) scalar Locale extending String;
+scalar Locale extending String @max_length(5);
 
 alias Key = Uuid;
 alias Money = Amount;
@@ -9,17 +9,17 @@ alias Titles = Map<Language, Title>;
 
 @check(created_at <= updated_at)
 trait Audited {
-  @default(std::now()) created_at: DateTime;
-  @default("2100-01-01T00:00:00Z") updated_at: DateTime;
+  created_at: DateTime @default(std::now());
+  updated_at: DateTime @default("2100-01-01T00:00:00Z");
 }
 
-trait Versioned extending Audited { @concurrency version: Int; }
+trait Versioned extending Audited { version: Int @concurrency; }
 
 trait Labelled {
-  @max_length(20) label: String;
+  label: String @max_length(20);
 }
 
-abstract entity Party { @primary id: Key; name: String; }
+abstract entity Party { id: Key @primary; name: String; }
 
 entity Publisher extending Party, Versioned, Audited, Labelled {
   balance: Money;
@@ -28,7 +28,7 @@ entity Publisher extending Party, Versioned, Audited, Labelled {
 
 @unique(publisher, locale)
 entity Title extending Labelled {
-  @primary id: Key;
+  id: Key @primary;
   publisher: Holder;
   locale: Language;
 }

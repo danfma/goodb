@@ -21,19 +21,19 @@ public sealed partial class HalfWrittenTests
         module app;
 
         entity User {
-          @primary id: Int;
+          id: Int @primary;
           fax: Strin?;
           boss: User?;
         }
 
         entity Post {
-          @primary id: Int;
+          id: Int @primary;
           writer: Use;
           notes: List<Note>(index: position);
         }
 
         entity Note {
-          @primary id: Int;
+          id: Int @primary;
           post: Post;
           other: Pos;
           position: Int;
@@ -77,7 +77,7 @@ public sealed partial class HalfWrittenTests
     [Test]
     public async Task An_entity_in_two_files_is_told_though_another_one_refers_to_it()
     {
-        const string User = "entity User { @primary id: Int; name: String; } ";
+        const string User = "entity User { id: Int @primary; name: String; } ";
 
         var files = new List<(string, string)>
         {
@@ -86,7 +86,7 @@ public sealed partial class HalfWrittenTests
                 "schema/b.goql",
                 "module app; "
                     + User
-                    + "entity Post { @primary id: Int; writer: User; } "
+                    + "entity Post { id: Int @primary; writer: User; } "
                     + "query q() { from p in Post select p { id, writer: { name } } }"
             ),
         };
@@ -113,8 +113,8 @@ public sealed partial class HalfWrittenTests
         {
             (
                 "schema/a.goql",
-                "module app; entity User { @primary id: Int; } entity User { @primary id: String; } "
-                    + $"entity Post {{ @primary id: Int; writer: User; }} {unit}"
+                "module app; entity User { id: Int @primary; } entity User { id: String @primary; } "
+                    + $"entity Post {{ id: Int @primary; writer: User; }} {unit}"
             ),
         };
 

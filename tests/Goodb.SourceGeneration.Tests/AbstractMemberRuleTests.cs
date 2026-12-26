@@ -8,14 +8,14 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class AbstractMemberRuleTests
 {
     [Test]
-    [Arguments("@default(\"x\") v: Int;", "ORM058")]
-    [Arguments("@default(300) v: Byte;", "ORM058")]
-    [Arguments("@default(std::now()) v: String;", "ORM156")]
-    [Arguments("@generated v: String;", "ORM155")]
-    [Arguments("@primary @generated v: Int?;", "ORM155")]
-    [Arguments("@concurrency v: Int?;", "ORM157")]
-    [Arguments("@primary @concurrency v: Int;", "ORM157")]
-    [Arguments("@primary @default(1) v: Int;", "ORM156")]
+    [Arguments("v: Int @default(\"x\");", "ORM058")]
+    [Arguments("v: Byte @default(300);", "ORM058")]
+    [Arguments("v: String @default(std::now());", "ORM156")]
+    [Arguments("v: String @generated;", "ORM155")]
+    [Arguments("v: Int? @primary @generated;", "ORM155")]
+    [Arguments("v: Int? @concurrency;", "ORM157")]
+    [Arguments("v: Int @primary @concurrency;", "ORM157")]
+    [Arguments("v: Int @primary @default(1);", "ORM156")]
     public async Task The_rules_of_a_member_hold_without_an_entity_that_extends_it(
         string member,
         string id
@@ -27,15 +27,15 @@ public sealed class AbstractMemberRuleTests
     }
 
     [Test]
-    [Arguments("@default(\"x\") v: Int;", "ORM058")]
-    [Arguments("@default(std::now()) v: String;", "ORM156")]
-    [Arguments("@generated v: String;", "ORM155")]
-    [Arguments("@concurrency v: Int?;", "ORM157")]
+    [Arguments("v: Int @default(\"x\");", "ORM058")]
+    [Arguments("v: String @default(std::now());", "ORM156")]
+    [Arguments("v: String @generated;", "ORM155")]
+    [Arguments("v: Int? @concurrency;", "ORM157")]
     public async Task An_error_of_an_inherited_member_is_told_once(string member, string id)
     {
         var diagnostics = Filled.Diagnostics(
             $"module d; abstract entity A {{ {member} }} "
-                + "entity E extending A { @primary id: Int; } entity F extending A { @primary id: Int; }"
+                + "entity E extending A { id: Int @primary; } entity F extending A { id: Int @primary; }"
         );
 
         await Assert.That(diagnostics.Single().Split(' ')[0]).IsEqualTo(id);
@@ -43,8 +43,8 @@ public sealed class AbstractMemberRuleTests
 
     // Only the entity that extends it says what the whole key is.
     [Test]
-    [Arguments("abstract entity A { @generated v: Int; }")]
-    [Arguments("abstract entity A { @generated v: Int; } @primary(v) entity E extending A { }")]
+    [Arguments("abstract entity A { v: Int @generated; }")]
+    [Arguments("abstract entity A { v: Int @generated; } @primary(v) entity E extending A { }")]
     public async Task What_depends_on_the_whole_key_waits_for_the_entity(string schema)
     {
         await Assert.That(Filled.Diagnostics($"module d; {schema}")).IsEmpty();
@@ -54,7 +54,7 @@ public sealed class AbstractMemberRuleTests
     public async Task A_key_that_an_entity_makes_of_two_members_is_told_once()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; abstract entity A { @generated v: Int; } "
+            "module d; abstract entity A { v: Int @generated; } "
                 + "@primary(v, w) entity E extending A { w: Int; } "
                 + "@primary(v, w) entity F extending A { w: Int; }"
         );
@@ -70,7 +70,7 @@ public sealed class AbstractMemberRuleTests
     {
         var diagnostics = Filled.Diagnostics(
             $"module d; abstract entity A {{ {member} }} abstract entity B extending A {{ }} "
-                + "entity E extending B { @primary id: Int; } entity F extending A { @primary id: Int; }"
+                + "entity E extending B { id: Int @primary; } entity F extending A { id: Int @primary; }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM002 ");
@@ -80,7 +80,7 @@ public sealed class AbstractMemberRuleTests
     public async Task A_missing_target_written_twice_is_told_twice()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; entity E { @primary id: Int; m: Missing; } entity F { @primary id: Int; m: Missing; }"
+            "module d; entity E { id: Int @primary; m: Missing; } entity F { id: Int @primary; m: Missing; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
@@ -88,9 +88,9 @@ public sealed class AbstractMemberRuleTests
 
     [Test]
     [Arguments("to_string: Int;", "ORM115")]
-    [Arguments("a_b: Int; @column(\"other\") aB: Int;", "ORM028")]
+    [Arguments("a_b: Int; aB: Int @column(\"other\");", "ORM028")]
     [Arguments("xmin: Int;", "ORM116")]
-    [Arguments("v: Int; @column(\"v\") w: Int;", "ORM013")]
+    [Arguments("v: Int; w: Int @column(\"v\");", "ORM013")]
     public async Task A_name_that_an_inherited_member_cannot_have_is_told_once(
         string members,
         string id
@@ -98,7 +98,7 @@ public sealed class AbstractMemberRuleTests
     {
         var diagnostics = Filled.Diagnostics(
             $"module d; abstract entity A {{ {members} }} "
-                + "entity E extending A { @primary id: Int; } entity F extending A { @primary id: Int; }"
+                + "entity E extending A { id: Int @primary; } entity F extending A { id: Int @primary; }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith($"{id} ");
@@ -109,8 +109,8 @@ public sealed class AbstractMemberRuleTests
     public async Task A_name_that_two_entities_write_is_told_twice()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; entity E { @primary id: Int; to_string: Int; } "
-                + "entity F { @primary id: Int; to_string: Int; }"
+            "module d; entity E { id: Int @primary; to_string: Int; } "
+                + "entity F { id: Int @primary; to_string: Int; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
@@ -122,7 +122,7 @@ public sealed class AbstractMemberRuleTests
     {
         var diagnostics = Filled.Diagnostics(
             "module d; abstract entity A { e: Int; to_string: Int; } "
-                + "entity F extending A { @primary id: Int; } entity E extending A { @primary id: Int; }"
+                + "entity F extending A { id: Int @primary; } entity E extending A { id: Int @primary; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);

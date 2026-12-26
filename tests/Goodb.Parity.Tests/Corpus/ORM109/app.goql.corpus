@@ -1,2 +1,2 @@
 module app;
-@table entity E { @primary a: Int; }
+@table entity E { a: Int @primary; }

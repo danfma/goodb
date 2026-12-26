@@ -24,17 +24,17 @@ public sealed class CheckFormConformanceTests
 
     // A member of each form, then a row it takes and one it refuses, both as the values of its columns in SQL.
     [Test]
-    [Arguments("@min(2) a: Int", "2", "1")]
-    [Arguments("@range(-5, 5) a: Int", "-5", "6")]
-    [Arguments("@max(1.00000000000000000001) a: Long", "1", "2")]
-    [Arguments("@one_of(\"x\", \"it's\") a: String", "'it''s'", "'y'")]
-    [Arguments("@max_length(3) a: String", "'abc'", "'abcd'")]
-    [Arguments("@min_length(2) a: String", "'ab'", "'a'")]
-    [Arguments("@min(\"2024-01-01\") a: Date", "'2024-01-01'", "'2023-12-31'")]
-    [Arguments("@one_of(\"2024-01-31\") a: Date", "'2024-01-31'", "'2024-02-01'")]
-    [Arguments("@max(\"12:00\") a: Time", "'11:59:59'", "'13:00:00'")]
+    [Arguments("a: Int @min(2)", "2", "1")]
+    [Arguments("a: Int @range(-5, 5)", "-5", "6")]
+    [Arguments("a: Long @max(1.00000000000000000001)", "1", "2")]
+    [Arguments("a: String @one_of(\"x\", \"it's\")", "'it''s'", "'y'")]
+    [Arguments("a: String @max_length(3)", "'abc'", "'abcd'")]
+    [Arguments("a: String @min_length(2)", "'ab'", "'a'")]
+    [Arguments("a: Date @min(\"2024-01-01\")", "'2024-01-01'", "'2023-12-31'")]
+    [Arguments("a: Date @one_of(\"2024-01-31\")", "'2024-01-31'", "'2024-02-01'")]
+    [Arguments("a: Time @max(\"12:00\")", "'11:59:59'", "'13:00:00'")]
     [Arguments(
-        "@max(\"2030-01-01T00:00:00Z\") a: DateTime",
+        "a: DateTime @max(\"2030-01-01T00:00:00Z\")",
         "'2029-01-01 00:00:00'",
         "'2031-01-01 00:00:00'"
     )]
@@ -75,7 +75,7 @@ public sealed class CheckFormConformanceTests
         var declared = members.Split("; ");
 
         await Holds(
-            $"@check({condition}) marker: Int?; {string.Join(' ', declared.Select(x => x + ";"))}",
+            $"marker: Int? @check({condition}); {string.Join(' ', declared.Select(x => x + ";"))}",
             string.Join(", ", declared.Select(x => x.Split(':')[0])),
             taken,
             refused
@@ -86,7 +86,7 @@ public sealed class CheckFormConformanceTests
     [Test]
     public async Task Of_a_pattern()
     {
-        var database = Lower("@regex(\"^a'+$\") a: String;");
+        var database = Lower("a: String @regex(\"^a'+$\");");
 
         await using var server = await PostgresDatabase.CreateAsync();
         var postgres = await OnPostgreSql(server, database, "a", "'a'''", "'b'");
@@ -110,7 +110,7 @@ public sealed class CheckFormConformanceTests
     {
         var schema = SchemaReader.Read(
             "checks.goql",
-            $"module checks; entity Held {{ @primary id: Int; {members} }}",
+            $"module checks; entity Held {{ id: Int @primary; {members} }}",
             NamingConvention.SnakeCase
         )!;
 

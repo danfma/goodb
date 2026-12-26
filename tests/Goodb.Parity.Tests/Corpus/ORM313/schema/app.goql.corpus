@@ -1,4 +1,4 @@
 module app;
 
-entity Owner { @primary id: Long; one: List<Line>(index: position); two: List<Line>(index: position, start: 1); }
-entity Line { @primary id: Long; owner: Owner; text: String; position: Int; }
+entity Owner { id: Long @primary; one: List<Line>(index: position); two: List<Line>(index: position, start: 1); }
+entity Line { id: Long @primary; owner: Owner; text: String; position: Int; }

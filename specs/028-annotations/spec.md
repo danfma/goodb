@@ -15,33 +15,28 @@ A schema says the same kind of thing in three places: a block after a member, `d
 an entity. One form replaces them, written before what it describes, as the decorators of TypeScript.
 
 ```goodbql
-@schema("sales")
-module sales;
+module sales @schema("sales");
 
-@min(0)
-scalar Money extending Decimal;
+scalar Money extending Decimal @min(0);
 
 @table("tb_clientes", schema: "public")
 entity Customer {
-  @primary @column("cod_cliente")
-  id: Long;
+  id: Long @primary @column("cod_cliente");
 
-  @column("razao_social") @max_length(120)
-  name: String;
+  name: String @column("razao_social") @max_length(120);
 
-  @unique(name: "clientes_email_key")
-  email: String?;
+  email: String? @unique(name: "clientes_email_key");
 }
 
 @table("tb_notas", schema: "fiscal")
 @unique(customer, number)
 @check(issued_at <= due_at, name: "notas_datas")
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   number: Int;
   issued_at: Date;
   due_at: Date;
-  @column("cliente_ref") customer: Customer;
+  customer: Customer @column("cliente_ref");
   total: Money;
 }
 

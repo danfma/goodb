@@ -8,14 +8,14 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class InheritedConstraintErrorTests
 {
     [Test]
-    [Arguments("abstract entity A { @max_length(1) v: Int; }", "ORM030")]
-    [Arguments("abstract entity A { @min(\"x\") v: Int; }", "ORM058")]
-    [Arguments("abstract entity A { @range(1) v: Int; }", "ORM118")]
+    [Arguments("abstract entity A { v: Int @max_length(1); }", "ORM030")]
+    [Arguments("abstract entity A { v: Int @min(\"x\"); }", "ORM058")]
+    [Arguments("abstract entity A { v: Int @range(1); }", "ORM118")]
     [Arguments("@unique(w) abstract entity A { v: Int; }", "ORM031")]
     [Arguments("@check(w > 0) abstract entity A { v: Int; }", "ORM031")]
     [Arguments("@check(v > \"x\") abstract entity A { v: Int; }", null)]
     [Arguments("@primary(v) abstract entity A { v: Int?; }", "ORM036")]
-    [Arguments("abstract entity A { @primary v: Int?; }", "ORM036")]
+    [Arguments("abstract entity A { v: Int? @primary; }", "ORM036")]
     [Arguments("@unique(v, v) abstract entity A { v: Int; }", "ORM036")]
     public async Task It_is_told_once(string abstractEntity, string? id)
     {
@@ -66,9 +66,9 @@ public sealed class InheritedConstraintErrorTests
     public async Task A_reason_of_an_heir_beside_that_of_the_abstract_entity_is_told()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; abstract entity A { @generated v: Int?; } "
-                + "entity E extending A { @primary id: Int; } "
-                + "entity F extending A { @primary id: Int; }"
+            "module d; abstract entity A { v: Int? @generated; } "
+                + "entity E extending A { id: Int @primary; } "
+                + "entity F extending A { id: Int @primary; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
@@ -80,7 +80,7 @@ public sealed class InheritedConstraintErrorTests
     {
         var diagnostics = Filled.Diagnostics(
             "module d; @primary(v) abstract entity A { v: Int; } "
-                + "entity E extending A { @primary x: Int; } entity F extending A { @primary y: Int; }"
+                + "entity E extending A { x: Int @primary; } entity F extending A { y: Int @primary; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);

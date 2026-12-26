@@ -2,12 +2,12 @@
 module a;
 
 entity B_C {
-  @primary id: Int;
+  id: Int @primary;
   label: String;
 }
 
 entity Keeper {
-  @primary id: Int;
+  id: Int @primary;
   item: B_C;
 }
 

@@ -16,7 +16,7 @@ public sealed class AliasReadingTests
     {
         var models = SchemaReader.ReadAll(
             [
-                ("schema/app.goql", "module app; entity A { @primary id: Key; }"),
+                ("schema/app.goql", "module app; entity A { id: Key @primary; }"),
                 ("schema/types.goql", "module app; alias Key = Uuid;"),
             ],
             NamingConvention.SnakeCase
@@ -33,7 +33,7 @@ public sealed class AliasReadingTests
     {
         var models = SchemaReader.ReadAll(
             [
-                ("schema/app.goql", "module app; entity A { @primary id: Key; }"),
+                ("schema/app.goql", "module app; entity A { id: Key @primary; }"),
                 ("schema/types.goql", "module app; alias Key = Nothing;"),
             ],
             NamingConvention.SnakeCase
@@ -55,8 +55,8 @@ public sealed class AliasReadingTests
             "schema/app.goql",
             $$"""
             module app; {{alias}}
-            entity Invoice { @primary id: Uuid; lines: Lines(order: position); }
-            entity Line { @primary id: Uuid; position: Int; invoice: Invoice; }
+            entity Invoice { id: Uuid @primary; lines: Lines(order: position); }
+            entity Line { id: Uuid @primary; position: Int; invoice: Invoice; }
             """,
             NamingConvention.SnakeCase
         );
@@ -77,8 +77,8 @@ public sealed class AliasReadingTests
             "schema/app.goql",
             """
             module app; alias Lines = List<Line>(
-            entity Invoice { @primary id: Uuid; lines: Lines; }
-            entity Line { @primary id: Uuid; invoice: Invoice; }
+            entity Invoice { id: Uuid @primary; lines: Lines; }
+            entity Line { id: Uuid @primary; invoice: Invoice; }
             """,
             NamingConvention.SnakeCase
         );
@@ -95,7 +95,7 @@ public sealed class AliasReadingTests
             "schema/app.goql",
             """
             module app; alias Lines = List<Line>(order: id)?;
-            entity Line { @primary id: Uuid; }
+            entity Line { id: Uuid @primary; }
             """,
             NamingConvention.SnakeCase
         );
@@ -114,7 +114,7 @@ public sealed class AliasReadingTests
         );
         var schema = SchemaReader.Read(
             "schema/app.goql",
-            $"module app; {chain} alias A20000 = Int; entity E {{ @primary id: A0; }}",
+            $"module app; {chain} alias A20000 = Int; entity E {{ id: A0 @primary; }}",
             NamingConvention.SnakeCase
         );
 
@@ -128,8 +128,8 @@ public sealed class AliasReadingTests
     {
         var models = SchemaReader.ReadAll(
             [
-                ("schema/app.goql", "module a; alias Key = Uuid; entity A { @primary id: Key; }"),
-                ("schema/app.goql", "module b; alias Key = Int; entity B { @primary id: Key; }"),
+                ("schema/app.goql", "module a; alias Key = Uuid; entity A { id: Key @primary; }"),
+                ("schema/app.goql", "module b; alias Key = Int; entity B { id: Key @primary; }"),
             ],
             NamingConvention.SnakeCase
         );
@@ -162,12 +162,12 @@ public sealed class AliasReadingTests
     // The text to write names the alias, and holds only what the type behind it takes.
     [Test]
     [Arguments(
-        "scalar Code extending Text { constraint max_length(3); }",
-        "'@max_length(3) scalar Code extending Text;'"
+        "scalar Code extending Text @max_length(3);",
+        "'scalar Code extending Text @max_length(3);'"
     )]
     [Arguments(
-        "entity E { @primary id: Int; code: Text { constraint max_length(3); } }",
-        "'@max_length(3) code: Text;'"
+        "entity E { id: Int @primary; code: Text @max_length(3); }",
+        "'code: Text @max_length(3);'"
     )]
     [Arguments(
         "trait Coded { code: Text; constraint unique on (code); }",
@@ -192,7 +192,7 @@ public sealed class AliasReadingTests
     {
         var schema = SchemaReader.Read(
             "schema/app.goql",
-            "module app; alias Whole = Int; scalar Code extending Whole { constraint max_length(3); }",
+            "module app; alias Whole = Int; scalar Code extending Whole @max_length(3);",
             NamingConvention.SnakeCase
         );
 

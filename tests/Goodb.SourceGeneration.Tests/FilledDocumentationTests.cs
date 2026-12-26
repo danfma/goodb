@@ -11,19 +11,19 @@ public sealed class FilledDocumentationTests
         module shop;
 
         entity Order {
-          @primary @generated id: Long;
-          @default(std::now()) created_at: DateTime;
-          @default("open") status: String;
-          @default("a <b> & \"c\"
-        d") note: String;
-          @default(5) qty: Int;
-          @concurrency version: Int;
+          id: Long @primary @generated;
+          created_at: DateTime @default(std::now());
+          status: String @default("open");
+          note: String @default("a <b> & \"c\"
+        d");
+          qty: Int @default(5);
+          version: Int @concurrency;
           total: Int;
         }
 
-        entity Line { @primary id: Int; order: Order; @default(1) qty: Int; }
+        entity Line { id: Int @primary; order: Order; qty: Int @default(1); }
 
-        entity Plain { @primary id: Int; name: String; }
+        entity Plain { id: Int @primary; name: String; }
         """;
 
     private const string Note = "<c>note</c> = \"a &lt;b&gt; &amp; \"c\"\\nd\"";

@@ -2,7 +2,7 @@
 module composite;
 
 entity Shelf {
-  @primary id: Int;
+  id: Int @primary;
   slots: Set<Slot>;
 }
 
@@ -19,7 +19,7 @@ entity Slot {
 # Holds the key of a slot as values, since no reference can.
 @unique(slot_row, slot_column)
 entity Reservation {
-  @primary id: Int;
+  id: Int @primary;
   slot_row: Int;
   slot_column: Int;
 }

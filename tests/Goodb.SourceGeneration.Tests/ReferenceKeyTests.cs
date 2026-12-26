@@ -15,7 +15,7 @@ public sealed class ReferenceKeyTests
         var result = Run(
             """
             entity Target { name: String; }
-            entity Owner { @primary id: Int; target: Target; }
+            entity Owner { id: Int @primary; target: Target; }
             mutation link(id: Int, target: Uuid) { insert Owner o { o.id = id o.target = target } }
             """
         );
@@ -25,7 +25,7 @@ public sealed class ReferenceKeyTests
     }
 
     [Test]
-    [Arguments("", "@primary code: Int?;")]
+    [Arguments("", "code: Int? @primary;")]
     [Arguments("@primary(code)", "code: Int?;")]
     [Arguments("@primary(code)", "code: String?;")]
     public async Task An_entity_with_an_optional_key_member_still_compiles(
@@ -52,8 +52,8 @@ public sealed class ReferenceKeyTests
     {
         var result = Run(
             $$"""
-            entity Target { @primary id: {{keyType}}; }
-            entity Owner { @primary id: Int; target: Target; }
+            entity Target { id: {{keyType}} @primary; }
+            entity Owner { id: Int @primary; target: Target; }
             mutation link(id: Int) { insert Owner o { o.id = id o.target = {{literal}} } }
             """
         );
@@ -62,8 +62,8 @@ public sealed class ReferenceKeyTests
     }
 
     [Test]
-    [Arguments("", "@max(999999999999999999999999999999) price: Decimal;")]
-    [Arguments("", "@one_of(\"ten\") price: Decimal;")]
+    [Arguments("", "price: Decimal @max(999999999999999999999999999999);")]
+    [Arguments("", "price: Decimal @one_of(\"ten\");")]
     [Arguments("@check(price < 999999999999999999999999999999)", "price: Decimal;")]
     [Arguments("@check(price > -999999999999999999999999999999)", "price: Decimal;")]
     public async Task Constraint_literal_that_is_not_a_decimal_reports_ORM047(
@@ -71,7 +71,7 @@ public sealed class ReferenceKeyTests
         string members
     )
     {
-        var result = Run($"{ofTheEntity} entity Item {{ @primary id: Int; {members} }}");
+        var result = Run($"{ofTheEntity} entity Item {{ id: Int @primary; {members} }}");
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM047"]);
     }
@@ -85,7 +85,7 @@ public sealed class ReferenceKeyTests
     {
         var result = Run(
             $$"""
-            entity Owner { @primary id: Int; target: Trget?; }
+            entity Owner { id: Int @primary; target: Trget?; }
             mutation link(id: Int, key: Uuid) { {{body}} }
             """
         );
@@ -99,7 +99,7 @@ public sealed class ReferenceKeyTests
     [Arguments("query q(key: Uuid) { from o in Owner where o.target.id == key select o }")]
     public async Task Query_through_a_reference_to_a_missing_entity_keeps_ORM002(string unit)
     {
-        var result = Run($"entity Owner {{ @primary id: Int; target: Trget?; }} {unit}");
+        var result = Run($"entity Owner {{ id: Int @primary; target: Trget?; }} {unit}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM002");

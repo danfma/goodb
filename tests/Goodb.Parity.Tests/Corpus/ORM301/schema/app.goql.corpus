@@ -1,4 +1,4 @@
 module app;
-entity User { @primary id: Long; written: Set<Post>(owner: missing); }
-entity Post { @primary id: Long; writer: User; editor: User; }
+entity User { id: Long @primary; written: Set<Post>(owner: missing); }
+entity Post { id: Long @primary; writer: User; editor: User; }
 query read() { from u in User select { n = u.written.Count() } }

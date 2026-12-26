@@ -111,7 +111,7 @@ public sealed class CheckWideningEmitTests
 
             @check({{expression}})
             entity Sample {
-              @primary id: Int;
+              id: Int @primary;
               b: Byte; s: Short; n: Int; big: Long; f: Float; d: Double; price: Decimal;
             }
             """;

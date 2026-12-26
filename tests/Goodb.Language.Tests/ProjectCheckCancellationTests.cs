@@ -26,7 +26,7 @@ public sealed class ProjectCheckCancellationTests
         module app;
 
         entity User {
-          @primary id: Int;
+          id: Int @primary;
         }
 
         query one() { from u in User select u }

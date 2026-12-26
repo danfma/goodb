@@ -11,12 +11,12 @@ public sealed class GeneratedKeyTests
         module shop;
 
         entity Order {
-          @primary @generated id: Long;
+          id: Long @primary @generated;
           total: Int;
-          @unique code: String?;
+          code: String? @unique;
         }
 
-        entity Line { @primary @generated id: Int; order: Order; qty: Int; }
+        entity Line { id: Int @primary @generated; order: Order; qty: Int; }
         """;
 
     [Test]
@@ -25,20 +25,20 @@ public sealed class GeneratedKeyTests
     [Arguments("Long")]
     public async Task A_key_of_an_integer_type_takes_it(string type)
     {
-        var schema = $"module d; entity E {{ @primary @generated id: {type}; n: Int; }}";
+        var schema = $"module d; entity E {{ id: {type} @primary @generated; n: Int; }}";
 
         await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
     }
 
     [Test]
-    [Arguments("@primary @generated id: Uuid;")]
-    [Arguments("@primary @generated id: String;")]
-    [Arguments("@primary @generated id: Byte;")]
-    [Arguments("@primary @generated id: Decimal;")]
-    [Arguments("@primary id: Int; @generated n: Int;")]
-    [Arguments("@generated id: Int;")]
-    [Arguments("@primary @generated id: Int?;")]
-    [Arguments("@primary @generated @concurrency id: Int;")]
+    [Arguments("id: Uuid @primary @generated;")]
+    [Arguments("id: String @primary @generated;")]
+    [Arguments("id: Byte @primary @generated;")]
+    [Arguments("id: Decimal @primary @generated;")]
+    [Arguments("id: Int @primary; n: Int @generated;")]
+    [Arguments("id: Int @generated;")]
+    [Arguments("id: Int? @primary @generated;")]
+    [Arguments("id: Int @primary @generated @concurrency;")]
     public async Task A_member_the_database_does_not_fill_is_refused(string members)
     {
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {members} x: Int?; }}");
@@ -53,7 +53,7 @@ public sealed class GeneratedKeyTests
     public async Task A_part_of_a_key_is_refused()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @primary(a, b) entity E { @generated a: Int; b: Int; }"
+            "module d; @primary(a, b) entity E { a: Int @generated; b: Int; }"
         );
 
         await Assert
@@ -63,14 +63,14 @@ public sealed class GeneratedKeyTests
     }
 
     [Test]
-    [Arguments("@generated(1) id: Int;", "ORM109")]
-    [Arguments("@generated(name: \"x\") id: Int;", "ORM109")]
-    [Arguments("@generated @generated id: Int;", "ORM107")]
+    [Arguments("id: Int @generated(1);", "ORM109")]
+    [Arguments("id: Int @generated(name: \"x\");", "ORM109")]
+    [Arguments("id: Int @generated @generated;", "ORM107")]
     [Arguments("id: Int; items: Set<F>;\n@generated", "ORM108")]
     public async Task The_annotation_takes_no_argument(string member, string id)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ @primary {member} }} entity F {{ @primary id: Int; }}"
+            $"module d; entity E {{ @primary {member} }} entity F {{ id: Int @primary; }}"
         );
 
         await Assert
@@ -79,10 +79,10 @@ public sealed class GeneratedKeyTests
     }
 
     [Test]
-    [Arguments("@generated module d; entity E { @primary id: Int; }")]
-    [Arguments("module d; @generated scalar K extending Int; entity E { @primary id: K; }")]
-    [Arguments("module d; @generated entity E { @primary id: Int; }")]
-    [Arguments("module d; entity E { @primary id: Int; @generated other: E?; }")]
+    [Arguments("module d @generated; entity E { id: Int @primary; }")]
+    [Arguments("module d; scalar K extending Int @generated; entity E { id: K @primary; }")]
+    [Arguments("module d; @generated entity E { id: Int @primary; }")]
+    [Arguments("module d; entity E { id: Int @primary; other: E? @generated; }")]
     public async Task It_stands_before_a_member_only(string schema)
     {
         var diagnostics = Filled.Diagnostics(schema);
@@ -138,7 +138,7 @@ public sealed class GeneratedKeyTests
     [Test]
     public async Task Overwrite_is_a_word_only_before_an_assignment()
     {
-        const string schema = "module d; entity E { @primary @generated id: Int; overwrite: Int; }";
+        const string schema = "module d; entity E { id: Int @primary @generated; overwrite: Int; }";
 
         var units = """
             mutation a(overwrite: Int) { insert E e { e.overwrite = overwrite } }
@@ -217,7 +217,7 @@ public sealed class GeneratedKeyTests
     public async Task A_named_key_keeps_its_name_on_both_databases()
     {
         var generated = Filled.Generated(
-            "module d; entity E { @primary(name: \"e_key\") @generated id: Int; n: Int; }",
+            "module d; entity E { id: Int @primary(name: \"e_key\") @generated; n: Int; }",
             string.Empty
         );
 

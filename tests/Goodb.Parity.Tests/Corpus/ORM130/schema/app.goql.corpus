@@ -1,12 +1,12 @@
 module app;
 
 entity A {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
 }
 
 entity B {
-  @primary id: Int;
+  id: Int @primary;
   owner: A;
 }
 query q(x: Int, x: String) { from a in A select a }

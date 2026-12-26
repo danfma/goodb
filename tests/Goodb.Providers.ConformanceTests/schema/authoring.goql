@@ -2,14 +2,14 @@
 module authoring;
 
 entity User {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   written: Set<Post>(owner: writer);
   edited: List<Post>(owner: editor, order: title);
 }
 
 entity Post {
-  @primary id: Int;
+  id: Int @primary;
   writer: User;
   editor: User?;
   title: String;
@@ -21,18 +21,18 @@ abstract entity Staffed {
 }
 
 entity Team extending Staffed {
-  @primary id: Int;
+  id: Int @primary;
 }
 
 entity Job {
-  @primary id: Int;
+  id: Int @primary;
   assignee: Team;
   reviewer: Team;
 }
 
 # An entity that contains itself, in two ways.
 entity Folder {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   parent: Folder?;
   previous: Folder?;
@@ -42,7 +42,7 @@ entity Folder {
 
 # A Set compared by a member that is not the primary key.
 entity Shelf {
-  @primary id: Int;
+  id: Int @primary;
   notes: Map<String, Label>(key: code);
   texts: List<Label>(order: code);
   marks: Bag<Label>;
@@ -52,7 +52,7 @@ entity Shelf {
 
 @unique(shelf, code)
 entity Label {
-  @primary id: Int;
+  id: Int @primary;
   shelf: Shelf;
   code: String;
   text: String;

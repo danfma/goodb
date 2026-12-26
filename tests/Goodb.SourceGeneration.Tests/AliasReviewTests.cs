@@ -18,7 +18,7 @@ public sealed class AliasReviewTests
         var result = GeneratedOutput.Run(
             (
                 "schema/app.goql",
-                "module app; alias K = Nope; entity E { @primary id: Uuid; x: K; }"
+                "module app; alias K = Nope; entity E { id: Uuid @primary; x: K; }"
             ),
             ("schema/units.goql", $"module app; {unit}")
         );
@@ -36,7 +36,7 @@ public sealed class AliasReviewTests
             $$"""
             module app;
             {{alias}}
-            entity E { @primary id: Uuid; }
+            entity E { id: Uuid @primary; }
             query q() { from e in E select e }
             """
         );
@@ -48,7 +48,7 @@ public sealed class AliasReviewTests
     public async Task A_half_written_alias_does_not_take_the_annotated_declaration_that_follows()
     {
         var result = GeneratedOutput.Run(
-            "module app; alias A = @table(\"t\") entity E { @primary id: Uuid; } query q() { from e in E select e }"
+            "module app; alias A = @table(\"t\") entity E { id: Uuid @primary; } query q() { from e in E select e }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
@@ -58,15 +58,15 @@ public sealed class AliasReviewTests
     public async Task A_refused_trait_takes_nothing_over_whichever_comes_first()
     {
         var result = GeneratedOutput.Run(
-            "module app; trait A { n: Int; } entity A { @primary id: Uuid; } entity B { @primary id: Uuid; x: A; }"
+            "module app; trait A { n: Int; } entity A { id: Uuid @primary; } entity B { id: Uuid @primary; x: A; }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM323"]);
     }
 
     [Test]
-    [Arguments("alias Money = Decimal; entity B { @primary id: Int; x: Set<Money>; }", "Money")]
-    [Arguments("alias L = List<String>; entity B { @primary id: Int; x: L; }", "L")]
+    [Arguments("alias Money = Decimal; entity B { id: Int @primary; x: Set<Money>; }", "Money")]
+    [Arguments("alias L = List<String>; entity B { id: Int @primary; x: L; }", "L")]
     public async Task An_undefined_target_is_named_as_written_and_as_what_it_is(
         string schema,
         string alias
@@ -78,16 +78,16 @@ public sealed class AliasReviewTests
     }
 
     [Test]
-    [Arguments("@generated x: Text;", "ORM155")]
-    [Arguments("@default(std::now()) x: Text;", "ORM156")]
-    [Arguments("@default(1) x: Text;", null)]
-    [Arguments("@concurrency x: Text;", "ORM030")]
-    [Arguments("@one_of(1) x: Text;", null)]
-    [Arguments("@check(x > 1) x: Text;", null)]
+    [Arguments("x: Text @generated;", "ORM155")]
+    [Arguments("x: Text @default(std::now());", "ORM156")]
+    [Arguments("x: Text @default(1);", null)]
+    [Arguments("x: Text @concurrency;", "ORM030")]
+    [Arguments("x: Text @one_of(1);", null)]
+    [Arguments("x: Text @check(x > 1);", null)]
     public async Task Each_message_about_a_member_names_its_alias(string member, string? id)
     {
         var result = GeneratedOutput.Run(
-            $"module app; alias Text = String; entity B {{ @primary id: Int; {member} }}"
+            $"module app; alias Text = String; entity B {{ id: Int @primary; {member} }}"
         );
 
         await Assert.That(result.Diagnostics).IsNotEmpty();
@@ -109,10 +109,10 @@ public sealed class AliasReviewTests
     public async Task A_unit_message_about_a_member_names_its_alias(string unit)
     {
         var aliased = GeneratedOutput.Run(
-            $"module app; alias Count = Int; entity B {{ @primary id: Int; n: Count; }} {unit}"
+            $"module app; alias Count = Int; entity B {{ id: Int @primary; n: Count; }} {unit}"
         );
         var written = GeneratedOutput.Run(
-            $"module app; entity B {{ @primary id: Int; n: Int; }} {unit}"
+            $"module app; entity B {{ id: Int @primary; n: Int; }} {unit}"
         );
 
         // What is said of the type of the member is said of its alias; a unit that says nothing of it says the same.
@@ -125,7 +125,7 @@ public sealed class AliasReviewTests
     public async Task A_list_alias_that_a_parameter_cannot_take_is_named()
     {
         var result = GeneratedOutput.Run(
-            "module app; entity B { @primary id: Int; } alias Bs = List<B>; query q(p: Bs) { from b in B select b }"
+            "module app; entity B { id: Int @primary; } alias Bs = List<B>; query q(p: Bs) { from b in B select b }"
         );
 
         await Assert.That(GeneratedOutput.Messages(result)[0]).Contains("'Bs'");
@@ -135,7 +135,7 @@ public sealed class AliasReviewTests
     public async Task A_computed_assignment_names_both_aliases()
     {
         var result = GeneratedOutput.Run(
-            "module app; alias M = Decimal; alias D = Double; entity B { @primary id: Int; n: M; f: D; } "
+            "module app; alias M = Decimal; alias D = Double; entity B { id: Int @primary; n: M; f: D; } "
                 + "mutation m() { update B b where b.id == 1 set { b.n = b.f } }"
         );
 
@@ -148,7 +148,7 @@ public sealed class AliasReviewTests
     public async Task A_binding_that_a_reference_cannot_take_names_the_alias_of_the_reference()
     {
         var result = GeneratedOutput.Run(
-            "module app; entity A { @primary id: Int; } alias P = A; entity B { @primary id: Int; owner: P; } "
+            "module app; entity A { id: Int @primary; } alias P = A; entity B { id: Int @primary; owner: P; } "
                 + "mutation m() { with w = (insert B x { x.id = 1 x.owner = 2 }) insert B b { b.id = 2 b.owner = w } }"
         );
 
@@ -162,7 +162,7 @@ public sealed class AliasReviewTests
     public async Task A_unit_of_another_module_says_nothing_of_what_a_broken_alias_left_out()
     {
         var result = GeneratedOutput.Run(
-            ("schema/app.goql", "module app; alias K = Nope; entity E { @primary id: Int; x: K; }"),
+            ("schema/app.goql", "module app; alias K = Nope; entity E { id: Int @primary; x: K; }"),
             ("schema/units.goql", "module other; query q() { from e in E where e.x == 1 select e }")
         );
 
@@ -175,7 +175,7 @@ public sealed class AliasReviewTests
         var result = GeneratedOutput.Run(
             (
                 "schema/app.goql",
-                "module app; alias K = Nope; entity E { @primary id: Int; x: K; } entity G { @primary id: Int; }"
+                "module app; alias K = Nope; entity E { id: Int @primary; x: K; } entity G { id: Int @primary; }"
             ),
             ("schema/units.goql", "module app; query q() { from g in G where g.y == 1 select g }")
         );
@@ -184,13 +184,13 @@ public sealed class AliasReviewTests
     }
 
     [Test]
-    [Arguments("alias P = Nope; entity E extending P { @primary id: Int; }")]
-    [Arguments("alias K = Nope; scalar S extending K; entity E { @primary id: Int; x: S; }")]
+    [Arguments("alias P = Nope; entity E extending P { id: Int @primary; }")]
+    [Arguments("alias K = Nope; scalar S extending K; entity E { id: Int @primary; x: S; }")]
     [Arguments(
-        "alias K = Nope; scalar S extending K; alias T = S; entity E { @primary id: Int; x: T; }"
+        "alias K = Nope; scalar S extending K; alias T = S; entity E { id: Int @primary; x: T; }"
     )]
     [Arguments(
-        "alias K = Nope; scalar S extending K; trait R { x: S; } entity E extending R { @primary id: Int; }"
+        "alias K = Nope; scalar S extending K; trait R { x: S; } entity E extending R { id: Int @primary; }"
     )]
     public async Task An_entity_that_a_broken_alias_reaches_otherwise_says_nothing_more(
         string schema
@@ -219,7 +219,7 @@ public sealed class AliasReviewTests
         var result = GeneratedOutput.Run(
             (
                 "schema/app.goql",
-                $"module app; {declarations} entity E {{ @primary id: Int; {member} }}"
+                $"module app; {declarations} entity E {{ id: Int @primary; {member} }}"
             ),
             ("schema/units.goql", $"module app; query q() {{ {query} }}")
         );
@@ -236,7 +236,7 @@ public sealed class AliasReviewTests
     )
     {
         var result = GeneratedOutput.Run(
-            $"module app; alias A = ; entity E {extending} {{ @primary id: Int; }} {unit}"
+            $"module app; alias A = ; entity E {extending} {{ id: Int @primary; }} {unit}"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
@@ -252,7 +252,7 @@ public sealed class AliasReviewTests
     public async Task An_unfinished_alias_leaves_the_next_declaration_whole(string alias)
     {
         var result = GeneratedOutput.Run(
-            $"module app; {alias}\nentity E {{ @primary id: Int; x: Int; }} query q() {{ from e in E select e }}"
+            $"module app; {alias}\nentity E {{ id: Int @primary; x: Int; }} query q() {{ from e in E select e }}"
         );
 
         await Assert.That(GeneratedOutput.Ids(result).Distinct()).IsEquivalentTo(["ORM001"]);
@@ -269,7 +269,7 @@ public sealed class AliasReviewTests
     )
     {
         var result = GeneratedOutput.Run(
-            $"module app; {declarations} entity E {{ @primary id: Int; x: {type}; }} query q() {{ from e in E select e }}"
+            $"module app; {declarations} entity E {{ id: Int @primary; x: {type}; }} query q() {{ from e in E select e }}"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEmpty();

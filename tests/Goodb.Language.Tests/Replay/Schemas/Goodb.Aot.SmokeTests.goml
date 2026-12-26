@@ -1,35 +1,35 @@
 create module smoke;
 
 create entity Item {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   quantity: Int;
   tags: Json;
-  @concurrency version: Int;
+  version: Int @concurrency;
 }
-create entity Note { @primary id: Uuid; text: String; stars: Int?; item: Item; }
-create entity Order { @primary id: Int; }
-create entity Payment { @primary id: Int; amount: Decimal; at: DateTime; order: Order; }
-create entity Agenda { @primary id: Int; }
+create entity Note { id: Uuid @primary; text: String; stars: Int?; item: Item; }
+create entity Order { id: Int @primary; }
+create entity Payment { id: Int @primary; amount: Decimal; at: DateTime; order: Order; }
+create entity Agenda { id: Int @primary; }
 create entity Appointment {
-  @primary id: Int;
+  id: Int @primary;
   starts: LocalDateTime;
   cancelled: LocalDateTime?;
   agenda: Agenda;
 }
-create entity Tally { @primary name: String; hits: Int; total: Decimal; }
+create entity Tally { name: String @primary; hits: Int; total: Decimal; }
 create entity Ticket {
-  @primary @generated id: Int;
+  id: Int @primary @generated;
   title: String;
-  @default("open") status: String;
-  @default(1.5) weight: Decimal;
-  @default(std::now()) opened_at: DateTime;
-  @concurrency version: Int;
+  status: String @default("open");
+  weight: Decimal @default(1.5);
+  opened_at: DateTime @default(std::now());
+  version: Int @concurrency;
 }
-create entity Basket { @primary id: Int; }
+create entity Basket { id: Int @primary; }
 create @unique(basket, code) @unique(basket, position) @unique(basket, due)
 entity BasketLine {
-  @primary id: Int;
+  id: Int @primary;
   basket: Basket;
   code: String;
   position: Int;

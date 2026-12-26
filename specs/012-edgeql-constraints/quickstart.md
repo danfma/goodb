@@ -7,15 +7,14 @@ modifiers; the model mirrors Gel/EdgeDB.
 
 ```dqls
 entity User {
-  id: Uuid { constraint primary; }
-  email: String {
-    annotation column("email_addr");          # metadata: DB column name (replaces old db("…"))
-    constraint unique as users_email_key;
-    constraint max_length(255);
-    constraint regex("^[^@]+@[^@]+$");
-  }
-  age: Int { constraint range(min = 0, max = 130); }   # one multi-arg constraint, named args
-  version: Int { constraint concurrency; }
+  id: Uuid @primary;
+  # metadata: DB column name (replaces old db("…"))
+  email: String @column("email_addr")
+    @unique(name: "users_email_key")
+    @max_length(255)
+    @regex("^[^@]+@[^@]+$");
+  age: Int @range(0, 130);   # one multi-arg constraint, named args
+  version: Int @concurrency;
 }
 ```
 
@@ -31,14 +30,14 @@ entity User {
 ## 2. Multi-field & expression constraints (entity level)
 
 ```dqls
+@unique(room, start_at, name: "bookings_room_slot")
+@check(start_at <= end_at)
 entity Booking {
-  id: Uuid { constraint primary; }
+  id: Uuid @primary;
   room: String;
   start_at: DateTime;
   end_at: DateTime;
 
-  constraint unique on (room, start_at) as bookings_room_slot;
-  constraint check (start_at <= end_at);
 }
 ```
 
@@ -48,18 +47,12 @@ entity Booking {
 ## 3. Custom scalar types
 
 ```dqls
-scalar Username extending String {
-  constraint min_length(3);
-  constraint max_length(30);
-  constraint regex("^[a-z0-9_]+$");
-}
+scalar Username extending String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
 
-scalar Status extending String {
-  constraint one_of("Open", "Closed", "Merged");
-}
+scalar Status extending String @one_of("Open", "Closed", "Merged");
 
 entity Account {
-  id: Uuid { constraint primary; }
+  id: Uuid @primary;
   handle: Username;          # inherits Username's constraints
   status: Status;
 }
@@ -70,15 +63,15 @@ A member typed with a scalar inherits the scalar's constraints; member-level con
 ## 4. Inheritance & composition
 
 ```dqls
+@check(created_at <= updated_at)
 abstract entity Timestamped {
   created_at: DateTime;
   updated_at: DateTime;
-  constraint check (created_at <= updated_at);
 }
 
 entity Article extending Timestamped {
-  id: Uuid { constraint primary; }
-  title: String { constraint max_length(200); }
+  id: Uuid @primary;
+  title: String @max_length(200);
 }
 ```
 

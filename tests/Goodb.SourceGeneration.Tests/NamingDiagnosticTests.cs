@@ -19,9 +19,9 @@ public sealed class NamingDiagnosticTests
             module shop;
 
             entity Thing {
-              @primary id: Uuid;
+              id: Uuid @primary;
               userId: Int;
-              @column("user_id") owner: Int;
+              owner: Int @column("user_id");
             }
             """;
 
@@ -40,7 +40,7 @@ public sealed class NamingDiagnosticTests
             module shop;
 
             entity Thing {
-              @primary id: Uuid;
+              id: Uuid @primary;
               userId: Int;
               tenantId: Int;
             }
@@ -55,18 +55,18 @@ public sealed class NamingDiagnosticTests
     }
 
     [Test]
-    [Arguments("  userId: Int;\n  @column(\"user_id\") owner: Int;", 21)]
-    [Arguments("  @column(\"user_id\") owner: Int;\n  userId: Int;", 2)]
-    [Arguments("  user_key: Other;\n  @column(\"user_key_id\") owner: Int;", 25)]
-    [Arguments("  @column(\"user_key_id\") owner: Int;\n  user_key: Other;", 2)]
+    [Arguments("  userId: Int;\n  owner: Int @column(\"user_id\");", 21)]
+    [Arguments("  owner: Int @column(\"user_id\");\n  userId: Int;", 2)]
+    [Arguments("  user_key: Other;\n  owner: Int @column(\"user_key_id\");", 25)]
+    [Arguments("  owner: Int @column(\"user_key_id\");\n  user_key: Other;", 2)]
     public async Task A_column_collision_is_reported_at_the_second_member(
         string members,
         int column
     )
     {
         var schema =
-            "module shop;\nentity Other { @primary id: Int; }\n"
-            + "entity Thing {\n  @primary id: Uuid;\n"
+            "module shop;\nentity Other { id: Int @primary; }\n"
+            + "entity Thing {\n  id: Uuid @primary;\n"
             + members
             + "\n}\n";
 

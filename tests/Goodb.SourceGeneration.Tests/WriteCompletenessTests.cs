@@ -13,12 +13,12 @@ public sealed class WriteCompletenessTests
     private const string Schema = """
         module app;
 
-        abstract entity Versioned { @concurrency version: Int; }
+        abstract entity Versioned { version: Int @concurrency; }
 
-        entity Owner { @primary id: Int; }
+        entity Owner { id: Int @primary; }
 
         entity T extending Versioned {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
           note: String?;
           owner: Owner;

@@ -1,2 +1,2 @@
 module app;
-entity A { bs: Set<B>; } entity B { @primary id: Int; a: A?; }
+entity A { bs: Set<B>; } entity B { id: Int @primary; a: A?; }

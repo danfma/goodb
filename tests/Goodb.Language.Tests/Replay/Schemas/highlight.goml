@@ -2,7 +2,7 @@ create module sales;
 
 create @table("people") entity Person {
   name: String;
-  @primary id: Uuid;
+  id: Uuid @primary;
   boss: Person?;
-  @max_length(3) code: String;
+  code: String @max_length(3);
 }

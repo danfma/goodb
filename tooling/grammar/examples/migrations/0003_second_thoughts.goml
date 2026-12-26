@@ -4,7 +4,7 @@ module bookshop;
 restore entity Coupon;
 
 create entity Illustration {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
   position: Int;
   caption: String;
@@ -15,7 +15,7 @@ alter entity Customer {
 }
 
 alter entity Review {
-  alter @max_length(2000) body: String?;
+  alter body: String? @max_length(2000);
 }
 
 alter entity Order {
@@ -44,7 +44,7 @@ declare {
   }
 } run { }
 
-alter @schema("bookshop_drafts") module drafts;
+alter module drafts @schema("bookshop_drafts");
 alter module drafts { remove @schema; };
 rename module drafts to archive;
 keep module archive;

@@ -1,4 +1,4 @@
 module app;
-entity Order { @primary id: Long; total: Int; }
-entity Tag { @primary id: Long; order: Order; }
+entity Order { id: Long @primary; total: Int; }
+entity Tag { id: Long @primary; order: Order; }
 query read() { from o in Order let x = x select { n = x } }

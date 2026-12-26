@@ -17,7 +17,7 @@ public sealed class NowExpressionTests
         scalar Stamp extending DateTime;
 
         entity Moment {
-          @primary id: Int;
+          id: Int @primary;
           at: DateTime;
           stamp: Stamp;
           seen: DateTime?;
@@ -153,16 +153,16 @@ public sealed class NowExpressionTests
     }
 
     [Test]
-    [Arguments("@default(std::today()) at: DateTime;", "std::today()")]
-    [Arguments("@default(app::now()) at: DateTime;", "app::now()")]
-    [Arguments("@min(std::today()) at: DateTime;", "std::today()")]
-    [Arguments("@check(value < app::now()) at: DateTime;", "app::now()")]
+    [Arguments("at: DateTime @default(std::today());", "std::today()")]
+    [Arguments("at: DateTime @default(app::now());", "app::now()")]
+    [Arguments("at: DateTime @min(std::today());", "std::today()")]
+    [Arguments("at: DateTime @check(value < app::now());", "app::now()")]
     public async Task An_annotation_names_the_unknown_function_and_points_at_it(
         string member,
         string call
     )
     {
-        var source = $"module app; entity E {{ @primary id: Int; {member} }}";
+        var source = $"module app; entity E {{ id: Int @primary; {member} }}";
 
         var diagnostic = Results(source).Single();
         var start = diagnostic.Location.GetLineSpan().StartLinePosition.Character;
@@ -198,7 +198,7 @@ public sealed class NowExpressionTests
     public async Task A_check_does_not_read_the_clock()
     {
         var diagnostics = Diagnostics(
-            "module app; @check(at < std::now()) entity E { @primary id: Int; at: DateTime; }"
+            "module app; @check(at < std::now()) entity E { id: Int @primary; at: DateTime; }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

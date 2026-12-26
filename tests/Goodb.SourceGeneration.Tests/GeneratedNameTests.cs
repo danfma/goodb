@@ -14,7 +14,7 @@ public sealed class GeneratedNameTests
     private const string Schema = """
         module app;
 
-        entity A { @primary id: Int; name: String; }
+        entity A { id: Int @primary; name: String; }
         """;
 
     [Test]
@@ -91,7 +91,7 @@ public sealed class GeneratedNameTests
     public async Task Entity_member_that_C_sharp_cannot_take_is_refused(string member, string id)
     {
         var goql =
-            $"module app;\nentity A {{ @primary id: Int;\n {member}: String; }}\n"
+            $"module app;\nentity A {{ id: Int @primary;\n {member}: String; }}\n"
             + "query q() { from a in A select a }";
 
         var diagnostic = await AssertRefused(goql, id, $"'{member}'", 3);
@@ -102,25 +102,25 @@ public sealed class GeneratedNameTests
     }
 
     [Test]
-    [Arguments("entity Status { @primary id: Int;\n status: String; }", "ORM115", "'status'")]
-    [Arguments("entity A { @primary id: Int; a_b: String;\n aB: String; }", "ORM028", "'aB'")]
+    [Arguments("entity Status { id: Int @primary;\n status: String; }", "ORM115", "'status'")]
+    [Arguments("entity A { id: Int @primary; a_b: String;\n aB: String; }", "ORM028", "'aB'")]
     [Arguments(
-        "entity O { @primary id: Int; }\nentity A { @primary id: Int; owner: O; owner_id: Int; }",
+        "entity O { id: Int @primary; }\nentity A { id: Int @primary; owner: O; owner_id: Int; }",
         "ORM028",
         "'owner_id'"
     )]
     [Arguments(
-        "entity O { @primary id: Int; }\nentity A { @primary id: Int; ownerId: Int; owner: O; }",
+        "entity O { id: Int @primary; }\nentity A { id: Int @primary; ownerId: Int; owner: O; }",
         "ORM028",
         "'owner'"
     )]
     [Arguments(
-        "entity O { @primary id: Int; }  entity A { @primary id: Int;\n equals: O; }",
+        "entity O { id: Int @primary; }  entity A { id: Int @primary;\n equals: O; }",
         "ORM115",
         "'equals'"
     )]
     [Arguments(
-        "abstract entity B {\n clone: Int; }\nentity A extending B { @primary id: Int; }",
+        "abstract entity B {\n clone: Int; }\nentity A extending B { id: Int @primary; }",
         "ORM115",
         "'clone'"
     )]
@@ -139,9 +139,9 @@ public sealed class GeneratedNameTests
         const string goql = """
             module app;
             entity Status {
-              @primary id: Int;
-              @column("status") label: String;
-              @column("equals") same: String;
+              id: Int @primary;
+              label: String @column("status");
+              same: String @column("equals");
             }
             query q() { from s in Status select { is_equal = s.same, label = s.label } }
             query shaped() { from s in Status select s { label same } }
@@ -209,14 +209,14 @@ public sealed class GeneratedNameTests
     [Arguments("cmin: Int;", "'cmin'")]
     [Arguments("cmax: Int;", "'cmax'")]
     [Arguments("tableoid: Int;", "'tableoid'")]
-    [Arguments("@column(\"tableoid\") first: Int;", "'tableoid'")]
-    [Arguments("@column(\"tableoid\") first: A?;", "'tableoid'")]
+    [Arguments("first: Int @column(\"tableoid\");", "'tableoid'")]
+    [Arguments("first: A? @column(\"tableoid\");", "'tableoid'")]
     public async Task Column_named_like_a_system_column_of_PostgreSQL_is_refused(
         string member,
         string column
     )
     {
-        var goql = $"module app;\nentity A {{ @primary id: Int;\n {member} }}";
+        var goql = $"module app;\nentity A {{ id: Int @primary;\n {member} }}";
 
         var diagnostic = await AssertRefused(goql, "ORM116", column, 3);
 
@@ -226,14 +226,14 @@ public sealed class GeneratedNameTests
     [Test]
     [Arguments("toString: String;", "to_string")]
     [Arguments("toString: A?;", "to_string_id")]
-    [Arguments("@column(\"other\") toString: A?;", "other")]
+    [Arguments("toString: A? @column(\"other\");", "other")]
     public async Task A_member_that_has_to_be_renamed_is_told_how_to_keep_its_column(
         string member,
         string column
     )
     {
         var diagnostic = await AssertRefused(
-            $"module app;\nentity A {{ @primary id: Int;\n {member} }}",
+            $"module app;\nentity A {{ id: Int @primary;\n {member} }}",
             "ORM115",
             "'toString'",
             3
@@ -249,7 +249,7 @@ public sealed class GeneratedNameTests
     {
         var goql = """
             module app;
-            entity A { @primary id: Int; @column("version") xmin: Int; }
+            entity A { id: Int @primary; xmin: Int @column("version"); }
             """;
 
         await Assert.That(Diagnostics(goql)).IsEmpty();

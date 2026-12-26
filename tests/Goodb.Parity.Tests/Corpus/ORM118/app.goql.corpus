@@ -1,2 +1,2 @@
 module app;
-entity E { @primary id: Int; @max a: Int; }
+entity E { id: Int @primary; a: Int @max; }

@@ -12,47 +12,47 @@ public sealed class ReplayBindingTests
     private const string People = """
         create module shop;
         create module crm;
-        create entity shop.Person { @primary id: Int; }
-        create entity shop.Customer { @primary id: Int; person: Person?; }
+        create entity shop.Person { id: Int @primary; }
+        create entity shop.Customer { id: Int @primary; person: Person?; }
         """;
 
     private const string Users = """
         create module a;
         create module b;
         create module c;
-        create entity a.User { @primary id: Int; }
-        create entity a.Order { @primary id: Int; user: User; }
+        create entity a.User { id: Int @primary; }
+        create entity a.Order { id: Int @primary; user: User; }
         """;
 
     private const string Notes = """
         create module a;
-        create @schema("s2") module b;
-        create entity a.Note { @primary id: Int; }
-        create entity b.Note { @primary id: Int; }
+        create module b @schema("s2");
+        create entity a.Note { id: Int @primary; }
+        create entity b.Note { id: Int @primary; }
         """;
 
     private const string Tables = """
         create module m;
-        create entity A { @primary id: Int; }
-        create entity B { @primary id: Int; }
+        create entity A { id: Int @primary; }
+        create entity B { id: Int @primary; }
         """;
 
     private const string TwoColumns = """
         create module m;
-        create entity E { @primary id: Int; a: String?; b: String?; }
+        create entity E { id: Int @primary; a: String?; b: String?; }
         """;
 
     private const string Named = """
-        create @schema("s1") module a;
-        create @schema("s2") module b;
-        create entity a.N { @primary id: Int; @unique(name: "k") x: Int?; }
-        create entity b.M { @primary id: Int; @unique(name: "k") y: Int?; }
+        create module a @schema("s1");
+        create module b @schema("s2");
+        create entity a.N { id: Int @primary; x: Int? @unique(name: "k"); }
+        create entity b.M { id: Int @primary; y: Int? @unique(name: "k"); }
         """;
 
     private const string Customers = """
         create module shop;
-        create entity Customer { @primary id: Int; }
-        create entity Order { @primary id: Int; customer: Customer; }
+        create entity Customer { id: Int @primary; }
+        create entity Order { id: Int @primary; customer: Customer; }
         """;
 
     [Test]
@@ -75,7 +75,7 @@ public sealed class ReplayBindingTests
             Users,
             """
             rename entity a.User to b.User;
-            create entity a.User { @primary id: Int; }
+            create entity a.User { id: Int @primary; }
             rename entity a.User to c.User;
             rename entity a.Order to c.Order;
             """
@@ -124,7 +124,7 @@ public sealed class ReplayBindingTests
     {
         var said = Replayed.Said(
             People,
-            "create entity crm.Person { @primary id: Int; }",
+            "create entity crm.Person { id: Int @primary; }",
             "rename entity shop.Customer to crm.Customer;\nrename entity crm.Customer to shop.Customer;"
         );
 
@@ -132,11 +132,11 @@ public sealed class ReplayBindingTests
     }
 
     [Test]
-    [Arguments("keep entity a.Note;\nalter @schema(\"s2\") module a;")]
-    [Arguments("alter @schema(\"s2\") module a;\nkeep entity a.Note;")]
+    [Arguments("keep entity a.Note;\nalter module a @schema(\"s2\");")]
+    [Arguments("alter module a @schema(\"s2\");\nkeep entity a.Note;")]
     [Arguments("keep entity a.Note;\nrename module a to s2;")]
     [Arguments("rename module a to s2;\nkeep entity s2.Note;")]
-    [Arguments("keep entity b.Note;\nalter @schema(\"s2\") module a;")]
+    [Arguments("keep entity b.Note;\nalter module a @schema(\"s2\");")]
     public async Task A_kept_table_does_not_become_that_of_another_entity(string migration)
     {
         var said = Replayed.Said(Notes, migration);
@@ -157,12 +157,12 @@ public sealed class ReplayBindingTests
     }
 
     [Test]
-    [Arguments("alter entity E { alter @column(\"b\") a: String?; keep b; }")]
-    [Arguments("alter entity E { keep b; alter @column(\"b\") a: String?; }")]
-    [Arguments("alter entity E { alter @column(\"b\") a: String?; }\nkeep entity E;")]
+    [Arguments("alter entity E { alter a: String? @column(\"b\"); keep b; }")]
+    [Arguments("alter entity E { keep b; alter a: String? @column(\"b\"); }")]
+    [Arguments("alter entity E { alter a: String? @column(\"b\"); }\nkeep entity E;")]
     [Arguments(
         "alter entity E { add c: String?; keep c; }\n"
-            + "alter entity E { alter @column(\"b\") a: String?; }\nkeep entity E;"
+            + "alter entity E { alter a: String? @column(\"b\"); }\nkeep entity E;"
     )]
     public async Task A_live_and_a_kept_member_do_not_share_a_column(string migration)
     {
@@ -172,10 +172,10 @@ public sealed class ReplayBindingTests
     }
 
     [Test]
-    [Arguments("alter entity a.N { keep x; }\nalter @schema(\"s2\") module a;")]
+    [Arguments("alter entity a.N { keep x; }\nalter module a @schema(\"s2\");")]
     [Arguments("rename entity a.N to b.N;\nalter entity b.N { keep x; }")]
     [Arguments("alter entity a.N { keep x; }\nrename entity a.N to b.N;")]
-    [Arguments("keep entity a.N;\nalter @schema(\"s2\") module a;")]
+    [Arguments("keep entity a.N;\nalter module a @schema(\"s2\");")]
     public async Task A_kept_name_does_not_land_on_that_of_a_constraint_that_did_not_change(
         string migration
     )
@@ -189,9 +189,9 @@ public sealed class ReplayBindingTests
     public async Task Every_unique_over_a_kept_member_alone_keeps_its_name()
     {
         var said = Replayed.Said(
-            "create module m;\ncreate entity O { @primary id: Int; @unique @unique(name: \"x_key\") c: Int?; }",
+            "create module m;\ncreate entity O { id: Int @primary; c: Int? @unique @unique(name: \"x_key\"); }",
             "alter entity O { keep c; }",
-            "alter entity O { add @unique(name: \"x_key\") d: Int?; }"
+            "alter entity O { add d: Int? @unique(name: \"x_key\"); }"
         );
 
         await Assert.That(said).StartsWith("ORM032 0003(");
@@ -234,12 +234,12 @@ public sealed class ReplayBindingTests
         var said = Replayed.Said(
             """
             create module m;
-            create entity U { @primary id: Int; }
-            create @unique(u, name: "one_u") entity O { @primary id: Int; u: U; }
+            create entity U { id: Int @primary; }
+            create @unique(u, name: "one_u") entity O { id: Int @primary; u: U; }
             """,
             "keep entity O;",
             "alter entity O { remove constraint \"one_u\"; }",
-            "create entity P { @primary id: Int; @unique(name: \"one_u\") c: Int; }"
+            "create entity P { id: Int @primary; c: Int @unique(name: \"one_u\"); }"
         );
 
         await Assert.That(said).IsEqualTo("");
@@ -251,8 +251,8 @@ public sealed class ReplayBindingTests
         var said = Replayed.Said(
             """
             create module m;
-            create entity A { @primary id: Int; xmin: Int; b: B?; }
-            create entity B { @primary id: Int; }
+            create entity A { id: Int @primary; xmin: Int; b: B?; }
+            create entity B { id: Int @primary; }
             """
         );
 
@@ -265,7 +265,7 @@ public sealed class ReplayBindingTests
         var said = Replayed.Said(
             """
             create module m;
-            create entity A { @primary id: Int; b: B?; }
+            create entity A { id: Int @primary; b: B?; }
             create entity B { name: Int; }
             """
         );
@@ -275,10 +275,10 @@ public sealed class ReplayBindingTests
 
     [Test]
     [Arguments(
-        "create entity Customer { @primary id: Int; }\nalter entity Order { restore customer: Customer?; }"
+        "create entity Customer { id: Int @primary; }\nalter entity Order { restore customer: Customer?; }"
     )]
     [Arguments(
-        "alter entity Order { restore customer: Customer?; }\ncreate entity Customer { @primary id: Int; }"
+        "alter entity Order { restore customer: Customer?; }\ncreate entity Customer { id: Int @primary; }"
     )]
     public async Task A_kept_reference_is_not_restored_to_another_entity(string migration)
     {
@@ -298,7 +298,7 @@ public sealed class ReplayBindingTests
         var state = Replayed.State(
             Customers,
             "alter entity Order { keep customer; }\nrename entity Customer to Client;",
-            "create entity Customer { @primary id: Int; }\nalter entity Order { restore customer: Client?; }"
+            "create entity Customer { id: Int @primary; }\nalter entity Order { restore customer: Client?; }"
         );
 
         await Assert
@@ -313,7 +313,7 @@ public sealed class ReplayBindingTests
             Customers,
             "alter entity Order { keep customer; }\nrename entity Customer to Client;",
             "drop entity Client;",
-            "create entity Customer { @primary id: Int; }\nalter entity Order { restore customer: Customer?; }"
+            "create entity Customer { id: Int @primary; }\nalter entity Order { restore customer: Customer?; }"
         );
 
         await Assert.That(said).StartsWith("ORM236 0004(2,");
@@ -329,7 +329,7 @@ public sealed class ReplayBindingTests
             Customers,
             $"alter entity Order {{ keep customer; }}\n{change}",
             """
-            create entity Customer { @primary id: Int; }
+            create entity Customer { id: Int @primary; }
             declare { alter entity Order { restore customer: Customer?; } } run {}
             """,
             "rename entity Customer to Buyer;"
@@ -359,7 +359,7 @@ public sealed class ReplayBindingTests
         "alter entity E { add @unique(a, name: \"x\"); add @check(id > 0, name: \"x\"); }\nkeep entity E;"
     )]
     [Arguments(
-        "alter entity E { alter @unique(name: \"x\") a: String?; alter @unique(name: \"x\") b: String?; "
+        "alter entity E { alter a: String? @unique(name: \"x\"); alter b: String? @unique(name: \"x\"); "
             + "keep a; keep b; }"
     )]
     public async Task Two_kept_things_do_not_share_a_name(string migration)
@@ -371,25 +371,25 @@ public sealed class ReplayBindingTests
 
     // A column may be called what the name of a table or of a key is told apart by.
     [Test]
-    [Arguments("@unique(name: \"e_pkey\") key: Int;")]
-    [Arguments("@unique(name: \"e\") table: Int;")]
+    [Arguments("key: Int @unique(name: \"e_pkey\");")]
+    [Arguments("table: Int @unique(name: \"e\");")]
     public async Task A_kept_name_is_not_one_with_another_thing_because_of_the_name_of_a_column(
         string member
     )
     {
         var said = Replayed.Said(
-            $"create module m;\ncreate entity E {{ @primary id: Int; {member} }}\nkeep entity E;"
+            $"create module m;\ncreate entity E {{ id: Int @primary; {member} }}\nkeep entity E;"
         );
 
         await Assert.That(said).StartsWith("ORM032 0001(");
     }
 
     [Test]
-    [Arguments("alter entity E { add @column(\"xmin\") k: K?; keep k; }")]
-    [Arguments("alter entity E { add @column(\"xmin\") k: K?; }\nkeep entity E;")]
+    [Arguments("alter entity E { add k: K? @column(\"xmin\"); keep k; }")]
+    [Arguments("alter entity E { add k: K? @column(\"xmin\"); }\nkeep entity E;")]
     public async Task A_kept_reference_is_held_to_the_rules_of_a_schema(string migration)
     {
-        var said = Replayed.Said(TwoColumns, "create entity K { @primary id: Int; }\n" + migration);
+        var said = Replayed.Said(TwoColumns, "create entity K { id: Int @primary; }\n" + migration);
 
         await Assert.That(said).StartsWith("ORM116 0002(");
     }
@@ -398,7 +398,7 @@ public sealed class ReplayBindingTests
     public async Task A_member_with_a_check_that_names_another_can_be_kept()
     {
         var said = Replayed.Said(
-            "create module m;\ncreate entity O { @primary id: Int; a: Int?; @check(b > a, name: \"k\") b: Int?; }",
+            "create module m;\ncreate entity O { id: Int @primary; a: Int?; b: Int? @check(b > a, name: \"k\"); }",
             "alter entity O { keep b; }"
         );
 
@@ -407,10 +407,10 @@ public sealed class ReplayBindingTests
 
     [Test]
     [Arguments(
-        "create module m;\ncreate @check(id > 0, name: \"o\") entity O { @primary id: Int; }"
+        "create module m;\ncreate @check(id > 0, name: \"o\") entity O { id: Int @primary; }"
     )]
     [Arguments(
-        "create module m;\ncreate entity O { @primary id: Int; @check(n > 0, name: \"o\") n: Int?; }"
+        "create module m;\ncreate entity O { id: Int @primary; n: Int? @check(n > 0, name: \"o\"); }"
     )]
     public async Task A_check_named_as_its_table_can_be_kept_with_it(string start)
     {
@@ -424,7 +424,7 @@ public sealed class ReplayBindingTests
     {
         var said = Replayed.Said(
             TwoColumns,
-            "alter entity E { add @concurrency v: String; keep v; }"
+            "alter entity E { add v: String @concurrency; keep v; }"
         );
 
         await Assert.That(said).StartsWith("ORM030 0002(");

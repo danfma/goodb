@@ -1,1 +1,1 @@
-module d; entity E { @primary id: Int; @default("many") v: Decimal; }
+module d; entity E { id: Int @primary; v: Decimal @default("many"); }

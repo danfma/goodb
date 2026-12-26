@@ -20,14 +20,14 @@ public sealed class SchemaReadingTests
         module shop;
 
         entity Customer {
-          @primary id: Uuid;
-          @unique @max_length(120) email: String;
+          id: Uuid @primary;
+          email: String @unique @max_length(120);
           nickname: String?;
         }
 
         @check(total >= 0)
         entity Order {
-          @primary id: Uuid;
+          id: Uuid @primary;
           total: Decimal;
           buyer: Customer;
         }
@@ -82,7 +82,7 @@ public sealed class SchemaReadingTests
     [Test]
     public async Task Reports_a_diagnostic_with_its_number_text_and_place()
     {
-        var schema = Read("module shop;\n\nentity Customer {\n  @primary id: str;\n}\n");
+        var schema = Read("module shop;\n\nentity Customer {\n  id: str @primary;\n}\n");
         var diagnostic = schema.Diagnostics[0];
 
         await Assert.That(schema.IsValid).IsFalse();

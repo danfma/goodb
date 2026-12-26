@@ -1,14 +1,12 @@
 # Computed values written to the types that are narrower in C# than in the database.
 module gauge;
 
-@one_of(1, 2, 3)
-scalar Level extending Byte;
+scalar Level extending Byte @one_of(1, 2, 3);
 
-@one_of("a", "b")
-scalar Grade extending Char;
+scalar Grade extending Char @one_of("a", "b");
 
 entity Gauge {
-  @primary id: Int;
+  id: Int @primary;
   n: Byte;
   spare: Byte?;
   level: Level;

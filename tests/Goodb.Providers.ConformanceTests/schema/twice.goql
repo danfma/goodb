@@ -6,12 +6,10 @@ module twice;
 @check(guests > 0)
 @check(guests < 10, name: "small_party")
 entity Booking {
-  @primary id: Int;
-  @check(nights > 0)
-  @check(nights < 30, name: "short_stay")
-  nights: Int;
+  id: Int @primary;
+  nights: Int @check(nights > 0) @check(nights < 30, name: "short_stay");
   guests: Int;
-  @unique code: Int;
+  code: Int @unique;
 }
 
 mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
@@ -20,21 +18,21 @@ mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
 
 # A key that is named on its member.
 entity Pass {
-  @primary(name: "pass_identity") id: Int;
+  id: Int @primary(name: "pass_identity");
 }
 
 mutation add_pass(id: Int) { insert Pass p { p.id = id } }
 
 # A unique constraint that repeats the key.
 entity Ticket {
-  @primary @unique id: Int;
+  id: Int @primary @unique;
 }
 
 # A name written as the generator would give it, and a name written for a unique constraint that repeats the key.
 @check(row > 0, name: "seat_row")
 @check(row < 9, name: "seat_check")
 entity Seat {
-  @primary @unique(name: "seat_identity") id: Int;
+  id: Int @primary @unique(name: "seat_identity");
   row: Int;
 }
 
@@ -43,13 +41,13 @@ mutation add_seat(id: Int, row: Int) { insert Seat s { s.id = id s.row = row } }
 # A check is a name of its table alone.
 @check(amount > 0, name: "positive")
 entity Purchase {
-  @primary id: Int;
+  id: Int @primary;
   amount: Int;
 }
 
 @check(amount > 0, name: "positive")
 entity Refund {
-  @primary id: Int;
+  id: Int @primary;
   amount: Int;
 }
 

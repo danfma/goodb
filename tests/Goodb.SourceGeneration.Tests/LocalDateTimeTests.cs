@@ -12,17 +12,17 @@ public sealed class LocalDateTimeTests
 {
     private const string Schema = """
         entity Event {
-          @primary id: Int;
+          id: Int @primary;
           local: LocalDateTime;
           instant: DateTime;
           place: Place;
         }
         entity Place {
-          @primary id: Int;
+          id: Int @primary;
           opens: LocalDateTime;
         }
-        entity Day { @primary starts: LocalDateTime; }
-        entity Slot { @primary id: Int; day: Day; }
+        entity Day { starts: LocalDateTime @primary; }
+        entity Slot { id: Int @primary; day: Day; }
 
         """;
 
@@ -62,7 +62,7 @@ public sealed class LocalDateTimeTests
     [Arguments("@check(a > \"2024-01-01T00:00:00\" && b >= a)")]
     public async Task Check_that_compares_the_two_types_reports_ORM048(string constraint) =>
         await AssertReports(
-            Run(constraint + " entity E { @primary id: Int; a: LocalDateTime; b: DateTime; }"),
+            Run(constraint + " entity E { id: Int @primary; a: LocalDateTime; b: DateTime; }"),
             "ORM048"
         );
 
@@ -70,7 +70,7 @@ public sealed class LocalDateTimeTests
     public async Task Check_that_bounds_each_type_on_its_own_is_accepted()
     {
         var result = Run(
-            "@check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\") entity E { @primary id: Int; a: LocalDateTime; b: DateTime; }"
+            "@check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\") entity E { id: Int @primary; a: LocalDateTime; b: DateTime; }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -133,17 +133,17 @@ public sealed class LocalDateTimeTests
         );
 
     [Test]
-    [Arguments("@min(\"2024-01-01T00:00:00Z\") at: LocalDateTime;")]
-    [Arguments("@one_of(\"2024-01-01\") at: LocalDateTime;")]
-    [Arguments("@check(at > \"2024-01-01T00:00:00+01:00\") at: LocalDateTime;")]
+    [Arguments("at: LocalDateTime @min(\"2024-01-01T00:00:00Z\");")]
+    [Arguments("at: LocalDateTime @one_of(\"2024-01-01\");")]
+    [Arguments("at: LocalDateTime @check(at > \"2024-01-01T00:00:00+01:00\");")]
     public async Task Constraint_literal_that_is_not_a_local_time_reports_ORM050(string members) =>
-        await AssertReports(Run($"entity Event {{ @primary id: Int; {members} }}"), "ORM050");
+        await AssertReports(Run($"entity Event {{ id: Int @primary; {members} }}"), "ORM050");
 
     [Test]
     public async Task Constraint_literal_is_rendered_without_a_zone_for_each_dialect()
     {
         var result = Run(
-            "@check(at > \"2024-01-01T09:30\") entity Event { @primary id: Int; at: LocalDateTime; }"
+            "@check(at > \"2024-01-01T09:30\") entity Event { id: Int @primary; at: LocalDateTime; }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -156,7 +156,7 @@ public sealed class LocalDateTimeTests
 
     private static GeneratorDriverRunResult RunCheck(string check) =>
         Run(
-            $"@check({check}) entity E {{ @primary id: Int; flag: Bool; i: DateTime; j: DateTime; "
+            $"@check({check}) entity E {{ id: Int @primary; flag: Bool; i: DateTime; j: DateTime; "
                 + "l: LocalDateTime; m: LocalDateTime; }"
         );
 

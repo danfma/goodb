@@ -10,7 +10,7 @@ public sealed class ForeignEntityTests
     private const string Sales = """
         module sales;
 
-        entity Order { @primary id: Int; total: Int; }
+        entity Order { id: Int @primary; total: Int; }
         """;
 
     [Test]

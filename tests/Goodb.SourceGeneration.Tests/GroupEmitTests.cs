@@ -13,7 +13,7 @@ public sealed class GroupEmitTests
         module shop;
 
         entity Product {
-          @primary id: Int;
+          id: Int @primary;
           name: String;
         }
 
@@ -121,7 +121,7 @@ public sealed class GroupEmitTests
             module shop;
 
             entity Product {
-              @primary id: Int;
+              id: Int @primary;
             }
 
             group products {
@@ -146,7 +146,7 @@ public sealed class GroupEmitTests
             module catalog;
 
             entity Item {
-              @primary id: Int;
+              id: Int @primary;
             }
 
             group products {

@@ -45,16 +45,16 @@ GoodbQL lives in `.goql` files. A module declares its entities:
 module app;
 
 entity User {
-  @primary id: Uuid;
-  @unique email: String;
+  id: Uuid @primary;
+  email: String @unique;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
-  @concurrency version: Int;
+  version: Int @concurrency;
 }
 
 entity Post {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   author: User;
 }

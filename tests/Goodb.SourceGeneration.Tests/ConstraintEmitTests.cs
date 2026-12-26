@@ -14,12 +14,10 @@ public sealed class ConstraintEmitTests
         module shop;
 
         entity Product {
-          @primary id: Uuid;
-          @unique(name: "products_sku_unique")
-          @max_length(32)
-          sku: String;
-          @range(0, 1000000) price: Int;
-          @min_length(1) name: String;
+          id: Uuid @primary;
+          sku: String @unique(name: "products_sku_unique") @max_length(32);
+          price: Int @range(0, 1000000);
+          name: String @min_length(1);
         }
         """;
 
@@ -28,31 +26,29 @@ public sealed class ConstraintEmitTests
 
         @unique(first, last, name: "accounts_name")
         entity Account {
-          @primary id: Uuid;
-          @one_of("Open", "Closed", "Merged") status: String;
-          @regex("^[^@]+@[^@]+$") email: String;
+          id: Uuid @primary;
+          status: String @one_of("Open", "Closed", "Merged");
+          email: String @regex("^[^@]+@[^@]+$");
           first: String;
           last: String;
         }
 
         @check(start_at <= end_at)
         entity Booking {
-          @primary id: Uuid;
+          id: Uuid @primary;
           start_at: DateTime;
           end_at: DateTime;
-          @check(qty > 0) qty: Int;
+          qty: Int @check(qty > 0);
         }
         """;
 
     private const string ScalarSchema = """
         module shop;
 
-        @min_length(3)
-        @max_length(30)
-        scalar Username extending String;
+        scalar Username extending String @min_length(3) @max_length(30);
 
         entity Account2 {
-          @primary id: Uuid;
+          id: Uuid @primary;
           handle: Username;
         }
         """;
@@ -67,8 +63,8 @@ public sealed class ConstraintEmitTests
         }
 
         entity Article2 extending Timestamped {
-          @primary id: Uuid;
-          @max_length(200) title: String;
+          id: Uuid @primary;
+          title: String @max_length(200);
         }
         """;
 
@@ -184,7 +180,7 @@ public sealed class ConstraintEmitTests
     {
         var generated = GenerateFrom(
             "schema/conc.goql",
-            "module shop;\nentity Doc { @primary id: Uuid; @concurrency version: Int; }"
+            "module shop;\nentity Doc { id: Uuid @primary; version: Int @concurrency; }"
         );
         await Assert.That(generated).Contains("\"version\" integer NOT NULL DEFAULT 0");
     }

@@ -8,13 +8,13 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>The schema and the units of a file are read apart; what the text itself has wrong is told once.</summary>
 public sealed class LexicalProblemTests
 {
-    private const string Id = "@primary id: Int;";
+    private const string Id = "id: Int @primary;";
 
     [Test]
-    [Arguments("module d; entity E { @primary id: Int; } /* open")]
-    [Arguments("module d; entity E { @primary id: Int; @max(5.) n: Int; }")]
+    [Arguments("module d; entity E { id: Int @primary; } /* open")]
+    [Arguments("module d; entity E { id: Int @primary; n: Int @max(5.); }")]
     [Arguments(
-        "module d; entity E { @primary id: Int; } query q() { from e in E where e.id > 5. select e }"
+        "module d; entity E { id: Int @primary; } query q() { from e in E where e.id > 5. select e }"
     )]
     public async Task The_generator_tells_it_once(string text)
     {

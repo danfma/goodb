@@ -13,13 +13,13 @@ public sealed class SubqueryCollectionOrderTests
         module app;
 
         entity Order {
-          @primary id: Long;
+          id: Long @primary;
           lines: List<Line>(order: position);
         }
 
-        entity Line { @primary id: Long; order: Order; position: Int; price: Int; }
+        entity Line { id: Long @primary; order: Order; position: Int; price: Int; }
 
-        entity Tag { @primary id: Long; line: Long; name: String; }
+        entity Tag { id: Long @primary; line: Long; name: String; }
         """;
 
     [Test]

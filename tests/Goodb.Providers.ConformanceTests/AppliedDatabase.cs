@@ -16,7 +16,7 @@ internal sealed class AppliedDatabase : IAsyncDisposable
     public const string ToolVersion = "1.2.3";
 
     private const string Schema =
-        "module app; entity Item { @primary id: Int; a: Int?; } entity Owner { @primary id: Int; }";
+        "module app; entity Item { id: Int @primary; a: Int?; } entity Owner { id: Int @primary; }";
 
     private readonly PostgresDatabase _database;
 

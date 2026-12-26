@@ -1,5 +1,5 @@
 module app;
 
-entity Ticket { @primary id: String; }
+entity Ticket { id: String @primary; }
 
 query q() { from c in Customer select c }

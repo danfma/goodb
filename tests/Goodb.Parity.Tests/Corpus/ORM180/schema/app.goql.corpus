@@ -1,7 +1,7 @@
 module app;
-entity Owner { @primary id: Long; notes: Set<Note>(key: data); }
+entity Owner { id: Long @primary; notes: Set<Note>(key: data); }
  entity Note {
-  @primary id: Long;
+  id: Long @primary;
   owner: Owner;
   code: String;
   position: Int;

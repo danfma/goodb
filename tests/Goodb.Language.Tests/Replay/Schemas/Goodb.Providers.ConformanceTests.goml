@@ -1,96 +1,96 @@
 create module agenda;
 
-create entity Shop { @primary id: Int; @min("2000-01-01T00:00:00") opens: LocalDateTime; }
+create entity Shop { id: Int @primary; opens: LocalDateTime @min("2000-01-01T00:00:00"); }
 create @check(at < ends && at <= "2030-01-01T00:00:00")
-entity Visit { @primary id: Int; at: LocalDateTime; ends: LocalDateTime?; shop: Shop; }
-create entity Day { @primary starts: LocalDateTime; }
-create entity Slot { @primary id: Int; day: Day; }
+entity Visit { id: Int @primary; at: LocalDateTime; ends: LocalDateTime?; shop: Shop; }
+create entity Day { starts: LocalDateTime @primary; }
+create entity Slot { id: Int @primary; day: Day; }
 
-create @schema("billing") module billing;
+create module billing @schema("billing");
 
 create @table("tb_clientes", schema: "public")
 entity Customer {
-  @primary @column("cod_cliente") id: Long;
-  @column("razao_social") @max_length(120) name: String;
-  @unique(name: "clientes_email_key") email: String?;
+  id: Long @primary @column("cod_cliente");
+  name: String @column("razao_social") @max_length(120);
+  email: String? @unique(name: "clientes_email_key");
 }
 create @table("tb_notas", schema: "fiscal")
 @unique(customer, number)
 @check(issued_at <= due_at, name: "notas_datas")
 entity Invoice {
-  @primary id: Long;
+  id: Long @primary;
   number: Int;
   issued_at: Date;
   due_at: Date;
-  @column("cliente_ref") customer: Customer;
-  @min(0) total: Decimal;
+  customer: Customer @column("cliente_ref");
+  total: Decimal @min(0);
 }
 create @primary(invoice, position)
 entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 
 create module authoring;
 
-create entity User { @primary id: Int; name: String; }
-create entity Post { @primary id: Int; writer: User; editor: User?; title: String; }
-create entity Team { @primary id: Int; }
-create entity Job { @primary id: Int; assignee: Team; reviewer: Team; }
-create entity Folder { @primary id: Int; name: String; parent: Folder?; previous: Folder?; }
-create entity Shelf { @primary id: Int; }
+create entity User { id: Int @primary; name: String; }
+create entity Post { id: Int @primary; writer: User; editor: User?; title: String; }
+create entity Team { id: Int @primary; }
+create entity Job { id: Int @primary; assignee: Team; reviewer: Team; }
+create entity Folder { id: Int @primary; name: String; parent: Folder?; previous: Folder?; }
+create entity Shelf { id: Int @primary; }
 create @unique(shelf, code)
-entity Label { @primary id: Int; code: String; text: String; note: String?; shelf: Shelf; }
+entity Label { id: Int @primary; code: String; text: String; note: String?; shelf: Shelf; }
 create @primary(shelf, number)
 entity Slot { number: Int; text: String; shelf: Shelf; }
 
 create module bounds;
 
 create entity Shift {
-  @primary id: Int;
-  @min("2020-01-01") @max_exclusive("2030-01-01") day: Date;
-  @range("08:00:00", "18:00:00") starts: Time;
+  id: Int @primary;
+  day: Date @min("2020-01-01") @max_exclusive("2030-01-01");
+  starts: Time @range("08:00:00", "18:00:00");
 }
-create entity Break { @primary id: Int; @max("18:00:00.500") ends: Time; }
+create entity Break { id: Int @primary; ends: Time @max("18:00:00.500"); }
 create @check(drift > -2.5e-3 && drift < 1E2)
 entity Reading {
-  @primary id: Int;
-  @range(-1.5E+3, 1e3) level: Double;
-  @max(1e3) visits: Int;
-  @max(1.5e2) price: Decimal;
+  id: Int @primary;
+  level: Double @range(-1.5E+3, 1e3);
+  visits: Int @max(1e3);
+  price: Decimal @max(1.5e2);
   drift: Float;
 }
 
 create module calendar;
 
-create entity Host { @primary id: Int; since: DateTime; }
-create entity Meeting { @primary id: Int; at: DateTime; host: Host; }
+create entity Host { id: Int @primary; since: DateTime; }
+create entity Meeting { id: Int @primary; at: DateTime; host: Host; }
 create @check(starts < ends && ends <= "2030-01-01T00:00:00-03:00")
-entity Booking { @primary id: Int; @min("2024-01-01T00:00:00Z") starts: DateTime; ends: DateTime; }
-create entity Reminder { @primary id: Int; due: DateTime?; copied: DateTime?; }
+entity Booking { id: Int @primary; starts: DateTime @min("2024-01-01T00:00:00Z"); ends: DateTime; }
+create entity Reminder { id: Int @primary; due: DateTime?; copied: DateTime?; }
 
 create module catalog;
 
-create entity Widget { @primary id: Uuid; name: String; quantity: Int; }
-create entity Author { @primary id: Uuid; name: String; }
-create entity Article { @primary id: Uuid; title: String; writer: Author; }
-create entity Tag { @primary id: Uuid; label: String; article: Article; }
-create entity Document { @primary id: Uuid; data: Json; }
+create entity Widget { id: Uuid @primary; name: String; quantity: Int; }
+create entity Author { id: Uuid @primary; name: String; }
+create entity Article { id: Uuid @primary; title: String; writer: Author; }
+create entity Tag { id: Uuid @primary; label: String; article: Article; }
+create entity Document { id: Uuid @primary; data: Json; }
 create entity Account {
-  @primary id: Uuid;
-  @unique(name: "accounts_email_key") @max_length(10) email: String;
+  id: Uuid @primary;
+  email: String @unique(name: "accounts_email_key") @max_length(10);
 }
-create entity Batch { @primary id: Uuid; name: String; }
+create entity Batch { id: Uuid @primary; name: String; }
 create entity Memo {
-  @primary id: Uuid;
+  id: Uuid @primary;
   batch: Batch;
   data: Json;
   raw: JsonText;
   maybe_raw: JsonText?;
 }
-create entity Label { @primary id: Uuid; batch: Batch; @column("label_text") text: String; }
-create entity Section { @primary id: Uuid; title: String; parent: Section?; }
-create entity Company { @primary id: Uuid; name: String; }
-create entity Inspector { @primary id: Uuid; name: String; level: Int; company: Company; }
+create entity Label { id: Uuid @primary; batch: Batch; text: String @column("label_text"); }
+create entity Section { id: Uuid @primary; title: String; parent: Section?; }
+create entity Company { id: Uuid @primary; name: String; }
+create entity Inspector { id: Uuid @primary; name: String; level: Int; company: Company; }
 create entity Sample {
-  @primary id: Uuid;
+  id: Uuid @primary;
   batch: Batch;
   inspector: Inspector?;
   inspector_company: Company?;
@@ -126,7 +126,7 @@ create entity Sample {
   maybe_document: Json?;
 }
 create entity Ticket {
-  @primary id: Uuid;
+  id: Uuid @primary;
   title: String;
   status: String;
   priority: Int;
@@ -136,13 +136,13 @@ create entity Ticket {
   note: String?;
   owner: Author?;
 }
-create entity Crate { @primary id: Uuid; name: String; rank: Int?; }
-create entity CrateItem { @primary id: Uuid; label: String; crate: Crate; }
+create entity Crate { id: Uuid @primary; name: String; rank: Int?; }
+create entity CrateItem { id: Uuid @primary; label: String; crate: Crate; }
 
 create module clock;
 
 create entity Lease {
-  @primary id: Int;
+  id: Int @primary;
   expires_at: DateTime;
   stamp: DateTime;
   seen_at: DateTime?;
@@ -152,7 +152,7 @@ create entity Lease {
 create module compare;
 
 create entity Sample {
-  @primary id: Int;
+  id: Int @primary;
   byte_v: Byte;
   short_v: Short;
   int_v: Int;
@@ -173,138 +173,138 @@ create entity Sample {
 
 create module comparisons;
 
-create entity Tally { @primary id: Int; @min(2.0000000000000000001) pick: Int; }
-create @check(-99999999999999999999 < 1) entity Floor { @primary id: Int; }
-create @check(1.0000000000000000001 > 1) entity Step { @primary id: Int; }
-create @check(99999999999999999999 in [1, 99999999999999999999.0]) entity Choice { @primary id: Int; }
-create @check(99999999999999999999 > 100000000000000000000) entity Ceiling { @primary id: Int; }
+create entity Tally { id: Int @primary; pick: Int @min(2.0000000000000000001); }
+create @check(-99999999999999999999 < 1) entity Floor { id: Int @primary; }
+create @check(1.0000000000000000001 > 1) entity Step { id: Int @primary; }
+create @check(99999999999999999999 in [1, 99999999999999999999.0]) entity Choice { id: Int @primary; }
+create @check(99999999999999999999 > 100000000000000000000) entity Ceiling { id: Int @primary; }
 
 create module composite;
 
-create entity Shelf { @primary id: Int; }
+create entity Shelf { id: Int @primary; }
 create @primary(row, column) @unique(shelf, label)
 entity Slot { row: Int; column: Int; shelf: Shelf; label: String; }
 create @unique(slot_row, slot_column)
-entity Reservation { @primary id: Int; slot_row: Int; slot_column: Int; }
+entity Reservation { id: Int @primary; slot_row: Int; slot_column: Int; }
 
 create module composition;
 
 create @check(created_at <= updated_at)
 entity Publisher {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
-  @default(std::now()) created_at: DateTime;
-  @default("2100-01-01T00:00:00Z") updated_at: DateTime;
-  @concurrency version: Int;
-  @max_length(20) label: String;
+  created_at: DateTime @default(std::now());
+  updated_at: DateTime @default("2100-01-01T00:00:00Z");
+  version: Int @concurrency;
+  label: String @max_length(20);
   balance: Decimal;
 }
 create @unique(publisher, locale)
 entity Title {
-  @max_length(20) label: String;
-  @primary id: Uuid;
+  label: String @max_length(20);
+  id: Uuid @primary;
   publisher: Publisher;
-  @max_length(5) locale: String;
+  locale: String @max_length(5);
 }
 
 create module contacts;
 
 create entity Contact {
-  @primary id: Int;
-  @regex("^a'+$") @unique mail: String;
-  @regex("^[0-9]+$", name: "phone_digits") phone: String?;
-  @range(0, 120) age: Int;
+  id: Int @primary;
+  mail: String @regex("^a'+$") @unique;
+  phone: String? @regex("^[0-9]+$", name: "phone_digits");
+  age: Int @range(0, 120);
 }
 
 create module crm;
 
-create entity Customer { @primary id: Uuid; name: String; tier: Int; }
-create entity Order { @primary id: Uuid; customer: Customer; }
+create entity Customer { id: Uuid @primary; name: String; tier: Int; }
+create entity Order { id: Uuid @primary; customer: Customer; }
 
 create module defaults;
 
 create entity Entry {
-  @primary @generated id: Long;
-  @default("open") status: String;
-  @default("it's
-'two' \\ lines") note: String;
-  @default("x") letter: Char;
-  @default(200) tiny: Byte;
-  @default(-3) small: Short;
-  @default(5) qty: Int;
-  @default(-9223372036854775808) least: Long;
-  @default(0.1) single: Float;
-  @default(2.5) ratio: Double;
-  @default(1.50) price: Decimal;
-  @default(true) flag: Bool;
-  @default("0f8fad5b-d9cb-469f-a165-70867728950e") ref_id: Uuid;
-  @default("2024-01-02T03:04:05.5+01:00") at: DateTime;
-  @default("2024-01-02T03:04:05") local: LocalDateTime;
-  @default("2024-01-02") day: Date;
-  @default("13:45:00") hour: Time;
-  @default("{}") doc: Json;
-  @default("[1,2]") raw: JsonText;
-  @default(std::now()) created_at: DateTime;
-  @default(std::now()) updated_at: DateTime;
-  @default("maybe") tag: String?;
+  id: Long @primary @generated;
+  status: String @default("open");
+  note: String @default("it's
+'two' \\ lines");
+  letter: Char @default("x");
+  tiny: Byte @default(200);
+  small: Short @default(-3);
+  qty: Int @default(5);
+  least: Long @default(-9223372036854775808);
+  single: Float @default(0.1);
+  ratio: Double @default(2.5);
+  price: Decimal @default(1.50);
+  flag: Bool @default(true);
+  ref_id: Uuid @default("0f8fad5b-d9cb-469f-a165-70867728950e");
+  at: DateTime @default("2024-01-02T03:04:05.5+01:00");
+  local: LocalDateTime @default("2024-01-02T03:04:05");
+  day: Date @default("2024-01-02");
+  hour: Time @default("13:45:00");
+  doc: Json @default("{}");
+  raw: JsonText @default("[1,2]");
+  created_at: DateTime @default(std::now());
+  updated_at: DateTime @default(std::now());
+  tag: String? @default("maybe");
   title: String;
 }
-create entity Blank { @primary @generated id: Int; marker: Int; value: String?; }
+create entity Blank { id: Int @primary @generated; marker: Int; value: String?; }
 
-create @schema("depot_data") module depot;
+create module depot @schema("depot_data");
 
 create @table("tb_depositors", schema: "depot_people")
-entity Depositor { @primary id: Int; name: String; }
+entity Depositor { id: Int @primary; name: String; }
 create @table("tb_crates") @unique(owner, code)
 entity Crate {
-  @primary id: Int;
+  id: Int @primary;
   code: String;
-  @column("qty_on_hand") stock: Int;
-  @column("holder_ref") owner: Depositor;
+  stock: Int @column("qty_on_hand");
+  owner: Depositor @column("holder_ref");
 }
 
 create module differential;
 
-create entity Phrase { @primary id: Int; text: String; }
-create entity Ticketing { @primary id: Int; price: Decimal; code: String; }
-create entity Magnitude { @primary id: Int; d: Decimal; e: Decimal; }
-create entity Tally { @primary id: Int; u8: Byte; n: Int; l: Long; d: Decimal; }
+create entity Phrase { id: Int @primary; text: String; }
+create entity Ticketing { id: Int @primary; price: Decimal; code: String; }
+create entity Magnitude { id: Int @primary; d: Decimal; e: Decimal; }
+create entity Tally { id: Int @primary; u8: Byte; n: Int; l: Long; d: Decimal; }
 create @check(allowed > (used))
 entity Quota {
-  @primary id: Int;
+  id: Int @primary;
   used: Int;
   allowed: Decimal;
-  @min(1.00000000000000000001) floor: Int;
-  @max(4.99999999999999999999) ceiling: Int;
-  @range(0.99999999999999999999, 3.00000000000000000001) level: Int;
+  floor: Int @min(1.00000000000000000001);
+  ceiling: Int @max(4.99999999999999999999);
+  level: Int @range(0.99999999999999999999, 3.00000000000000000001);
 }
-create entity Gauge { @primary id: Int; n: Int; l: Long; f: Float; g: Double; }
+create entity Gauge { id: Int @primary; n: Int; l: Long; f: Float; g: Double; }
 create @check(((n)) == f && (l) == g)
-entity Bound { @primary id: Int; n: Int; f: Float; l: Long; g: Double; }
+entity Bound { id: Int @primary; n: Int; f: Float; l: Long; g: Double; }
 create entity Probe {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   d: Decimal;
   text: String;
   mark: Char;
   hits: Int;
 }
-create entity Counted { @primary id: Int; text: String; n: Int; price: Decimal; }
+create entity Counted { id: Int @primary; text: String; n: Int; price: Decimal; }
 
 create module documents;
 
 create @check(body != "{\"banned\": true, \"why\": \"it's a test\"}")
 entity Paper {
-  @primary id: Int;
+  id: Int @primary;
   body: Json;
   spare: Json?;
-  @default("{\"kind\": \"it's new\"}") stamp: Json;
+  stamp: Json @default("{\"kind\": \"it's new\"}");
 }
 
 create module edge;
 
 create entity Reading {
-  @primary id: Int;
+  id: Int @primary;
   text: String;
   single: Float;
   wide: Double;
@@ -314,7 +314,7 @@ create entity Reading {
 create module formats;
 
 create entity Reading {
-  @primary id: Int;
+  id: Int @primary;
   amount: Decimal?;
   key: Uuid?;
   at: DateTime?;
@@ -322,17 +322,17 @@ create entity Reading {
   hour: Time?;
   local: LocalDateTime?;
 }
-create entity Owner { @primary id: Uuid; }
-create entity Pet { @primary id: Int; owner: Owner; }
+create entity Owner { id: Uuid @primary; }
+create entity Pet { id: Int @primary; owner: Owner; }
 
 create module gauge;
 
 create entity Gauge {
-  @primary id: Int;
+  id: Int @primary;
   n: Byte;
   spare: Byte?;
-  @one_of(1, 2, 3) level: Byte;
-  @one_of("a", "b") grade: Char;
+  level: Byte @one_of(1, 2, 3);
+  grade: Char @one_of("a", "b");
 }
 
 create module guards;
@@ -345,14 +345,14 @@ create @check(n > 1 && (m < 2 || !b), name: "guarded_flag")
 @check(~m + big == 0 && ~m + d > 97.0, name: "guarded_complement")
 @check(+price > 0 && +price < 500 && +1.5 >= price && +m < price && ~m < price, name: "guarded_plus")
 entity Guarded {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   m: Int;
   d: Double;
   big: Long;
   price: Decimal;
-  @one_of("a
-b", "c") s: String;
+  s: String @one_of("a
+b", "c");
   b: Bool;
   day: Date;
   version: Char;
@@ -360,29 +360,29 @@ b", "c") s: String;
 
 create module held;
 
-create entity Item { @primary id: Int; n: Int; s: String; price: Decimal; }
+create entity Item { id: Int @primary; n: Int; s: String; price: Decimal; }
 
 create module ledger;
 
 create entity Account {
-  @primary id: Int;
+  id: Int @primary;
   debit: Int;
   credit: Int;
-  @unique code: String?;
-  @unique rate: Decimal?;
+  code: String? @unique;
+  rate: Decimal? @unique;
   memo: String?;
 }
 
 create module lib;
 
-create entity Author { @primary id: Int; name: String; }
-create entity Book { @primary id: Int; title: String; author: Author; }
+create entity Author { id: Int @primary; name: String; }
+create entity Book { id: Int @primary; title: String; author: Author; }
 
 create module library;
 
-create entity Author { @primary id: Int; name: String; }
+create entity Author { id: Int @primary; name: String; }
 create entity Book {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
   subtitle: String?;
   initial: Char;
@@ -392,20 +392,20 @@ create entity Book {
   author: Author;
   editor: Author?;
 }
-create entity Note { @primary id: Int; body: String; book: Book; }
+create entity Note { id: Int @primary; body: String; book: Book; }
 
 create module longnames;
 
-create entity Person { @primary id: Int; }
+create entity Person { id: Int @primary; }
 create entity OrganizationMembershipInvitationAuditLog {
-  @primary id: Int;
+  id: Int @primary;
   approving_manager_primary: Person?;
   approving_manager_secondary: Person?;
 }
 create entity OrganizationMembershipInvitationRevocation {
-  @primary id: Int;
-  @unique @min(0) approving_manager_primary_code: Int;
-  @unique @min(0) approving_manager_secondary_code: Int;
+  id: Int @primary;
+  approving_manager_primary_code: Int @unique @min(0);
+  approving_manager_secondary_code: Int @unique @min(0);
 }
 create @primary(invitation, attempt)
 entity OrganizationMembershipInvitationRevocationAuditTrailEntryRecord {
@@ -413,12 +413,12 @@ entity OrganizationMembershipInvitationRevocationAuditTrailEntryRecord {
   attempt: Int;
 }
 create @table("organization_membership_invitation_revocation_longest_table_abc")
-entity LongestTable { @primary id: Int; }
+entity LongestTable { id: Int @primary; }
 
 create module moments;
 
 create entity Moment {
-  @primary id: Int;
+  id: Int @primary;
   key: Uuid;
   at: DateTime;
   wall: LocalDateTime;
@@ -427,101 +427,101 @@ create entity Moment {
   ticket: Uuid;
   seen: Date?;
 }
-create entity Note { @primary id: Int; moment: Moment; }
-create entity Owner { @primary id: Uuid; }
-create entity Pet { @primary id: Int; owner: Owner; born: Date?; }
-create entity Era { @primary id: Int; at: DateTime; wall: LocalDateTime; day: Date; }
+create entity Note { id: Int @primary; moment: Moment; }
+create entity Owner { id: Uuid @primary; }
+create entity Pet { id: Int @primary; owner: Owner; born: Date?; }
+create entity Era { id: Int @primary; at: DateTime; wall: LocalDateTime; day: Date; }
 
 create module money;
 
-create entity Product { @primary id: Int; price: Decimal; stock: Int; }
-create entity Item { @primary id: Int; product: Product; cost: Decimal; }
-create entity Tariff { @primary id: Decimal; label: String; }
-create entity Rate { @primary id: Int; tariff: Tariff; }
-create entity Ledger { @primary id: Int; @unique amount: Decimal; }
+create entity Product { id: Int @primary; price: Decimal; stock: Int; }
+create entity Item { id: Int @primary; product: Product; cost: Decimal; }
+create entity Tariff { id: Decimal @primary; label: String; }
+create entity Rate { id: Int @primary; tariff: Tariff; }
+create entity Ledger { id: Int @primary; amount: Decimal @unique; }
 create @check(used <= ceiling && used != 7.0 && large > 0.1234567890123456789)
 entity Limit {
-  @primary id: Int;
-  @range(0, 100) share: Decimal;
-  @max(12345678901234567890.5) large: Decimal;
+  id: Int @primary;
+  share: Decimal @range(0, 100);
+  large: Decimal @max(12345678901234567890.5);
   used: Decimal;
   ceiling: Decimal;
 }
 create @check(balance >= -12345678901234567.89 && balance < -5)
-entity Debt { @primary id: Int; balance: Decimal; }
+entity Debt { id: Int @primary; balance: Decimal; }
 create @check(total < 12345678901234567890)
-entity Budget { @primary id: Int; total: Decimal; spent: Decimal; }
+entity Budget { id: Int @primary; total: Decimal; spent: Decimal; }
 
 create module a;
 
-create entity B_C { @primary id: Int; label: String; }
-create entity Keeper { @primary id: Int; item: B_C; }
+create entity B_C { id: Int @primary; label: String; }
+create entity Keeper { id: Int @primary; item: B_C; }
 
 create module a_b;
 
-create entity C { @primary id: Int; label: String; }
-create entity Holder { @primary id: Int; item: C; }
-create @table("dot.ted") entity Dotted { @primary id: Int; label: String; }
+create entity C { id: Int @primary; label: String; }
+create entity Holder { id: Int @primary; item: C; }
+create @table("dot.ted") entity Dotted { id: Int @primary; label: String; }
 
 create module nesting;
 
 # The condition of nesting.goql: the same comparison, five hundred times.
 create @check(n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0 && n >= 0)
-entity Probe { @primary id: Int; n: Int; price: Decimal; name: String; }
+entity Probe { id: Int @primary; n: Int; price: Decimal; name: String; }
 
 create module numbering;
 
 create entity Ticket {
-  @primary @generated id: Long;
+  id: Long @primary @generated;
   title: String;
-  @unique code: String?;
+  code: String? @unique;
 }
-create entity Remark { @primary @generated id: Int; ticket: Ticket; body: String; }
+create entity Remark { id: Int @primary @generated; ticket: Ticket; body: String; }
 create @primary(number, name: "badge_key")
-entity Badge { @generated number: Short; holder: String; }
+entity Badge { number: Short @generated; holder: String; }
 
 create module ordered;
 
-create entity Maker { @primary id: Int; name: String; }
+create entity Maker { id: Int @primary; name: String; }
 create entity Piece {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
   note: String?;
-  @unique code: String;
+  code: String @unique;
   pages: Int;
   maker: Maker;
   editor: Maker?;
 }
-create entity Mark { @primary id: Int; label: String; piece: Piece; }
+create entity Mark { id: Int @primary; label: String; piece: Piece; }
 
-create @schema("public") module outlet;
+create module outlet @schema("public");
 
 create @table("tb_buyers", schema: "legacy")
-entity Buyer { @primary id: Int; @unique name: String; }
+entity Buyer { id: Int @primary; name: String @unique; }
 create @table("tb_purchases")
-entity Purchase { @primary id: Int; label: String; buyer: Buyer; }
-create entity Jotting { @primary id: Int; body: String; }
+entity Purchase { id: Int @primary; label: String; buyer: Buyer; }
+create entity Jotting { id: Int @primary; body: String; }
 
 create module press;
 
 create @table("press_authors")
-entity Author { @primary @column("author_key") id: Int; name: String; }
+entity Author { id: Int @primary @column("author_key"); name: String; }
 create @table("press_desks")
-entity Desk { @primary id: Int; label: String; }
+entity Desk { id: Int @primary; label: String; }
 create @table("press_posts") @unique(writer, title) @check(writer != desk)
 entity Post {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
-  @column("author_ref") writer: Author;
-  @column("DeskKey") desk: Desk?;
+  writer: Author @column("author_ref");
+  desk: Desk? @column("DeskKey");
 }
 
 create module quoting;
 
-create entity Quote { @primary id: Long; customer: String; }
-create entity Product { @primary id: Long; name: String; }
+create entity Quote { id: Long @primary; customer: String; }
+create entity Product { id: Long @primary; name: String; }
 create entity QuoteLine {
-  @primary id: Long;
+  id: Long @primary;
   quote: Quote;
   position: Int;
   rank: Int;
@@ -535,7 +535,7 @@ entity QuoteStep { quote: Quote; number: Int; label: String; }
 create @unique(quote, code) @unique(tier, quote) @unique(quote, day) @unique(quote, stamp)
 @unique(quote, token) @unique(quote, rate) @unique(quote, letter)
 entity Discount {
-  @primary id: Long;
+  id: Long @primary;
   quote: Quote;
   code: String;
   tier: Int;
@@ -547,50 +547,50 @@ entity Discount {
   amount: Decimal;
 }
 create @unique(quote, on)
-entity Switch { @primary id: Long; quote: Quote; on: Bool; label: String; }
-create entity QuoteNote { @primary id: Long; quote: Quote; text: String; }
-create entity Topic { @primary id: Long; parent: Topic?; position: Int; title: String; }
+entity Switch { id: Long @primary; quote: Quote; on: Bool; label: String; }
+create entity QuoteNote { id: Long @primary; quote: Quote; text: String; }
+create entity Topic { id: Long @primary; parent: Topic?; position: Int; title: String; }
 
 create module refs;
 
-create entity Team { @primary id: Int; captain: Player?; }
-create entity Player { @primary id: Int; team: Team; }
-create entity Node { @primary id: Int; parent: Node?; }
+create entity Team { id: Int @primary; captain: Player?; }
+create entity Player { id: Int @primary; team: Team; }
+create entity Node { id: Int @primary; parent: Node?; }
 create @primary(code) entity Country { code: Int; name: String?; }
-create entity City { @primary id: Int; country: Country; }
-create entity Region { @primary @column("region_key") id: Int; }
-create entity Store { @primary id: Int; region: Region?; }
+create entity City { id: Int @primary; country: Country; }
+create entity Region { id: Int @primary @column("region_key"); }
+create entity Store { id: Int @primary; region: Region?; }
 
 create module sales;
 
-create entity Customer { @primary id: Int; name: String; }
-create entity Order { @primary id: Int; customer: Customer; }
+create entity Customer { id: Int @primary; name: String; }
+create entity Order { id: Int @primary; customer: Customer; }
 
 create module shelf;
 
 create @table("tbl_writers")
 entity Writer {
-  @primary @column("writer_pk") id: Int;
-  @column("full_name") @unique name: String;
+  id: Int @primary @column("writer_pk");
+  name: String @column("full_name") @unique;
 }
 create @table("tbl_works")
-entity Work { @primary id: Int; title: String; writer: Writer; }
+entity Work { id: Int @primary; title: String; writer: Writer; }
 
 create module shop;
 
-create entity Product { @primary id: Int; name: String; stock: Int; }
-create entity Review { @primary id: Int; product: Product; stars: Int; }
+create entity Product { id: Int @primary; name: String; stock: Int; }
+create entity Review { id: Int @primary; product: Product; stars: Int; }
 
 create module store;
 
 create entity Customer {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   limit: Decimal;
   rank: Int?;
 }
 create entity Order {
-  @primary id: Int;
+  id: Int @primary;
   customer: Customer;
   total: Decimal;
   quantity: Int;
@@ -599,7 +599,7 @@ create entity Order {
   weight: Double?;
 }
 create entity Product {
-  @primary id: Int;
+  id: Int @primary;
   code: String;
   price: Decimal;
 }
@@ -610,16 +610,16 @@ entity Slot {
   label: String;
 }
 create entity Zone {
-  @primary id: Int;
+  id: Int @primary;
   code: String;
   top: Decimal;
 }
 create entity Account {
-  @primary id: Int;
+  id: Int @primary;
   zone: Zone;
 }
 create entity Ticket {
-  @primary id: Int;
+  id: Int @primary;
   account: Account;
   total: Decimal;
   quantity: Int;
@@ -628,7 +628,7 @@ create entity Ticket {
 create module tally;
 
 create entity Tally {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   label: String;
   note: String?;
@@ -639,19 +639,19 @@ create module twice;
 
 create @unique(code) @check(guests > 0) @check(guests < 10, name: "small_party")
 entity Booking {
-  @primary id: Int;
-  @check(nights > 0) @check(nights < 30, name: "short_stay") nights: Int;
+  id: Int @primary;
+  nights: Int @check(nights > 0) @check(nights < 30, name: "short_stay");
   guests: Int;
-  @unique code: Int;
+  code: Int @unique;
 }
-create entity Pass { @primary(name: "pass_identity") id: Int; }
-create entity Ticket { @primary @unique id: Int; }
+create entity Pass { id: Int @primary(name: "pass_identity"); }
+create entity Ticket { id: Int @primary @unique; }
 create @check(row > 0, name: "seat_row") @check(row < 9, name: "seat_check")
-entity Seat { @primary @unique(name: "seat_identity") id: Int; row: Int; }
+entity Seat { id: Int @primary @unique(name: "seat_identity"); row: Int; }
 create @check(amount > 0, name: "positive")
-entity Purchase { @primary id: Int; amount: Int; }
+entity Purchase { id: Int @primary; amount: Int; }
 create @check(amount > 0, name: "positive")
-entity Refund { @primary id: Int; amount: Int; }
+entity Refund { id: Int @primary; amount: Int; }
 
 create module twin;
 
@@ -665,7 +665,7 @@ entity Latter { id: Int; code: String; }
 create module typed;
 
 create entity Sample {
-  @primary id: Uuid;
+  id: Uuid @primary;
   text: String;
   letter: Char;
   tiny: Byte;
@@ -685,74 +685,73 @@ create entity Sample {
 }
 create @check(model != "0000000c-0000-0000-0000-00000000000d")
 entity Device {
-  @primary id: Uuid;
-  @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d")
-  model: Uuid;
+  id: Uuid @primary;
+  model: Uuid @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d");
 }
 create entity Horizon {
-  @primary id: Int;
-  @max("9999-12-31T23:59:59.9999999Z") at_most: DateTime?;
-  @max("9999-12-31T23:59:59.9999999") wall_at_most: LocalDateTime?;
-  @max_exclusive("9999-12-31T23:59:59.999999Z") below: DateTime?;
-  @max_exclusive("9999-12-31T23:59:59.999999") wall_below: LocalDateTime?;
-  @check(checked >= "9999-12-31T23:59:59.999999Z") checked: DateTime?;
-  @one_of("9999-12-31T23:59:59.999999") wall_chosen: LocalDateTime?;
+  id: Int @primary;
+  at_most: DateTime? @max("9999-12-31T23:59:59.9999999Z");
+  wall_at_most: LocalDateTime? @max("9999-12-31T23:59:59.9999999");
+  below: DateTime? @max_exclusive("9999-12-31T23:59:59.999999Z");
+  wall_below: LocalDateTime? @max_exclusive("9999-12-31T23:59:59.999999");
+  checked: DateTime? @check(checked >= "9999-12-31T23:59:59.999999Z");
+  wall_chosen: LocalDateTime? @one_of("9999-12-31T23:59:59.999999");
 }
 create entity Term {
-  @primary id: Int;
-  @min("2024-01-01") @max("2030-12-31") starts: Date?;
-  @min_exclusive("2024-01-01") @max_exclusive("2030-12-31") inside: Date?;
-  @range("08:00", "18:00:00.5") opens: Time?;
-  @one_of("2024-01-02", "2024-01-03") day: Date?;
-  @one_of("10:00", "11:30:00.25") hour: Time?;
-  @check(noon == "12:00") noon: Time?;
+  id: Int @primary;
+  starts: Date? @min("2024-01-01") @max("2030-12-31");
+  inside: Date? @min_exclusive("2024-01-01") @max_exclusive("2030-12-31");
+  opens: Time? @range("08:00", "18:00:00.5");
+  day: Date? @one_of("2024-01-02", "2024-01-03");
+  hour: Time? @one_of("10:00", "11:30:00.25");
+  noon: Time? @check(noon == "12:00");
 }
 create entity Dawn {
-  @primary id: Int;
-  @min("0001-01-01T00:00:00Z") at_least: DateTime?;
-  @min("0001-01-01T00:00:00") wall_at_least: LocalDateTime?;
-  @min("0001-01-01") day_at_least: Date?;
-  @max("9999-12-31") day_at_most: Date?;
-  @min_exclusive("0001-01-01T00:00:00Z") above: DateTime?;
-  @min_exclusive("0001-01-01T00:00:00") wall_above: LocalDateTime?;
-  @min_exclusive("0001-01-01") day_above: Date?;
-  @max_exclusive("9999-12-31") day_below: Date?;
+  id: Int @primary;
+  at_least: DateTime? @min("0001-01-01T00:00:00Z");
+  wall_at_least: LocalDateTime? @min("0001-01-01T00:00:00");
+  day_at_least: Date? @min("0001-01-01");
+  day_at_most: Date? @max("9999-12-31");
+  above: DateTime? @min_exclusive("0001-01-01T00:00:00Z");
+  wall_above: LocalDateTime? @min_exclusive("0001-01-01T00:00:00");
+  day_above: Date? @min_exclusive("0001-01-01");
+  day_below: Date? @max_exclusive("9999-12-31");
 }
 create entity Gauge {
-  @primary id: Int;
-  @range(-5, -1) level: Int;
-  @min_exclusive(-0.5) ratio: Double;
-  @max(-1.25) balance: Decimal;
-  @one_of(-1, -2) pick: Int;
+  id: Int @primary;
+  level: Int @range(-5, -1);
+  ratio: Double @min_exclusive(-0.5);
+  balance: Decimal @max(-1.25);
+  pick: Int @one_of(-1, -2);
 }
 create entity Shift {
-  @primary id: Int;
-  @max("23:59:59.9999999") at_most: Time?;
-  @max_exclusive("23:59:59.9999999") below: Time?;
-  @min_exclusive("10:00:00.5") above: Time?;
-  @one_of("11:30:00.25", "12:00") chosen: Time?;
+  id: Int @primary;
+  at_most: Time? @max("23:59:59.9999999");
+  below: Time? @max_exclusive("23:59:59.9999999");
+  above: Time? @min_exclusive("10:00:00.5");
+  chosen: Time? @one_of("11:30:00.25", "12:00");
 }
 
 create module stockroom;
 
 create entity Product {
-  @primary id: Int;
-  @unique name: String;
+  id: Int @primary;
+  name: String @unique;
   unit_price: Decimal;
   units_in_stock: Int;
   note: String?;
   touched: DateTime?;
 }
-create entity Warehouse { @primary id: Int; city: String; }
+create entity Warehouse { id: Int @primary; city: String; }
 create @unique(warehouse, code)
-entity Shelf { @primary id: Int; warehouse: Warehouse; code: String; quantity: Int; }
-create entity Tally { @primary name: String; hits: Int; total: Decimal; label: String; }
-create entity Document { @primary id: Int; body: String; @concurrency version: Int; }
+entity Shelf { id: Int @primary; warehouse: Warehouse; code: String; quantity: Int; }
+create entity Tally { name: String @primary; hits: Int; total: Decimal; label: String; }
+create entity Document { id: Int @primary; body: String; version: Int @concurrency; }
 
 create module warehouse;
 
 create entity Bin {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   stock: Int;
   reserved: Int?;
@@ -767,58 +766,58 @@ create entity Bin {
 
 create module widening;
 
-create @check(a * b > 0) entity ByteProduct { @primary id: Int; a: Byte; b: Byte; }
-create @check(a * b > 0) entity ShortProduct { @primary id: Int; a: Short; b: Short; }
-create @check(-s > 0) entity ShortNegation { @primary id: Int; s: Short; }
-create @check(s + s > 0) entity ShortSum { @primary id: Int; s: Short; }
-create @check(big < 2000000000 * 2) entity LongBound { @primary id: Int; big: Long; }
-create @check(x < 2000000000 * 2) entity DoubleBound { @primary id: Int; x: Double; }
-create @check(n > (-2147483647 - 1) % -1) entity Remainder { @primary id: Int; n: Int; }
-create @check(big > -(2147483648) - 1) entity BelowInt { @primary id: Int; big: Long; }
-create entity Computed { @primary id: Int; s: Short; big: Long; d: Double; price: Decimal; }
-create @check(n + 0.0 == 9007199254740992.0) entity LongFraction { @primary id: Int; n: Long; }
-create @check(x == 0.1 + 0.2) entity DoubleSum { @primary id: Int; x: Double; }
-create @check(count + 1 == ratio) entity FloatNext { @primary id: Int; count: Int; ratio: Float; }
-create @check(price >= count + 1) entity PriceAbove { @primary id: Int; count: Int; price: Decimal; }
+create @check(a * b > 0) entity ByteProduct { id: Int @primary; a: Byte; b: Byte; }
+create @check(a * b > 0) entity ShortProduct { id: Int @primary; a: Short; b: Short; }
+create @check(-s > 0) entity ShortNegation { id: Int @primary; s: Short; }
+create @check(s + s > 0) entity ShortSum { id: Int @primary; s: Short; }
+create @check(big < 2000000000 * 2) entity LongBound { id: Int @primary; big: Long; }
+create @check(x < 2000000000 * 2) entity DoubleBound { id: Int @primary; x: Double; }
+create @check(n > (-2147483647 - 1) % -1) entity Remainder { id: Int @primary; n: Int; }
+create @check(big > -(2147483648) - 1) entity BelowInt { id: Int @primary; big: Long; }
+create entity Computed { id: Int @primary; s: Short; big: Long; d: Double; price: Decimal; }
+create @check(n + 0.0 == 9007199254740992.0) entity LongFraction { id: Int @primary; n: Long; }
+create @check(x == 0.1 + 0.2) entity DoubleSum { id: Int @primary; x: Double; }
+create @check(count + 1 == ratio) entity FloatNext { id: Int @primary; count: Int; ratio: Float; }
+create @check(price >= count + 1) entity PriceAbove { id: Int @primary; count: Int; price: Decimal; }
 
 create module words;
 
-create entity Word { @primary id: Int; text: String; }
+create entity Word { id: Int @primary; text: String; }
 
 create module positions;
 
 create entity Invoice {
-  @primary id: Int;
-  @default(0) touches: Int;
+  id: Int @primary;
+  touches: Int @default(0);
 }
 
 create entity InvoiceLine {
   position: Int;
-  @primary @generated id: Long;
+  id: Long @primary @generated;
   invoice: Invoice;
   text: String;
 }
 
 create entity Note {
-  @primary id: Int;
-  @column("of_invoice") invoice: Invoice?;
-  @column("seq_no") seq: Short;
+  id: Int @primary;
+  invoice: Invoice? @column("of_invoice");
+  seq: Short @column("seq_no");
   text: String;
 }
 
 create entity Draft {
-  @primary id: Int;
+  id: Int @primary;
   invoice_number: Int?;
 }
 
 create entity Plan {
-  @primary id: Uuid;
+  id: Uuid @primary;
 }
 
 create @unique(plan, position)
 @unique(plan, name)
 entity Step {
-  @primary id: Int;
+  id: Int @primary;
   plan: Plan;
   position: Long;
   name: String;

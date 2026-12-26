@@ -1,7 +1,7 @@
 module app;
-entity Order { @primary id: Long; items: List<Line>(); }
+entity Order { id: Long @primary; items: List<Line>(); }
 entity Line {
-  @primary id: Long;
+  id: Long @primary;
   order: Order;
   group: Int;
   position: Int;

@@ -1,2 +1,2 @@
 module d;
-@unique(a, ghost) entity E { @primary id: Uuid; a: String; }
+@unique(a, ghost) entity E { id: Uuid @primary; a: String; }

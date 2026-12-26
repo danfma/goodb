@@ -4,7 +4,7 @@ module clock;
 scalar Stamp extending DateTime;
 
 entity Lease {
-  @primary id: Int;
+  id: Int @primary;
   expires_at: DateTime;
   stamp: Stamp;
   seen_at: DateTime?;

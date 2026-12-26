@@ -1,6 +1,6 @@
 module app;
 
-entity Article { @primary id: Uuid; tags: Set<Tag>; }
-entity Tag { @primary id: Uuid; label: String; }
+entity Article { id: Uuid @primary; tags: Set<Tag>; }
+entity Tag { id: Uuid @primary; label: String; }
 
 query articles() { from a in Article select a { tags: { label } } }

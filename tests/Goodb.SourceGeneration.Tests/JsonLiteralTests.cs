@@ -16,7 +16,7 @@ public sealed class JsonLiteralTests
         scalar Payload extending Json;
 
         entity Doc {
-          @primary id: Int;
+          id: Int @primary;
           body: Json;
           spare: Json?;
           wrapped: Payload;
@@ -212,7 +212,7 @@ public sealed class JsonLiteralTests
     [Arguments("""@check("nope" == body)""", "ORM058")]
     public async Task A_check_refuses_another_text(string check, string id)
     {
-        var run = RunOf($"{check} entity Bad {{ @primary id: Int; body: Json; spare: Json?; }}");
+        var run = RunOf($"{check} entity Bad {{ id: Int @primary; body: Json; spare: Json?; }}");
 
         var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
 
@@ -229,13 +229,13 @@ public sealed class JsonLiteralTests
 
     // What a jsonb does not hold is a document all the same, so the author is told of the limit.
     [Test]
-    [Arguments("""@default("nope") body: Json;""", false)]
-    [Arguments("""@default("\"\u0000\"") body: Json;""", true)]
-    [Arguments("""@default("nope") body: JsonText;""", false)]
-    [Arguments("""@default("1e131072") body: Json;""", true)]
+    [Arguments("""body: Json @default("nope");""", false)]
+    [Arguments("""body: Json @default("\"\u0000\"");""", true)]
+    [Arguments("""body: JsonText @default("nope");""", false)]
+    [Arguments("""body: Json @default("1e131072");""", true)]
     public async Task A_default_refuses_another_text(string member, bool isOfABinaryDocument)
     {
-        var run = RunOf($"entity Bad {{ @primary id: Int; {member} }}");
+        var run = RunOf($"entity Bad {{ id: Int @primary; {member} }}");
 
         var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
         var message = diagnostic!.GetMessage(CultureInfo.InvariantCulture);
@@ -260,12 +260,12 @@ public sealed class JsonLiteralTests
             """
             @check(body != "{\"banned\": true}")
             entity Good {
-              @primary id: Int;
-              @default("{\"kind\": \"new\"}") body: Json;
-              @default("\"\\u0000\"") raw: JsonText;
-              @default("1e1000000") big: JsonText;
-              @one_of("{\"a\": 1}", "[\"x\"]") picked: Json;
-              @default("\"say \u0022hi\u0022,\n\"") quoted: Json;
+              id: Int @primary;
+              body: Json @default("{\"kind\": \"new\"}");
+              raw: JsonText @default("\"\\u0000\"");
+              big: JsonText @default("1e1000000");
+              picked: Json @one_of("{\"a\": 1}", "[\"x\"]");
+              quoted: Json @default("\"say \u0022hi\u0022,\n\"");
             }
             """
         );

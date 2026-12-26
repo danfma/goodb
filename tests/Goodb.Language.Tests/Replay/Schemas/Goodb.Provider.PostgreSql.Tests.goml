@@ -1,8 +1,8 @@
 create module catalog;
 
-create entity Widget { @primary id: Uuid; name: String; quantity: Int; }
-create entity Account { @primary id: Uuid; balance: Int; @concurrency version: Int; }
-create entity StockItem { @primary id: Uuid; itemName: String; }
-create entity Document { @primary id: Uuid; data: Json; }
-create entity Author { @primary id: Uuid; name: String; }
-create entity Article { @primary id: Uuid; title: String; writer: Author; }
+create entity Widget { id: Uuid @primary; name: String; quantity: Int; }
+create entity Account { id: Uuid @primary; balance: Int; version: Int @concurrency; }
+create entity StockItem { id: Uuid @primary; itemName: String; }
+create entity Document { id: Uuid @primary; data: Json; }
+create entity Author { id: Uuid @primary; name: String; }
+create entity Article { id: Uuid @primary; title: String; writer: Author; }

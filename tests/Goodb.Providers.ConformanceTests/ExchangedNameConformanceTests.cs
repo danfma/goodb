@@ -63,9 +63,9 @@ public sealed class ExchangedNameConformanceTests
     }
 
     private static string Tables(string first, string second) =>
-        $"module app; @table(\"{first}\") entity First {{ @primary id: Int; }} "
-        + $"@table(\"{second}\") entity Second {{ @primary id: Int; }}";
+        $"module app; @table(\"{first}\") entity First {{ id: Int @primary; }} "
+        + $"@table(\"{second}\") entity Second {{ id: Int @primary; }}";
 
     private static string Module(string module, string schema) =>
-        $"@schema(\"{schema}\") module {module}; entity Item {{ @primary id: Int; }}";
+        $"module {module} @schema(\"{schema}\"); entity Item {{ id: Int @primary; }}";
 }

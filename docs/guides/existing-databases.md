@@ -13,16 +13,16 @@ module shelf;
 
 @table("tbl_writers")
 entity Writer {
-  @primary @column("writer_pk") id: Int;
-  @column("full_name") name: String;
+  id: Int @primary @column("writer_pk");
+  name: String @column("full_name");
   works: Set<Work>;
 }
 
 @table("tbl_works")
 entity Work {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
-  @column("author_ref") writer: Writer;
+  writer: Writer @column("author_ref");
 }
 ```
 
@@ -43,23 +43,22 @@ table is `"tbl_works"`, and an entity without `@table` is `"shelf.work"`
 The PostgreSQL schema can be named too, for the module or for one table:
 
 ```goql
-@schema("public")
-module sales;
+module sales @schema("public");
 
 @table("tb_customers", schema: "legacy")
 entity Customer {
-  @primary id: Int;
+  id: Int @primary;
   orders: Set<Order>;
 }
 
 @table("tb_orders")
 entity Order {
-  @primary id: Int;
+  id: Int @primary;
   customer: Customer;
 }
 
 entity Note {
-  @primary id: Int;
+  id: Int @primary;
 }
 ```
 
@@ -99,7 +98,7 @@ A single reference is one column that holds the key of its target, and needs no 
 filters, shapes and collections join on the columns. Declare the reference with the type of the target and name its column:
 
 ```goql
-@column("author_ref") writer: Writer;
+writer: Writer @column("author_ref");
 ```
 
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.

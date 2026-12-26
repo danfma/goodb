@@ -1,21 +1,20 @@
 // The schema of a small bookshop: annotations, custom scalars, an alias, traits, an abstract entity and collections.
-@schema("bookshop")
-module bookshop;
+module bookshop @schema("bookshop");
 
-@length(2) scalar CountryCode extending String;
-@min(0) @max(100000) scalar Money extending Decimal;
+scalar CountryCode extending String @length(2);
+scalar Money extending Decimal @min(0) @max(100000);
 
 # Another name for a type.
 alias Isbn = String;
 
 # Members that entities reuse through 'extending'. A trait has no table.
-trait Stamped { @default(std::now()) created_at: DateTime; }
-trait Versioned extending Stamped { @concurrency version: Int; }
+trait Stamped { created_at: DateTime @default(std::now()); }
+trait Versioned extending Stamped { version: Int @concurrency; }
 
 /* An abstract entity has no table either: what extends it has its members. */
 abstract entity Party {
-  @primary @generated id: Long;
-  @max_length(120) name: String;
+  id: Long @primary @generated;
+  name: String @max_length(120);
 }
 
 @table("authors")
@@ -25,7 +24,7 @@ entity Author extending Party {
 }
 
 entity Customer extending Party, Stamped {
-  @unique @regex("^[^@]+@[^@]+$") email: String;
+  email: String @unique @regex("^[^@]+@[^@]+$");
   fax: String?;
   orders: List<Order>(order: [placed_at desc, id], owner: customer);
 }
@@ -33,11 +32,11 @@ entity Customer extending Party, Stamped {
 @check(pages > 0, name: "book_has_pages")
 @unique(author, title)
 entity Book extending Versioned {
-  @primary id: Uuid;
-  @unique isbn: Isbn;
-  @column("book_title") @min_length(1) @max_length(200) title: String;
-  @default("draft") @one_of("draft", "published", "retired") status: String;
-  @range(1, 5000) pages: Int;
+  id: Uuid @primary;
+  isbn: Isbn @unique;
+  title: String @column("book_title") @min_length(1) @max_length(200);
+  status: String @default("draft") @one_of("draft", "published", "retired");
+  pages: Int @range(1, 5000);
   price: Money;
   author: Author;
   translator: Author?;
@@ -56,15 +55,15 @@ entity Chapter {
 }
 
 entity Review {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
-  @range(1, 5) rating: Int;
-  @max_length(2000) body: String?;
+  rating: Int @range(1, 5);
+  body: String? @max_length(2000);
 }
 
 @unique(book, language)
 entity Edition {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
   language: String;
   format: Char?;
@@ -81,7 +80,7 @@ entity Edition {
 }
 
 entity Illustration {
-  @primary id: Uuid;
+  id: Uuid @primary;
   book: Book;
   position: Int;
   caption: String;
@@ -89,15 +88,15 @@ entity Illustration {
 
 @unique(customer, placed_at)
 entity Order {
-  @primary id: Uuid;
+  id: Uuid @primary;
   customer: Customer;
   book: Book;
-  @min(1) @max_exclusive(1000) quantity: Int;
-  @min_exclusive(0) total: Money;
+  quantity: Int @min(1) @max_exclusive(1000);
+  total: Money @min_exclusive(0);
   placed_at: DateTime;
 }
 
 entity Coupon {
-  @primary id: Uuid;
-  @unique code: String;
+  id: Uuid @primary;
+  code: String @unique;
 }

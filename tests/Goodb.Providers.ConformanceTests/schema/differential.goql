@@ -3,7 +3,7 @@ module differential;
 # What the differential tests of 025 found. PostgreSQL and SQLite have to answer each unit as C# does.
 
 entity Phrase {
-  @primary id: Int;
+  id: Int @primary;
   text: String;
 }
 
@@ -48,7 +48,7 @@ query phrase_endings(whole: String, count: optional Int) {
 
 # A text comparison or sort key with a Decimal comparison inside it.
 entity Ticketing {
-  @primary id: Int;
+  id: Int @primary;
   price: Decimal;
   code: String;
 }
@@ -135,7 +135,7 @@ mutation delete_picked(x: String) {
 
 # Computed values beyond what a decimal holds, in magnitude or in digits.
 entity Magnitude {
-  @primary id: Int;
+  id: Int @primary;
   d: Decimal;
   e: Decimal;
 }
@@ -182,7 +182,7 @@ mutation delete_tenfold_negative() {
 
 # Whole numbers compared with a Decimal.
 entity Tally {
-  @primary id: Int;
+  id: Int @primary;
   u8: Byte;
   n: Int;
   l: Long;
@@ -282,12 +282,12 @@ mutation delete_tallies(x: Decimal) {
 # The same comparisons in the constraints of the database.
 @check(allowed > (used))
 entity Quota {
-  @primary id: Int;
+  id: Int @primary;
   used: Int;
   allowed: Decimal;
-  @min(1.00000000000000000001) floor: Int;
-  @max(4.99999999999999999999) ceiling: Int;
-  @range(0.99999999999999999999, 3.00000000000000000001) level: Int;
+  floor: Int @min(1.00000000000000000001);
+  ceiling: Int @max(4.99999999999999999999);
+  level: Int @range(0.99999999999999999999, 3.00000000000000000001);
 }
 
 mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: Int, level: Int) {
@@ -303,7 +303,7 @@ mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: In
 
 # Whole numbers compared with real numbers, which C# converts them to first.
 entity Gauge {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   l: Long;
   f: Float;
@@ -406,7 +406,7 @@ query gauges_chosen_is(x: Float) {
 
 @check(((n)) == f && (l) == g)
 entity Bound {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   f: Float;
   l: Long;
@@ -460,7 +460,7 @@ query phrases_keyed_by_nothing_alone() {
 # The same findings in the update of 'on conflict', which writes what 'set' writes. Each unit inserts its row on the
 # first call and changes the stored one on the next.
 entity Probe {
-  @primary id: Int;
+  id: Int @primary;
   n: Int;
   d: Decimal;
   text: String;
@@ -539,7 +539,7 @@ mutation probe_picked(id: Int, x: String) {
 
 # A suffix nested in the argument, or in the text, of a suffix: written once, 12 levels are a short statement.
 entity Counted {
-  @primary id: Int;
+  id: Int @primary;
   text: String;
   n: Int;
   price: Decimal;

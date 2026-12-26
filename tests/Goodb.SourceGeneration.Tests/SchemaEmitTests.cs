@@ -14,16 +14,16 @@ public sealed class SchemaEmitTests
         module app;
 
         entity User {
-          @primary id: Uuid;
+          id: Uuid @primary;
           email: String;
           bio: String?;
           manager: User?;
           posts: Set<Post>;
-          @concurrency version: Int;
+          version: Int @concurrency;
         }
 
         entity Post {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: String;
           author: User;
         }

@@ -14,7 +14,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 public class MigrationRebaseTests
 {
     private const string Shop =
-        "create module shop;\ncreate entity Customer { @primary id: Int; name: String; }\n";
+        "create module shop;\ncreate entity Customer { id: Int @primary; name: String; }\n";
 
     private const string Mobile = "module shop;\nalter entity Customer { add mobile: String?; }\n";
 

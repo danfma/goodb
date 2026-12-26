@@ -14,18 +14,18 @@ public sealed class KeepRestoreDropTests
         create module shop;
 
         create entity Coupon {
-          @primary id: Int;
+          id: Int @primary;
           code: String;
         }
 
         create entity Customer {
-          @primary id: Int;
-          @unique mail: String;
+          id: Int @primary;
+          mail: String @unique;
           phone: String?;
         }
 
         create entity Order {
-          @primary id: Int;
+          id: Int @primary;
           coupon: Coupon;
           customer: Customer;
         }
@@ -67,9 +67,9 @@ public sealed class KeepRestoreDropTests
             create module shop;
             create @unique(phone, mail) @check(phone is not null || mail is not null) @check(id > 0, name: "kept_one")
             entity Customer {
-              @primary id: Int;
-              @check(phone != mail) mail: String?;
-              @min_length(3) phone: String?;
+              id: Int @primary;
+              mail: String? @check(phone != mail);
+              phone: String? @min_length(3);
             }
             """,
             "alter entity Customer { keep phone; }"
@@ -89,9 +89,9 @@ public sealed class KeepRestoreDropTests
             """
             create module shop;
             create entity Customer {
-              @primary id: Int;
-              @default("new") status: String;
-              @concurrency version: Int;
+              id: Int @primary;
+              status: String @default("new");
+              version: Int @concurrency;
             }
             """,
             "alter entity Customer { keep status; keep version; }"
@@ -107,7 +107,7 @@ public sealed class KeepRestoreDropTests
         var said = Replayed.Said(
             """
             create module shop;
-            create entity Customer { @primary id: Int; name: String; }
+            create entity Customer { id: Int @primary; name: String; }
             """,
             "alter entity Customer {\n  keep id;\n}"
         );
@@ -126,8 +126,8 @@ public sealed class KeepRestoreDropTests
         var state = Replayed.State(
             """
             create module shop;
-            create entity Node { @primary id: Int; parent: Node?; @unique label: String; }
-            create entity Leaf { @primary id: Int; }
+            create entity Node { id: Int @primary; parent: Node?; label: String @unique; }
+            create entity Leaf { id: Int @primary; }
             """,
             "keep entity Node;"
         );
@@ -178,8 +178,8 @@ public sealed class KeepRestoreDropTests
         var state = Replayed.State(
             """
             create module shop;
-            create entity Team { @primary id: Int; lead: User?; }
-            create entity User { @primary id: Int; team: Team; }
+            create entity Team { id: Int @primary; lead: User?; }
+            create entity User { id: Int @primary; team: Team; }
             """,
             "keep entity Team;\nkeep entity User;",
             "drop entity Team;\ndrop entity User;"
@@ -216,7 +216,7 @@ public sealed class KeepRestoreDropTests
         var state = Replayed.State(
             Shop,
             "alter entity Order { keep coupon; }",
-            "alter entity Coupon { alter @primary id: Long; }"
+            "alter entity Coupon { alter id: Long @primary; }"
         );
 
         await Assert.That(state.Columns.Single().Type).IsEqualTo("Int");
@@ -247,7 +247,7 @@ public sealed class KeepRestoreDropTests
             Shop,
             "alter entity Order { keep coupon; }",
             "drop entity Coupon;",
-            "create entity Coupon { @primary id: Int; }"
+            "create entity Coupon { id: Int @primary; }"
         );
 
         await Assert.That(state.Columns.Single().Target!.Entity).IsNull();
@@ -255,7 +255,7 @@ public sealed class KeepRestoreDropTests
         var said = Replayed.Said(
             Shop,
             "alter entity Order { keep coupon; }",
-            "drop entity Coupon;\ncreate entity Coupon { @primary id: Int; }",
+            "drop entity Coupon;\ncreate entity Coupon { id: Int @primary; }",
             "alter entity Order { restore coupon: Coupon?; }"
         );
 
@@ -273,7 +273,7 @@ public sealed class KeepRestoreDropTests
             "drop entity Coupon;",
             "keep entity Order;",
             "restore entity Order;",
-            "create entity Coupon { @primary id: Int; }",
+            "create entity Coupon { id: Int @primary; }",
             "alter entity Order { restore coupon: Coupon?; }"
         );
 
@@ -290,7 +290,7 @@ public sealed class KeepRestoreDropTests
             "alter entity Order { keep coupon; }",
             "drop entity Coupon;",
             "alter entity Order { drop coupon; }",
-            "create entity Coupon { @primary id: Int; }",
+            "create entity Coupon { id: Int @primary; }",
             "alter entity Order { add coupon: Coupon?; }",
             "alter entity Order { keep coupon; }",
             "alter entity Order { restore coupon: Coupon?; }"
@@ -449,7 +449,7 @@ public sealed class KeepRestoreDropTests
         var said = Replayed.Said(
             Shop,
             "alter entity Customer { keep phone; }",
-            "alter entity Customer { add @column(\"PHONE\") mobile: String?; }"
+            "alter entity Customer { add mobile: String? @column(\"PHONE\"); }"
         );
 
         await Assert
@@ -515,7 +515,7 @@ public sealed class KeepRestoreDropTests
         var said = Replayed.Said(
             Shop,
             "keep entity Order;",
-            "create @table(\"order\") entity Purchase { @primary id: Int; }"
+            "create @table(\"order\") entity Purchase { id: Int @primary; }"
         );
 
         await Assert

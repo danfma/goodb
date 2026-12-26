@@ -13,8 +13,8 @@ public sealed class UnsupportedClauseTests
     private const string Schema = """
         module app;
 
-        entity P { @primary id: Int; first: String; author: Q?; }
-        entity Q { @primary id: Int; name: String; }
+        entity P { id: Int @primary; first: String; author: Q?; }
+        entity Q { id: Int @primary; name: String; }
         """;
 
     [Test]

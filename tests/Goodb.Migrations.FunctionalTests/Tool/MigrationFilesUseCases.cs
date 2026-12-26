@@ -11,7 +11,7 @@ public sealed class MigrationFilesUseCases
         module planner;
 
         abstract entity Task {
-          @primary id: Int;
+          id: Int @primary;
           title: String;
         }
         """;

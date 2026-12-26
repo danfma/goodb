@@ -5,7 +5,7 @@ rename entity Purchase to Order;
 
 alter entity Author {
   drop nationality;
-  add @length(2) country: String?;
+  add country: String? @length(2);
 }
 
 alter entity Customer {

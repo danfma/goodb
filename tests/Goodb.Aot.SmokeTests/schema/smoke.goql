@@ -1,16 +1,16 @@
 module smoke;
 
 entity Item {
-  @primary id: Uuid;
+  id: Uuid @primary;
   name: String;
   quantity: Int;
   tags: Json;
-  @concurrency version: Int;
+  version: Int @concurrency;
   notes: Set<Note>;
 }
 
 entity Note {
-  @primary id: Uuid;
+  id: Uuid @primary;
   text: String;
   stars: Int?;
   item: Item;
@@ -81,12 +81,12 @@ query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min:
 
 # Comparisons and conversions that run in native callbacks and generic readers under Native AOT.
 entity Order {
-  @primary id: Int;
+  id: Int @primary;
   payments: Set<Payment>;
 }
 
 entity Payment {
-  @primary id: Int;
+  id: Int @primary;
   amount: Decimal;
   at: DateTime;
   order: Order;
@@ -127,12 +127,12 @@ query order_payment_ids(id: Int) {
 
 # Wall-clock times: bound, read directly, absent and through a collection.
 entity Agenda {
-  @primary id: Int;
+  id: Int @primary;
   appointments: Set<Appointment>;
 }
 
 entity Appointment {
-  @primary id: Int;
+  id: Int @primary;
   starts: LocalDateTime;
   cancelled: LocalDateTime?;
   agenda: Agenda;
@@ -219,7 +219,7 @@ group items {
 
 # Upsert (023): the stored row is changed, or kept and reported as missing.
 entity Tally {
-  @primary name: String;
+  name: String @primary;
   hits: Int;
   total: Decimal;
 }
@@ -249,12 +249,12 @@ mutation start_tally(name: String) {
 
 # Values that the schema fills (029): a key of the database, defaults and a version that Goodb counts.
 entity Ticket {
-  @primary @generated id: Int;
+  id: Int @primary @generated;
   title: String;
-  @default("open") status: String;
-  @default(1.5) weight: Decimal;
-  @default(std::now()) opened_at: DateTime;
-  @concurrency version: Int;
+  status: String @default("open");
+  weight: Decimal @default(1.5);
+  opened_at: DateTime @default(std::now());
+  version: Int @concurrency;
 }
 
 mutation open_ticket(title: String) {
@@ -280,7 +280,7 @@ mutation close_ticket(id: Int) {
 
 # An ordered collection and keyed ones: the generic dictionaries of a value key and of a text key.
 entity Basket {
-  @primary id: Int;
+  id: Int @primary;
   lines: List<BasketLine>(order: price desc);
   by_code: Map<String, BasketLine>(key: code);
   by_position: Map<Int, BasketLine>(key: position);
@@ -292,7 +292,7 @@ entity Basket {
 @unique(basket, position)
 @unique(basket, due)
 entity BasketLine {
-  @primary id: Int;
+  id: Int @primary;
   basket: Basket;
   code: String;
   position: Int;

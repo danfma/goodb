@@ -20,7 +20,7 @@ public sealed class FolderNamespaceTests
     {
         // The user code compiles only if the namespace is the expected one.
         var errors = GeneratedCodeCompilation.Errors(
-            ["module app;\nentity A { @primary id: Int; }\nquery q() { from a in A select a }"],
+            ["module app;\nentity A { id: Int @primary; }\nquery q() { from a in A select a }"],
             $"class Use {{ {expected}.A? Entity; }}",
             folder
         );

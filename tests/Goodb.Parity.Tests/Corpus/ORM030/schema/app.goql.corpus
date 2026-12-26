@@ -1,1 +1,1 @@
-module d; entity E { @primary id: Int; @concurrency v: Char; }
+module d; entity E { id: Int @primary; v: Char @concurrency; }

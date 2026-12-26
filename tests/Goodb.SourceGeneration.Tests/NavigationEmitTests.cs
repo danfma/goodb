@@ -16,12 +16,12 @@ public sealed class NavigationEmitTests
         module app;
 
         entity Author {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
         }
 
         entity Article {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: String;
           writer: Author;
         }

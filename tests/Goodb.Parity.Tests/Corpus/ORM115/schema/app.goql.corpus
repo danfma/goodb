@@ -1,2 +1,2 @@
 module app;
-entity var { @primary id: Int; }
+entity var { id: Int @primary; }

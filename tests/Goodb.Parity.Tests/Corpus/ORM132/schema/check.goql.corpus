@@ -1,1 +1,1 @@
-module checks; @check(name.Length > 0) entity Thing { @primary id: Int; name: String; size: Int; }
+module checks; @check(name.Length > 0) entity Thing { id: Int @primary; name: String; size: Int; }

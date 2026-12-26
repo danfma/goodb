@@ -1,12 +1,12 @@
 module library;
 
 entity Author {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
 }
 
 entity Book {
-  @primary id: Int;
+  id: Int @primary;
   title: String;
   subtitle: String?;
   initial: Char;
@@ -19,7 +19,7 @@ entity Book {
 }
 
 entity Note {
-  @primary id: Int;
+  id: Int @primary;
   body: String;
   book: Book;
 }

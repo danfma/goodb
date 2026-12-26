@@ -18,7 +18,7 @@ public sealed class KeylessReferenceTests
     [Arguments("t: T?;")]
     public async Task A_reference_to_an_entity_without_a_key_is_a_build_error(string member)
     {
-        var result = Run($"{Target}\nentity U {{ @primary id: Int; {member} }}");
+        var result = Run($"{Target}\nentity U {{ id: Int @primary; {member} }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM166"]);
@@ -27,7 +27,7 @@ public sealed class KeylessReferenceTests
     [Test]
     public async Task The_error_is_at_the_reference_and_says_what_to_do()
     {
-        var diagnostic = Run($"{Target}\nentity U {{ @primary id: Int; owner: T; }}")
+        var diagnostic = Run($"{Target}\nentity U {{ id: Int @primary; owner: T; }}")
             .Diagnostics.Single();
 
         var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
@@ -44,8 +44,8 @@ public sealed class KeylessReferenceTests
             $$"""
             {{Target}}
             abstract entity Owned { t: T; }
-            entity U extending Owned { @primary id: Int; }
-            entity V extending Owned { @primary id: Int; }
+            entity U extending Owned { id: Int @primary; }
+            entity V extending Owned { id: Int @primary; }
             """
         );
 
@@ -59,7 +59,7 @@ public sealed class KeylessReferenceTests
         var result = Run(
             """
             entity T { name: String; us: Set<U>; }
-            entity U { @primary id: Int; t: T; }
+            entity U { id: Int @primary; t: T; }
             """
         );
 

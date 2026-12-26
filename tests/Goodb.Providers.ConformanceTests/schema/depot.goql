@@ -1,10 +1,9 @@
 # Upsert, paging and navigation over tables and a reference column that the database already named (027).
-@schema("depot_data")
-module depot;
+module depot @schema("depot_data");
 
 @table("tb_depositors", schema: "depot_people")
 entity Depositor {
-  @primary id: Int;
+  id: Int @primary;
   name: String;
   crates: Set<Crate>;
 }
@@ -12,10 +11,10 @@ entity Depositor {
 @table("tb_crates")
 @unique(owner, code)
 entity Crate {
-  @primary id: Int;
+  id: Int @primary;
   code: String;
-  @column("qty_on_hand") stock: Int;
-  @column("holder_ref") owner: Depositor;
+  stock: Int @column("qty_on_hand");
+  owner: Depositor @column("holder_ref");
 }
 
 mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id d.name = name } }

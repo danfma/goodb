@@ -238,8 +238,8 @@ a table name is not visible in every statement. `migration script` shows the SQL
 create module app;
 
 create entity Customer {
-  @primary id: Int;
-  @column("e_mail") @unique email: String;
+  id: Int @primary;
+  email: String @column("e_mail") @unique;
   tags: Json?;
 }
 ```
@@ -265,8 +265,8 @@ left out while the replayed schema has one module; `create` always writes it, so
 ambiguous. A name may also be written `app.Customer`.
 
 ```goodbql
-create @schema("public") module sales;     # the database schema of the module
-alter @schema("shop") module sales;        # moves its tables: ALTER TABLE … SET SCHEMA
+create module sales @schema("public");     # the database schema of the module
+alter module sales @schema("shop");        # moves its tables: ALTER TABLE … SET SCHEMA
 rename module sales to commerce;           # renames the database schema, when it came from the name
 rename entity app.Note to sales.Note;      # an entity that changes module
 ```
@@ -292,12 +292,12 @@ repeated on a member**; the schema refuses that when written by hand (`ORM107`),
 
 ```goodbql
 # schema                                    # migration
-@min(0) scalar Money extending Decimal;     create entity Invoice {
-abstract entity Audited {                     @primary id: Long;
+scalar Money extending Decimal @min(0);     create entity Invoice {
+abstract entity Audited {                     id: Long @primary;
   created_at: DateTime;                       created_at: DateTime;
-}                                             @min(0) total: Decimal;
+}                                             total: Decimal @min(0);
 entity Invoice extending Audited {          }
-  @primary id: Long;
+  id: Long @primary;
   total: Money;
 }
 ```
@@ -311,7 +311,7 @@ of a scalar writes one `alter` per member that uses it. That is what happens in 
 ```goodbql
 alter entity Customer {
   add phone: String?;                          # a new column
-  alter @max_length(80) phone: String?;        # restates the whole member
+  alter phone: String? @max_length(80);        # restates the whole member
   add referrer: Customer?;                     # a reference is a member too
 }
 ```
@@ -377,7 +377,7 @@ key of one member (`ORM165`, `ORM166`).
 
 ```goodbql
 add reviewer: User?;                        # column "reviewer_id" and its foreign key
-alter @column("author_ref") author: User;   # renames the column and the foreign key
+alter author: User @column("author_ref");   # renames the column and the foreign key
 keep reviewer;                              # column stays; foreign key and NOT NULL go
 drop reviewer;                              # foreign key and column are removed
 ```
@@ -411,7 +411,7 @@ rename entity Customer to Client;
 ```goodbql
 alter entity Customer {
   rename mail to email;
-  alter @column("mail") @unique email: String;   # the column keeps its name: no SQL
+  alter email: String @column("mail") @unique;   # the column keeps its name: no SQL
 }
 ```
 
@@ -576,10 +576,10 @@ written and the type of the member, or `std::now()`. No SQL is in the file or in
 create module app;
 
 create entity Order {
-  @primary @generated id: Long;
-  @default(std::now()) created_at: DateTime;
-  @default("open") status: String;
-  @concurrency version: Int;
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
+  version: Int @concurrency;
 }
 ```
 
@@ -668,7 +668,7 @@ For a change the tool cannot write, and for one already made by hand:
 
 ```goodbql
 declare {
-  alter entity Customer { alter @primary id: Uuid; }
+  alter entity Customer { alter id: Uuid @primary; }
 } run {
   sql(postgres) { … statements written by hand … }
   sql(sqlite)   { … }
@@ -760,8 +760,8 @@ before the next `sql` or data statement or at the end of the file, as the presen
 other can be created in any order:
 
 ```goodbql
-create entity Team { @primary id: Int; lead: User?; }
-create entity User { @primary id: Int; team: Team; }
+create entity Team { id: Int @primary; lead: User?; }
+create entity User { id: Int @primary; team: Team; }
 # CREATE TABLE team; CREATE TABLE user; ADD team_lead_id_fkey; ADD user_team_id_fkey
 ```
 
@@ -802,7 +802,7 @@ The skeleton, for a key that changed type:
 # create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`
 # if every database already has it (see `migration mark`).
 declare {
-  alter entity Customer { alter @primary id: Uuid; }
+  alter entity Customer { alter id: Uuid @primary; }
   alter entity Order    { alter customer: Customer; }      # depends on the key
 } run {
   todo;
@@ -1203,8 +1203,8 @@ Ana has this schema:
 module shop;
 
 entity Customer {
-  @primary id: Int;
-  @unique mail: String;
+  id: Int @primary;
+  mail: String @unique;
   notes: String?;
   fax: String?;
 }
@@ -1216,8 +1216,8 @@ entity Customer {
 create module shop;
 
 create entity Customer {
-  @primary id: Int;
-  @unique mail: String;
+  id: Int @primary;
+  mail: String @unique;
   notes: String?;
   fax: String?;
 }
@@ -1232,7 +1232,7 @@ A week later `notes` and `fax` leave the schema, and `phone: String;` and `Order
 module shop;
 
 create entity Order {
-  @primary id: Int;
+  id: Int @primary;
   customer: Customer;
 }
 
@@ -1272,7 +1272,7 @@ Bruno renames `mail` to `email` and moves the free-text `notes` into an entity `
 module shop;
 
 create entity Note {
-  @primary id: Int;
+  id: Int @primary;
   customer: Customer;
   text: String;
 }
@@ -1280,13 +1280,13 @@ create entity Note {
 alter entity Customer {
   // Is `email` the old `mail`? Then replace this block and what follows with:  rename mail to email;
   // One value cannot fill a unique member: fill it, then require it.
-  add @unique email: String?;
+  add email: String? @unique;
   keep mail;
 }
 
 todo;
 
-alter entity Customer { alter @unique email: String; }
+alter entity Customer { alter email: String @unique; }
 ```
 
 (`notes` is kept already, so it is not mentioned again.) Bruno edits:
@@ -1295,7 +1295,7 @@ alter entity Customer { alter @unique email: String; }
 module shop;
 
 create entity Note {
-  @primary id: Int;
+  id: Int @primary;
   customer: Customer;
   text: String;
 }
