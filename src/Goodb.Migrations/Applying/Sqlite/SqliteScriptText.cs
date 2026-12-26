@@ -1,0 +1,204 @@
+using System.Text;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir.Dialects;
+
+namespace Goodb.Migrations.Applying.Sqlite;
+
+/// <summary>
+/// The script of <see cref="IScriptText"/> for SQLite, which has to be run with <c>sqlite3 -bail</c>: a statement that
+/// fails does not end the transaction there, so the shell has to stop. Each block records its migration first, and
+/// guards what it cannot say in a statement with a check that fails.
+/// </summary>
+internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
+{
+    private const string Guards = "goodb_guard";
+
+    private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
+
+    public string Write(IReadOnlyList<ScriptedMigration> migrations, string toolVersion)
+    {
+        var history = new SqliteHistoryTable(schema);
+        var script = new StringBuilder();
+
+        Line(script, "-- Migrations of Goodb, for SQLite.");
+        Line(
+            script,
+            "-- Run it with 'sqlite3 -bail': without it, the statements after one that fails run all the same."
+        );
+
+        if (Needs(migrations, "goodb_"))
+        {
+            Line(
+                script,
+                "-- It uses functions and the collation 'goodb_decimal' that the Goodb provider registers and the plain "
+                    + "sqlite3 shell does not have."
+            );
+        }
+
+        Line(script, ".bail on");
+        Line(script, "PRAGMA legacy_alter_table = 0;");
+        Line(script, "PRAGMA ignore_check_constraints = 0;");
+        Line(script, history.Creation + ";");
+
+        foreach (var (migration, previous) in migrations)
+        {
+            Block(script, history, migration, previous, toolVersion);
+        }
+
+        Line(script, string.Empty);
+        Line(script, "PRAGMA foreign_keys = ON;");
+
+        return script.ToString();
+    }
+
+    private static void Block(
+        StringBuilder script,
+        SqliteHistoryTable history,
+        PreparedMigration migration,
+        PreparedMigration? previous,
+        string toolVersion
+    )
+    {
+        var record =
+            history.Insertion(
+                Literal(migration.File.Name.Value),
+                Literal(migration.Hash.Value),
+                Literal(toolVersion),
+                Literal(SqliteHistoryTable.NameOf(RecordedBy.Script)),
+                Literal(migration.Sql)
+            ) + ";";
+
+        Line(script, string.Empty);
+        Line(script, $"-- {migration.File.Label}  {migration.Hash.Value}");
+
+        foreach (var note in migration.Notes)
+        {
+            Line(script, $"-- {note}");
+        }
+
+        // As apply runs it: off in a transaction, so that no drop deletes the rows of another table.
+        Line(script, $"PRAGMA foreign_keys = {(migration.RunsInTransaction ? "OFF" : "ON")};");
+
+        if (migration.RunsInTransaction)
+        {
+            Line(script, "BEGIN IMMEDIATE;");
+        }
+
+        Guard(script, OfItsShape(history), $"{history.Name} is of an earlier version");
+
+        if (previous is not null)
+        {
+            var name = previous.File.Name.Value;
+
+            Guard(
+                script,
+                $"EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = {Literal(name)})",
+                $"{name} has to be applied first"
+            );
+        }
+
+        if (migration.RunsInTransaction)
+        {
+            Transaction(script, migration, record);
+
+            return;
+        }
+
+        // The record goes last, so the block guards its own name before its statements.
+        var own = migration.File.Name.Value;
+
+        Guard(
+            script,
+            $"NOT EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = {Literal(own)})",
+            $"{own} is applied already"
+        );
+
+        Statements(script, migration);
+        Line(script, record);
+    }
+
+    private static void Transaction(
+        StringBuilder script,
+        PreparedMigration migration,
+        string record
+    )
+    {
+        const string Orphans = "goodb_orphans";
+
+        Line(script, record);
+        Line(
+            script,
+            $"CREATE TEMP TABLE {Orphans} AS SELECT count(*) AS n FROM pragma_foreign_key_check;"
+        );
+        Statements(script, migration);
+
+        Guard(
+            script,
+            $"(SELECT count(*) FROM pragma_foreign_key_check) <= (SELECT n FROM {Orphans})",
+            $"{migration.File.Name.Value} leaves rows without the row they refer to"
+        );
+
+        Guard(
+            script,
+            $"NOT EXISTS ({SqliteForeignKeyCheck.MissingTables})",
+            $"{migration.File.Name.Value} leaves a foreign key to a table that is not there"
+        );
+
+        Line(script, $"DROP TABLE temp.{Orphans};");
+        Line(script, "COMMIT;");
+    }
+
+    private static void Statements(StringBuilder script, PreparedMigration migration)
+    {
+        foreach (var statement in migration.Statements)
+        {
+            if (statement is SqliteDropTableStatement drop)
+            {
+                RefuseUnknownColumns(script, drop);
+            }
+
+            Line(script, statement.Terminated);
+        }
+    }
+
+    // What a rebuild and a drop of apply refuse, as far as a statement can tell it.
+    private static void RefuseUnknownColumns(StringBuilder script, SqliteDropTableStatement drop)
+    {
+        var table = SqliteRenderer.TableName(drop.Drop.Table.Table);
+        var known = string.Join(
+            ", ",
+            drop.Drop.Table.Columns.Select(x => Literal(x.Name.ToLowerInvariant()))
+        );
+
+        Guard(
+            script,
+            $"NOT EXISTS (SELECT 1 FROM pragma_table_xinfo({Literal(table)}) WHERE lower(name) NOT IN ({known}))",
+            $"{DiagnosticDescriptors.SqliteWouldLose.Id}: {table} has a column that no migration declares"
+        );
+    }
+
+    // A check that fails is an error, whose message holds its name.
+    private static void Guard(StringBuilder script, string condition, string failure)
+    {
+        Line(
+            script,
+            $"CREATE TEMP TABLE {Guards} (ok INTEGER CONSTRAINT {Renderer.Quote(failure)} CHECK (ok));"
+        );
+        Line(script, $"INSERT INTO {Guards} SELECT {condition};");
+        Line(script, $"DROP TABLE temp.{Guards};");
+    }
+
+    // A table of the name of the history without its columns was made by something else.
+    private static string OfItsShape(SqliteHistoryTable history) =>
+        $"EXISTS (SELECT 1 FROM pragma_table_info({Literal(history.Name)}) WHERE name = 'how')";
+
+    private static bool Needs(IReadOnlyList<ScriptedMigration> migrations, string what) =>
+        migrations.Any(x =>
+            x.Migration.Statements.Any(y => y.Sql.Contains(what, StringComparison.Ordinal))
+        );
+
+    private static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
+
+    // The line ends of a script are those of a migration file, whatever the system that writes it.
+    private static void Line(StringBuilder script, string text) => script.Append(text).Append('\n');
+}

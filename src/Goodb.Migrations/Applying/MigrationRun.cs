@@ -84,7 +84,25 @@ internal sealed class MigrationRun(
     // anything.
     private async ValueTask<RunOutcome> RunWholeAsync(CancellationToken cancellationToken)
     {
+        try
+        {
+            await statements
+                .BeforeTransactionAsync(Session, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await RunInTransactionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await statements.AfterTransactionAsync(Session).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask<RunOutcome> RunInTransactionAsync(CancellationToken cancellationToken)
+    {
         var running = default(ChangeSql);
+        var ran = new List<string>();
+        var isRewritten = false;
         await Session.BeginAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -100,12 +118,39 @@ internal sealed class MigrationRun(
             {
                 running = statement;
 
-                await statements
+                var said = await statements
                     .ExecuteAsync(Session, statement, cancellationToken)
+                    .ConfigureAwait(false);
+
+                isRewritten |= said is not null;
+                ran.Add(said is null ? statement.Terminated : said + ";");
+            }
+
+            running = null;
+
+            await statements.BeforeCommitAsync(Session, cancellationToken).ConfigureAwait(false);
+
+            if (isRewritten)
+            {
+                await history
+                    .RewriteSqlAsync(
+                        Session,
+                        migration.File.Name.Value,
+                        string.Join('\n', ran),
+                        cancellationToken
+                    )
                     .ConfigureAwait(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (StatementRefusedException refused)
+        {
+            await UndoAsync().ConfigureAwait(false);
+
+            return RunOutcome.Refused(
+                MigrationRefusal.Refused(migration, running, refused, applied)
+            );
         }
         catch (DbException failure)
         {

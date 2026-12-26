@@ -121,6 +121,7 @@ ORM245  | GoodbQL | Error    | Destructive migration
 ORM246  | GoodbQL | Error    | History of an older shape
 ORM247  | GoodbQL | Error    | Migration without a transaction
 ORM248  | GoodbQL | Error    | Migrations of a newer language
+ORM249  | GoodbQL | Error    | A rebuild or a drop would lose something
 ORM250  | GoodbQL | Error    | Baseline or mark refused
 ORM251  | GoodbQL | Error    | Statement failed when applied
 ORM270  | GoodbQL | Error    | Text that is not a Uuid

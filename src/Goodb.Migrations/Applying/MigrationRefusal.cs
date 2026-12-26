@@ -41,6 +41,26 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{reason}\n{Before(applied)}"
         );
 
+    /// <summary>A migration that was rolled back for what the database holds.</summary>
+    public static MigrationRefusal Refused(
+        PreparedMigration migration,
+        ChangeSql? statement,
+        StatementRefusedException refused,
+        IReadOnlyList<string> applied
+    )
+    {
+        var at = statement is null ? string.Empty : $"\nAt {statement.Source}.";
+
+        return Of(
+            refused.Diagnostic,
+            migration.File.Label,
+            $"{refused.Message}{at}\n{Before(applied)}"
+        ) with
+        {
+            Statement = statement,
+        };
+    }
+
     /// <summary>
     /// A migration whose commit, or whose record without a transaction, was not answered, though its record is there.
     /// </summary>
@@ -120,7 +140,9 @@ internal sealed record MigrationRefusal(string Code, string Message)
     )
     {
         var refusing =
-            statement?.Refusal is { } rows && rows.SqlState == failure.SqlState ? rows : null;
+            statement?.Refusal is { } rows && statements.IsRefusalOfRows(failure, rows)
+                ? rows
+                : null;
 
         var parts = new List<string>();
 

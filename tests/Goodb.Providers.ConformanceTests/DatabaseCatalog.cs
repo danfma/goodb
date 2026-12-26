@@ -150,6 +150,50 @@ internal static class DatabaseCatalog
         return [.. lines.Order(StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// The catalog of SQLite without what two databases of one schema may differ in (031, FR-010): the order of the
+    /// columns, and the names of unique constraints, keys and foreign keys.
+    /// </summary>
+    public static async Task<List<string>> OfMigratedSqliteAsync(string connectionString)
+    {
+        var lines = await OfSqliteAsync(connectionString);
+
+        return
+        [
+            .. lines
+                .Where(x => !x.Contains("migration_history", StringComparison.Ordinal))
+                // A foreign key is said by the pragma, whether it stands on its column or after them.
+                .Where(x => !IsForeignKeyClause(x))
+                .Select(Unnamed)
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    private static bool IsForeignKeyClause(string line) =>
+        line.StartsWith("declared ", StringComparison.Ordinal)
+        && line.Contains(" FOREIGN KEY (", StringComparison.Ordinal)
+        && line.EndsWith(')');
+
+    private static string Unnamed(string line)
+    {
+        var words = line.Split(' ', 3);
+
+        return words[0] switch
+        {
+            // cid
+            "column" => $"column {words[1]} {words[2][(words[2].IndexOf('|') + 1)..]}",
+            // id and seq: the order of the keys of a table
+            "foreign" => Regex.Replace(line, @" \d+\|\d+\|", " "),
+            // the number of an index that SQLite names itself
+            "index" => Regex.Replace(line, @"sqlite_autoindex_\S+?_\d+\|", "autoindex|"),
+            _ => Regex.Replace(
+                line,
+                @"CONSTRAINT ""(?:[^""]|"""")*"" (?=UNIQUE|PRIMARY KEY|FOREIGN KEY)",
+                ""
+            ),
+        };
+    }
+
     // SQLite has no catalog of checks, of the collation of a column or of AUTOINCREMENT, and no name of a constraint:
     // it keeps them in the statement of the table alone, out of which each is taken apart from the others.
     private static IEnumerable<string> OnlyInTheStatement(string sql)

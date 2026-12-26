@@ -1,0 +1,28 @@
+using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.Sqlite;
+
+namespace Goodb.Migrations.Applying.Sqlite;
+
+/// <summary>The alteration of a table, which runs as what the database holds of it asks.</summary>
+internal sealed record SqliteAlterationStatement(
+    string Sql,
+    StatementSource Source,
+    SqliteAlteration Alteration
+) : ChangeSql(Sql, Source)
+{
+    public override string? Unscriptable =>
+        Alteration.MustRebuild
+            ? $"{Source} rebuilds \"{Alteration.Table}\", which a script cannot do. Apply this migration with "
+                + "'goodb migration apply' and write the script from the next one, or write the rebuild yourself and "
+                + "record it with 'goodb migration mark'."
+        : Alteration.Change.RemovedByName.Count > 0
+            ? $"{Source} removes a constraint of \"{Alteration.Table}\" if it is there, which a script cannot look for."
+        : null;
+}
+
+/// <summary>The drop of a table, before which the database is looked at.</summary>
+internal sealed record SqliteDropTableStatement(
+    string Sql,
+    StatementSource Source,
+    DropSqliteTable Drop
+) : ChangeSql(Sql, Source);

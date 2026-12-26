@@ -91,7 +91,7 @@ internal static class PhysicalLowering
             ReferenceTargets.Of(declaredHere)
         );
 
-        var (columns, foreignKeys) = Resolved(model, lowered, references, convention);
+        var (columns, foreignKeys, awaited) = Resolved(model, lowered, references, convention);
 
         var declared = lowered with
         {
@@ -115,7 +115,10 @@ internal static class PhysicalLowering
                 ? new HashSet<string>()
                 : references.Select(x => x.Member.Name).ToHashSet(),
             foreignKeys
-        );
+        )
+        {
+            AwaitedForeignKeys = entity.IsKept ? [] : awaited,
+        };
     }
 
     private static List<StateReference> ReferencesOf(
@@ -164,7 +167,7 @@ internal static class PhysicalLowering
 
     // The columns of the references typed by the keys they are really of, and the foreign keys to the targets that are
     // there.
-    private static (List<ColumnDef>, List<PhysicalForeignKey>) Resolved(
+    private static (List<ColumnDef>, List<PhysicalForeignKey>, List<PhysicalForeignKey>) Resolved(
         EntityModel model,
         CreateTableStatement lowered,
         IReadOnlyList<StateReference> references,
@@ -174,6 +177,7 @@ internal static class PhysicalLowering
         var members = lowered.Columns.Select(x => x.Member!).ToList();
         var columns = lowered.Columns.ToList();
         var foreignKeys = new List<PhysicalForeignKey>();
+        var awaited = new List<PhysicalForeignKey>();
 
         foreach (var (member, frozen, target) in references)
         {
@@ -183,9 +187,9 @@ internal static class PhysicalLowering
                 ? EntityColumns.SingleKey(referred.Model)
                 : null;
 
-            if (key is not null && target is { IsThere: true, Entity: var there })
+            if (key is not null && target is { Entity: var there, IsThere: var isThere })
             {
-                foreignKeys.Add(
+                (isThere ? foreignKeys : awaited).Add(
                     ForeignKeyOf(model, member.Name, columns[at].Name, there, key, convention)
                 );
             }
@@ -196,7 +200,7 @@ internal static class PhysicalLowering
             }
         }
 
-        return (columns, foreignKeys);
+        return (columns, foreignKeys, awaited);
     }
 
     private static PhysicalForeignKey ForeignKeyOf(

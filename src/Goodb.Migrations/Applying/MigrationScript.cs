@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Diagnostics;
+
 namespace Goodb.Migrations.Applying;
 
 /// <summary>A script, or why none is written.</summary>
@@ -38,10 +40,24 @@ internal static class MigrationScript
             .Select(x => migrations[x])
             .FirstOrDefault(x => x.Drops.Count > 0 && !allowDestructive);
 
+        var unscriptable = chosen
+            .Select(x => migrations[x])
+            .SelectMany(x => x.Statements.Select(y => (x.File.Label, y.Unscriptable)))
+            .FirstOrDefault(x => x.Unscriptable is not null);
+
         var refusal =
             schema.RefusalOf(migrations)
             ?? chosen.Select(x => migrations[x].Unwritable).FirstOrDefault(x => x is not null)
-            ?? (destructive is null ? null : MigrationRefusal.Destructive(destructive));
+            ?? (destructive is null ? null : MigrationRefusal.Destructive(destructive))
+            ?? (
+                unscriptable.Unscriptable is null
+                    ? null
+                    : MigrationRefusal.Of(
+                        DiagnosticDescriptors.NoSqlForDatabase,
+                        unscriptable.Label,
+                        unscriptable.Unscriptable
+                    )
+            );
 
         if (refusal is not null)
         {

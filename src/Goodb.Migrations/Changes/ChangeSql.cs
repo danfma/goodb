@@ -5,13 +5,16 @@ namespace Goodb.Migrations.Changes;
 /// <param name="Source">The statement of the file it comes from.</param>
 /// <param name="Refusal">What it means when the rows that are there refuse the statement.</param>
 /// <param name="IsAsWritten">Whether a person wrote it, in a <c>sql</c> block: it may end in a comment.</param>
-internal sealed record ChangeSql(
+internal record ChangeSql(
     string Sql,
     StatementSource Source,
     RowsThatRefuse? Refusal = null,
     bool IsAsWritten = false
 )
 {
+    /// <summary>Why no script can hold it, or null: what has to be looked for in the database first.</summary>
+    public virtual string? Unscriptable => null;
+
     /// <summary>With its <c>;</c>, on a line of its own where a comment would swallow it.</summary>
     public string Terminated => IsAsWritten ? Sql + "\n;" : Sql + ";";
 }

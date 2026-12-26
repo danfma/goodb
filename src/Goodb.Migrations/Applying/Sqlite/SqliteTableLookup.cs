@@ -1,0 +1,115 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Translation;
+using Goodb.Migrations.Translation.Sqlite;
+using Goodb.SourceGeneration.Ir.Dialects;
+
+namespace Goodb.Migrations.Applying.Sqlite;
+
+/// <summary>
+/// Looks in a SQLite database for the tables of a replayed schema (031, "baseline"). Names are compared as SQLite
+/// compares them; types are not compared, and of the constraints a check alone by its name.
+/// </summary>
+internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
+{
+    private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
+
+    private readonly SqliteCatalog _catalog = new(session);
+
+    /// <inheritdoc/>
+    public async ValueTask<TableFindings> LookForAsync(
+        PhysicalTable table,
+        bool isLive,
+        IReadOnlySet<string> keptColumns,
+        CancellationToken cancellationToken
+    )
+    {
+        var name = SqliteRenderer.TableName(table.Table);
+        var quoted = Renderer.Quote(name);
+
+        var sql = await _catalog.TableSqlAsync(name, cancellationToken).ConfigureAwait(false);
+
+        if (sql is null)
+        {
+            return isLive
+                ? new TableFindings([$"table {quoted}"], [])
+                : new TableFindings([], [$"The kept table {quoted} is not there."]);
+        }
+
+        var columns = (
+            await _catalog.ColumnsAsync(name, cancellationToken).ConfigureAwait(false)
+        ).ToHashSet(SqliteNameComparer.Instance);
+
+        var real = SqliteTableDefinition.Of(sql);
+        var missing = new List<string>();
+        var notes = new List<string>();
+
+        foreach (var (_, column) in table.Columns)
+        {
+            var isKept = !isLive || keptColumns.Contains(column.Name);
+            var isThere = columns.Contains(column.Name);
+
+            if (!isThere && isKept)
+            {
+                notes.Add($"The kept column \"{column.Name}\" of {quoted} is not there.");
+            }
+            else if (!isThere)
+            {
+                missing.Add($"column \"{column.Name}\" of {quoted}");
+            }
+            else if (isKept)
+            {
+                notes.AddRange(ForeignKeysLeft(real, column.Name, quoted));
+            }
+        }
+
+        if (isLive && real.Unknown.Count == 0)
+        {
+            notes.AddRange(ConstraintsLacking(real, table, quoted));
+        }
+
+        return new TableFindings(missing, notes);
+    }
+
+    // Those that a kept column still has, which nothing removes by itself.
+    private static IEnumerable<string> ForeignKeysLeft(
+        SqliteTableDefinition real,
+        string column,
+        string table
+    ) =>
+        real
+            .Rules.Where(x =>
+                x.Kind == SqliteRuleKind.ForeignKey
+                && x.Columns.Contains(column, SqliteNameComparer.Instance)
+            )
+            .Select(x =>
+                x.Name is { } name
+                    ? $"The foreign key \"{name}\" is still on the kept column \"{column}\" of {table}: "
+                        + $"nothing removes it but 'remove constraint \"{name}\"' in a new migration."
+                    : $"A foreign key without a name is still on the kept column \"{column}\" of {table}: "
+                        + "a rebuild of the table by hand removes it."
+            );
+
+    private static List<string> ConstraintsLacking(
+        SqliteTableDefinition real,
+        PhysicalTable expected,
+        string table
+    )
+    {
+        var shape = SqliteShape.Of(expected).Statement;
+
+        var declared = SqliteTableDefinition.Of(
+            $"CREATE TABLE {table} ({Renderer.TableElements(shape)})"
+        );
+
+        var there = real.Rules.Select(x => x.Says).ToList();
+
+        return declared
+            .Rules.Where(x => !there.Remove(x.Says))
+            .Select(x =>
+                x.Kind == SqliteRuleKind.Check
+                    ? $"No check of {table} is \"{x.Name}\" and says what the files say."
+                    : $"No constraint of {table} is as the files declare \"{x.Name}\": {x.Says}."
+            )
+            .ToList();
+    }
+}

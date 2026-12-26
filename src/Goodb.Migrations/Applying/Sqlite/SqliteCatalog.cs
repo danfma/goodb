@@ -1,0 +1,134 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
+
+namespace Goodb.Migrations.Applying.Sqlite;
+
+/// <summary>Something of a database that has a statement of its own: an index, a trigger or a view.</summary>
+internal sealed record SqliteObject(string Type, string Name, string Sql);
+
+/// <summary>What a SQLite database says it holds, asked through a session.</summary>
+internal sealed class SqliteCatalog(IDbSession session)
+{
+    /// <summary>The statement that made a table, or null when there is none of that name.</summary>
+    public async ValueTask<string?> TableSqlAsync(string table, CancellationToken cancellationToken)
+    {
+        var found = await TextsAsync(
+                "SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = @p1 COLLATE NOCASE",
+                cancellationToken,
+                table
+            )
+            .ConfigureAwait(false);
+
+        return found.Count == 0 ? null : found[0];
+    }
+
+    /// <summary>The columns of a table, those that the database computes and hides among them.</summary>
+    public ValueTask<List<string>> ColumnsAsync(
+        string table,
+        CancellationToken cancellationToken
+    ) => TextsAsync("SELECT name FROM pragma_table_xinfo(@p1, 'main')", cancellationToken, table);
+
+    /// <summary>The indexes and triggers of a table that have a statement; those of its constraints have none.</summary>
+    public ValueTask<List<SqliteObject>> AttachedAsync(
+        string table,
+        CancellationToken cancellationToken
+    ) =>
+        RowsAsync(
+            "SELECT type, name, sql FROM main.sqlite_schema WHERE tbl_name = @p1 COLLATE NOCASE "
+                + "AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY type, name",
+            static x => new SqliteObject(
+                x.GetValue<string>(0),
+                x.GetValue<string>(1),
+                x.GetValue<string>(2)
+            ),
+            cancellationToken,
+            table
+        );
+
+    /// <summary>The views, and the triggers of other tables, whose statements hold a name.</summary>
+    public ValueTask<List<string>> ViewsAndTriggersNamingAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        TextsAsync(
+            "SELECT type || ' \"' || name || '\"' FROM main.sqlite_schema WHERE type IN ('view', 'trigger') "
+                + "AND tbl_name <> @p1 COLLATE NOCASE AND instr(sql, @p1) > 0 ORDER BY 1",
+            cancellationToken,
+            name
+        );
+
+    /// <summary>Whether the session has a temporary object of that name, which would stand before a table.</summary>
+    public async ValueTask<bool> HasTemporaryAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        await NumberAsync(
+                "SELECT count(*) FROM sqlite_temp_schema WHERE name = @p1 COLLATE NOCASE",
+                cancellationToken,
+                name
+            )
+            .ConfigureAwait(false) > 0;
+
+    public ValueTask<long> NumberAsync(
+        string query,
+        CancellationToken cancellationToken,
+        params string[] values
+    ) => FirstNumberAsync(query, values, cancellationToken);
+
+    public ValueTask<List<string>> TextsAsync(
+        string query,
+        CancellationToken cancellationToken,
+        params string[] values
+    ) => RowsAsync(query, static x => x.GetValue<string>(0), cancellationToken, values);
+
+    public async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken) =>
+        await session
+            .ExecuteAsync(new PreparedStatement(sql), cancellationToken)
+            .ConfigureAwait(false);
+
+    public async ValueTask<List<TRow>> RowsAsync<TRow>(
+        string query,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken,
+        params string[] values
+    )
+    {
+        var statement = new PreparedStatement(
+            query,
+            writer =>
+            {
+                for (var i = 0; i < values.Length; i++)
+                {
+                    writer.Write(i + 1, values[i]);
+                }
+            }
+        );
+
+        var rows = new List<TRow>();
+        var answer = session.QueryAsync(statement, materialize, cancellationToken);
+
+        await foreach (var row in answer.ConfigureAwait(false))
+        {
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+
+    private async ValueTask<long> FirstNumberAsync(
+        string query,
+        string[] values,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = await RowsAsync(
+                query,
+                static x => x.GetValue<long>(0),
+                cancellationToken,
+                values
+            )
+            .ConfigureAwait(false);
+
+        return rows[0];
+    }
+}

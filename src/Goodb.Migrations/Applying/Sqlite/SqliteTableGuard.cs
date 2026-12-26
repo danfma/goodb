@@ -1,0 +1,169 @@
+using System.Data.Common;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+
+namespace Goodb.Migrations.Applying.Sqlite;
+
+/// <summary>
+/// What is looked at before a table is rebuilt or dropped: whatever the migrations do not know of it would be lost, or
+/// broken, so it is refused (<c>ORM249</c>).
+/// </summary>
+internal static class SqliteTableGuard
+{
+    private const string Probe = "goodb_probe_table";
+
+    private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
+
+    /// <summary>Refuses a table that holds what <paramref name="expected"/> does not declare.</summary>
+    /// <param name="table">The name of the table.</param>
+    /// <param name="real">Its statement in the database.</param>
+    /// <param name="expected">The table as the migrations have it.</param>
+    /// <param name="removed">The constraints that go by their names, which need not be declared.</param>
+    public static void RefuseUnknown(
+        string table,
+        SqliteTableDefinition real,
+        CreateTableStatement expected,
+        IReadOnlyList<string> removed
+    )
+    {
+        var declared = SqliteTableDefinition.Of(
+            $"CREATE TABLE {Renderer.Quote(table)} ({Renderer.TableElements(expected)})"
+        );
+
+        if (real.Unknown.Count > 0)
+        {
+            throw Lost(
+                table,
+                $"holds something that no migration declares: {string.Join("; ", real.Unknown)}"
+            );
+        }
+
+        RefuseUnknownColumns(table, real.Columns.Select(x => x.Name), expected);
+
+        foreach (var column in declared.Columns)
+        {
+            var found = real.Columns.FirstOrDefault(x => x.Name == column.Name);
+
+            if (found is null)
+            {
+                throw Lost(table, $"has no column \"{column.Name}\", which the migrations declare");
+            }
+
+            if (found != column)
+            {
+                throw Lost(
+                    table,
+                    $"has a column \"{column.Name}\" that is not as the migrations declare it ({Described(found)} "
+                        + $"and not {Described(column)})"
+                );
+            }
+        }
+
+        var said = declared.Rules.Select(x => x.Says).ToList();
+
+        var other = real.Rules.FirstOrDefault(x =>
+            !removed.Any(y => SqliteNameComparer.Instance.Equals(y, x.Name)) && !said.Remove(x.Says)
+        );
+
+        if (other is not null)
+        {
+            throw Lost(table, $"has a constraint that no migration declares: {other.Says}");
+        }
+    }
+
+    /// <summary>Refuses a table that has a column which the migrations do not know.</summary>
+    public static void RefuseUnknownColumns(
+        string table,
+        IEnumerable<string> columns,
+        CreateTableStatement expected
+    )
+    {
+        var known = expected.Columns.Select(x => x.Name).ToHashSet(SqliteNameComparer.Instance);
+
+        var unknown = columns.FirstOrDefault(x => !known.Contains(x));
+
+        if (unknown is not null)
+        {
+            throw Lost(table, $"has a column \"{unknown}\" that no migration declares");
+        }
+    }
+
+    /// <summary>
+    /// Refuses a table that a view, or a trigger of another table, refers to. SQLite says which do: it rewrites them
+    /// when the table is renamed, which is tried and taken back.
+    /// </summary>
+    public static async ValueTask RefuseDependentsAsync(
+        SqliteCatalog catalog,
+        string table,
+        CancellationToken cancellationToken
+    )
+    {
+        if (await catalog.HasTemporaryAsync(table, cancellationToken).ConfigureAwait(false))
+        {
+            throw Lost(table, "is hidden by a temporary object of that name");
+        }
+
+        await catalog
+            .ExecuteAsync("SAVEPOINT goodb_probe", cancellationToken)
+            .ConfigureAwait(false);
+
+        try
+        {
+            await catalog
+                .ExecuteAsync(
+                    $"ALTER TABLE main.{Renderer.Quote(table)} RENAME TO {Probe}",
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            var naming = await catalog
+                .ViewsAndTriggersNamingAsync(Probe, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (naming.Count > 0)
+            {
+                throw Lost(
+                    table,
+                    $"is referred to by {string.Join(", ", naming)}; drop it in a 'sql' block before, and create it "
+                        + "again after"
+                );
+            }
+        }
+        catch (DbException failure)
+        {
+            throw Lost(
+                table,
+                $"cannot be renamed, so that what refers to it cannot be told: {failure.Message}"
+            );
+        }
+        finally
+        {
+            await catalog
+                .ExecuteAsync(
+                    "ROLLBACK TO goodb_probe; RELEASE goodb_probe",
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+        }
+    }
+
+    public static StatementRefusedException Lost(string table, string problem) =>
+        new(
+            DiagnosticDescriptors.SqliteWouldLose,
+            $"\"{table}\" {problem}; a rebuild or a drop would lose or break it."
+        );
+
+    private static string Described(SqliteColumnFacts column) =>
+        string.Join(
+            " ",
+            new[]
+            {
+                column.Type,
+                column.IsNotNull ? "not null" : null,
+                column.Default is null ? null : "default " + column.Default,
+                column.Collation is null ? null : "collate " + column.Collation,
+                column.IsNumbered ? "autoincrement" : null,
+            }.OfType<string>()
+        );
+}

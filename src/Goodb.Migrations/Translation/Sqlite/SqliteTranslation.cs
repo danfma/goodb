@@ -1,0 +1,49 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing.Migrations;
+
+namespace Goodb.Migrations.Translation.Sqlite;
+
+/// <inheritdoc cref="IDatabaseTranslation"/>
+internal sealed class SqliteTranslation : IDatabaseTranslation
+{
+    private SqliteTranslation() { }
+
+    public static SqliteTranslation Instance { get; } = new();
+
+    public SqlDialects Dialect => SqlDialects.Sqlite;
+
+    public string DialectName => "sqlite";
+
+    public string SkippedNote(string where) =>
+        $"{where}: this 'sql' block is for PostgreSQL alone: nothing of it runs on SQLite.";
+
+    // SQLite holds in the statement of a table every constraint that it was given.
+    public IReadOnlyList<ConstraintDef> ConstraintsKept(PhysicalTable table) => table.Constraints;
+
+    public string Written(TableRef table, ConstraintDef constraint) =>
+        SqliteRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));
+
+    // Tables are names of the database and columns names of their table, both without regard to the case of letters.
+    // A constraint has no name that another could not have.
+    public bool NamesClash(IReadOnlyList<PhysicalTable> tables)
+    {
+        var names = tables.Select(x => SqliteRenderer.TableName(x.Table)).ToList();
+
+        return Repeats(names)
+            || tables.Any(x => HasTwoKeys(x) || Repeats(x.Columns.Select(c => c.Definition.Name)));
+    }
+
+    public IDatabaseEvolution Begin(NamingConvention convention) => new SqliteEvolution();
+
+    private static bool Repeats(IEnumerable<string> names)
+    {
+        var seen = new HashSet<string>(SqliteNameComparer.Instance);
+
+        return !names.All(seen.Add);
+    }
+
+    private static bool HasTwoKeys(PhysicalTable table) =>
+        table.Constraints.Count(x => x.Kind == ConstraintIrKind.PrimaryKey) > 1;
+}

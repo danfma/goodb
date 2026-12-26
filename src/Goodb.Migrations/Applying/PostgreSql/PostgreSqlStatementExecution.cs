@@ -24,14 +24,18 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
             .ConfigureAwait(false);
     }
 
-    public async ValueTask ExecuteAsync(
+    public async ValueTask<string?> ExecuteAsync(
         IDbSession session,
         ChangeSql statement,
         CancellationToken cancellationToken
-    ) =>
+    )
+    {
         await session
             .ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql), cancellationToken)
             .ConfigureAwait(false);
+
+        return null;
+    }
 
     /// <summary>
     /// No answer of the server, or one that says the connection ends (08, 57P): what was sent may have been done.

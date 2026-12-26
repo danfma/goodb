@@ -1397,6 +1397,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>On SQLite, a rebuild or a drop of a table would lose or break something (031).</summary>
+    public static readonly DiagnosticDescriptor SqliteWouldLose = new(
+        id: "ORM249",
+        title: "A rebuild or a drop would lose something",
+        messageFormat: "{0} was not applied: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A database is not one that a baseline can record (031).</summary>
     public static readonly DiagnosticDescriptor BaselineRefused = new(
         id: "ORM250",

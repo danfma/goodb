@@ -21,6 +21,14 @@ internal interface IHistoryRecords
         CancellationToken cancellationToken
     );
 
+    /// <summary>Writes into the record of a migration the SQL that ran, where it is not what was recorded.</summary>
+    ValueTask RewriteSqlAsync(
+        IDbSession session,
+        string name,
+        string sql,
+        CancellationToken cancellationToken
+    ) => ValueTask.CompletedTask;
+
     /// <summary>Removes the record of a migration; false when there is none.</summary>
     ValueTask<bool> ForgetAsync(
         IDbSession session,

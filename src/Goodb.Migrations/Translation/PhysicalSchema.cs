@@ -37,6 +37,12 @@ internal sealed record PhysicalTable(
     IReadOnlyList<PhysicalForeignKey> ForeignKeys
 )
 {
+    /// <summary>
+    /// The foreign keys of the references whose target comes later in the migration, for a database that declares a key
+    /// with its table.
+    /// </summary>
+    public IReadOnlyList<PhysicalForeignKey> AwaitedForeignKeys { get; init; } = [];
+
     public TableRef Table => Declared.Table;
 
     /// <summary>The members of the primary key, in its order.</summary>

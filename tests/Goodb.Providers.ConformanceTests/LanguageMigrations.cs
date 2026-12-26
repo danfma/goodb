@@ -1,5 +1,6 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
@@ -47,12 +48,21 @@ internal static class LanguageMigrations
     public static PreparedDirectory Directory(params (string Name, string Text)[] migrations) =>
         Read(Named(migrations));
 
-    private static PreparedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
+    public static PreparedDirectory SqliteDirectory(params string[] texts) =>
+        Read(Files(texts), SqliteMigrationDatabase.Instance);
+
+    private static PreparedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files) =>
+        Read(files, PostgreSqlMigrationDatabase.Instance);
+
+    private static PreparedDirectory Read(
+        IReadOnlyList<MigrationDirectoryFile> files,
+        IMigrationDatabase database
+    )
     {
         var reading = ReadableDirectory.From(files);
 
         return reading.Directory is { } directory
-            ? PreparedDirectory.Of(directory, PostgreSqlMigrationDatabase.Instance)
+            ? PreparedDirectory.Of(directory, database)
             : throw new InvalidOperationException(
                 string.Join(
                     '\n',

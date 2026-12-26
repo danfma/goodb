@@ -1,0 +1,350 @@
+using System.Data.Common;
+using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.Sqlite;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+
+namespace Goodb.Migrations.Applying.Sqlite;
+
+/// <summary>
+/// The rebuild of a table, by the twelve steps that SQLite gives: a new table, the rows copied into it, the old one
+/// dropped, the new one renamed, and the indexes and triggers made again. It runs inside the transaction of its
+/// migration, with foreign keys off, which are checked before the commit.
+/// </summary>
+internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alteration)
+{
+    private const string NewTable = "goodb_rebuild_";
+    private const string Dropped = SqliteAlterationPlanner.Aside + "drop_";
+
+    private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
+
+    // The names by which SQLite gives the number of a row, where no column has them.
+    private static readonly string[] RowNames = ["rowid", "_rowid_", "oid"];
+
+    private readonly string _name = alteration.Table;
+    private readonly AlterSqliteTable _change = alteration.Change;
+    private readonly List<string> _ran = [];
+
+    private string Old => Renderer.Quote(_name);
+
+    private string New => Renderer.Quote(NewTable + _name);
+
+    /// <returns>The SQL that ran.</returns>
+    public async ValueTask<string> RunAsync(
+        SqliteTableDefinition real,
+        CancellationToken cancellationToken
+    )
+    {
+        SqliteTableGuard.RefuseUnknown(_name, real, _change.Before, _change.RemovedByName);
+
+        await SqliteTableGuard
+            .RefuseDependentsAsync(catalog, _name, cancellationToken)
+            .ConfigureAwait(false);
+
+        await RenameColumnsAsync(cancellationToken).ConfigureAwait(false);
+        var attached = await AttachedAsync(cancellationToken).ConfigureAwait(false);
+        var sequence = await SequenceAsync(cancellationToken).ConfigureAwait(false);
+
+        await RunAsync(
+                $"CREATE TABLE {New} ({Renderer.TableElements(_change.After)})",
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        await CopyAsync(cancellationToken).ConfigureAwait(false);
+        await RunAsync($"DROP TABLE {Old}", cancellationToken).ConfigureAwait(false);
+
+        await RunAsync($"ALTER TABLE {New} RENAME TO {Old}", cancellationToken)
+            .ConfigureAwait(false);
+
+        await MakeAgainAsync(attached, cancellationToken).ConfigureAwait(false);
+
+        if (sequence is { } highest)
+        {
+            await KeepSequenceAsync(highest, cancellationToken).ConfigureAwait(false);
+        }
+
+        return string.Join(";\n", _ran);
+    }
+
+    // SQLite rewrites the indexes and triggers with the new names. A column that goes is renamed too, so that what
+    // names it can be told: a name in quotes that no column has would be read as a text.
+    private async ValueTask RenameColumnsAsync(CancellationToken cancellationToken)
+    {
+        var dropped = _change
+            .Columns.Where(x => x.After is null)
+            .Select((x, i) => (From: x.Before!, To: Dropped + i));
+
+        foreach (var (from, to) in dropped.Concat(SqliteAlterationPlanner.Renames(_change)))
+        {
+            await RunAsync(
+                    $"ALTER TABLE {Old} RENAME COLUMN {Renderer.Quote(from)} TO {Renderer.Quote(to)}",
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask<IReadOnlyList<SqliteObject>> AttachedAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        var attached = await catalog.AttachedAsync(_name, cancellationToken).ConfigureAwait(false);
+
+        var broken = attached.FirstOrDefault(x =>
+            x.Sql.Contains(Dropped, StringComparison.OrdinalIgnoreCase)
+        );
+
+        return broken is null
+            ? attached
+            : throw SqliteTableGuard.Lost(
+                _name,
+                $"has the {broken.Type} \"{broken.Name}\", which names a column that is dropped"
+            );
+    }
+
+    // The highest number that the table has given, which the rows alone do not tell once the last one is deleted.
+    private async ValueTask<long?> SequenceAsync(CancellationToken cancellationToken)
+    {
+        var isThere = await catalog
+            .NumberAsync(
+                "SELECT count(*) FROM main.sqlite_schema WHERE name = 'sqlite_sequence'",
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (isThere == 0)
+        {
+            return null;
+        }
+
+        var given = await catalog
+            .RowsAsync(
+                "SELECT seq FROM main.sqlite_sequence WHERE name = @p1 COLLATE NOCASE",
+                static x => x.GetValue<long>(0),
+                cancellationToken,
+                _name
+            )
+            .ConfigureAwait(false);
+
+        return given.Count == 0 ? null : given.Max();
+    }
+
+    private async ValueTask KeepSequenceAsync(long highest, CancellationToken cancellationToken)
+    {
+        var isNumbered = _change.After.Columns.Any(x => x.IsGenerated);
+
+        if (!isNumbered)
+        {
+            return;
+        }
+
+        var name = "'" + _name.Replace("'", "''") + "'";
+
+        await RunAsync(
+                $"UPDATE sqlite_sequence SET seq = max(seq, {highest}) WHERE name = {name} COLLATE NOCASE",
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        await RunAsync(
+                $"INSERT INTO sqlite_sequence (name, seq) SELECT {name}, {highest} WHERE NOT EXISTS "
+                    + $"(SELECT 1 FROM sqlite_sequence WHERE name = {name} COLLATE NOCASE)",
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async ValueTask CopyAsync(CancellationToken cancellationToken)
+    {
+        var rowId = await RowIdAsync(cancellationToken).ConfigureAwait(false);
+
+        var copied = _change
+            .Columns.Where(x => x.After is not null && (x.Before is not null || x.Fill is not null))
+            .Select(x => (Target: Renderer.Quote(x.After!.Name), Source: SourceOf(x)))
+            .ToList();
+
+        if (rowId is not null)
+        {
+            copied.Insert(0, (rowId, rowId));
+        }
+
+        try
+        {
+            await RunAsync(
+                    $"INSERT INTO {New} ({string.Join(", ", copied.Select(x => x.Target))}) "
+                        + $"SELECT {string.Join(", ", copied.Select(x => x.Source))} FROM {Old}",
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (DbException failure) when (RefusingRows(failure) is { } rows)
+        {
+            throw new StatementRefusedException(
+                DiagnosticDescriptors.ExistingRowsRefuse,
+                $"{rows.Problem} {rows.Query}"
+            );
+        }
+
+        await RefuseALossAsync(rowId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string SourceOf(SqliteColumn column)
+    {
+        if (column.Fill is not { } fill)
+        {
+            return Renderer.Quote(column.After!.Name);
+        }
+
+        var value = Renderer.DefaultExpression(fill);
+
+        return column.Before is null
+            ? value
+            : $"coalesce({Renderer.Quote(column.After!.Name)}, {value})";
+    }
+
+    // The name under which the number of a row is copied, when no column of the new table is that number. What refers
+    // to a row by it, as an index of texts, then still finds the row.
+    private async ValueTask<string?> RowIdAsync(CancellationToken cancellationToken)
+    {
+        var keys = await catalog
+            .TextsAsync(
+                "SELECT type FROM pragma_table_xinfo(@p1, 'main') WHERE pk > 0",
+                cancellationToken,
+                NewTable + _name
+            )
+            .ConfigureAwait(false);
+
+        var isAColumn = keys is [var type] && SqliteNameComparer.Instance.Equals(type, "INTEGER");
+
+        var taken = _change
+            .After.Columns.Select(x => x.Name)
+            .ToHashSet(SqliteNameComparer.Instance);
+
+        return isAColumn ? null : RowNames.FirstOrDefault(x => !taken.Contains(x));
+    }
+
+    // Every row is there, and every value of a column that keeps its type and is given none.
+    private async ValueTask RefuseALossAsync(string? rowId, CancellationToken cancellationToken)
+    {
+        var same = _change
+            .Columns.Where(x =>
+                x is { Before: { } before, After: { } after, Fill: null }
+                && TypeOf(before) == Renderer.TypeName(after.DslType)
+            )
+            .Select(x => $"quote({Renderer.Quote(x.After!.Name)})");
+
+        if (rowId is not null)
+        {
+            same = same.Prepend(rowId);
+        }
+
+        var values = string.Join(", ", same);
+
+        var lost = await catalog
+            .NumberAsync(
+                $"SELECT (SELECT count(*) FROM {Old}) - (SELECT count(*) FROM {New})"
+                    + (
+                        values.Length == 0
+                            ? string.Empty
+                            : $" + (SELECT count(*) FROM (SELECT {values} FROM {Old} EXCEPT SELECT {values} FROM {New}))"
+                    ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (lost != 0)
+        {
+            throw SqliteTableGuard.Lost(
+                _name,
+                "did not keep every row and value when it was copied"
+            );
+        }
+    }
+
+    private string TypeOf(string before) =>
+        Renderer.TypeName(_change.Before.Columns.First(x => x.Name == before).DslType);
+
+    // The rows that a rule of the new table refuses, by what SQLite says of it.
+    private RowsThatRefuse? RefusingRows(DbException failure)
+    {
+        var said = failure.Message;
+
+        if (Failed(said, "NOT NULL") is { } column)
+        {
+            var before = BeforeNameOf(column);
+
+            return before is null
+                ? new RowsThatRefuse(
+                    SqliteRefusals.NotNull,
+                    $"{Old} has rows, and they have no value for {Renderer.Quote(column)}.",
+                    $"SELECT * FROM {Old};"
+                )
+                : SqliteRefusals.RowsWithout(_name, before);
+        }
+
+        if (Failed(said, "UNIQUE") is { } columns)
+        {
+            var names = columns
+                .Split(", ")
+                .Select(x => x[(x.LastIndexOf('.') + 1)..])
+                .Select(x => BeforeNameOf(x) ?? x)
+                .ToList();
+
+            return SqliteRefusals.Repeated(_name, names);
+        }
+
+        var check = Failed(said, "CHECK") is { } name
+            ? _change.After.TableConstraints?.FirstOrDefault(x => x.Name == name)
+            : null;
+
+        return check is null ? null : SqliteRefusals.RowsOutside(_name, check);
+    }
+
+    // What follows "KIND constraint failed: ", without the name of the table of a column.
+    private static string? Failed(string message, string kind)
+    {
+        var said = kind + " constraint failed: ";
+        var at = message.IndexOf(said, StringComparison.Ordinal);
+
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var rest = message[(at + said.Length)..].TrimEnd('\'', '.');
+
+        return kind == "NOT NULL" ? rest[(rest.LastIndexOf('.') + 1)..] : rest;
+    }
+
+    private string? BeforeNameOf(string after) =>
+        _change.Columns.FirstOrDefault(x => x.After?.Name == after)?.Before;
+
+    private async ValueTask MakeAgainAsync(
+        IReadOnlyList<SqliteObject> attached,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var made in attached)
+        {
+            try
+            {
+                await RunAsync(made.Sql, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbException failure)
+            {
+                throw SqliteTableGuard.Lost(
+                    _name,
+                    $"has the {made.Type} \"{made.Name}\", which cannot be made again: {failure.Message}"
+                );
+            }
+        }
+    }
+
+    private async ValueTask RunAsync(string sql, CancellationToken cancellationToken)
+    {
+        await catalog.ExecuteAsync(sql, cancellationToken).ConfigureAwait(false);
+        _ran.Add(sql);
+    }
+}
