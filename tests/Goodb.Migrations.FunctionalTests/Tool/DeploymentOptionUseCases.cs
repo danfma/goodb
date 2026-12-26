@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
@@ -13,6 +15,11 @@ public sealed class DeploymentOptionUseCases
           id: Int @primary;
         }
         """;
+
+    // The lock of one migration whose text is 'create module m;' and a line end.
+    private static readonly string Locked =
+        "goodb-migrations 1 naming=snake_case\n"
+        + $"init sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("create module m;\n")))} 1\n";
 
     [Test]
     [Arguments(ToolDatabase.PostgreSql)]
@@ -35,6 +42,28 @@ public sealed class DeploymentOptionUseCases
             .That(elsewhere.Output)
             .Contains("State: Pending")
             .Because(elsewhere.Transcript);
+    }
+
+    // A status only reads: a path that is mistyped must not leave a database behind.
+    [Test]
+    public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none()
+    {
+        using var solution = new UserSolution();
+        solution.Write("migrations/0001_init.goml", "create module m;\n");
+        solution.Write("migrations/migrations.lock", Locked);
+
+        var status = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "status",
+            "-c",
+            $"Data Source={solution.PathOf("none.db")}"
+        );
+
+        await Assert.That(status.ExitCode).IsEqualTo(0).Because(status.Transcript);
+        await Assert.That(status.Output).Contains("State: Pending").Because(status.Transcript);
+        await Assert.That(status.Error).Contains("There is no database");
+        await Assert.That(File.Exists(solution.PathOf("none.db"))).IsFalse();
     }
 
     [Test]
