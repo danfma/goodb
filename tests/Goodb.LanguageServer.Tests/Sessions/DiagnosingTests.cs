@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Goodb.LanguageServer.Tests.Client;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -8,6 +9,8 @@ namespace Goodb.LanguageServer.Tests.Sessions;
 // Feature 039: what is published, and when.
 public sealed class DiagnosingTests
 {
+    private static readonly TimeSpan TypingWithoutAnswer = TimeSpan.FromSeconds(20);
+
     [Test]
     public async Task Tells_code_severity_source_range_and_version()
     {
@@ -107,8 +110,10 @@ public sealed class DiagnosingTests
         await session.OpenDocument("shop.goql", large);
         var at = large.IndexOf("String", StringComparison.Ordinal);
         var onTheWay = 0;
+        var typing = Stopwatch.StartNew();
 
-        for (var key = 0; key < 120; key++)
+        // Until there is an answer, not for a number of keys: how long a diagnosis takes depends on what else runs.
+        for (var key = 0; onTheWay == 0 && typing.Elapsed < TypingWithoutAnswer; key++)
         {
             var isBroken = key % 2 == 0;
 
@@ -120,7 +125,8 @@ public sealed class DiagnosingTests
             onTheWay += (await session.Client.Drain(TimeSpan.FromMilliseconds(15))).Count;
         }
 
-        await session.DiagnosticsOf("shop.goql");
+        // One more key: the answer to the last one may be among those taken.
+        await session.Change("shop.goql", session.Edit("shop.goql", 0, 0, "\n"));
 
         await Assert.That(onTheWay).IsGreaterThan(0);
         await Assert.That(Versions(session)).IsInOrder();
