@@ -36,6 +36,15 @@ internal static class UnitSignature
         );
     }
 
+    /// <summary>As the other overload, for a query without <c>from</c>, which takes no optional parameter.</summary>
+    public static string Of(QueryModel query, PlannedCallQuery plan) =>
+        Declaration(
+            $"global::System.Collections.Generic.IAsyncEnumerable<{ResultType(query, plan)}>",
+            query.Name,
+            query.Parameters.Select(x => $"{x.ClrType} {Identifier(x.Name)}"),
+            CancellationToken(query.Parameters.Select(x => x.Name))
+        );
+
     public static string Of(PlannedMutation mutation)
     {
         var step = mutation.Terminal;
@@ -70,6 +79,12 @@ internal static class UnitSignature
 
         return query.IsProjection ? projection : root.ClrName;
     }
+
+    /// <summary>What the one row of a query without <c>from</c> is.</summary>
+    public static string ResultType(QueryModel query, PlannedCallQuery plan) =>
+        query.SelectsOneValue
+            ? plan.Values[0].ClrType
+            : GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
 
     /// <summary>What a statement that returns rows gives for one.</summary>
     public static string ResultType(ReturningShape shape, CatalogEntity root, string projectionName)

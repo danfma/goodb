@@ -13,7 +13,17 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Name">The member of the record that holds it.</param>
 /// <param name="DslType">Its value type.</param>
 /// <param name="CanBeNull">Whether the function may give none.</param>
-internal sealed record CalledValue(string Name, string DslType, bool CanBeNull);
+internal sealed record CalledValue(string Name, string DslType, bool CanBeNull)
+{
+    /// <summary>The C# type of the value, which it has also when the function gives none.</summary>
+    public string ValueClrType =>
+        TypeMap.TryMap(DslType, out var clrType)
+            ? clrType
+            : throw new System.InvalidOperationException($"No CLR type for '{DslType}'.");
+
+    /// <summary>The C# type that holds the value, or its absence.</summary>
+    public string ClrType => CanBeNull ? ValueClrType + "?" : ValueClrType;
+}
 
 /// <summary>What the generated method of a query without <c>from</c> runs and reads (042).</summary>
 /// <param name="Statement">The SELECT.</param>

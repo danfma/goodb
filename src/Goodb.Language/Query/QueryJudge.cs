@@ -83,7 +83,7 @@ internal static class QueryJudge
             cancellationToken
         );
 
-        var calls = JudgeCalls(file, entities, settings.Naming, cancellationToken);
+        var calls = JudgeCalls(file, entities, settings.Naming, names, cancellationToken);
 
         return new JudgedQueries(
             verdicts.Passed,
@@ -100,6 +100,7 @@ internal static class QueryJudge
         QueryFile file,
         EntityCatalog entities,
         NamingConvention convention,
+        NameIndex? names,
         CancellationToken cancellationToken
     ) =>
         UnitJudging.JudgeEach<QueryModel, JudgedCallQuery>(
@@ -112,7 +113,7 @@ internal static class QueryJudge
                 x.Unfinished,
                 IsWhole: true
             ),
-            (query, found) => PlanCalls(query, file, entities, convention, found),
+            (query, found) => PlanCalls(query, file, entities, convention, found, names),
             cancellationToken
         );
 
@@ -122,7 +123,8 @@ internal static class QueryJudge
         QueryFile file,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names
     )
     {
         if (Typed(query, file, entities, diagnostics) is not { } typed)
@@ -130,15 +132,25 @@ internal static class QueryJudge
             return null;
         }
 
-        var planner = new CallQueryPlanner(
+        var plan = new CallQueryPlanner(
             typed,
             file.ModuleName,
             entities,
             convention,
             diagnostics
-        );
+        ).Plan();
 
-        return planner.Plan() is { } plan ? new JudgedCallQuery(typed, plan) : null;
+        if (plan is null)
+        {
+            return null;
+        }
+
+        if (names is not null && query.NameLocation is { } declared)
+        {
+            names.Describe(declared, UnitSignature.Of(typed, plan));
+        }
+
+        return new JudgedCallQuery(typed, plan);
     }
 
     // The query with the types of its parameters, or null after reporting one that has none.

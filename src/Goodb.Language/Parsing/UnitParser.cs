@@ -1126,6 +1126,7 @@ internal sealed partial class UnitParser
         }
 
         _said?.Declare(alias, NameKind.RowAlias);
+        _said?.Describe(alias, entity.Text);
         _pos++;
 
         if (!ExpectKeyword("on"))
@@ -1260,6 +1261,12 @@ internal sealed partial class UnitParser
         }
 
         _said?.Declare(aliasToken, NameKind.RowAlias);
+
+        if (!isPath)
+        {
+            _said?.Describe(aliasToken, first.Text);
+        }
+
         var source = new List<NameSegment> { first };
         _pos++;
 

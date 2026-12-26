@@ -22,6 +22,8 @@ public sealed class DefinitionRepositoryTests
         NameKind.RowAlias,
         NameKind.LambdaParameter,
         NameKind.LambdaValue,
+        NameKind.DatabaseFunction,
+        NameKind.Module,
     ];
 
     [Test]

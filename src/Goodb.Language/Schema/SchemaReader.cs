@@ -116,7 +116,9 @@ internal static class SchemaReader
             // Only a file that says something of the schema is told that it disagrees, and keeping the place of no other
             // keeps the model of a file of units as it was when a line moves in it.
             ModuleLocation =
-                parse.ModuleSchema is not null || parse.Entities.Count > 0
+                parse.ModuleSchema is not null
+                || parse.Entities.Count > 0
+                || parse.Functions.Count > 0
                     ? parse.ModuleLocation
                     : null,
         };

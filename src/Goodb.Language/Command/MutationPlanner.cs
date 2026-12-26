@@ -212,9 +212,9 @@ internal static class MutationPlanner
             {
                 bindings[name] = BindingType(command, root);
 
-                if (bindingLocations?.TryGetValue(name, out var location) == true)
+                if (bindingLocations is not null)
                 {
-                    names?.Describe(location, TypeOfResult(command, root));
+                    names?.Describe(bindingLocations[name], TypeOfResult(command, root));
                 }
             }
         }
