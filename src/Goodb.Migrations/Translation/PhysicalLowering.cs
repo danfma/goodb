@@ -81,23 +81,70 @@ internal static class PhysicalLowering
     )
     {
         var model = Complete(entity.Model);
+        var references = ReferencesOf(entity, model, targets);
+        var declaredHere = DeclaredWith(model, references, convention);
 
-        var references = EntityColumns
-            .ToOne(model)
-            .Select(x =>
-                (
-                    Member: x,
-                    Frozen: entity.KeptReferences?.FirstOrDefault(y => y.Member == x.Name),
-                    Target: entity.IsKept ? null : targets.Of(entity.Module, x.TargetEntity)
-                )
-            )
-            .ToList();
+        var lowered = TableLowering.BuildCreateTable(
+            WithoutUntypedChecks(model, declaredHere, convention),
+            entity.Schema,
+            convention,
+            declaredHere
+        );
 
+        var (columns, foreignKeys) = Resolved(model, lowered, references, convention);
+
+        var declared = lowered with
+        {
+            Columns = columns,
+            ForeignKeys = null,
+            Entity = $"{entity.Module}.{model.Name}",
+        };
+
+        var kept = keptColumns.ToList();
+
+        return new PhysicalTable(
+            entity.Id,
+            entity.Module,
+            declared,
+            [
+                .. columns.Select(x => new PhysicalColumn(x.Member!, x)),
+                .. kept.Select(x => new PhysicalColumn(x.Member, Column(x, convention))),
+            ],
+            [.. DerivedNames.Kept(declared), .. UniquesOf(kept)],
+            entity.IsKept
+                ? new HashSet<string>()
+                : references.Select(x => x.Member.Name).ToHashSet(),
+            foreignKeys
+        );
+    }
+
+    private static List<StateReference> ReferencesOf(
+        StateEntity entity,
+        EntityModel model,
+        Targets targets
+    ) =>
+        [
+            .. EntityColumns
+                .ToOne(model)
+                .Select(x => new StateReference(
+                    x,
+                    entity.KeptReferences?.FirstOrDefault(y => y.Member == x.Name),
+                    entity.IsKept ? null : targets.Of(entity.Module, x.TargetEntity)
+                )),
+        ];
+
+    // The model with what its references are lowered against: one stand-in for each name, enough to type the column,
+    // which is then set from what it really is.
+    private static List<EntityModel> DeclaredWith(
+        EntityModel model,
+        IReadOnlyList<StateReference> references,
+        NamingConvention convention
+    )
+    {
         // In the middle of a migration an entity may refer to itself before it has a key, as when the key itself
         // becomes that reference and a later statement drops the entity.
         var hasKey = EntityColumns.SingleKey(model) is not null;
 
-        // One stand-in for each name: enough to type the column, which is then set from what it really is.
         var standIns = references
             .Where(x => !hasKey || x.Member.TargetEntity != model.Name)
             .GroupBy(x => x.Member.TargetEntity)
@@ -110,15 +157,18 @@ internal static class PhysicalLowering
                 )
             );
 
-        var declaredHere = hasKey ? standIns.Prepend(model).ToList() : standIns.ToList();
+        return hasKey ? standIns.Prepend(model).ToList() : standIns.ToList();
+    }
 
-        var lowered = TableLowering.BuildCreateTable(
-            WithoutUntypedChecks(model, declaredHere, convention),
-            entity.Schema,
-            convention,
-            declaredHere
-        );
-
+    // The columns of the references typed by the keys they are really of, and the foreign keys to the targets that are
+    // there.
+    private static (List<ColumnDef>, List<PhysicalForeignKey>) Resolved(
+        EntityModel model,
+        CreateTableStatement lowered,
+        IReadOnlyList<StateReference> references,
+        NamingConvention convention
+    )
+    {
         var members = lowered.Columns.Select(x => x.Member!).ToList();
         var columns = lowered.Columns.ToList();
         var foreignKeys = new List<PhysicalForeignKey>();
@@ -126,74 +176,57 @@ internal static class PhysicalLowering
         foreach (var (member, frozen, target) in references)
         {
             var at = members.IndexOf(member.Name);
-            var type = frozen?.Type;
 
-            if (target is not null && EntityColumns.SingleKey(target.Value.Entity.Model) is { } key)
+            var key = target is { Entity: var referred }
+                ? EntityColumns.SingleKey(referred.Model)
+                : null;
+
+            if (key is not null && target is { IsThere: true, Entity: var there })
             {
-                type = key.DslType;
-
-                if (target.Value.IsThere)
-                {
-                    var table = EntityTables.NameOf(model, convention);
-                    var column = columns[at].Name;
-
-                    foreignKeys.Add(
-                        new PhysicalForeignKey(
-                            member.Name,
-                            new ForeignKeyDef(
-                                ConstraintNames.Of($"{table}_{column}", "fkey"),
-                                column,
-                                TableRefOf(target.Value.Entity, convention),
-                                EntityColumns.ValueColumn(key, convention)
-                            ),
-                            target.Value.Entity.Id,
-                            key.Name
-                        )
-                    );
-                }
+                foreignKeys.Add(
+                    ForeignKeyOf(model, member.Name, columns[at].Name, there, key, convention)
+                );
             }
 
-            if (type is not null)
+            if ((key?.DslType ?? frozen?.Type) is { } type)
             {
                 columns[at] = columns[at] with { DslType = GoodbType.From(type) };
             }
         }
 
-        var declared = lowered with
-        {
-            Columns = columns,
-            ForeignKeys = null,
-            Entity = $"{entity.Module}.{model.Name}",
-        };
-
-        var constraints = DerivedNames.Kept(declared).ToList();
-        var physical = columns.Select(x => new PhysicalColumn(x.Member!, x)).ToList();
-
-        foreach (var kept in keptColumns)
-        {
-            physical.Add(new PhysicalColumn(kept.Member, Column(kept, convention)));
-
-            // Of several over one column the database keeps one, the first.
-            if (kept.Uniques.Count > 0)
-            {
-                constraints.Add(
-                    new ConstraintDef(ConstraintIrKind.Unique, [kept.Column], null, kept.Uniques[0])
-                );
-            }
-        }
-
-        return new PhysicalTable(
-            entity.Id,
-            entity.Module,
-            declared,
-            physical,
-            constraints,
-            entity.IsKept
-                ? new HashSet<string>()
-                : references.Select(x => x.Member.Name).ToHashSet(),
-            foreignKeys
-        );
+        return (columns, foreignKeys);
     }
+
+    private static PhysicalForeignKey ForeignKeyOf(
+        EntityModel model,
+        string member,
+        string column,
+        StateEntity target,
+        PropertyModel key,
+        NamingConvention convention
+    )
+    {
+        var table = EntityTables.NameOf(model, convention);
+
+        var definition = new ForeignKeyDef(
+            ConstraintNames.Of($"{table}_{column}", "fkey"),
+            column,
+            TableRefOf(target, convention),
+            EntityColumns.ValueColumn(key, convention)
+        );
+
+        return new PhysicalForeignKey(member, definition, target.Id, key.Name);
+    }
+
+    // Of several over one column the database keeps one, the first.
+    private static IEnumerable<ConstraintDef> UniquesOf(IEnumerable<KeptColumn> kept) =>
+        kept.Where(x => x.Uniques.Count > 0)
+            .Select(x => new ConstraintDef(
+                ConstraintIrKind.Unique,
+                [x.Column],
+                null,
+                x.Uniques[0]
+            ));
 
     // Without the constraints that name a member which the entity does not have yet.
     private static EntityModel Complete(EntityModel model) =>
@@ -276,6 +309,12 @@ internal static class PhysicalLowering
             kept.Member
         );
     }
+
+    private sealed record StateReference(
+        ReferenceModel Member,
+        KeptColumn? Frozen,
+        (StateEntity Entity, bool IsThere)? Target
+    );
 
     private sealed record StateEntity(
         int Id,

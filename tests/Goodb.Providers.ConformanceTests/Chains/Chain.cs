@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
+using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Comparison;
@@ -25,6 +26,17 @@ internal sealed record ChainOutcome(string? Failure, int Applied, int Completed,
 internal sealed partial class Chain : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("goodb-chain-").FullName;
+    private readonly MigrationAuthor _author;
+
+    private SchemaState _state = SchemaState.Empty;
+
+    // The project of the last migration, while it says all that the schema does.
+    private List<SchemaSource>? _matched;
+
+    private int _applied;
+    private int _completed;
+
+    public Chain() => _author = new MigrationAuthor(new AuthoredDirectory(_directory));
 
     /// <param name="steps">The schemas, each as the files of a project, in the order of the chain.</param>
     public async Task<ChainOutcome> RunAsync(
@@ -35,92 +47,104 @@ internal sealed partial class Chain : IDisposable
         await using var source = GoodbPostgres.CreateDataSource(database.ConnectionString);
         await using var rows = await ChainDatabase.OpenAsync(database.ConnectionString);
 
-        var author = new MigrationAuthor(new AuthoredDirectory(_directory));
-        var state = SchemaState.Empty;
-        List<SchemaSource>? matched = null;
-        var applied = 0;
-        var completed = 0;
-
         foreach (var files in steps)
         {
-            var sources = files
-                .Select(x => new SchemaSource(x.Path, x.Text, "snake_case"))
-                .ToList();
-            var project = DeclaredSchema.Read(sources, NamingConvention.SnakeCase);
-
-            if (project.HasErrors)
+            if (await StepAsync(files, source, rows) is { } ended)
             {
-                continue;
+                return ended;
             }
-
-            var known = Migrations();
-            author.Create(new MigrationRequest(sources));
-
-            if (Migrations().Except(known).SingleOrDefault() is not { } file)
-            {
-                continue;
-            }
-
-            await ChainRows.WriteAsync(rows, Unwritten(state));
-            await rows.ExecuteAsync("TRUNCATE zz.exempt");
-            var before = await rows.ValuesAsync();
-            var tables = await rows.TablesAsync();
-            var written = File.ReadAllText(file);
-
-            if (written.Contains("todo", StringComparison.Ordinal))
-            {
-                completed++;
-            }
-
-            var isLeftOut = ChainPerson.Complete(_directory, file, await KeysAsync(rows, state));
-            var read = TranslatedDirectory.From(new MigrationDirectory(_directory).Read());
-
-            if (read.Directory is not { } directory)
-            {
-                return Failed(
-                    $"not read: {string.Join(" | ", read.Diagnostics.Select(x => x.Message))}"
-                );
-            }
-
-            var report = await new MigrationApplier(source, "1").ApplyAsync(
-                directory.Sequence,
-                allowDestructive: true
-            );
-
-            if (report.Refusal is { } refusal)
-            {
-                return IsOfTheRows(refusal, written, File.ReadAllText(file))
-                    ? new ChainOutcome(null, applied, completed, IsWarned: true)
-                    : Failed($"{refusal.Code}: {refusal.Message}");
-            }
-
-            applied++;
-            var replayed = ReplayedDirectory.Read(
-                new MigrationDirectory(_directory).Read(),
-                project: null
-            );
-
-            if (await LostAsync(rows, before, tables, state, File.ReadAllText(file)) is { } lost)
-            {
-                return Failed(lost);
-            }
-
-            state = replayed.Replay.Final;
-            matched = isLeftOut ? null : sources;
         }
 
-        if (applied == 0)
+        return await EndAsync(database.ConnectionString, rows);
+    }
+
+    // Creates the migration to one schema and applies it over rows; the outcome when the chain ends at it, or null.
+    private async Task<ChainOutcome?> StepAsync(
+        IReadOnlyList<(string Path, string Text)> files,
+        IDataSource source,
+        ChainDatabase rows
+    )
+    {
+        var sources = files.Select(x => new SchemaSource(x.Path, x.Text, "snake_case")).ToList();
+
+        if (DeclaredSchema.Read(sources, NamingConvention.SnakeCase).HasErrors)
         {
-            return new ChainOutcome(null, 0, 0, IsWarned: false);
+            return null;
+        }
+
+        var known = Migrations();
+        _author.Create(new MigrationRequest(sources));
+
+        if (Migrations().Except(known).SingleOrDefault() is not { } file)
+        {
+            return null;
+        }
+
+        await ChainRows.WriteAsync(rows, Unwritten(_state));
+        await rows.ExecuteAsync("TRUNCATE zz.exempt");
+
+        var before = await rows.ValuesAsync();
+        var tables = await rows.TablesAsync();
+        var written = File.ReadAllText(file);
+
+        if (written.Contains("todo", StringComparison.Ordinal))
+        {
+            _completed++;
+        }
+
+        var isLeftOut = ChainPerson.Complete(_directory, file, await KeysAsync(rows, _state));
+        var read = TranslatedDirectory.From(new MigrationDirectory(_directory).Read());
+
+        if (read.Directory is not { Undecided: null } directory)
+        {
+            var problems = string.Join(" | ", read.Diagnostics.Select(x => x.Message));
+
+            return Failed($"not read: {problems}");
+        }
+
+        var report = await new MigrationApplier(source, "1").ApplyAsync(
+            directory.Sequence,
+            allowDestructive: true
+        );
+
+        if (report.Refusal is { } refusal)
+        {
+            return IsOfTheRows(refusal, written, File.ReadAllText(file))
+                ? new ChainOutcome(null, _applied, _completed, IsWarned: true)
+                : Failed($"{refusal.Code}: {refusal.Message}");
+        }
+
+        _applied++;
+
+        if (await LostAsync(rows, before, tables, _state, File.ReadAllText(file)) is { } lost)
+        {
+            return Failed(lost);
+        }
+
+        _state = directory.InFileOrder.Replay.Final;
+        _matched = isLeftOut ? null : sources;
+
+        return null;
+    }
+
+    // What the whole chain gave is held to the database that the schema makes at once.
+    private async Task<ChainOutcome> EndAsync(string connectionString, ChainDatabase rows)
+    {
+        var passed = new ChainOutcome(null, _applied, _completed, IsWarned: false);
+
+        if (_applied == 0)
+        {
+            return passed;
         }
 
         await rows.ForgetRowsAsync();
 
-        await using var created = await LanguageMigrations.CreatedAsync(state);
+        await using var created = await LanguageMigrations.CreatedAsync(_state);
+
         var difference = await LanguageMigrations.DifferenceAsync(
             created,
-            state,
-            database.ConnectionString
+            _state,
+            connectionString
         );
 
         if (difference.Length > 0)
@@ -129,30 +153,29 @@ internal sealed partial class Chain : IDisposable
         }
 
         // Where nothing was left out, 'create' has nothing left to write.
-        if (matched is not null)
+        if (_matched is not null)
         {
-            author.Create(new MigrationRequest(matched));
+            _author.Create(new MigrationRequest(_matched));
 
-            if (Migrations().Count > applied)
+            if (Migrations().Count > _applied)
             {
                 return Failed("a second create writes a migration");
             }
         }
 
-        return new ChainOutcome(null, applied, completed, IsWarned: false);
+        return passed;
+    }
 
-        ChainOutcome Failed(string what) =>
-            new(
-                what
-                    + "\n"
-                    + string.Concat(
-                        Migrations()
-                            .Select(x => $"--- {Path.GetFileName(x)}\n{File.ReadAllText(x)}")
-                    ),
-                applied,
-                completed,
-                IsWarned: false
-            );
+    private ChainOutcome Failed(string what)
+    {
+        var files = Migrations().Select(x => $"--- {Path.GetFileName(x)}\n{File.ReadAllText(x)}");
+
+        return new ChainOutcome(
+            what + "\n" + string.Concat(files),
+            _applied,
+            _completed,
+            IsWarned: false
+        );
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
