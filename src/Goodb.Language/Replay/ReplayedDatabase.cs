@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -326,6 +327,7 @@ internal sealed class ReplayedDatabase
         var columns = _kept.Columns;
         var entities = _kept.Entities;
         var keptModules = _kept.Modules;
+        var bindings = _references.ById;
 
         return new SchemaState(
             new OnDemandList<SchemaModel>(() => modules.Select(x => x.Model)),
@@ -337,7 +339,46 @@ internal sealed class ReplayedDatabase
             Identities = new OnDemandList<EntityIdentity>(() =>
                 modules.SelectMany(x => x.Identities)
             ),
+            Targets = new OnDemandList<ReferenceTarget>(() =>
+                TargetsOf(modules.SelectMany(x => x.Identities), entities.Values, bindings)
+            ),
         };
+    }
+
+    // In the order of the owners and then of their members, whatever the order of the dictionary.
+    private static IEnumerable<ReferenceTarget> TargetsOf(
+        IEnumerable<EntityIdentity> live,
+        IEnumerable<KeptEntity> kept,
+        ImmutableDictionary<(int Owner, string Member), int> bindings
+    )
+    {
+        var owners = live.ToDictionary(
+            x => x.Id,
+            x => QualifiedEntityName.From(x.Module, x.Entity)
+        );
+
+        var keptNames = kept.ToDictionary(
+            x => x.Id,
+            x => QualifiedEntityName.From(x.Module, x.Entity.Name)
+        );
+
+        foreach (
+            var binding in bindings
+                .OrderBy(x => x.Key.Owner)
+                .ThenBy(x => x.Key.Member, StringComparer.Ordinal)
+        )
+        {
+            if (
+                owners.TryGetValue(binding.Key.Owner, out var owner)
+                && (
+                    owners.TryGetValue(binding.Value, out var target)
+                    || keptNames.TryGetValue(binding.Value, out target)
+                )
+            )
+            {
+                yield return new ReferenceTarget(owner, binding.Key.Member, target);
+            }
+        }
     }
 
     // Puts the entity where its state says: in its table, and among the live ones of its module or among the kept.

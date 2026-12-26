@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
 
@@ -23,6 +24,13 @@ internal sealed class ReferenceBindings
         (ReplayedModule Module, string Name),
         HashSet<ReplayedEntity>
     > _waiting = [];
+
+    /// <summary>
+    /// The same bindings by the ids of both ends. It is persistent, so that each state holds its own at the cost of what
+    /// changed.
+    /// </summary>
+    public ImmutableDictionary<(int Owner, string Member), int> ById { get; private set; } =
+        ImmutableDictionary<(int Owner, string Member), int>.Empty;
 
     public ReplayedEntity? TargetOf(ReplayedEntity owner, string member) =>
         _targets.TryGetValue(owner, out var targets) && targets.TryGetValue(member, out var target)
@@ -106,6 +114,7 @@ internal sealed class ReferenceBindings
         }
 
         targets.Add(member, target);
+        ById = ById.SetItem((owner.Id, member), target.Id);
 
         if (!_referrers.TryGetValue(target, out var referrers))
         {
@@ -124,6 +133,7 @@ internal sealed class ReferenceBindings
         }
 
         _targets[owner].Remove(member);
+        ById = ById.Remove((owner.Id, member));
         _referrers[target].Remove((owner, member));
     }
 
