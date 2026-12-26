@@ -1,0 +1,140 @@
+using System.Text;
+using Goodb.SourceGeneration.Names;
+
+namespace Goodb.LanguageServer.Requests.Hovers;
+
+/// <summary>
+/// A hover as the client shows it: the declaration, what it is, its type or columns, its comment and its method in C#.
+/// What a file or a user wrote is never read as markdown.
+/// </summary>
+internal static class HoverText
+{
+    // What can start a markdown form, or end one.
+    private const string Marks = "\\`*_{}[]<>()#+-.!|~&=";
+
+    public static string Markdown(Hover hover) => Of(hover, isMarkdown: true);
+
+    public static string Plain(Hover hover) => Of(hover, isMarkdown: false);
+
+    private static string Of(Hover hover, bool isMarkdown)
+    {
+        List<string> parts = [];
+
+        if (hover.Declaration is { } declaration)
+        {
+            parts.Add(isMarkdown ? Fenced("goodbql", declaration) : declaration);
+        }
+
+        parts.Add(WhatIs(hover.Kind));
+
+        if (hover.Type is { } type)
+        {
+            parts.Add($"Type: {Code(type, isMarkdown)}");
+        }
+
+        parts.AddRange(hover.Places.Select(x => Told(x, isMarkdown)));
+
+        if (hover.Comment is { } comment)
+        {
+            parts.Add(isMarkdown ? Escaped(comment) : comment);
+        }
+
+        if (hover.Signature is { } signature)
+        {
+            parts.Add(isMarkdown ? Fenced("csharp", signature) : signature);
+        }
+
+        return string.Join("\n\n", parts);
+    }
+
+    private static string WhatIs(NameKind kind) =>
+        kind switch
+        {
+            NameKind.Module => "module",
+            NameKind.Group => "group of units",
+            NameKind.Query => "query",
+            NameKind.Mutation => "mutation",
+            NameKind.Entity => "entity",
+            NameKind.Trait => "trait",
+            NameKind.Scalar => "scalar type",
+            NameKind.Alias => "alias of a type",
+            NameKind.Member => "member",
+            NameKind.Parameter => "parameter",
+            NameKind.Let => "value of a let",
+            NameKind.Binding => "result of a with",
+            NameKind.RowAlias => "alias of a row",
+            NameKind.LambdaParameter => "row of a collection",
+            NameKind.LambdaValue => "value of a collection",
+            NameKind.ResultMember => "member of the result",
+            // No file declares the other kinds, which have no hover.
+            _ => throw new NotSupportedException($"Unknown kind of declaration: {kind}"),
+        };
+
+    private static string Told(MemberPlace place, bool isMarkdown)
+    {
+        var column =
+            $"column {Code(place.Column, isMarkdown)} of {Code($"{place.Schema}.{place.Table}", isMarkdown)}";
+
+        return place.IsOfElements
+            ? $"Held by {Code(place.Owner, isMarkdown)}: {column}"
+            : char.ToUpperInvariant(column[0]) + column[1..];
+    }
+
+    // A span of code, whose fence is longer than any run of backticks in it.
+    private static string Code(string text, bool isMarkdown)
+    {
+        if (!isMarkdown)
+        {
+            return text;
+        }
+
+        var line = text.ReplaceLineEndings(" ");
+        var fence = new string('`', LongestBackticks(line) + 1);
+        var pad = line.StartsWith('`') || line.EndsWith('`') ? " " : string.Empty;
+
+        return fence + pad + line + pad + fence;
+    }
+
+    private static string Fenced(string language, string text)
+    {
+        var fence = new string('`', Math.Max(3, LongestBackticks(text) + 1));
+
+        return $"{fence}{language}\n{text}\n{fence}";
+    }
+
+    private static int LongestBackticks(string text)
+    {
+        var (longest, run) = (0, 0);
+
+        foreach (var c in text)
+        {
+            run = c == '`' ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+
+        return longest;
+    }
+
+    // Each line is one of the text, and none begins a block of markdown: the spaces that would indent code are cut.
+    private static string Escaped(string text)
+    {
+        var escaped = new StringBuilder(text.Length);
+
+        foreach (var (index, line) in text.ReplaceLineEndings("\n").Split('\n').Index())
+        {
+            escaped.Append(index == 0 ? string.Empty : "  \n");
+
+            foreach (var c in line.TrimStart())
+            {
+                if (Marks.Contains(c, StringComparison.Ordinal))
+                {
+                    escaped.Append('\\');
+                }
+
+                escaped.Append(c);
+            }
+        }
+
+        return escaped.ToString();
+    }
+}

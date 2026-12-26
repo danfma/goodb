@@ -50,7 +50,8 @@ internal sealed class EditorSession : IAsyncDisposable
         bool refreshesTokens = false,
         string? root = null,
         bool relativePatterns = false,
-        int? processId = null
+        int? processId = null,
+        string[]? contentFormats = null
     )
     {
         var session = new EditorSession(project, requests);
@@ -83,6 +84,19 @@ internal sealed class EditorSession : IAsyncDisposable
             var workspace = capabilities["workspace"] as JsonObject ?? [];
             workspace["semanticTokens"] = new JsonObject { ["refreshSupport"] = true };
             capabilities["workspace"] = workspace;
+        }
+
+        if (contentFormats is { Length: > 0 })
+        {
+            capabilities["textDocument"] = new JsonObject
+            {
+                ["hover"] = new JsonObject
+                {
+                    ["contentFormat"] = new JsonArray([
+                        .. contentFormats.Select(x => JsonValue.Create(x)),
+                    ]),
+                },
+            };
         }
 
         // As an editor, which says the folder that it has open.

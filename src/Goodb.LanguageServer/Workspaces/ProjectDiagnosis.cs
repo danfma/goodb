@@ -75,10 +75,34 @@ internal sealed class ProjectDiagnosis
                 .. DiagnosisOf(sources, sourceProblems, SourcePathOf),
                 .. DiagnosisOf(migrations, migrationProblems, x => x.Uri.Path),
             ],
-            [.. sources.Select(x => new AnalyzedSource(x, SourcePathOf(x), checkedSources, names))]
+            SourcesOf(sources, checkedSources, names)
         );
 
         return _last;
+    }
+
+    private List<AnalyzedSource> SourcesOf(
+        IReadOnlyList<Document> sources,
+        CheckedProject? project,
+        NameIndex names
+    )
+    {
+        // Two spellings of one file are one path, and the first is the one that was read.
+        var files = sources
+            .DistinctBy(SourcePathOf, StringComparer.Ordinal)
+            .ToDictionary(SourcePathOf, StringComparer.Ordinal);
+
+        return
+        [
+            .. sources.Select(x => new AnalyzedSource(
+                x,
+                SourcePathOf(x),
+                project,
+                names,
+                files,
+                _settings.Naming
+            )),
+        ];
     }
 
     // With no result when the library fails: what is said then is that it did.

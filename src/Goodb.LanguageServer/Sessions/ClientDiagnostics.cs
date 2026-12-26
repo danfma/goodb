@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Goodb.LanguageServer.Documents;
 using Goodb.LanguageServer.Protocol;
+using Goodb.LanguageServer.Requests;
 using Goodb.LanguageServer.Workspaces;
 using Goodb.SourceGeneration.Diagnostics;
 
@@ -56,10 +57,7 @@ internal sealed class ClientDiagnostics(MessageWriter client, PositionEncoding e
         var range = RangeOf(diagnostic.Location, text);
 
         json.WriteStartObject();
-        json.WriteStartObject("range"u8);
-        Write(json, "start"u8, range.Start);
-        Write(json, "end"u8, range.End);
-        json.WriteEndObject();
+        WrittenRange.Write(json, "range"u8, range);
         json.WriteNumber("severity"u8, SeverityOf(diagnostic.Descriptor));
         json.WriteString("code"u8, diagnostic.Descriptor.Id);
         json.WriteString("source"u8, "goodbql"u8);
@@ -73,14 +71,6 @@ internal sealed class ClientDiagnostics(MessageWriter client, PositionEncoding e
         var place = location?.TextSpan ?? default;
 
         return text.RangeOf(place.Start, place.Length, encoding);
-    }
-
-    private static void Write(Utf8JsonWriter json, ReadOnlySpan<byte> name, TextPosition position)
-    {
-        json.WriteStartObject(name);
-        json.WriteNumber("line"u8, position.Line);
-        json.WriteNumber("character"u8, position.Character);
-        json.WriteEndObject();
     }
 
     private static int SeverityOf(DiagnosticDescriptor descriptor) =>
