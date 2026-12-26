@@ -80,9 +80,6 @@ internal sealed class SchemaParser
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
-    // Those that were read after a declaration without its ';', and are of the next one.
-    private List<Annotation> _leftOver = [];
-
     private SchemaParser(
         string filePath,
         string text,
@@ -106,18 +103,17 @@ internal sealed class SchemaParser
     {
         var moduleName = ModuleNames.UnnamedModule;
         var entities = new List<EntityModel>();
-        var annotations = ReadInFront();
+        var annotations = ReadInFront([]);
 
         if (_tokens.IsKeyword("module"))
         {
-            moduleName = ParseModule(annotations);
-            annotations = ReadInFront();
+            (moduleName, var following) = ParseModule(annotations);
+            annotations = ReadInFront(following);
         }
 
         while (!_tokens.IsAtEnd)
         {
-            ParseDeclaration(annotations, entities);
-            annotations = ReadInFront();
+            annotations = ReadInFront(ParseDeclaration(annotations, entities));
         }
 
         RefuseDangling(annotations);
@@ -137,17 +133,15 @@ internal sealed class SchemaParser
         };
     }
 
-    private List<Annotation> ReadInFront()
-    {
-        List<Annotation> annotations = [.. _leftOver, .. AnnotationReader.Read(_tokens)];
-        _leftOver = [];
-
-        return annotations;
-    }
+    // Those that were read after a declaration without its ';' are of the next one, in front of its own.
+    private List<Annotation> ReadInFront(IReadOnlyList<Annotation> following) =>
+        [.. following, .. AnnotationReader.Read(_tokens)];
 
     // module := 'module' name annotation* ';'
     // What is wrong with the declaration itself is the UnitParser's to say: it reads the same text.
-    private string ParseModule(IReadOnlyList<Annotation> annotations)
+    private (string Name, List<Annotation> Following) ParseModule(
+        IReadOnlyList<Annotation> annotations
+    )
     {
         _tokens.Advance(); // 'module'
         var name = ModuleNames.UnnamedModule;
@@ -161,7 +155,6 @@ internal sealed class SchemaParser
 
         var removed = RemovedDatabaseName.Read(_tokens, most: 1);
         var (after, next) = LineAnnotations.ReadFollowing(_tokens);
-        _leftOver = next;
         var written = new LineAnnotations(annotations, after);
         var target = new AnnotationTarget(DeclarationKind.Module, name);
         _moduleSchema = DeclarationAnnotations.Read(_tokens, written.All, target).Schema;
@@ -173,16 +166,19 @@ internal sealed class SchemaParser
         else
         {
             _moduleSchema = removed.Names.Count > 0 ? removed.Names[0] : null;
-            var schema = _moduleSchema is null ? string.Empty : $" @schema(\"{_moduleSchema}\")";
-            ReportRemoved(removed.Location, "db(…)", $"'module {name}{schema};'");
+            ReportRemoved(removed.Location, "db(…)", ReplacementText.OfModule(name, _moduleSchema));
         }
 
         _tokens.Accept(TokenKind.Semicolon);
 
-        return name;
+        return (name, next);
     }
 
-    private void ParseDeclaration(List<Annotation> annotations, List<EntityModel> entities)
+    // Returns the annotations that were read after the declaration and are of the next one.
+    private List<Annotation> ParseDeclaration(
+        List<Annotation> annotations,
+        List<EntityModel> entities
+    )
     {
         if (_tokens.IsKeyword("entity"))
         {
@@ -208,11 +204,11 @@ internal sealed class SchemaParser
         }
         else if (_tokens.IsKeyword("scalar"))
         {
-            ParseScalar(annotations);
+            return ParseScalar(annotations);
         }
         else if (_tokens.IsKeyword("alias"))
         {
-            ParseAlias(annotations);
+            return ParseAlias(annotations);
         }
         else if (_tokens.IsKeyword("function"))
         {
@@ -220,7 +216,7 @@ internal sealed class SchemaParser
         }
         else if (ExtensionWord.StartsAt(_tokens))
         {
-            ParseExtension(annotations);
+            return ParseExtension(annotations);
         }
         else if (_tokens.IsKeyword("struct"))
         {
@@ -250,6 +246,8 @@ internal sealed class SchemaParser
             _tokens.Advance();
             _isLost = true;
         }
+
+        return [];
     }
 
     // Said once, whatever the body holds (037).
@@ -306,12 +304,11 @@ internal sealed class SchemaParser
     }
 
     // extension := 'postgres' '::' 'extension' name annotation* ';'
-    private void ParseExtension(IReadOnlyList<Annotation> annotations)
+    private List<Annotation> ParseExtension(IReadOnlyList<Annotation> annotations)
     {
         RefuseDangling(annotations);
         var named = ExtensionWord.ReadName(_tokens);
         var (after, next) = LineAnnotations.ReadFollowing(_tokens);
-        _leftOver = next;
         var label = named is { } read ? read.Name.Value : "…";
         var schema = ExtensionWord.ReadSchema(_tokens, label, after, out var isRefused);
 
@@ -322,22 +319,25 @@ internal sealed class SchemaParser
 
         if (named is not { } extension || isRefused)
         {
-            return;
+            return next;
         }
 
         var declared =
             schema ?? DatabaseIdentifier.Read(DatabaseExtension.DefaultSchema, out _)!.Value;
 
         _extensions.Add(new DatabaseExtension(extension.Name, declared, extension.Location));
+
+        return next;
     }
 
     // What an alias stands for is read before any file is (035); here only its syntax and annotations are judged.
-    private void ParseAlias(IReadOnlyList<Annotation> annotations)
+    private List<Annotation> ParseAlias(IReadOnlyList<Annotation> annotations)
     {
         var alias = AliasSyntax.Read(_tokens);
         var target = new AnnotationTarget(DeclarationKind.Alias, alias?.Name.Text ?? "…");
         DeclarationAnnotations.Read(_tokens, [.. annotations, .. alias?.Annotations ?? []], target);
-        _leftOver = [.. alias?.FollowingAnnotations ?? []];
+
+        return [.. alias?.FollowingAnnotations ?? []];
     }
 
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' member* '}'
@@ -476,16 +476,11 @@ internal sealed class SchemaParser
         var table = removed.Names.Count > 0 ? removed.Names[removed.Names.Count - 1] : null;
         var schema = removed.Names.Count > 1 ? removed.Names[0] : null;
 
-        var newText = (table, schema) switch
-        {
-            // It has no table of its own, so the name there said nothing and '@table' would be refused.
-            _ when isAbstract => $"'abstract entity {entity}'",
-            (null, _) => $"'entity {entity}'",
-            (_, null) => $"'@table(\"{table}\")' before 'entity {entity}'",
-            _ => $"'@table(\"{table}\", schema: \"{schema}\")' before 'entity {entity}'",
-        };
-
-        ReportRemoved(removed.Location, "db(…)", newText);
+        ReportRemoved(
+            removed.Location,
+            "db(…)",
+            ReplacementText.OfTable(entity, isAbstract, table, schema)
+        );
 
         return (table, schema);
     }
@@ -542,7 +537,7 @@ internal sealed class SchemaParser
             ReportRemoved(
                 removed.Location,
                 keyword,
-                NewPlaceOf(members.Declaration, keyword, removed.HeldTo(takes))
+                ReplacementText.OfStatement(members.Declaration, keyword, removed.HeldTo(takes))
             )
         );
     }
@@ -556,7 +551,7 @@ internal sealed class SchemaParser
     }
 
     // scalar := 'scalar' Name 'extending' Base annotation* ';'
-    private void ParseScalar(IReadOnlyList<Annotation> annotations)
+    private List<Annotation> ParseScalar(IReadOnlyList<Annotation> annotations)
     {
         _tokens.Advance(); // 'scalar'
 
@@ -564,7 +559,7 @@ internal sealed class SchemaParser
         {
             _tokens.Error("expected a scalar type name after 'scalar'");
 
-            return;
+            return [];
         }
 
         var nameToken = _tokens.Advance();
@@ -576,7 +571,7 @@ internal sealed class SchemaParser
         {
             _tokens.Error("expected 'extending' after the scalar name");
 
-            return;
+            return [];
         }
 
         _tokens.Advance();
@@ -585,7 +580,7 @@ internal sealed class SchemaParser
         {
             _tokens.Error("expected a base type after 'extending'");
 
-            return;
+            return [];
         }
 
         var baseToken = _tokens.Advance();
@@ -613,7 +608,6 @@ internal sealed class SchemaParser
         }
 
         var (after, next) = LineAnnotations.ReadFollowing(_tokens);
-        _leftOver = next;
         var declared = new LineAnnotations(annotations, [.. beforeBase, .. after]);
         var target = new AnnotationTarget(DeclarationKind.Scalar, name);
 
@@ -628,7 +622,11 @@ internal sealed class SchemaParser
             constraints.AddRange(block.OfTheMember().Constraints());
 
             var held = HeldTo(block, name, baseType);
-            ReportRemoved(location, "{ … }", NewScalarText(name, written, declared.All, held));
+            ReportRemoved(
+                location,
+                "{ … }",
+                ReplacementText.OfScalar(name, written, declared.All, held)
+            );
         }
         else
         {
@@ -650,7 +648,7 @@ internal sealed class SchemaParser
                 written
             );
 
-            return;
+            return next;
         }
 
         if (_brokenTypes.Count > brokenBefore)
@@ -664,6 +662,8 @@ internal sealed class SchemaParser
             new EquatableArray<ConstraintModel>([.. constraints]),
             _tokens.LocationOf(nameToken)
         );
+
+        return next;
     }
 
     // member := name ':' typeExpr annotation* ';'
@@ -809,7 +809,7 @@ internal sealed class SchemaParser
                 ReportRemoved(
                     location,
                     removed,
-                    NewMemberText(
+                    ReplacementText.OfMember(
                         members.Declaration,
                         $"{name}: {type}",
                         annotations.All,
@@ -893,7 +893,7 @@ internal sealed class SchemaParser
         {
             var location = _tokens.LocationOf(_tokens.Current);
             ReadRemovedBlock();
-            ReportRemoved(location, "{ … }", $"'{name}: {type};'");
+            ReportRemoved(location, "{ … }", ReplacementText.OfCollection(name, type));
         }
         else
         {
@@ -1055,123 +1055,6 @@ internal sealed class SchemaParser
         ParserNames? said = null
     ) => new SchemaParser(filePath, text, names, takes, takesOverEntity, said).ParseSchema();
 
-    // Where the annotation that replaces a statement of an entity is written.
-    private static string NewPlaceOf(string declaration, string keyword, RemovedStatement removed)
-    {
-        if (removed.HasNoAnnotation)
-        {
-            return $"nothing, as no annotation says '{removed.Name}'";
-        }
-
-        if (keyword == "annotation")
-        {
-            return "nothing, as it had no effect on an entity";
-        }
-
-        if (removed.Refusal is not null)
-        {
-            return $"nothing, {removed.Refusal}";
-        }
-
-        if (
-            removed.Constraint is
-            { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: 0 }
-        )
-        {
-            return $"nothing, as '{removed.Name}' without 'on (…)' had no effect on an entity";
-        }
-
-        var isOfOneMember =
-            removed.Constraint?.Kind
-            is not (
-                null
-                or ConstraintKind.Primary
-                or ConstraintKind.Unique
-                or ConstraintKind.Check
-            );
-
-        return isOfOneMember
-            ? $"'{removed.NewText}' after the type of the member"
-            : $"'{removed.NewText}' before '{declaration}'";
-    }
-
-    // A scalar has no column and no members, so what named either is left out of the text to write.
-    private static string NewScalarText(
-        string name,
-        string baseType,
-        IReadOnlyList<Annotation> annotations,
-        RemovedBlock block
-    )
-    {
-        var refused = block
-            .Statements.Where(x => x.Column is { Length: > 0 })
-            .Concat(block.OfTheEntity())
-            // What no annotation is written for is told with its own reason.
-            .Where(x => x.Refusal is null)
-            .ToList();
-
-        var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
-        var text = $"'scalar {name} extending {baseType}{Joined(annotations, staying)};'";
-
-        return WithoutTheUnsaid(Without(text, refused, "a scalar"), block);
-    }
-
-    private static string Without(
-        string text,
-        List<RemovedStatement> refused,
-        string declaration
-    ) =>
-        refused.Count == 0
-            ? text
-            : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which {declaration} does not take";
-
-    // What no annotation says is not suggested, and is named so that nobody looks for it in the text to write.
-    private static string WithoutTheUnsaid(string text, RemovedBlock block)
-    {
-        var unsaid = block.Statements.Where(x => x.HasNoAnnotation).Select(x => x.Name).ToList();
-
-        var said =
-            unsaid.Count == 0
-                ? text
-                : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
-
-        return said
-            + string.Concat(
-                block
-                    .Statements.Where(x => x.Refusal is not null)
-                    .Select(x => $", without '{x.Name}', {x.Refusal}")
-            );
-    }
-
-    // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
-    // reference cannot take.
-    private static string NewMemberText(
-        string declaration,
-        string member,
-        IReadOnlyList<Annotation> annotations,
-        RemovedBlock block,
-        bool isReference
-    )
-    {
-        var staying = block.OfTheMember().Statements;
-        var refused = staying
-            .Where(x => isReference && x.Constraint is not null && x.Refusal is null)
-            .ToList();
-
-        var annotated =
-            $"'{member}{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))};'";
-
-        var moved = string.Join(
-            " ",
-            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0)
-        );
-
-        var text =
-            moved.Length == 0 ? annotated : $"{annotated} and '{moved}' before '{declaration}'";
-
-        return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
-    }
-
     private static void AddEntity(EntityModel? entity, List<EntityModel> entities)
     {
         if (entity is not null)
@@ -1179,16 +1062,6 @@ internal sealed class SchemaParser
             entities.Add(entity);
         }
     }
-
-    // The annotations already written, then those that the old block says, each after a space.
-    private static string Joined(IReadOnlyList<Annotation> annotations, RemovedBlock block) =>
-        string.Concat(
-            annotations
-                .Select(x => x.Text)
-                .Concat(block.Statements.Select(x => x.NewText).Where(x => x.Length > 0))
-                .Distinct()
-                .Select(x => " " + x)
-        );
 
     // The report of an old form in an entity, given whether the entity takes a statement about its members.
     private sealed record WaitingReport(
