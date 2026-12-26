@@ -81,6 +81,7 @@ internal sealed partial class MigrationParser
     // 'add' takes a member or an annotation of the entity.
     private MemberChange? ReadAddition(string entity, LocationInfo location)
     {
+        var start = _tokens.Position;
         var annotations = AnnotationReader.Read(_tokens);
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
@@ -88,6 +89,14 @@ internal sealed partial class MigrationParser
             return ReadMember(entity, annotations) is { } member
                 ? new AddMember(member, location)
                 : null;
+        }
+
+        // One that is read and not returned is reported already.
+        if (annotations.Count == 0 && _tokens.Position > start)
+        {
+            SkipRestOfBlock();
+
+            return null;
         }
 
         if (annotations.Count != 1)
@@ -336,7 +345,16 @@ internal sealed partial class MigrationParser
             return ReadRemovedConstraint(location);
         }
 
+        var start = _tokens.Position;
         var annotations = AnnotationReader.Read(_tokens);
+
+        // One that is read and not returned is reported already.
+        if (annotations.Count == 0 && _tokens.Position > start)
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
 
         if (annotations.Count != 1)
         {

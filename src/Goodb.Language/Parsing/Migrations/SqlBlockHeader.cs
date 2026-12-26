@@ -8,9 +8,7 @@ internal static class SqlBlockHeader
     private const SqlDialects Both = SqlDialects.PostgreSql | SqlDialects.Sqlite;
 
     public static SqlDialects? Named(string name) =>
-        DatabaseName.Named(name) is not { } database ? null
-        : database == DatabaseName.PostgreSql ? SqlDialects.PostgreSql
-        : SqlDialects.Sqlite;
+        DatabaseName.Named(name) is { } database ? DialectOf(database) : null;
 
     /// <summary>
     /// The databases of the block that a <c>{</c> after these tokens opens, or <see langword="null"/> when it opens none.
@@ -72,6 +70,12 @@ internal static class SqlBlockHeader
 
         return named == 0 ? Both : named;
     }
+
+    // A database that has no dialect here fails, instead of being read as another one.
+    private static SqlDialects DialectOf(DatabaseName database) =>
+        database == DatabaseName.PostgreSql ? SqlDialects.PostgreSql
+        : database == DatabaseName.Sqlite ? SqlDialects.Sqlite
+        : throw new System.InvalidOperationException($"'{database.Value}' has no dialect.");
 
     private static bool IsKeyword(Token token) =>
         token is { Kind: TokenKind.Identifier, Text: Keyword };

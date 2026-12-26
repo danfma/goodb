@@ -2723,6 +2723,7 @@ internal static class GoqlFile
     public static string ConvertFragment(string text, List<Note> notes)
     {
         var headed = Apply(text, SqlBlocks.Edits(text, inline: false, notes));
+
         var rewritten = Apply(
             headed,
             GoqlDocument.Edits(SqlBlocks.Blanked(headed), inline: false, notes)

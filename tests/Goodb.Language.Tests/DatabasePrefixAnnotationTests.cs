@@ -128,6 +128,31 @@ public sealed class DatabasePrefixAnnotationTests
         await Assert.That(Ids(schema.Diagnostics)).Contains("ORM001");
     }
 
+    // What is still being written takes nothing of the member below it.
+    [Test]
+    public async Task Leaves_the_next_line_alone_when_the_name_is_missing()
+    {
+        var schema = Read(
+            "module d; entity E {\n  id: Int @primary @postgres::\n  name: String;\n}"
+        );
+
+        var members = schema.Entities.Single().Properties.Select(x => x.Name);
+
+        await Assert.That(Ids(schema.Diagnostics)).DoesNotContain("ORM382");
+        await Assert.That(string.Join(" ", members)).Contains("name");
+    }
+
+    [Test]
+    [Arguments("alter entity A { add @postgres::nothing(a); }")]
+    [Arguments("alter entity A { remove @postgres::nothing(a); }")]
+    [Arguments("alter module m { remove @postgres::nothing; }")]
+    public async Task Says_once_that_a_change_names_no_annotation(string text)
+    {
+        var file = MigrationParser.Parse("migrations/0001_test.goml", text);
+
+        await Assert.That(Ids(file.Diagnostics)).IsEqualTo("ORM382");
+    }
+
     [Test]
     public async Task Reserves_no_word_of_a_database_in_a_schema()
     {

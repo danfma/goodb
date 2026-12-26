@@ -76,9 +76,17 @@ internal static class AnnotationReader
             return ReadOne(tokens, at, first);
         }
 
-        if (tokens.Current.Kind != TokenKind.Identifier)
+        // What stands on the next line is another declaration: the name is still being written.
+        if (
+            tokens.Current.Kind != TokenKind.Identifier
+            || tokens.Current.Line != tokens.Previous.Line
+        )
         {
-            tokens.Error("expected the name of an annotation after '::'");
+            tokens.Report(
+                DiagnosticDescriptors.SyntaxError,
+                tokens.LocationOf(tokens.Previous),
+                "expected the name of an annotation after '::'"
+            );
 
             return null;
         }
