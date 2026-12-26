@@ -12,7 +12,7 @@ public sealed class NameIndexTests
         scalar Code extending String;
 
         entity User {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
           tags: Set<String>;
           books: Set<Book>(owner: owner);
@@ -20,7 +20,7 @@ public sealed class NameIndexTests
 
         @unique(owner, title)
         entity Book {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: Title;
           code: Code;
           owner: User;
@@ -108,11 +108,11 @@ public sealed class NameIndexTests
             .That(names)
             .IsEqualTo(
                 "app:Module Title:Alias String:ValueType Code:Scalar String:ValueType "
-                    + "User:Entity primary:Annotation id:Member Uuid:ValueType name:Member String:ValueType "
+                    + "User:Entity id:Member Uuid:ValueType primary:Annotation name:Member String:ValueType "
                     + "tags:Member Set:CollectionType String:ValueType "
                     + "books:Member Set:CollectionType Book:Entity owner:CollectionOption owner:Member "
                     + "unique:Annotation owner:Member title:Member "
-                    + "Book:Entity primary:Annotation id:Member Uuid:ValueType title:Member Title:Alias "
+                    + "Book:Entity id:Member Uuid:ValueType primary:Annotation title:Member Title:Alias "
                     + "code:Member Code:Scalar owner:Member User:Entity"
             );
     }
@@ -189,9 +189,9 @@ public sealed class NameIndexTests
         [
             new(
                 "/sample/a.goql",
-                "module a;\nscalar Ticket extending String;\nentity X { @primary id: Uuid; c: Ticket; }\n"
+                "module a;\nscalar Ticket extending String;\nentity X { id: Uuid @primary; c: Ticket; }\n"
             ),
-            new("/sample/b.goql", "module b;\nentity Ticket { @primary id: Uuid; }\n"),
+            new("/sample/b.goql", "module b;\nentity Ticket { id: Uuid @primary; }\n"),
         ];
         var names = new NameIndex();
 

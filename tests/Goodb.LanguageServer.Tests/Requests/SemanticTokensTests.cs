@@ -16,12 +16,12 @@ public sealed class SemanticTokensTests
         module shop;
 
         entity User {
-          @primary id: Uuid;
+          id: Uuid @primary;
           name: String;
         }
 
         entity Book {
-          @primary id: Uuid;
+          id: Uuid @primary;
           title: String;
           owner: User;
         }
@@ -86,14 +86,14 @@ public sealed class SemanticTokensTests
         // Two UTF-16 units and four bytes, before the names of the line.
         session.Send(
             "units.goql",
-            "module shop;\nentity A {\n  @primary id: Uuid;\n  @check(name != \"😀\") name: String;\n}\n"
+            "module shop;\nentity A {\n  id: Uuid @primary;\n  name: String @check(name != \"😀\"); other: String;\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
 
         await Assert
             .That(tokens)
-            .EndsWith("check=decorator name=property name=property String=type.defaultLibrary");
+            .EndsWith("check=decorator name=property other=property String=type.defaultLibrary");
     }
 
     [Test]
