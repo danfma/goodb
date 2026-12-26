@@ -97,6 +97,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
         )
         && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
+        && Matches(provider, "seats", await Seats(session), "2/10:00Utc 1:1,2 1/1,2 none")
         && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
         && Matches(
             provider,
@@ -312,6 +313,49 @@ static async Task<string> Shares(ISession session)
     {
         read.Append(CultureInfo.InvariantCulture, $"{row.Third:G29}/{row.Fee:G29}/{row.Rest:G29}");
     }
+
+    return read.ToString();
+}
+
+// A key of two columns: looked up by its struct, bound by its parts, and joined on both.
+static async Task<string> Seats(ISession session)
+{
+    var row = Random.Shared.Next();
+    var at = new DateTime(2024, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+    var id = Random.Shared.Next();
+
+    await session.AddSeat(row, 2, at);
+    await session.AddSeat(row, 3, at);
+    var key = new SeatKey(row, 2);
+    await session.Book(id, key);
+
+    var read = new StringBuilder();
+
+    if (await session.GetAsync<Seat>(key) is { } seat)
+    {
+        read.Append(CultureInfo.InvariantCulture, $"{seat.Column}/{seat.At:HH:mm}{seat.At.Kind} ");
+    }
+
+    await foreach (var booking in session.BookingsOf(key))
+    {
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $"{(booking.Id == id ? 1 : 0)}:{(booking.SeatRow == row ? 1 : 0)},{booking.SeatColumn} "
+        );
+    }
+
+    await foreach (var found in session.SeatBookings(key))
+    {
+        foreach (var booking in found.Bookings)
+        {
+            read.Append(
+                CultureInfo.InvariantCulture,
+                $"{(booking.Id == id ? 1 : 0)}/{(booking.Seat.Row == row ? 1 : 0)},{booking.Seat.Column} "
+            );
+        }
+    }
+
+    read.Append(await session.GetAsync<Seat>(new SeatKey(row, 4)) is null ? "none" : "some");
 
     return read.ToString();
 }
