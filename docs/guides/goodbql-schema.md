@@ -197,6 +197,15 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 Errors: `ORM036` an annotation where it has no meaning (one after the name of an entity or a trait included), `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
 with nothing after it, `ORM109` wrong arguments.
 
+### One Database Only
+
+`database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
+`sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
+database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency` and
+`@unique` never may. No annotation takes a prefix yet: one is `ORM381`, an unknown database `ORM380`, and an unknown
+annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
+database ([migrations](migrations.md#sql-blocks)).
+
 ### Texts In An Annotation
 
 A text in a schema goes to the database as it is written. The only escape is `\"`: a backslash followed by anything else

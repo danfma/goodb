@@ -84,6 +84,22 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 - **FR-011**: Each old form is one `ORM105` that shows the new text of that declaration, and no other diagnostic. This includes the
   modifiers removed in 012 (`primary`, `concurrency`, `db("…")` after a type). `ORM029` and `ORM035` are retired.
 
+### Database prefix
+
+`database::thing` exists in that database only, as `std::now()` belongs to `std`. The names are `postgres` and `sqlite`,
+and neither is reserved. Migrations write `postgres::sql { … }` ([031](../031-migration-language/spec.md#sql)).
+
+- **FR-016**: `@database::name(…)` parses wherever an annotation does, before or after what it describes, in schemas and
+  in migrations.
+- **FR-017**: **Only what changes the database without changing the C# or the meaning of the model may take a prefix.**
+  So `@primary`, `@generated`, `@default`, `@concurrency` and `@unique` never do. The catalogue of annotations says, for
+  each one, whether it takes one. None does yet.
+- **FR-018**: A prefix on an annotation that takes none is `ORM381`, which says that it concerns the model and not one
+  database. An unknown database is `ORM380`, which lists the databases; an unknown annotation behind a prefix is `ORM382`,
+  which lists the annotations. A known annotation is then read as if it had no prefix, so that nothing else follows.
+
+A schema without a prefix gives the SQL, the C#, the snapshot and the hashes it gave before.
+
 ### Output
 
 - **FR-012**: The SQL, the C#, the schema snapshot and the content hashes of migrations MUST NOT change for a converted schema.
