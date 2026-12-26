@@ -277,6 +277,7 @@ internal sealed class SchemaParser
         var alias = AliasSyntax.Read(_tokens);
         var target = new AnnotationTarget(DeclarationKind.Alias, alias?.Name.Text ?? "…");
         DeclarationAnnotations.Read(_tokens, [.. annotations, .. alias?.Annotations ?? []], target);
+        _leftOver = [.. alias?.FollowingAnnotations ?? []];
     }
 
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' (annotation* member)* '}'

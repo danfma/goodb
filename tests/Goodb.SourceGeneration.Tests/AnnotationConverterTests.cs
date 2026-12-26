@@ -492,6 +492,18 @@ public sealed class AnnotationConverterTests
             .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  id: Int @primary;\n  ```\n");
     }
 
+    // The span of a table is a fragment: a glob in one opens no comment that would have to be closed.
+    [Test]
+    public async Task Says_nothing_of_a_glob_in_the_code_of_a_table()
+    {
+        const string table = "| a | b |\n| --- | --- |\n| `**/*.goql` | all |\n";
+
+        var (exitCode, converted) = Convert("guide.md", table);
+
+        await Assert.That(converted).IsEqualTo(table);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
     // A collection of values is a column (037), and takes its annotations after its type.
     [Test]
     [Arguments(

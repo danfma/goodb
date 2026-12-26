@@ -121,7 +121,11 @@ internal sealed partial class UnitParser
             // A declaration that follows `module` is not its name.
             if (
                 Current.Kind == TokenKind.Identifier
-                && (Peek().Kind == TokenKind.Semicolon || !IsDeclarationKeyword())
+                && (
+                    Peek().Kind == TokenKind.Semicolon
+                    || _written[_pos + 1].Kind == TokenKind.Parameter
+                    || !IsDeclarationKeyword()
+                )
             )
             {
                 moduleName = Current.Text;
@@ -305,10 +309,21 @@ internal sealed partial class UnitParser
         var line = _tokens[_pos - 1].Line;
         SkipAnnotations();
 
-        if (Current.Kind != TokenKind.Semicolon && _tokens[_pos - 1].Line != line)
+        if (Current.Kind == TokenKind.Semicolon)
         {
-            _pos = start;
+            return;
         }
+
+        var end = start;
+
+        while (
+            end < _pos && !(_written[end].Kind == TokenKind.Parameter && _written[end].Line != line)
+        )
+        {
+            end++;
+        }
+
+        _pos = end;
     }
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).

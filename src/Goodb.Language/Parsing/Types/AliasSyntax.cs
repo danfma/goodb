@@ -15,6 +15,9 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
     /// <summary>Those after the type, which an alias does not take.</summary>
     public IReadOnlyList<Annotation> Annotations { get; init; } = [];
 
+    /// <summary>Those that were read after an alias without its <c>;</c>, and are of the declaration that follows.</summary>
+    public IReadOnlyList<Annotation> FollowingAnnotations { get; init; } = [];
+
     /// <summary>
     /// Reads the alias at the word <c>alias</c>, or <see langword="null"/> after reporting that it has no name. A missing
     /// <c>;</c> skips nothing, so that what follows is still read.
@@ -49,10 +52,14 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
 
         CollectionOptions.RefuseInAlias(tokens, name.Text);
         isOptional |= tokens.Accept(TokenKind.Question);
-        var annotations = AnnotationReader.Read(tokens);
+        var (annotations, following) = LineAnnotations.ReadFollowing(tokens);
         tokens.Expect(TokenKind.Semicolon, "';' after the alias");
 
-        return new AliasSyntax(name, type, isOptional) { Annotations = annotations };
+        return new AliasSyntax(name, type, isOptional)
+        {
+            Annotations = annotations,
+            FollowingAnnotations = following,
+        };
     }
 
     private static (TypeReference? Type, bool IsOptional) ReadType(TokenStream tokens)
