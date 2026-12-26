@@ -48,8 +48,9 @@ public sealed class PolicyMigrationConformanceTests
     [Arguments(
         "alter entity Note { add @postgres::policy(level <= 3 && tenant_id == session::tenant_id); }"
     )]
+    [Arguments("alter entity Note { remove @postgres::policy(tenant_id == session::tenant_id); }")]
     [Arguments("alter session tenant_id: Uuid @setting(\"app.other\");")]
-    public async Task A_declare_that_asks_for_a_policy_is_refused(string change)
+    public async Task A_declare_that_changes_a_policy_is_refused(string change)
     {
         var directory = LanguageMigrations.Directory(
             Created,

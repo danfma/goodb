@@ -149,7 +149,7 @@ internal sealed class MigrationTranslation
 
         var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
 
-        if (PolicyComparison.BringsGuard(_tables, after))
+        if (PolicyComparison.ChangesGuards(_tables, after))
         {
             migration.Refuse(
                 unit,
@@ -162,8 +162,6 @@ internal sealed class MigrationTranslation
             migration.Add(declare, [new DropStated(drop)]);
         }
 
-        migration.Add(declare, PoliciesRemovedBy(declare));
-
         foreach (var block in blocks)
         {
             migration.Add(block);
@@ -175,19 +173,10 @@ internal sealed class MigrationTranslation
     }
 
     // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
-    private static IEnumerable<DropStated> PoliciesRemovedBy(ChangeStatement statement)
-    {
-        var alterations = statement switch
-        {
-            AlterEntity alter => [alter],
-            Declare declare => declare.Changes.OfType<AlterEntity>(),
-            _ => [],
-        };
-
-        return alterations
-            .Where(x => x.Changes.Any(y => y is RemovePolicy))
-            .Select(x => new DropStated($"a policy of entity {x.Entity.Module}.{x.Entity.Name}"));
-    }
+    private static IEnumerable<DropStated> PoliciesRemovedBy(ChangeStatement statement) =>
+        statement is AlterEntity alter && alter.Changes.Any(x => x is RemovePolicy)
+            ? [new DropStated($"a policy of entity {alter.Entity.Module}.{alter.Entity.Name}")]
+            : [];
 
     // The keys that the statements since the last SQL of a person brought.
     private void Flush(Translating migration)

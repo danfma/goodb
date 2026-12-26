@@ -139,8 +139,8 @@ In the engine of the Goodb Migration Language (031):
   its policy dropped and created again around the change, in that transaction, which holds the table locked.
 - A table whose last policy is removed has row security turned off, unless a policy that Goodb did not write is left.
   A `remove @policy` has to be allowed as a `drop` is (`allowDestructive`).
-- `declare` is refused when it asks for a policy or a session default that no table had: its SQL is that of a person,
-  and Goodb writes neither.
+- `declare` is refused when it changes the policy or the session defaults of a table, or makes a table with one: its
+  SQL is that of a person, and Goodb writes neither there.
 - `create` writes what narrows: a new table with its policy, a policy added to an entity. It never removes or changes a
   policy by itself: it writes that as a comment to be decided, as it does with a `drop`. The same holds for a session
   value that goes, or changes while something reads it, and for a member that a policy that stays reads. Drift is what
@@ -169,7 +169,8 @@ policies.
 
 ## Not protected
 
-The owner of the tables and roles that bypass row level security; foreign key checks; unique and primary key values;
+The owner of the tables and roles that bypass row level security; a policy altered by hand that keeps the comment of
+Goodb; foreign key checks; unique and primary key values;
 SQL that a program sends itself; views and functions that run as their owner; and timing. See
 `docs/guides/multi-tenancy.md`.
 

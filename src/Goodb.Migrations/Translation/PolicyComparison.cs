@@ -35,34 +35,33 @@ internal static class PolicyComparison
     }
 
     /// <summary>
-    /// Whether some table is to have a policy or a session default that no table had, which only statements of
-    /// Goodb's own write.
+    /// Whether a table that stays or is new is to have other policies or session defaults than it had, which only
+    /// statements of Goodb's own write.
     /// </summary>
-    public static bool BringsGuard(
+    public static bool ChangesGuards(
         IReadOnlyList<PhysicalTable> before,
         IReadOnlyList<PhysicalTable> after
     )
     {
-        var had = GuardsOf(before).ToList();
+        var were = before.ToDictionary(x => x.Id, x => GuardsOf(x).ToList());
 
-        return GuardsOf(after).Any(x => !had.Remove(x));
+        return after.Any(x =>
+            !GuardsOf(x).SequenceEqual(were.TryGetValue(x.Id, out var had) ? had : [])
+        );
     }
 
-    private static IEnumerable<object> GuardsOf(IReadOnlyList<PhysicalTable> tables)
+    private static IEnumerable<object> GuardsOf(PhysicalTable table)
     {
-        foreach (var table in tables)
+        if (table.Declared.Policy is { } policy)
         {
-            if (table.Declared.Policy is { } policy)
-            {
-                yield return PostgreSqlRenderer.PolicyComment(policy);
-            }
+            yield return PostgreSqlRenderer.PolicyComment(policy);
+        }
 
-            foreach (var column in table.Columns)
+        foreach (var column in table.Columns)
+        {
+            if (column.Definition.SessionDefault is { } value)
             {
-                if (column.Definition.SessionDefault is { } value)
-                {
-                    yield return value;
-                }
+                yield return value;
             }
         }
     }

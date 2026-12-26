@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Isolation;
@@ -380,6 +381,30 @@ public sealed class PolicyConformanceTests
                 ])
             )
             .Throws<ArgumentException>();
+    }
+
+    // The table is made by hand: a schema with '@policy' cannot be applied to SQLite, so this project declares none.
+    [Test]
+    public async Task A_policy_that_has_to_hold_everywhere_is_refused_on_SQLite_before_a_statement()
+    {
+        await using var database = await ProviderHarness.CreateAsync("sqlite");
+        await using var session = await database.Factory.OpenSessionAsync(
+            IsolatedSchool.ValuesOf(North)
+        );
+        var table = new PolicedTable(
+            "isolation_pupil",
+            "isolation.Pupil",
+            "pupil_policy",
+            HoldsEverywhere: true,
+            typeof(IsolationSessionValues),
+            "goodb: true"
+        );
+
+        await Assert.That(() => session.RequirePolicies([table])).Throws<NotSupportedException>();
+
+        await Assert
+            .That(() => session.RequirePolicies([table with { HoldsEverywhere = false }]))
+            .ThrowsNothing();
     }
 
     [Test]
