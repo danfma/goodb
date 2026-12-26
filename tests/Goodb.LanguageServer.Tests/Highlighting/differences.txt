@@ -1,0 +1,21 @@
+# The names whose token has another style than the capture of highlights.scm, and why. The token is right in all of
+# them but where it says otherwise. An entry stands for every place of the file where the name differs so.
+#
+# file | name | style of the token | capture of the queries
+
+# A member in a '@check' more than eight operators deep, which the patterns of the queries do not reach.
+tests/Goodb.Providers.ConformanceTests/schema/nesting.goql | n | property | variable.special
+
+# A 'let' written alone as a member of a select list: by its syntax it is a member of the row.
+tests/Goodb.Providers.ConformanceTests/schema/quoting.goql | mark | variable.special | property
+
+# A 'let' given back whole, as in 'select next': by its syntax it is the alias of a row.
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | n | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | next | variable.special | variable
+
+# The alias of a row written alone, as in 'where p is null': by its syntax it is a value.
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | p | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | s | variable | variable.special
+
+# The fixture of the grammar gives the row the name of a parameter, which the library refuses: there is no right answer.
+tooling/grammar/fixtures/edge-cases.goql | group | variable | variable.special

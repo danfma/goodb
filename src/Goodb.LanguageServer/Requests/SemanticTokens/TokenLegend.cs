@@ -29,9 +29,11 @@ internal static class TokenLegend
     private const int ReadOnly = 2;
 
     /// <returns>The class of the token, or <see langword="null"/> for a name that keeps the color it has.</returns>
-    public static TokenClass? ClassOf(NameKind kind) =>
-        kind switch
+    public static TokenClass? ClassOf(Name name) =>
+        name.Kind switch
         {
+            // The queries color the declaration of every lambda parameter alike: nothing there says it is a value.
+            NameKind.LambdaValue when name.Location == name.Declaration => Of("variable"),
             NameKind.Module => Of("namespace"),
             NameKind.Entity
             or NameKind.Trait
@@ -54,7 +56,7 @@ internal static class TokenLegend
             NameKind.Annotation => Of("decorator"),
             // The words 'Set', 'List', 'Bag' and 'Map' have no style of their own in the queries.
             NameKind.CollectionType => null,
-            _ => throw new NotSupportedException($"Unknown kind of name: {kind}"),
+            _ => throw new NotSupportedException($"Unknown kind of name: {name.Kind}"),
         };
 
     private static TokenClass Of(string type, int modifiers = 0) =>

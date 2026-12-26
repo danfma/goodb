@@ -61,6 +61,21 @@ jobs:
           dotnet build Goodb.slnx --no-restore
           dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
 
+      # The tests of the language server compare the colors of its tokens with those of the queries.
+      - name: Install the tree-sitter CLI
+        env:
+          TREE_SITTER_VERSION: 0.25.10
+          TREE_SITTER_SHA256: 8283ddba69253c698f6e987ba0e2f9285e079c8db4d36ebe1394b5bb3a0ebdfd
+        run: |
+          download="$(mktemp -d)/tree-sitter.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$download" \
+            "https://github.com/tree-sitter/tree-sitter/releases/download/v${TREE_SITTER_VERSION}/tree-sitter-linux-x64.gz"
+          echo "${TREE_SITTER_SHA256}  $download" | sha256sum --check
+          mkdir "$RUNNER_TEMP/tree-sitter"
+          gunzip --stdout "$download" > "$RUNNER_TEMP/tree-sitter/tree-sitter"
+          chmod +x "$RUNNER_TEMP/tree-sitter/tree-sitter"
+          echo "$RUNNER_TEMP/tree-sitter" >> "$GITHUB_PATH"
+
       - name: Run tests
         # TUnit runs on Microsoft.Testing.Platform; on .NET 10 the MTP `dotnet test` (opted in via
         # global.json) takes --solution, not a positional path, and does not use VSTest --logger.

@@ -120,6 +120,22 @@ public sealed class SemanticTokensTests
     }
 
     [Test]
+    public async Task A_lambda_parameter_over_values_is_declared_as_a_parameter_of_a_lambda()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send(
+            "units.goql",
+            "module shop;\nquery any(wanted: String) {\n  from b in Book\n  "
+                + "where (from x in Book select x.title).Any(t => t == wanted)\n  select b\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert.That(tokens).Contains("Any=method t=variable t=variable.readonly");
+    }
+
+    [Test]
     public async Task A_name_that_is_not_resolved_has_no_token()
     {
         await using var session = await Open();
