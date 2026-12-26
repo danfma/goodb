@@ -353,3 +353,36 @@ mutation add_basket_line(id: Int, basket: Int, code: String, due: Date, price: D
   }
   returning l.position
 }
+
+# Collections of values: a column each, read on their own and inside a collection of entities.
+entity Drawer {
+  @primary id: Int;
+  labels: List<Sticker>(order: id);
+}
+
+entity Sticker {
+  @primary id: Int;
+  drawer: Drawer;
+  tags: Set<String>;
+  amounts: List<Decimal>;
+  seen: Map<String, DateTime>;
+  alarms: Set<Time>;
+}
+
+mutation create_drawer(id: Int) { insert Drawer d { d.id = id } }
+
+mutation create_sticker(id: Int, drawer: Int, tags: Set<String>, amounts: List<Decimal>, alarms: Set<Time>) {
+  insert Sticker s { s.id = id s.drawer = drawer s.tags = tags s.amounts = amounts s.alarms = alarms }
+}
+
+mutation change_sticker(id: Int, tag: String, at: DateTime) {
+  update Sticker s where s.id == id set { s.tags += tag s.seen["last"] = at }
+}
+
+query sticker(tag: String) {
+  from s in Sticker where s.tags.Contains(tag) select s { id, tags, amounts, seen, alarms }
+}
+
+query drawer_stickers(id: Int) {
+  from d in Drawer where d.id == id select d { id, labels: { tags, amounts, seen, alarms } }
+}
