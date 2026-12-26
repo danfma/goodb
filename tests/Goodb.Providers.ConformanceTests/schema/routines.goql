@@ -76,6 +76,16 @@ query shaped() {
   select p { id, words = word_count(p.name) }
 }
 
+# The value of a call that a later block reads as a column.
+query small_of_derived() {
+  from p in Person
+  let length = length_of(p.name)
+  order by p.id
+  take 10
+  where length > 0
+  select { id = p.id, length = small(length) }
+}
+
 query let_and_join(minimum: Int) {
   from p in Person
   let words = word_count(p.name)

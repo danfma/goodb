@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -84,8 +85,8 @@ internal static class CommandEmitter
         projection = null;
 
         return step.Result is { } shape
-            ? EmitShapedMethod(step, shape, out projection)
-            : EmitWriteMethod(step);
+            ? EmitShapedMethod(step, shape, mutation.Unavailable, out projection)
+            : EmitWriteMethod(step, mutation.Unavailable);
     }
 
     // What a step gives: its shape, or the number of rows without one.
@@ -216,7 +217,7 @@ internal static class CommandEmitter
             $"global::System.Threading.Tasks.ValueTask<{result.Clr}{optional}>"
         );
 
-        UnitWriter.WriteUnavailable(w, mutation.Terminal.Unavailable);
+        UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         EmitDateTimeGuards(w, mutation);
 
         w.Line(
@@ -272,6 +273,7 @@ internal static class CommandEmitter
     private static string EmitShapedMethod(
         PlannedCommand step,
         ReturningShape shape,
+        IReadOnlyList<UnavailableOn> unavailable,
         out string? projection
     )
     {
@@ -283,7 +285,7 @@ internal static class CommandEmitter
         var optional = mayReturnNoRow ? "?" : string.Empty;
 
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
-        UnitWriter.WriteUnavailable(w, step.Unavailable);
+        UnitWriter.WriteUnavailable(w, unavailable);
         EmitStatement(w, step.Statement, step.Binds);
 
         if (mayReturnNoRow)
@@ -389,11 +391,14 @@ internal static class CommandEmitter
         );
 
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
-    private static string EmitWriteMethod(PlannedCommand step)
+    private static string EmitWriteMethod(
+        PlannedCommand step,
+        IReadOnlyList<UnavailableOn> unavailable
+    )
     {
         var command = step.Command;
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
-        UnitWriter.WriteUnavailable(w, step.Unavailable);
+        UnitWriter.WriteUnavailable(w, unavailable);
         EmitStatement(w, step.Statement, step.Binds);
 
         w.Line(

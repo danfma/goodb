@@ -1,5 +1,12 @@
 module smoke;
 
+# A function of the database (042): PostgreSQL has its own, and the program registers that of SQLite.
+function absolute(value: Int): Int = postgres::"abs", sqlite::"goodb_absolute";
+
+query absolutes(value: Int) {
+  select { own = absolute(value), shifted = absolute(value - 10) }
+}
+
 entity Item {
   id: Uuid @primary;
   name: String;

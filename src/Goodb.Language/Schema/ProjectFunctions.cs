@@ -13,7 +13,7 @@ internal sealed class ProjectFunctions
     public ProjectFunctions(IEnumerable<SchemaModel> schemas)
     {
         // The second declaration of a name is reported (ORM371) and reaches no call.
-        foreach (var schema in schemas)
+        foreach (var schema in InOrder(schemas))
         {
             foreach (var function in schema.Functions)
             {
@@ -26,6 +26,10 @@ internal sealed class ProjectFunctions
             }
         }
     }
+
+    /// <summary>The files in the order by which a declaration of a name is the first one.</summary>
+    public static IEnumerable<SchemaModel> InOrder(IEnumerable<SchemaModel> schemas) =>
+        schemas.OrderBy(x => x.FilePath, System.StringComparer.Ordinal);
 
     /// <summary>The function that the module declares by the name, if any.</summary>
     public DatabaseFunction? Find(string module, string name) =>

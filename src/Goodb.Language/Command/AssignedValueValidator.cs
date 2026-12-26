@@ -59,7 +59,7 @@ internal sealed class AssignedValueValidator(
             // Any other computed value is for the translator to type.
             CommandValueKind.Computed
                 when assignment.Value.Tree?.Unwrapped
-                    is FunctionExpression { Library: "std" } call => CallProblem(
+                    is FunctionExpression { IsOfTheDatabase: false } call => CallProblem(
                 call,
                 assignment,
                 assigned

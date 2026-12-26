@@ -9,6 +9,9 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
+/// <summary>The diagnostic of a unit that reads no collection, and its arguments.</summary>
+internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string[] Arguments);
+
 /// <summary>
 /// The names of a query or a mutation: its alias, parameters and <c>with</c> bindings. It collects the joins that the
 /// expressions need and every value they bind, in the order of the SQL parameter numbers.
@@ -456,11 +459,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private Operand? RefuseCollection(Expression expression)
     {
-        Report(
-            DiagnosticDescriptors.UnsupportedForm,
-            expression.Location,
-            "a collection is not read in a mutation"
-        );
+        Report(unit.NoCollections.Descriptor, expression.Location, unit.NoCollections.Arguments);
 
         return null;
     }
@@ -894,13 +893,17 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable);
 /// <param name="Parameters">The declared parameters.</param>
 /// <param name="Entities">The entities of every module.</param>
 /// <param name="Convention">The naming convention.</param>
+/// <param name="Module">The module of the unit, whose functions a name alone calls (042).</param>
+/// <param name="Unavailable">Where the databases that have no name for a function the unit calls are gathered.</param>
 internal sealed record UnitContext(
     string Name,
     string Alias,
     CatalogEntity Root,
     EquatableArray<QueryParameter> Parameters,
     EntityCatalog Entities,
-    NamingConvention Convention
+    NamingConvention Convention,
+    string Module,
+    UnavailableFunctions Unavailable
 )
 {
     /// <summary>The <c>with</c> bindings in scope; null when the result is not a single value.</summary>
@@ -913,11 +916,9 @@ internal sealed record UnitContext(
     /// <summary>Whether there is a row whose members can be read; an insert has none.</summary>
     public bool ReadsRow { get; init; } = true;
 
-    /// <summary>The module of the unit, whose functions a name alone calls (042).</summary>
-    public string Module { get; init; } = string.Empty;
-
-    /// <summary>The databases that have no name for a function the unit calls (042).</summary>
-    public UnavailableFunctions Unavailable { get; init; } = new();
+    /// <summary>What is said of a collection that the unit reads where it has no <see cref="UnitScope.Collections"/>.</summary>
+    public CollectionRefusal NoCollections { get; init; } =
+        new(DiagnosticDescriptors.UnsupportedForm, ["a collection is not read in a mutation"]);
 
     /// <summary>Whether a name is that of a member or of a reference of the row.</summary>
     public bool HasMember(string name) =>

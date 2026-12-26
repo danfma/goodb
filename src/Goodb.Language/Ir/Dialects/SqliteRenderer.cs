@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -53,7 +54,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite cannot add a constraint to a table that exists.
     protected override bool DeclaresForeignKeysInTable => true;
 
-    public override string Database => DatabaseNames.Sqlite;
+    public override DatabaseEngine Engine => DatabaseEngine.Sqlite;
 
     public override string Quote(string identifier) =>
         "\"" + identifier.Replace("\"", "\"\"") + "\"";

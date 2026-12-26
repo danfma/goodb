@@ -36,6 +36,18 @@ public sealed class FunctionNameTests
         await Assert.That(Reported(result)).IsEquivalentTo(["ORM371"]);
     }
 
+    // Whatever order the files are given in, the first by path declares the function and the calls go by it.
+    [Test]
+    public async Task The_declaration_that_is_reported_is_not_the_one_that_calls_go_by()
+    {
+        var result = Run(
+            new("schema/b.goql", "module app; function fold(value: Int): Int = \"fold\";"),
+            new("schema/a.goql", $"module app; {Function} query q() {{ select fold(\"a\") }}")
+        );
+
+        await Assert.That(Reported(result)).IsEquivalentTo(["ORM371"]);
+    }
+
     [Test]
     public async Task One_name_in_two_modules_is_accepted()
     {

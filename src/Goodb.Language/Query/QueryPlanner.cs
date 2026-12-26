@@ -48,12 +48,12 @@ internal sealed class QueryPlanner(PlanningContext context)
                 root,
                 query.Parameters,
                 context.Entities,
-                context.Convention
+                context.Convention,
+                context.Module,
+                unavailable
             )
             {
                 QualifiesRoot = query.IsRelational,
-                Module = context.Module,
-                Unavailable = unavailable,
             },
             context.Diagnostics
         );

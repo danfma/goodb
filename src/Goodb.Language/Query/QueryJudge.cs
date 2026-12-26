@@ -71,55 +71,42 @@ internal static class QueryJudge
             cancellationToken
         );
 
-        var diagnostics = new List<DiagnosticInfo>(verdicts.Diagnostics);
-        var calls = JudgeCalls(file, entities, settings.Naming, diagnostics, cancellationToken);
+        var calls = JudgeCalls(file, entities, settings.Naming, cancellationToken);
 
-        return new JudgedQueries(verdicts.Passed, diagnostics, verdicts.ReachesLackingEntity)
+        return new JudgedQueries(
+            verdicts.Passed,
+            [.. verdicts.Diagnostics, .. calls.Diagnostics],
+            verdicts.ReachesLackingEntity
+        )
         {
-            Calls = calls,
+            Calls = calls.Passed,
         };
     }
 
     // Those have no entity, so nothing of one is held against them.
-    private static List<JudgedCallQuery> JudgeCalls(
+    private static UnitVerdicts<JudgedCallQuery> JudgeCalls(
         QueryFile file,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics,
         CancellationToken cancellationToken
-    )
-    {
-        var passed = new List<JudgedCallQuery>();
-
-        foreach (var query in file.Queries.Where(x => x.SelectsCalls))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(query.Name)))
-            {
-                continue;
-            }
-
-            var found = new List<DiagnosticInfo>();
-
-            var plan = new CallQueryPlanner(
-                query,
-                file.ModuleName,
-                entities,
-                convention,
-                found
-            ).Plan();
-
-            diagnostics.AddRange(found.Where(x => !query.Unfinished.Explains(x)));
-
-            if (plan is not null && query.Unfinished.IsNothing)
-            {
-                passed.Add(new JudgedCallQuery(query, plan));
-            }
-        }
-
-        return passed;
-    }
+    ) =>
+        UnitJudging.JudgeEach<QueryModel, JudgedCallQuery>(
+            file.Queries.Where(x => x.SelectsCalls),
+            entities,
+            x => new UnitSubject(
+                x.Name,
+                string.Empty,
+                x.NameLocation!,
+                x.Unfinished,
+                IsWhole: true
+            ),
+            (query, found) =>
+                new CallQueryPlanner(query, file.ModuleName, entities, convention, found).Plan()
+                    is { } plan
+                    ? new JudgedCallQuery(query, plan)
+                    : null,
+            cancellationToken
+        );
 
     // The query with its plan, or null after reporting why there is none.
     private static JudgedQuery? Plan(

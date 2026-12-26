@@ -507,6 +507,9 @@ internal sealed record FunctionExpression(
     /// <summary>The name as it is written.</summary>
     public string Written => Library is null ? Name : Library + "::" + Name;
 
+    /// <summary>Whether it calls a function of the database (042), and none of the library of the language.</summary>
+    public bool IsOfTheDatabase => Library != NativeFunction.Now.Library;
+
     public override IEnumerable<Expression> Children => Arguments;
 
     protected override string Detail => Written;

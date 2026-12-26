@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -39,7 +40,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract bool DeclaresForeignKeysInTable { get; }
 
     /// <summary>The name that <c>database::thing</c> gives the database of the dialect.</summary>
-    public abstract string Database { get; }
+    public abstract DatabaseEngine Engine { get; }
 
     public abstract string Quote(string identifier);
 
@@ -868,7 +869,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     // text that is never sent.
     private string RenderCall(DatabaseCallExpr call, bool numbered)
     {
-        var name = call.Function.NameIn(Database) ?? call.Function.Targets[0].Name;
+        var name = call.Function.NameIn(Engine) ?? call.Function.Targets[0].Name;
+
         var written = name.Schema is null
             ? Quote(name.Name)
             : Quote(name.Schema) + "." + Quote(name.Name);

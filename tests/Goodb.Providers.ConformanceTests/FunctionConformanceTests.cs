@@ -52,6 +52,7 @@ public sealed class FunctionConformanceTests
             var joined = await session.LetAndJoin(2).ToListAsync();
             var summed = await session.WordsUpTo(2).ToListAsync();
             var bare = await session.WithoutInitials().ToListAsync();
+            var derived = await session.SmallOfDerived().ToListAsync();
             var given = await session.JoinedGiven(["x", "y"]).ToListAsync();
 
             return
@@ -64,6 +65,7 @@ public sealed class FunctionConformanceTests
                 .. summed.Select(x => $"summed {x.Total} {x.Most}"),
                 .. bare.Select(x => $"bare {x.Id} {x.Label}"),
                 .. given.Select(x => $"given {x.Id}"),
+                .. derived.Select(x => $"derived {x.Id} {x.Length}"),
             ];
         });
 
@@ -79,6 +81,9 @@ public sealed class FunctionConformanceTests
             "summed 5 grace brewster hopper",
             "bare 3 -",
             "given 1",
+            "derived 1 12",
+            "derived 2 21",
+            "derived 3 12",
         ];
 
         await Assert.That(postgres).IsEquivalentTo(expected);

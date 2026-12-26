@@ -375,7 +375,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     {
         var isTested =
             test.Operand is NameExpression
-            || test.Operand is FunctionExpression { Library: not "std" }
+            || test.Operand is FunctionExpression { IsOfTheDatabase: true }
             || (test.Operand is CallExpression call && IsAggregate(call));
 
         if (!isTested)

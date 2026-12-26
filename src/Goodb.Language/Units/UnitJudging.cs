@@ -55,6 +55,37 @@ internal static class UnitJudging
         Func<TUnit, CatalogEntity, List<DiagnosticInfo>, TPlan?> plan,
         CancellationToken cancellationToken
     )
+        where TPlan : class =>
+        JudgeEach(
+            units,
+            entities,
+            subjectOf,
+            (unit, found) =>
+            {
+                var subject = subjectOf(unit);
+
+                if (entities.Find(subject.Entity, module) is { } root)
+                {
+                    return plan(unit, root, found);
+                }
+
+                found.Add(
+                    entities.Unresolved(subject.Name, subject.Entity, subject.EntityLocation)
+                );
+
+                return null;
+            },
+            cancellationToken
+        );
+
+    /// <summary><see cref="Judge"/> of units that are about no entity of their own.</summary>
+    public static UnitVerdicts<TPlan> JudgeEach<TUnit, TPlan>(
+        IEnumerable<TUnit> units,
+        EntityCatalog entities,
+        Func<TUnit, UnitSubject> subjectOf,
+        Func<TUnit, List<DiagnosticInfo>, TPlan?> plan,
+        CancellationToken cancellationToken
+    )
         where TPlan : class
     {
         var diagnostics = new List<DiagnosticInfo>();
@@ -75,18 +106,7 @@ internal static class UnitJudging
 
             var reachedBefore = entities.LackingEntitiesReached;
             var found = new List<DiagnosticInfo>();
-            var planned = default(TPlan);
-
-            if (entities.Find(subject.Entity, module) is { } root)
-            {
-                planned = plan(unit, root, found);
-            }
-            else
-            {
-                found.Add(
-                    entities.Unresolved(subject.Name, subject.Entity, subject.EntityLocation)
-                );
-            }
+            var planned = plan(unit, found);
 
             // The alias is reported where it is declared, and nothing that follows from it is (035).
             if (entities.LackingEntitiesReached > reachedBefore)

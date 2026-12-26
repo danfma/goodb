@@ -160,6 +160,25 @@ public sealed class ParityTests
         await Assert.That(generator.Except(library)).IsEmpty();
     }
 
+    // 042: the generator holds no unit of a file with a syntax error, so a name is not taken by one.
+    [Test]
+    public async Task Both_say_the_same_of_a_function_named_as_a_unit_of_a_broken_file()
+    {
+        var files = new List<(string, string)>
+        {
+            ("schema/a.goql", "module app;\n\nfunction fold(): Int = \"fold\";\n"),
+            ("schema/b.goql", "module app;\n\nquery fold() { select fold() }\n\nquery broken( }\n"),
+        };
+
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
+
+        var generator = Reports.OfTheGenerator(files, settings);
+        var library = Reports.OfTheLibrary(files, settings);
+
+        await Assert.That(library.Select(Id)).DoesNotContain("ORM371");
+        await Assert.That(generator.Select(Id)).DoesNotContain("ORM371");
+    }
+
     [Test]
     public async Task No_source_of_the_generator_names_a_descriptor()
     {

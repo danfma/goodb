@@ -44,11 +44,11 @@ internal sealed record QueryModel(
     LocationInfo? NameLocation = null
 )
 {
-    /// <summary>Where the group that holds it is named (022).</summary>
-    public LocationInfo? GroupLocation { get; init; }
-
     /// <summary>The name that the one value of a query without <c>from</c> has among its values (042).</summary>
     public const string OneValueName = "value";
+
+    /// <summary>Where the group that holds it is named (022).</summary>
+    public LocationInfo? GroupLocation { get; init; }
 
     /// <summary>Whether a query without <c>from</c> selects one value rather than named ones (042).</summary>
     public bool SelectsOneValue { get; init; }

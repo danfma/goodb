@@ -167,42 +167,52 @@ internal sealed class FunctionSyntax
             return null;
         }
 
-        TypeReference written;
-
-        if (CollectionSyntax.StartsAt(_tokens))
+        if (ReadWrittenType(first) is not { } written)
         {
-            if (CollectionSyntax.Read(_tokens, readsOptional: true) is not { } collection)
-            {
-                return null;
-            }
-
-            written = collection.ToTypeReference();
-        }
-        else
-        {
-            _tokens.Advance();
-
-            switch (_names.Resolve(first.Text))
-            {
-                case AliasMeaning.OfType alias:
-                    written = new TypeReference(alias.Type);
-                    break;
-                case AliasMeaning.OfCollection alias:
-                    written = alias.Collection;
-                    break;
-                case AliasMeaning.Broken:
-                    _isBroken = true;
-                    written = new TypeReference(first.Text);
-                    break;
-                default:
-                    written = new TypeReference(first.Text);
-                    break;
-            }
+            return null;
         }
 
         var isOptional = _tokens.Accept(TokenKind.Question);
-        var location = _tokens.LocationOf(first);
+        var name = CheckedType(
+            written,
+            what,
+            takesCollection,
+            isOptional,
+            _tokens.LocationOf(first)
+        );
 
+        return (name, isOptional);
+    }
+
+    // The type as written, or what an 'alias' of the module stands for.
+    private TypeReference? ReadWrittenType(Token first)
+    {
+        if (CollectionSyntax.StartsAt(_tokens))
+        {
+            return CollectionSyntax.Read(_tokens, readsOptional: true)?.ToTypeReference();
+        }
+
+        _tokens.Advance();
+        var meaning = _names.Resolve(first.Text);
+        _isBroken |= meaning is AliasMeaning.Broken;
+
+        return meaning switch
+        {
+            AliasMeaning.OfType alias => new TypeReference(alias.Type),
+            AliasMeaning.OfCollection alias => alias.Collection,
+            _ => new TypeReference(first.Text),
+        };
+    }
+
+    // The name of the type, after refusing one that a function cannot take or give.
+    private string CheckedType(
+        TypeReference written,
+        string what,
+        bool takesCollection,
+        bool isOptional,
+        LocationInfo location
+    )
+    {
         if (!written.IsCollection)
         {
             if (!_isBroken && !TypeMap.TryMap(written.Name, out _))
@@ -210,7 +220,7 @@ internal sealed class FunctionSyntax
                 Refuse(location, $"{what} is not of a value type such as 'String' or 'Int'");
             }
 
-            return (written.Name, isOptional);
+            return written.Name;
         }
 
         var values = ValueCollectionType.Of(
@@ -219,20 +229,18 @@ internal sealed class FunctionSyntax
                 : $"{written.Kind}<{written.KeyType}, {written.Name}>"
         );
 
-        if (!takesCollection)
+        var problem =
+            !takesCollection ? $"{what} is one value, not a collection"
+            : values is null ? $"{what} is no collection of values"
+            : isOptional ? $"{what} is a collection, which takes no '?'"
+            : null;
+
+        if (problem is not null)
         {
-            Refuse(location, $"{what} is one value, not a collection");
-        }
-        else if (values is null)
-        {
-            Refuse(location, $"{what} is no collection of values");
-        }
-        else if (isOptional)
-        {
-            Refuse(location, $"{what} is a collection, which takes no '?'");
+            Refuse(location, problem);
         }
 
-        return (values?.Name ?? written.Name, isOptional);
+        return values?.Name ?? written.Name;
     }
 
     private void ReadTargets(List<FunctionTarget> targets, LocationInfo location)
@@ -258,14 +266,14 @@ internal sealed class FunctionSyntax
 
         _tokens.Expect(TokenKind.Semicolon, "';' after the function");
 
-        if (targets.Count > 1 && targets.Any(x => x.Database is null))
+        if (targets.Count > 1 && targets.Any(x => x.Engine is null))
         {
             Refuse(
                 location,
                 "give one name for every database, or each name with its database, as 'postgres::\"…\"'"
             );
         }
-        else if (targets.GroupBy(x => x.Database).Any(x => x.Count() > 1))
+        else if (targets.GroupBy(x => x.Engine).Any(x => x.Count() > 1))
         {
             Refuse(location, "a database is named twice");
         }
@@ -273,24 +281,15 @@ internal sealed class FunctionSyntax
 
     private bool ReadTarget(List<FunctionTarget> targets)
     {
-        string? database = null;
+        var prefix = ReadPrefix();
+        var engine = prefix is { } written ? DatabaseEngine.TryFrom(written.Text) : null;
 
-        if (
-            _tokens.Current.Kind == TokenKind.Identifier
-            && _tokens.Peek.Kind == TokenKind.DoubleColon
-        )
+        if (prefix is { } unknown && engine is null)
         {
-            var written = _tokens.Advance();
-            _tokens.Advance(); // '::'
-            database = written.Text;
-
-            if (!DatabaseNames.Has(database))
-            {
-                Refuse(
-                    _tokens.LocationOf(written),
-                    $"'{database}' is no database; write '{DatabaseNames.PostgreSql}' or '{DatabaseNames.Sqlite}'"
-                );
-            }
+            Refuse(
+                _tokens.LocationOf(unknown),
+                $"'{unknown.Text}' is no database; write '{DatabaseNames.PostgreSql}' or '{DatabaseNames.Sqlite}'"
+            );
         }
 
         if (_tokens.Current.Kind != TokenKind.String)
@@ -311,16 +310,33 @@ internal sealed class FunctionSyntax
         {
             Refuse(_tokens.LocationOf(text), problem);
         }
-        else if (database == DatabaseNames.Sqlite && name.Schema is not null)
+        else if (engine is { HasSchemas: false } && name.Schema is not null)
         {
             Refuse(_tokens.LocationOf(text), "SQLite has no schemas; write the name alone");
         }
         else
         {
-            targets.Add(new FunctionTarget(database, name));
+            targets.Add(new FunctionTarget(engine, name));
         }
 
         return true;
+    }
+
+    // The word of 'database::', if one is written.
+    private Token? ReadPrefix()
+    {
+        if (
+            _tokens.Current.Kind != TokenKind.Identifier
+            || _tokens.Peek.Kind != TokenKind.DoubleColon
+        )
+        {
+            return null;
+        }
+
+        var written = _tokens.Advance();
+        _tokens.Advance(); // '::'
+
+        return written;
     }
 
     private void Refuse(LocationInfo location, string problem) =>
