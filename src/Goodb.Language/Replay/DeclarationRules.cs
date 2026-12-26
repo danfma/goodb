@@ -35,7 +35,10 @@ internal static class DeclarationRules
             )
             .ToList();
 
-    /// <summary>What is wrong with the whole of an entity that is about to be kept.</summary>
+    /// <summary>
+    /// What is wrong with the whole of an entity that is about to be kept. It loses its foreign keys, so that nothing is
+    /// asked of what they share: the migration may have taken it from the target already.
+    /// </summary>
     public static List<DiagnosticInfo> ProblemsOfKept(
         ReplayedDatabase database,
         ReplayedEntity entity
@@ -49,8 +52,18 @@ internal static class DeclarationRules
             .Select(x => KeyOnly(x.First().Model, Referring(database, entity)))
             .ToList();
 
-        return ProblemsOf(entity.Model, targets, database.Convention);
+        return
+        [
+            .. ProblemsOf(entity.Model, targets, database.Convention)
+                .Where(x => !IsOfSharedParts(x.Descriptor)),
+        ];
     }
+
+    private static bool IsOfSharedParts(DiagnosticDescriptor rule) =>
+        rule == DiagnosticDescriptors.UnknownSharedPart
+        || rule == DiagnosticDescriptors.UnfitSharedMember
+        || rule == DiagnosticDescriptors.SharedPartWithoutUnique
+        || rule == DiagnosticDescriptors.NoColumnOfItsOwn;
 
     private static List<EntityModel> Referring(ReplayedDatabase database, ReplayedEntity entity) =>
         [entity.Model, .. database.References.Reached(entity).Select(x => x.Model)];

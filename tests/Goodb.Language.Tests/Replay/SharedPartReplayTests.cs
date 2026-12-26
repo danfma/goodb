@@ -1,0 +1,96 @@
+using System.Threading.Tasks;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Language.Tests.Replay;
+
+/// <summary>
+/// Feature 040: a reference that shares a member of its owner is judged again when a migration changes what it refers
+/// to, though nothing touches the reference itself.
+/// </summary>
+public sealed class SharedPartReplayTests
+{
+    private const string Beside = """
+        create module school;
+        create entity Tenant { id: Int @primary; }
+        create entity Region { id: Int @primary; }
+        create @unique(tenant, id) entity Student { id: Int @primary; tenant: Tenant; }
+        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
+        """;
+
+    private const string InTheKey = """
+        create module school;
+        create entity Tenant { id: Int @primary; }
+        create entity Region { id: Int @primary; }
+        create @primary(tenant, id) entity Student { id: Int; tenant: Tenant; }
+        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
+        """;
+
+    [Test]
+    [Arguments(Beside, "Tenant?")]
+    [Arguments(Beside, "Region")]
+    [Arguments(InTheKey, "Region")]
+    public async Task A_shared_part_that_becomes_another_reference_is_refused(
+        string school,
+        string type
+    )
+    {
+        var said = Replayed.Said(
+            school,
+            $"module school; alter entity Student {{ alter tenant: {type}; }}"
+        );
+
+        await Assert.That(said).StartsWith("ORM351 0002(1,");
+    }
+
+    [Test]
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task A_shared_part_that_changes_on_both_sides_is_taken(string school)
+    {
+        var said = Replayed.Said(
+            school,
+            "module school; alter entity Student { alter tenant: Region; } "
+                + "alter entity Enrollment { alter tenant: Region; }"
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
+
+    // The column of the tenant would come or go with nothing said of what is in it.
+    [Test]
+    [Arguments("Student(tenant: tenant)", "Student")]
+    [Arguments("Student", "Student(tenant: tenant)")]
+    public async Task A_part_of_the_key_is_shared_or_not_only_in_declare(string was, string next)
+    {
+        var school = InTheKey.Replace("student: Student(tenant: tenant)", $"student: {was}");
+        var change = $"alter entity Enrollment {{ alter student: {next}; }}";
+
+        await Assert
+            .That(Replayed.Said(school, $"module school; {change}"))
+            .Contains("Enrollment.student would be held by other columns than it is");
+
+        await Assert
+            .That(
+                Replayed.Said(
+                    school,
+                    $"module school; declare {{ {change} }} run {{ sql {{ SELECT 1 }} }}"
+                )
+            )
+            .IsEmpty();
+    }
+
+    // Beside the key, the reference has the same column whether it shares the tenant or not.
+    [Test]
+    public async Task A_part_beside_the_key_is_shared_without_declare()
+    {
+        var said = Replayed.Said(
+            Beside,
+            "module school; alter entity Enrollment { alter student: Student; }",
+            "module school; alter entity Enrollment { alter student: Student(tenant: tenant); }"
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
+}

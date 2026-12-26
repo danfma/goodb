@@ -78,7 +78,8 @@ internal static class KeptColumns
         var convention = migration.Database.Convention;
         var targets = migration.Database.References.TargetsOf(entity, entity.Model);
         // A column that the reference shares stays with the member that holds it.
-        var columns = targets.ColumnsOf(entity.Model, reference, convention).Own();
+        var held = targets.ColumnsOf(entity.Model, reference, convention);
+        var columns = held.Own();
         var isComposite = EntityColumns.HasCompositeKey(target.Model);
 
         var parts = columns
@@ -106,6 +107,7 @@ internal static class KeptColumns
             Referenced = parts[0].Referenced,
             Suffix = parts[0].Suffix,
             More = new EquatableArray<KeptPart>([.. parts.Skip(1)]),
+            Held = held,
         };
     }
 

@@ -13,6 +13,10 @@ internal sealed class ReferenceTargets
 {
     private ReferenceTargets(IReadOnlyList<EntityModel> entities) => Entities = entities;
 
+    // The columns of the references whose target no longer says them, by the member.
+    private IReadOnlyDictionary<string, IReadOnlyList<ReferenceColumn>> Kept { get; init; } =
+        new Dictionary<string, IReadOnlyList<ReferenceColumn>>();
+
     public IReadOnlyList<EntityModel> Entities { get; }
 
     /// <summary>The entity with a table that a reference reaches, or null.</summary>
@@ -28,14 +32,16 @@ internal sealed class ReferenceTargets
         ReferenceModel reference,
         NamingConvention convention
     ) =>
-        KeyColumns.OfReference(
-            owner,
-            reference,
-            Target(reference),
-            x => x,
-            (_, x) => Target(x),
-            convention
-        );
+        Kept.TryGetValue(reference.Name, out var kept)
+            ? kept
+            : KeyColumns.OfReference(
+                owner,
+                reference,
+                Target(reference),
+                x => x,
+                (_, x) => Target(x),
+                convention
+            );
 
     /// <summary>What is wrong with the shared parts of a reference that reaches its target, or null.</summary>
     public SharedProblem? SharedProblemOf(
@@ -57,6 +63,14 @@ internal sealed class ReferenceTargets
     /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
     public EntityKey KeyOf(EntityModel entity, NamingConvention convention) =>
         KeyColumns.Of(entity, x => x, (_, x) => Target(x), convention);
+
+    /// <summary>
+    /// The targets of the references of one kept entity, which have the columns that they had when it was kept.
+    /// </summary>
+    public static ReferenceTargets OfKept(
+        IReadOnlyList<EntityModel> entities,
+        IReadOnlyDictionary<string, IReadOnlyList<ReferenceColumn>> kept
+    ) => new(entities) { Kept = kept };
 
     public static ReferenceTargets Of(IReadOnlyList<EntityModel> entities) => new(entities);
 }

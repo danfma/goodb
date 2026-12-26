@@ -199,6 +199,30 @@ public sealed class SharedPartMigrationConformanceTests
         await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
     }
 
+    // The key has one part that is not shared, so that the reference holds one column, named after that part.
+    [Test]
+    [Arguments("id")]
+    [Arguments("number")]
+    public async Task A_kept_entity_keeps_the_column_of_a_part_of_the_key(string part)
+    {
+        await using var database = await AppliesAsync(
+            $"create module school; create @primary(tenant_id, {part}) entity Student {{ {part}: Int; tenant_id: Int; }} "
+                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }",
+            $"sql {{ INSERT INTO school.student ({part}, tenant_id) VALUES (7, 1), (7, 2); "
+                + $"INSERT INTO school.enrollment (id, tenant_id, student_{part}) VALUES (10, 1, 7), (11, 2, 7) }}",
+            "keep entity Enrollment;",
+            "restore entity Enrollment;"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    $"SELECT id, tenant_id, student_{part} FROM school.enrollment ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|7", "11|2|7"]);
+    }
+
     [Test]
     public async Task A_dropped_shared_reference_leaves_the_shared_column()
     {
@@ -342,6 +366,25 @@ public sealed class SharedPartMigrationConformanceTests
                 + members
                 + " }"
         );
+    }
+
+    // The project lets go of both ends at once, and 'create' writes what changes in the target first.
+    [Test]
+    [Arguments("entity Student { id: Int @primary; tenant_id: Int; }")]
+    [Arguments("@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Long; }")]
+    [Arguments("entity Student { id: Int @primary; }")]
+    public async Task An_entity_is_kept_after_its_target_lets_go_of_what_it_shares(string student)
+    {
+        const string School =
+            "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } "
+            + "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
+
+        var written = Authored(School, student);
+        await using var database = await AppliesAsync(written[0], Rows, written[1]);
+
+        await Assert
+            .That(await database.RowsAsync(Enrollments))
+            .IsEquivalentTo(["10|1|7", "11|2|8"]);
     }
 
     // The migration that 'create' writes to each schema of the project in turn.

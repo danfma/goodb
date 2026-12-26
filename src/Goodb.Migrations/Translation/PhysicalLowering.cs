@@ -84,7 +84,9 @@ internal static class PhysicalLowering
         var references = ReferencesOf(entity, model, targets);
         var declaredHere = DeclaredWith(model, references, targets, convention);
 
-        var referred = ReferenceTargets.Of(declaredHere);
+        var referred = entity.KeptReferences is { } left
+            ? ReferenceTargets.OfKept(declaredHere, left.ToDictionary(x => x.Member, x => x.Held))
+            : ReferenceTargets.Of(declaredHere);
 
         var lowered = TableLowering.BuildCreateTable(
             WithoutUntypedChecks(model, referred, convention),
@@ -144,7 +146,7 @@ internal static class PhysicalLowering
         NamingConvention convention
     ) =>
         references
-            .Where(x => IsOfSeveralColumns(x.Member, referred))
+            .Where(x => IsPartOfAKey(x, referred))
             .Select(x => (x.Target, Columns: referred.ColumnsOf(model, x.Member, convention).Own()))
             .SelectMany(x =>
                 x.Columns.Select(column =>
@@ -157,9 +159,12 @@ internal static class PhysicalLowering
             )
             .ToDictionary(x => x.Column, x => (x.Referenced, x.Path));
 
-    // Whether the key that a reference refers to is of several columns, whatever of it the owner shares.
-    private static bool IsOfSeveralColumns(ReferenceModel member, ReferenceTargets referred) =>
-        referred.Target(member) is { } target && EntityColumns.HasCompositeKey(target);
+    // Whether what a reference holds is part of a key of several columns, whatever of it the owner shares.
+    private static bool IsPartOfAKey(StateReference reference, ReferenceTargets referred) =>
+        reference.Frozen is { } kept
+            ? kept.Referenced.Length > 0
+            : referred.Target(reference.Member) is { } target
+                && EntityColumns.HasCompositeKey(target);
 
     // Each member of the path in the entity that has it; none when an entity of the path is not there.
     private static EquatableArray<MemberKey> MembersAlong(
@@ -302,11 +307,12 @@ internal static class PhysicalLowering
         var foreignKeys = new List<PhysicalForeignKey>();
         var awaited = new List<PhysicalForeignKey>();
 
-        foreach (var (member, frozen, target) in references)
+        foreach (var reference in references)
         {
+            var (member, frozen, target) = reference;
             var parts = referred.ColumnsOf(model, member, convention);
             var own = parts.Own();
-            var isComposite = IsOfSeveralColumns(member, referred) || own.Count > 1;
+            var isComposite = IsPartOfAKey(reference, referred) || own.Count > 1;
             var hasKey = target is { Entity: var found } && EntityColumns.HasIdentity(found.Model);
 
             if (hasKey && target is { Entity: var there, IsThere: var isThere })

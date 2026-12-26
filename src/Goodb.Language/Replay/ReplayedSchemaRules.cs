@@ -104,28 +104,35 @@ internal sealed class ReplayedSchemaRules
             entity.IsKept,
             _database.TableOf(entity),
             key,
-            Uniques(entity.Model)
+            SharedParts(entity)
         );
     }
 
-    // What a reference that shares parts reads of its target beyond the key: each 'unique' of several members, with
-    // the types of those members.
-    private static string Uniques(EntityModel entity) =>
+    // What a reference that shares parts reads of its target beyond the columns of the key: the members of the key, and
+    // those of each 'unique', with what each of them holds.
+    private string SharedParts(ReplayedEntity entity) =>
         string.Join(
             ";",
             entity
-                .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                .Select(x =>
-                    string.Join(
-                        ",",
-                        x.Targets.Select(t =>
-                            entity.Properties.FirstOrDefault(p => p.Name == t) is { } property
-                                ? $"{t}:{property.DslType}:{property.IsNullable}"
-                                : t
-                        )
-                    )
-                )
+                .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                .Select(x => x.Targets.AsEnumerable())
+                .Prepend(EntityColumns.KeyMemberNames(entity.Model))
+                .Select(x => string.Join(",", x.Select(y => PartOf(entity, y))))
         );
+
+    // A value is held by one of its type, and a reference by one to the same entity.
+    private string PartOf(ReplayedEntity entity, string member)
+    {
+        if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } property)
+        {
+            return $"{member}:{property.DslType}:{property.IsNullable}";
+        }
+
+        var reference = entity.Model.References.FirstOrDefault(x => x.Name == member);
+        var target = _database.References.TargetOf(entity, member);
+
+        return $"{member}:{target?.Id}:{reference?.IsRequired}";
+    }
 
     private static void CheckReferences(ReplayedMigration migration, List<ReplayedEntity> live)
     {

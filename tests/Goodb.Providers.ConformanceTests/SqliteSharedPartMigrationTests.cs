@@ -154,4 +154,45 @@ public sealed class SqliteSharedPartMigrationTests
 
         await Assert.That(await database.DifferenceAsync(Unshared, Shared)).IsEmpty();
     }
+
+    // The key has one part that is not shared, so that the reference holds one column, named after that part.
+    [Test]
+    [Arguments("id")]
+    [Arguments("number")]
+    public async Task A_kept_entity_keeps_the_column_of_a_part_of_the_key(string part)
+    {
+        var school = $$"""
+            create module school;
+            create @primary(tenant_id, {{part}}) entity Student { {{part}}: Int; tenant_id: Int; }
+            create @unique(student, term) entity Enrollment {
+              id: Int @primary;
+              tenant_id: Int;
+              term: Int @default(1);
+              student: Student(tenant_id: tenant_id);
+            }
+            """;
+
+        const string Keep = "keep entity Enrollment;";
+        const string Restore = "restore entity Enrollment;";
+        var rows = $"SELECT id, tenant_id, student_{part} FROM \"school.enrollment\" ORDER BY id";
+
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(school);
+
+        await database.ExecuteAsync(
+            $"""
+            INSERT INTO "school.student" ({part}, tenant_id) VALUES (7, 1), (7, 2);
+            INSERT INTO "school.enrollment" (id, tenant_id, student_{part}) VALUES (10, 1, 7), (11, 2, 7);
+            """
+        );
+
+        await database.AppliesAsync(school, Keep);
+
+        await Assert.That(await database.RowsAsync(rows)).IsEquivalentTo(["10|1|7", "11|2|7"]);
+
+        await database.AppliesAsync(school, Keep, Restore);
+
+        await Assert.That(await database.DifferenceAsync(school, Keep, Restore)).IsEmpty();
+        await Assert.That(await database.RowsAsync(rows)).IsEquivalentTo(["10|1|7", "11|2|7"]);
+    }
 }
