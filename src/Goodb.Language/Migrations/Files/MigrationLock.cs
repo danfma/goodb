@@ -44,10 +44,12 @@ internal sealed record MigrationLockReading(
 /// <param name="Path">The path of the file.</param>
 /// <param name="Convention">The naming convention that the migrations were written under.</param>
 /// <param name="Entries">The lines that name a migration.</param>
+/// <param name="EndOffset">The position in the text where a line after the last one would start.</param>
 internal sealed record MigrationLock(
     string Path,
     NamingConvention Convention,
-    EquatableArray<LockEntry> Entries
+    EquatableArray<LockEntry> Entries,
+    int EndOffset
 )
 {
     public const string FileName = "migrations.lock";
@@ -63,7 +65,7 @@ internal sealed record MigrationLock(
 
     /// <summary>Where a line added after the last one would be.</summary>
     public LocationInfo End =>
-        At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, 0, 0);
+        At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, EndOffset, 0);
 
     /// <summary>The first line of the lock of migrations written under that convention.</summary>
     public static string HeaderFor(NamingConvention convention) =>
@@ -95,7 +97,12 @@ internal sealed record MigrationLock(
         return diagnostics.Count > 0
             ? Refused(diagnostics)
             : new MigrationLockReading(
-                new MigrationLock(path, convention, new EquatableArray<LockEntry>([.. entries])),
+                new MigrationLock(
+                    path,
+                    convention,
+                    new EquatableArray<LockEntry>([.. entries]),
+                    StartOfLineAfter(lines[lines.Count - 1], text)
+                ),
                 new EquatableArray<DiagnosticInfo>([])
             );
     }
@@ -235,6 +242,13 @@ internal sealed record MigrationLock(
         }
 
         return lines;
+    }
+
+    private static int StartOfLineAfter(LockLine line, string text)
+    {
+        var newLine = text.IndexOf('\n', line.Location.TextSpan.Start);
+
+        return newLine < 0 ? text.Length : newLine + 1;
     }
 
     private static LocationInfo At(string path, int line, int start, int length) =>
