@@ -171,6 +171,7 @@ internal static class SchemaFill
             ComputedValue x => new GroupExpr(x.Expr),
             // A shared member that the schema fills.
             FilledValue x => new FilledExpr(x.Literal),
+            NextPositionValue x => new NextPositionExpr(x),
             _ => throw new System.NotSupportedException(
                 $"A reference cannot be written with {value.GetType().Name}."
             ),

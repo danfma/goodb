@@ -279,6 +279,52 @@ public sealed class SharedPartMismatchConformanceTests
         );
     }
 
+    [Test]
+    public async Task A_part_that_the_key_does_not_carry_is_held_by_the_foreign_key()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.AddDesk(1, 1, 1);
+                await session.AddDesk(1, 2, 2);
+                await session.AddBooking(1, 1);
+
+                return
+                [
+                    await Outcome(async () => await session.Book(1, new DeskKey(1, 1))),
+                    await Outcome(async () => await session.Book(1, new DeskKey(1, 2))),
+                    await Outcome(async () => await session.KeepSpare(1, new DeskKey(1, 2))),
+                    await Outcome(async () => await session.TakeSpare(1)),
+                    await Outcome(async () => await session.BookNewDesk(2, 1, 2)),
+                    await Outcome(async () => await session.BookNewDesk(2, 1, 1)),
+                ];
+            },
+            "accepted",
+            "refused",
+            "accepted",
+            "refused",
+            "refused",
+            "accepted"
+        );
+    }
+
+    // What the caller gives is compared before any row is looked for, or any conflict found.
+    [Test]
+    public async Task Two_values_of_the_caller_are_compared_whether_or_not_a_row_is_written()
+    {
+        await Expect(
+            async session =>
+                [
+                    await Outcome(async () => await session.MoveTo(99, 1, Carl)),
+                    await Outcome(async () => await session.AttendOver(1, 1, 1, Ana, 7, Carl)),
+                    Listed((await session.Attendance().ToListAsync()).Select(x => x.Id)),
+                ],
+            "tenancy.Enrollment.student.tenant_id",
+            "tenancy.Attendance.student.tenant_id",
+            ""
+        );
+    }
+
     private static async Task Expect(Func<ISession, Task<string[]>> read, params string[] expected)
     {
         var (postgres, sqlite) = await BothProviders.Observe(async harness =>

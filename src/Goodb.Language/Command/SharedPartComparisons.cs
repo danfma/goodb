@@ -36,7 +36,11 @@ internal sealed record SharedPartClaim(
 /// <param name="Name">The member.</param>
 /// <param name="Claimed">The part of the key.</param>
 /// <param name="Held">The value that the member is assigned.</param>
-internal sealed record SharedPartCheck(SharedMemberName Name, SqlBind Claimed, SqlBind Held);
+internal sealed record SharedPartCheck(SharedMemberName Name, SqlBind Claimed, SqlBind Held)
+{
+    /// <summary>Whether a value is the result of an earlier statement, which has to run first.</summary>
+    public bool WaitsForABinding => Claimed.Input is BindingInput || Held.Input is BindingInput;
+}
 
 /// <summary>The row that exists when a statement changes it.</summary>
 /// <param name="Alias">What names its columns; null where they are written bare.</param>
@@ -105,13 +109,7 @@ internal sealed class SharedPartComparisons(UnitScope scope)
         // Every parameter of a command that is assigned as it is comes from the caller: itself, a binding or a literal.
         if (claim.Input is { } input && given is ParamValue parameter)
         {
-            _checks.Add(
-                new SharedPartCheck(
-                    claim.Name,
-                    new SqlBind(input, claim.Type, []),
-                    scope.Binds[parameter.Index - 1]
-                )
-            );
+            LeaveToCSharp(claim, input, parameter);
 
             return null;
         }
@@ -122,6 +120,20 @@ internal sealed class SharedPartComparisons(UnitScope scope)
             return null;
         }
 
+        return InStatement(claim, given, stored);
+    }
+
+    private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, ParamValue held) =>
+        _checks.Add(
+            new SharedPartCheck(
+                claim.Name,
+                new SqlBind(input, claim.Type, []),
+                scope.Binds[held.Index - 1]
+            )
+        );
+
+    private SharedPartTest InStatement(SharedPartClaim claim, SqlValue? given, StoredRow? stored)
+    {
         var claimed =
             claim.Copied ?? new ParamExpr(scope.Add(claim.Input!, claim.Type), claim.Type);
 

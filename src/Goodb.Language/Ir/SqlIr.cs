@@ -457,6 +457,9 @@ internal sealed record DatabaseCallExpr(
     EquatableArray<SqlExpr> Arguments
 ) : SqlExpr;
 
+/// <summary>The position an insert computes, where a condition compares the column with it.</summary>
+internal sealed record NextPositionExpr(NextPositionValue Next) : SqlExpr;
+
 /// <summary>What the schema fills a column with, where a condition compares that column with it.</summary>
 internal sealed record FilledExpr(string Literal) : SqlExpr;
 

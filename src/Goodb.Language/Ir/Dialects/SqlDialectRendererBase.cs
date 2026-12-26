@@ -870,6 +870,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + RenderExpr(c.Otherwise, numbered)
                 + " END",
             FilledExpr f => RenderFilled(f.Literal),
+            NextPositionExpr n => RenderNextPosition(n.Next),
             GuardedExpr g => "CASE WHEN "
                 + RenderExpr(g.Guard, numbered)
                 + " IS NOT NULL THEN "

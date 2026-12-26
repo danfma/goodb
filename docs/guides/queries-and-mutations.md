@@ -185,8 +185,8 @@ mutation move(id: Uuid, tenant: Uuid, student: Uuid) {
   shared parts have to be those of the row**: the values that the row holds once it is written. Otherwise the call throws
   [`SharedPartMismatchException`](#a-key-of-another-owner). The same holds for a key copied from another reference
   (`e.mentor = e.other`), and for the `update` of a conflict. An optional reference that is given none is not compared.
-- When the key of the target has one member, it holds no shared part: the foreign key alone refuses a row of another
-  owner.
+- When the key of the target does not hold the shared member (a key of one member, or a member that is only in the
+  `@unique` beside the key), there is nothing to compare: the foreign key alone refuses a row of another owner.
 - `r.a == r.b` between two such references compares every pair.
 - A `Set` of them in a shape selects every member of the key of the element, the shared one included.
 
@@ -208,7 +208,8 @@ is not how "no row was found" looks: that stays a count of 0 or a null result.
 
 - When you give both values (parameters, literals, the key of a `with` binding), they are compared before the statement
   is sent. A date and time is compared to the microsecond, as it is stored. A transaction of yours stays able to commit,
-  since nothing ran.
+  since nothing ran. The call throws also where the statement would have written nothing: an `update` that finds no row,
+  or the `update` of a conflict that does not happen.
 - When the value is only in the row, the statement compares it, without another round trip. It fails as any statement
   does: [the transaction cannot be committed](sessions-and-transactions.md#after-an-error), and PostgreSQL logs the error.
 - After a `with` binding has run, a mismatch also forbids the commit of the transaction the mutation ran in.

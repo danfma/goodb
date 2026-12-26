@@ -214,7 +214,7 @@ internal static class MutationPlanner
 
             var written = shared.Apply(
                 assignments,
-                SchemaFill.OfInsert(omitted, convention),
+                [.. SchemaFill.OfInsert(omitted, convention), .. positions],
                 translator.Claims,
                 command.Kind == CommandKind.Insert ? null : StoredRow.Bare
             );

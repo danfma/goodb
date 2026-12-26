@@ -8,13 +8,9 @@ namespace Goodb.SourceGeneration.Command;
 /// <summary>Writes the comparisons of shared parts that the generated method makes itself (040).</summary>
 internal static class SharedPartCheckWriter
 {
-    private const string Exception =
+    private const string MismatchException =
         "global::Goodb.Abstractions.Sessions.SharedPartMismatchException";
     private const string Instant = "global::Goodb.Abstractions.Mapping.UtcInstant";
-
-    /// <summary>Whether a value is the result of an earlier statement, which has to run first.</summary>
-    public static bool WaitsForABinding(SharedPartCheck check) =>
-        check.Claimed.Input is BindingInput || check.Held.Input is BindingInput;
 
     public static void Write(SourceWriter writer, IReadOnlyList<SharedPartCheck> checks)
     {
@@ -25,7 +21,7 @@ internal static class SharedPartCheckWriter
             writer.Open($"if ({Differs(check)})");
 
             writer.Line(
-                $"throw new {Exception}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
+                $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
             );
 
             writer.Close();

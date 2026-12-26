@@ -240,7 +240,7 @@ internal static class CommandEmitter
                     .Bindings.Select(x => x.Step)
                     .Append(mutation.Terminal)
                     .SelectMany(x => x.Checks)
-                    .Where(x => !SharedPartCheckWriter.WaitsForABinding(x)),
+                    .Where(x => !x.WaitsForABinding),
             ]
         );
 
@@ -297,10 +297,7 @@ internal static class CommandEmitter
     }
 
     private static void EmitChecksOfBindings(SourceWriter w, PlannedCommand step) =>
-        SharedPartCheckWriter.Write(
-            w,
-            [.. step.Checks.Where(SharedPartCheckWriter.WaitsForABinding)]
-        );
+        SharedPartCheckWriter.Write(w, [.. step.Checks.Where(x => x.WaitsForABinding)]);
 
     // Emits a method whose statement RETURNs rows, materialized per the result shape (entity / projection /
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).

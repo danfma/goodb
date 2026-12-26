@@ -124,9 +124,12 @@ another tenant.
   one. This holds for a parameter, a `with` binding and a key copied from another reference. The one of an optional
   reference that is missing is not compared, nor is a key copied from a reference that shares the same member.
   - When the caller gives the part and the member (parameters, literals, the key of a binding), C# compares them before
-    the statement, as the database would hold them (a date and time to the microsecond).
+    the statement, as the database would hold them (a date and time to the microsecond), whether or not a row would
+    have been written.
   - Otherwise the statement compares them, in one round trip: PostgreSQL fails on a text that is no boolean, SQLite in a
     function of the provider, and each provider recognizes its failure.
+  - A shared member that is beside the primary key of the target (under its `@unique`) is not in the key, so there is
+    nothing to compare: the foreign key holds it.
   - A key of one member holds no shared part, so nothing is compared when it is given alone; the foreign key still holds
     the row to its owner's values.
 - Every join, navigation, collection, shape, order and comparison uses all the pairs. `owner:` and the other options of a

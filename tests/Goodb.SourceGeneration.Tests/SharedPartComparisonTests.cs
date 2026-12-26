@@ -137,6 +137,38 @@ public sealed class SharedPartComparisonTests
         await Assert.That(string.Join("\n", errors)).IsEmpty();
     }
 
+    // The key of the target carries no tenant here, so there is nothing to compare: the foreign key holds the row.
+    [Test]
+    [Arguments("mutation m(d: Desk) { update B b where b.id == 1 set { b.desk = d } }")]
+    [Arguments("mutation m() { update B b where b.id == 1 set { b.desk = b.spare } }")]
+    [Arguments(
+        "mutation m() { with made = (insert Desk d { d.a = 1, d.b = 1, d.tenant_id = 1 }) "
+            + "insert B b { b.id = 1, b.tenant_id = 1, b.desk = made } }"
+    )]
+    public async Task A_shared_part_that_the_key_does_not_carry_is_not_compared(string unit)
+    {
+        var generated = Generated(
+            "@primary(a, b) @unique(tenant_id, a, b) entity Desk { a: Int; b: Int; tenant_id: Int; }\n"
+                + "entity B { id: Int @primary; tenant_id: Int; desk: Desk(tenant_id: tenant_id)?; spare: Desk?; }\n"
+                + unit
+        );
+
+        await Assert.That(generated).DoesNotContain("goodb-shared-part");
+        await Assert.That(generated).DoesNotContain(Check);
+    }
+
+    [Test]
+    public async Task A_shared_member_that_an_insert_positions_is_compared_with_the_position()
+    {
+        var generated = Generated(
+            "entity Line { id: Int @primary; box: Box; tenant_id: Int; p: Pair(tenant_id: tenant_id); }\n"
+                + "entity Box { id: Int @primary; lines: List<Line>(index: tenant_id); }\n"
+                + "mutation m(p: Pair) { insert Line l { l.id = 1, l.box = 1, l.p = p } }"
+        );
+
+        await Assert.That(generated).Contains("goodb-shared-part|app.Line|p|tenant_id|");
+    }
+
     private static string Generated(string units)
     {
         var result = GeneratorTestHarness

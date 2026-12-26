@@ -912,6 +912,9 @@ create entity Errand { id: Long @primary @generated; tenant_id: Int; student: St
 create @unique(student, day) entity Attendance { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); day: Int; note: String; }
 create @primary(student, code) entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; }
 create entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); visit: Visit(student: student); }
+create @primary(floor, number) @unique(tenant_id, floor, number) entity Desk { floor: Int; number: Int; tenant_id: Int; }
+create entity Booking { id: Int @primary; tenant_id: Int; desk: Desk(tenant_id: tenant_id)?; spare: Desk?; }
+create entity Transfer { id: Int @primary; tenant_id: Int; origin_tenant: Int; student: Student(tenant_id: tenant_id)?; origin: Student(tenant_id: origin_tenant)?; course: Course(tenant_id: tenant_id)?; origin_course: Course(tenant_id: origin_tenant)?; }
 create entity Tenant { id: Int @primary; }
 create @unique(holder, id) entity Club { id: Int @primary; holder: Tenant; name: String; }
 create entity Membership { id: Int @primary; holder: Tenant; club: Club(holder: holder); }

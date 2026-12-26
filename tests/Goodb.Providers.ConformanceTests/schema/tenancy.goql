@@ -78,6 +78,22 @@ entity Tenant {
   id: Int @primary;
 }
 
+# The tenant is beside the key, not in it: a key of a desk does not carry it, and the foreign key alone compares it.
+@primary(floor, number)
+@unique(tenant_id, floor, number)
+entity Desk {
+  floor: Int;
+  number: Int;
+  tenant_id: Int;
+}
+
+entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  desk: Desk(tenant_id: tenant_id)?;
+  spare: Desk?;
+}
+
 # Two references to the same target that share different members, so that the key of one is copied to the other.
 entity Transfer {
   id: Int @primary;
@@ -420,4 +436,33 @@ query transfers() {
   from t in Transfer
   order by t.id
   select { id = t.id, student = t.student.id, origin = t.origin.id, course = t.course.id }
+}
+
+mutation add_desk(floor: Int, number: Int, tenant: Int) {
+  insert Desk d { d.floor = floor, d.number = number, d.tenant_id = tenant }
+}
+
+mutation add_booking(id: Int, tenant: Int) { insert Booking b { b.id = id, b.tenant_id = tenant } }
+
+mutation book(id: Int, desk: Desk) {
+  update Booking b
+  where b.id == id
+  set { b.desk = desk }
+}
+
+mutation keep_spare(id: Int, desk: Desk) {
+  update Booking b
+  where b.id == id
+  set { b.spare = desk }
+}
+
+mutation take_spare(id: Int) {
+  update Booking b
+  where b.id == id
+  set { b.desk = b.spare }
+}
+
+mutation book_new_desk(id: Int, tenant: Int, desk_tenant: Int) {
+  with created = (insert Desk d { d.floor = 9, d.number = 9, d.tenant_id = desk_tenant })
+  insert Booking b { b.id = id, b.tenant_id = tenant, b.desk = created }
 }

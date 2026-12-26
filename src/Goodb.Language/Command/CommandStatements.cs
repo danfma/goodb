@@ -14,7 +14,7 @@ namespace Goodb.SourceGeneration.Command;
 /// <param name="Binds">The values it binds.</param>
 /// <param name="Positions">The positions that an insert computes, which its assignments do not give.</param>
 /// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
-/// <param name="Checks">The shared parts that are compared before any statement runs.</param>
+/// <param name="Checks">The shared parts that C# compares, before the statement that writes them.</param>
 internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlAssignment> OnConflict,

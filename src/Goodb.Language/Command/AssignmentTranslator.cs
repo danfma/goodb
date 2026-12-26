@@ -91,31 +91,50 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        var text = assignment.Value.Text;
-
-        System.Func<ReferenceKeyPart, SqlInput>? keyPart = assignment.Value.Kind switch
-        {
-            CommandValueKind.Parameter => part => new ParameterInput(text, ReadsValue: false, part),
-            CommandValueKind.WithRef => part => new BindingInput(text, part),
-            _ => null,
-        };
+        var keyPart = KeyPartOf(assignment.Value);
 
         if (keyPart is null)
         {
             return Copied(assignment, reference, columns, shared);
         }
 
-        // A shared column is named as the owner names it, so the property of the key is that of the column it holds.
+        ClaimHeld(reference, columns, shared, keyPart);
+
+        return Bound(columns, keyPart);
+    }
+
+    // The input that binds one property of the key a parameter or a binding holds; null for any other value.
+    private static System.Func<ReferenceKeyPart, SqlInput>? KeyPartOf(CommandValue value) =>
+        value.Kind switch
+        {
+            CommandValueKind.Parameter => part => new ParameterInput(
+                value.Text,
+                ReadsValue: false,
+                part
+            ),
+            CommandValueKind.WithRef => part => new BindingInput(value.Text, part),
+            _ => null,
+        };
+
+    // A shared column is named as the owner names it, so the property of the key is that of the column it holds. A part
+    // beside the primary key is not in the key: nothing is claimed, and the foreign key holds it.
+    private void ClaimHeld(
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns,
+        IReadOnlyList<ReferenceColumn> shared,
+        System.Func<ReferenceKeyPart, SqlInput> keyPart
+    )
+    {
         var key = entities.KeyOf(entities.Target(root, reference)!, convention).Columns;
 
         foreach (var column in shared)
         {
-            var property = key.First(x => x.Column == column.Referenced).Property;
-            var input = keyPart(new ReferenceKeyPart(property));
-            Claim(reference, column, columns, input, copied: null);
+            if (key.FirstOrDefault(x => x.Column == column.Referenced) is { } part)
+            {
+                var input = keyPart(new ReferenceKeyPart(part.Property));
+                Claim(reference, column, columns, input, copied: null);
+            }
         }
-
-        return Bound(columns, keyPart);
     }
 
     private void Claim(
@@ -208,10 +227,13 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
+        // A key read from another reference or a parameter may not carry a part that is beside the primary key.
         foreach (var column in shared)
         {
-            var part = operand.Key!.Part(column.Referenced)!.Sql;
-            Claim(reference, column, columns, input: null, part);
+            if (operand.Key!.Part(column.Referenced) is { } part)
+            {
+                Claim(reference, column, columns, input: null, part.Sql);
+            }
         }
 
         return
