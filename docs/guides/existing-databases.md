@@ -29,8 +29,8 @@ entity Work {
 | What | How | Without it |
 | --- | --- | --- |
 | Table | `@table("…")` before the entity | The entity name |
-| Column of a value | `@column("…")` before the member | The member name |
-| Column of a reference | `@column("…")` before the reference | `<reference>_id` |
+| Column of a value | `@column("…")` after its type | The member name |
+| Column of a reference | `@column("…")` after its type | `<reference>_id` |
 | Constraint | `name: "…"` in its annotation | Derived from the table and columns |
 
 A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.WriterId` above reads

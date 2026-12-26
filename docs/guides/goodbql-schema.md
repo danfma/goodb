@@ -62,7 +62,7 @@ Entity names are PascalCase. Member names are snake_case in GoodbQL and become P
 | | What it is | Has rules | |
 | --- | --- | --- | --- |
 | `alias` | another name for a type, a collection included | no | `alias Titles = Map<String, Title>;` |
-| `scalar` | a value with constraints | yes | `@max_length(5) scalar Locale extending String;` |
+| `scalar` | a value with constraints | yes | `scalar Locale extending String @max_length(5);` |
 | `trait` | members that entities reuse | those of the members | `trait Audited { created_at: DateTime; }` |
 | `abstract entity` | an entity that others inherit from, a table for each concrete entity | those of the members | `abstract entity Party { … }` |
 
@@ -131,8 +131,22 @@ entity Company extending Party {
 
 ## Annotations
 
-An annotation is `@name` or `@name(arguments)`, written **before** what it describes: `module`, `scalar`, `entity`,
-`abstract entity`, `trait` or a member. A member and a scalar end in `;` and have no block.
+An annotation is `@name` or `@name(arguments)`. It has one place:
+
+- What declares **one thing** in a line takes its annotations **after** its type or name, and always ends in `;`:
+  `module sales @schema("vendas");`, `scalar Money extending Decimal @min(0);`, `name: String @max_length(120);`.
+- An `entity`, an `abstract entity` and a `trait` take them **in front**.
+
+A member with several may continue on the lines below, indented under it:
+
+```goql
+entity Customer {
+  id: Long @primary;
+  code: String @unique
+    @column("customer_code")
+    @regex("^[A-Z]{3}[0-9]+$");
+}
+```
 
 ```dql
 scalar Money extending Decimal @min(0);
@@ -153,7 +167,7 @@ entity Invoice {
 entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 ```
 
-| Annotation | Before | Says |
+| Annotation | On | Says |
 | --- | --- | --- |
 | `@primary` | a member or scalar; an entity, with members | Primary key |
 | `@concurrency` | a member or scalar | Optimistic concurrency token, counted by Goodb |
@@ -170,7 +184,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
 | `@schema("…")` | `module` | The database schema of its tables |
 
-- Over a member or a scalar, an annotation is about it and names no member. Over an entity, `@primary`, `@unique` and
+- On a member or a scalar, an annotation is about it and names no member. On an entity, `@primary`, `@unique` and
   `@check` say which members. Those names are identifiers, and each is checked (`ORM031`).
 - Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
 - Constraints and `@column` of an abstract entity and of a trait are inherited, and so are the constraints of a custom
@@ -180,7 +194,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 - Only `@check`, and `@unique` over an entity, may be written twice on one declaration.
 - A `query`, a `mutation` and a `group` have no annotation yet.
 
-Errors: `ORM036` an annotation where it has no meaning, `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
+Errors: `ORM036` an annotation where it has no meaning (one after the name of an entity or a trait included), `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
 with nothing after it, `ORM109` wrong arguments.
 
 ### Texts In An Annotation
@@ -197,8 +211,9 @@ existing database. To put a line break in a value, write it as a line break insi
 
 ### From The Earlier Syntax
 
-Earlier versions wrote constraints and database names in three places. Those forms no longer build: each is one `ORM105`
-that shows the new text. So are `@order_by` and `@key`, which are options of their collection now. To rewrite files
+Earlier versions wrote constraints and database names in blocks, after names and, later, as annotations in front of a
+member, a scalar or a module. Those forms no longer build: each is one `ORM105` that shows the new text. So are
+`@order_by` and `@key`, which are options of their collection now. To rewrite files
 (`.goql`, GoodbQL in C# strings, and Markdown code blocks), run from a
 checkout of this repository:
 
@@ -206,21 +221,25 @@ checkout of this repository:
 dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 ```
 
-It keeps comments and blank lines, and lists what it could not convert.
+It keeps comments and blank lines, and lists what it could not convert; it also rewrites `.goml` files, and says so when
+the hash of a migration changed: run `goodb migration lock` then. A converted file is left as it is.
 
 | Earlier | Now |
 | --- | --- |
-| `id: Uuid { constraint primary; }` | `@primary id: Uuid;` |
-| `name: String { constraint unique as user_name; }` | `@unique(name: "user_name") name: String;` |
-| `age: Int { constraint range(min = 0, max = 130); }` | `@range(0, 130) age: Int;` |
-| `email: String { annotation column("mail"); }` | `@column("mail") email: String;` |
-| `scalar Code extending String { constraint max_length(3); }` | `@max_length(3) scalar Code extending String;` |
+| `@primary id: Uuid;` | `id: Uuid @primary;` |
+| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3);` |
+| `@schema("public") module sales;` | `module sales @schema("public");` |
+| `id: Uuid { constraint primary; }` | `id: Uuid @primary;` |
+| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name");` |
+| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130);` |
+| `email: String { annotation column("mail"); }` | `email: String @column("mail");` |
+| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3);` |
 | `entity E { … constraint unique on (a, b); }` | `@unique(a, b) entity E { … }` |
 | `entity E { … constraint check (a < b) as ordered; }` | `@check(a < b, name: "ordered") entity E { … }` |
 | `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
 | `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
 | `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
-| `module sales db("public");` | `@schema("public") module sales;` |
+| `module sales db("public");` | `module sales @schema("public");` |
 
 ## Database Names
 
@@ -228,9 +247,9 @@ A module is a database schema, an entity a table and a member a column. The name
 (see [naming](naming-and-generated-code.md)).
 
 - `@table("…")` before an entity names its table, as written: `@table("recent_posts") entity RecentPost { … }`.
-- `@column("…")` before a member names its column, as written:
-  `@column("email_address") email: String;`, or on a single reference
-  `@column("author_ref") writer: User;`, where no `_id` is added. Without it the column of a reference is
+- `@column("…")` after the type of a member names its column, as written:
+  `email: String @column("email_address");`, or on a single reference
+  `writer: User @column("author_ref");`, where no `_id` is added. Without it the column of a reference is
   `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so an annotation there is a build
   error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
   does.
@@ -244,7 +263,7 @@ A `@unique(…)` or `@check(…)` of an entity names a reference by its member n
 On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `@table("…")` is the
 whole name of the table: `"recent_posts"`.
 
-The schema can be named as well, as written: `@schema("public") module sales;` for the tables of the module, and
+The schema can be named as well, as written: `module sales @schema("public");` for the tables of the module, and
 `@table("tb_customers", schema: "legacy")` for one table. The C# namespace still comes from the module
 name. See [existing databases](existing-databases.md#schemas). To `migration create`, a table that changes schema is one
 table dropped and another created.
@@ -789,7 +808,7 @@ Nothing of the options is in the database, and no migration changes because of t
 `@unique` that a `key` asks for is an ordinary constraint. An option that the collection does not take, one written twice,
 a quoted name, and options on a member that is no collection do not build (`ORM300`).
 
-`@order_by(…)` and `@key(…)`, which earlier versions wrote in front of the member, are `ORM105` with the new declaration,
+`@order_by(…)` and `@key(…)`, which earlier versions wrote on the member, are `ORM105` with the new declaration,
 and [`convert-annotations`](#from-the-earlier-syntax) rewrites them.
 
 ### Owner

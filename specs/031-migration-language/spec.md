@@ -187,9 +187,9 @@ instead.
 migration   := ["without" "transaction" ";"] { statement }
 
 statement   := "module" Name ";"                                   # scope of the names that follow
-             | "create" annotations "module" Name ";"
+             | "create" "module" Name annotations ";"
              | "create" annotations "entity" Name "{" { member } "}"
-             | "alter" annotations "module" Name ( ";" | "{" "remove" "@schema" ";" "}" )
+             | "alter" "module" Name annotations ( ";" | "{" "remove" "@schema" ";" "}" )
              | "alter" annotations "entity" Name ( ";" | "{" { change } "}" )
              | "rename" ("module" | "entity") Name "to" Name ";"
              | ("keep" | "restore" | "drop") ("module" | "entity") Name ";"
@@ -198,7 +198,7 @@ statement   := "module" Name ";"                                   # scope of th
              | sql
              | "todo" ";"
 
-member      := annotations identifier ":" Type ["?"] ["=" value] ";"
+member      := identifier ":" Type ["?"] annotations ["=" value] ";"   # the value is of the statement: last
 change      := "add" member
              | "alter" member
              | "restore" member
@@ -1244,7 +1244,7 @@ alter entity Customer {
 }
 ```
 
-(Had the schema said `@default("") phone: String;`, `create` would have written `add @default("") phone: String;`, with
+(Had the schema said `@default("") phone: String;`, `create` would have written `add phone: String @default("");`, with
 nothing to decide.)
 
 The build fails on `todo` (`ORM237`). Ana writes `""`, decides that the fax numbers are rubbish and uncomments
@@ -1724,7 +1724,7 @@ the migration). Kept things are not in `Modules`, and have no foreign key:
 **Rules.** The replay takes files and a naming convention, nothing else (FR-002). It does not replay a set that holds a
 file that is not `IsValid`: what is missing from its tree would be told as `ORM236` in the files after it. The `Schema` of
 an entity in `SchemaState` is the one its own `@table` gives; that of the module stays with the module, and is applied when
-the state is lowered, so that `alter @schema(…) module`, `remove @schema` and a move to another module know which tables
+the state is lowered, so that `alter module m @schema(…)`, `remove @schema` and a move to another module know which tables
 move. The statement of a `ReplayStep` names its module and entity in full: which `module x;` was in force is not for G to
 find again. It validates with `ReplayedSchemaRules`.
 Those rules were written for one schema file: each diagnostic keeps its code and is **moved to the last statement that

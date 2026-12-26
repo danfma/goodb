@@ -9,10 +9,13 @@
 **Input**: "Replace `{ constraint …; annotation …; }`, `db(…)` and entity-level `constraint … on (…)` by `@name` or
 `@name(arguments)` before the declaration."
 
+> **Amended by 038.** The annotations of what declares one thing in a line (a member, a `scalar`, a `module`) follow its
+> type or name; those of an `entity`, an `abstract entity` and a `trait` stay in front. The text below shows that place.
+
 ## Context
 
 A schema says the same kind of thing in three places: a block after a member, `db(…)` after a name, and statements among the members of
-an entity. One form replaces them, written before what it describes, as the decorators of TypeScript.
+an entity. One form replaces them, `@name`, as the decorators of TypeScript.
 
 ```goodbql
 module sales @schema("sales");
@@ -48,7 +51,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 
 ### Form
 
-- **FR-001**: An annotation is `@name` or `@name(arguments)`, written before `module`, `scalar`, `entity`, `abstract entity` or a member.
+- **FR-001**: An annotation is `@name` or `@name(arguments)`, written after the name of a `module`,
+  after the type of a `scalar` or a member, and before an `entity`, an `abstract entity` or a `trait` (038).
   A member and a scalar end in `;` and have no block.
 - **FR-002**: Over a member or a scalar an annotation is about it and lists no member. Over an entity, `@primary`, `@unique` and `@check`
   say which members: `@primary` and `@unique` by identifiers, `@check` by the expression. Every name is checked (`ORM031`).
