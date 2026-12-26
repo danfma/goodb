@@ -1,0 +1,342 @@
+using Goodb.Abstractions.Migrations;
+using Goodb.Migrations;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning;
+using Goodb.Provider.PostgreSql;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Feature 040: the migrations over references to composite keys, written by hand and by <c>create</c>. Each applies to
+/// a database, which then has what a database made of the last schema at once has.
+/// </summary>
+public sealed class CompositeReferenceMigrationConformanceTests
+{
+    private const string Created = """
+        create module hall;
+        create @primary(row, column) entity Seat { row: Int; column: Int; }
+        create entity Ticket { id: Int @primary; seat: Seat; }
+        """;
+
+    // The seats share their row or their column, so that a statement that leaves a part out takes another one.
+    private const string Rows = """
+        sql {
+          INSERT INTO hall.seat ("row", "column") VALUES (1, 1), (1, 2), (2, 1);
+          INSERT INTO hall.ticket (id, seat_row, seat_column) VALUES (10, 1, 2), (11, 2, 1);
+        }
+        """;
+
+    private const string Tickets = "SELECT * FROM hall.ticket ORDER BY id";
+
+    [Test]
+    public async Task A_first_migration_gives_the_schema()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module app;
+            create entity Hall { id: Int @primary; }
+            create @primary(row, column) entity Seat { row: Int; column: Int; hall: Hall; }
+            create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
+            create @unique(seat, day) entity Hold { id: Int @primary; seat: Seat; other: Seat?; day: Int; }
+            create entity CheckIn { id: Int @primary; booking: Booking?; }
+            """
+        );
+    }
+
+    [Test]
+    public async Task A_reference_declared_before_its_target_gets_its_columns()
+    {
+        await using var database = await AppliesAsync(
+            "create module app; create entity Ticket { id: Int @primary; seat: Seat; } "
+                + "sql { SELECT 1 } create @primary(row, column) entity Seat { row: Int; column: Int; }"
+        );
+    }
+
+    [Test]
+    public async Task A_row_that_refers_to_no_row_is_refused()
+    {
+        await using var database = await AppliesAsync(Created, Rows);
+
+        // Each part is there, and no seat has the two.
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync("INSERT INTO hall.ticket VALUES (12, 2, 2)")
+            )
+            .ThrowsException();
+    }
+
+    [Test]
+    public async Task A_renamed_reference_takes_its_columns_and_keys_with_it()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Ticket { rename seat to place; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, place_row, place_column FROM hall.ticket ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    [Test]
+    public async Task A_renamed_part_of_a_key_renames_the_columns_that_hold_it()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Seat { rename column to number; }"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, seat_row, seat_number FROM hall.ticket ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    [Test]
+    public async Task A_kept_reference_leaves_its_columns_and_comes_back_to_them()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Ticket { keep seat; }",
+            "sql { INSERT INTO hall.ticket (id) VALUES (12) }",
+            "alter entity Ticket { restore seat: Seat?; }"
+        );
+
+        await Assert
+            .That(string.Join(';', await database.RowsAsync(Tickets)))
+            .IsEqualTo("10|1|2;11|2|1;12||");
+    }
+
+    [Test]
+    public async Task A_kept_entity_loses_its_keys_and_comes_back_with_them()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "keep entity Ticket;",
+            "sql { SELECT 1 }",
+            "restore entity Ticket;"
+        );
+
+        await Assert.That(await database.RowsAsync(Tickets)).IsEquivalentTo(["10|1|2", "11|2|1"]);
+    }
+
+    [Test]
+    public async Task A_restore_over_rows_without_their_target_is_refused()
+    {
+        var directory = Directory(
+            Created,
+            Rows,
+            "alter entity Ticket { keep seat; }",
+            "sql { DELETE FROM hall.seat WHERE \"row\" = 2 }",
+            "alter entity Ticket { restore seat: Seat; }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory.Sequence
+        );
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM244");
+    }
+
+    [Test]
+    public async Task A_dropped_reference_takes_every_column()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            Rows,
+            "alter entity Ticket { drop seat; }"
+        );
+
+        await Assert.That(await database.RowsAsync(Tickets)).IsEquivalentTo(["10", "11"]);
+    }
+
+    // The check that keeps the columns together, the 'unique' and a key made of the reference follow it.
+    [Test]
+    public async Task An_optional_reference_and_a_key_over_one_keep_their_rules()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module hall;
+            create @primary(row, column) entity Seat { row: Int; column: Int; }
+            create @unique(seat) entity Ticket { id: Int @primary; seat: Seat?; }
+            create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
+            create entity CheckIn { id: Int @primary; booking: Booking; }
+            """,
+            "sql { INSERT INTO hall.seat VALUES (1, 1), (1, 2); INSERT INTO hall.booking (seat_row, seat_column, day) VALUES (1, 2, 3); "
+                + "INSERT INTO hall.check_in (id, booking_seat_row, booking_seat_column, booking_day) VALUES (1, 1, 2, 3) }",
+            "alter entity Ticket { rename seat to place; }",
+            "keep entity CheckIn; keep entity Booking;",
+            "sql { SELECT 1 }",
+            "restore entity Booking; restore entity CheckIn;"
+        );
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync("INSERT INTO hall.ticket (id, place_row) VALUES (1, 1)")
+            )
+            .ThrowsException();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, booking_seat_row, booking_seat_column, booking_day FROM hall.check_in"
+                )
+            )
+            .IsEquivalentTo(["1|1|2|3"]);
+    }
+
+    // The snapshot that the generator registers for the tables of this assembly, and the migration written from it.
+    [Test]
+    public async Task The_snapshot_of_the_generator_creates_the_tables_and_a_baseline_finds_them()
+    {
+        var all = SchemaSnapshotRegistry.Current!;
+
+        var seating = all with
+        {
+            Schemas = ["seating"],
+            Tables = [.. all.Tables.Where(x => x.Schema == "seating")],
+        };
+
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "goodb_seating_" + Guid.NewGuid().ToString("N")
+        );
+
+        try
+        {
+            MigrationRunner.Create(seating, directory, "init");
+            await using var database = await ProviderHarness.CreateEmptyAsync("postgres");
+            await using var dataSource = GoodbPostgres.CreateDataSource(database.ConnectionString);
+
+            var applied = await MigrationRunner.ApplyAsync(dataSource, directory);
+
+            await Assert.That(applied.Refusal).IsNull();
+            await database.ExecuteAsync("INSERT INTO seating.hall VALUES (1)");
+
+            await database.ExecuteAsync(
+                "INSERT INTO seating.seat (\"row\", \"column\", hall_id, label) VALUES (1, 2, 1, 'a'), (2, 1, 1, 'b')"
+            );
+
+            await Assert
+                .That(async () =>
+                    await database.ExecuteAsync(
+                        "INSERT INTO seating.ticket (id, seat_row, seat_column) VALUES (1, 1, 1)"
+                    )
+                )
+                .ThrowsException();
+
+            await database.ExecuteAsync("DROP TABLE goodb_migration_history");
+
+            var baseline = await MigrationRunner.BaselineAsync(dataSource, directory);
+
+            await Assert.That(baseline.Refusal).IsNull();
+            await Assert.That(baseline.ConstraintsNotFound).IsEmpty();
+        }
+        finally
+        {
+            System.IO.Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task What_create_writes_for_each_change_of_a_project_gives_the_schema()
+    {
+        const string Seat = "@primary(row, column) entity Seat { row: Int; column: Int; } ";
+
+        await using var database = await AppliesAsync(
+            Authored(
+                Seat + "entity Ticket { id: Int @primary; }",
+                Seat + "entity Ticket { id: Int @primary; seat: Seat?; }",
+                Seat
+                    + "@unique(seat, day) entity Ticket { id: Int @primary; seat: Seat?; day: Int?; }",
+                Seat + "entity Ticket { id: Int @primary; day: Int?; }",
+                Seat
+                    + "entity Ticket { id: Int @primary; seat: Seat?; day: Int?; } "
+                    + "@primary(seat, day) entity Booking { seat: Seat; day: Int; } "
+                    + "entity CheckIn { id: Int @primary; booking: Booking?; }"
+            )
+        );
+    }
+
+    // The migration that 'create' writes to each schema of the project in turn.
+    private static string[] Authored(params string[] projects)
+    {
+        var migrations = new List<string>();
+
+        foreach (var project in projects)
+        {
+            var state = migrations.Count == 0 ? SchemaState.Empty : Replayed([.. migrations]);
+
+            var declared = DeclaredSchema.Read(
+                [new SchemaSource("schema/app.goql", "module app; " + project, "snake_case")],
+                NamingConvention.SnakeCase
+            );
+
+            var plan = MigrationPlanner.Plan(
+                state,
+                SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
+                NamingConvention.SnakeCase
+            );
+
+            migrations.Add(plan.Text);
+        }
+
+        return [.. migrations];
+    }
+
+    private static SchemaState Replayed(string[] texts) =>
+        MigrationReplay
+            .Run(
+                [
+                    .. texts.Select(
+                        (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m.goml", x)
+                    ),
+                ],
+                NamingConvention.SnakeCase
+            )
+            .Final;
+
+    // Applies each file to an empty database, and holds what it then has to the schema.
+    private static async Task<AppliedDatabase> AppliesAsync(params string[] texts)
+    {
+        var directory = Directory(texts);
+        var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory.Sequence,
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var final = directory.InFileOrder.Replay.Final;
+        await using var created = await CreatedAsync(final);
+
+        await Assert
+            .That(await DifferenceAsync(created, final, database.ConnectionString))
+            .IsEqualTo(string.Empty);
+
+        return database;
+    }
+}
