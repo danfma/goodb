@@ -7,12 +7,9 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary>A join needs a key of one column: without it the unit is a build error, not a crash of the generator.</summary>
+/// <summary>A join needs a key, of one column or several: without one the unit is a build error, not a crash of the generator.</summary>
 public sealed class ReferenceJoinKeyTests
 {
-    // The reference itself is refused too (ORM165).
-    private static readonly string[] CompositeKey = ["ORM165", "ORM098"];
-
     private const string SeveralColumns =
         "@primary(a, b) entity Target { a: Int; b: Int; name: String; }";
 
@@ -21,9 +18,9 @@ public sealed class ReferenceJoinKeyTests
     private const string Owner = "entity Owner { id: Int @primary; target: Target; }";
 
     [Test]
-    [Arguments(SeveralColumns, new[] { "ORM165", "ORM098" })]
+    [Arguments(SeveralColumns, new string[0])]
     [Arguments(NoKey, new[] { "ORM166", "ORM098" })]
-    public async Task A_filter_through_a_reference_needs_a_single_column_key(
+    public async Task A_filter_through_a_reference_needs_a_key(
         string target,
         string[] expected
     )
@@ -39,22 +36,22 @@ public sealed class ReferenceJoinKeyTests
     [Test]
     [Arguments("query q() { from o in Owner select { n = o.target.name } }")]
     [Arguments("query q() { from o in Owner select o { id, target: { name } } }")]
-    public async Task A_selection_through_a_reference_needs_a_single_column_key(string query)
+    public async Task A_selection_joins_on_a_composite_key(string query)
     {
         var diagnostics = Diagnose(SeveralColumns, query);
 
-        await Assert.That(diagnostics).IsEquivalentTo(CompositeKey);
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
     [Arguments("query q() { from o in Owner order by o.target.name select o }")]
     [Arguments("mutation m() { update Owner o where o.target.name == \"x\" set { o.id = 1 } }")]
     [Arguments("mutation m() { delete Owner o where o.target.name == \"x\" }")]
-    public async Task An_order_or_a_write_through_a_reference_needs_a_single_column_key(string unit)
+    public async Task An_order_or_a_write_joins_on_a_composite_key(string unit)
     {
         var diagnostics = Diagnose(SeveralColumns, unit);
 
-        await Assert.That(diagnostics).IsEquivalentTo(CompositeKey);
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
@@ -65,7 +62,7 @@ public sealed class ReferenceJoinKeyTests
             "query q() { from t in Target select t { a, owners: { id } } }"
         );
 
-        await Assert.That(diagnostics).IsEquivalentTo(CompositeKey);
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     private static string[] Diagnose(string target, string query)

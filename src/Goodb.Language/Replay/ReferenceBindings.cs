@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -9,6 +10,12 @@ namespace Goodb.SourceGeneration.Replay;
 internal interface IReferenceBindings
 {
     ReplayedEntity? TargetOf(ReplayedEntity owner, string member);
+
+    /// <summary>
+    /// The entities that the columns of the references of an entity are read from: the targets, and those of the
+    /// references that are parts of their keys, all the way down.
+    /// </summary>
+    IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner);
 
     /// <summary>The members that mean that entity, in the order their entities were created.</summary>
     IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target);
@@ -45,6 +52,41 @@ internal sealed class ReferenceBindings : IReferenceBindings
         _targets.TryGetValue(owner, out var targets) && targets.TryGetValue(member, out var target)
             ? target
             : null;
+
+    public IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner)
+    {
+        var reached = new List<ReplayedEntity>();
+        var pending = new Queue<ReplayedEntity>();
+
+        Enqueue(owner, EntityColumns.ToOne(owner.Model));
+
+        while (pending.Count > 0)
+        {
+            var target = pending.Dequeue();
+
+            if (reached.Contains(target))
+            {
+                continue;
+            }
+
+            reached.Add(target);
+            var key = EntityColumns.KeyMemberNames(target.Model);
+            Enqueue(target, EntityColumns.ToOne(target.Model).Where(x => key.Contains(x.Name)));
+        }
+
+        return reached;
+
+        void Enqueue(ReplayedEntity from, IEnumerable<ReferenceModel> references)
+        {
+            foreach (var reference in references)
+            {
+                if (TargetOf(from, reference.Name) is { } target)
+                {
+                    pending.Enqueue(target);
+                }
+            }
+        }
+    }
 
     public IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target) =>
         _referrers.TryGetValue(target, out var found)

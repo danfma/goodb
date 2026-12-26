@@ -1845,10 +1845,14 @@ internal sealed partial class UnitParser
                 break;
             }
 
-            // One of a type that is none is left out as well: what its uses would be told follows from that (036).
             _said?.Introduce(declaration, NameKind.Parameter);
 
-            if (TypeMap.TryMap(parameter.DslType, out _))
+            // One of a type that is none is left out as well: what its uses would be told follows from that (036).
+            // The name of an entity is looked for by the rules of the unit (040).
+            if (
+                parameter.EntityTypeLocation is not null
+                || TypeMap.TryMap(parameter.DslType, out _)
+            )
             {
                 parameters.Add(parameter);
                 declarations.Add(declaration);
@@ -2085,6 +2089,15 @@ internal sealed partial class UnitParser
     )
     {
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
+
+        // The name of an entity, which the rules of the unit look for.
+        if (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType))
+        {
+            return new QueryParameter(name, dslType, clrType, isOptional)
+            {
+                EntityTypeLocation = LocationOf(Current),
+            };
+        }
 
         if (clrType.Length == 0)
         {

@@ -131,6 +131,16 @@ internal static class QueryJudge
         NameIndex? names
     )
     {
+        if (
+            KeyParameters.Typed(query.Parameters, file.ModuleName, entities, diagnostics)
+            is not { } parameters
+        )
+        {
+            return null;
+        }
+
+        query = query with { Parameters = parameters };
+
         var context = new PlanningContext(
             query,
             file.ModuleName,

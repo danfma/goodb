@@ -28,6 +28,11 @@ internal sealed record ModuleNames(
     /// <summary>The functions of the database that the module declares (042).</summary>
     public EquatableArray<string> Functions { get; init; } = new([]);
 
+    /// <summary>
+    /// The names of the entities of every module, which a parameter may be typed by (040); in the order of the names.
+    /// </summary>
+    public EquatableArray<string> Entities { get; init; } = new([]);
+
     public static ModuleNames None { get; } =
         new(
             new EquatableArray<ModuleAlias>([]),

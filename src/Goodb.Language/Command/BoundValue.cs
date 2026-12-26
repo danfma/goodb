@@ -36,7 +36,14 @@ internal sealed record BoundValue(
             return new BoundValue("Int", "Int", IsNullable: false, KeyOf: null, IsRowCount: true);
         }
 
-        // An insert without `returning` yields the primary key of the new row.
+        // An insert without `returning` yields the primary key of the new row, a composite one as its own type.
+        if (root.HasCompositeKey)
+        {
+            var name = root.Model.Name;
+
+            return new BoundValue(name, name, IsNullable: false, KeyOf: root, IsRowCount: false);
+        }
+
         return root.Key is { } key ? OfMember(root, key.Name) : null;
     }
 

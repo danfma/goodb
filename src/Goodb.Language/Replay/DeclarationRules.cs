@@ -26,7 +26,13 @@ internal static class DeclarationRules
         SchemaValidator
             .Validate([entity, .. targets], convention, [])
             .Except(SchemaValidator.Validate([.. targets], convention, []))
-            .Concat(ColumnNameRules.Problems([entity], convention))
+            .Concat(
+                ColumnNameRules.Problems(
+                    [entity],
+                    ReferenceTargets.Of([entity, .. targets]),
+                    convention
+                )
+            )
             .ToList();
 
     /// <summary>What is wrong with the whole of an entity that is about to be kept.</summary>
@@ -36,9 +42,8 @@ internal static class DeclarationRules
     )
     {
         // Two targets of one name may be in two modules by now, and a schema has one of a name.
-        var targets = entity
-            .Model.References.Select(x => database.References.TargetOf(entity, x.Name))
-            .OfType<ReplayedEntity>()
+        var targets = database
+            .References.Reached(entity)
             .Where(x => x != entity && x.Name != entity.Name)
             .GroupBy(x => x.Name)
             .Select(x => KeyOnly(x.First().Model))
@@ -93,7 +98,10 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([member]),
         };
 
-        return ColumnNameRules.FindSystemColumns(alone, convention).ToList();
+        // Without its target, the one column that a reference has at least.
+        return ColumnNameRules
+            .FindSystemColumns(alone, ReferenceTargets.Of([alone]), convention)
+            .ToList();
     }
 
     /// <summary>What the rules of a referring entity read of its target: its name and its key.</summary>

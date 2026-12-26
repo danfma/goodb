@@ -89,6 +89,17 @@ internal static class CheckDefinition
                 return null;
             }
 
+            if (EntityColumns.IsSeveralColumns(member))
+            {
+                Report(
+                    DiagnosticDescriptors.SeveralColumnsForOneValue,
+                    segment.Location,
+                    $"'{segment.Text}' of '{entity}' is held by several columns, and a check takes one value"
+                );
+
+                return null;
+            }
+
             var column = EntityColumns.ValueColumn(member, convention);
             var type = GoodbType.From(member.DslType);
 

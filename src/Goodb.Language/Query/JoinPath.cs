@@ -10,11 +10,11 @@ namespace Goodb.SourceGeneration.Query;
 internal static class JoinPath
 {
     /// <summary>
-    /// Adds to <paramref name="joins"/> what <paramref name="path"/> needs and returns the alias that owns its member.
+    /// Adds to <paramref name="joins"/> what <paramref name="hops"/> need and returns the alias of the last row.
     /// A join is inner when the reference and those above it are required, which the foreign key guarantees.
     /// </summary>
     public static string Add(
-        NavigationPath path,
+        IReadOnlyList<NavigationHop> hops,
         RowSymbol row,
         List<SqlJoin> joins,
         NamingConvention convention
@@ -23,7 +23,7 @@ internal static class JoinPath
         var alias = row.SqlAlias;
         var mayBeAbsent = row.IsOptional;
 
-        foreach (var hop in path.Hops)
+        foreach (var hop in hops)
         {
             mayBeAbsent |= !hop.Reference.IsRequired;
 
@@ -37,7 +37,7 @@ internal static class JoinPath
             {
                 joins.Add(
                     ReferenceJoin.Create(
-                        hop.Reference,
+                        hop.Columns,
                         alias,
                         target,
                         hop.Target,

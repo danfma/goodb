@@ -49,10 +49,10 @@ public sealed class ReplayRuleTests
     {
         var composite = Replayed.Said(
             Module
-                + "create @primary(a, b) entity Item { a: Int; b: Int; }\ncreate entity B { id: Int @primary; owner: Item; }"
+                + "create @primary(a, b) entity Item { a: Int; b: Int; }\ncreate entity B { id: Int @primary; owner: Item @column(\"x\"); }"
         );
 
-        await Assert.That(composite).StartsWith("ORM165 0001(3,1): ");
+        await Assert.That(composite).StartsWith("ORM341 0001(3,1): ");
 
         var keyless = Replayed.Said(
             Module
