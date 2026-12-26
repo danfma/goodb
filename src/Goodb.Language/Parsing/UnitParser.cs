@@ -22,7 +22,11 @@ internal readonly record struct UnitParseResult(
     IReadOnlyList<QueryModel> Queries,
     IReadOnlyList<CommandModel> Commands,
     IReadOnlyList<DiagnosticInfo> Diagnostics
-);
+)
+{
+    /// <summary>Whether the file has something the parser refuses, so that a build takes none of its units.</summary>
+    public bool IsOfABrokenFile => Diagnostics.Count > 0;
+}
 
 /// <summary>
 /// Hand-written recursive-descent parser for the 003 LINQ-/SQL-hybrid GoodbQL unit grammar (one pass per

@@ -64,7 +64,7 @@ internal sealed record UnitDeclarations(
             parse.ModuleName,
             filePath,
             new EquatableArray<UnitDeclaration>(units),
-            parse.Diagnostics.Count > 0
+            parse.IsOfABrokenFile
         );
     }
 }
