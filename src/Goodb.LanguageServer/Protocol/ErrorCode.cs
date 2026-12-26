@@ -1,6 +1,6 @@
 namespace Goodb.LanguageServer.Protocol;
 
-/// <summary>The codes of JSON-RPC, and the one that LSP adds for a request that comes before <c>initialize</c>.</summary>
+/// <summary>The codes of JSON-RPC, and those that LSP adds.</summary>
 internal enum ErrorCode
 {
     ParseError = -32700,
@@ -8,4 +8,7 @@ internal enum ErrorCode
     MethodNotFound = -32601,
     InvalidParams = -32602,
     ServerNotInitialized = -32002,
+    InternalError = -32603,
+    RequestCancelled = -32800,
+    ContentModified = -32801,
 }

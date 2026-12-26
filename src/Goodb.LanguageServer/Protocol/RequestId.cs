@@ -19,4 +19,15 @@ internal readonly record struct RequestId
     /// <summary>The id of a request, or <see cref="Unknown"/> when it is neither a number nor a text.</summary>
     public static RequestId From(JsonValue value) =>
         value.IsNumber || value.IsText ? new RequestId(value.Raw.ToArray()) : Unknown;
+
+    // By what was written: a cancellation repeats the id of its request.
+    public bool Equals(RequestId other) => Raw.Span.SequenceEqual(other.Raw.Span);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.AddBytes(Raw.Span);
+
+        return hash.ToHashCode();
+    }
 }
