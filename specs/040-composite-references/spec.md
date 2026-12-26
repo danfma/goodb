@@ -44,7 +44,8 @@ entity Ticket {
 | `t.seat.label` | one join, on every column |
 | shapes, `[left] join`, `let`, `order by` (in the order of the key) | as for any reference |
 | `with`, `upsert`, `@unique(seat, day)`, `@primary(seat, day)` | every column |
-| `owner:`, `index:`, `order:`, `key:` | a composite owner or element: every column |
+| `owner:`, `index:`, `order:`, `key:` | a composite owner or element: every column; `order:` and `key:` name value members, as before |
+| `overwrite` | as before, over `@generated` and `@concurrency` members, which no reference and no part of a key can be; the insert writes its references whole |
 
 Comparing a reference to an entity with a key of one member stays as it was: it is refused, `t.writer.id` is compared.
 
