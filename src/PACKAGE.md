@@ -22,3 +22,5 @@ Every `.goql` file of a project is read by the generator. Set `EnableDefaultGood
 yourself in `AdditionalFiles`, or add a file to `DefaultItemExcludes` to leave only that one out.
 
 Documentation: <https://github.com/danfma/goodb/blob/main/docs/getting-started.md>
+
+For a coding agent: <https://raw.githubusercontent.com/danfma/goodb/main/llms.txt>

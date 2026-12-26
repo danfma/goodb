@@ -607,7 +607,7 @@ entity Account {
 
 The primary member is the entity identity. An entity has one primary key. A key of one member may also be declared on the
 entity, `@primary(code)`, and means the same. A key of several members is declared there,
-`@primary(order, line)`; such an entity has no identity equality and is not read with `GetAsync`. A second
+`@primary(order, line)`; see [composite keys](#references-to-a-composite-key). A second
 primary key is a build error (`ORM036`).
 
 A `@concurrency` member is a number that is not optional and no part of the key (`ORM030`, `ORM157`). Goodb writes 0 at
@@ -649,8 +649,8 @@ key, a computed column and a value from a trigger are not supported.
 `@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are, or
 `std::now()` for a `DateTime`. The member of the [`index`](#list-with-an-index) of a `List` is filled too, by the next
 position. The insert writes the value, so it holds over a table without the default; the DDL and the
-migrations also give it to the column, so a required member with a default can be added to a table that has rows. A JSON
-default cannot contain a string, because a literal cannot hold a double quote there.
+migrations also give it to the column, so a required member with a default can be added to a table that has rows. In a
+JSON default each quote is written `\"`: `@default("{\"a\": \"b\"}")`.
 
 Who may assign what, `overwrite`, and upsert are in
 [queries and mutations](queries-and-mutations.md#values-the-schema-fills). The entity stays as it was: a `@generated`
@@ -1090,8 +1090,8 @@ refused (`ORM330`).
 - an item has a rule, such as a length, a range or being unique among the rows: there is no constraint;
 - you need to sort, group or join by the items.
 
-**Texts.** PostgreSQL refuses a text with `\u0000`, here as in a column of its own. Writing a text with half of
-a surrogate pair fails on both databases, as in a column of its own.
+**Texts.** PostgreSQL refuses a text with `\u0000`, here as in a column of its own. In a collection of values, half of
+a surrogate pair fails on both databases; in a column of its own, SQLite stores U+FFFD in its place.
 
 ## Functions Of The Database
 

@@ -21,6 +21,10 @@ Trying Goodb in code:
 - Map a schema onto an [existing database](guides/existing-databases.md).
 - See the diagnostics while you write, with the [language server in Zed](guides/language-server-zed.md).
 
+Working with a coding agent in a project that uses Goodb:
+
+- Give it [llms.txt](../llms.txt): the language and the mistakes to avoid in one file, with links to the rest.
+
 Reviewing or contributing:
 
 - Read [architecture](architecture.md).

@@ -1,0 +1,343 @@
+# Goodb
+
+> AOT-first ORM for .NET 10+ (and .NET 11 apps using the `net10.0` packages). Schema, queries, and mutations are authored in GoodbQL (`.goql`) and compiled at build time by a Roslyn source generator into C# types, `ISession` extension methods, and dialect-specific SQL for PostgreSQL and SQLite.
+
+## What Goodb Is And Is Not
+
+- **Build-time SQL, Native AOT**: SQL, parameter binders, and row materializers are generated at compile time. There is no runtime query compilation and no hot-path reflection.
+- **No change tracking, no lazy loading, no runtime LINQ provider**: writes are explicit `mutation` units; reads are explicit `query` units.
+- **Flat entities, static result shapes**: a generated entity holds only its value columns and foreign-key IDs (`<Ref>Id`), never navigation objects or collections. A query returns full entities or distinct immutable projection/shape types — never partially-populated entities.
+- **Stateless `ISession`**: caches no entities, holds no identity map, and begins no transaction on open. Every read (including `GetAsync`) hits the database; outside a transaction, each unit commits on its own.
+- **Pre-release**: NuGet packages are not published yet; projects consume packages packed from source into a local feed.
+
+## Project Setup
+
+- **Packages**: reference one provider in the application — `Goodb.Provider.PostgreSql` or `Goodb.Provider.Sqlite` (each brings `Goodb.Core`, `Goodb.Abstractions`, and `Goodb.SourceGeneration` transitively). A schema-only class library references `Goodb.Abstractions` and `Goodb.SourceGeneration`. Install `Goodb.Tool` (`goodb`) for migrations.
+- **`.goql` discovery**: automatic (`**/*.goql`, `migrations/*.goml`, `migrations/migrations.lock`). Set `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` to list files manually in `<AdditionalFiles>`, or exclude specific files via `DefaultItemExcludes`. Files outside the project folder need `Link` metadata (`<AdditionalFiles Include="../Shared/billing.goql" Link="Shared/billing.goql" />`) so their namespace uses the link path.
+- **Generated namespace**: `PascalCaseEachPart(RootNamespace + schema folders + module)`. For `schema/bookshop.goql` with `module bookshop;` in project `MyApp`, the namespace is `MyApp.Schema.Bookshop`.
+- **Sessions (no built-in DI extension)**: create one `ISessionFactory` (register it as a singleton in your container if using DI) and call `OpenSessionAsync()` per unit of work.
+  - PostgreSQL: `GoodbPostgres.CreateSessionFactory(connectionString)` or `GoodbPostgres.CreateSessionFactory(npgsqlDataSource)` (caller still owns `npgsqlDataSource`; on `NpgsqlSlimDataSourceBuilder` call `EnableArrays()` and `EnableTransportSecurity()`). Dev bootstrap: `GoodbPostgres.EnsureCreatedAsync(...)`.
+  - SQLite: `GoodbSqlite.CreateSessionFactory(connectionString)` or `GoodbSqlite.CreateSessionFactory(connectionString, conn => conn.CreateFunction(...))`. Enforces `Foreign Keys=True` and refuses `Foreign Keys=False`. Dev bootstrap: `GoodbSqlite.EnsureCreatedAsync(...)` (for shared in-memory DBs, keep the factory/data source open).
+
+## GoodbQL In One Page
+
+Comments are `#`, `//`, and `/* ... */` (non-nesting); `--` is two minus signs. Every `.goql` file starts with `module <name>;` (`ORM095`). Entities are `PascalCase`; members, units, and groups are `snake_case` (generated as `PascalCase` in C#). A module may be split over several files: each file that declares entities repeats the same `@schema("...")` (`ORM100`), and what a reference targets, a `scalar` (`ORM002`), a `trait` or an `abstract entity` (`ORM034`) must be in the same file as what uses or extends it; `alias`, `function`, queries, and mutations may live in other files of the same module.
+
+### Schema
+
+- **Value types** (case-sensitive): `String`, `Char`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `Decimal`, `Bool`, `Uuid`, `DateTime` (UTC instant), `LocalDateTime` (wall-clock, no zone), `Date` (`DateOnly`), `Time` (`TimeOnly`), `Json` (`jsonb`), `JsonText` (`json`). Required by default; append `?` for nullable. **No `enum` type** — use `String` or `Int` with `@one_of(...)`.
+- **Annotation placement**:
+  - Single-line declarations (`module`, `scalar`, member): annotations go **after** the name/type, before `;` (`module bookshop @schema("bookshop");`, `id: Uuid @primary;`).
+  - Block declarations (`entity`, `abstract entity`, `trait`): annotations go **in front** (`@table("authors")`, `@primary(book, number)`, `@unique(author, title)`, `@check(pages > 0, name: "book_has_pages")`).
+- **Member annotations**: `@primary`, `@generated` (`Short`/`Int`/`Long` sole PK only), `@concurrency` (non-null numeric non-PK; starts at `0`, auto `+1` on every `update`), `@default(value)` (literal or `std::now()` for `DateTime`), `@unique`, `@check(expr)`, `@one_of(...)`, `@min`/`@max`/`@range`/`@min_exclusive`/`@max_exclusive`, `@min_length`/`@max_length`/`@length`, `@regex("...")` (PostgreSQL), `@column("...")`. Named `name: "..."` goes last.
+- **Type reuse**: `alias` (compile-time synonym; no annotations or `?`), `scalar` (constrained value type), `trait` (reusable members via `extending`; no table or C# type), `abstract entity` (table-per-concrete-type via `extending`; cannot be queried or targeted by a reference).
+- **References**: `author: Author;` (required) or `translator: Author?;` (optional), stored as `<ref>_id` (or `@column("...")`, or `<ref>_<part>` for composite keys). A reference can share columns with owner members: `student: Student(tenant_id: tenant_id)` (optional `?` goes after `)`).
+- **Relationship collections** (no column; read via shapes): `Set<T>` (`IReadOnlySet<T>`, compared by key), `List<T>(order: ...)` or `List<T>(index: pos, start: 1)` (`IReadOnlyList<T>`, `index` auto-fills next position on `insert`), `Bag<T>` (`IReadOnlyList<T>`, unordered), `Map<K, V>(key: member)` (`IReadOnlyDictionary<K, ...>`). Add `owner: ref` when the element has multiple references back.
+- **Value collections** (`Set<V>`, `List<V>`, `Bag<V>`, `Map<K, V>`): stored in one non-null column (default empty; arrays/`jsonb` on PostgreSQL, JSON on SQLite). No `Float`/`Double`/`Json`/`JsonText`, no `Decimal` map key, no `?`, no constraints except `@column`.
+- **Database functions & PostgreSQL extensions**: declared at module level with `function name(a: Type): ReturnType = "schema.fn";` (or `postgres::"...", sqlite::"..."`) and `postgres::extension unaccent @schema("public");`.
+
+```goql
+module bookshop @schema("bookshop");
+
+scalar Money extending Decimal @min(0);
+alias Isbn = String;
+
+trait Stamped { created_at: DateTime @default(std::now()); }
+trait Versioned extending Stamped { version: Int @concurrency; }
+
+abstract entity Party {
+  id: Long @primary @generated;
+  name: String @max_length(120);
+}
+
+@table("authors")
+entity Author extending Party {
+  books: Set<Book>(owner: author);
+}
+
+entity Customer extending Party, Stamped {
+  email: String @unique;
+  orders: List<Order>(order: [placed_at desc, id], owner: customer);
+}
+
+@check(pages > 0, name: "book_has_pages")
+@unique(author, title)
+entity Book extending Versioned {
+  id: Uuid @primary;
+  isbn: Isbn @unique;
+  title: String @column("book_title") @min_length(1) @max_length(200);
+  status: String @default("draft") @one_of("draft", "published", "retired");
+  pages: Int @range(1, 5000);
+  price: Money;
+  tags: Set<String>;
+  author: Author;
+  translator: Author?;
+  chapters: List<Chapter>(order: number);
+  reviews: Bag<Review>;
+  editions: Map<String, Edition>(key: language);
+  illustrations: List<Illustration>(index: position, start: 1);
+}
+
+@primary(book, number)
+entity Chapter { book: Book; number: Int; heading: String; }
+
+entity Review { id: Uuid @primary; book: Book; rating: Int @range(1, 5); body: String?; }
+
+@unique(book, language)
+entity Edition { id: Uuid @primary; book: Book; language: String; }
+
+entity Illustration { id: Uuid @primary; book: Book; position: Int; caption: String; }
+
+@unique(customer, placed_at)
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  book: Book;
+  quantity: Int @min(1);
+  total: Money;
+  placed_at: DateTime;
+}
+```
+
+### Queries
+
+Grammar: `from alias in Entity` -> `(where | let | join | left join | order by | skip | take)*` -> `select [distinct]`. Members are always alias-qualified (`b.title`); bare names are parameters, `let`, or `with` bindings. Operators: `== != < <= > >=`, `&& || !`, `is null` / `is not null`, `in` / `not in`, `like "literal"`, `+ - * / %`, `??`, `c ? a : b`, `std::now()`, `.Contains()`, `.StartsWith()`, `.EndsWith()`, `.ToLower()`, `.ToUpper()`, `.Trim()`, `.Length`. For value collections: `b.tags.Contains(x)` (or `x in b.tags`), `m.ContainsKey(k)`, `.Count()`.
+
+- **Shapes & `into`**: `select b` returns full entities; `select { ... }` returns a projection record; `select b { ... }` loads nested references/collections in one query (`editions: language` projects one member per element). Append `into Namespace.Type` after a composition or shape node to construct your own type (constructor parameters matched by PascalCase name).
+- **Optional filters & paging**: declare `optional Type` parameters after required ones; gate clauses with `when param` (or `when a && b`). `skip` comes before `take`; `order by` uses `ascending` (default) or `descending`.
+- **`let`, `join`, subqueries, aggregates**: `let` names a computed value or subquery; `left join` aliases require `?.` for member access; subqueries in `(...)` can appear in `let`, `where`, or `select`; aggregates are `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`.
+- **`group`**: wraps units into a `readonly struct` property on `ISession` (`session.Customers.ByEmail(...)`).
+
+```goql
+query book_page(id: Uuid) {
+  from b in Book
+  where b.id == id
+  select b {
+    title, tags,
+    author: { name },
+    chapters: { number, heading },
+    editions: language
+  }
+}
+
+query search(statuses: List<String>, size: Int, text: optional String, offset: optional Int) {
+  from b in Book
+  where b.title.Contains(text) when text
+  where b.status in statuses && b.translator.id is null
+  where b.title like "The %"
+  order by b.price descending, b.title ascending
+  skip offset when offset
+  take size
+  select b { id, title, price }
+}
+
+query ordered_books() {
+  from o in Order
+  join b in Book on b.id == o.book.id
+  left join r in Review on r.book.id == b.id
+  let stars = r?.rating ?? 0
+  where o.customer.name.StartsWith("A")
+  order by o.placed_at, stars descending
+  select distinct { title = b.title, buyer = o.customer.name, stars = stars, placed = o.placed_at }
+}
+
+query author_report(minimum: Decimal) {
+  from a in Author
+  let published = (from b in a.books where b.status == "published" select b)
+  where published.Any() && a.books.All(x => x.price >= minimum)
+  order by a.name
+  select {
+    name = a.name,
+    books = published.Count(),
+    pages = a.books.Sum(x => x.pages),
+    cheapest = a.books.Min(x => x.price),
+    average = (from b in a.books select b.price).Average(),
+    latest = (from b in a.books order by b.created_at descending take 3 select b { id, title })
+  }
+}
+
+query book_cards() {
+  from b in Book
+  select { title = b.title, writer = b.author.name } into Bookshop.BookCard
+}
+
+group customers {
+  query by_email(email: String) {
+    from c in Customer where c.email == email select c
+  }
+}
+```
+
+### Mutations
+
+Mutations take `insert`, `update`, and `delete` with `=` (plus `+=`, `-=` in `set` and `on conflict ... update`; `map[k] = v` and `map -= k` for value maps). Mutations cannot take `optional` parameters (`ORM062`).
+
+- **`returning`**: `returning alias` (entity), `returning alias.member` (scalar), or `returning { ... }` (projection). On `update`, `delete`, and `on conflict ... ignore`, the result is nullable (`null` means no row matched). Without `returning`, `insert` returns the entity and `update`/`delete` return the affected-row count (`int`).
+- **Schema-filled values & `overwrite`**: omit `@generated`, `@default`, `@concurrency`, and `List(index:)` members in `insert`. Use `overwrite alias.member = value` inside `insert` only to write a `@generated` or `@concurrency` member explicitly.
+- **`on conflict`**: targets the primary key or a `@unique` constraint, followed by `update { ... }` or `ignore`.
+- **`with`**: chains statements in one transaction; each binding holds one value (PK of `insert`, `returning x.member`, or affected-row count). A binding's `update`/`delete ... returning` that matches no row throws `InvalidOperationException` and rolls back.
+
+```goql
+mutation add_author(name: String) {
+  insert Author a { a.name = name }
+  returning a
+}
+
+mutation add_book(id: Uuid, isbn: String, title: String, pages: Int, price: Decimal, author: Long) {
+  insert Book b {
+    b.id = id
+    b.isbn = isbn
+    b.title = title
+    b.pages = pages
+    b.price = price
+    b.author = author
+  }
+  returning b
+}
+
+mutation import_customer(id: Long, email: String, name: String) {
+  insert Customer c { overwrite c.id = id c.email = email c.name = name }
+}
+
+mutation reprice(id: Uuid, version: Int, percent: Decimal, tag: String) {
+  update Book b
+  where b.id == id && b.version == version && b.status != "retired"
+  set {
+    b.price += b.price * percent / 100
+    b.tags += tag
+  }
+  returning b.version
+}
+
+mutation register(email: String, name: String) {
+  insert Customer c { c.email = email c.name = name }
+  on conflict (c.email) update { c.name = name }
+  returning c.id
+}
+
+mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
+  insert Review r { r.id = id r.book = book r.rating = rating }
+  on conflict (r.id) ignore
+}
+
+mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
+  with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)
+  insert Order o {
+    o.id = id o.customer = customer o.book = retired o.quantity = 1 o.total = total o.placed_at = placed
+  }
+  returning o
+}
+
+mutation forget_reviews(book: Uuid) {
+  delete Review r where r.book.id == book && r.body is null
+}
+```
+
+## Calling From C#, Transactions, And Session Values
+
+- Generated units are C# 14 extension methods on `ISession` (or on `session.<GroupName>`), taking an optional trailing `CancellationToken`. Queries stream `IAsyncEnumerable<T>`; mutations return `ValueTask<T>`. `session.GetAsync<TEntity>(key)` loads by PK (composite keys take a generated `<Entity>Key` record struct).
+- **Transactions**: outside a transaction, each unit commits immediately. Wrap multiple units in `await using var tx = await session.BeginTransactionAsync(); ... await tx.CommitAsync();` (disposing without commit rolls back). Use `session.JoinOrBeginTransactionAsync()` in helpers that may run alone or inside an outer transaction. Run one call at a time per session; finish `await foreach` before issuing another call.
+- **Session & value rules**: `ISession` has no ambient session values or connection-variable setters; pass context (such as tenant IDs) as unit parameters or model tenant integrity with shared-member references (mismatches throw `SharedPartMismatchException`). `DateTime` requires `DateTimeKind.Utc` or `Local` (`Unspecified` throws `ArgumentException`) and reads back as `Utc`; `LocalDateTime` requires and returns `DateTimeKind.Unspecified`.
+
+```csharp
+using Goodb.Abstractions.Sessions;
+using Goodb.Provider.PostgreSql;
+using MyApp.Schema.Bookshop;
+
+await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
+await using var session = await factory.OpenSessionAsync();
+
+await using (var tx = await session.BeginTransactionAsync())
+{
+    var author = await session.AddAuthor("Author One");
+    var bookId = Guid.NewGuid();
+    await session.AddBook(bookId, "978-0-00-000001-0", "The Manual", 200, 29.90m, author.Id);
+    int? nextVersion = await session.Reprice(bookId, version: 0, percent: 10m, tag: "featured");
+    await tx.CommitAsync();
+}
+
+await foreach (var b in session.Search(["draft", "published"], size: 10, text: "Manual"))
+{
+    Console.WriteLine($"{b.Title}: {b.Price}");
+}
+
+await foreach (var c in session.Customers.ByEmail("reader@example.com")) { /* ... */ }
+
+// Target type for `query book_cards()` (`into Bookshop.BookCard`; matched by PascalCase parameter name):
+// namespace Bookshop { public sealed record BookCard(string Title, string Writer); }
+```
+
+## Migrations
+
+Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in version control), managed by `goodb migration <command>`. Pass `--connection` or set `GOODB_DB` (SQLite is detected from e.g. `Data Source=app.db`). Run every command in the folder of the `.csproj`: `migrations/` is relative to the current folder, also with `--project`. From another folder pass `--project src/MyApp --migrations-dir src/MyApp/migrations`.
+
+1. Edit `.goql` schema files, then generate the next file: `goodb migration create --name add_tags` (writes `migrations/000N_add_tags.goml` and updates `migrations/migrations.lock`; `--empty` for a blank file).
+2. Inspect and edit the `.goml` file: replace any `todo` (`ORM237`), change `keep` to `drop` or uncomment `rename` as needed, and add `sql { ... }`, `postgres::sql { ... }`, `sqlite::sql { ... }`, or `insert`/`update`/`delete` data statements.
+3. After manual edits, refresh hashes: `goodb migration lock` (stale hash is `ORM235`; editing an already-applied migration fails with `ORM240`).
+4. Preview SQL without touching the DB: `goodb migration script --provider postgres` (or `sqlite`; `--from n --to m`). It also needs `--allow-destructive` for a `drop`, and refuses a SQLite table rebuild (`ORM243`): use `apply` for that one.
+5. Apply pending migrations: `goodb migration apply` (add `--allow-destructive` when a migration has `drop`, `ORM245`).
+6. Check state (and CI gate): `goodb migration status --check --connection "..."`. Without a connection it looks only at the files and at drift, and says nothing about pending migrations (reports `UpToDate`, `Pending`, `Drift`, `Diverged`, and missing declared DB functions on PostgreSQL).
+7. Other commands: `rebase [--onto main | --move name]` (resolve branch numbering conflicts), `baseline [--through n]` (adopt an existing database), `mark <n|name> --applied | --forget`. Migrations are forward-only (no down migrations).
+
+## Mistakes To Avoid
+
+| Wrong | Right | Code |
+| --- | --- | --- |
+| `from Book b` | `from b in Book` | `ORM020` |
+| `where b.id == @id` | `where b.id == id` | `ORM060` |
+| `order by b.price desc` | `order by b.price descending` (note: `List(order: [x desc])` uses `desc`) | `ORM020` |
+| `orderby`, `limit`, `offset`, `and`, `or`, `not x` | `order by`, `take`, `skip`, `&&`, `\|\|`, `!` | `ORM020` |
+| `b.body == null` | `b.body is null` | `ORM001` |
+| `select b.title` | `select { title = b.title }` | `ORM020` |
+| `where title == title` / bare member | `where b.title == title` | `ORM024`, `ORM070`, `ORM071` |
+| `@primary id: Uuid;` / `@schema("s") module m;` | `id: Uuid @primary;` / `module m @schema("s");` | `ORM105` |
+| `entity Book @table("books") { ... }` | `@table("books") entity Book { ... }` | `ORM036` |
+| `string`, `int`, `uuid` | `String`, `Int`, `Uuid` | `ORM003` |
+| `where b.title == text` (for `optional text`) | `where b.title == text when text` | `ORM061` |
+| `optional` param in `mutation` / required after `optional` | required params only in mutation; required before optional | `ORM062`, `ORM063` |
+| `r.rating` on `left join r` | `r?.rating` (`?.` elsewhere is `ORM142`) | `ORM141` |
+| Assigning `@generated` or `@concurrency` directly | Omit it, or use `overwrite` in `insert` (`ORM159` elsewhere) | `ORM158` |
+| `returning r.body` (optional member) on `update`/`delete` | `returning { r.body }` | `ORM150` |
+| `with u = (insert ... returning u)` | Omit `returning` (gets PK) or `returning u.id` | `ORM045` |
+| `b.title like patternParam` | `b.title like "The %"` (literal only) or `b.title.Contains(p)` | `ORM065` |
+| `select a { books: { title } }` on `Set<Book>` | Include key: `books: { id, title }` | `ORM303` |
+| Nested collection inside collection in shape/subquery | Flatten or use a separate query | `ORM037` |
+| `-- comment` | `#`, `//`, or `/* ... */` | `ORM001` |
+| `session.CommitAsync()` | Single units auto-commit; use `BeginTransactionAsync()` + `tx.CommitAsync()` | compile error |
+
+## Not Supported Yet
+
+- **Planned (`docs/status.md`)**: `group by` (`ORM140`), inserting many rows in one mutation, spatial types (`Goodb.Spatial.PostgreSql` is empty).
+- **Partial**: NuGet packages are built and verified, but not published.
+- **Deferred**: non-SQL in-memory provider.
+- **Current limits**: no `enum` type; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row or condition in `on conflict ... update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no `on delete` choice on FKs (`NO ACTION`); no optional value collections, `struct` elements, separate tables, or single-item reads on value collections; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover).
+
+## Guides
+
+- [Getting started](https://raw.githubusercontent.com/danfma/goodb/main/docs/getting-started.md): local package packing, `nuget.config`, project setup, first schema/query/mutation, and initial migration.
+- [GoodbQL schema guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/goodbql-schema.md): value types, JSON, `DateTime`/`LocalDateTime`, `Decimal`, annotations, `alias`/`scalar`/`trait`/`abstract entity`, composite and shared-member references, collections, DB functions, and PostgreSQL extensions.
+- [Queries and mutations guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/queries-and-mutations.md): full grammar, expressions, SQLite vs PostgreSQL differences, `when`, shapes, `into`, `let`, `join`, aggregates, value collections, `on conflict`, `with`, `returning`, `group`, and diagnostics.
+- [Sessions and transactions](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/sessions-and-transactions.md): Npgsql data sources, explicit and joined transactions, concurrency/single-call rules, disposal, error recovery, and SQLite locking.
+- [Migrations](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/migrations.md): `.goml` workflow, all `goodb migration` commands, `sql` blocks, data statements, extensions, rebasing branches, and CI checks.
+- [Existing databases](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/existing-databases.md): `@table`, `@column`, `@schema`, `baseline`, and SQLite storage formats.
+- [Naming and generated code](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/naming-and-generated-code.md): snake_case-to-PascalCase mapping, namespace derivation, `Link` files, and generated SQL/result shapes.
+- [Capability status](https://raw.githubusercontent.com/danfma/goodb/main/docs/status.md): authoritative Implemented / Partial / Planned / Deferred matrix.
+
+## Examples
+
+- [Bookshop schema](https://raw.githubusercontent.com/danfma/goodb/main/tooling/grammar/examples/schema.goql): complete `.goql` schema covering scalars, aliases, traits, abstract entities, constraints, and all relationship collection kinds.
+- [Bookshop queries](https://raw.githubusercontent.com/danfma/goodb/main/tooling/grammar/examples/queries.goql): complete `.goql` queries covering shapes, `into`, `when`, paging, joins, `let`, subqueries, aggregates, and `group`.
+- [Bookshop mutations](https://raw.githubusercontent.com/danfma/goodb/main/tooling/grammar/examples/mutations.goql): complete `.goql` mutations covering `insert`, `overwrite`, `update`, `delete`, `on conflict`, `with`, and `returning`.
+- [Quickstart sample schema](https://raw.githubusercontent.com/danfma/goodb/main/samples/Goodb.Sample.Quickstart/schema/app.goql): minimal runnable schema, queries, and mutations.
+- [Quickstart sample program](https://raw.githubusercontent.com/danfma/goodb/main/samples/Goodb.Sample.Quickstart/Program.cs): runnable SQLite and PostgreSQL C# usage.
+- [AOT smoke schema](https://raw.githubusercontent.com/danfma/goodb/main/tests/Goodb.Aot.SmokeTests/schema/smoke.goql): comprehensive working `.goql` covering value collections, composite keys, shared-member FKs, functions, upserts, `into`, and `LocalDateTime`.
+
+## Optional
+
+- [README](https://raw.githubusercontent.com/danfma/goodb/main/README.md): high-level project overview and repository commands.
+- [Documentation index](https://raw.githubusercontent.com/danfma/goodb/main/docs/index.md): reading paths across all documentation pages.
+- [Architecture](https://raw.githubusercontent.com/danfma/goodb/main/docs/architecture.md): package boundaries, generation pipeline, and provider contracts.
+- [Design decisions](https://raw.githubusercontent.com/danfma/goodb/main/docs/design-decisions.md): rationale behind AOT-first, build-time SQL, flat entities, and explicit transactions.
+- [Language server in Zed](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/language-server-zed.md): building and configuring `goodb-language-server` and the Zed dev extension.
+- [Editor integration](https://raw.githubusercontent.com/danfma/goodb/main/tooling/docs/editor-integration.md): TextMate/Tree-sitter scopes and GitHub `.gitattributes` highlighting.
+- [Migration guide from earlier predicate syntax](https://raw.githubusercontent.com/danfma/goodb/main/tooling/docs/migration-016-predicates.md): breaking syntax changes from earlier versions.

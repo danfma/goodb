@@ -27,7 +27,7 @@ Outside a transaction, each unit commits on its own as soon as it completes:
 
 ```csharp
 await using var session = await factory.OpenSessionAsync();
-await session.CreateUser(id, "ada@example.com", DateTime.UtcNow, 1); // already durable
+await session.CreateUser(id, "ada@example.com", DateTime.UtcNow); // already durable
 ```
 
 A mutation with a `with` block runs several statements, and is still all-or-nothing: if one of them fails, none is kept.

@@ -197,3 +197,4 @@ equality — revision pending; see plan.md Phase notes.)
 - Test: `dotnet test Goodb.slnx`
 - Lint: `dotnet format Goodb.slnx --verify-no-changes`
 - CI: GitHub Actions (`.github/workflows/ci.yml`)
+- `llms.txt` is what an agent of another project reads: change it with the language. `ExampleCompilationTests` compiles its GoodbQL examples; the C# one and the table of mistakes are checked by hand.

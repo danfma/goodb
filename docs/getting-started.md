@@ -71,7 +71,7 @@ goodb migration apply --connection "Data Source=app.db"    # or a PostgreSQL con
 goodb migration status --connection "Data Source=app.db"
 ```
 
-`create` writes `migrations/0001_init.goml` and `migrations.lock`; keep both in version control. The
+`create` writes `migrations/0001_init.goml` and `migrations/migrations.lock`; keep both in version control. The
 [migrations guide](guides/migrations.md) has the rest.
 
 NuGet keeps what it restored once: after packing changed sources under the same version, delete the `goodb.*` folders

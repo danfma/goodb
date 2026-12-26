@@ -137,8 +137,8 @@ query user_contacts(since: DateTime) {
 ## Parameters
 
 The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
-(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
-`__`, or be declared twice (`ORM064`).
+(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot start with `__`
+(`ORM117`) or be declared twice (`ORM130`).
 
 ## References To A Composite Key
 

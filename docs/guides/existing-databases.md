@@ -71,7 +71,7 @@ entity Note {
 - `@table("t")` is the table, in the schema of the module; `schema:` names another, and may be written alone.
 - The C# namespace still comes from the name of the module, here `Sales`.
 - References work across schemas, foreign keys included.
-- Each file of the module that declares entities has to write the same `@schema("…")` before `module` (`ORM100`). A file of
+- Each file of the module that declares entities has to write the same `@schema("…")` after the name of the module (`ORM100`). A file of
   queries and mutations alone may leave it out.
 - Two entities that come to one table on either database are a build error (`ORM013`): two-part names that differ only
   in the schema are one table on SQLite.
