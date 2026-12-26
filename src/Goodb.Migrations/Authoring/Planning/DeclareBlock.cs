@@ -35,7 +35,7 @@ internal sealed class DeclareBlock
 
         var lines = new List<string>
         {
-            "# create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`",
+            "# create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`",
             "# if every database already has it (see `migration mark`).",
             "declare {",
         };
