@@ -42,7 +42,7 @@ public static class GoodbSqlite
     /// <returns>A session factory.</returns>
     public static ISessionFactory CreateSessionFactory(
         string connectionString,
-        SessionOptions options
+        GoodbOptions options
     ) => new SessionFactory(CreateDataSource(connectionString, options));
 
     /// <summary>Creates a session factory with options, whose connections the program configures.</summary>
@@ -53,7 +53,7 @@ public static class GoodbSqlite
     public static ISessionFactory CreateSessionFactory(
         string connectionString,
         Action<SqliteConnection> configureConnection,
-        SessionOptions options
+        GoodbOptions options
     ) => new SessionFactory(CreateDataSource(connectionString, configureConnection, options));
 
     /// <summary>
@@ -63,7 +63,7 @@ public static class GoodbSqlite
     /// <param name="connectionString">The SQLite connection string.</param>
     /// <param name="options">The options.</param>
     /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(string connectionString, SessionOptions options)
+    public static IDataSource CreateDataSource(string connectionString, GoodbOptions options)
     {
         // Before the data source is created, which may hold a connection that nothing would close.
         ArgumentNullException.ThrowIfNull(options);
@@ -79,7 +79,7 @@ public static class GoodbSqlite
     public static IDataSource CreateDataSource(
         string connectionString,
         Action<SqliteConnection> configureConnection,
-        SessionOptions options
+        GoodbOptions options
     )
     {
         ArgumentNullException.ThrowIfNull(options);

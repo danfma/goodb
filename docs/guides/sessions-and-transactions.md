@@ -28,13 +28,13 @@ Give the factory an `ILoggerFactory` and every statement that Goodb sends is log
 ```csharp
 await using var factory = GoodbPostgres.CreateSessionFactory(
     connectionString,
-    new SessionOptions { LoggerFactory = loggerFactory, LogParameterValues = false }
+    new PostgreSqlOptions { LoggerFactory = loggerFactory, LogParameterValues = false }
 );
 ```
 
-`SessionOptions` is in `Goodb.Core.Persistence`. Every `CreateSessionFactory` and `CreateDataSource` takes it: from a connection
-string or an `NpgsqlDataSource` on PostgreSQL, with or without `configureConnection` on SQLite. Without a `LoggerFactory`,
-nothing is added to the sessions.
+SQLite takes a `GoodbOptions`, of `Goodb.Core.Persistence`, and `PostgreSqlOptions` adds to it what only PostgreSQL has. Every
+`CreateSessionFactory` and `CreateDataSource` takes them: from a connection string or an `NpgsqlDataSource` on PostgreSQL,
+with or without `configureConnection` on SQLite. Without a `LoggerFactory`, nothing is added to the sessions.
 
 With a logger, a read by key on SQLite allocated about 0.35 KB more than without one while `Debug` is off (13 KB without),
 and 0.03 KB more with the category turned off; the difference in time was within the noise of the benchmark
@@ -42,21 +42,16 @@ and 0.03 KB more with the category turned off; the difference in time was within
 
 ### ASP.NET Core
 
-ASP.NET Core has a `SessionOptions` of its own, for the HTTP session, in a namespace that web projects import by themselves.
-The alias says which one is meant; without it the compiler answers `CS0104`.
-
 ```csharp
 using Goodb.Abstractions.Sessions;
-using Goodb.Core.Persistence;
 using Goodb.Provider.PostgreSql;
-using SessionOptions = Goodb.Core.Persistence.SessionOptions;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<ISessionFactory>(services =>
     GoodbPostgres.CreateSessionFactory(
         builder.Configuration.GetConnectionString("App")!,
-        new SessionOptions { LoggerFactory = services.GetRequiredService<ILoggerFactory>() }
+        new PostgreSqlOptions { LoggerFactory = services.GetRequiredService<ILoggerFactory>() }
     )
 );
 ```
@@ -91,7 +86,7 @@ using var loggerFactory = LoggerFactory.Create(logging =>
 
 await using var factory = GoodbSqlite.CreateSessionFactory(
     "Data Source=app.db",
-    new SessionOptions { LoggerFactory = loggerFactory }
+    new GoodbOptions { LoggerFactory = loggerFactory }
 );
 ```
 
@@ -127,7 +122,8 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
 - On PostgreSQL, `BEGIN` travels with the next statement, so `TransactionBegun` takes no time of its own.
 - What a provider sends below Goodb's port is not logged: the `PRAGMA`s of SQLite, the `BEGIN` and `COMMIT` that it makes
   around a write outside a transaction, the rollback of a session disposed with its transaction open, or the queries of
-  Npgsql about types. Npgsql has a log of its own for what reaches the driver.
+  Npgsql about types. Nor are the [values of a session](multi-tenancy.md) and the check of its role. Npgsql has a log of its
+  own for what reaches the driver.
 - `goodb migration` commands are not logged.
 
 `EnsureCreatedAsync` is logged when it is given a data source that was created with the options; with a connection string it is

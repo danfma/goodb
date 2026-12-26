@@ -312,7 +312,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
             connection,
             namesTimeLimit: false,
             [],
-            new PolicyCheck(new PostgreSqlPolicyOptions())
+            new PolicyCheck(new PostgreSqlOptions())
         );
 
         await session.BeginAsync();

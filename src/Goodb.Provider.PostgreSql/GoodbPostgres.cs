@@ -27,71 +27,25 @@ public static class GoodbPostgres
     public static ISessionFactory CreateSessionFactory(NpgsqlDataSource dataSource) =>
         new SessionFactory(CreateDataSource(dataSource));
 
-    /// <summary>Creates a session factory with options, as for logging the SQL.</summary>
+    /// <summary>Creates a session factory with options.</summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
-    /// <param name="options">The options.</param>
+    /// <param name="options">What is logged, and what is asked of the policies of the database.</param>
     /// <returns>A session factory.</returns>
     public static ISessionFactory CreateSessionFactory(
         string connectionString,
-        SessionOptions options
+        PostgreSqlOptions options
     ) => new SessionFactory(CreateDataSource(connectionString, options));
 
     /// <summary>Creates a session factory with options over a data source of the driver.</summary>
     /// <param name="dataSource">
     /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
     /// </param>
-    /// <param name="options">The options.</param>
+    /// <param name="options">What is logged, and what is asked of the policies of the database.</param>
     /// <returns>A session factory.</returns>
     public static ISessionFactory CreateSessionFactory(
         NpgsqlDataSource dataSource,
-        SessionOptions options
+        PostgreSqlOptions options
     ) => new SessionFactory(CreateDataSource(dataSource, options));
-
-    /// <summary>
-    /// Creates a data source as <see cref="CreateDataSource(string)"/> does, with options. Given to
-    /// <see cref="EnsureCreatedAsync(IDataSource, CancellationToken)"/>, its statements are logged too.
-    /// </summary>
-    /// <param name="connectionString">The PostgreSQL connection string.</param>
-    /// <param name="options">The options.</param>
-    /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(string connectionString, SessionOptions options)
-    {
-        // Before the data source of the driver is built, which nothing would dispose.
-        ArgumentNullException.ThrowIfNull(options);
-
-        return ConfiguredDataSource.Over(CreateDataSource(connectionString), Dialect, options);
-    }
-
-    /// <summary>Creates a data source as <see cref="CreateDataSource(NpgsqlDataSource)"/> does, with options.</summary>
-    /// <param name="dataSource">The data source of the driver, which stays the caller's to dispose.</param>
-    /// <param name="options">The options.</param>
-    /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(
-        NpgsqlDataSource dataSource,
-        SessionOptions options
-    ) => ConfiguredDataSource.Over(CreateDataSource(dataSource), Dialect, options);
-
-    /// <summary>
-    /// Creates a session factory over a data source of the driver, with what it asks of the policies of the database (041).
-    /// </summary>
-    /// <param name="dataSource">
-    /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
-    /// </param>
-    /// <param name="policies">What is asked of the role and the policies.</param>
-    /// <returns>A session factory.</returns>
-    public static ISessionFactory CreateSessionFactory(
-        NpgsqlDataSource dataSource,
-        PostgreSqlPolicyOptions policies
-    ) => new SessionFactory(CreateDataSource(dataSource, policies));
-
-    /// <summary>Creates a session factory with what it asks of the policies of the database (041).</summary>
-    /// <param name="connectionString">The PostgreSQL connection string.</param>
-    /// <param name="policies">What is asked of the role and the policies.</param>
-    /// <returns>A session factory.</returns>
-    public static ISessionFactory CreateSessionFactory(
-        string connectionString,
-        PostgreSqlPolicyOptions policies
-    ) => new SessionFactory(CreateDataSource(connectionString, policies));
 
     /// <summary>
     /// Creates an AOT-safe PostgreSQL <see cref="IDataSource"/> over the Npgsql slim builder
@@ -102,29 +56,31 @@ public static class GoodbPostgres
     /// <param name="connectionString">The PostgreSQL connection string.</param>
     /// <returns>An open-able data source.</returns>
     public static IDataSource CreateDataSource(string connectionString) =>
-        CreateDataSource(connectionString, new PostgreSqlPolicyOptions());
+        CreateDataSource(connectionString, new PostgreSqlOptions());
 
-    /// <summary>Creates a data source with what it asks of the policies of the database (041).</summary>
+    /// <summary>
+    /// Creates a data source as <see cref="CreateDataSource(string)"/> does, with options. Given to
+    /// <see cref="EnsureCreatedAsync(IDataSource, CancellationToken)"/>, its statements are logged too.
+    /// </summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
-    /// <param name="policies">What is asked of the role and the policies.</param>
+    /// <param name="options">What is logged, and what is asked of the policies of the database.</param>
     /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(
-        string connectionString,
-        PostgreSqlPolicyOptions policies
-    )
+    public static IDataSource CreateDataSource(string connectionString, PostgreSqlOptions options)
     {
-        ArgumentNullException.ThrowIfNull(policies);
+        ArgumentNullException.ThrowIfNull(options);
 
         var builder = new NpgsqlSlimDataSourceBuilder(connectionString);
         builder.EnableArrays(); // collections travel as one array per column
         builder.EnableTransportSecurity(); // without it, "prefer" connects in clear text and says nothing
 
-        return new PostgreSqlDataSource(
+        var source = new PostgreSqlDataSource(
             builder.Build(),
             NamesTimeLimit(connectionString),
             ownsDataSource: true,
-            policies
+            options
         );
+
+        return ConfiguredDataSource.Over(source, Dialect, options);
     }
 
     /// <summary>
@@ -138,30 +94,30 @@ public static class GoodbPostgres
     /// </param>
     /// <returns>An open-able data source.</returns>
     public static IDataSource CreateDataSource(NpgsqlDataSource dataSource) =>
-        CreateDataSource(dataSource, new PostgreSqlPolicyOptions());
+        CreateDataSource(dataSource, new PostgreSqlOptions());
 
-    /// <summary>
-    /// Creates a data source over one of the driver, with what it asks of the policies of the database (041).
-    /// </summary>
+    /// <summary>Creates a data source as <see cref="CreateDataSource(NpgsqlDataSource)"/> does, with options.</summary>
     /// <param name="dataSource">
     /// The data source, as for <see cref="CreateDataSource(NpgsqlDataSource)"/>, which stays the caller's to dispose.
     /// </param>
-    /// <param name="policies">What is asked of the role and the policies.</param>
+    /// <param name="options">What is logged, and what is asked of the policies of the database.</param>
     /// <returns>An open-able data source.</returns>
     public static IDataSource CreateDataSource(
         NpgsqlDataSource dataSource,
-        PostgreSqlPolicyOptions policies
+        PostgreSqlOptions options
     )
     {
         ArgumentNullException.ThrowIfNull(dataSource);
-        ArgumentNullException.ThrowIfNull(policies);
+        ArgumentNullException.ThrowIfNull(options);
 
-        return new PostgreSqlDataSource(
+        var source = new PostgreSqlDataSource(
             dataSource,
             NamesTimeLimit(dataSource.ConnectionString),
             ownsDataSource: false,
-            policies
+            options
         );
+
+        return ConfiguredDataSource.Over(source, Dialect, options);
     }
 
     // Read from the text: the driver answers its default for a limit that is not written.

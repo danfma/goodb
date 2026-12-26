@@ -13,7 +13,7 @@ internal sealed class PostgreSqlDataSource(
     NpgsqlDataSource dataSource,
     bool namesTimeLimit,
     bool ownsDataSource,
-    PostgreSqlPolicyOptions options
+    PostgreSqlOptions options
 ) : IDataSource
 {
     // Of the data source, so that each table is asked about once.

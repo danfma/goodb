@@ -19,7 +19,7 @@ public static class ConfiguredDataSource
     public static IDataSource Over(
         IDataSource dataSource,
         ISqlDialect dialect,
-        SessionOptions options
+        GoodbOptions options
     )
     {
         ArgumentNullException.ThrowIfNull(dataSource);

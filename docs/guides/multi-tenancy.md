@@ -95,7 +95,7 @@ The refusal of a role that no policy holds can be turned off, for a tool that ha
 ```csharp
 var sessions = GoodbPostgres.CreateSessionFactory(
     ownerConnectionString,
-    new PostgreSqlPolicyOptions { DangerouslyAllowRoleThatBypassesPolicies = true });
+    new PostgreSqlOptions { DangerouslyAllowRoleThatBypassesPolicies = true });
 ```
 
 ## Tables, References And Unique Values

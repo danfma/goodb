@@ -15,7 +15,7 @@ statement that goes through the port of the driver is logged, the same way on bo
 ```csharp
 await using var factory = GoodbPostgres.CreateSessionFactory(
     connectionString,
-    new SessionOptions { LoggerFactory = loggerFactory, LogParameterValues = false }
+    new PostgreSqlOptions { LoggerFactory = loggerFactory, LogParameterValues = false }
 );
 ```
 
@@ -23,8 +23,10 @@ await using var factory = GoodbPostgres.CreateSessionFactory(
 
 ### Options
 
-- **FR-001** `SessionOptions` (in `Goodb.Core`, `Goodb.Core.Persistence`) has `LoggerFactory` (default none) and
-  `LogParameterValues` (default false). Later features add their options to this type.
+- **FR-001** `GoodbOptions` (in `Goodb.Core`, `Goodb.Core.Persistence`) has `LoggerFactory` (default none) and
+  `LogParameterValues` (default false). Later features add their options to this type. A provider with options of its own
+  derives from it: `PostgreSqlOptions` has those of the policies ([041](../041-policies/spec.md)). The name has the product in
+  it because `SessionOptions` is also a type of ASP.NET Core, which web projects import by themselves.
 - **FR-002** Every way to create a factory or a data source takes the options: PostgreSQL from a connection string and from an
   `NpgsqlDataSource`; SQLite from a connection string, with and without `configureConnection`.
 - **FR-003** `IDataSource` and `IDbSession` are wrapped in `Goodb.Core`. Without a `LoggerFactory` there is no wrapper.
@@ -41,7 +43,8 @@ await using var factory = GoodbPostgres.CreateSessionFactory(
   nothing. One statement has one entry, never two.
 - **FR-007** Begin, commit and rollback are `Debug`, and so is the schema lock. One that fails is `Error`.
 - **FR-008** The wrapper changes nothing of the semantics of `IDbSession`: two calls at once, disposing while a call runs and a
-  commit given up behave as without it.
+  commit given up behave as without it. The values of a session and the tables whose policy is checked (041) go through, and are
+  not logged.
 
 ### Values of parameters
 

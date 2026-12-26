@@ -10,7 +10,7 @@ namespace Goodb.Provider.PostgreSql;
 /// is found to be held: what somebody undoes by hand after that is not seen until the program starts again. What is not
 /// held is asked again, so that a repair is seen.
 /// </summary>
-internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
+internal sealed class PolicyCheck(PostgreSqlOptions options)
 {
     // row_security_active is false for a superuser, a role with BYPASSRLS and, without FORCE, the owner. Permissive
     // policies are joined with OR, so another one that applies to the role would widen what Goodb's allows.
@@ -110,7 +110,7 @@ internal sealed class PolicyCheck(PostgreSqlPolicyOptions options)
                 $"The role '{role}' is not held by the policy of {table.Table}: a superuser, a role with BYPASSRLS "
                     + "and the owner of a table see every row. Connect with a role of its own, as "
                     + "'CREATE ROLE app LOGIN NOSUPERUSER NOBYPASSRLS' with GRANTs on the schema and its tables. "
-                    + "PostgreSqlPolicyOptions.DangerouslyAllowRoleThatBypassesPolicies turns this refusal off."
+                    + "PostgreSqlOptions.DangerouslyAllowRoleThatBypassesPolicies turns this refusal off."
             );
         }
     }

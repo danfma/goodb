@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Goodb.Core.Persistence;
+using Goodb.Provider.PostgreSql;
 using Microsoft.Extensions.Logging;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -34,10 +34,11 @@ internal sealed class RecordedLog(LogLevel minimumLevel = LogLevel.Debug) : ILog
     /// For the tests that run with and without the log: what a session does must not change for it (050). Logged, every
     /// level is on and the values are written, which puts the whole of the log in the way.
     /// </summary>
-    public static SessionOptions OptionsWhen(bool logged) =>
-        logged ? new RecordedLog().Options(values: true) : new SessionOptions();
+    public static PostgreSqlOptions OptionsWhen(bool logged) =>
+        logged ? new RecordedLog().Options(values: true) : new PostgreSqlOptions();
 
-    public SessionOptions Options(bool values = false) =>
+    /// <summary>Those of PostgreSQL, which any other provider takes as the ones it shares.</summary>
+    public PostgreSqlOptions Options(bool values = false) =>
         new() { LoggerFactory = this, LogParameterValues = values };
 
     public void Clear() => _entries.Clear();

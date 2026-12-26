@@ -466,7 +466,7 @@ public sealed class PolicyConformanceTests
 
         await using var sessions = GoodbPostgres.CreateSessionFactory(
             school.OwnerConnection,
-            new PostgreSqlPolicyOptions { DangerouslyAllowRoleThatBypassesPolicies = true }
+            new PostgreSqlOptions { DangerouslyAllowRoleThatBypassesPolicies = true }
         );
 
         await using var session = await sessions.OpenSessionAsync(IsolatedSchool.ValuesOf(North));

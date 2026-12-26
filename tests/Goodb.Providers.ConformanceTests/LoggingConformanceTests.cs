@@ -7,6 +7,7 @@ using Goodb.Core.Persistence.Logging;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
+using Goodb.Providers.ConformanceTests.Schema.Isolation;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -455,7 +456,7 @@ public sealed class LoggingConformanceTests
         await using var plain = GoodbSqlite.CreateDataSource(connectionString);
         await using var configured = GoodbSqlite.CreateDataSource(
             connectionString,
-            new SessionOptions()
+            new GoodbOptions()
         );
 
         await Assert.That(configured.GetType()).IsEqualTo(plain.GetType());
@@ -532,6 +533,17 @@ public sealed class LoggingConformanceTests
         var sent = new PreparedStatement("SELECT @p1", writer => writer.Write(1, 1))
         {
             MayTakeLong = mayTakeLong,
+            PolicedTables =
+            [
+                new PolicedTable(
+                    "a.b",
+                    "A",
+                    "p",
+                    HoldsEverywhere: true,
+                    typeof(object),
+                    "goodb: c"
+                ),
+            ],
         };
 
         await db.ExecuteAsync(sent);
@@ -574,6 +586,46 @@ public sealed class LoggingConformanceTests
         var members = db.GetType().GetInterfaceMap(typeof(IDbSession)).TargetMethods;
 
         await Assert.That(members.Where(x => x.DeclaringType != db.GetType())).IsEmpty();
+
+        var source = scene.DataSource.GetType();
+        var ofSource = source.GetInterfaceMap(typeof(IDataSource)).TargetMethods;
+
+        await Assert.That(ofSource.Where(x => x.DeclaringType != source)).IsEmpty();
+    }
+
+    // What the log puts around a session has to let the values of the session and the check of the policies through (041).
+    [Test]
+    [Arguments(LogLevel.Debug)]
+    [Arguments(LogLevel.Error)]
+    [Arguments(LogLevel.None)]
+    public async Task The_log_keeps_the_tenants_apart(LogLevel level)
+    {
+        var log = new RecordedLog(level);
+        await using var school = await IsolatedSchool.CreateAsync(log.Options(values: true));
+        await school.SeedAsync();
+
+        await using var south = await school.OpenAsync(IsolatedSchool.South);
+        var pupils = new List<int>();
+
+        await foreach (var pupil in south.IsolatedPupils())
+        {
+            pupils.Add(pupil.Id);
+        }
+
+        await Assert.That(pupils).IsEquivalentTo([101]);
+
+        await using var owner = GoodbPostgres.CreateSessionFactory(
+            school.OwnerConnection,
+            log.Options()
+        );
+
+        await using var unheld = await owner.OpenSessionAsync(
+            IsolatedSchool.ValuesOf(IsolatedSchool.South)
+        );
+
+        await Assert
+            .That(async () => await unheld.IsolatedAddPupil(200, "nobody", 1))
+            .Throws<InvalidOperationException>();
     }
 
     [Test]

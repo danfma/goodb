@@ -2,8 +2,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Goodb.Core.Persistence;
 
-/// <summary>What an application turns on in the configuration of a session factory.</summary>
-public sealed class SessionOptions
+/// <summary>
+/// What an application turns on in the configuration of any database. A provider that has options of its own adds them.
+/// </summary>
+public record GoodbOptions
 {
     /// <summary>
     /// Where the statements are logged, in the category <c>Goodb.Sql</c>. Without one, nothing is logged and nothing is

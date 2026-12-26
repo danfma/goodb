@@ -24,7 +24,7 @@ const string LocalDatabase =
 // Every statement of the two providers is logged, values included (050), so that the publish analyzes that path and the run
 // goes through it.
 var log = new CountingLog();
-var logged = new SessionOptions { LoggerFactory = log, LogParameterValues = true };
+var logged = new PostgreSqlOptions { LoggerFactory = log, LogParameterValues = true };
 
 var requiredDatabase = Environment.GetEnvironmentVariable("DATABASE_URL");
 var connectionString = requiredDatabase ?? LocalDatabase;

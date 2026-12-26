@@ -125,6 +125,7 @@ internal sealed class StatementEntry
         )
         {
             MayTakeLong = statement.MayTakeLong,
+            PolicedTables = statement.PolicedTables,
         };
 
     // Binds once more, to nothing, when the provider did not: without debug, or when the statement failed before it

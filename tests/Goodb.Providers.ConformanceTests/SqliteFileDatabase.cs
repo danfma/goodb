@@ -18,7 +18,7 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
     private SqliteFileDatabase(
         DirectoryInfo directory,
         string connectionString,
-        SessionOptions sessionOptions
+        GoodbOptions sessionOptions
     )
     {
         _directory = directory;

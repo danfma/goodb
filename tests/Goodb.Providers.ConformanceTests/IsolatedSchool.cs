@@ -38,7 +38,7 @@ internal sealed class IsolatedSchool : IAsyncDisposable
     /// <summary>The connection of the owner of the tables, which no policy holds.</summary>
     public string OwnerConnection => _owner.ConnectionString;
 
-    public static async Task<IsolatedSchool> CreateAsync()
+    public static async Task<IsolatedSchool> CreateAsync(PostgreSqlOptions? options = null)
     {
         var owner = await ProviderHarness.CreateAsync("postgres");
         var role = $"iso_{Guid.NewGuid():N}";
@@ -63,7 +63,11 @@ internal sealed class IsolatedSchool : IAsyncDisposable
             Timeout = 10,
         }.ConnectionString;
 
-        return new IsolatedSchool(owner, connection, GoodbPostgres.CreateDataSource(connection));
+        return new IsolatedSchool(
+            owner,
+            connection,
+            GoodbPostgres.CreateDataSource(connection, options ?? new PostgreSqlOptions())
+        );
     }
 
     public static IsolationSessionValues ValuesOf(Guid tenant, int clearance = 1) =>

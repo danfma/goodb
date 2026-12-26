@@ -52,6 +52,6 @@ public class LoggedReadByKeyBenchmarks : BenchmarkBase
     private ISessionFactory Logged(LogLevel level) =>
         GoodbSqlite.CreateSessionFactory(
             Harness.ConnectionString,
-            new SessionOptions { LoggerFactory = new SilentLog(level) }
+            new GoodbOptions { LoggerFactory = new SilentLog(level) }
         );
 }

@@ -15,6 +15,9 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
 {
     public DialectId Dialect => session.Dialect;
 
+    // Forwarded, though the interface has a default: that one would refuse the tables whose policy holds everywhere.
+    public bool HoldsPolicies => session.HoldsPolicies;
+
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
         log.IsListening
             ? ObserveAsync(
