@@ -1193,16 +1193,16 @@ internal sealed partial class UnitParser
             return select;
         }
 
+        return ParseInto() is { } into ? select with { Into = into } : null;
+    }
+
+    // 'into' and the type after it.
+    private IntoTarget? ParseInto()
+    {
         var location = LocationOf(Current);
         _pos++;
 
-        return ParseTypeName() is { } type
-            ? select with
-            {
-                IntoType = type,
-                IntoLocation = location,
-            }
-            : null;
+        return ParseTypeName() is { } type ? new IntoTarget(type, location) : null;
     }
 
     // source := alias 'in' Entity (FR-024); in parentheses, also a collection, as 'c.orders'
@@ -2906,16 +2906,7 @@ internal sealed partial class UnitParser
             return node;
         }
 
-        var location = LocationOf(Current);
-        _pos++;
-
-        return ParseTypeName() is { } type
-            ? node with
-            {
-                IntoType = type,
-                IntoLocation = location,
-            }
-            : null;
+        return ParseInto() is { } into ? node with { Into = into } : null;
     }
 
     private bool SkipDot()

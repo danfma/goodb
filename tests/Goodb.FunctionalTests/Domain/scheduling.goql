@@ -155,3 +155,16 @@ query booking_digest(id: Uuid) {
   select { resourceName = b.resource.name, slot = b.slot }
     into Goodb.FunctionalTests.Domain.BookingDigest
 }
+
+# 046: the query fills the types of a domain that knows nothing of Goodb.
+query reservation(id: Uuid) {
+  from b in Booking
+  where b.id == id
+  select b {
+    id,
+    day,
+    slot,
+    resource: { id, name } into Goodb.FunctionalTests.Reservations.Room,
+    participants: { id, name } into Goodb.FunctionalTests.Reservations.Attendee
+  } into Goodb.FunctionalTests.Reservations.Reservation
+}

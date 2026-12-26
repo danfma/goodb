@@ -48,10 +48,10 @@ internal sealed class ShapeValidator(
         {
             Say(node, entity);
 
-            if (node.IsSingleMember && node.IntoType is not null)
+            if (node is { IsSingleMember: true, Into: { } into })
             {
                 isValid = Report(
-                    node.IntoLocation!,
+                    into.Location,
                     DiagnosticDescriptors.IntoAfterOneMember,
                     node.Name
                 );
