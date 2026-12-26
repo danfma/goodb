@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json.Nodes;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -198,6 +199,111 @@ public sealed class AnnotationConverterTests
         var (_, again) = Convert("schema.goql", converted);
 
         await Assert.That(again).IsEqualTo(expected);
+    }
+
+    // 'sql(database) {' is 'database::sql {'; a body is left byte by byte.
+    [Test]
+    [Arguments("sql(postgres) { SELECT 1; }", "postgres::sql { SELECT 1; }")]
+    [Arguments("sql(sqlite) {\r\n  SELECT 1;\r\n}\r\n", "sqlite::sql {\r\n  SELECT 1;\r\n}\r\n")]
+    [Arguments("sql(postgres, sqlite) { SELECT 1; }", "sql { SELECT 1; }")]
+    [Arguments("sql (sqlite,postgres)\n{ SELECT 1; }", "sql\n{ SELECT 1; }")]
+    [Arguments(
+        "declare { } run {\n  sql(postgres) { SELECT 1 }\n  sql(sqlite)   { SELECT 2 }\n}\n",
+        "declare { } run {\n  postgres::sql { SELECT 1 }\n  sqlite::sql   { SELECT 2 }\n}\n"
+    )]
+    [Arguments(
+        "sql(postgres) { SELECT $$ } \" sql(sqlite) { @primary id: Int; } $$; -- sql(sqlite) {\n }\nsql(sqlite) { SELECT [}] }",
+        "postgres::sql { SELECT $$ } \" sql(sqlite) { @primary id: Int; } $$; -- sql(sqlite) {\n }\nsqlite::sql { SELECT [}] }"
+    )]
+    [Arguments(
+        "sql { SELECT '} sql(postgres) {', \"@primary id: Int;\"; /* { */ }\ncreate entity E { @primary id: Int; }",
+        "sql { SELECT '} sql(postgres) {', \"@primary id: Int;\"; /* { */ }\ncreate entity E { id: Int @primary; }"
+    )]
+    [Arguments(
+        "create entity sql { @primary id: Int; }\n// sql(postgres) { }\n",
+        "create entity sql { id: Int @primary; }\n// sql(postgres) { }\n"
+    )]
+    public async Task Writes_the_database_of_a_sql_block_before_it(string old, string expected)
+    {
+        var (exitCode, converted) = Convert("0001_shop.goml", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        var (_, again) = Convert("0001_shop.goml", converted);
+
+        await Assert.That(again).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(
+        "Tests.cs",
+        "var a = \"sql(postgres) { SELECT '}' }\";",
+        "var a = \"postgres::sql { SELECT '}' }\";"
+    )]
+    [Arguments(
+        "Tests.cs",
+        "var a = \"\"\"\n    sql(sqlite) {\n      SELECT 1;\n    }\n    \"\"\";",
+        "var a = \"\"\"\n    sqlite::sql {\n      SELECT 1;\n    }\n    \"\"\";"
+    )]
+    [Arguments(
+        "guide.md",
+        "```goml\nsql(postgres) { SELECT 1; }\n```\n",
+        "```goml\npostgres::sql { SELECT 1; }\n```\n"
+    )]
+    public async Task Writes_it_in_the_strings_of_C_sharp_and_in_Markdown(
+        string name,
+        string old,
+        string expected
+    )
+    {
+        var (_, converted) = Convert(name, old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    // The list that holds the compiler and the grammar to where a body ends holds the converter too: the block after
+    // each body is converted, and nothing inside it is.
+    [Test]
+    public async Task Ends_each_body_where_the_compiler_ends_it()
+    {
+        var cases = JsonNode
+            .Parse(File.ReadAllText(SqlBlockCases()))!
+            .AsArray()
+            .Where(x => (string?)x!["result"] == "closes")
+            .Select(x => ((string)x!["body"]!, (string)x!["databases"]!))
+            .ToList();
+
+        var old = new StringBuilder();
+        var expected = new StringBuilder();
+
+        foreach (var (listed, databases) in cases)
+        {
+            // Text of the body that reads as an old block: converted only by a converter that ends the body before it.
+            var body = listed + "\n;sql(sqlite) { };";
+
+            var (before, after) =
+                databases == "both" ? ("sql", "sql") : ($"sql({databases})", $"{databases}::sql");
+            old.Append(before).Append(" {").Append(body).Append("}\nsql(sqlite) { }\n");
+            expected.Append(after).Append(" {").Append(body).Append("}\nsqlite::sql { }\n");
+        }
+
+        var (_, converted) = Convert("0001_shop.goml", old.ToString());
+
+        await Assert.That(cases).IsNotEmpty();
+        await Assert.That(converted).IsEqualTo(expected.ToString());
+    }
+
+    [Test]
+    public async Task Leaves_a_list_of_databases_that_holds_a_comment()
+    {
+        const string old = "sql(postgres /* only */) { SELECT 1; }";
+
+        var (exitCode, converted, output) = Run("0001_shop.goml", old);
+
+        await Assert.That(converted).IsEqualTo(old);
+        await Assert.That(output).Contains("comment");
+        await Assert.That(exitCode).IsEqualTo(1);
     }
 
     [Test]
@@ -998,6 +1104,14 @@ public sealed class AnnotationConverterTests
             ? Path.Combine(output, "convert-annotations.dll")
             : throw new InvalidOperationException(said + error.GetAwaiter().GetResult());
     }
+
+    private static string SqlBlockCases([CallerFilePath] string here = "") =>
+        Path.GetFullPath(
+            Path.Combine(
+                Path.GetDirectoryName(here)!,
+                "../Goodb.Language.Tests/Migrations/sql-block-cases.json"
+            )
+        );
 
     private static string Script([CallerFilePath] string here = "") =>
         Path.GetFullPath(

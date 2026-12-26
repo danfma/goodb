@@ -1,7 +1,8 @@
 // Rewrites the schema forms that annotations replaced (GoodbQL 028): `{ constraint …; annotation …; }`, `db(…)` and
 // `constraint … on (…)` of an entity, `primary` and the like after a type (012); `@order_by` and `@key`, which the
 // options of a collection replaced (034); and moves the annotations of a member, a scalar and a module after its type
-// or name (038), in schemas and migrations.
+// or name (038), in schemas and migrations; and writes the database of a `sql` block before it: `sql(postgres) {` is
+// `postgres::sql {`. The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -2176,6 +2177,517 @@ internal sealed class GoqlDocument
     }
 }
 
+/// <summary>
+/// The <c>sql</c> blocks of a migration. Their bodies are SQL, so where one ends is read by the rules of its database,
+/// as the compiler reads it, and nothing inside is converted.
+/// </summary>
+internal static class SqlBlocks
+{
+    // What names something: the 'sql' that follows is a name, and the '{' after it opens no body.
+    private static readonly string[] Namers =
+    [
+        "entity",
+        "module",
+        "scalar",
+        "trait",
+        "struct",
+        "group",
+        "query",
+        "mutation",
+    ];
+
+    /// <summary>The header of one block, and where its body is.</summary>
+    private sealed record Block(
+        int Start,
+        int ListEnd,
+        string? Databases,
+        bool HasComment,
+        int BodyStart,
+        int BodyEnd
+    );
+
+    /// <summary>Writes each database of a list before its <c>sql</c>.</summary>
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var edits = new List<Edit>();
+
+        foreach (var block in Of(text).Where(x => x.Databases is not null))
+        {
+            if (block.HasComment)
+            {
+                var line = Lines.NumberOf(text, block.Start);
+                notes.Add(
+                    new Note(line, "a list of databases holds a comment: write the block by hand")
+                );
+
+                continue;
+            }
+
+            var written = block.Databases!.Length == 0 ? "sql" : block.Databases + "::sql";
+            edits.Add(new Edit(block.Start, block.ListEnd, written));
+        }
+
+        return edits;
+    }
+
+    /// <summary>The text with every body blanked, so that nothing else reads it; every place stays where it was.</summary>
+    public static string Blanked(string text)
+    {
+        var blanked = text.ToCharArray();
+
+        foreach (var block in Of(text))
+        {
+            for (var i = block.BodyStart; i < block.BodyEnd; i++)
+            {
+                if (!GoqlTokens.IsLineEnd(blanked[i]))
+                {
+                    blanked[i] = ' ';
+                }
+            }
+        }
+
+        return new string(blanked);
+    }
+
+    private static IEnumerable<Block> Of(string text)
+    {
+        var previous = string.Empty;
+        var database = string.Empty;
+        var i = 0;
+
+        while (i < text.Length)
+        {
+            var afterTrivia = SkipTrivia(text, i);
+
+            if (afterTrivia > i)
+            {
+                i = afterTrivia;
+
+                continue;
+            }
+
+            if (text[i] == '"')
+            {
+                i = SkipString(text, i);
+                previous = "\"";
+
+                continue;
+            }
+
+            var end = EndOfWord(text, i);
+
+            if (end == i)
+            {
+                var length = i + 1 < text.Length && text[i] == ':' && text[i + 1] == ':' ? 2 : 1;
+                database = length == 2 ? previous : database;
+                previous = text.Substring(i, length);
+                i += length;
+
+                continue;
+            }
+
+            var word = text[i..end];
+
+            if (word == "sql" && previous != "." && !Namers.Contains(previous))
+            {
+                var named = previous == "::" ? database : string.Empty;
+
+                if (BlockAt(text, i, end, named) is { } block)
+                {
+                    yield return block;
+
+                    i = block.BodyEnd;
+                    previous = "}";
+
+                    continue;
+                }
+            }
+
+            previous = word;
+            i = end;
+        }
+    }
+
+    // 'sql {' or 'sql(postgres, sqlite) {'; null when no body follows.
+    private static Block? BlockAt(string text, int start, int afterKeyword, string database)
+    {
+        var at = SkipAllTrivia(text, afterKeyword);
+        var hasComment = false;
+        string? databases = null;
+        var listEnd = afterKeyword;
+        var isSqlite = database == "sqlite";
+
+        if (at < text.Length && text[at] == '(')
+        {
+            var close = at + 1;
+            var named = new List<string>();
+
+            while (close < text.Length && text[close] != ')')
+            {
+                var next = SkipTrivia(text, close);
+
+                if (next > close)
+                {
+                    hasComment |= text[close] is '#' or '/';
+                    close = next;
+
+                    continue;
+                }
+
+                var end = EndOfWord(text, close);
+
+                if (end > close && text[close..end] is "postgres" or "sqlite")
+                {
+                    named.Add(text[close..end]);
+                    close = end;
+                }
+                else if (text[close] == ',')
+                {
+                    close++;
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
+            if (close >= text.Length || named.Count == 0)
+            {
+                return null;
+            }
+
+            var distinct = named.Distinct().ToList();
+            databases = distinct.Count == 1 ? distinct[0] : string.Empty;
+            isSqlite = databases == "sqlite";
+            listEnd = close + 1;
+            at = SkipAllTrivia(text, listEnd);
+        }
+
+        if (at >= text.Length || text[at] != '{')
+        {
+            return null;
+        }
+
+        return new Block(
+            start,
+            listEnd,
+            databases,
+            hasComment,
+            at + 1,
+            EndOfBody(text, at + 1, isSqlite)
+        );
+    }
+
+    // The '}' that closes the body, counting braces outside of what the database reads as one piece.
+    private static int EndOfBody(string text, int start, bool isSqlite)
+    {
+        var braces = 0;
+        var i = start;
+
+        while (i < text.Length)
+        {
+            var c = text[i];
+            var next = i + 1 < text.Length ? text[i + 1] : '\0';
+
+            if (c == '}' && braces == 0)
+            {
+                return i;
+            }
+
+            if (c == '-' && next == '-')
+            {
+                while (i < text.Length && text[i] != '\n' && (isSqlite || text[i] != '\r'))
+                {
+                    i++;
+                }
+            }
+            else if (c == '/' && next == '*')
+            {
+                i = EndOfSqlComment(text, i, nests: !isSqlite);
+            }
+            else if (c is '\'' or '"' || (c == '`' && isSqlite))
+            {
+                i = EndOfQuoted(text, i, c, escapes: false);
+            }
+            else if (c == '[' && isSqlite)
+            {
+                var close = text.IndexOf(']', i);
+                i = close < 0 ? text.Length : close + 1;
+            }
+            else if (c == '$' && !isSqlite)
+            {
+                i = EndOfDollarQuoted(text, i);
+            }
+            else if (isSqlite && c is '$' or '@' or ':' or '#' && IsSqlName(next))
+            {
+                i = EndOfVariable(text, i);
+            }
+            else if (char.IsAsciiDigit(c))
+            {
+                // A '$' ends a number: what follows it may open a dollar quote.
+                while (i < text.Length && IsSqlName(text[i]) && text[i] != '$')
+                {
+                    i++;
+                }
+            }
+            else if (IsSqlName(c) && c != '$')
+            {
+                var word = i;
+
+                while (i < text.Length && IsSqlName(text[i]))
+                {
+                    i++;
+                }
+
+                // Only a whole word 'E' starts a string with backslash escapes.
+                if (
+                    !isSqlite
+                    && i == word + 1
+                    && c is 'e' or 'E'
+                    && i < text.Length
+                    && text[i] == '\''
+                )
+                {
+                    i = EndOfQuoted(text, i, '\'', escapes: true);
+                }
+            }
+            else
+            {
+                braces +=
+                    c == '{' ? 1
+                    : c == '}' ? -1
+                    : 0;
+                i++;
+            }
+        }
+
+        return text.Length;
+    }
+
+    private static bool IsSqlName(char c) =>
+        char.IsAsciiLetterOrDigit(c) || c is '_' or '$' || c >= '\u0080';
+
+    private static int EndOfSqlComment(string text, int start, bool nests)
+    {
+        var depth = 1;
+        var i = start + 2;
+
+        while (depth > 0 && i < text.Length)
+        {
+            if (string.CompareOrdinal(text, i, "*/", 0, 2) == 0)
+            {
+                depth--;
+                i += 2;
+            }
+            else if (nests && string.CompareOrdinal(text, i, "/*", 0, 2) == 0)
+            {
+                depth++;
+                i += 2;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return i;
+    }
+
+    // The quote doubled stands for itself.
+    private static int EndOfQuoted(string text, int start, char quote, bool escapes)
+    {
+        var i = start + 1;
+
+        while (i < text.Length)
+        {
+            if (escapes && text[i] == '\\')
+            {
+                i += 2;
+            }
+            else if (text[i] != quote)
+            {
+                i++;
+            }
+            else if (i + 1 < text.Length && text[i + 1] == quote)
+            {
+                i += 2;
+            }
+            else if (escapes && ContinuationAfter(text, i + 1) is { } continued)
+            {
+                i = continued + 1;
+            }
+            else
+            {
+                return i + 1;
+            }
+        }
+
+        return text.Length;
+    }
+
+    // The quote that goes on with a string that closed before 'start': only blanks and '--' comments, with a new line
+    // among them, stand between. PostgreSQL reads the next part of an E'…' by the same rules.
+    private static int? ContinuationAfter(string text, int start)
+    {
+        var hasNewLine = false;
+        var i = start;
+
+        while (i < text.Length)
+        {
+            if (text[i] is '\n' or '\r')
+            {
+                hasNewLine = true;
+                i++;
+            }
+            else if (text[i] is ' ' or '\t' or '\f' or '\v')
+            {
+                i++;
+            }
+            else if (string.CompareOrdinal(text, i, "--", 0, 2) == 0)
+            {
+                while (i < text.Length && text[i] is not ('\n' or '\r'))
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                return hasNewLine && text[i] == '\'' ? i : null;
+            }
+        }
+
+        return null;
+    }
+
+    // '$tag$ … $tag$'; otherwise the '$' stands alone, as in '$1'.
+    private static int EndOfDollarQuoted(string text, int start)
+    {
+        var end = start + 1;
+
+        if (end < text.Length && char.IsAsciiDigit(text[end]))
+        {
+            while (end < text.Length && char.IsAsciiDigit(text[end]))
+            {
+                end++;
+            }
+
+            return end;
+        }
+
+        while (end < text.Length && text[end] != '$' && IsSqlName(text[end]))
+        {
+            end++;
+        }
+
+        if (end >= text.Length || text[end] != '$')
+        {
+            return start + 1;
+        }
+
+        var delimiter = text[start..(end + 1)];
+        var close = text.IndexOf(delimiter, end + 1, StringComparison.Ordinal);
+
+        return close < 0 ? text.Length : close + delimiter.Length;
+    }
+
+    // '$name', '@name', ':name' and '#name' of SQLite, with the '::' and the '(…)' without blanks that such a name takes.
+    private static int EndOfVariable(string text, int start)
+    {
+        var i = start + 1;
+
+        while (
+            i < text.Length
+            && (IsSqlName(text[i]) || string.CompareOrdinal(text, i, "::", 0, 2) == 0)
+        )
+        {
+            i += text[i] == ':' ? 2 : 1;
+        }
+
+        if (i >= text.Length || text[i] != '(')
+        {
+            return i;
+        }
+
+        var end = i + 1;
+
+        while (end < text.Length && text[end] != ')' && !char.IsWhiteSpace(text[end]))
+        {
+            end++;
+        }
+
+        return end < text.Length && text[end] == ')' ? end + 1 : end;
+    }
+
+    private static int EndOfWord(string text, int start)
+    {
+        var i = start;
+
+        while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_'))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    // One blank or one comment of GoodbQL; the start when there is none.
+    private static int SkipTrivia(string text, int start)
+    {
+        if (start >= text.Length)
+        {
+            return start;
+        }
+
+        if (char.IsWhiteSpace(text[start]))
+        {
+            return start + 1;
+        }
+
+        if (text[start] == '#' || string.CompareOrdinal(text, start, "//", 0, 2) == 0)
+        {
+            var i = start;
+
+            while (i < text.Length && !GoqlTokens.IsLineEnd(text[i]))
+            {
+                i++;
+            }
+
+            return i;
+        }
+
+        if (string.CompareOrdinal(text, start, "/*", 0, 2) == 0)
+        {
+            return EndOfSqlComment(text, start, nests: false);
+        }
+
+        return start;
+    }
+
+    private static int SkipAllTrivia(string text, int start)
+    {
+        var at = start;
+
+        while (SkipTrivia(text, at) is var next && next > at)
+        {
+            at = next;
+        }
+
+        return at;
+    }
+
+    private static int SkipString(string text, int start)
+    {
+        var i = start + 1;
+
+        while (i < text.Length && text[i] != '"')
+        {
+            i += text[i] == '\\' ? 2 : 1;
+        }
+
+        return Math.Min(i + 1, text.Length);
+    }
+}
+
 internal static class GoqlFile
 {
     public static string Convert(string text, List<Note> notes)
@@ -2188,9 +2700,16 @@ internal static class GoqlFile
     // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
     public static string ConvertFragment(string text, List<Note> notes)
     {
-        var rewritten = Apply(text, GoqlDocument.Edits(text, inline: false, notes));
+        var headed = Apply(text, SqlBlocks.Edits(text, inline: false, notes));
+        var rewritten = Apply(
+            headed,
+            GoqlDocument.Edits(SqlBlocks.Blanked(headed), inline: false, notes)
+        );
 
-        return Apply(rewritten, AfterType.Edits(rewritten, inline: false, notes));
+        return Apply(
+            rewritten,
+            AfterType.Edits(SqlBlocks.Blanked(rewritten), inline: false, notes)
+        );
     }
 
     private static string Apply(string text, List<Edit> edits)
@@ -2506,11 +3025,17 @@ internal static class CSharpFile
 {
     public static string Convert(string text, List<Note> notes)
     {
-        var rewritten = Apply(text, notes, GoqlDocument.Edits, saysUnread: true);
+        var headed = Apply(text, notes, SqlBlocks.Edits, saysUnread: true);
 
-        // What could not be read the first time cannot be the second, and is said already.
-        return Apply(rewritten, notes, AfterType.Edits, saysUnread: false);
+        // What could not be read the first time cannot be the next, and is said already.
+        var rewritten = Apply(headed, notes, OverBlanked(GoqlDocument.Edits), saysUnread: false);
+
+        return Apply(rewritten, notes, OverBlanked(AfterType.Edits), saysUnread: false);
     }
+
+    private static Func<string, bool, List<Note>, List<Edit>> OverBlanked(
+        Func<string, bool, List<Note>, List<Edit>> editsOf
+    ) => (text, inline, notes) => editsOf(SqlBlocks.Blanked(text), inline, notes);
 
     private static string Apply(
         string text,
@@ -2591,6 +3116,7 @@ internal static class CSharpFile
 
     private static bool MayHoldOldForms(string literal) =>
         literal.Contains("constraint", StringComparison.Ordinal)
+        || literal.Contains("sql(", StringComparison.Ordinal)
         || literal.Contains("@order_by", StringComparison.Ordinal)
         || literal.Contains("@key", StringComparison.Ordinal)
         || literal.Contains("annotation", StringComparison.Ordinal)
