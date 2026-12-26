@@ -15,11 +15,17 @@
     <PackageReference Include="Verify.TUnit" />
   </ItemGroup>
 
-  <!-- Held against SyntaxFacts, which the library it is part of does without. -->
+  <!-- What holds the language server against the generator: how each of the two is asked, as the tests that own them
+       do it. -->
   <ItemGroup>
+    <Compile Include="../Goodb.Parity.Tests/Reports.cs" Link="Agreement/Reports.cs" />
     <Compile
-      Include="../../src/Goodb.Language/Emit/CSharpLexicalRules.cs"
-      Link="CSharpLexicalRules.cs"
+      Include="../Goodb.Providers.ConformanceTests/RepositorySchemas.cs"
+      Link="Agreement/RepositorySchemas.cs"
+    />
+    <Compile
+      Include="../Goodb.LanguageServer.Tests/Client/LanguageServerClient.cs"
+      Link="Agreement/LanguageServerClient.cs"
     />
   </ItemGroup>
 
@@ -29,5 +35,8 @@
     <ProjectReference Include="../../src/Goodb.Abstractions/Goodb.Abstractions.csproj" />
     <!-- For what the generator and the differ must agree on. -->
     <ProjectReference Include="../../src/Goodb.Migrations/Goodb.Migrations.csproj" />
+    <!-- Run as the process that an editor starts. -->
+    <ProjectReference Include="../../src/Goodb.LanguageServer/Goodb.LanguageServer.csproj" />
+    <ProjectReference Include="../../src/Goodb.Language/Goodb.Language.csproj" />
   </ItemGroup>
 </Project>

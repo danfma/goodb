@@ -118,7 +118,7 @@ internal static class Reports
         return Sorted(judged.Concat(named).Select(Line));
     }
 
-    private static string Line(DiagnosticInfo diagnostic)
+    public static string Line(DiagnosticInfo diagnostic)
     {
         var place = diagnostic.Location!;
 

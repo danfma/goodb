@@ -67,19 +67,12 @@ internal sealed class ClientDiagnostics(MessageWriter client, PositionEncoding e
         json.WriteEndObject();
     }
 
-    // The lines of the library end where those of C# do, and LSP has fewer line ends: the characters count. The end of a
-    // lock is the one place that has a line and no characters (MigrationLock.End).
+    // The lines of the library end where those of C# do, and LSP has fewer line ends: the characters count.
     private TextRange RangeOf(LocationInfo? location, DocumentText text)
     {
         var place = location?.TextSpan ?? default;
-        var start = location?.LineSpan.Start ?? default;
 
-        return place == default && start != default
-            ? TextRange.From(
-                TextPosition.From(start.Line, start.Character),
-                TextPosition.From(start.Line, start.Character)
-            )
-            : text.RangeOf(place.Start, place.Length, encoding);
+        return text.RangeOf(place.Start, place.Length, encoding);
     }
 
     private static void Write(Utf8JsonWriter json, ReadOnlySpan<byte> name, TextPosition position)
