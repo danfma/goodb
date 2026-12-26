@@ -18,7 +18,10 @@ internal static class EntityDeclarations
     public static IEnumerable<DiagnosticInfo> Clashes(
         IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings
-    ) => ClashesInTheDatabase(schemas, settings.Naming).Concat(SharingAType(schemas, settings));
+    ) =>
+        ClashesInTheDatabase(schemas, settings.Naming)
+            .Concat(SharingAType(schemas, settings))
+            .Concat(NamedAsAKeyType(schemas, settings));
 
     /// <summary>
     /// What the declarations of every file say wrong together of the database alone, whatever types are generated for
@@ -166,6 +169,41 @@ internal static class EntityDeclarations
                     $"that of module '{x.Last().Schema.ModuleName}'",
                 ])
             ));
+
+    /// <summary>ORM343 for an entity whose type has the name of the key type that another one gets (040).</summary>
+    private static IEnumerable<DiagnosticInfo> NamedAsAKeyType(
+        IReadOnlyList<SchemaModel> schemas,
+        ProjectSettings settings
+    )
+    {
+        var declared = Concrete(schemas)
+            .Select(x =>
+                (
+                    Declaration: x,
+                    Namespace: settings.NamespaceOf(x.Schema.FilePath, x.Schema.ModuleName)
+                )
+            )
+            .ToList();
+
+        var keyTypes = declared
+            .Where(x => EntityColumns.HasCompositeKey(x.Declaration.Entity))
+            .GroupBy(x =>
+                (x.Namespace, Name: EntityKeyProperties.TypeName(x.Declaration.Entity.Name))
+            )
+            .ToDictionary(x => x.Key, x => x.First().Declaration.Entity.Name);
+
+        foreach (var (declaration, @namespace) in declared)
+        {
+            if (keyTypes.TryGetValue((@namespace, declaration.Entity.Name), out var keyed))
+            {
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.NameOfAKeyType,
+                    NameOf(declaration),
+                    new EquatableArray<string>([declaration.Entity.Name, keyed])
+                );
+            }
+        }
+    }
 
     // The table of each entity of a module, taken once from the files that declare it.
     private static List<(SchemaModel Schema, EntityModel Entity, TableRef Table)> Tables(

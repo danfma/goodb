@@ -59,18 +59,28 @@ internal sealed class AssignmentTranslator(
 
         var columns = entities.ColumnsOf(root, reference, convention);
 
+        // A name is not an entity: another module may have one of the same name, with a key of its own.
+        if (
+            assignment.Value.Kind == CommandValueKind.Parameter
+            && entities.Target(root, reference) is { } referred
+            && scope.KeyEntityOf(assignment.Value.Text) is var held
+            && held != referred
+        )
+        {
+            scope.Invalid(
+                assignment.Location,
+                $"'{assignment.Column}' takes a key of '{referred.Model.Name}' of its module, which "
+                    + $"'{assignment.Value.Text}' does not hold"
+            );
+
+            return [];
+        }
+
         return assignment.Value.Kind switch
         {
             CommandValueKind.Parameter => Bound(
                 columns,
-                part => new ParameterInput(
-                    assignment.Value.Text,
-                    ReadsValue: false,
-                    part with
-                    {
-                        IsNullConditional = IsOptional(assignment.Value.Text),
-                    }
-                )
+                part => new ParameterInput(assignment.Value.Text, ReadsValue: false, part)
             ),
             CommandValueKind.WithRef => Bound(
                 columns,
@@ -80,9 +90,6 @@ internal sealed class AssignmentTranslator(
         };
     }
 
-    private bool IsOptional(string parameter) =>
-        scope.Unit.Parameters.Any(x => x.Name == parameter && x.IsOptional);
-
     private IReadOnlyList<SqlAssignment> Bound(
         IReadOnlyList<ReferenceColumn> columns,
         System.Func<ReferenceKeyPart, SqlInput> input
@@ -91,15 +98,14 @@ internal sealed class AssignmentTranslator(
             .. columns.Select(x => new SqlAssignment(
                 x.Column,
                 new ParamValue(
-                    scope.Add(input(new ReferenceKeyPart(KeyPartOf(x))), GoodbType.From(x.DslType)),
+                    scope.Add(
+                        input(new ReferenceKeyPart(x.KeyProperty)),
+                        GoodbType.From(x.DslType)
+                    ),
                     null
                 )
             )),
         ];
-
-    // The property of the key type that holds the column: the property of the reference without its own name.
-    private static string KeyPartOf(ReferenceColumn column) =>
-        string.Concat(column.Names.Skip(1).Select(Emit.Naming.ToPascalCase));
 
     private IReadOnlyList<SqlAssignment> Copied(
         Assignment assignment,
