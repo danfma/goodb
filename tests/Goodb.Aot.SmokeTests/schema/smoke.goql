@@ -425,4 +425,3 @@ query bookings_of(seat: Seat) {
   where b.seat == seat
   select b
 }
-

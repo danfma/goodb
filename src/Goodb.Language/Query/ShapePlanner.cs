@@ -456,6 +456,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             new ColumnExpr(child.Alias, key.Column, GoodbType.From(key.DslType)),
             EntityKeyProperties.ClrType(key.DslType)
         );
+
         var construct = Construct(type, node.Children, child, columns, joins);
 
         return (new NamedResultType(type, IsNullable: true), new PresentValue(isAbsent, construct));
