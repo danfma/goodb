@@ -92,8 +92,9 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
             return (null, false);
         }
 
-        tokens.Said?.Type(tokens.Current);
-        var written = tokens.Advance().Text;
+        var named = tokens.AdvanceTypeName();
+        tokens.Said?.Type(named);
+        var written = named.Text;
 
         return (new TypeReference(written), tokens.Accept(TokenKind.Question));
     }

@@ -27,7 +27,7 @@ internal sealed class KeyRedefinitions
 
     /// <summary>Whether what refers to the entity depends on a <c>declare</c>.</summary>
     public bool Has(string module, string entity) =>
-        _entities.Contains(QualifiedEntityName.From(module, entity));
+        _entities.Contains(QualifiedEntityName.Meant(module, entity));
 
     public bool IsReferredBy(EntityShape entity) =>
         entity.Members.Any(x => x.IsReference && Has(entity.Module, x.Type));
@@ -53,7 +53,7 @@ internal sealed class KeyRedefinitions
                 x.IsReference
                 && (
                     Has(entity.Module, x.Type)
-                    || waiting.Contains(QualifiedEntityName.From(entity.Module, x.Type))
+                    || waiting.Contains(QualifiedEntityName.Meant(entity.Module, x.Type))
                 )
             );
     }

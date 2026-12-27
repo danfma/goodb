@@ -3,6 +3,7 @@ using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
@@ -24,6 +25,24 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
     private const string Column =
         "SELECT a.attname::text FROM pg_catalog.pg_attribute a "
+        + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
+        + OfTable
+        + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
+
+    // A view or a foreign table may be what an external entity maps, though not what a baseline records.
+    private const string Readable =
+        "SELECT c.relname::text FROM pg_catalog.pg_class c "
+        + OfTable
+        + "AND c.relkind IN ('r', 'p', 'f', 'v', 'm')";
+
+    // The type of a domain is the one under it, of the column as of what is declared.
+    private const string TypeOfColumn =
+        "SELECT pg_catalog.format_type(coalesce(nullif(t.typbasetype, 0), a.atttypid), NULL), "
+        + "coalesce((SELECT pg_catalog.format_type(coalesce(nullif(d.typbasetype, 0), d.oid), NULL) "
+        + "FROM pg_catalog.pg_type d WHERE d.oid = pg_catalog.to_regtype($4)), $4), "
+        + "(a.atthasdef OR a.attidentity <> '' OR t.typdefault IS NOT NULL) "
+        + "FROM pg_catalog.pg_attribute a "
+        + "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid "
         + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
         + OfTable
         + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
@@ -107,6 +126,76 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             : [];
 
         return new TableFindings(missing, notes) { Lacking = lacking };
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+
+        var found = await FoundAsync(Readable, [looked.Schema, looked.Name], cancellationToken)
+            .ConfigureAwait(false);
+
+        if (found.Count == 0)
+        {
+            return [$"table {looked}, of the external entity {table.Declared.Entity}"];
+        }
+
+        var differences = new List<string>();
+
+        foreach (var column in table.Columns.Select(x => x.Definition))
+        {
+            var difference = await DifferenceOfAsync(looked, column, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (difference is not null)
+            {
+                differences.Add($"{difference} (external entity {table.Declared.Entity})");
+            }
+        }
+
+        return differences;
+    }
+
+    private async ValueTask<string?> DifferenceOfAsync(
+        LookedTable table,
+        ColumnDef column,
+        CancellationToken cancellationToken
+    )
+    {
+        // That of '@postgres::column_type' (044), or that of the values of the member.
+        var type = PostgreSqlRenderer.Instance.ColumnTypeName(column);
+
+        var statement = Naming(TypeOfColumn, [table.Schema, table.Name, column.Name, type]);
+
+        var rows = session.QueryAsync(
+            statement,
+            static reader => new ColumnType(
+                reader.GetValue<string>(0),
+                reader.GetValue<string>(1),
+                reader.GetValue<bool>(2)
+            ),
+            cancellationToken
+        );
+
+        var name = $"column \"{column.Name}\" of {table}";
+
+        await foreach (var found in rows.ConfigureAwait(false))
+        {
+            if (!found.Holds(column.ColumnType is not null))
+            {
+                return $"{name} is {found.Actual}, and the declared type is {found.Declared}";
+            }
+
+            var isFilled = column.Default is null && !column.IsGenerated || found.IsFilled;
+
+            return isFilled ? null : $"{name} has no default, and the declaration says it has one";
+        }
+
+        return name;
     }
 
     private async ValueTask<bool> IsThereAsync(
@@ -227,16 +316,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         CancellationToken cancellationToken
     )
     {
-        var statement = new PreparedStatement(
-            sql,
-            writer =>
-            {
-                for (var i = 0; i < names.Length; i++)
-                {
-                    writer.Write(i + 1, names[i]);
-                }
-            }
-        );
+        var statement = Naming(sql, names);
 
         var found = new List<string>();
 
@@ -252,6 +332,30 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         }
 
         return found;
+    }
+
+    private static PreparedStatement Naming(string sql, string[] names) =>
+        new(
+            sql,
+            writer =>
+            {
+                for (var i = 0; i < names.Length; i++)
+                {
+                    writer.Write(i + 1, names[i]);
+                }
+            }
+        );
+
+    // A text may be held by a column of a limited length too.
+    private sealed record ColumnType(string Actual, string Declared, bool IsFilled)
+    {
+        // A member that names no column type takes 'character varying' for 'text'; one that names it, that type alone.
+        public bool Holds(bool isNamed) =>
+            (
+                isNamed
+                    ? Actual
+                    : Actual.Replace("character varying", "text", StringComparison.Ordinal)
+            ) == Declared;
     }
 
     private sealed record LookedTable(string Schema, string Name)

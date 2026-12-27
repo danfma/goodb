@@ -91,6 +91,18 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         }
     }
 
+    public void TakeAsStated(PhysicalTable table)
+    {
+        _tables.Remove(table.Id);
+
+        if (table.Columns.Count > 0)
+        {
+            _tables[table.Id] = SqliteShape.Of(table);
+        }
+    }
+
+    public void Forget(int entity) => _tables.Remove(entity);
+
     // SQLite has no row level security: a table whose policy has to hold everywhere would be open to every row.
     // Only the change that brings the policy is refused, not every one after it.
     private static string? UnheldPolicyOf(

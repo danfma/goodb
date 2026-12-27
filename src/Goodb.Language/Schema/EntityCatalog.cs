@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -94,14 +95,20 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// The order of <see cref="ProjectEntities.Referred"/>, which cannot be asked here: only an entity found by its name
     /// counts in <see cref="LackingEntitiesReached"/>.
     /// </remarks>
-    public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
-        (
-            project.Template(owner.Module, reference.TargetEntity)
-            ?? project.Repeated(owner.Module, reference.TargetEntity)
-        )
-            is { } declared
+    public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference)
+    {
+        // The module that the reference was linked to; the owner's where nothing linked it.
+        var module = reference.TargetModule ?? owner.Module;
+
+        return
+            (
+                project.Template(module, reference.TargetEntity)
+                ?? project.Repeated(module, reference.TargetEntity)
+            )
+                is { } declared
             ? Seen(declared)
-            : Find(reference.TargetEntity, owner.Module);
+            : Find(reference.TargetEntity, module);
+    }
 
     /// <summary>
     /// The type of the column of a reference. A reference to an entity that is not there has one too: the schema says what is
@@ -191,7 +198,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
             ? new DiagnosticInfo(
                 DiagnosticDescriptors.AmbiguousEntity,
                 location,
-                new EquatableArray<string>([unitName, name, string.Join(", ", byModule.Keys)])
+                new EquatableArray<string>([
+                    unitName,
+                    name,
+                    string.Join(", ", byModule.Keys),
+                    QualifiedTypeName.Join(byModule.Keys.First(), name),
+                ])
             )
             : new DiagnosticInfo(
                 DiagnosticDescriptors.UnknownQueryEntity,

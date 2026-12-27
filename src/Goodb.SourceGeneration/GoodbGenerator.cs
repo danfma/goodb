@@ -109,8 +109,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             );
 
         // 035: an alias serves every file of its module, so the names are read from all files before any file is.
-        var projectNames = files
-            .Select(static (file, _) => FileDeclarations.Read(file.Path, file.Text))
+        var declaredNames = files.Select(
+            static (file, _) => (File: file, Names: FileDeclarations.Read(file.Path, file.Text))
+        );
+
+        var projectNames = declaredNames
+            .Select(static (file, _) => file.Names)
             .Collect()
             .Select(static (all, _) => ProjectNames.Resolve(all))
             .WithTrackingName(TrackingNames.ProjectNames);
@@ -139,22 +143,53 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Combine(projectNames)
             .Select(static (pair, _) => new NamedFile(pair.Left, pair.Right.Of(pair.Left.Path)));
 
-        var declaredSchemas = namedFiles
+        // 049: what a file takes of the declarations of others. A file is read again only when what it takes changes.
+        // It hangs from the files alone, and not from their names, so that the graph stays shallow: a driver that tracks
+        // its steps walks every path of it.
+        var declarations = declaredNames
+            .Collect()
+            .Select(static (all, _) => ProjectDeclarationsOf(all))
+            .WithTrackingName(TrackingNames.ProjectDeclarations);
+
+        var parsedSchemas = namedFiles
             .WithTrackingName(TrackingNames.LoadDslFiles)
+            .Combine(declarations)
+            .Select(
+                static (pair, _) =>
+                    (
+                        Named: pair.Left,
+                        Imports: pair.Right.ImportsOf(
+                            FileDeclarations.Read(pair.Left.File.Path, pair.Left.File.Text),
+                            pair.Left.Names.Module
+                        )
+                    )
+            )
             .Combine(config.Select(static (x, _) => x.Naming))
             .Select(
                 static (pair, _) =>
                     SchemaReader.ReadBesideUnits(
-                        pair.Left.File.Path,
-                        pair.Left.File.Text,
+                        pair.Left.Named.File.Path,
+                        pair.Left.Named.File.Text,
                         pair.Right,
-                        pair.Left.Names
+                        pair.Left.Named.Names,
+                        pair.Left.Imports
                     )
             )
             .WithTrackingName(TrackingNames.ParseSchema);
 
+        // The references are followed over the files once all of them are read. One node holds them all: each fan-out
+        // that is collected again multiplies the paths that a driver which tracks its steps walks.
+        var declaredSchemas = parsedSchemas
+            .Collect()
+            .Combine(config.Select(static (x, _) => x.Naming))
+            .Select(
+                static (pair, _) =>
+                    new EquatableArray<SchemaModel>([.. SchemaLinker.Link(pair.Left, pair.Right)])
+            )
+            .WithTrackingName(TrackingNames.LinkSchema);
+
         context.RegisterSourceOutput(
-            declaredSchemas.Collect().Combine(config),
+            declaredSchemas.Combine(config),
             static (productionContext, pair) =>
             {
                 var (allSchemas, generatorConfig) = pair;
@@ -169,7 +204,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
 
         var schemas = declaredSchemas
-            .Collect()
             .SelectMany(
                 static (all, _) => ModuleFunctions.Shared(EntityDeclarations.FirstOfEach(all))
             )
@@ -183,7 +217,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // 042: a name of a function is taken or not by what every file of the module declares.
         context.RegisterSourceOutput(
-            declaredSchemas.Collect().Combine(unitDeclarations.Collect()),
+            declaredSchemas.Combine(unitDeclarations.Collect()),
             static (productionContext, pair) =>
             {
                 foreach (var diagnostic in FunctionNameRules.Problems(pair.Left, pair.Right))
@@ -223,8 +257,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 var @namespace = generatorConfig.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-                // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
-                // types it.
+                // What its references reach, in its own file and in others (049).
                 var targets = ReferenceTargets.Of(schema.Reachable);
 
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
@@ -518,6 +551,22 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     private static JudgedMutations OfWholeFile(JudgedMutations judged) =>
         judged.ReachesLackingEntity ? JudgedMutations.Nothing : judged;
 
+    private static ProjectDeclarations ProjectDeclarationsOf(
+        IReadOnlyList<(DslFile File, FileDeclarations Names)> files
+    )
+    {
+        var names = ProjectNames.Resolve([.. files.Select(x => x.Names)]);
+
+        return ProjectDeclarations.Of([
+            .. files.Select(x => new DeclaringFile(
+                x.File.Path,
+                x.File.Text,
+                x.Names,
+                names.Of(x.File.Path)
+            )),
+        ]);
+    }
+
     private static SchemaSourceFile SourceOf(DslFile file, ProjectSettings config) =>
         new(config.PathInProject(file.Path), file.Text, NamingConventions.Written(config.Naming));
 
@@ -605,6 +654,12 @@ internal static class TrackingNames
 
     /// <summary>The step that parses + validates a schema file.</summary>
     public const string ParseSchema = "ParseSchema";
+
+    /// <summary>The step that reads what files take from the declarations of others.</summary>
+    public const string ProjectDeclarations = "ProjectDeclarations";
+
+    /// <summary>The step that follows the references of each schema over the files.</summary>
+    public const string LinkSchema = "LinkSchema";
 
     /// <summary>The step that keeps the first declaration of each entity.</summary>
     public const string FirstDeclarations = "FirstDeclarations";

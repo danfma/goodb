@@ -158,6 +158,16 @@
 - Tree-sitter: `?` after the type of a parameter, and `null_literal` in an assignment. TextMate highlights `null` as a
   constant. The Zed extension pins them, as version 0.9.0.
 
+### Language — references across files and modules, and external entities (049)
+
+- A name is looked for in its module, over all its files, and then in the whole project: a reference, a collection,
+  `extending`, a scalar or an alias no longer has to be in the file that uses it. `module.Name` says which one.
+- **Breaking**: a function of another module is `module.name(…)`; `module::name(…)` is `ORM105`, which writes the new form.
+- `external entity` maps a table of another project. Migrations declare it (`external entity`, `adopt entity`), and `apply`,
+  `status` and `baseline` check it in the database.
+- An `external entity` takes no `@postgres::policy`, and its columns are compared by the column type they name (044).
+- New errors: `ORM430`–`ORM436`.
+
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
 - A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.

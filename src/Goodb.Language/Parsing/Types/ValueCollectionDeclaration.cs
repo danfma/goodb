@@ -25,7 +25,8 @@ internal enum ValueRefusal
 /// </summary>
 internal sealed class ValueCollectionDeclaration(
     TokenStream tokens,
-    IReadOnlyDictionary<string, ScalarTypeModel> scalars
+    IReadOnlyDictionary<string, ScalarTypeModel> scalars,
+    FileImports imports
 )
 {
     /// <summary>
@@ -37,7 +38,7 @@ internal sealed class ValueCollectionDeclaration(
         && (
             TypeMap.TryMap(element, out _)
             || scalars.ContainsKey(element)
-            || (element.Length > 0 && char.IsLower(element[0]))
+            || QualifiedTypeName.LooksLikeValueType(element)
         );
 
     /// <summary>
@@ -209,11 +210,27 @@ internal sealed class ValueCollectionDeclaration(
         tokens.Report(DiagnosticDescriptors.InvalidReadOfValues, location, problem);
 
     // The name written after 'option:', if one is.
-    private Token? NameAfter(string option) =>
-        OffsetOfOption(option) is { } offset
-        && tokens.PeekAt(offset + 2) is { Kind: TokenKind.Identifier } name
-            ? name
-            : null;
+    // With the module in front of it, where one is written (049).
+    private Token? NameAfter(string option)
+    {
+        if (
+            OffsetOfOption(option) is not { } offset
+            || tokens.PeekAt(offset + 2) is not { Kind: TokenKind.Identifier } name
+        )
+        {
+            return null;
+        }
+
+        return
+            tokens.PeekAt(offset + 3).Kind == TokenKind.Dot
+            && tokens.PeekAt(offset + 4) is { Kind: TokenKind.Identifier } last
+            ? name with
+            {
+                Text = QualifiedTypeName.Join(name.Text, last.Text),
+                Length = last.Start + last.Length - name.Start,
+            }
+            : name;
+    }
 
     // Where the option of this name stands in the parentheses that come next, counted from the current token.
     private int? OffsetOfOption(string option)
@@ -290,12 +307,7 @@ internal sealed class ValueCollectionDeclaration(
         var isMap = collection.Kind == ReferenceKind.Map;
 
         var key = isMap
-            ? TypeOf(
-                name,
-                member.DeclaredKey!,
-                CollectionPart.Key,
-                member.KeyLocation ?? collection.TargetLocation
-            )
+            ? KeyTypeOf(name, member.DeclaredKey!, member.KeyLocation ?? collection.TargetLocation)
             : null;
 
         var element = TypeOf(
@@ -357,7 +369,7 @@ internal sealed class ValueCollectionDeclaration(
             return ValueRefusal.ColumnTypeScalar;
         }
 
-        if (!TypeMap.TryMap(type, out _) && type.Length > 0 && char.IsLower(type[0]))
+        if (!TypeMap.TryMap(type, out _) && QualifiedTypeName.LooksLikeValueType(type))
         {
             return ValueRefusal.UnknownType;
         }
@@ -377,6 +389,21 @@ internal sealed class ValueCollectionDeclaration(
 
     private string BaseOf(string written) =>
         scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
+
+    // As TypeOf, but for a key that several declarations of other files may be, which is said before anything else.
+    private string? KeyTypeOf(string collection, string written, LocationInfo location)
+    {
+        if (imports.Ambiguous.FirstOrDefault(x => x.Written == written) is { } ambiguous)
+        {
+            tokens.Report(
+                AmbiguousName.Told(location, collection, ambiguous.Written, ambiguous.Modules)
+            );
+
+            return null;
+        }
+
+        return TypeOf(collection, written, CollectionPart.Key, location);
+    }
 
     // The value type that 'written' names, or null after reporting why the collection cannot hold it.
     private string? TypeOf(

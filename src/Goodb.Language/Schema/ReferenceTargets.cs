@@ -21,7 +21,7 @@ internal sealed class ReferenceTargets
 
     /// <summary>The entity with a table that a reference reaches, or null.</summary>
     public EntityModel? Target(ReferenceModel reference) =>
-        Entities.FirstOrDefault(x => !x.IsTemplate && x.Name == reference.TargetEntity);
+        Entities.FirstOrDefault(x => !x.IsTemplate && reference.Means(x));
 
     /// <summary>
     /// The columns of a to-one reference of <paramref name="owner"/>, each with what it holds, those that it shares with

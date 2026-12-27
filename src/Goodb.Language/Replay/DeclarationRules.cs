@@ -26,8 +26,8 @@ internal static class DeclarationRules
         IReadOnlyList<SessionValueModel> sessions
     ) =>
         SchemaValidator
-            .Validate([entity, .. targets], convention, [], sessions)
-            .Except(SchemaValidator.Validate([.. targets], convention, [], sessions))
+            .Validate([entity, .. targets], [], convention, [], sessions)
+            .Except(SchemaValidator.Validate([.. targets], [], convention, [], sessions))
             .Concat(
                 ColumnNameRules.Problems(
                     [entity],
@@ -134,7 +134,7 @@ internal static class DeclarationRules
 
         var named = referrers
             .SelectMany(x => x.References)
-            .Where(x => x.TargetEntity == target.Name)
+            .Where(x => x.Means(target))
             .SelectMany(x => x.Shared)
             .Select(x => x.Part);
 

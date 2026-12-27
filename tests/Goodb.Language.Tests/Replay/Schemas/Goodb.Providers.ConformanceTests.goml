@@ -1332,3 +1332,59 @@ create entity Enrollment {
   tenant_id: Int @default(positive(-7));
   school: School(tenant_id: tenant_id);
 }
+
+create module academic;
+create module platform;
+create @primary(year, code) entity academic.ClassGroup {
+  year: Int;
+  code: Int;
+  title: String;
+  lead: platform.Operator;
+}
+create entity platform.Operator { id: Int @primary; name: String; home: academic.ClassGroup?; }
+create entity academic.Menu {
+  id: Int @primary;
+  title: String;
+  class_group: academic.ClassGroup;
+  operator: platform.Operator;
+}
+
+create module downstream;
+
+create module upstream;
+
+module downstream;
+
+create session branch: Int;
+
+module upstream;
+
+create session branch: Int;
+
+module downstream;
+
+create entity Page {
+  id: Int @primary;
+  owner: upstream.Person?;
+}
+
+create @postgres::policy(branch_id == session::branch) entity Note {
+  branch_id: Int @default(session::branch);
+  id: Int @primary;
+  title: String;
+}
+
+module upstream;
+
+create entity Person {
+  id: Int @primary;
+  email: String @unique;
+  born: Date;
+}
+
+create @unique(page, locale) entity Label {
+  code: String @primary @postgres::column_type("varchar(36)");
+  locale: String;
+  content: Bytes;
+  page: downstream.Page;
+}

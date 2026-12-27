@@ -192,35 +192,27 @@ public sealed class StatementRefusalTests
     }
 
     [Test]
-    public async Task Refuses_a_move_that_would_change_what_a_reference_means()
+    public async Task A_reference_goes_on_meaning_its_target_from_another_module()
     {
-        var said = Replayed.Said(
+        var state = Replayed.State(
             Shop,
             "create module other;\nmodule other;\ncreate entity Customer { id: Int @primary; }",
             "rename entity shop.Order to other.Order;"
         );
 
-        await Assert
-            .That(said)
-            .StartsWith(
-                "ORM236 0003(1,1): Order.customer referred to shop.Customer, and its name now means another"
-            );
+        await Assert.That(Replayed.Sql(state)).Contains("REFERENCES \"shop\".\"customer\"");
     }
 
     [Test]
-    public async Task Refuses_a_move_that_leaves_a_reference_behind()
+    public async Task A_reference_follows_a_target_that_leaves_its_module()
     {
-        var said = Replayed.Said(
+        var state = Replayed.State(
             Shop,
             "create module other;",
             "rename entity shop.Customer to other.Customer;\ncreate entity shop.Customer { id: Int @primary; }"
         );
 
-        await Assert
-            .That(said)
-            .StartsWith(
-                "ORM236 0003(2,1): Order.customer referred to other.Customer, and its name"
-            );
+        await Assert.That(Replayed.Sql(state)).Contains("REFERENCES \"other\".\"customer\"");
     }
 
     [Test]

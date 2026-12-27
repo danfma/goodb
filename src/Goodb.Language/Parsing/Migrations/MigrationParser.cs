@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
@@ -18,6 +19,8 @@ internal sealed partial class MigrationParser
     [
         "module",
         "create",
+        "external",
+        "adopt",
         "alter",
         "rename",
         "keep",
@@ -68,7 +71,7 @@ internal sealed partial class MigrationParser
             new BrokenTypeUses()
         );
 
-        _values = new ValueCollectionDeclaration(_tokens, scalars);
+        _values = new ValueCollectionDeclaration(_tokens, scalars, FileImports.None);
     }
 
     public static MigrationFile Parse(string path, string text)
@@ -172,6 +175,8 @@ internal sealed partial class MigrationParser
         _tokens.Current.Text switch
         {
             "create" => ReadCreate(),
+            "external" => ReadWholeEntity(EntityOrigin.External),
+            "adopt" => ReadWholeEntity(EntityOrigin.Adopted),
             "alter" => ReadAlter(),
             "module" => ReadModuleScope(),
             "rename" => ReadRename(),
@@ -186,8 +191,8 @@ internal sealed partial class MigrationParser
     private ChangeStatement? RefuseStatement()
     {
         Expected(
-            "'module', 'create', 'alter', 'rename', 'keep', 'restore', 'drop', 'declare', 'sql', 'insert', "
-                + "'update', 'delete' or 'todo'"
+            "'module', 'create', 'external', 'adopt', 'alter', 'rename', 'keep', 'restore', 'drop', 'declare', "
+                + "'sql', 'insert', 'update', 'delete' or 'todo'"
         );
 
         SkipRestOfBlock();
@@ -268,6 +273,32 @@ internal sealed partial class MigrationParser
         }
 
         Expected("'module', 'entity', 'session' or 'function' after 'create'");
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    // ( "external" | "adopt" ) annotations "entity" … , with the body of 'create entity'.
+    private CreateEntity? ReadWholeEntity(EntityOrigin origin)
+    {
+        var keyword = _tokens.Advance();
+        var location = _tokens.LocationOf(keyword);
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (_tokens.IsKeyword("entity"))
+        {
+            _tokens.Advance();
+
+            return ReadCreatedEntity(annotations, location) is { } statement
+                ? statement with
+                {
+                    Origin = origin,
+                }
+                : null;
+        }
+
+        RefuseDangling(annotations);
+        Expected($"'entity' after '{keyword.Text}'");
         SkipRestOfBlock();
 
         return null;
@@ -707,6 +738,10 @@ internal sealed partial class MigrationParser
         {
             case "create":
                 return Declared(ReadCreate());
+            case "external":
+                return ReadWholeEntity(EntityOrigin.External);
+            case "adopt":
+                return ReadWholeEntity(EntityOrigin.Adopted);
             case "alter":
                 return Declared(ReadAlter());
             case "rename":

@@ -10,6 +10,7 @@ using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.Providers.ConformanceTests;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Tests.Authoring;
 
@@ -128,7 +129,14 @@ public class SchemaEqualityTests
             .Select((x, i) => new EntityIdentity(x.ModuleName, x.EntityName, i))
             .ToList();
 
-        var meant = new SchemaState(project.Modules, [], [], [], identities);
+        // What a reference of another module reaches is known once the files are linked.
+        var meant = new SchemaState(
+            SchemaLinker.Link(project.Modules, Convention),
+            [],
+            [],
+            [],
+            identities
+        );
         var given = state with { Columns = [], Entities = [], KeptModules = [] };
 
         var differences = SchemaOutline.Differences(

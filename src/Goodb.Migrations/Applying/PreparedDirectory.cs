@@ -59,6 +59,33 @@ internal sealed class PreparedDirectory : IMigrationSource
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
         DatabaseOrder.Of(this, records);
 
+    public IReadOnlyList<PhysicalTable> ExternalTablesBefore(
+        IReadOnlyList<PreparedMigration> pending
+    )
+    {
+        var names = pending.Select(x => x.File.Name).ToHashSet();
+
+        var files = Directory
+            .Files.Where(x => names.Contains(x.FileName.Name))
+            .Select(x => x.File)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+
+        // The database does not have yet what these make of a table.
+        var shaped = Directory
+            .Replayed.Steps.Where(x => files.Contains(x.File))
+            .SelectMany(x =>
+                PhysicalLowering.ShapedBetween(x.Before, x.After, Directory.Convention)
+            )
+            .ToHashSet();
+
+        return
+        [
+            .. PhysicalLowering
+                .ExternalTablesOf(Directory.Replayed.Final, Directory.Convention)
+                .Where(x => !shaped.Contains(x.Id)),
+        ];
+    }
+
     private OrderedReplay Prepared(IReadOnlyList<ReadMigration> order, ReplayResult replay)
     {
         var translated = MigrationTranslation.Of(

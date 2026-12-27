@@ -153,11 +153,11 @@ public sealed class HoverTests
 
             // Without its case.
             function folded(value: String?): String = postgres::"lower", sqlite::"lower";
-            query q(text: String) { select shop::folded(text) }
+            query q(text: String) { select shop.folded(text) }
             """;
 
         var called = HoverOn(units, "folded(text)");
-        var module = HoverOn(units, "shop::");
+        var module = HoverOn(units, "shop.");
 
         await Assert
             .That(called.Declaration)

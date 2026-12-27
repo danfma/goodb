@@ -189,9 +189,12 @@ internal sealed class ReplayedSchemaRules
             foreach (var reference in EntityColumns.ToOne(entity.Model))
             {
                 var target = migration.Reached(entity, reference, out var problem);
-                entity.Module.Entities.TryGetValue(reference.TargetEntity, out var named);
+                var named = migration.Database.References.Named(entity, reference.TargetEntity);
 
-                if (target is null || target.Module != entity.Module)
+                if (
+                    target is null
+                    || !migration.Database.References.Means(entity, reference.TargetEntity, target)
+                )
                 {
                     // Told at the last statement that had a part in it: the one that moved or replaced the target.
                     migration.Refuse(
@@ -332,7 +335,8 @@ internal sealed class ReplayedSchemaRules
             {
                 migration.Report(shared with { Location = entity.Touched.Location });
             }
-            else
+            // What the database names of an external table is not for this project to take.
+            else if (!entity.Model.IsExternal)
             {
                 foreach (var problem in _names.Add(entity.Id, entity.Model, table))
                 {
@@ -364,17 +368,13 @@ internal sealed class ReplayedSchemaRules
 
     private Ir.CreateTableStatement TableOf(ReplayedEntity entity)
     {
-        var declared = Targets(entity)
-            .Where(x => x != entity)
-            .Select(x => x.Model)
-            .Prepend(entity.Model)
-            .ToArray();
+        var targets = _database.References.TargetsOf(entity, entity.Model);
 
         return TableLowering.BuildCreateTable(
-            entity.Model,
+            targets.Entities[0],
             _database.SchemaOf(entity.Module),
             _database.Convention,
-            ReferenceTargets.Of(declared),
+            targets,
             entity.Module.SessionValues,
             new DeclaredFunctions(entity.Module.Name, entity.Module.Functions)
         );

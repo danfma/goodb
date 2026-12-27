@@ -28,7 +28,12 @@ internal static class DatabaseLowering
         NamingConvention convention
     )
     {
-        var tables = modules.SelectMany(x => TablesOf(x, convention).Select(t => t.Table)).ToList();
+        // What a replay gives is not yet linked: a reference of it may be written with the module of its target (049).
+        var linked = modules.Any(x => x.Entities.Any(e => e.Module is null))
+            ? SchemaLinker.Link(modules, convention)
+            : modules;
+
+        var tables = linked.SelectMany(x => TablesOf(x, convention).Select(t => t.Table)).ToList();
 
         var schemas = tables
             .Select(x => x.Table.Schema!)
@@ -41,7 +46,8 @@ internal static class DatabaseLowering
 
     /// <summary>
     /// The table of each entity of a module that has one, in the order of the model. An abstract entity is a template: its
-    /// members are in the entities that extend it. A reference reaches only the entities that its module declares.
+    /// members are in the entities that extend it. A reference reaches the entities of the module and those that it holds
+    /// as reached.
     /// </summary>
     public static IEnumerable<EntityTable> TablesOf(
         SchemaModel module,
@@ -74,6 +80,7 @@ internal static class DatabaseLowering
                 ) with
                 {
                     Entity = $"{module.ModuleName}.{entity.Name}",
+                    IsExternal = entity.IsExternal,
                 }
             ));
     }

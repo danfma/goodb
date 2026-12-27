@@ -56,7 +56,7 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
             return new SessionSyntax(name, Type: null, IsOptional: false);
         }
 
-        var type = tokens.Advance();
+        var type = tokens.AdvanceTypeName();
         var isOptional = tokens.Accept(TokenKind.Question);
         var (annotations, following) = LineAnnotations.ReadFollowing(tokens);
         tokens.Expect(TokenKind.Semicolon, "';' after the session value");

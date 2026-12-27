@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -23,6 +24,43 @@ internal static class PhysicalLowering
         SchemaState state,
         IEnumerable<SchemaState> later,
         NamingConvention convention
+    ) => TablesOf(state, later, convention, areExternal: false);
+
+    /// <summary>
+    /// The tables of the external entities of a state, as their declarations say they are (049). No statement is written
+    /// of them: they are what a database is looked at for.
+    /// </summary>
+    public static IReadOnlyList<PhysicalTable> ExternalTablesOf(
+        SchemaState state,
+        NamingConvention convention
+    ) => TablesOf(state, [], convention, areExternal: true);
+
+    /// <summary>
+    /// The identities of the entities whose tables a step of the migrations makes or changes: those that they manage
+    /// after it and did not manage as they are before it.
+    /// </summary>
+    public static IEnumerable<int> ShapedBetween(
+        SchemaState before,
+        SchemaState after,
+        NamingConvention convention
+    )
+    {
+        var unchanged = ManagedIn(before, convention).ToHashSet();
+
+        return ManagedIn(after, convention).Where(x => !unchanged.Contains(x)).Select(x => x.Id);
+    }
+
+    private static IEnumerable<(int Id, EntityModel Model)> ManagedIn(
+        SchemaState state,
+        NamingConvention convention
+    ) => EntitiesOf(state, convention).Where(x => !x.Model.IsExternal).Select(x => (x.Id, x.Model));
+
+    // The table of an external entity is there for what refers to it, and nothing is done to it (049).
+    private static IReadOnlyList<PhysicalTable> TablesOf(
+        SchemaState state,
+        IEnumerable<SchemaState> later,
+        NamingConvention convention,
+        bool areExternal
     )
     {
         var now = EntitiesOf(state, convention).ToList();
@@ -31,7 +69,8 @@ internal static class PhysicalLowering
 
         return
         [
-            .. now.Select(x => TableOf(x, targets, kept[(x.Module, x.Model.Name)], convention)),
+            .. now.Where(x => x.Model.IsExternal == areExternal)
+                .Select(x => TableOf(x, targets, kept[(x.Module, x.Model.Name)], convention)),
         ];
     }
 
@@ -52,7 +91,7 @@ internal static class PhysicalLowering
                     ids[(module.ModuleName, entity.Name)],
                     module.ModuleName,
                     schema,
-                    entity,
+                    Placed(entity, module.ModuleName, module.ModuleSchema),
                     KeptReferences: null
                 )
                 {
@@ -72,7 +111,7 @@ internal static class PhysicalLowering
                 kept.Id,
                 kept.Module,
                 EntityTables.SchemaOf(kept.Module, written, convention),
-                kept.Entity,
+                Placed(kept.Entity, kept.Module, written),
                 kept.References
             )
             {
@@ -89,6 +128,26 @@ internal static class PhysicalLowering
             };
         }
     }
+
+    // The model with where it is, and each target with the module that its name is written of.
+    private static EntityModel Placed(EntityModel model, string module, string? schema) =>
+        model with
+        {
+            Module = module,
+            ModuleSchema = schema,
+            References = new EquatableArray<ReferenceModel>([
+                .. model.References.Select(x =>
+                {
+                    var written = QualifiedTypeName.Parse(x.TargetEntity);
+
+                    return x with
+                    {
+                        TargetEntity = written.Name,
+                        TargetModule = written.Module ?? x.TargetModule ?? module,
+                    };
+                }),
+            ]),
+        };
 
     private static PhysicalTable TableOf(
         StateEntity entity,
@@ -253,37 +312,37 @@ internal static class PhysicalLowering
         // becomes that reference and a later statement drops the entity.
         var hasKey = EntityColumns.HasIdentity(model);
         var declared = new List<EntityModel>();
-        var named = new HashSet<string>(StringComparer.Ordinal);
+        var named = new HashSet<(string?, string)>();
 
         if (hasKey)
         {
             declared.Add(model);
-            named.Add(model.Name);
+            named.Add((model.Module, model.Name));
         }
 
         // What names a member of a target is read with it, whichever of them is stood in for first.
         var referring = ReachedFrom(model, references, targets);
 
-        var pending = new Queue<(string Name, StateEntity? Target, KeptColumn? Frozen)>(
-            references.Select(x => (x.Member.TargetEntity, x.Target?.Entity, x.Frozen))
+        var pending = new Queue<(ReferenceModel Member, StateEntity? Target, KeptColumn? Frozen)>(
+            references.Select(x => (x.Member, x.Target?.Entity, x.Frozen))
         );
 
         while (pending.Count > 0)
         {
-            var (name, target, frozen) = pending.Dequeue();
+            var (member, target, frozen) = pending.Dequeue();
 
-            if (!named.Add(name))
+            if (!named.Add((member.TargetModule, member.TargetEntity)))
             {
                 continue;
             }
 
-            var standIn = StandIn(name, target?.Model, frozen, referring);
+            var standIn = StandIn(member, target?.Model, frozen, referring);
             declared.Add(standIn);
 
             foreach (var part in EntityColumns.ToOne(standIn))
             {
                 var there = target is null ? null : targets.Of(target.Name, part);
-                pending.Enqueue((part.TargetEntity, there?.Entity, null));
+                pending.Enqueue((part, there?.Entity, null));
             }
         }
 
@@ -451,7 +510,7 @@ internal static class PhysicalLowering
     }
 
     private static EntityModel StandIn(
-        string name,
+        ReferenceModel member,
         EntityModel? target,
         KeptColumn? frozen,
         IEnumerable<EntityModel> referring
@@ -460,10 +519,13 @@ internal static class PhysicalLowering
             ? DeclarationRules.KeyOnly(target, referring)
             : KeptKeys.WithKeyOf(
                 new EntityModel(
-                    name,
+                    member.TargetEntity,
                     new EquatableArray<PropertyModel>([]),
                     new EquatableArray<ReferenceModel>([])
-                ),
+                )
+                {
+                    Module = member.TargetModule,
+                },
                 frozen
             );
 
@@ -555,7 +617,10 @@ internal static class PhysicalLowering
                 return Among(now, target) is { } here ? (here, true) : null;
             }
 
-            var awaited = QualifiedEntityName.From(owner.Module, reference.TargetEntity);
+            var awaited = QualifiedEntityName.From(
+                reference.TargetModule ?? owner.Module,
+                reference.TargetEntity
+            );
 
             if (Among(now, awaited) is { } declared)
             {

@@ -147,7 +147,7 @@ internal sealed record CollectionSyntax(
             return null;
         }
 
-        var name = tokens.Advance();
+        var name = tokens.AdvanceTypeName();
         tokens.Said?.Type(name);
 
         return (name, readsOptional && tokens.Accept(TokenKind.Question));

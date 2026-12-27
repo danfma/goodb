@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -239,7 +240,11 @@ internal sealed class ReplayedMigration
         return target;
     }
 
-    public static string NotInModule(ReplayedEntity owner, ReferenceModel reference) =>
-        $"{owner.Name}.{reference.Name} refers to {reference.TargetEntity}, which is not in module "
-        + $"'{owner.Module.Name}'.";
+    public static string NotInModule(ReplayedEntity owner, ReferenceModel reference)
+    {
+        var written = QualifiedTypeName.Parse(reference.TargetEntity);
+
+        return $"{owner.Name}.{reference.Name} refers to {written.Name}, which is not in module "
+            + $"'{written.Module ?? owner.Module.Name}'.";
+    }
 }

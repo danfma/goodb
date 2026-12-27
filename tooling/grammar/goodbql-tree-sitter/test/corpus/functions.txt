@@ -38,7 +38,7 @@ Calls, of this module and of another, in a query without from
 ==================
 
 query next(seq: String) {
-  select { a = next_of(seq), b = other::fold(seq) }
+  select { a = next_of(seq), b = other.fold(seq) }
 }
 
 ---
@@ -56,7 +56,7 @@ query next(seq: String) {
             (expression (function_call (identifier) (expression (identifier)))))
           (shape_field
             (identifier)
-            (expression (function_call (identifier) (identifier) (expression (identifier))))))))))
+            (expression (call_expression (member_expression (expression (identifier)) (identifier)) (expression (identifier))))))))))
 
 ==================
 A function whose parameters and result take a column type

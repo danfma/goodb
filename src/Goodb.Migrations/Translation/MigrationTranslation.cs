@@ -81,6 +81,11 @@ internal sealed class MigrationTranslation
 
                 migration.Add(extension, changes, _tables, _tables);
             }
+            else if (units[i].Statement is CreateEntity { Origin: not EntityOrigin.Created } stated)
+            {
+                // 049: what a table is to the project changes, and the database keeps it as it is.
+                Stated(migration, units[i], stated.Entity);
+            }
             else
             {
                 var after = Join(units, i);
@@ -91,6 +96,26 @@ internal sealed class MigrationTranslation
         PutOff(migration);
 
         return migration.Result();
+    }
+
+    // Only the table of the entity changes hands: what the others wait for, such as a key to it, stays. The tables of
+    // the project hold no external one, so that one that is handed over is forgotten, and never dropped.
+    private void Stated(Translating migration, ReplayUnit unit, DeclarationName entity)
+    {
+        var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
+        migration.Add(unit.Statement, [], _tables, after);
+        var name = $"{entity.Module}.{entity.Name}";
+
+        if (after.FirstOrDefault(x => x.Declared.Entity == name) is { } adopted)
+        {
+            _evolution.TakeAsStated(adopted);
+        }
+        else if (_tables.FirstOrDefault(x => x.Declared.Entity == name) is { } handedOver)
+        {
+            _evolution.Forget(handedOver.Id);
+        }
+
+        _tables = after;
     }
 
     // Where the statements after this one move it, until one drops it.
@@ -106,12 +131,13 @@ internal sealed class MigrationTranslation
         ];
 
     // Takes into the unit at that place those after it while its tables have one name twice, and gives its tables:
-    // statements that only make sense together, as two entities that exchange their tables, go as one.
+    // statements that only make sense together, as two entities that exchange their tables, go as one. What says what a
+    // table is to the project is not taken in, as that would drop the one that is handed over.
     private IReadOnlyList<PhysicalTable> Join(List<ReplayUnit> units, int at)
     {
         var after = TablesAfter(units, at);
 
-        while (_database.NamesClash(after) && at + 1 < units.Count && !units[at + 1].IsRun)
+        while (_database.NamesClash(after) && at + 1 < units.Count && CanBeJoined(units[at + 1]))
         {
             foreach (var step in units[at + 1].Steps)
             {
@@ -131,6 +157,9 @@ internal sealed class MigrationTranslation
             units.Skip(at + 1).SelectMany(x => x.Steps).Select(x => x.After),
             _convention
         );
+
+    private static bool CanBeJoined(ReplayUnit unit) =>
+        !unit.IsRun && unit.Statement is not CreateEntity { Origin: not EntityOrigin.Created };
 
     private void Change(Translating migration, ReplayUnit unit, IReadOnlyList<PhysicalTable> after)
     {

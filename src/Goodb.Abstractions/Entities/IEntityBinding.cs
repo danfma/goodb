@@ -23,7 +23,10 @@ public interface IEntityBinding
 
     /// <summary>The prebuilt <c>CREATE TABLE IF NOT EXISTS</c> DDL for this entity in the given dialect (FR-020/FR-045).</summary>
     /// <param name="dialect">The target dialect.</param>
-    /// <returns>The table DDL rendered for <paramref name="dialect"/>.</returns>
+    /// <returns>
+    /// The table DDL rendered for <paramref name="dialect"/>; empty for an external entity, whose table this project
+    /// does not create (049).
+    /// </returns>
     string CreateTableSql(DialectId dialect);
 
     /// <summary>

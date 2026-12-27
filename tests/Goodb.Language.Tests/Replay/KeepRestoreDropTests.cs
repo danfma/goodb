@@ -31,6 +31,18 @@ public sealed class KeepRestoreDropTests
         }
         """;
 
+    // 049: an external entity is forgotten, and never kept.
+    [Test]
+    public async Task An_external_entity_is_not_kept()
+    {
+        var said = Replayed.Said(
+            "create module shop; external entity Customer { id: Int @primary; }",
+            "module shop; keep entity Customer;"
+        );
+
+        await Assert.That(said).Contains("'drop entity' forgets it");
+    }
+
     [Test]
     public async Task The_column_of_a_kept_member_stays_with_the_unique_over_it_alone()
     {

@@ -208,6 +208,32 @@ is the hash in the history of the database: a changed one is refused (`ORM240`).
 `migration create --empty --name fill_titles` writes a file with the next number, to be written by hand. For a file that you
 made yourself, with the next number in its name, `goodb migration lock` adds the line.
 
+## External Entities
+
+A migration declares an [external entity](goodbql-schema.md#external-entities) with a statement that does nothing to the
+database. The replay needs it, since a reference to it takes the type of its key.
+
+```goml
+external entity platform.Operator {
+  id: Uuid @primary;
+  name: String;
+}
+```
+
+- `create` writes it when an external entity is new or changed. The whole entity is written again, not an `alter`.
+- An entity that **becomes external** is written the same way. The table stays, and the migrations no longer manage it.
+- A **kept** entity that comes back as external needs no `restore entity`: the statement brings it back and runs nothing.
+- `drop entity` of an external entity forgets it, and needs no `--allow-destructive`.
+- An external entity that **becomes managed** is written `adopt entity module.Name { … }`. It runs nothing: as a
+  `baseline`, it says that the database has what it says. A constraint that the table does not have is not created.
+
+`apply`, `status` and `baseline` look at the database for every external entity before anything runs: the table, each
+declared column, its type, and a default where the member has `@default` or `@generated`. A difference is `ORM436`: `apply`
+and `baseline` refuse and name it, and `status` reports it. Nullability and constraints are not compared. A domain is compared
+as the type under it. A member with `@postgres::column_type` takes that type alone; another `String` takes `text` and
+`character varying` on PostgreSQL. SQLite is compared by the affinity of the declared type. A table that a
+pending migration of this project makes, and a later one declares external, is not looked for.
+
 ## References That Share Members
 
 A migration writes a reference that shares members as the schema does, `student: Student(tenant_id: tenant_id)`. A rename

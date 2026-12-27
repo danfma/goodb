@@ -87,6 +87,7 @@
   "scalar"
   "extending"
   "abstract"
+  "external"
   "on"
   ; 035: a name for a type, and members that entities reuse
   "alias"
@@ -143,7 +144,6 @@
 (function_parameter name: (identifier) @variable.parameter @variable.special)
 (function_target database: (identifier) @property)
 (function_call function: (identifier) @function)
-(function_call module: (identifier) @property)
 
 ; The standard library
 (builtin_call "std::now" @function.builtin)
@@ -161,15 +161,28 @@
 ; which the fallback would override.
 (primitive_type) @type.builtin
 (type_identifier (identifier) @type)
+; The module in front of a name (049).
+(type_identifier module: (identifier) @property)
 (scalar_definition name: (identifier) @type)
 (entity_definition (identifier) @type)
 (extends_clause (identifier) @type)
+(extends_clause module: (identifier) @property)
 ; A source of one name is an entity; a path is a collection of a row (026).
 (from_clause "in" . (qualified_identifier . (identifier) @type .))
 (join_clause "in" . (identifier) @type)
+(join_clause "." . (identifier) @type)
+(join_clause module: (identifier) @property)
 (insert_statement "insert" . (identifier) @type)
 (update_statement "update" . (identifier) @type)
 (delete_statement "delete" . (identifier) @type)
+; The module in front of an entity that is written to (049).
+(insert_statement "." . (identifier) @type)
+(insert_statement module: (identifier) @property)
+(update_statement "." . (identifier) @type)
+(update_statement module: (identifier) @property)
+(delete_statement "." . (identifier) @type)
+(delete_statement module: (identifier) @property)
+(option_member module: (identifier) @property)
 (into_clause (qualified_identifier (identifier) @type))
 (alias_definition name: (identifier) @type)
 (trait_definition name: (identifier) @type)

@@ -207,7 +207,7 @@ internal sealed class EntityAlteration
         // A name that an entity of the module has is read anew; without one, the member means what it did.
         if (
             change.Member.Parsed is ReferenceMember { Reference: var written }
-            && _entity.Module.Entities.ContainsKey(written.TargetEntity)
+            && Database.References.Named(_entity, written.TargetEntity) is not null
         )
         {
             Database.ReleaseReference(_entity, name);
@@ -489,7 +489,7 @@ internal sealed class EntityAlteration
     // Whether a reference is written with another name than it had, of no entity that is there: one that comes later.
     private bool IsOfLaterEntity(EntityModel model, string name) =>
         model.References.FirstOrDefault(x => x.Name == name) is { TargetEntity: var written }
-        && !_entity.Module.Entities.ContainsKey(written)
+        && Database.References.Named(_entity, written) is null
         && written != Database.References.TargetOf(_entity, name)?.Name
         && Model.References.All(x => x.Name != name || x.TargetEntity != written);
 
@@ -533,8 +533,8 @@ internal sealed class EntityAlteration
     private ReplayedEntity? WrittenTarget(EntityModel model, string name) =>
         model.References.FirstOrDefault(x => x.Name == name) is not { TargetEntity: var written }
             ? null
-        : _entity.Module.Entities.TryGetValue(written, out var named) ? named
-        : Database.References.TargetOf(_entity, name);
+            : Database.References.Named(_entity, written)
+                ?? Database.References.TargetOf(_entity, name);
 
     private bool Rename(RenameMember change)
     {
@@ -865,8 +865,8 @@ internal sealed class EntityAlteration
 
     // Whether a name written in this module means the entity, and not another one that has it here.
     private bool IsNameOf(ReplayedEntity target, string written) =>
-        written == target.Name
-        && (!_entity.Module.Entities.TryGetValue(written, out var named) || named == target);
+        Database.References.Means(_entity, written, target)
+        && (Database.References.Named(_entity, written) ?? target) == target;
 
     private bool RefuseMissing(string member, LocationInfo location) =>
         Refuse(

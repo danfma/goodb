@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -23,6 +24,12 @@ internal interface IReferenceBindings
     /// </summary>
     ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model);
 
+    /// <summary>The entity that the name, written in the module of <paramref name="owner"/>, is now of.</summary>
+    ReplayedEntity? Named(ReplayedEntity owner, string written);
+
+    /// <summary>Whether the name, written in the module of <paramref name="owner"/>, is that of the entity.</summary>
+    bool Means(ReplayedEntity owner, string written, ReplayedEntity target);
+
     /// <summary>The members that mean that entity, in the order their entities were created.</summary>
     IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target);
 }
@@ -32,7 +39,8 @@ internal interface IReferenceBindings
 /// that name first shows up in the module of its owner; from then on the reference stays with that entity, whatever it
 /// is called and wherever either of them goes.
 /// </summary>
-internal sealed class ReferenceBindings : IReferenceBindings
+internal sealed class ReferenceBindings(System.Func<string, ReplayedModule?> modules)
+    : IReferenceBindings
 {
     private readonly Dictionary<ReplayedEntity, Dictionary<string, ReplayedEntity>> _targets = [];
 
@@ -42,10 +50,8 @@ internal sealed class ReferenceBindings : IReferenceBindings
     > _referrers = [];
 
     // The owners that wait for an entity of a name to show up in a module.
-    private readonly Dictionary<
-        (ReplayedModule Module, string Name),
-        HashSet<ReplayedEntity>
-    > _waiting = [];
+    private readonly Dictionary<(string Module, string Name), HashSet<ReplayedEntity>> _waiting =
+    [];
 
     /// <summary>
     /// The same bindings by the ids of both ends. It is persistent, so that each state holds its own at the cost of what
@@ -72,18 +78,58 @@ internal sealed class ReferenceBindings : IReferenceBindings
         var direct = EntityColumns
             .ToOne(model)
             .Select(x =>
-                TargetOf(owner, x.Name) is { } bound && bound.Name == x.TargetEntity ? bound
-                : owner.Module.Entities.TryGetValue(x.TargetEntity, out var named) ? named
-                : null
+                TargetOf(owner, x.Name) is { } bound && Means(owner, x.TargetEntity, bound)
+                    ? bound
+                    : Named(owner, x.TargetEntity)
             )
             .OfType<ReplayedEntity>();
 
-        // The owner stands as it is written, which a reference to itself reads.
+        // The owner stands as it is written, which a reference to itself reads. Of two entities of one name, that of
+        // the module of the owner comes first, which a name without a module means.
         return ReferenceTargets.Of([
-            model,
-            .. Following(direct).Where(x => x != owner).Select(x => x.Model),
+            Placed(owner, model),
+            .. Following(direct)
+                .Where(x => x != owner)
+                .OrderBy(x => x.Module == owner.Module ? 0 : 1)
+                .Select(x => Placed(x, x.Model)),
         ]);
     }
+
+    public ReplayedEntity? Named(ReplayedEntity owner, string written)
+    {
+        var name = QualifiedTypeName.Parse(written);
+        var module = name.Module is null ? owner.Module : modules(name.Module);
+
+        return module is not null && module.Entities.TryGetValue(name.Name, out var entity)
+            ? entity
+            : null;
+    }
+
+    public bool Means(ReplayedEntity owner, string written, ReplayedEntity target)
+    {
+        var name = QualifiedTypeName.Parse(written);
+
+        return name.Name == target.Name && (name.Module ?? owner.Module.Name) == target.Module.Name;
+    }
+
+    // The model of an entity with where it is, and where each target that is bound is.
+    private EntityModel Placed(ReplayedEntity entity, EntityModel model) =>
+        model with
+        {
+            Module = entity.Module.Name,
+            ModuleSchema = entity.Module.Schema,
+            References = new EquatableArray<ReferenceModel>([
+                .. model.References.Select(x =>
+                    TargetOf(entity, x.Name) is { } target && Means(entity, x.TargetEntity, target)
+                        ? x with
+                        {
+                            TargetEntity = target.Name,
+                            TargetModule = target.Module.Name,
+                        }
+                        : x
+                ),
+            ]),
+        };
 
     private List<ReplayedEntity> Following(IEnumerable<ReplayedEntity> direct)
     {
@@ -146,7 +192,10 @@ internal sealed class ReferenceBindings : IReferenceBindings
         {
             foreach (var bound in targets.ToList())
             {
-                if (!references.TryGetValue(bound.Key, out var name) || name != bound.Value.Name)
+                if (
+                    !references.TryGetValue(bound.Key, out var name)
+                    || !Means(owner, name, bound.Value)
+                )
                 {
                     Release(owner, bound.Key);
                 }
@@ -160,7 +209,7 @@ internal sealed class ReferenceBindings : IReferenceBindings
                 continue;
             }
 
-            if (owner.Module.Entities.TryGetValue(reference.Value, out var target))
+            if (Named(owner, reference.Value) is { } target)
             {
                 Bind(owner, reference.Key, target);
             }
@@ -174,7 +223,7 @@ internal sealed class ReferenceBindings : IReferenceBindings
     /// <summary>Gives their target to those that waited for an entity of this name in its module.</summary>
     public void Arrived(ReplayedEntity entity)
     {
-        var key = (entity.Module, entity.Name);
+        var key = (entity.Module.Name, entity.Name);
 
         if (!_waiting.TryGetValue(key, out var owners))
         {
@@ -249,9 +298,10 @@ internal sealed class ReferenceBindings : IReferenceBindings
         }
     }
 
-    private void Wait(ReplayedEntity owner, string name)
+    private void Wait(ReplayedEntity owner, string written)
     {
-        var key = (owner.Module, name);
+        var name = QualifiedTypeName.Parse(written);
+        var key = (name.Module ?? owner.Module.Name, name.Name);
 
         if (!_waiting.TryGetValue(key, out var owners))
         {

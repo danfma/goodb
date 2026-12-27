@@ -1,0 +1,134 @@
+==================
+An external entity, and types with the module they are in
+==================
+
+@table("operators")
+external entity Operator extending shared.Stamped {
+  id: Uuid @primary;
+  group: academic.ClassGroup?;
+  menus: Set<academic.Menu>;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier)
+    (extends_clause
+      (identifier)
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)
+          (identifier))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (type_identifier
+              (identifier)
+              (identifier))))))))
+
+==================
+A collection reads from an entity of another module
+==================
+
+module academic;
+
+entity Page {
+  locales: Set<String>(from: platform.Label, value: locale);
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)
+            (identifier)))
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))))))
+
+==================
+A join reads an entity of another module
+==================
+
+module academic;
+
+query held() {
+  from p in Page
+  join o in platform.Person on o.id == p.owner.id
+  select p
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (join_clause
+        (identifier)
+        (identifier)
+        (identifier)
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (member_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (identifier)))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))

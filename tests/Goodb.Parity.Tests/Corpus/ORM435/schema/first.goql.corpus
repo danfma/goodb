@@ -1,0 +1,5 @@
+module app;
+
+trait A extending B {
+  a: String;
+}

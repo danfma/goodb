@@ -1,0 +1,5 @@
+module app;
+
+external abstract entity Party {
+  id: Uuid @primary;
+}

@@ -17,7 +17,17 @@ internal enum DeclaredName
 }
 
 /// <summary>A name that a file declares.</summary>
-internal sealed record NamedDeclaration(DeclaredName Kind, string Name, LocationInfo Location);
+internal sealed record NamedDeclaration(DeclaredName Kind, string Name, LocationInfo Location)
+{
+    /// <summary>
+    /// The declaration as its tokens say it, so that two files which declare one name can be told apart or not; null for
+    /// what is no declaration of members and no scalar.
+    /// </summary>
+    public string? Shape { get; init; }
+
+    /// <summary>What a declaration of members extends, as written.</summary>
+    public EquatableArray<string> Extends { get; init; } = new([]);
+}
 
 /// <summary>An alias as a file declares it.</summary>
 /// <param name="Name">The name that is given.</param>
@@ -63,6 +73,12 @@ internal sealed record FileDeclarations(
 
     /// <summary>The scalars of the file, which a session value and a parameter may be typed by (041, 045).</summary>
     public EquatableArray<ScalarDeclaration> Scalars { get; init; } = new([]);
+
+    /// <summary>
+    /// Every name that the file writes, with the module in front of it where one stands: what of other files may have to
+    /// be read with this one (049). In the order of the names.
+    /// </summary>
+    public EquatableArray<string> Mentions { get; init; } = new([]);
 
     public static FileDeclarations Read(string filePath, string text)
     {
@@ -143,7 +159,34 @@ internal sealed record FileDeclarations(
         {
             Sessions = new EquatableArray<SessionDeclaration>([.. sessions]),
             Scalars = new EquatableArray<ScalarDeclaration>([.. scalars]),
+            Mentions = MentionedIn(tokens.Tokens),
         };
+    }
+
+    private static EquatableArray<string> MentionedIn(IReadOnlyList<Token> tokens)
+    {
+        var mentions = new SortedSet<string>(System.StringComparer.Ordinal);
+
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind != TokenKind.Identifier)
+            {
+                continue;
+            }
+
+            mentions.Add(tokens[i].Text);
+
+            if (
+                i + 2 < tokens.Count
+                && tokens[i + 1].Kind == TokenKind.Dot
+                && tokens[i + 2].Kind == TokenKind.Identifier
+            )
+            {
+                mentions.Add(QualifiedTypeName.Join(tokens[i].Text, tokens[i + 2].Text));
+            }
+        }
+
+        return new EquatableArray<string>([.. mentions]);
     }
 
     // As the parsers do, only the declaration that a file begins with names its module; without one, the annotations at
@@ -229,14 +272,116 @@ internal sealed record FileDeclarations(
         }
     }
 
+    // The tokens from what stands in front of the word at 'word' to the end of the body or of the statement.
+    private static string ShapeOf(IReadOnlyList<Token> tokens, int word)
+    {
+        var first = word;
+
+        while (
+            first > 0 && tokens[first - 1].Kind is not (TokenKind.RightBrace or TokenKind.Semicolon)
+        )
+        {
+            first--;
+        }
+
+        var depth = 0;
+        var shape = new System.Text.StringBuilder();
+
+        for (var i = first; i < tokens.Count && tokens[i].Kind != TokenKind.EndOfFile; i++)
+        {
+            var kind = tokens[i].Kind;
+            shape.Append(tokens[i].Text).Append('\u0001');
+
+            depth +=
+                kind == TokenKind.LeftBrace ? 1
+                : kind == TokenKind.RightBrace ? -1
+                : 0;
+
+            if (depth == 0 && kind is TokenKind.RightBrace or TokenKind.Semicolon)
+            {
+                break;
+            }
+        }
+
+        return shape.ToString();
+    }
+
     private static void ReadName(
         TokenStream tokens,
         DeclaredName kind,
         List<NamedDeclaration> named
     )
     {
+        var word = tokens.Position;
         tokens.Advance(); // the word
         var name = tokens.Advance();
-        named.Add(new NamedDeclaration(kind, name.Text, tokens.LocationOf(name)));
+
+        named.Add(
+            new NamedDeclaration(kind, name.Text, tokens.LocationOf(name))
+            {
+                Shape = kind == DeclaredName.Function ? null : ShapeOf(tokens.Tokens, word),
+                Extends = kind is DeclaredName.Entity or DeclaredName.Trait
+                    ? ExtendedAfter(tokens)
+                    : new EquatableArray<string>([]),
+            }
+        );
+    }
+
+    // The names after 'extending', which stands before the body; nothing is consumed.
+    private static EquatableArray<string> ExtendedAfter(TokenStream tokens)
+    {
+        var all = tokens.Tokens;
+        var at = tokens.Position;
+        var depth = 0;
+
+        for (; at < all.Count && all[at].Kind != TokenKind.EndOfFile; at++)
+        {
+            var kind = all[at].Kind;
+
+            if (kind == TokenKind.LeftParen)
+            {
+                depth++;
+            }
+            else if (kind == TokenKind.RightParen)
+            {
+                depth--;
+            }
+            else if (depth == 0 && kind is TokenKind.LeftBrace or TokenKind.Semicolon)
+            {
+                return new EquatableArray<string>([]);
+            }
+            else if (depth == 0 && all[at].Text == "extending")
+            {
+                break;
+            }
+        }
+
+        var extends = new List<string>();
+
+        for (var i = at + 1; i < all.Count && all[i].Kind == TokenKind.Identifier; i++)
+        {
+            var written = all[i].Text;
+
+            if (
+                i + 2 < all.Count
+                && all[i + 1].Kind == TokenKind.Dot
+                && all[i + 2].Kind == TokenKind.Identifier
+            )
+            {
+                i += 2;
+                written = QualifiedTypeName.Join(written, all[i].Text);
+            }
+
+            extends.Add(written);
+
+            if (i + 1 >= all.Count || all[i + 1].Kind != TokenKind.Comma)
+            {
+                break;
+            }
+
+            i++;
+        }
+
+        return new EquatableArray<string>([.. extends]);
     }
 }

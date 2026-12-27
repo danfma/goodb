@@ -101,8 +101,8 @@ internal sealed class CollectionMemberReader(
     /// <summary>The member whose type is an alias of a collection.</summary>
     public CollectionMember ReadAliased(Token nameToken, AliasMeaning.OfCollection alias)
     {
-        tokens.Said?.Type(tokens.Current);
-        var written = tokens.Advance();
+        var written = tokens.AdvanceTypeName();
+        tokens.Said?.Type(written);
         var reference = CollectionOf(nameToken, written, alias.Collection, alias.Alias);
 
         return new CollectionMember(reference, written)

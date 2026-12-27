@@ -15,6 +15,12 @@ namespace Goodb.Migrations.Authoring.Matching;
 /// <summary>What the migrations give, as <c>create</c> reads it: the live shapes, and what is kept.</summary>
 internal sealed class ReplayedSchema(SchemaState state, NamingConvention convention)
 {
+    // Each module with the module of the target of each reference (049).
+    private readonly IReadOnlyList<SchemaModel> _linked = SchemaLinker.Link(
+        state.Modules,
+        convention
+    );
+
     public SchemaShape Live { get; } = SchemaShape.Of(state.Modules, convention);
 
     public IReadOnlyList<KeptEntity> KeptEntities => state.Entities;
@@ -101,19 +107,29 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     {
         var targets = ReferenceTargets.Of(DeclaredIn(module));
 
-        return targets.Entities.FirstOrDefault(x => x.Name == entity) is { } target
+        return targets.Entities.FirstOrDefault(x => x.Name == entity && x.Module == module)
+                is { } target
             && CanBeHeld(target, targets);
     }
 
     private bool CanBeHeld(EntityModel target, ReferenceTargets targets) =>
         targets.KeyOf(target, convention).Problem == KeyProblem.None;
 
-    // The live entities of the module first: a kept one of a name stays behind a live one.
+    // The live entities of the module first: a kept one of a name stays behind a live one. Then those of the other
+    // modules, which a reference may reach.
     private IReadOnlyList<EntityModel> DeclaredIn(string module) =>
         [
-            .. state.Modules.Where(x => x.ModuleName == module).SelectMany(x => x.Entities),
-            .. state.Entities.Where(x => x.Module == module).Select(WithoutGone),
+            .. _linked.Where(x => x.ModuleName == module).SelectMany(x => x.Entities),
+            .. state.Entities.Where(x => x.Module == module).Select(x => Placed(x)),
+            .. _linked.Where(x => x.ModuleName != module).SelectMany(x => x.Entities),
+            .. state.Entities.Where(x => x.Module != module).Select(x => Placed(x)),
         ];
+
+    private static EntityModel Placed(KeptEntity kept) =>
+        WithoutGone(kept) with
+        {
+            Module = kept.Module,
+        };
 
     /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>
     public ModuleShape Moved(ModuleShape module, ModuleShape? project)

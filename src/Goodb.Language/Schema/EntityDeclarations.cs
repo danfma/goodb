@@ -38,13 +38,18 @@ internal static class EntityDeclarations
             .Concat(RelationNameRules.Problems(schemas, convention))
             .Concat(ProjectExtensions.Clashes(schemas));
 
-    /// <summary>ORM013 for each entity a module declares more than once, naming the files.</summary>
+    /// <summary>
+    /// ORM013 for each entity a module declares more than once, naming the files; ORM432 where one declaration is of an
+    /// external entity and another is not (049).
+    /// </summary>
     public static IEnumerable<DiagnosticInfo> Repeated(IEnumerable<SchemaModel> schemas) =>
         Concrete(schemas)
             .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.DuplicateEntity,
+                x.Select(d => d.Entity.IsExternal).Distinct().Count() > 1
+                    ? DiagnosticDescriptors.ExternalAndManaged
+                    : DiagnosticDescriptors.DuplicateEntity,
                 NameOf(x.Last()),
                 new EquatableArray<string>([
                     x.Key.Name,

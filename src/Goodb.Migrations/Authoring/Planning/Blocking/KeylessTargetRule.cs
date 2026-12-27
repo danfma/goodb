@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.Migrations.Authoring.Matching;
+using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
@@ -34,12 +35,17 @@ internal static class KeylessTargetRule
         ReplayedSchema replayed,
         string module,
         string entity
-    ) =>
-        match
-            .Pairs.Select(x => x.Target)
-            .Concat(match.NewEntities)
-            .FirstOrDefault(x => x.Module == module && x.Name == entity)
-            is { } target
+    )
+    {
+        var meant = QualifiedEntityName.Meant(module, entity);
+
+        return
+            match
+                .Pairs.Select(x => x.Target)
+                .Concat(match.NewEntities)
+                .FirstOrDefault(x => x.QualifiedName == meant)
+                is { } target
             ? EntityColumns.HasIdentity(target.Model)
-            : replayed.HasKey(module, entity);
+            : replayed.HasKey(meant.Module, meant.Entity);
+    }
 }

@@ -6,6 +6,12 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// <summary>Something of a database that has a statement of its own: an index, a trigger or a view.</summary>
 internal sealed record SqliteObject(string Type, string Name, string Sql);
 
+/// <summary>A column as a SQLite database declares it.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Type">Its declared type, which may be empty.</param>
+/// <param name="IsFilled">Whether it has a default, or is the <c>rowid</c> of its table.</param>
+internal sealed record SqliteDeclaredColumn(string Name, string Type, bool IsFilled);
+
 /// <summary>What a SQLite database says it holds, asked through a session.</summary>
 internal sealed class SqliteCatalog(IDbSession session)
 {
@@ -27,6 +33,26 @@ internal sealed class SqliteCatalog(IDbSession session)
         string table,
         CancellationToken cancellationToken
     ) => TextsAsync("SELECT name FROM pragma_table_xinfo(@p1, 'main')", cancellationToken, table);
+
+    /// <summary>The columns of a table or view, with what each one is declared as.</summary>
+    public ValueTask<List<SqliteDeclaredColumn>> DeclaredColumnsAsync(
+        string table,
+        CancellationToken cancellationToken
+    ) =>
+        RowsAsync(
+            // A column is filled by a default, by the row id, or by the expression that generates it (hidden 2 and 3).
+            "SELECT name, type, (dflt_value IS NOT NULL OR hidden IN (2, 3) "
+                + "OR (pk = 1 AND upper(type) = 'INTEGER' "
+                + "AND (SELECT count(*) FROM pragma_table_xinfo(@p1, 'main') WHERE pk > 0) = 1)) "
+                + "FROM pragma_table_xinfo(@p1, 'main')",
+            static x => new SqliteDeclaredColumn(
+                x.GetValue<string>(0),
+                x.GetValue<string>(1),
+                x.GetValue<long>(2) != 0
+            ),
+            cancellationToken,
+            table
+        );
 
     /// <summary>The indexes and triggers of a table that have a statement; those of its constraints have none.</summary>
     public ValueTask<List<SqliteObject>> AttachedAsync(

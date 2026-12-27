@@ -73,6 +73,17 @@ internal interface IDatabaseEvolution
     /// Takes it that the database has what these tables say, as after SQL that a person wrote for a <c>declare</c>.
     /// </summary>
     void TakeAsMade(SchemaState state, IReadOnlyList<PhysicalTable> tables);
+
+    /// <summary>
+    /// Takes it that the database has that table as it is, which a statement says without making anything (049). What
+    /// is put off of the other tables stays.
+    /// </summary>
+    void TakeAsStated(PhysicalTable table);
+
+    /// <summary>
+    /// Takes the table of that entity out of those of the project, without dropping it: it is of another one (049).
+    /// </summary>
+    void Forget(int entity);
 }
 
 /// <summary>The changes of one unit, in the order they run, or why there is no SQL for one of them.</summary>

@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -114,10 +115,10 @@ internal sealed class ProjectEntities
                 _repeated[(schema.ModuleName, entity.Name)] = Declared(entity);
             }
 
-            // A list reaches the entities of its own file alone, those declared before among them.
+            // The lists of a file count the elements that they reach, in the file and in those that it refers to.
             foreach (var kept in ListPosition.ByElement(schema.Reachable))
             {
-                Keep(schema.ModuleName, kept.Key, kept.Value);
+                Keep(kept.Key.Module ?? schema.ModuleName, kept.Key.Name, kept.Value);
             }
         }
     }
@@ -141,11 +142,22 @@ internal sealed class ProjectEntities
     /// The entity with a table that the module means by the name: its own, or the only one of the name; null when it
     /// means none, or more than one.
     /// </summary>
-    public ProjectEntity? Meant(string name, string module) =>
-        Named(name) is not { } byModule ? null
-        : byModule.TryGetValue(module, out var own) ? own
-        : byModule.Count == 1 ? byModule.Values.First()
-        : null;
+    public ProjectEntity? Meant(string name, string module)
+    {
+        var written = QualifiedTypeName.Parse(name);
+
+        if (Named(written.Name) is not { } byModule)
+        {
+            return null;
+        }
+
+        if (byModule.TryGetValue(written.Module ?? module, out var declared))
+        {
+            return declared;
+        }
+
+        return written.Module is null && byModule.Count == 1 ? byModule.Values.First() : null;
+    }
 
     /// <summary>The entities with a table that the module can name: those that each name means to it.</summary>
     public IEnumerable<ProjectEntity> VisibleFrom(string module) =>

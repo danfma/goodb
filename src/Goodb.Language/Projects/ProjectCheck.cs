@@ -119,7 +119,13 @@ internal static class ProjectCheck
                 (module, name) =>
                     entities.Functions.Find(module, name) is { } function
                         ? new FunctionPlace(function.Location, ModuleOf(function, schemas))
-                        : null
+                        : null,
+                module =>
+                    schemas
+                        .Where(x => x.ModuleName == module && x.ModuleLocation is not null)
+                        .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+                        .Select(x => x.ModuleLocation)
+                        .FirstOrDefault()
             );
         }
 
@@ -182,31 +188,49 @@ internal static class ProjectCheck
         // 035: an alias serves every file of its module, so the names are read from all files before any file is.
         var names = ProjectNames.Resolve(declarations);
 
+        var shared = ProjectDeclarations.Of([
+            .. files.Select(
+                (x, i) => new DeclaringFile(x.Path, x.Text, declarations[i], names.Of(x.Path))
+            ),
+        ]);
+
         List<ParsedFile> parsed =
         [
-            .. files.Select(x =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
+            .. files.Select(
+                (x, i) =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
 
-                var module = names.Of(x.Path);
+                    var module = names.Of(x.Path);
 
-                var said = index?.Wants(x.Path) is true
-                    ? new ParserNames(
-                        index,
+                    var said = index?.Wants(x.Path) is true
+                        ? new ParserNames(
+                            index,
+                            x.Path,
+                            declarations.First(d => d.FilePath == x.Path).ModuleName
+                        )
+                        : null;
+
+                    return new ParsedFile(
                         x.Path,
-                        declarations.First(d => d.FilePath == x.Path).ModuleName
-                    )
-                    : null;
-
-                return new ParsedFile(
-                    x.Path,
-                    SchemaReader.ReadBesideUnits(x.Path, x.Text, settings.Naming, module, said),
-                    UnitParser.Parse(x.Path, x.Text, module.Module, said)
-                );
-            }),
+                        SchemaReader.ReadBesideUnits(
+                            x.Path,
+                            x.Text,
+                            settings.Naming,
+                            module,
+                            shared.ImportsOf(declarations[i], module.Module),
+                            said
+                        ),
+                        UnitParser.Parse(x.Path, x.Text, module.Module, said)
+                    );
+                }
+            ),
         ];
 
-        return (parsed, declarations);
+        // 049: the references are followed over the files once all of them are read.
+        var linked = SchemaLinker.Link([.. parsed.Select(x => x.Schema)], settings.Naming);
+
+        return ([.. parsed.Select((x, i) => x with { Schema = linked[i] })], declarations);
     }
 
     // The names that the units and the entities of a namespace give to types and methods.

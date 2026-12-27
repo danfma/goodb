@@ -32,11 +32,11 @@ internal static class FunctionItems
     public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>
         subject
             .Entities.Functions.OutsideOf(subject.Module)
-            .Select(x => new Completion(x.Module + "::" + x.Function.Name, CompletionKind.Function)
+            .Select(x => new Completion(x.Module + "." + x.Function.Name, CompletionKind.Function)
             {
                 Detail = SignatureOf(x.Function),
                 Documentation = subject.CommentOf(x.Function.Location),
-                Snippet = x.Module + "::" + x.Function.Name + "($0)",
+                Snippet = x.Module + "." + x.Function.Name + "($0)",
             });
 
     // The function of the library of the language, which a value may call wherever it stands in a unit.

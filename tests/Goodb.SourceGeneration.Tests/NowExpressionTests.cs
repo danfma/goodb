@@ -54,7 +54,8 @@ public sealed class NowExpressionTests
     [Arguments("m.title == std::now()", "ORM065", "DateTime")]
     [Arguments("m.wall < std::now()", "ORM048", "std::now()")]
     [Arguments("m.at < std::today()", "ORM065", "the only function is std::now()")]
-    [Arguments("m.at < app::now()", "ORM372", "the clock is std::now()")]
+    [Arguments("m.at < app::now()", "ORM105", "'app.now'")]
+    [Arguments("m.at < app.now()", "ORM372", "the clock is std::now()")]
     [Arguments("m.at < std::now() + 1", "ORM065", "two numbers")]
     [Arguments("std::now() > \"2024-01-01T00:00:00Z\"", "ORM071", "reads no member")]
     [Arguments("m.at in [std::now()]", "ORM001", "holds literals")]
@@ -71,8 +72,8 @@ public sealed class NowExpressionTests
 
     // An assignment holds a function to the same name as a condition does.
     [Test]
-    [Arguments("m.at = app::now()", "ORM372", "'app::now', which is not declared")]
-    [Arguments("m.seen = app::today()", "ORM372", "'app::today', which is not declared")]
+    [Arguments("m.at = app.now()", "ORM372", "'app.now', which is not declared")]
+    [Arguments("m.seen = app.today()", "ORM372", "'app.today', which is not declared")]
     [Arguments("m.at = std::today()", "ORM065", "'std::today()' does not exist")]
     public async Task An_assignment_takes_no_function_of_another_library(
         string assignment,
@@ -134,7 +135,7 @@ public sealed class NowExpressionTests
 
     [Test]
     [Arguments("m.at = ", "std::today()", "ORM065")]
-    [Arguments("m.at = ", "app::now()", "ORM372")]
+    [Arguments("m.at = ", "app.now()", "ORM372")]
     [Arguments("m.title = ", "std::today()", "ORM065")]
     [Arguments("m.wall = ", "std::now()", "ORM049")]
     [Arguments("m.day = ", "std::now()", "ORM058")]

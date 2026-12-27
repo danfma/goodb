@@ -22,6 +22,19 @@ internal static class PolicyRules
             return [];
         }
 
+        // A policy is made on the table, which this project does not alter (049).
+        if (entity.IsExternal)
+        {
+            return
+            [
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.PolicyOnExternalEntity,
+                    entity.Policies[0].Location,
+                    new EquatableArray<string>([entity.Name])
+                ),
+            ];
+        }
+
         var members = EntityColumns.ConstraintMembers(entity, referred, convention);
         var problems = new List<DiagnosticInfo>();
 

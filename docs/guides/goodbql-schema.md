@@ -33,9 +33,61 @@ Two modules may declare entities of the same name. A name then means the entity 
 
 - A query, a mutation and each of its `with` bindings read the entity of their file's `module`.
 - A file declares its module first (`ORM095`).
-- A reference points to the entity of its own module. A reference reaches only entities declared in the same file (`ORM002`).
-- A unit whose module has no entity of that name gets the entity of the one module that declares it. When several do, the build
-  fails (`ORM043`) and names them: write the unit in the module whose entity it means.
+- A reference, `extending`, the type of a parameter and the entity of a unit all follow one rule, below.
+
+### Names Across Files And Modules
+
+No file is ever named. A name of an entity, a trait, an abstract entity, a scalar or an alias is looked for:
+
+1. in the module of the file, over all its files;
+2. otherwise in the whole project, where only one declaration may have it.
+
+When more than one declaration outside of the module has the name, the build fails (`ORM043`): write `module.Name`, which
+means that declaration and no other. `module.Name` is read wherever such a name is: the type of a member, the element of a
+collection, `extending`, `alias Name = module.Type;`, the type of a parameter, `from x in module.Entity`, `join`,
+`insert`, `update` and `delete`.
+
+```goql
+module academic;
+
+entity Menu {
+  id: Uuid @primary;
+  class_group: ClassGroup;        # an entity of another file, found by its name
+  operator: platform.Operator;    # the module is written only where it says more
+}
+```
+
+In `from x in c.orders`, `c` is the alias of a row before it is a module. A unit with an alias of the name of a module that
+it also writes as a module is `ORM434`: rename the alias. A function has no lookup over the project: one of another module
+is always written `module.name(…)`.
+
+References between modules make foreign keys between their schemas on PostgreSQL; on SQLite the tables are
+`"module.table"`. Modules may refer to each other.
+
+## External Entities
+
+`external entity` maps a table that this project does not own: that of another project over the same database, whose owner
+declares it `entity`, or of nobody here.
+
+```goql
+module platform;
+
+@table("operators")
+external entity Operator {
+  id: Uuid @primary;
+  name: String;
+}
+```
+
+- It is queried and written as any entity, and a reference to it makes a foreign key.
+- It is never created, altered or dropped: not by `EnsureCreated`, not by a migration.
+- Declare only the members you need. An `insert` that leaves out a required column of the table is refused by the database,
+  not by the build.
+- `external` stands before `entity`, after the annotations. It does not go with `abstract entity` or `trait` (`ORM430`), and
+  nothing extends an external entity (`ORM431`).
+- It takes no `@postgres::policy`, its own or inherited (`ORM433`): row level security of the table is its owner's.
+- One project may not declare an entity of one name both ways (`ORM432`).
+- See [migrations](migrations.md#external-entities) for what `apply` looks for in the database.
 
 ## Entity
 

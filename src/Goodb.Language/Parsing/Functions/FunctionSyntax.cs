@@ -265,20 +265,55 @@ internal sealed class FunctionSyntax
                 Refuse(location, $"{what} is a collection, whose values take no '?'");
             }
 
-            return collection is null ? null : Resolved(collection.ToTypeReference());
+            if (collection is null)
+            {
+                return null;
+            }
+
+            ReportAmbiguousType(collection.Element);
+
+            if (collection.Key is { } key)
+            {
+                ReportAmbiguousType(key);
+            }
+
+            return Resolved(collection.ToTypeReference());
         }
 
-        _tokens.Said?.Type(first);
-        _tokens.Advance();
-        var meaning = _names.Resolve(first.Text);
+        // With the module in front of it, where one is written (049).
+        var written = _tokens.AdvanceTypeName();
+        _tokens.Said?.Type(written);
+        ReportAmbiguousType(written);
+        var meaning = _names.Resolve(written.Text);
         _isBroken |= meaning is AliasMeaning.Broken;
 
         return meaning switch
         {
             AliasMeaning.OfType alias => new TypeReference(alias.Type),
             AliasMeaning.OfCollection alias => alias.Collection,
-            _ => new TypeReference(first.Text),
+            _ => new TypeReference(written.Text),
         };
+    }
+
+    // A type that several other modules declare under one name (049).
+    private void ReportAmbiguousType(Token written)
+    {
+        var ambiguous = _names.AmbiguousTypes.FirstOrDefault(x => x.Written == written.Text);
+
+        if (ambiguous is null)
+        {
+            return;
+        }
+
+        _isBroken = true;
+        _tokens.Report(
+            AmbiguousName.ToldOfType(
+                _tokens.LocationOf(written),
+                _function,
+                ambiguous.Written,
+                ambiguous.Modules
+            )
+        );
     }
 
     private TypeReference Resolved(TypeReference collection) =>
@@ -297,10 +332,17 @@ internal sealed class FunctionSyntax
         return meaning is AliasMeaning.OfType alias ? alias.Type : written;
     }
 
-    // What a broken 'alias' stands for is reported where it is declared.
+    // What a broken 'alias' stands for is reported where it is declared, and an ambiguous name where it is read.
     private bool IsReportedElsewhere(TypeReference written) =>
-        _names.Resolve(written.Name) is AliasMeaning.Broken
-        || (written.KeyType is { } key && _names.Resolve(key) is AliasMeaning.Broken);
+        IsAmbiguous(written.Name)
+        || _names.Resolve(written.Name) is AliasMeaning.Broken
+        || (
+            written.KeyType is { } key
+            && (IsAmbiguous(key) || _names.Resolve(key) is AliasMeaning.Broken)
+        );
+
+    private bool IsAmbiguous(string written) =>
+        _names.AmbiguousTypes.Any(x => x.Written == written);
 
     // The name of the type, after refusing one that a function cannot take or give.
     private string CheckedType(

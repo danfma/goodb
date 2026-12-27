@@ -62,6 +62,14 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
         _foreignKeys.Take(tables);
     }
 
+    public void TakeAsStated(PhysicalTable table)
+    {
+        _schemas.Take(table);
+        _foreignKeys.Take(table);
+    }
+
+    public void Forget(int entity) => _foreignKeys.Forget(entity);
+
     // The tables with the constraints that PostgreSQL has of those they are declared with.
     private static IReadOnlyList<PhysicalTable> Kept(IReadOnlyList<PhysicalTable> tables) =>
         [

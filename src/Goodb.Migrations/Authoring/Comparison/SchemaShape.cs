@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Comparison;
@@ -15,12 +16,21 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
-    public EntityShape? Entity(string module, string name) =>
-        Module(module)?.Entities.FirstOrDefault(x => x.Name == name);
+    /// <summary>The entity of a name as it is written in <paramref name="module"/>.</summary>
+    public EntityShape? Entity(string module, string written)
+    {
+        var name = QualifiedEntityName.Meant(module, written);
+
+        return Module(name.Module)?.Entities.FirstOrDefault(x => x.Name == name.Entity);
+    }
 
     /// <summary>The shape of models that passed the rules of a schema: those of a project, or a replayed schema.</summary>
     public static SchemaShape Of(IEnumerable<SchemaModel> modules, NamingConvention convention) =>
-        new([.. modules.Select(x => ModuleShape.Of(x, convention))]);
+        new([
+            .. SchemaLinker
+                .Link([.. modules], convention)
+                .Select(x => ModuleShape.Of(x, convention)),
+        ]);
 }
 
 /// <summary>A module and its entities.</summary>
@@ -44,10 +54,12 @@ internal sealed record ModuleShape(
     /// <summary>Its functions of the database (066).</summary>
     public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
 
+    /// <param name="module">A module that is linked to the others (049).</param>
+    /// <param name="convention">The naming convention.</param>
     public static ModuleShape Of(SchemaModel module, NamingConvention convention)
     {
         var schema = EntityTables.SchemaOf(module, convention);
-        var targets = ReferenceTargets.Of(module.Entities);
+        var targets = ReferenceTargets.Of(module.Reachable);
 
         return new ModuleShape(
             module.ModuleName,

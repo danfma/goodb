@@ -86,7 +86,7 @@ internal static class EntityShapes
         return new MemberShape(
             name,
             column.Name,
-            reference?.TargetEntity ?? property!.DslType,
+            reference is null ? property!.DslType : reference.TargetWrittenIn(entity.Module),
             reference is not null,
             !column.NotNull,
             column.Default,

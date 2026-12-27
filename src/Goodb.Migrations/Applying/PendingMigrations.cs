@@ -1,3 +1,5 @@
+using Goodb.Migrations.Translation;
+
 namespace Goodb.Migrations.Applying;
 
 /// <summary>What runs on a database with a given history.</summary>
@@ -20,4 +22,11 @@ internal interface IMigrationSource
     /// The history, in the order the database got it, each row agreeing with its migration.
     /// </param>
     PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records);
+
+    /// <summary>
+    /// The tables of the external entities (049), which the database has to have before these migrations run. One that
+    /// the migrations themselves make, and declare external afterwards, is not among them.
+    /// </summary>
+    /// <param name="pending">The migrations that are about to run.</param>
+    IReadOnlyList<PhysicalTable> ExternalTablesBefore(IReadOnlyList<PreparedMigration> pending);
 }

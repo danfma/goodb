@@ -1,0 +1,5 @@
+module platform;
+
+entity Operator {
+  id: Uuid @primary;
+}

@@ -1,0 +1,9 @@
+module app;
+
+external entity Operator {
+  id: Uuid @primary;
+}
+
+entity Agent extending Operator {
+  name: String;
+}

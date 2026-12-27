@@ -33,7 +33,8 @@ internal sealed class ExpressionParser(
     ParserNames? said = null,
     string checkedBy = "'@check'",
     AskedCursor? cursor = null,
-    bool conditionReadsSession = false
+    bool conditionReadsSession = false,
+    ModuleQualifications? qualifications = null
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -865,6 +866,21 @@ internal sealed class ExpressionParser(
 
         if (library.Text != NativeFunction.Now.Library)
         {
+            // A function of a module takes the point, as its entities do (049).
+            if (qualifications?.IsModule(library.Text) is true)
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.RemovedDeclarationSyntax,
+                        TokenLocation.Between(filePath, library, Current),
+                        new EquatableArray<string>([
+                            $"'{library.Text}::{Current.Text}'",
+                            $"'{library.Text}.{Current.Text}'",
+                        ])
+                    )
+                );
+            }
+
             return ParseDatabaseCall(library, library);
         }
 
@@ -1023,6 +1039,16 @@ internal sealed class ExpressionParser(
         && tokens[Position + 2].Kind == TokenKind.Identifier
         && (Position + 3 >= tokens.Count || tokens[Position + 3].Kind != TokenKind.LeftParen);
 
+    // 'module.name(' where the module is no name of the unit: a method follows a row, a 'let' or the parameter of a lambda.
+    private bool NamesFunctionOfModule(Token first) =>
+        !inCheck
+        && Next.Kind == TokenKind.Dot
+        && qualifications?.IsModule(first.Text) is true
+        && names?.Find(first.Text) is null
+        && !parameterNames.Contains(first.Text)
+        && tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Kind == TokenKind.Identifier
+        && tokens[System.Math.Min(Position + 3, tokens.Count - 1)].Kind == TokenKind.LeftParen;
+
     private Expression? ParseWordOrName()
     {
         var first = Current;
@@ -1062,6 +1088,14 @@ internal sealed class ExpressionParser(
             {
                 return RefuseFunction();
             }
+        }
+
+        if (NamesFunctionOfModule(first))
+        {
+            qualifications!.Qualifies(first.Text);
+            Position += 2; // the module and '.'
+
+            return ParseDatabaseCall(library: first, first);
         }
 
         if (Next.Kind is not (TokenKind.Dot or TokenKind.QuestionDot))

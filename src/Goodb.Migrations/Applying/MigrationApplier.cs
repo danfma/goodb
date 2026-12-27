@@ -87,7 +87,7 @@ internal sealed class MigrationApplier(
             onWarning?.Invoke(warning);
         }
 
-        var lacking = await LackingAsync(database, held.Session, pending, cancellationToken)
+        var lacking = await LackingAsync(source, held.Session, pending, cancellationToken)
             .ConfigureAwait(false);
 
         if (lacking is not null)
@@ -178,27 +178,46 @@ internal sealed class MigrationApplier(
             .ConfigureAwait(false);
     }
 
-    // What the database lacks for the pending migrations, asked before the first of them runs (043).
+    // What the database lacks for the pending migrations, asked before the first of them runs (043, 049).
     private static async ValueTask<MigrationRefusal?> LackingAsync(
-        IMigrationDatabase database,
+        IMigrationSource source,
         IDbSession session,
         IReadOnlyList<PreparedMigration> pending,
         CancellationToken cancellationToken
     )
     {
+        var database = source.Sequence.Database;
+
         try
         {
-            return await database
-                .RefusalBeforeAsync(session, pending, cancellationToken)
+            var external = await ExternalTableCheck
+                .RefusalAsync(
+                    database.TablesOf(session),
+                    source.ExternalTablesBefore(pending),
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
+
+            if (external is not null)
+            {
+                return external with { Message = external.Message + "\nNothing was applied." };
+            }
+
+            return pending.Count == 0
+                ? null
+                : await database
+                    .RefusalBeforeAsync(session, pending, cancellationToken)
+                    .ConfigureAwait(false);
         }
         catch (DbException failure)
         {
-            return MigrationRefusal.NotApplied(
-                pending[0],
-                $"The database could not be asked about what the migrations need: {failure.Message}",
-                []
-            );
+            var problem =
+                $"The database could not be asked about what the migrations need: {failure.Message}";
+
+            // With nothing pending, the external tables alone were asked for.
+            return pending.Count == 0
+                ? MigrationRefusal.Of(DiagnosticDescriptors.ExternalTableDiffers, problem)
+                : MigrationRefusal.NotApplied(pending[0], problem, []);
         }
     }
 }

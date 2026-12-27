@@ -167,7 +167,7 @@ public sealed class FunctionCallTests
 
     [Test]
     [Arguments("missing(e.name)", "'missing'")]
-    [Arguments("other::fold(e.name)", "'other::fold'")]
+    [Arguments("other::fold(e.name)", "'other.fold'")]
     [Arguments("now()", "std::now")]
     public async Task A_call_of_a_function_that_is_not_declared_is_reported(
         string call,

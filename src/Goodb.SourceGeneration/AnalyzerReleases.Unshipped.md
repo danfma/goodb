@@ -212,5 +212,12 @@ ORM501  | GoodbQL | Error    | SQL of a check is a text
 ORM502  | GoodbQL | Error    | SQL check without a name
 ORM503  | GoodbQL | Error    | SQL that leaves its parentheses
 ORM504  | GoodbQL | Error    | SQL check on a scalar
+ORM430  | GoodbQL | Error    | 'external' without an entity
+ORM431  | GoodbQL | Error    | Extending an external entity
+ORM432  | GoodbQL | Error    | Managed and external under one name
+ORM433  | GoodbQL | Error    | Policy on an external entity
+ORM434  | GoodbQL | Error    | Alias with the name of a module
+ORM435  | GoodbQL | Error    | Extending that leads back to itself
+ORM436  | GoodbQL | Error    | External table that differs from its declaration
 ORM525  | GoodbQL | Error    | Argument of a default that is no literal
 ORM526  | GoodbQL | Error    | Conflict over a key that a function fills

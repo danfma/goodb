@@ -87,7 +87,7 @@ internal sealed class DatabaseCallTranslator(
         var elsewhere = site.Functions.ModulesDeclaring(call.Name);
 
         var advice =
-            elsewhere.Count > 0 ? $"; write '{elsewhere[0]}::{call.Name}(…)'"
+            elsewhere.Count > 0 ? $"; write '{elsewhere[0]}.{call.Name}(…)'"
             : call.Name == NativeFunction.Now.Name ? $"; the clock is {NativeFunction.Now.Call}"
             : string.Empty;
 

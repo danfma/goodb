@@ -148,11 +148,11 @@ index of names as the tokens: the name at the position, or else the one that end
 - **What no file declares is not offered.** The type after `into` is of C#, and the name of an extension is the
   database's.
 - **The rules of the language hold.** A member of a key is not typed by an entity that leads back to it through keys, and
-  a shared part is one that the rules of the tables take. A member is typed by an entity of its own file alone, one that has a key; a
+  a shared part is one that the rules of the tables take. A member is typed by an entity of any file (049), one that has a key; a
   parameter by an entity with a composite key alone. A constraint is offered on the types that it applies to. A reference
   in a shape comes with its key (`buyer: { id }`) unless what is taken of it is written. After `from`, the result of a
-  query is a name or a projection, so no function is offered there. Scalars, traits and abstract entities are those of the
-  file, and functions of other modules are written `module::name`.
+  query is a name or a projection, so no function is offered there. Scalars, traits and abstract entities offered to a member
+  are those of its file, and functions of other modules are written `module.name` (049).
 - **What is offered is accepted**: put in the place of the cursor, an item brings no error about its own name. What is
   still to be written may: the arguments of a function or an annotation, the types of a collection.
 

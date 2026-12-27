@@ -28,7 +28,7 @@ internal static class ForeignKeys
             var target =
                 targets.Target(reference)
                 ?? throw new System.InvalidOperationException(
-                    $"'{entity.Name}.{reference.Name}' refers to '{reference.TargetEntity}', which has no table in its module."
+                    $"'{entity.Name}.{reference.Name}' refers to '{reference.TargetEntity}', which has no table."
                 );
 
             if (targets.KeyOf(target, convention).Problem != KeyProblem.None)
@@ -46,7 +46,14 @@ internal static class ForeignKeys
                     new EquatableArray<ForeignKeyColumn>([
                         .. columns.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
                     ]),
-                    EntityTables.Of(target, schema, convention)
+                    EntityTables.Of(
+                        target,
+                        // One of another module is in the schema of that module (049).
+                        target.Module == entity.Module
+                            ? schema
+                            : EntityTables.SchemaOf(target, schema, convention),
+                        convention
+                    )
                 )
             );
         }

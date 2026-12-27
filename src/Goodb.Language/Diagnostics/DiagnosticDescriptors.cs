@@ -400,7 +400,27 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor AmbiguousEntity = new(
         id: "ORM043",
         title: "Entity name declared by more than one module",
-        messageFormat: "'{0}' targets the entity '{1}', which is declared in more than one module ({2}); write the unit in the module whose entity it means",
+        messageFormat: "'{0}' targets the entity '{1}', which is declared in more than one module ({2}); write the module in front of it, as '{3}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A type of values is named that the module does not declare and several other modules do (049).</summary>
+    public static readonly DiagnosticDescriptor AmbiguousType = new(
+        id: "ORM043",
+        title: "Type name declared by more than one module",
+        messageFormat: "'{0}' names the type '{1}', which is declared in more than one module ({2}); write the module in front of it, as '{3}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A name that files of one module declare differently, written where neither declares it (049).</summary>
+    public static readonly DiagnosticDescriptor DivergentDeclaration = new(
+        id: "ORM043",
+        title: "Name declared differently by files of a module",
+        messageFormat: "'{0}' names '{1}', which files of module '{2}' declare differently; declare it once, or in the file that writes it",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2217,11 +2237,81 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM430 — 'external' without an entity.</summary>
+    public static readonly DiagnosticDescriptor ExternalWithoutEntity = new(
+        id: "ORM430",
+        title: "'external' without an entity",
+        messageFormat: "'external' stands before 'entity' alone: {0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>An argument of the call of a <c>@default</c> is no literal (066).</summary>
     public static readonly DiagnosticDescriptor DefaultCallArgument = new(
         id: "ORM525",
         title: "Argument of a default that is no literal",
         messageFormat: "'@default' calls '{0}' with literals alone, a text, a number, 'true' or 'false': no member of the row, no session value and no other call",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM431 — Extending an external entity.</summary>
+    public static readonly DiagnosticDescriptor ExtendingExternal = new(
+        id: "ORM431",
+        title: "Extending an external entity",
+        messageFormat: "'{0}' extends '{1}', which is external: its table is of another project, and it is no template",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM432 — Managed and external under one name.</summary>
+    public static readonly DiagnosticDescriptor ExternalAndManaged = new(
+        id: "ORM432",
+        title: "Managed and external under one name",
+        messageFormat: "Entity '{0}' of module '{1}' is declared both as 'entity' and as 'external entity' ({2}); a project manages a table or it does not",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM433 — A policy on an external entity.</summary>
+    public static readonly DiagnosticDescriptor PolicyOnExternalEntity = new(
+        id: "ORM433",
+        title: "Policy on an external entity",
+        messageFormat: "'{0}' is external and takes no policy, its own or inherited: a policy is made on the table, which this project does not alter",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM434 — Alias with the name of a module.</summary>
+    public static readonly DiagnosticDescriptor AliasNamedAsModule = new(
+        id: "ORM434",
+        title: "Alias with the name of a module",
+        messageFormat: "'{0}' is an alias, and the unit writes the module '{0}' in front of a name; rename the alias",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM435 — Extending that leads back to itself.</summary>
+    public static readonly DiagnosticDescriptor CircularExtending = new(
+        id: "ORM435",
+        title: "Extending that leads back to itself",
+        messageFormat: "'{0}' extends itself, through {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM436 — External table that differs from its declaration.</summary>
+    public static readonly DiagnosticDescriptor ExternalTableDiffers = new(
+        id: "ORM436",
+        title: "External table that differs from its declaration",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

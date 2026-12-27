@@ -155,7 +155,8 @@ internal static class Agreement
                 foreach (var x in entity.References)
                 {
                     var column = x.NameOverride ?? x.Name + "_id";
-                    yield return $"entity column {of}.{x.Name} {column} -> {module.ModuleName}.{x.TargetEntity}";
+                    var target = QualifiedEntityName.Meant(module.ModuleName, x.TargetEntity);
+                    yield return $"entity column {of}.{x.Name} {column} -> {target}";
                 }
             }
         }

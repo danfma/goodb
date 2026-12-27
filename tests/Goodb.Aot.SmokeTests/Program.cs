@@ -13,6 +13,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Sessions;
 using Goodb.Aot.SmokeTests;
+using Goodb.Aot.SmokeTests.Schema.Places;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -147,6 +148,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             items,
             "key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
         )
+        && Matches(provider, "places", await Places(session), "crossed/crossed/1")
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "bytes", await Files(session), "00FF00/- /- found:1 00FF00")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
@@ -298,6 +300,24 @@ static async Task<string> Items(ISessionFactory factory)
 }
 
 // An upsert of each kind, on a new row and on an existing one.
+static async Task<string> Places(ISession session)
+{
+    var id = Guid.NewGuid();
+    await session.OpenPlace(id, "crossed", Guid.NewGuid());
+
+    var read = new StringBuilder();
+
+    await foreach (var place in session.Place(id))
+    {
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $"{place.Name}/{place.Kept.Name}/{place.Kept.Quantity}"
+        );
+    }
+
+    return read.ToString();
+}
+
 static async Task<string> Upserts(ISession session)
 {
     var name = $"tally-{Guid.NewGuid()}";

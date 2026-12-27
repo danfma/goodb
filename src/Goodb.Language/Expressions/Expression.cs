@@ -527,7 +527,10 @@ internal sealed record FunctionExpression(
 ) : Expression(Location)
 {
     /// <summary>The name as it is written.</summary>
-    public string Written => Library is null ? Name : Library + "::" + Name;
+    public string Written =>
+        Library is null ? Name
+        : IsOfTheDatabase ? Library + "." + Name
+        : Library + "::" + Name;
 
     /// <summary>Whether it calls a function of the database (042), and none of the library of the language.</summary>
     public bool IsOfTheDatabase => Library != NativeFunction.Now.Library;

@@ -114,8 +114,9 @@ module.exports = grammar(goodbql, {
 
     drop_function: $ => seq('drop', 'function', field('name', $.identifier), $._end),
 
+    // `create`, or `external` and `adopt` of a table that the migrations do not make (049).
     create_entity: $ => seq(
-      'create',
+      choice('create', 'external', 'adopt'),
       optional($._annotations),
       'entity',
       $.entity_name,

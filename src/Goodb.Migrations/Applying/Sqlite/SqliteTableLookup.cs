@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.Sqlite;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying.Sqlite;
@@ -81,6 +82,60 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
         }
 
         return new TableFindings(missing, notes);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var name = SqliteRenderer.TableName(table.Table);
+        var quoted = Renderer.Quote(name);
+        var entity = table.Declared.Entity;
+
+        var there = (
+            await _catalog.DeclaredColumnsAsync(name, cancellationToken).ConfigureAwait(false)
+        ).ToDictionary(x => x.Name, SqliteNameComparer.Instance);
+
+        // A table has a column at least.
+        if (there.Count == 0)
+        {
+            return [$"table {quoted}, of the external entity {entity}"];
+        }
+
+        return
+        [
+            .. table
+                .Columns.Select(x => DifferenceOf(x.Definition, there, quoted))
+                .OfType<string>()
+                .Select(x => $"{x} (external entity {entity})"),
+        ];
+    }
+
+    private static string? DifferenceOf(
+        ColumnDef column,
+        Dictionary<string, SqliteDeclaredColumn> there,
+        string table
+    )
+    {
+        var name = $"column \"{column.Name}\" of {table}";
+
+        if (!there.TryGetValue(column.Name, out var found))
+        {
+            return name;
+        }
+
+        var declared = Renderer.TypeName(column.DslType);
+
+        if (SqliteAffinities.Of(found.Type) != SqliteAffinities.Of(declared))
+        {
+            return $"{name} is {found.Type}, and the declared type is {declared}";
+        }
+
+        var isFilled = column.Default is null && !column.IsGenerated || found.IsFilled;
+
+        return isFilled ? null : $"{name} has no default, and the declaration says it has one";
     }
 
     // Those that a kept column still has, which nothing removes by itself.

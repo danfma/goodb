@@ -36,4 +36,105 @@ public sealed class SchemaCacheabilityTests
             await Assert.That(allCached).IsTrue();
         }
     }
+
+    // 049: what a file takes of another is what changes it: a comment or a unit of one does not parse the other again.
+    [Test]
+    public async Task Two_files_that_refer_to_each_other_are_read_again_each_for_its_own_change()
+    {
+        const string academic =
+            "module academic;\nentity Menu { id: Int @primary; operator: platform.Operator; }";
+
+        const string platform =
+            "module platform;\nentity Operator { id: Int @primary; menus: Set<academic.Menu>; }";
+
+        var compilation = CSharpCompilation.Create("Tests");
+        var first = new TestAdditionalText("schema/academic.goql", academic);
+
+        var driver = GeneratorTestHarness.CreateDriver(
+            first,
+            new TestAdditionalText("schema/platform.goql", platform)
+        );
+
+        driver = driver.RunGenerators(compilation);
+
+        driver = driver.ReplaceAdditionalText(
+            first,
+            new TestAdditionalText(
+                "schema/academic.goql",
+                academic + "\n# said again\nquery menus() { from m in Menu select m }"
+            )
+        );
+
+        driver = driver.RunGenerators(compilation);
+
+        var result = driver.GetRunResult();
+
+        var parsed = result
+            .Results[0]
+            .TrackedSteps["ParseSchema"]
+            .SelectMany(step => step.Outputs)
+            .Select(output => output.Reason)
+            .ToList();
+
+        var sources = result
+            .Results[0]
+            .TrackedSteps["FirstDeclarations"]
+            .SelectMany(step => step.Outputs)
+            .Select(output => output.Reason)
+            .ToList();
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        await Assert.That(parsed.Count(x => x == IncrementalStepRunReason.Modified)).IsEqualTo(0);
+
+        await Assert.That(sources.Count(x => x == IncrementalStepRunReason.Modified)).IsEqualTo(0);
+    }
+
+    // 049: what a file takes of an entity keeps no place of it, that of its policy included.
+    [Test]
+    public async Task A_line_that_moves_above_a_policy_of_a_reached_entity_reads_no_other_file_again()
+    {
+        const string academic =
+            "module academic;\nsession tenant: Int;\n"
+            + "entity Menu { id: Int @primary; operator: platform.Operator; }";
+
+        const string platform =
+            "module platform;\nsession tenant: Int;\n"
+            + "@postgres::policy(tenant == session::tenant)\n"
+            + "entity Operator { id: Int @primary; tenant: Int; }";
+
+        var compilation = CSharpCompilation.Create("Tests");
+        var second = new TestAdditionalText("schema/platform.goql", platform);
+
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText("schema/academic.goql", academic),
+            second
+        );
+
+        driver = driver.RunGenerators(compilation);
+        var before = LinkedFirst(driver);
+
+        driver = driver.ReplaceAdditionalText(
+            second,
+            new TestAdditionalText(
+                "schema/platform.goql",
+                platform.Replace("@postgres", "# moved\n@postgres")
+            )
+        );
+
+        driver = driver.RunGenerators(compilation);
+
+        await Assert.That(driver.GetRunResult().Diagnostics).IsEmpty();
+
+        // The model of the file that was not written again.
+        await Assert.That(LinkedFirst(driver)).IsEqualTo(before);
+    }
+
+    private static object LinkedFirst(GeneratorDriver driver) =>
+        (
+            (System.Collections.IEnumerable)
+                driver.GetRunResult().Results[0].TrackedSteps["LinkSchema"][0].Outputs[0].Value
+        )
+            .Cast<object>()
+            .First();
 }

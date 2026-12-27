@@ -99,7 +99,7 @@ public sealed class ReplayBindingTests
     [Test]
     public async Task A_new_entity_of_the_name_of_a_moved_target_is_not_taken_for_it()
     {
-        var said = Replayed.Said(
+        var state = Replayed.State(
             Users,
             """
             rename entity a.User to b.User;
@@ -109,8 +109,7 @@ public sealed class ReplayBindingTests
             """
         );
 
-        await Assert.That(said).StartsWith("ORM236 0002(4,");
-        await Assert.That(said).Contains("b.User");
+        await Assert.That(Replayed.Sql(state)).Contains("REFERENCES \"b\".\"user\"");
     }
 
     [Test]

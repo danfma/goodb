@@ -39,6 +39,9 @@ internal readonly record struct ParseResult(
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public IReadOnlyList<DatabaseExtension> Extensions { get; init; } = [];
 
+    /// <summary>The custom scalars that the file declares.</summary>
+    public IReadOnlyList<ScalarTypeModel> Scalars { get; init; } = [];
+
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
 }
@@ -57,6 +60,7 @@ internal sealed class SchemaParser
         Unknown,
         Entity,
         AbstractEntity,
+        ExternalEntity,
         Trait,
         Scalar,
         Alias,
@@ -68,6 +72,7 @@ internal sealed class SchemaParser
     [
         ("entity", "entity", DeclaredWord.Entity),
         ("abstract", "abstract entity", DeclaredWord.AbstractEntity),
+        ("external", "external entity", DeclaredWord.ExternalEntity),
         ("trait", "trait", DeclaredWord.Trait),
         ("scalar", "scalar", DeclaredWord.Scalar),
         ("alias", "alias", DeclaredWord.Alias),
@@ -97,6 +102,8 @@ internal sealed class SchemaParser
         System.StringComparer.Ordinal
     );
 
+    private readonly List<ScalarTypeModel> _declaredScalars = [];
+
     private readonly List<WaitingReport> _waiting = [];
 
     private readonly ModuleNames _names;
@@ -106,8 +113,10 @@ internal sealed class SchemaParser
     private readonly List<DatabaseFunction> _functions = [];
     private readonly List<DatabaseExtension> _extensions = [];
     private readonly EntityComposition _composition;
+    private readonly FileImports _imports;
     private readonly CollectionMemberReader _collections;
     private readonly ValueCollectionDeclaration _values;
+    private string _moduleName = ModuleNames.UnnamedModule;
     private string? _moduleSchema;
     private LocationInfo? _moduleLocation;
 
@@ -124,14 +133,22 @@ internal sealed class SchemaParser
         ConstraintAcceptance takes,
         EntityConstraintAcceptance takesOverEntity,
         ParserNames? said,
-        AskedCursor? cursor
+        AskedCursor? cursor,
+        FileImports imports
     )
     {
         _tokens = new TokenStream(filePath, text, _diagnostics, cursor: cursor) { Said = said };
         _names = names;
         _members = new MemberParser(_tokens, _scalars, names);
-        _composition = new EntityComposition(_tokens, names);
-        _values = new ValueCollectionDeclaration(_tokens, _scalars);
+        _composition = new EntityComposition(_tokens, names, imports);
+        _imports = imports;
+
+        foreach (var imported in imports.Scalars)
+        {
+            _scalars[imported.Written] = imported.Scalar;
+        }
+
+        _values = new ValueCollectionDeclaration(_tokens, _scalars, imports);
         _collections = new CollectionMemberReader(_tokens, names, _scalars, _brokenTypes);
         _takes = takes;
         _takesOverEntity = takesOverEntity;
@@ -140,6 +157,7 @@ internal sealed class SchemaParser
     private ParseResult ParseSchema()
     {
         var (moduleName, annotations) = ParseModuleClause();
+        _moduleName = moduleName;
         var entities = new List<EntityModel>();
 
         while (!_tokens.IsAtEnd)
@@ -149,6 +167,7 @@ internal sealed class SchemaParser
 
         RefuseDangling(annotations);
         ReportWhatWaitsForTheEntities(entities);
+        RefuseAmbiguousMembers(entities);
 
         return new ParseResult(
             moduleName,
@@ -161,8 +180,52 @@ internal sealed class SchemaParser
             ModuleLocation = _moduleLocation,
             Functions = _functions,
             Extensions = _extensions,
+            Scalars = _declaredScalars,
             Suggestions = _tokens.Suggestions,
         };
+    }
+
+    // A member of a type that several declarations of other files may be: which one decides what the member is.
+    private void RefuseAmbiguousMembers(List<EntityModel> entities)
+    {
+        for (var i = 0; i < entities.Count; i++)
+        {
+            var entity = entities[i];
+
+            entities[i] = entity with
+            {
+                References = new EquatableArray<ReferenceModel>([
+                    .. entity.References.Select(Refused),
+                ]),
+            };
+        }
+
+        ReferenceModel Refused(ReferenceModel reference)
+        {
+            var ambiguous = _imports.Ambiguous.FirstOrDefault(x =>
+                x.RefusesMembers
+                && (x.Written == reference.TargetEntity || x.Written == reference.KeyType)
+            );
+
+            if (ambiguous is null)
+            {
+                return reference;
+            }
+
+            _tokens.Report(
+                AmbiguousName.Told(
+                    reference.TargetLocation,
+                    reference.Name,
+                    ambiguous.Written,
+                    ambiguous.Modules
+                )
+            );
+
+            return reference with
+            {
+                IsAmbiguous = true,
+            };
+        }
     }
 
     // The module of the file, unnamed where it declares none, and the annotations in front of what follows.
@@ -316,6 +379,10 @@ internal sealed class SchemaParser
                 _tokens.Error("expected 'entity' after 'abstract'");
             }
         }
+        else if (declared == DeclaredWord.ExternalEntity)
+        {
+            ParseExternalEntity(annotations, entities);
+        }
         else if (declared == DeclaredWord.Trait)
         {
             AddEntity(ParseEntity(annotations, EntityKind.Trait), entities);
@@ -370,6 +437,31 @@ internal sealed class SchemaParser
         }
 
         return [];
+    }
+
+    // external := annotation* 'external' 'entity' …, which maps a table that this project does not manage (049).
+    private void ParseExternalEntity(List<Annotation> annotations, List<EntityModel> entities)
+    {
+        var word = _tokens.Advance(); // 'external'
+        ExpectAtCursor("entity");
+
+        if (_tokens.IsKeyword("entity"))
+        {
+            AddEntity(ParseEntity(annotations, EntityKind.Concrete, isExternal: true), entities);
+
+            return;
+        }
+
+        RefuseDangling(annotations);
+
+        _tokens.Report(
+            DiagnosticDescriptors.ExternalWithoutEntity,
+            _tokens.LocationOf(word),
+            "write 'external entity Name { … }'"
+        );
+
+        // What was meant to be external is left out, with whatever it holds.
+        SkipUnitDeclaration();
     }
 
     // Said once, whatever the body holds (037).
@@ -508,7 +600,11 @@ internal sealed class SchemaParser
     }
 
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' member* '}'
-    private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, EntityKind kind)
+    private EntityModel? ParseEntity(
+        IReadOnlyList<Annotation> annotations,
+        EntityKind kind,
+        bool isExternal = false
+    )
     {
         var word = _tokens.Advance().Text; // 'entity' or 'trait'
 
@@ -586,6 +682,8 @@ internal sealed class SchemaParser
         {
             LacksMembers = _brokenTypes.Count > brokenBefore || composed.LacksInheritedMembers,
             Policies = new EquatableArray<PolicyModel>([.. composed.Policies]),
+            Module = _moduleName,
+            IsExternal = isExternal,
         };
 
         var isDeclared = _composition.Declare(model);
@@ -624,8 +722,9 @@ internal sealed class SchemaParser
                 break;
             }
 
-            _tokens.Said?.Type(_tokens.Current);
-            var written = _tokens.Advance().Text;
+            var named = _tokens.AdvanceTypeName();
+            _tokens.Said?.Type(named);
+            var written = named.Text;
 
             var meaning = _brokenTypes.ResolveRecording(_names, written);
 
@@ -774,7 +873,7 @@ internal sealed class SchemaParser
             return [];
         }
 
-        var baseToken = _tokens.Advance();
+        var baseToken = _tokens.AdvanceTypeName();
         _tokens.Said?.Type(baseToken);
         var written = baseToken.Text;
         var brokenBefore = _brokenTypes.Count;
@@ -879,6 +978,8 @@ internal sealed class SchemaParser
                 : null,
         };
 
+        _declaredScalars.Add(_scalars[name]);
+
         return next;
     }
 
@@ -916,12 +1017,13 @@ internal sealed class SchemaParser
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
-            var meaning = _brokenTypes.ResolveRecording(_names, _tokens.Current.Text);
+            var written = _tokens.PeekTypeName();
+            var meaning = _brokenTypes.ResolveRecording(_names, written.Text);
 
             // An alias of a collection is read, and said, by the reader of collections.
             if (meaning is not AliasMeaning.OfCollection)
             {
-                _tokens.Said?.Type(_tokens.Current);
+                _tokens.Said?.Type(written);
             }
 
             if (meaning is AliasMeaning.Broken)
@@ -1353,6 +1455,7 @@ internal sealed class SchemaParser
     /// <param name="takesOverEntity">Whether an entity takes a constraint over its members.</param>
     /// <param name="said">What is told of the names that are read, if anything is.</param>
     /// <param name="cursor">Where a completion is asked for, if one is.</param>
+    /// <param name="imports">What the file takes from the other files.</param>
     public static ParseResult Parse(
         string filePath,
         string text,
@@ -1360,9 +1463,19 @@ internal sealed class SchemaParser
         ConstraintAcceptance takes,
         EntityConstraintAcceptance takesOverEntity,
         ParserNames? said = null,
-        AskedCursor? cursor = null
+        AskedCursor? cursor = null,
+        FileImports? imports = null
     ) =>
-        new SchemaParser(filePath, text, names, takes, takesOverEntity, said, cursor).ParseSchema();
+        new SchemaParser(
+            filePath,
+            text,
+            names,
+            takes,
+            takesOverEntity,
+            said,
+            cursor,
+            imports ?? FileImports.None
+        ).ParseSchema();
 
     // From the first of the annotations, which may stand in front, to what was read last.
     private TextSpan DeclarationSpan(Token name, IReadOnlyList<Annotation> annotations) =>

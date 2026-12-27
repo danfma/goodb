@@ -87,7 +87,7 @@ internal static class DeclarationText
                     : $"({string.Join(", ", reference.Shared.Select(x => $"{x.Part}: {x.Member}"))})";
 
             return new MemberText(
-                $"{member}: {reference.TargetEntity}{shared}{Mark(optional)}",
+                $"{member}: {reference.TargetWrittenIn(entity.Module)}{shared}{Mark(optional)}",
                 column
             );
         }

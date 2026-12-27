@@ -69,6 +69,10 @@ only, so it identifies nothing (`GoodbType.CanIdentify`); in a collection of a s
 **Feature 052 – Missing Values** (`specs/052-missing-values/spec.md`): `name: Type?` is a parameter that may be missing and
 `null` a value where one is assigned; `optional` (a filter left out) is another thing, and a `Type?` parameter is never compared.
 
+**Feature 049 – Module References** (`specs/049-module-references/spec.md`): a name is looked for in its module and then in
+the project (`module.Name` says which; `SchemaLinker` resolves what one file cannot); `external entity` is never created,
+altered or dropped, takes no policy (`ORM433`), and `apply`, `status` and `baseline` check its table (`ORM436`).
+
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 

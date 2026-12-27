@@ -31,6 +31,8 @@
 [
   "module"
   "entity"
+  "external"
+  "adopt"
   "create"
   "alter"
   "rename"
@@ -95,7 +97,6 @@
 ; Text methods
 (call_expression function: (member_expression (identifier) @function .))
 (function_call function: (identifier) @function)
-(function_call module: (identifier) @property)
 (membership_expression (identifier) @variable.parameter @variable.special)
 
 (insert_statement "insert" . (identifier) @type)

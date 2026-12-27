@@ -66,14 +66,22 @@ internal static class EntityBindingEmitter
             .Line($"public string Schema => {Quote(tableRef.Schema!)};")
             .Line();
 
-        if (policed is not null)
+        if (createTable.IsExternal)
         {
-            EmitPoliced(writer, createTable, policed);
+            EmitNoDdl(writer);
+        }
+        else
+        {
+            if (policed is not null)
+            {
+                EmitPoliced(writer, createTable, policed);
+            }
+
+            EmitCreateSchemaSql(writer, new CreateSchemaStatement(tableRef.Schema!));
+            EmitCreateTableSql(writer, createTable);
+            EmitForeignKeySql(writer, createTable);
         }
 
-        EmitCreateSchemaSql(writer, new CreateSchemaStatement(tableRef.Schema!));
-        EmitCreateTableSql(writer, createTable);
-        EmitForeignKeySql(writer, createTable);
         EmitMaterialize(writer, entity);
 
         EmitSelectByKey(
@@ -88,6 +96,23 @@ internal static class EntityBindingEmitter
         );
 
         return writer.Close().ToString();
+    }
+
+    // Nothing creates an external table, or the schema that it is in.
+    private static void EmitNoDdl(SourceWriter writer)
+    {
+        foreach (
+            var statement in new[]
+            {
+                "CreateSchemaSql",
+                "CreateTableSql",
+                "AddForeignKeysSql",
+                "TableExistsSql",
+            }
+        )
+        {
+            writer.Line($"public string {statement}({DialectId} dialect) => \"\";").Line();
+        }
     }
 
     private static void EmitCreateSchemaSql(SourceWriter writer, CreateSchemaStatement createSchema)

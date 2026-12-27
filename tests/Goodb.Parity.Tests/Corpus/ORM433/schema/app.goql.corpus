@@ -1,0 +1,9 @@
+module app;
+
+session tenant: Int;
+
+@postgres::policy(tenant_id == session::tenant)
+external entity Invoice {
+  id: Int @primary;
+  tenant_id: Int;
+}

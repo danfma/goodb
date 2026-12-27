@@ -21,7 +21,8 @@ public sealed class ParityTests
     private const int UnknownRoleNumber = 523;
 
     // Declared, and reported by nothing.
-    private static readonly string[] NeverReported = ["ORM023", "ORM027"];
+    // ORM436 is of a database, which the tool asks (049).
+    private static readonly string[] NeverReported = ["ORM023", "ORM027", "ORM436"];
 
     // Not '.goql', so that what reads every schema of the repository does not take these for schemas of it.
     private const string Suffix = ".corpus";

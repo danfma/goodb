@@ -12,6 +12,22 @@ internal static class EntityStatements
 {
     public static bool Create(ReplayedMigration migration, CreateEntity statement)
     {
+        if (statement.Origin != EntityOrigin.Created && Existing(migration, statement) is { } known)
+        {
+            return DeclareAnew(migration, known, statement);
+        }
+
+        if (statement.Origin == EntityOrigin.Adopted)
+        {
+            migration.Refuse(
+                statement.Entity.Location,
+                $"'adopt' is for an external entity, and there is no entity '{statement.Entity.Name}'; "
+                    + "'create entity' makes one."
+            );
+
+            return false;
+        }
+
         var name = statement.Entity.Name;
         var module = migration.LiveModule(statement.Entity.Module!, statement.Entity.Location);
 
@@ -53,6 +69,64 @@ internal static class EntityStatements
         return true;
     }
 
+    private static ReplayedEntity? Existing(ReplayedMigration migration, CreateEntity statement) =>
+        migration.Database.Module(statement.Entity.Module!) is { } module
+        && module.Entities.TryGetValue(statement.Entity.Name, out var entity)
+            ? entity
+            : null;
+
+    // 'external entity' or 'adopt entity' over one that there is: the table stays, and the declaration is the new one.
+    private static bool DeclareAnew(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        CreateEntity statement
+    )
+    {
+        // 'external' takes a kept one back by itself: 'restore' would make its foreign keys again, in a table that is
+        // no longer of this project.
+        if (entity.IsKept && statement.Origin != EntityOrigin.External)
+        {
+            migration.Refuse(
+                statement.Entity.Location,
+                $"Entity '{entity.Name}' is kept since {entity.KeptSince}; restore it first."
+            );
+
+            return false;
+        }
+
+        if (statement.Origin == EntityOrigin.Adopted && !entity.Model.IsExternal)
+        {
+            migration.Refuse(
+                statement.Entity.Location,
+                $"Entity '{entity.Name}' is managed already; 'adopt' is for an external one."
+            );
+
+            return false;
+        }
+
+        var database = migration.Database;
+
+        if (entity.IsKept)
+        {
+            if (migration.LiveModule(entity.Module.Name, statement.Entity.Location) is null)
+            {
+                return false;
+            }
+
+            database.Restore(entity, database.Touch(statement.Location));
+        }
+
+        var model = WithoutRepeatedTargets(migration, Declared(migration, statement));
+        database.Replace(entity, model, database.Touch(statement.Location));
+
+        foreach (var member in statement.Members.Where(x => model.Has(x.Name)))
+        {
+            entity.Traces[member.Name] = migration.Trace(statement.Location, "declared");
+        }
+
+        return true;
+    }
+
     public static bool Rename(ReplayedMigration migration, RenameEntity statement)
     {
         if (migration.LiveEntity(statement.From) is not { } entity)
@@ -80,6 +154,18 @@ internal static class EntityStatements
     {
         if (migration.LiveEntity(statement.Name) is not { } entity)
         {
+            return false;
+        }
+
+        // Kept, it could be neither adopted nor dropped as the tables of a project are.
+        if (entity.Model.IsExternal)
+        {
+            migration.Refuse(
+                statement.Name.Location,
+                $"Entity '{entity.Name}' is external, and there is nothing of it to keep; "
+                    + "'drop entity' forgets it."
+            );
+
             return false;
         }
 
@@ -332,6 +418,7 @@ internal static class EntityStatements
         )
         {
             Policies = statement.Policies,
+            IsExternal = statement.Origin == EntityOrigin.External,
         };
 
         // Each name once, so that the members of many entities are read in a time that grows with them.

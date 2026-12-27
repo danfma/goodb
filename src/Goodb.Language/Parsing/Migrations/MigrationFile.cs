@@ -57,14 +57,30 @@ internal sealed record ModuleScope(DeclarationName Module, LocationInfo Location
 internal sealed record CreateModule(DeclarationName Module, string? Schema, LocationInfo Location)
     : StructuralStatement(Location);
 
-/// <summary><c>create entity</c>, with what stands over it and its members.</summary>
+/// <summary>What a statement that declares a whole entity says of its table (049).</summary>
+internal enum EntityOrigin
+{
+    /// <summary><c>create entity</c>: the table is made.</summary>
+    Created,
+
+    /// <summary><c>external entity</c>: the table is of another project, declared or declared anew.</summary>
+    External,
+
+    /// <summary><c>adopt entity</c>: the table of an external entity is managed from here on, as it is.</summary>
+    Adopted,
+}
+
+/// <summary>
+/// <c>create entity</c>, <c>external entity</c> or <c>adopt entity</c>, with what stands over it and its members.
+/// </summary>
 internal sealed record CreateEntity(
     DeclarationName Entity,
     string? Table,
     string? Schema,
     EquatableArray<ConstraintModel> Constraints,
     EquatableArray<MigrationMember> Members,
-    LocationInfo Location
+    LocationInfo Location,
+    EntityOrigin Origin = EntityOrigin.Created
 ) : StructuralStatement(Location)
 {
     /// <summary>The policies that stand over it (041).</summary>

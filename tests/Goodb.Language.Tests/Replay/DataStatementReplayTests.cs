@@ -18,6 +18,25 @@ public sealed class DataStatementReplayTests
         }
         """;
 
+    // 049: the entity of a statement may be of another module, written with it.
+    [Test]
+    public async Task A_statement_names_an_entity_of_another_module_with_it()
+    {
+        var said = Replayed.Said(
+            "create module platform; create entity Operator { id: Int @primary; name: String; }",
+            "create module academic; create entity Operator { id: Int @primary; }",
+            """
+            module academic;
+            create entity Other { id: Int @primary; }
+            insert platform.Operator o { o.id = 1 o.name = "a" }
+            update platform.Operator o where o.id == 1 set { o.name = "b" }
+            delete platform.Operator o where o.id == 1;
+            """
+        );
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+    }
+
     [Test]
     public async Task A_statement_that_fits_says_nothing()
     {

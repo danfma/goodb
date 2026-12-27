@@ -1,0 +1,29 @@
+# A reference that crosses two modules (049).
+module places;
+
+entity Place {
+  id: Uuid @primary;
+  name: String;
+  kept: smoke.Item;
+}
+
+mutation open_place(id: Uuid, name: String, item: Uuid) {
+  with i = (insert smoke.Item x {
+    x.id = item
+    x.name = name
+    x.quantity = 1
+    x.tags = "{}"
+  })
+  insert Place p {
+    p.id = id
+    p.name = name
+    p.kept = i
+  }
+  returning p.id
+}
+
+query place(id: Uuid) {
+  from p in Place
+  where p.id == id
+  select p { name, kept: { name, quantity } }
+}

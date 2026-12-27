@@ -47,6 +47,7 @@ public sealed class CompletionRepositoryTests
                         name.Kind is NameKind.RecordType or NameKind.Extension
                         || IsDeclaration(name, file.Path)
                         || IsInQuotes(file.Text, name.Location.TextSpan.Start)
+                        || IsModuleOfType(file, name)
                     )
                     {
                         continue;
@@ -109,6 +110,18 @@ public sealed class CompletionRepositoryTests
         var line = text.LastIndexOf('\n', offset) + 1;
 
         return text[line..offset].Count(x => x == '"') % 2 == 1;
+    }
+
+    // The module in front of a type is written only where the name alone does not say which, so what stands where one
+    // is cut off is the name alone.
+    private static bool IsModuleOfType(ProjectFile file, Name name)
+    {
+        var end = name.Location.TextSpan.End;
+
+        return name.Kind == NameKind.Module
+            && end + 1 < file.Text.Length
+            && file.Text[end] == '.'
+            && char.IsUpper(file.Text[end + 1]);
     }
 
     private static bool IsDeclaration(Name name, string path) =>

@@ -16,12 +16,14 @@ internal static class RelationNameRules
     {
         var names = new RelationNames();
 
-        // A reference only reaches entities of its own file, so each file builds its tables alone.
+        // Each file holds what its references reach, so it builds its tables alone.
         var tables = EntityDeclarations
             .FirstOfEach(schemas)
             .Where(x => x.IsValid)
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .SelectMany(x => DatabaseLowering.TablesOf(x, convention));
+            .SelectMany(x => DatabaseLowering.TablesOf(x, convention))
+            // What the database names of an external table is not for this project to take.
+            .Where(x => !x.Table.IsExternal);
 
         return tables.SelectMany((x, owner) => names.Add(owner, x.Entity, x.Table));
     }

@@ -1,0 +1,11 @@
+module app;
+
+entity Menu {
+  id: Uuid @primary;
+}
+
+query menus() {
+  from platform in Menu
+  where (from o in platform.Operator select o).Any()
+  select platform
+}

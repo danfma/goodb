@@ -16,23 +16,24 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class SchemaValidator
 {
+    /// <param name="entities">The entities of one file, which are what is reported on.</param>
+    /// <param name="reached">The entities of other files that they reach.</param>
+    /// <param name="convention">The naming convention of the project.</param>
+    /// <param name="traits">The traits of the module.</param>
+    /// <param name="sessions">The session values of the module (041).</param>
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
+        IReadOnlyList<EntityModel> reached,
         NamingConvention convention,
         IReadOnlyList<string> traits,
         IReadOnlyList<SessionValueModel> sessions
     )
     {
-        var defined = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var entity in entities)
-        {
-            defined.Add(entity.Name);
-        }
-
+        List<EntityModel> reachable = [.. entities, .. reached];
         var diagnostics = new List<DiagnosticInfo>();
-        var referred = ReferenceTargets.Of(entities);
+        var referred = ReferenceTargets.Of(reachable);
 
-        diagnostics.AddRange(UndefinedTargets(entities, defined, traits));
+        diagnostics.AddRange(UndefinedTargets(entities, reachable, traits));
 
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred))
@@ -60,9 +61,9 @@ internal static class SchemaValidator
             EntityMemberNames.Problems(entities.Where(x => !x.IsTemplate), referred, convention)
         );
 
-        diagnostics.AddRange(ReferencesToTemplates(entities));
-        diagnostics.AddRange(CollectionRules.Problems(entities, referred, convention));
-        diagnostics.AddRange(ReferencesWithoutHeldKey(referred, convention));
+        diagnostics.AddRange(ReferencesToTemplates(entities, reachable));
+        diagnostics.AddRange(CollectionRules.Problems(entities, reachable, referred, convention));
+        diagnostics.AddRange(ReferencesWithoutHeldKey(entities, referred, convention));
 
         diagnostics.AddRange(
             UnheldSharedParts(entities.Where(x => !x.IsTemplate), referred, convention)
@@ -74,12 +75,13 @@ internal static class SchemaValidator
     // A reference that is inherited is in every entity that extends, and is reported once, where it is declared.
     private static IEnumerable<DiagnosticInfo> UndefinedTargets(
         IReadOnlyList<EntityModel> entities,
-        HashSet<string> defined,
+        IReadOnlyList<EntityModel> reachable,
         IReadOnlyList<string> traits
     ) =>
         entities
             .SelectMany(x => x.References)
-            .Where(x => !defined.Contains(x.TargetEntity))
+            // One that several modules declare is reported as ambiguous (ORM043).
+            .Where(x => !x.IsAmbiguous && !reachable.Any(x.Means))
             .Select(x =>
                 // A trait that another file declares is no type either.
                 traits.Contains(x.TargetEntity)
@@ -119,29 +121,29 @@ internal static class SchemaValidator
     // A template has no table for a column or a collection to point to. A reference that is inherited is reported
     // once, where it is declared.
     private static IEnumerable<DiagnosticInfo> ReferencesToTemplates(
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        IReadOnlyList<EntityModel> reachable
     )
     {
-        var templates = entities
-            .Where(x => x.IsTemplate)
-            .GroupBy(x => x.Name, System.StringComparer.Ordinal)
-            .ToDictionary(x => x.Key, x => x.First().Kind, System.StringComparer.Ordinal);
+        var templates = reachable.Where(x => x.IsTemplate).ToList();
 
         return entities
             .SelectMany(x => x.References)
-            .Where(x => templates.ContainsKey(x.TargetEntity))
-            .Select(x => templates[x.TargetEntity].RefusedAsTarget(x))
+            .Select(x => (Reference: x, Template: templates.FirstOrDefault(x.Means)))
+            .Where(x => x.Template is not null)
+            .Select(x => x.Template!.Kind.RefusedAsTarget(x.Reference))
             .Distinct();
     }
 
     // A reference holds the key of its target, in one column for each part: there is nothing to hold without a key,
     // and some keys lead to no columns. One that is inherited is reported once, where it is declared.
     private static IEnumerable<DiagnosticInfo> ReferencesWithoutHeldKey(
+        IReadOnlyList<EntityModel> entities,
         ReferenceTargets referred,
         NamingConvention convention
     ) =>
-        referred
-            .Entities.SelectMany(EntityColumns.ToOne)
+        entities
+            .SelectMany(EntityColumns.ToOne)
             .SelectMany(x => Unholdable(x, referred, convention))
             .Distinct();
 

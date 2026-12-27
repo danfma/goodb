@@ -39,7 +39,7 @@ internal static class SchemaSnapshotEmitter
         // Roslyn does not guarantee a stable order for AdditionalTextsProvider (hence schemas.Collect()),
         // so sort tables by (schema, name) and schemas alphabetically — otherwise the generated code would
         // vary across machines and builds.
-        var tables = new List<CreateTableStatement>(input);
+        var tables = new List<CreateTableStatement>(input.Where(x => !x.IsExternal));
         tables.Sort(
             (a, b) =>
             {

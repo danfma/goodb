@@ -12,21 +12,22 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class CollectionRules
 {
-    /// <summary>Every problem of the collections that these entities declare or inherit, each once.</summary>
+    /// <summary>
+    /// Every problem of the collections that <paramref name="entities"/> declare or inherit, each once, over the
+    /// entities that they reach.
+    /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         IReadOnlyList<EntityModel> entities,
+        IReadOnlyList<EntityModel> reachable,
         ReferenceTargets targets,
         NamingConvention convention
     )
     {
-        var elements = entities
-            .Where(x => !x.IsTemplate)
-            .GroupBy(x => x.Name, System.StringComparer.Ordinal)
-            .ToDictionary(x => x.Key, x => x.First(), System.StringComparer.Ordinal);
+        var elements = reachable.Where(x => !x.IsTemplate).ToList();
 
         return entities
             .SelectMany(x => Of(x, elements, targets, convention))
-            .Concat(ListPositionRules.UnfillableLists(entities))
+            .Concat(ListPositionRules.UnfillableLists(entities, reachable))
             .Distinct();
     }
 
@@ -75,7 +76,7 @@ internal static class CollectionRules
 
     private static IEnumerable<DiagnosticInfo> Of(
         EntityModel owner,
-        Dictionary<string, EntityModel> elements,
+        IReadOnlyList<EntityModel> elements,
         ReferenceTargets targets,
         NamingConvention convention
     )
@@ -83,7 +84,7 @@ internal static class CollectionRules
         foreach (var collection in owner.References)
         {
             // A target that is not an entity with a table is reported as such.
-            if (!elements.TryGetValue(collection.TargetEntity, out var element))
+            if (elements.FirstOrDefault(collection.Means) is not { } element)
             {
                 continue;
             }
@@ -294,6 +295,12 @@ internal static class CollectionRules
         EntityModel element
     )
     {
+        // What a key of several declarations may be has been said of it (ORM043).
+        if (collection.IsAmbiguous)
+        {
+            yield break;
+        }
+
         if (collection.KeyType is { } declared && !CanBeKey(declared))
         {
             yield return UnusableType(collection, declared);

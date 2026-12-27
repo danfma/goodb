@@ -1,15 +1,17 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Composition;
 
 /// <summary>
-/// Composes into each entity of one file what it extends (012, 035), from the declarations that came before it.
+/// Composes into each entity of one file what it extends (012, 035), from the declarations that came before it, and
+/// else from those of the other files (049).
 /// </summary>
-internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
+internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, FileImports imports)
 {
-    // Bases must precede their use, which also makes a cycle impossible: a forward or self reference is not found.
+    // Within one file a base precedes its use; a cycle through files is reported (ORM435).
     private readonly Dictionary<string, EntityModel> _declared = new(System.StringComparer.Ordinal);
 
     // The traits of this file that are refused (ORM323).
@@ -20,7 +22,10 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
 
     /// <summary>The traits and abstract entities declared so far, which what follows may extend.</summary>
     public IReadOnlyList<string> Extensible =>
-        [.. _declared.Values.Where(x => x.IsTemplate).Select(x => x.Name)];
+        [
+            .. _declared.Values.Where(x => x.IsTemplate).Select(x => x.Name),
+            .. imports.Entities.Where(x => x.Entity.IsTemplate).Select(x => x.Written),
+        ];
 
     /// <summary>
     /// The members of an entity: what each base brings, then its own, in one table. A duplicate member name is ORM034.
@@ -40,10 +45,7 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
         var composed = new EntityMembers
         {
             LacksInheritedMembers =
-                extendsRefused
-                || extends.Any(x =>
-                    _declared.TryGetValue(x, out var extended) && extended.LacksMembers
-                ),
+                extendsRefused || extends.Any(x => Find(x) is { LacksMembers: true }),
         };
 
         var claimed = new Dictionary<string, string?>(System.StringComparer.Ordinal);
@@ -100,9 +102,21 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
                 continue;
             }
 
-            if (!_declared.TryGetValue(baseName, out var baseEntity))
+            if (Find(baseName) is not { } baseEntity)
             {
-                ReportConflict(entity, $"unknown or not-yet-declared base '{baseName}'", nameToken);
+                ReportUnknownBase(entity, baseName, nameToken);
+
+                continue;
+            }
+
+            if (baseEntity.IsExternal)
+            {
+                tokens.Report(
+                    DiagnosticDescriptors.ExtendingExternal,
+                    tokens.LocationOf(nameToken),
+                    entity,
+                    baseName
+                );
 
                 continue;
             }
@@ -146,6 +160,34 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
         _declared[entity.Name] = entity;
 
         return true;
+    }
+
+    private EntityModel? Find(string name) =>
+        _declared.TryGetValue(name, out var declared)
+            ? declared
+            : imports.Entities.FirstOrDefault(x => x.Written == name)?.Entity;
+
+    private void ReportUnknownBase(string entity, string baseName, Token at)
+    {
+        if (imports.Circular.Contains(baseName))
+        {
+            tokens.Report(
+                DiagnosticDescriptors.CircularExtending,
+                tokens.LocationOf(at),
+                entity,
+                baseName
+            );
+        }
+        else if (imports.Ambiguous.FirstOrDefault(x => x.Written == baseName) is { } ambiguous)
+        {
+            tokens.Report(
+                AmbiguousName.Told(tokens.LocationOf(at), entity, baseName, ambiguous.Modules)
+            );
+        }
+        else
+        {
+            ReportConflict(entity, $"unknown or not-yet-declared base '{baseName}'", at);
+        }
     }
 
     private void ReportConflict(string entity, string detail, Token at) =>

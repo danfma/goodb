@@ -17,7 +17,7 @@ internal sealed record TableFindings(IReadOnlyList<string> Missing, IReadOnlyLis
 /// <summary>A policy that a table does not have as the schema says it.</summary>
 internal sealed record LackingPolicy(string Table, string Name);
 
-/// <summary>Looks in a database for the tables of a replayed schema (031, "baseline").</summary>
+/// <summary>Looks in a database for the tables of a replayed schema (031, "baseline"; 049, external entities).</summary>
 internal interface ITableLookup
 {
     /// <param name="table">A table of the replayed state.</param>
@@ -28,6 +28,17 @@ internal interface ITableLookup
         PhysicalTable table,
         bool isLive,
         IReadOnlySet<string> keptColumns,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// What keeps the table of an external entity from being the one that is declared (049): the table, a column, the
+    /// type of one, or the default that fills it. Columns that are not declared are not looked at.
+    /// </summary>
+    /// <param name="table">The table as the entity declares it.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<IReadOnlyList<string>> DifferencesOfExternalAsync(
+        PhysicalTable table,
         CancellationToken cancellationToken
     );
 }

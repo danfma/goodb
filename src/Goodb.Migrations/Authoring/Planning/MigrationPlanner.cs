@@ -46,10 +46,12 @@ internal sealed class MigrationPlanner
     }
 
     private IEnumerable<EntityPair> Writable =>
-        _match.Pairs.Where(x => !_blockage.Holds(x.QualifiedName));
+        _match.Pairs.Where(x =>
+            !_blockage.Holds(x.QualifiedName) && !ExternalEntityStatements.Concerns(x)
+        );
 
     private IEnumerable<EntityShape> Created =>
-        _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName));
+        _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName) && !x.Model.IsExternal);
 
     public static MigrationPlan Plan(
         SchemaState state,
@@ -77,7 +79,10 @@ internal sealed class MigrationPlanner
     private HashSet<QualifiedEntityName> Unwritten() =>
         [
             .. _blockage.Entities.Keys,
-            .. _match.GoneEntities.Except(Kept()).Select(x => x.QualifiedName),
+            .. _match
+                .GoneEntities.Where(x => !x.Model.IsExternal)
+                .Except(Kept())
+                .Select(x => x.QualifiedName),
         ];
 
     private void WriteAll()
@@ -89,6 +94,7 @@ internal sealed class MigrationPlanner
         }
 
         WriteModules();
+        WriteExternals();
 
         // A kept entity that comes back under another table frees the one it had, for one that moves or is created.
         foreach (var pair in Writable.Where(x => x.IsRestored))
@@ -196,6 +202,20 @@ internal sealed class MigrationPlanner
         }
     }
 
+    // Before what may refer to them.
+    private void WriteExternals()
+    {
+        foreach (var (verb, entity) in ExternalEntityStatements.Of(_match))
+        {
+            _migration.AddBlock(entity.Module, Head(entity, entity.Name, verb), Members(entity));
+        }
+
+        foreach (var entity in ExternalEntityStatements.Forgotten(_match))
+        {
+            _migration.Add(entity.Module, new ChangeLine($"drop entity {entity.Name};"));
+        }
+    }
+
     private void Introduce(ModuleShape module)
     {
         if (!_replayed.IsKeptModule(module.Name))
@@ -273,12 +293,12 @@ internal sealed class MigrationPlanner
     ) =>
         entity
             .Members.Where(x => x.IsReference && isAskedAbout(x.Name))
-            .Select(x => QualifiedEntityName.From(entity.Module, x.Type));
+            .Select(x => QualifiedEntityName.Meant(entity.Module, x.Type));
 
     private void Create(EntityShape entity) =>
         _migration.AddBlock(entity.Module, Head(entity, entity.Name), Members(entity));
 
-    private static string Head(EntityShape entity, string name)
+    private static string Head(EntityShape entity, string name, string verb = "create")
     {
         var model = entity.Model;
 
@@ -290,7 +310,7 @@ internal sealed class MigrationPlanner
             .Where(x => x is not null)
             .Distinct();
 
-        return string.Join(" ", annotations.Prepend("create").Append($"entity {name}"));
+        return string.Join(" ", annotations.Prepend(verb).Append($"entity {name}"));
     }
 
     private static List<ChangeLine> Members(EntityShape entity) =>
@@ -395,7 +415,9 @@ internal sealed class MigrationPlanner
         _declare.WriteTo(_migration);
     }
 
-    private IReadOnlyList<EntityShape> Kept() => KeepOrder.Of(_match, _blockage);
+    // An external entity is forgotten, and never kept: there is no table of the project to hold on to.
+    private IReadOnlyList<EntityShape> Kept() =>
+        [.. KeepOrder.Of(_match, _blockage).Where(x => !x.Model.IsExternal)];
 
     private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
 
@@ -469,7 +491,7 @@ internal sealed class MigrationPlanner
 
         foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
         {
-            if (module.Entities.All(x => kept.Contains(x)))
+            if (module.Entities.All(x => x.Model.IsExternal || kept.Contains(x)))
             {
                 _migration.Add(
                     new ChangeLine(

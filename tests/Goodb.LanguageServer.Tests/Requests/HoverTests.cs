@@ -123,11 +123,11 @@ public sealed class HoverTests
         session.Send(
             "units.goql",
             "module shop;\nfunction folded(value: String): String = \"lower\";\n"
-                + "query fold(text: String) { select shop::folded(text) }\n"
+                + "query fold(text: String) { select shop.folded(text) }\n"
         );
 
         var (_, function, _) = await Shown(session, "folded(text)");
-        var (_, module, _) = await Shown(session, "shop::");
+        var (_, module, _) = await Shown(session, "shop.");
 
         await Assert
             .That(function)

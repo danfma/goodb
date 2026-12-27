@@ -78,7 +78,7 @@ public sealed class InsertOmissionsTests
         return InsertOmissions.Of(
             file.Units.Commands.Single(x => x.Name == mutation),
             entity,
-            ListPosition.ByElement(file.Schema.Entities)["Track"]
+            ListPosition.ByElement(file.Schema.Entities)[(entity.Module, "Track")]
         );
     }
 }

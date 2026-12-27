@@ -137,7 +137,7 @@ query hostile_in_where(name: String) {
   select { id = p.id }
 }
 
-query from_another_module(name: String) { select routines_labels::twice(fold(name)) }
+query from_another_module(name: String) { select routines_labels.twice(fold(name)) }
 
 # One name for every type: PostgreSQL has a function for each, and picks it by the type of the argument alone.
 function same_text(value: String?): String? = "goodb_same";

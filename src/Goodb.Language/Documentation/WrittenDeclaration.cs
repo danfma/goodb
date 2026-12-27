@@ -35,9 +35,9 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         index.Read(path, text);
 
         var file = FileDeclarations.Read(path, text);
-        var names = ProjectNames.Resolve([file]).Of(path);
+        var names = WithModulesItWrites(ProjectNames.Resolve([file]).Of(path), file);
         var said = new ParserNames(index, path, file.ModuleName);
-        SchemaReader.ReadBesideUnits(path, text, convention, names, said);
+        SchemaReader.ReadBesideUnits(path, text, convention, names, FileImports.None, said);
         var readsUnits = false;
 
         return name =>
@@ -52,6 +52,26 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
             return index.DeclarationOf(name) is { } span && span.End <= text.Length
                 ? At(text, span)
                 : null;
+        };
+    }
+
+    // A file that is read alone knows no other module, and without them 'module.Name' is read as no name. A type is
+    // written with a capital, which a member of a row is not.
+    private static FileNames WithModulesItWrites(FileNames names, FileDeclarations file)
+    {
+        var written = file
+            .Mentions.Select(QualifiedTypeName.Parse)
+            .Where(x => x.Module is not null && x.Name.Length > 0 && char.IsUpper(x.Name[0]))
+            .Select(x => x.Module!);
+
+        return names with
+        {
+            Module = names.Module with
+            {
+                Modules = new EquatableArray<string>([
+                    .. names.Module.Modules.Concat(written).Distinct(),
+                ]),
+            },
         };
     }
 

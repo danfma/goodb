@@ -1,0 +1,40 @@
+==================
+External and adopted entities
+==================
+
+external @table("operators") entity platform.Operator {
+  id: Uuid @primary;
+}
+adopt entity platform.Region {
+  code: String @primary;
+}
+
+---
+
+(source_file
+  (create_entity
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (entity_name
+      (identifier)
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier))))
+  (create_entity
+    (entity_name
+      (identifier)
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))))

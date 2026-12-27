@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Names;
 
@@ -33,6 +34,7 @@ internal sealed class NameIndex(
     private readonly Dictionary<LocationInfo, string> _facts = new();
 
     private readonly List<(LocationInfo Location, string Written, string Module)> _types = [];
+    private readonly List<(LocationInfo Location, string Module)> _qualifiers = [];
 
     private readonly List<(
         LocationInfo Location,
@@ -169,6 +171,15 @@ internal sealed class NameIndex(
         }
     }
 
+    /// <summary>A module written in front of a name, which other files may declare.</summary>
+    public void Qualifier(LocationInfo location, string module)
+    {
+        if (Wants(location.FilePath))
+        {
+            _qualifiers.Add((location, module));
+        }
+    }
+
     /// <summary>A name of a member of an entity that may be of a file that is not read yet.</summary>
     public void MemberOf(LocationInfo location, string written, string module, string entity)
     {
@@ -202,18 +213,25 @@ internal sealed class NameIndex(
     /// </param>
     /// <param name="entityOf">The entity that a module means by a name, or <see langword="null"/>.</param>
     /// <param name="functionOf">Where a module declares the function of a name, or <see langword="null"/>.</param>
+    /// <param name="moduleOf">Where a module is declared, or <see langword="null"/>.</param>
     public void Resolve(
         System.Func<string, string, (NameKind Kind, LocationInfo? Declaration)?> typeOf,
         System.Func<string, string, EntityModel?> entityOf,
-        System.Func<string, string, FunctionPlace?> functionOf
+        System.Func<string, string, FunctionPlace?> functionOf,
+        System.Func<string, LocationInfo?> moduleOf
     )
     {
         foreach (var (location, written, module) in _types)
         {
             if (typeOf(module, written) is var (kind, declaration))
             {
-                Add(location, written, kind, declaration);
+                Add(location, QualifiedTypeName.Parse(written).Name, kind, declaration);
             }
+        }
+
+        foreach (var (location, module) in _qualifiers)
+        {
+            Add(location, module, NameKind.Module, moduleOf(module));
         }
 
         foreach (var (location, written, module, entity) in _members)
@@ -234,6 +252,7 @@ internal sealed class NameIndex(
         }
 
         _types.Clear();
+        _qualifiers.Clear();
         _members.Clear();
         _functions.Clear();
     }

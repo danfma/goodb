@@ -93,6 +93,25 @@ internal sealed class MigrationRecorder(
             );
         }
 
+        var external = await ExternalTableCheck
+            .RefusalAsync(
+                _database.TablesOf(held.Session),
+                prepared.ExternalTablesBefore(LackedBeyond(recorded)),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (external is not null)
+        {
+            return new RecordingReport(
+                [],
+                external with
+                {
+                    Message = external.Message + "\nNothing was recorded.",
+                }
+            );
+        }
+
         var findings = await LookForAsync(held.Session, recorded, cancellationToken)
             .ConfigureAwait(false);
 
@@ -315,6 +334,14 @@ internal sealed class MigrationRecorder(
         var migrations = prepared.Sequence.Migrations.Where(x => names.Contains(x.File.Name));
 
         return prepared.Undecided ?? _historySchema.RefusalOf(migrations);
+    }
+
+    // What a baseline leaves to 'apply'.
+    private List<PreparedMigration> LackedBeyond(IReadOnlyList<ReadMigration> recorded)
+    {
+        var names = recorded.Select(x => x.FileName.Name).ToHashSet();
+
+        return [.. prepared.Sequence.Migrations.Where(x => !names.Contains(x.File.Name))];
     }
 
     private ReadMigration? FileOf(string migration) =>

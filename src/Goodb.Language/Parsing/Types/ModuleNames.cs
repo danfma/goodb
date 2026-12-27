@@ -33,7 +33,13 @@ internal sealed record ModuleNames(
     /// <summary>The module of a file that names none.</summary>
     public const string UnnamedModule = "Goodb.Generated";
 
-    /// <summary>The functions of the database that the module declares (042).</summary>
+    /// <summary>The names of every module of the project (049).</summary>
+    public EquatableArray<string> Modules { get; init; } = new([]);
+
+    /// <summary>
+    /// The functions of the database that the module declares (042), and as <c>module.name</c> those of any module that the
+    /// file writes so (049).
+    /// </summary>
     public EquatableArray<string> Functions { get; init; } = new([]);
 
     /// <summary>
@@ -55,6 +61,12 @@ internal sealed record ModuleNames(
     /// that uses them.
     /// </summary>
     public EquatableArray<string> RefusedScalars { get; init; } = new([]);
+
+    /// <summary>
+    /// The names of scalars and aliases that several other modules declare, written where the module of the file declares
+    /// none (049).
+    /// </summary>
+    public EquatableArray<ImportedAmbiguity> AmbiguousTypes { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(

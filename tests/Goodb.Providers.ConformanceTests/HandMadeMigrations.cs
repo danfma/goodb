@@ -1,5 +1,6 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Translation;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -18,6 +19,11 @@ internal sealed class HandMadeMigrations : IMigrationSource
         new(MigrationSequence.Of(PostgreSqlMigrationDatabase.Instance, migrations));
 
     public static HandMadeMigrations Of(MigrationSequence sequence) => new(sequence);
+
+    // Made by hand, they declare no entity.
+    public IReadOnlyList<PhysicalTable> ExternalTablesBefore(
+        IReadOnlyList<PreparedMigration> pending
+    ) => [];
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records)
     {

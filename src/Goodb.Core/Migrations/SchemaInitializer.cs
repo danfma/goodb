@@ -75,13 +75,10 @@ public static class SchemaInitializer
         var seenSchemas = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var binding in bindings)
         {
-            if (!seenSchemas.Add(binding.Schema))
-            {
-                continue;
-            }
-
+            // An external entity has none, and leaves its schema to those that manage a table of it.
             var schemaSql = binding.CreateSchemaSql(db.Dialect);
-            if (!string.IsNullOrEmpty(schemaSql))
+
+            if (!string.IsNullOrEmpty(schemaSql) && seenSchemas.Add(binding.Schema))
             {
                 await db.ExecuteAsync(new PreparedStatement(schemaSql), cancellationToken)
                     .ConfigureAwait(false);
@@ -95,11 +92,13 @@ public static class SchemaInitializer
 
         foreach (var binding in bindings)
         {
-            await db.ExecuteAsync(
-                    new PreparedStatement(binding.CreateTableSql(db.Dialect)),
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            var tableSql = binding.CreateTableSql(db.Dialect);
+
+            if (!string.IsNullOrEmpty(tableSql))
+            {
+                await db.ExecuteAsync(new PreparedStatement(tableSql), cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
 
         foreach (var binding in missing)

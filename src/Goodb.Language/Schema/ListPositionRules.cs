@@ -71,11 +71,18 @@ internal static class ListPositionRules
     /// The lists with <c>index:</c> whose positions an insert could not compute: without one reference to the owner, or
     /// two that fill one member of an element differently.
     /// </summary>
-    public static IEnumerable<DiagnosticInfo> UnfillableLists(IReadOnlyList<EntityModel> entities)
+    public static IEnumerable<DiagnosticInfo> UnfillableLists(
+        IReadOnlyList<EntityModel> entities,
+        IReadOnlyList<EntityModel> reachable
+    )
     {
-        var tables = entities.Where(x => !x.IsTemplate).ToList();
+        var tables = reachable.Where(x => !x.IsTemplate).ToList();
 
-        var lists = ListPosition.IndexedLists(tables).ToList();
+        // Those of the file alone are reported; what fills a member of an element is every list that is reached.
+        var lists = ListPosition
+            .IndexedLists(tables)
+            .Where(x => entities.Any(e => e.Name == x.Owner.Name && e.Module == x.Owner.Module))
+            .ToList();
 
         var withoutSingleOwner =
             from x in lists
@@ -94,10 +101,10 @@ internal static class ListPositionRules
 
         var divergent =
             from x in lists
-            group x by (Element: x.Element.Name, x.List.Index!.Member) into filled
-            where positions.ContainsKey(filled.Key.Element)
+            group x by (x.Element.Module, x.Element.Name, x.List.Index!.Member) into filled
+            where positions.ContainsKey((filled.Key.Module, filled.Key.Name))
             let element = filled.First().Element
-            let fills = positions[filled.Key.Element]
+            let fills = positions[(filled.Key.Module, filled.Key.Name)]
                 .Where(p => p.Member == filled.Key.Member)
                 .ToList()
             where fills.Count > 1

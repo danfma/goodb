@@ -1,0 +1,10 @@
+# Feature 049: the other side of mutual_academic.goql.
+module platform;
+
+entity Operator {
+  id: Int @primary;
+  name: String;
+  home: academic.ClassGroup?;
+  menus: Set<Menu>;
+  led: Set<ClassGroup>;
+}

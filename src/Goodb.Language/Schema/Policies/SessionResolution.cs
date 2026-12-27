@@ -116,6 +116,23 @@ internal static class SessionResolution
                 var type = TypeOf(named, names, ordered.Select(x => x.File), file.Module);
                 var setting = declared.Setting ?? file.Module + "." + declared.Name;
 
+                if (names.AmbiguousTypes.FirstOrDefault(x => x.Written == named) is { } several)
+                {
+                    problems.Add(
+                        (
+                            index,
+                            AmbiguousName.ToldOfType(
+                                declared.Location,
+                                declared.Name,
+                                several.Written,
+                                several.Modules
+                            )
+                        )
+                    );
+
+                    continue;
+                }
+
                 var refused =
                     taken.RefusalOfName(file, declared)
                     ?? RefusalOfType(declared, type)
@@ -186,7 +203,10 @@ internal static class SessionResolution
             .Select(x => x.Base)
             .FirstOrDefault();
 
-        return scalar is null ? named : BaseOfScalar(scalar, names);
+        // One of another module (049), which the names of the file have under what it writes.
+        return scalar is not null
+            ? BaseOfScalar(scalar, names)
+            : names.ScalarNamed(named)?.Base ?? named;
     }
 
     /// <summary>The value type that the written base of a scalar stands for, which may be an alias.</summary>

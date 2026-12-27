@@ -96,7 +96,7 @@ public sealed class DatabaseLoweringTests
     }
 
     [Test]
-    [Arguments("Order", "'Order.buyer' refers to 'Buyer', which has no table in its module.")]
+    [Arguments("Order", "'Order.buyer' refers to 'Buyer', which has no table.")]
     [Arguments(
         "Order,Keyless",
         "'Order.buyer' refers to 'Buyer', which has no key that it can hold."

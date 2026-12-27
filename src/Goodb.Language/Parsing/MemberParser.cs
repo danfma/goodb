@@ -34,7 +34,7 @@ internal sealed record MemberSignature(
     /// <summary>Whether a type of this name, through its scalar if it is one, is that of a reference.</summary>
     public static bool Refers(string resolvedType, ScalarTypeModel? scalar) =>
         !TypeMap.TryMap(scalar?.BaseDslType ?? resolvedType, out _)
-        && !char.IsLower(resolvedType[0]);
+        && !QualifiedTypeName.LooksLikeValueType(resolvedType);
 }
 
 /// <summary>The member a signature and its annotations declare.</summary>
@@ -117,7 +117,7 @@ internal sealed class MemberParser
             return null;
         }
 
-        var type = _tokens.Advance();
+        var type = _tokens.AdvanceTypeName();
         var isNullable = _tokens.Accept(TokenKind.Question);
 
         // A broken alias and one of a collection are for who calls to tell apart, before the type is read.
@@ -258,7 +258,7 @@ internal sealed class MemberParser
             return new ValueMember(property);
         }
 
-        if (typeName.Length > 0 && char.IsLower(typeName[0]))
+        if (QualifiedTypeName.LooksLikeValueType(typeName))
         {
             _tokens.Report(
                 DiagnosticDescriptors.UnknownPropertyType,

@@ -930,7 +930,7 @@ An `insert`, with or without `on conflict … update`, always gives a row, so it
 ## Functions Of The Database
 
 A [declared function](goodbql-schema.md#functions-of-the-database) is called by its name in its module, and as
-`module::name` from another. A call is an expression of the declared type, anywhere an expression is: `where`, `select`,
+`module.name` from another (`module::name` is `ORM105`). A call is an expression of the declared type, anywhere an expression is: `where`, `select`,
 `order by`, `let`, `join … on`, aggregates, shapes, the values of an `insert` or an `update`, and as an argument of another
 call.
 

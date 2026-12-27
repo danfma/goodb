@@ -89,6 +89,11 @@ internal sealed partial class UnitParser
     private readonly string _source;
     private readonly ModuleNames _moduleNames;
 
+    private readonly ModuleQualifications _qualifications;
+
+    // The aliases that the unit being read introduces, which may not be the name of a module it qualifies by.
+    private readonly List<Token> _aliases = [];
+
     // What is said of the names; none in a build.
     private readonly ParserNames? _said;
     private readonly List<Token> _tokens;
@@ -160,6 +165,7 @@ internal sealed partial class UnitParser
         _isOfAMigration = isOfAMigration;
         _said = said;
         _moduleNames = names;
+        _qualifications = new ModuleQualifications(names);
         _names.Reserve(names.Functions);
         _filePath = filePath;
         _source = source;
@@ -306,6 +312,7 @@ internal sealed partial class UnitParser
             else if (
                 IsKeyword("entity")
                 || IsKeyword("abstract")
+                || IsKeyword("external")
                 || IsKeyword("trait")
                 || IsKeyword("struct")
             )
@@ -624,6 +631,71 @@ internal sealed partial class UnitParser
         _parameters = [];
         _commandRow = null;
         _leavesParametersOut = false;
+        _qualifications.Forget();
+        _aliases.Clear();
+    }
+
+    // 'platform.x' would be read both ways where an alias has the name of a module that is written in front of a name.
+    private void RefuseAliasesOfModules()
+    {
+        foreach (var alias in _aliases.Where(x => _qualifications.QualifiedBy(x.Text)))
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.AliasNamedAsModule,
+                    LocationOf(alias),
+                    new EquatableArray<string>([alias.Text])
+                )
+            );
+        }
+    }
+
+    // A migration is read one file at a time, so the modules of the project are not known where a statement is read; no
+    // alias stands before the entity that it names.
+    private bool MayBeModule(string name) => _isOfAMigration || _qualifications.IsModule(name);
+
+    // 'module.Name' is read as one name; the position is left on its last token, as after a name of one.
+    private Token TypeNameHere()
+    {
+        if (
+            Current.Kind != TokenKind.Identifier
+            || Peek().Kind != TokenKind.Dot
+            || !MayBeModule(Current.Text)
+        )
+        {
+            return Current;
+        }
+
+        var module = Current;
+        var name = _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)];
+
+        if (name.Kind != TokenKind.Identifier)
+        {
+            return Current;
+        }
+
+        _qualifications.Qualifies(module.Text);
+        _pos += 2;
+
+        return module with
+        {
+            Text = QualifiedTypeName.Join(module.Text, name.Text),
+            Length = name.Start + name.Length - module.Start,
+        };
+    }
+
+    // Whether the source begins with a module, and is no collection of a row.
+    private bool IsQualifiedSource()
+    {
+        if (Peek().Kind != TokenKind.Dot || !MayBeModule(Current.Text))
+        {
+            return false;
+        }
+
+        var name = _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)];
+
+        return name.Kind == TokenKind.Identifier
+            && (!_names.IsRow(Current.Text) || _qualifications.IsEntity(Current.Text, name.Text));
     }
 
     // Parses one unit. One that has an error is skipped whole, wherever its parser stopped, and the syntax errors
@@ -639,6 +711,7 @@ internal sealed partial class UnitParser
         _said?.EndUnit();
 
         ParseDeclaredUnit(queries, commands, inGroup);
+        RefuseAliasesOfModules();
 
         // Whatever else was found wrong with such a unit follows from the alias.
         if (_isAbandoned)
@@ -660,6 +733,7 @@ internal sealed partial class UnitParser
     private bool IsDeclarationKeyword() =>
         IsKeyword("entity")
         || IsKeyword("abstract")
+        || IsKeyword("external")
         || IsKeyword("scalar")
         || IsKeyword("trait")
         || IsKeyword("alias")
@@ -761,6 +835,7 @@ internal sealed partial class UnitParser
                     or "group"
                     or "entity"
                     or "abstract"
+                    or "external"
                     or "scalar"
                 )
         )
@@ -813,7 +888,7 @@ internal sealed partial class UnitParser
         {
             var expected = inGroup
                 ? "'query' or 'mutation'"
-                : "'entity', 'abstract entity', 'scalar', 'query', 'mutation' or 'group'";
+                : "'entity', 'abstract entity', 'external entity', 'scalar', 'query', 'mutation' or 'group'";
 
             Error($"unexpected '{Describe(Current)}'; expected {expected}");
         }
@@ -1384,7 +1459,10 @@ internal sealed partial class UnitParser
         _pos += 2;
         CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, IsNested: false));
 
-        if (Current.Kind != TokenKind.Identifier || Peek().Kind == TokenKind.Dot)
+        if (
+            Current.Kind != TokenKind.Identifier
+            || (Peek().Kind == TokenKind.Dot && !IsQualifiedSource())
+        )
         {
             NotYetSupported(
                 "'join' takes an entity; a collection or a list as a source is not supported yet"
@@ -1439,6 +1517,8 @@ internal sealed partial class UnitParser
     // A name that a clause introduces shares the scope of the parameters.
     private void CheckNewName(Token token)
     {
+        _aliases.Add(token);
+
         if (ReservedName(token.Text) is { } reason)
         {
             ReportName(token, token.Text, reason);
@@ -1537,7 +1617,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var isPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot;
+        var isPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot && !IsQualifiedSource();
 
         if (isPath && !isNested)
         {
@@ -1626,7 +1706,7 @@ internal sealed partial class UnitParser
     {
         var name = Current.Text;
 
-        if (_names.IsLet(name))
+        if (!IsQualifiedSource() && _names.IsLet(name))
         {
             NotYetSupported(
                 $"'{name}' is a 'let', which is not the source of a query yet; use it, or name the collection it reads"
@@ -1644,7 +1724,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        return EntityNamed(Current);
+        return EntityNamed(TypeNameHere());
     }
 
     private void ReportSourceWithoutIn()
@@ -1890,7 +1970,8 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var root = EntityNamed(Current);
+        var entityStart = _pos;
+        var root = EntityNamed(TypeNameHere());
         var entity = root.Text;
         _pos++;
 
@@ -1903,7 +1984,7 @@ internal sealed partial class UnitParser
         }
 
         _said?.Introduce(aliasToken, NameKind.RowAlias, entity);
-        _said?.Covers(aliasToken, _tokens[_pos - 3], aliasToken);
+        _said?.Covers(aliasToken, _tokens[entityStart - 1], aliasToken);
 
         _commandRow = _cursor is null
             ? null
@@ -2129,6 +2210,7 @@ internal sealed partial class UnitParser
     private void CheckAlias(Token token, string subject)
     {
         var alias = token.Text;
+        _aliases.Add(token);
 
         var other =
             _parameterNames.Contains(alias) ? "parameter"
@@ -2334,21 +2416,29 @@ internal sealed partial class UnitParser
         }
 
         // An alias of a `List` is the `List` it names (035).
-        var wholeName = Current.Text;
+        var wholeToken = TypeNameHere();
+        var wholeName = wholeToken.Text;
         var whole = ResolveOrAbandon(wholeName);
 
         if (whole is AliasMeaning.OfCollection { Collection: { Kind: ReferenceKind.List } list })
         {
-            _said?.Type(Current);
+            _said?.Type(wholeToken);
             _pos++;
 
-            return ValueParameter(name, list.Name, isOptional, isList: true, wholeName);
+            return ValueParameter(
+                name,
+                list.Name,
+                LocationOf(wholeToken),
+                isOptional,
+                isList: true,
+                wholeName
+            );
         }
 
         if (whole is AliasMeaning.OfCollection { Collection: var aliased })
         {
-            var location = LocationOf(Current);
-            _said?.Type(Current);
+            var location = LocationOf(wholeToken);
+            _said?.Type(wholeToken);
             _pos++;
 
             return CollectionParameter(
@@ -2379,13 +2469,21 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var written = Current.Text;
+        var element = isList ? TypeNameHere() : wholeToken;
+        var written = element.Text;
         var meaning = isList ? ResolveOrAbandon(written) : whole;
         var dslType = meaning is AliasMeaning.OfType type ? type.Type : written;
-        _said?.Type(Current);
+        _said?.Type(element);
         _pos++;
 
-        var parameter = ValueParameter(name, dslType, isOptional, isList, written);
+        var parameter = ValueParameter(
+            name,
+            dslType,
+            LocationOf(element),
+            isOptional,
+            isList,
+            written
+        );
 
         if (isList)
         {
@@ -2423,7 +2521,7 @@ internal sealed partial class UnitParser
 
         var key = kind == ReferenceKind.Map ? ParseKeyType() : null;
         TakeTypeAtCursor(TypePlace.ParameterElement);
-        var element = Current;
+        var element = TypeNameHere();
 
         if (element.Kind != TokenKind.Identifier || (kind == ReferenceKind.Map && key is null))
         {
@@ -2459,12 +2557,16 @@ internal sealed partial class UnitParser
     // The 'K,' of 'Map<K, V>', or null without it.
     private Token? ParseKeyType()
     {
+        var start = _pos;
+        var key = TypeNameHere();
+
         if (Current.Kind != TokenKind.Identifier || Peek().Kind != TokenKind.Comma)
         {
+            _pos = start;
+
             return null;
         }
 
-        var key = Current;
         _pos += 2;
 
         return key;
@@ -2478,6 +2580,16 @@ internal sealed partial class UnitParser
         CollectionPlaces places
     )
     {
+        var isElementAmbiguous = ReportsAmbiguousType(written.Name, name, places.Element);
+
+        var isKeyAmbiguous =
+            written.KeyType is { } asked && ReportsAmbiguousType(asked, name, places.Key);
+
+        if (isElementAmbiguous || isKeyAmbiguous)
+        {
+            return new QueryParameter(name, written.Name, string.Empty);
+        }
+
         var type = new ValueCollectionType(
             written.Kind,
             TypeNamed(written.Name),
@@ -2569,6 +2681,7 @@ internal sealed partial class UnitParser
     private QueryParameter ValueParameter(
         string name,
         string dslType,
+        LocationInfo typeLocation,
         bool isOptional,
         bool isList,
         string? written = null
@@ -2582,6 +2695,11 @@ internal sealed partial class UnitParser
         var converted = scalar?.CSharp;
         dslType = scalar?.Base ?? dslType;
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
+
+        if (ReportsAmbiguousType(dslType, name, typeLocation))
+        {
+            return new QueryParameter(name, dslType, clrType, isOptional, isList);
+        }
 
         // The name of an entity, which the rules of the unit look for.
         if (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType))
@@ -2608,6 +2726,23 @@ internal sealed partial class UnitParser
         {
             CSharp = converted,
         };
+    }
+
+    // A type that several other modules declare under one name, which types nothing until the module is written (049).
+    private bool ReportsAmbiguousType(string written, string parameter, LocationInfo location)
+    {
+        var ambiguous = _moduleNames.AmbiguousTypes.FirstOrDefault(x => x.Written == written);
+
+        if (ambiguous is null)
+        {
+            return false;
+        }
+
+        _diagnostics.Add(
+            AmbiguousName.ToldOfType(location, parameter, ambiguous.Written, ambiguous.Modules)
+        );
+
+        return true;
     }
 
     // What a type name means. A broken alias gives up the unit.
@@ -2719,6 +2854,8 @@ internal sealed partial class UnitParser
             )
             {
                 IsParameterOnly = true,
+                // A page takes an integer or a parameter, and calls nothing.
+                IsNameOnly = true,
             }
         );
 
@@ -3978,7 +4115,8 @@ internal sealed partial class UnitParser
             _inQuery ? _names : null,
             _nesting,
             _said,
-            cursor: _cursor
+            cursor: _cursor,
+            qualifications: _qualifications
         );
 
     private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()

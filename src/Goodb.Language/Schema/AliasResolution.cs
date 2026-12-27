@@ -7,6 +7,22 @@ using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
 
+/// <summary>A name that another module declares, as an alias may name it (049).</summary>
+/// <param name="Qualified">The name with its module.</param>
+/// <param name="Kind">What it is, or null for an alias.</param>
+/// <param name="Type">What an alias stands for, seen from the module that asks.</param>
+internal sealed record ForeignType(string Qualified, DeclaredName? Kind, TypeReference? Type)
+{
+    /// <summary>The modules that declare it, when several do and the one meant cannot be told.</summary>
+    public IReadOnlyList<string>? Candidates { get; init; }
+
+    /// <summary>Whether it is an alias that is broken.</summary>
+    public bool IsBroken { get; init; }
+
+    /// <summary>The aliases of the cycle that it is in, each with its module.</summary>
+    public IReadOnlyList<string>? Cycle { get; init; }
+}
+
 /// <summary>What has a name in a module, of those that a type can be.</summary>
 /// <param name="Kind">What it is.</param>
 /// <param name="Location">Where it is declared; the first place, when several files declare it.</param>
@@ -32,19 +48,42 @@ internal sealed class AliasResolution
         System.StringComparer.Ordinal
     );
 
-    private AliasResolution() { }
+    private readonly string _module;
 
-    /// <param name="files">The files of one module, in the order of their paths.</param>
-    public static IEnumerable<FileNames> Of(IReadOnlyList<FileDeclarations> files)
+    // What a name means that the module does not declare (049).
+    private readonly System.Func<string, ForeignType?> _foreign;
+
+    private AliasResolution(string module, System.Func<string, ForeignType?> foreign)
     {
-        var resolution = new AliasResolution();
+        _module = module;
+        _foreign = foreign;
+    }
+
+    /// <summary>The type that each alias of the module names, or null for a broken one.</summary>
+    public static IReadOnlyDictionary<string, TypeReference?> TypesOf(
+        IReadOnlyList<FileDeclarations> files,
+        System.Func<string, ForeignType?> foreign
+    )
+    {
+        var resolution = new AliasResolution(files[0].ModuleName, foreign);
         resolution.ClaimNames(files);
         resolution.ClaimAliases(files);
+        resolution.ResolveAll();
 
-        foreach (var name in resolution._aliases.OrderBy(x => x.Value.Order).Select(x => x.Key))
-        {
-            resolution.Resolve(name);
-        }
+        return resolution._resolved;
+    }
+
+    /// <param name="files">The files of one module, in the order of their paths.</param>
+    /// <param name="foreign">What a name means that the module does not declare.</param>
+    public static IEnumerable<FileNames> Of(
+        IReadOnlyList<FileDeclarations> files,
+        System.Func<string, ForeignType?> foreign
+    )
+    {
+        var resolution = new AliasResolution(files[0].ModuleName, foreign);
+        resolution.ClaimNames(files);
+        resolution.ClaimAliases(files);
+        resolution.ResolveAll();
 
         var refused = files
             .SelectMany(x => x.Named)
@@ -89,7 +128,7 @@ internal sealed class AliasResolution
         IReadOnlyList<FileDeclarations> files
     )
     {
-        var resolution = new AliasResolution();
+        var resolution = new AliasResolution(string.Empty, _ => null);
         resolution.ClaimNames(files);
         resolution.ClaimAliases(files);
         var holders = new Dictionary<string, NameHolder>(System.StringComparer.Ordinal);
@@ -112,6 +151,14 @@ internal sealed class AliasResolution
         }
 
         return holders;
+    }
+
+    private void ResolveAll()
+    {
+        foreach (var name in _aliases.OrderBy(x => x.Value.Order).Select(x => x.Key).ToList())
+        {
+            Resolve(name);
+        }
     }
 
     private static NameKind KindOf(DeclaredName kind) =>
@@ -257,8 +304,11 @@ internal sealed class AliasResolution
 
     private bool IsEntity(TypeReference? type) =>
         type is { IsCollection: false }
-        && _declared.TryGetValue(type.Name, out var kind)
-        && kind == DeclaredName.Entity;
+        && (
+            _declared.TryGetValue(type.Name, out var kind)
+                ? kind == DeclaredName.Entity
+                : _foreign(type.Name) is { Kind: DeclaredName.Entity }
+        );
 
     // An entity and a scalar may be declared by several files of a module, and so may a trait, since each file that
     // extends it declares it. A scalar and a trait are refused a name that something else has.
@@ -382,6 +432,7 @@ internal sealed class AliasResolution
             }
 
             var next = NamesOf(_aliases[current].Alias.Type)
+                .Select(Local)
                 .FirstOrDefault(x => _aliases.ContainsKey(x) && !_resolved.ContainsKey(x));
 
             if (next is null)
@@ -464,36 +515,15 @@ internal sealed class AliasResolution
 
         foreach (var named in NamesOf(type))
         {
-            if (_aliases.ContainsKey(named))
+            if (!CanBeNamed(named, file, alias))
             {
-                if (_resolved[named] is null)
-                {
-                    return null;
-                }
-            }
-            else if (_declared.TryGetValue(named, out var kind) && kind == DeclaredName.Trait)
-            {
-                Report(
-                    file,
-                    DiagnosticDescriptors.TraitAsType,
-                    alias.Location,
-                    $"Alias '{name}' cannot name",
-                    named
-                );
-
-                return null;
-            }
-            else if (!_declared.ContainsKey(named) && !TypeMap.TryMap(named, out _))
-            {
-                Report(file, DiagnosticDescriptors.UnknownAliasedType, alias.Location, name, named);
-
                 return null;
             }
         }
 
         if (!type.IsCollection)
         {
-            return _aliases.ContainsKey(type.Name) ? _resolved[type.Name] : type;
+            return Meaning(type.Name) is { } meant ? meant : type;
         }
 
         var element = Plain(type.Name, file, alias);
@@ -508,15 +538,127 @@ internal sealed class AliasResolution
             };
     }
 
+    // A name of the module as the module says it, and 'module.Name' of another as it is written.
+    private string Local(string written) => QualifiedTypeName.Parse(written).SeenFrom(_module);
+
+    // Whether an alias may name it, or false after reporting why not; a broken alias is reported where it is declared.
+    private bool CanBeNamed(string named, int file, AliasDeclaration alias)
+    {
+        var local = Local(named);
+
+        if (_aliases.ContainsKey(local))
+        {
+            return _resolved[local] is not null;
+        }
+
+        var foreign = _declared.ContainsKey(local) ? null : _foreign(local);
+
+        if (foreign is { Candidates: { } modules })
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.AmbiguousEntity,
+                alias.Location,
+                alias.Name,
+                local,
+                string.Join(", ", modules),
+                QualifiedTypeName.Join(modules[0], local)
+            );
+
+            return false;
+        }
+
+        var kind =
+            foreign?.Kind
+            ?? (_declared.TryGetValue(local, out var own) ? own : (DeclaredName?)null);
+
+        if (kind == DeclaredName.Trait)
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.TraitAsType,
+                alias.Location,
+                $"Alias '{alias.Name}' cannot name",
+                named
+            );
+
+            return false;
+        }
+
+        if (foreign is { IsBroken: true })
+        {
+            ReportCycleAcrossModules(foreign, file, alias);
+
+            return false;
+        }
+
+        if (kind is null && foreign is null && !TypeMap.TryMap(local, out _))
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.UnknownAliasedType,
+                alias.Location,
+                alias.Name,
+                named
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    // Told at each alias that names another module and is named back by it.
+    private void ReportCycleAcrossModules(ForeignType named, int file, AliasDeclaration alias)
+    {
+        var told = QualifiedTypeName.Join(_module, alias.Name);
+
+        if (named.Cycle is { } cycle && cycle.Contains(told))
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.AliasCycle,
+                alias.Location,
+                alias.Name,
+                string.Join(
+                    " -> ",
+                    [
+                        told,
+                        named.Qualified,
+                        .. cycle.Where(x => x != named.Qualified && x != told),
+                        told,
+                    ]
+                )
+            );
+        }
+    }
+
+    // What a name stands for when it is an alias, or what an alias says of one of another module; null for a name that is
+    // the type itself.
+    private TypeReference? Meaning(string written)
+    {
+        var local = Local(written);
+
+        if (_aliases.ContainsKey(local))
+        {
+            return _resolved[local];
+        }
+
+        if (_declared.ContainsKey(local) || _foreign(local) is not { } foreign)
+        {
+            return local == written ? null : new TypeReference(local);
+        }
+
+        return foreign.Type ?? new TypeReference(foreign.Qualified);
+    }
+
     // The name of a type inside of a collection, which takes no collection.
     private string? Plain(string name, int file, AliasDeclaration alias)
     {
-        if (!_aliases.ContainsKey(name))
+        if (Meaning(name) is not { } type)
         {
             return name;
         }
-
-        var type = _resolved[name]!;
 
         if (!type.IsCollection)
         {

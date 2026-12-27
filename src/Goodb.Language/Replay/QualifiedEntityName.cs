@@ -1,4 +1,5 @@
 using System;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -26,6 +27,14 @@ internal readonly record struct QualifiedEntityName
         var dot = written.IndexOf('.');
 
         return From(written.Substring(0, dot), written.Substring(dot + 1));
+    }
+
+    /// <summary>What a name written in <paramref name="module"/> means: <c>Name</c>, or <c>module.Name</c> (049).</summary>
+    public static QualifiedEntityName Meant(string module, string written)
+    {
+        var name = QualifiedTypeName.Parse(written);
+
+        return From(name.Module ?? module, name.Name);
     }
 
     public static implicit operator string(QualifiedEntityName self) => self.ToString();

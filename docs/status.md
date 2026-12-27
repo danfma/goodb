@@ -19,6 +19,8 @@ Goodb is early project code. This page says what exists in the repository today 
 | Checks written in SQL (`language: "sql"`), and checks of one database (`@postgres::check`, `@sqlite::check`) | **Implemented** | See the [schema guide](guides/goodbql-schema.md#checks-written-in-sql). Goodb does not read the SQL; none on a `scalar`. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
 | `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables are not: a specification of their own. |
+| Names across files and modules (`module.Name`) | **Implemented** | A name is looked for in its module, then in the whole project. See the [schema guide](guides/goodbql-schema.md#names-across-files-and-modules). |
+| `external entity`: a table that the project does not own | **Implemented** | Never created, altered or dropped; `apply`, `status` and `baseline` check its columns. See the [schema guide](guides/goodbql-schema.md#external-entities). |
 | Foreign keys | **Implemented** | For references to an entity with a key of one column or of several, whose parts may be shared with members of the owner. |
 | `Json` and `JsonText` | **Implemented** | |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |

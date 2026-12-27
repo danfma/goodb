@@ -1,0 +1,9 @@
+module app;
+
+trait B extending A {
+  b: String;
+}
+
+entity Thing extending A {
+  id: Uuid @primary;
+}

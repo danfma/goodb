@@ -140,6 +140,42 @@ internal sealed class TokenStream
         return token;
     }
 
+    /// <summary>
+    /// The name of a type at the current token, with the module written in front of it (049), as one token that covers
+    /// both.
+    /// </summary>
+    public Token PeekTypeName()
+    {
+        if (Peek.Kind != TokenKind.Dot || PeekAt(2).Kind != TokenKind.Identifier)
+        {
+            return Current;
+        }
+
+        var name = PeekAt(2);
+
+        return Current with
+        {
+            Text = Current.Text + "." + name.Text,
+            Length = name.Start + name.Length - Current.Start,
+        };
+    }
+
+    /// <summary>Reads what <see cref="PeekTypeName"/> says.</summary>
+    public Token AdvanceTypeName()
+    {
+        var written = PeekTypeName();
+
+        if (written.Length > Current.Length)
+        {
+            Advance(); // the module
+            Advance(); // '.'
+        }
+
+        Advance();
+
+        return written;
+    }
+
     public bool Accept(TokenKind kind)
     {
         if (Current.Kind != kind)
@@ -195,6 +231,7 @@ internal sealed class TokenStream
             && Current.Text
                 is "entity"
                     or "abstract"
+                    or "external"
                     or "scalar"
                     or "trait"
                     or "alias"
@@ -329,6 +366,8 @@ internal sealed class TokenStream
 
     public void Error(string message) =>
         Report(DiagnosticDescriptors.SyntaxError, LocationOf(Current), message);
+
+    public void Report(DiagnosticInfo problem) => _diagnostics.Add(problem);
 
     public void Report(
         DiagnosticDescriptor descriptor,

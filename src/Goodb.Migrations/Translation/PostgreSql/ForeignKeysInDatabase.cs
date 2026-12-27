@@ -94,10 +94,27 @@ internal sealed class ForeignKeysInDatabase
 
         foreach (var table in tables)
         {
-            foreach (var key in table.ForeignKeys)
-            {
-                _keys[new(table.Id, key.Member)] = key;
-            }
+            Take(table);
+        }
+    }
+
+    /// <summary>Takes it that the database has every key of that table and no other of it.</summary>
+    public void Take(PhysicalTable table)
+    {
+        Forget(table.Id);
+
+        foreach (var key in table.ForeignKeys)
+        {
+            _keys[new(table.Id, key.Member)] = key;
+        }
+    }
+
+    /// <summary>Stops following the keys of the table of that entity, which is no longer of the project.</summary>
+    public void Forget(int entity)
+    {
+        foreach (var key in _keys.Keys.Where(x => x.Entity == entity).ToList())
+        {
+            _keys.Remove(key);
         }
     }
 

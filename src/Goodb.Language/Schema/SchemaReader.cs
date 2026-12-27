@@ -30,25 +30,48 @@ internal static class SchemaReader
         NamingConvention convention
     )
     {
-        var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
+        var declaring = files
+            .Select(x => (File: x, Declarations: FileDeclarations.Read(x.Path, x.Text)))
+            .ToList();
 
-        var read = files.Select(
-            (x, i) =>
-            {
-                var schema = ReadBesideUnits(x.Path, x.Text, convention, names.Files[i]);
-                var lexical = LexicalProblems.Of(x.Path, x.Text);
+        var names = ProjectNames.Resolve(declaring.Select(x => x.Declarations));
 
-                return schema with
-                {
-                    Diagnostics = new EquatableArray<DiagnosticInfo>([
-                        .. lexical,
-                        .. schema.Diagnostics,
-                    ]),
-                };
-            }
+        var declared = ProjectDeclarations.Of([
+            .. declaring.Select(
+                (x, i) =>
+                    new DeclaringFile(x.File.Path, x.File.Text, x.Declarations, names.Files[i])
+            ),
+        ]);
+
+        var linked = SchemaLinker.Link(
+            [
+                .. declaring.Select(
+                    (x, i) =>
+                    {
+                        var schema = ReadBesideUnits(
+                            x.File.Path,
+                            x.File.Text,
+                            convention,
+                            names.Files[i],
+                            declared.ImportsOf(x.Declarations, names.Files[i].Module)
+                        );
+
+                        return schema with
+                        {
+                            Unvalidated = schema.Unvalidated! with
+                            {
+                                Lexical = new EquatableArray<DiagnosticInfo>([
+                                    .. LexicalProblems.Of(x.File.Path, x.File.Text),
+                                ]),
+                            },
+                        };
+                    }
+                ),
+            ],
+            convention
         );
 
-        return ModuleFunctions.Shared(read);
+        return ModuleFunctions.Shared(linked);
     }
 
     /// <summary>
@@ -64,7 +87,7 @@ internal static class SchemaReader
                 .Diagnostics.Concat(
                     ColumnNameRules.Problems(
                         schema.Entities,
-                        ReferenceTargets.Of(schema.Entities),
+                        ReferenceTargets.Of(schema.Reachable),
                         convention
                     )
                 )
@@ -82,12 +105,14 @@ internal static class SchemaReader
 
     /// <summary>
     /// The schema for one that reads the units of the file too: what is wrong with its text is then said by the
-    /// <see cref="UnitParser"/>, and leaves the entities to be generated.
+    /// <see cref="UnitParser"/>, and leaves the entities to be generated. It is not yet held to the rules, which
+    /// <see cref="SchemaLinker"/> does once the other files are read.
     /// </summary>
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
     /// <param name="convention">The naming convention of the project.</param>
     /// <param name="names">What the file takes from its module.</param>
+    /// <param name="imports">What the file takes from the declarations of other files.</param>
     /// <param name="said">What is told of the names that are read, if anything is.</param>
     /// <param name="cursor">Where a completion is asked for, if one is.</param>
     public static SchemaModel ReadBesideUnits(
@@ -95,6 +120,7 @@ internal static class SchemaReader
         string text,
         NamingConvention convention,
         FileNames names,
+        FileImports imports,
         ParserNames? said = null,
         AskedCursor? cursor = null
     )
@@ -106,45 +132,24 @@ internal static class SchemaReader
             SchemaValidator.Takes,
             SchemaValidator.TakesOverEntity,
             said,
-            cursor
+            cursor,
+            imports
         );
-
-        var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(names.Problems);
-
-        // Without the members that a broken alias or a refused trait leaves out, the rules would find only what follows from that.
-        if (!parse.LeavesMembersOut)
-        {
-            diagnostics.AddRange(
-                SchemaValidator.Validate(
-                    parse.Entities,
-                    convention,
-                    names.Module.Traits,
-                    [.. names.Module.Sessions]
-                )
-            );
-        }
-
-        var namesCollide =
-            parse.Suggestions.Count > 0
-            && (
-                parse.LeavesMembersOut
-                || ColumnNameRules
-                    .Problems(parse.Entities, ReferenceTargets.Of(parse.Entities), convention)
-                    .Any()
-            );
-
-        var written = RemovedFormSuggestion.Held(diagnostics, parse.Suggestions, namesCollide);
 
         return new SchemaModel(
             parse.ModuleName,
             filePath,
             new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. written]),
+            new EquatableArray<DiagnosticInfo>([.. parse.Diagnostics, .. names.Problems]),
             parse.ModuleSchema
         )
         {
             Sessions = names.Module.Sessions,
+            Unvalidated = new PendingValidation(
+                new EquatableArray<DiagnosticInfo>([]),
+                new EquatableArray<string>([.. names.Module.Traits]),
+                new EquatableArray<RemovedFormSuggestion>([.. parse.Suggestions])
+            ),
             LeavesMembersOut = parse.LeavesMembersOut,
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),

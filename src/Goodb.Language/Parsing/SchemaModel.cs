@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -34,6 +35,9 @@ internal sealed record SchemaModel(
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
 
+    /// <summary>What the rules still need of the file; null once it is linked and held to them.</summary>
+    public PendingValidation? Unvalidated { get; init; }
+
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
 
@@ -51,8 +55,14 @@ internal sealed record SchemaModel(
     /// <summary>The session values of the module of the file (041), whichever file declares them.</summary>
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
+    /// <summary>
+    /// The entities of other files that the references of this one reach (049), and those they are read through; without
+    /// the places where they are written, so that a build reads nothing again when they move.
+    /// </summary>
+    public EquatableArray<EntityModel> Reached { get; init; }
+
     /// <summary>The entities that a reference of the file may reach.</summary>
-    public IReadOnlyList<EntityModel> Reachable => [.. Entities, .. Repeated];
+    public IReadOnlyList<EntityModel> Reachable => [.. Entities, .. Repeated, .. Reached];
 
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
     public bool IsValid => Diagnostics.Count == 0 && !LeavesMembersOut;
@@ -164,6 +174,15 @@ internal sealed record EntityModel(
 
     /// <summary>The policies it declares and inherits (041), which are one policy in the database.</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
+
+    /// <summary>The module that declares it (049); null where the entities of one module stand alone.</summary>
+    public string? Module { get; init; }
+
+    /// <summary>The database schema that <c>@schema</c> gives its module, or none.</summary>
+    public string? ModuleSchema { get; init; }
+
+    /// <summary>Whether its table is of another project, so that nothing creates, alters or drops it (049).</summary>
+    public bool IsExternal { get; init; }
 
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
     public bool IsTemplate => Kind != EntityKind.Concrete;
@@ -333,6 +352,35 @@ internal sealed record ReferenceModel(
 {
     /// <summary>Whether what it leads to are rows; the values that an entity holds (047) are none.</summary>
     public bool LeadsToRows => Storage is not EntityMemberStorage;
+
+    /// <summary>
+    /// The module of the target (049): written in front of it, or found by its name; null before the files are linked
+    /// and where the entities of one module stand alone.
+    /// </summary>
+    public string? TargetModule { get; init; }
+
+    /// <summary>Whether several declarations may be meant, which has been said of it (ORM043).</summary>
+    public bool IsAmbiguous { get; init; }
+
+    /// <summary>
+    /// The target as a migration of <paramref name="module"/> writes it: with its module when that is another one.
+    /// </summary>
+    public string TargetWrittenIn(string? module) =>
+        TargetModule is { Length: > 0 } target && module is not null && target != module
+            ? $"{target}.{TargetEntity}"
+            : TargetEntity;
+
+    /// <summary>Whether the reference means <paramref name="entity"/>.</summary>
+    public bool Means(EntityModel entity)
+    {
+        // One that is not linked may be written with its module, as in a migration.
+        var written = TargetModule is null
+            ? QualifiedTypeName.Parse(TargetEntity)
+            : QualifiedTypeName.Of(TargetModule, TargetEntity);
+
+        return entity.Name == written.Name
+            && (written.Module is null || entity.Module is null || written.Module == entity.Module);
+    }
 
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }

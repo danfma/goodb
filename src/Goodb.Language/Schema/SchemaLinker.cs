@@ -1,0 +1,305 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema.Policies;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>
+/// Joins the files of a project once each has been read (049): every reference is given the module of its target, each
+/// file is given the entities of other files that it reaches, and only then is it held to the rules of a schema.
+/// </summary>
+internal sealed class SchemaLinker
+{
+    private readonly DeclarationIndex _index;
+
+    private readonly ILookup<
+        (string Module, string Name),
+        (string File, EntityModel Entity)
+    > _declared;
+
+    private readonly Dictionary<string, string?> _moduleSchemas;
+
+    /// <param name="files">The files of the project, linked or not.</param>
+    public SchemaLinker(IReadOnlyList<SchemaModel> files)
+    {
+        var ordered = files.OrderBy(x => x.FilePath, System.StringComparer.Ordinal).ToList();
+
+        var declarations = ordered
+            .SelectMany(
+                x => x.Entities,
+                (file, entity) => (File: file.FilePath, Module: file.ModuleName, Entity: entity)
+            )
+            .ToList();
+
+        _index = new DeclarationIndex(declarations.Select(x => (x.Module, x.Entity.Name)));
+
+        _moduleSchemas = ordered
+            .GroupBy(x => x.ModuleName, System.StringComparer.Ordinal)
+            .ToDictionary(
+                x => x.Key,
+                x => x.Select(f => f.ModuleSchema).FirstOrDefault(s => s is not null),
+                System.StringComparer.Ordinal
+            );
+
+        _declared = declarations.ToLookup(x => (x.Module, x.Entity.Name), x => (x.File, x.Entity));
+    }
+
+    /// <summary>Every file of a project, linked to the others and validated.</summary>
+    public static IReadOnlyList<SchemaModel> Link(
+        IReadOnlyList<SchemaModel> files,
+        NamingConvention convention
+    )
+    {
+        var linker = new SchemaLinker(files);
+
+        return WithoutWhatReachesBrokenFiles([.. files.Select(x => linker.Linked(x, convention))]);
+    }
+
+    // What is wrong with an entity is reported in its own file. One that reaches it would be lowered against it, so
+    // nothing is taken of it either, without saying the same again.
+    private static List<SchemaModel> WithoutWhatReachesBrokenFiles(List<SchemaModel> files)
+    {
+        var broken = new HashSet<(string?, string)>(
+            files.Where(x => !x.IsValid).SelectMany(x => x.Entities).Select(x => (x.Module, x.Name))
+        );
+
+        return
+        [
+            .. files.Select(x =>
+                x.IsValid && x.Reached.Any(e => broken.Contains((e.Module, e.Name)))
+                    ? x with
+                    {
+                        LeavesMembersOut = true,
+                    }
+                    : x
+            ),
+        ];
+    }
+
+    /// <summary>One file, which may be none of those that the linker was made of.</summary>
+    public SchemaModel Linked(SchemaModel file, NamingConvention convention)
+    {
+        var ambiguities = new List<DiagnosticInfo>();
+
+        var entities = file
+            .Entities.Select(x => Resolved(x, file.ModuleName, ambiguities))
+            .ToList();
+
+        var linked = file with
+        {
+            Entities = new EquatableArray<EntityModel>([.. entities]),
+            Reached = new EquatableArray<EntityModel>([.. ReachedBy(entities)]),
+        };
+
+        return file.Unvalidated is { } pending
+            ? Validated(linked, pending, ambiguities, convention)
+            : linked;
+    }
+
+    private static SchemaModel Validated(
+        SchemaModel file,
+        PendingValidation pending,
+        IReadOnlyList<DiagnosticInfo> ambiguities,
+        NamingConvention convention
+    )
+    {
+        var diagnostics = new List<DiagnosticInfo>(file.Diagnostics);
+        diagnostics.AddRange(ambiguities.Distinct());
+
+        // Without the members that a broken alias or a refused trait leaves out, the rules would find only what follows from that.
+        if (!file.LeavesMembersOut)
+        {
+            diagnostics.AddRange(
+                SchemaValidator.Validate(
+                    file.Entities,
+                    file.Reached,
+                    convention,
+                    pending.Traits,
+                    [.. file.Sessions]
+                )
+            );
+        }
+
+        var namesCollide =
+            pending.Suggestions.Count > 0
+            && (
+                file.LeavesMembersOut
+                || ColumnNameRules
+                    .Problems(file.Entities, ReferenceTargets.Of(file.Reachable), convention)
+                    .Any()
+            );
+
+        var written = RemovedFormSuggestion.Held(diagnostics, pending.Suggestions, namesCollide);
+
+        return file with
+        {
+            Diagnostics = new EquatableArray<DiagnosticInfo>([.. pending.Lexical, .. written]),
+            Unvalidated = null,
+        };
+    }
+
+    private EntityModel Resolved(
+        EntityModel entity,
+        string module,
+        List<DiagnosticInfo> ambiguities
+    )
+    {
+        var from = entity.Module ?? module;
+
+        return entity with
+        {
+            Module = from,
+            ModuleSchema = _moduleSchemas.TryGetValue(from, out var schema)
+                ? schema
+                : entity.ModuleSchema,
+            References = new EquatableArray<ReferenceModel>([
+                .. entity.References.Select(x => Resolved(x, from, ambiguities)),
+            ]),
+        };
+    }
+
+    private ReferenceModel Resolved(
+        ReferenceModel reference,
+        string module,
+        List<DiagnosticInfo> ambiguities
+    )
+    {
+        if (reference.IsAmbiguous || reference.TargetModule is not null)
+        {
+            return reference;
+        }
+
+        var meant = _index.Meant(reference.TargetEntity, module);
+
+        if (meant.Module is { } found)
+        {
+            return reference with { TargetEntity = meant.Name, TargetModule = found };
+        }
+
+        if (meant.Candidates is not { } candidates)
+        {
+            return reference;
+        }
+
+        ambiguities.Add(
+            AmbiguousName.Told(reference.TargetLocation, reference.Name, meant.Name, candidates)
+        );
+
+        // Nothing is reached, and nothing more is said of it.
+        return reference with
+        {
+            IsAmbiguous = true,
+        };
+    }
+
+    // The entities of other files that the references lead to, and then those that the to-one references of these lead
+    // to, which is as far as a key or a shared part is read.
+    private IReadOnlyCollection<EntityModel> ReachedBy(IReadOnlyList<EntityModel> own)
+    {
+        var declaredHere = new HashSet<(string?, string)>(own.Select(x => (x.Module, x.Name)));
+        var reached = new SortedDictionary<(string Module, string Name), EntityModel>();
+        var pending = new Queue<ReferenceModel>(own.SelectMany(x => x.References));
+
+        while (pending.Count > 0)
+        {
+            var reference = pending.Dequeue();
+
+            if (reference.TargetModule is not { } module)
+            {
+                continue;
+            }
+
+            var key = (module, reference.TargetEntity);
+
+            if (declaredHere.Contains(key) || reached.ContainsKey(key) || !_declared.Contains(key))
+            {
+                continue;
+            }
+
+            var entity = Placeless(Resolved(_declared[key].First().Entity, module, []));
+            reached.Add(key, entity);
+
+            foreach (var further in entity.References.Where(x => x.Kind == ReferenceKind.Ref))
+            {
+                pending.Enqueue(further);
+            }
+        }
+
+        return [.. reached.Values];
+    }
+
+    // What is reached is not reported on, so it keeps no place: a line that moves in its file changes nothing here.
+    private static EntityModel Placeless(EntityModel entity)
+    {
+        var nowhere = new LocationInfo(string.Empty, default, default);
+
+        return entity with
+        {
+            NameLocation = null,
+            Properties = new EquatableArray<PropertyModel>([
+                .. entity.Properties.Select(x =>
+                    x with
+                    {
+                        NameLocation = null,
+                        Constraints = Placeless(x.Constraints, nowhere),
+                        Default = x.Default is { } value ? value with { Location = nowhere } : null,
+                    }
+                ),
+            ]),
+            References = new EquatableArray<ReferenceModel>([
+                .. entity.References.Select(x =>
+                    x with
+                    {
+                        TargetLocation = nowhere,
+                        NameLocation = null,
+                        Order = x.Order is { } order ? order with { Location = nowhere } : null,
+                        Index = x.Index is { } index ? index with { Location = nowhere } : null,
+                        Start = x.Start is { } start ? start with { Location = nowhere } : null,
+                        Key = x.Key is { } key ? key with { Location = nowhere } : null,
+                        Owner = x.Owner is { } owner ? owner with { Location = nowhere } : null,
+                        Shared = new EquatableArray<SharedPart>([
+                            .. x.Shared.Select(p => p with { Location = nowhere }),
+                        ]),
+                    }
+                ),
+            ]),
+            Constraints = Placeless(entity.Constraints, nowhere),
+            // What refers to a policed entity is warned of by what its policies compare, and reads nothing else of them.
+            Policies = new EquatableArray<PolicyModel>([
+                .. entity.Policies.Select(x =>
+                    x with
+                    {
+                        Condition = PolicyWarnings.ComparedAlone(x.Condition, nowhere),
+                        Location = nowhere,
+                    }
+                ),
+            ]),
+        };
+    }
+
+    // A check is of the table of its entity alone, and its expression keeps places.
+    private static EquatableArray<ConstraintModel> Placeless(
+        IEnumerable<ConstraintModel> constraints,
+        LocationInfo nowhere
+    ) =>
+        new([
+            .. constraints
+                .Where(x => x.Kind != ConstraintKind.Check)
+                .Select(x => x with { Location = nowhere }),
+        ]);
+}
+
+/// <summary>What the rules of a schema need of a file that is read and not yet linked.</summary>
+/// <param name="Lexical">What is wrong with the characters of the file, which is told first.</param>
+/// <param name="Traits">The traits that the module of the file declares.</param>
+/// <param name="Suggestions">The declarations that an <c>ORM105</c> writes anew.</param>
+internal sealed record PendingValidation(
+    EquatableArray<DiagnosticInfo> Lexical,
+    EquatableArray<string> Traits,
+    EquatableArray<RemovedFormSuggestion> Suggestions
+);

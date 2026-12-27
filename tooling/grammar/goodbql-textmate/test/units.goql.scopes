@@ -171,10 +171,9 @@ function fold(value: String): String = sqlite::"fold";
 
 query folded(term: String) {
   from p in Person
-  where fold(p.name) == strings::fold(term)
+  where fold(p.name) == strings.fold(term)
 #       ^ entity.name.function
-#                       ^ entity.name.namespace
-#                                ^ entity.name.function
+#                               ^ entity.name.function
   select p
 }
 

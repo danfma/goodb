@@ -30,7 +30,15 @@ internal static class TypeItems
             taken.TakesScalars ? ScalarsAt(expected, place, subject)
             : taken.TakesScalarsOfUnits ? subject.ScalarsOfUnits()
             : [];
-        var scalars = declared.Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
+
+        // A unit looks for an entity among the entities alone; a schema among every type.
+        var index = expected.Place is TypePlace.Parameter or TypePlace.FunctionParameter
+            ? new DeclarationIndex([])
+            : TypesOf(subject);
+
+        var scalars = declared
+            .Where(x => !index.Meant(x, subject.Module).IsAmbiguous)
+            .Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
 
         var aliases = subject
             .Names.Aliases.Where(x =>
@@ -41,7 +49,10 @@ internal static class TypeItems
         var entities = taken.TakesEntities
             ? subject
                 .Entities.VisibleFrom(subject.Module)
-                .Where(x => MayType(place, x, expected.Member, subject))
+                .Where(x =>
+                    MayType(place, x, expected.Member, subject)
+                    && !index.Meant(x.Model.Name, subject.Module).IsAmbiguous
+                )
                 .Select(x => Of(x, subject))
             : [];
 
@@ -49,6 +60,17 @@ internal static class TypeItems
 
         return values.Concat(scalars).Concat(aliases).Concat(entities).Concat(collections);
     }
+
+    private static DeclarationIndex TypesOf(CompletionSubject subject) =>
+        new(
+            subject.Files.SelectMany(
+                x =>
+                    x.Named.Where(n => n.Kind != DeclaredName.Function)
+                        .Select(n => n.Name)
+                        .Concat(x.Aliases.Select(a => a.Name)),
+                (file, name) => (file.ModuleName, name)
+            )
+        );
 
     public static Completion Of(ProjectEntity entity, CompletionSubject subject) =>
         new(entity.Model.Name, CompletionKind.Entity)
@@ -100,7 +122,7 @@ internal static class TypeItems
             _ => true,
         };
 
-    // A member refers only to an entity of its own file. A parameter that an entity types holds its key, which has a
+    // A member refers to an entity of any file (049). A parameter that an entity types holds its key, which has a
     // type of its own only when it is composite (040).
     private static bool MayType(
         TypePlace place,
@@ -111,10 +133,8 @@ internal static class TypeItems
         place switch
         {
             // What is held by one member refers to a key.
-            TypePlace.Member => IsOfFile(entity, subject)
-                && EntityColumns.KeyMemberNames(entity.Model).Count > 0
+            TypePlace.Member => EntityColumns.KeyMemberNames(entity.Model).Count > 0
                 && !ClosesACircle(member, entity, subject),
-            TypePlace.MemberElement => IsOfFile(entity, subject),
             TypePlace.Parameter => EntityColumns.HasCompositeKey(entity.Model),
             _ => true,
         };
@@ -157,9 +177,6 @@ internal static class TypeItems
 
         return key.Problem == KeyProblem.Cycle;
     }
-
-    private static bool IsOfFile(ProjectEntity entity, CompletionSubject subject) =>
-        entity.Model.NameLocation?.FilePath == subject.Path;
 
     private static bool Takes(
         TypePlace place,

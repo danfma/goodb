@@ -588,7 +588,18 @@
   {
     "type": "delete_statement",
     "named": true,
-    "fields": {},
+    "fields": {
+      "module": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
@@ -838,16 +849,6 @@
             "named": true
           }
         ]
-      },
-      "module": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
       }
     },
     "children": {
@@ -999,7 +1000,18 @@
   {
     "type": "insert_statement",
     "named": true,
-    "fields": {},
+    "fields": {
+      "module": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
@@ -1223,6 +1235,16 @@
       "member": {
         "multiple": false,
         "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "module": {
+        "multiple": false,
+        "required": false,
         "types": [
           {
             "type": "identifier",
@@ -1593,7 +1615,18 @@
   {
     "type": "type_identifier",
     "named": true,
-    "fields": {},
+    "fields": {
+      "module": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": false,
       "required": true,
@@ -1608,7 +1641,18 @@
   {
     "type": "update_statement",
     "named": true,
-    "fields": {},
+    "fields": {
+      "module": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
@@ -1859,6 +1903,10 @@
     "named": false
   },
   {
+    "type": "adopt",
+    "named": false
+  },
+  {
     "type": "alter",
     "named": false
   },
@@ -1909,6 +1957,10 @@
   },
   {
     "type": "extension",
+    "named": false
+  },
+  {
+    "type": "external",
     "named": false
   },
   {

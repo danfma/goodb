@@ -24,6 +24,28 @@ internal static class PolicyWarnings
                 ReferencesOf(x, targets, convention).Concat(UniqueValuesOf(x, targets, convention))
             );
 
+    /// <summary>What a warning reads of a condition, as a condition that stands in no file.</summary>
+    public static Expression ComparedAlone(Expression condition, LocationInfo nowhere) =>
+        Equalities(condition)
+            .Aggregate(
+                (Expression)new LiteralExpression(LiteralKind.Boolean, "true", nowhere),
+                (all, x) =>
+                    new LogicalExpression(
+                        LogicalOperator.And,
+                        all,
+                        new ComparisonExpression(
+                            new NameExpression(
+                                new EquatableArray<NameSegment>([new(x.Member, nowhere)]),
+                                nowhere
+                            ),
+                            ComparisonOperator.Equal,
+                            new SessionExpression(x.Session, nowhere),
+                            nowhere
+                        ),
+                        nowhere
+                    )
+            );
+
     private static IEnumerable<DiagnosticInfo> ReferencesOf(
         EntityModel entity,
         ReferenceTargets targets,

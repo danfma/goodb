@@ -29,6 +29,17 @@ internal static class EntityTables
     public static string SchemaOf(string module, string? schema, NamingConvention convention) =>
         schema ?? NamingConventions.Resolve(module, null, convention);
 
+    /// <summary>
+    /// The schema of the module that declares <paramref name="entity"/> (049), or <paramref name="otherwise"/> where the
+    /// entities of one module stand alone.
+    /// </summary>
+    public static string SchemaOf(
+        EntityModel entity,
+        string otherwise,
+        NamingConvention convention
+    ) =>
+        entity.Module is { } module ? SchemaOf(module, entity.ModuleSchema, convention) : otherwise;
+
     /// <summary>The name of the table alone, from which the names of its constraints are derived.</summary>
     public static string NameOf(EntityModel entity, NamingConvention convention) =>
         NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);

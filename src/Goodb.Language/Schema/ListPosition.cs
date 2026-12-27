@@ -28,7 +28,7 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
             from list in owner.References
             where list.Index is not null
             from element in tables
-            where element.Name == list.TargetEntity
+            where list.Means(element)
             where PositionMember.CanKeep(list.Index!.Member, element)
             select (owner, list, element);
 
@@ -37,12 +37,13 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
 
     /// <summary>
     /// What the lists of <paramref name="entities"/> say about the positions of their elements, by the name of the
-    /// element and once per distinct fill. A schema that is accepted has one for each member;
+    /// element, with its module, and once per distinct fill. A schema that is accepted has one for each member;
     /// <see cref="ListPositionRules"/> refuses the others.
     /// </summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<ListPosition>> ByElement(
-        IEnumerable<EntityModel> entities
-    )
+    public static IReadOnlyDictionary<
+        (string? Module, string Name),
+        IReadOnlyList<ListPosition>
+    > ByElement(IEnumerable<EntityModel> entities)
     {
         var positions =
             from x in IndexedLists(entities)
@@ -54,7 +55,7 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
                 backlinks[0],
                 x.List.Start?.Value ?? 0
             )
-            group position by x.Element.Name;
+            group position by (x.Element.Module, x.Element.Name);
 
         return positions.ToDictionary(
             x => x.Key,

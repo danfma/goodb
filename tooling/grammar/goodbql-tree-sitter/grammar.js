@@ -137,10 +137,10 @@ module.exports = grammar({
       ';',
     ),
 
-    // `[abstract] entity Name [extending A, B] { … }` (012 US5).
+    // `[abstract | external] entity Name [extending A, B] { … }` (012 US5, 049).
     entity_definition: $ => seq(
       optional($._annotations),
-      optional('abstract'),
+      optional(choice('abstract', 'external')),
       'entity',
       $.identifier,
       optional($.extends_clause),
@@ -149,7 +149,10 @@ module.exports = grammar({
       '}',
     ),
 
-    extends_clause: $ => seq('extending', $.identifier, repeat(seq(',', $.identifier))),
+    extends_clause: $ => seq('extending', $._type_name, repeat(seq(',', $._type_name))),
+
+    // A name of a type or of an entity, with the module where the name alone does not say which (049).
+    _type_name: $ => seq(optional(seq(field('module', $.identifier), '.')), $.identifier),
 
     // `name: TypeExpr[?] @annotation;`
     member_declaration: $ => seq(
@@ -185,14 +188,19 @@ module.exports = grammar({
     // The whole constant of `start:`.
     option_number: $ => seq(optional('-'), $.number_literal),
 
-    option_member: $ => seq(field('member', $.identifier), optional('desc')),
+    option_member: $ => seq(
+      // `from:` names an entity, which may be of another module.
+      optional(seq(field('module', $.identifier), '.')),
+      field('member', $.identifier),
+      optional('desc'),
+    ),
 
     type_expression: $ => choice(
       $.primitive_type,
       seq($.type_identifier, optional($.generic_arguments)),
     ),
 
-    type_identifier: $ => $.identifier,
+    type_identifier: $ => $._type_name,
 
     // 012: PascalCase value-type vocabulary.
     primitive_type: $ => choice(
@@ -299,7 +307,7 @@ module.exports = grammar({
     // `let name = value` and `[left] join alias in Entity on condition` (026).
     let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression),
     join_clause: $ => seq(
-      optional('left'), 'join', $.identifier, 'in', $.identifier, 'on', $.expression,
+      optional('left'), 'join', $.identifier, 'in', $._type_name, 'on', $.expression,
     ),
 
     mutation_statement: $ => choice(
@@ -360,7 +368,7 @@ module.exports = grammar({
 
     insert_statement: $ => seq(
       'insert',
-      $.identifier,
+      $._type_name,
       optional($.identifier),
       '{',
       repeat(seq($.assignment, optional(','))),
@@ -379,7 +387,7 @@ module.exports = grammar({
 
     update_statement: $ => seq(
       'update',
-      $.identifier,
+      $._type_name,
       optional($.identifier),
       repeat($.where_clause),
       'set',
@@ -390,7 +398,7 @@ module.exports = grammar({
 
     delete_statement: $ => seq(
       'delete',
-      $.identifier,
+      $._type_name,
       optional($.identifier),
       repeat($.where_clause),
     ),
@@ -519,9 +527,9 @@ module.exports = grammar({
     // The one function of the standard library.
     builtin_call: $ => seq('std::now', '(', ')'),
 
-    // A function of the database, `name(…)` or `module::name(…)` (042).
+    // A function of the database (042). That of another module is written `module.name(…)` (049), which reads as a
+    // method call: only the compiler tells them apart.
     function_call: $ => prec(11, seq(
-      optional(seq(field('module', $.identifier), '::')),
       field('function', $.identifier),
       '(',
       optional(seq($.expression, repeat(seq(',', $.expression)))),

@@ -168,14 +168,14 @@ public sealed class AliasTests
     }
 
     [Test]
-    public async Task An_alias_of_another_module_is_not_reached()
+    public async Task An_alias_of_another_module_is_reached()
     {
         var result = GeneratedOutput.Run(
             ("schema/types.goql", "module other; alias Key = Uuid;"),
             ("schema/app.goql", "module app; entity A { id: Key @primary; }")
         );
 
-        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM002");
+        await Assert.That(result.Diagnostics).IsEmpty();
     }
 
     [Test]

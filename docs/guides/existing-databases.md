@@ -112,6 +112,13 @@ A collection (`works: Set<Work>`) has no column of its own: it is the other side
 constraints to it. A role that may not create schemas can use `public`. Any other schema that the module names needs the
 right to create schemas in the database, even when the schema is there: PostgreSQL asks for it before it looks.
 
+## Tables Of Another Project
+
+A table that another project owns, or that nobody here changes, is an
+[`external entity`](goodbql-schema.md#external-entities): it is mapped as any other, `EnsureCreated` and the migrations never
+create, alter or drop it, and `apply`, `status` and `baseline` check that the declared columns are there
+([`ORM436`](migrations.md#external-entities)).
+
 ## Migrations: The Baseline
 
 A first migration creates every table. On a database that already has them, record it as applied instead of running it.

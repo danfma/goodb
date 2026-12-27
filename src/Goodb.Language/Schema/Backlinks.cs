@@ -23,5 +23,5 @@ internal static class Backlinks
 
     /// <summary>Every reference of <paramref name="element"/> that points to <paramref name="owner"/>.</summary>
     public static IEnumerable<ReferenceModel> All(EntityModel element, EntityModel owner) =>
-        element.References.Where(x => x.Kind == ReferenceKind.Ref && x.TargetEntity == owner.Name);
+        element.References.Where(x => x.Kind == ReferenceKind.Ref && x.Means(owner));
 }

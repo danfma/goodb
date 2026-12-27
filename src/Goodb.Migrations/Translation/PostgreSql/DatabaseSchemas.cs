@@ -96,6 +96,9 @@ internal sealed class DatabaseSchemas(NamingConvention convention)
         _made.UnionWith(state.Extensions.Select(x => x.Schema).Except(_uncertain));
     }
 
+    /// <summary>Takes it that the database has the schema of the table.</summary>
+    public void Take(PhysicalTable table) => _made.Add(table.Table.Schema!);
+
     private void Ensure(string schema, OrderedChanges changes)
     {
         if (_made.Add(schema))

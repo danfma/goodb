@@ -196,7 +196,12 @@ internal static class CollectionOptionsReader
             Say(tokens, option, element);
         }
 
-        var value = tokens.Advance();
+        // 'from:' names an entity, which may be written with its module (049).
+        var value =
+            option == CollectionOptions.From && tokens.Current.Kind == TokenKind.Identifier
+                ? tokens.AdvanceTypeName()
+                : tokens.Advance();
+
         var kind = value.IsNumber ? TokenKind.Number : value.Kind;
         var isDescending = kind == TokenKind.Identifier && tokens.IsKeyword("desc");
 
@@ -217,7 +222,7 @@ internal static class CollectionOptionsReader
     {
         if (option == CollectionOptions.From)
         {
-            tokens.Said?.Type(tokens.Current);
+            tokens.Said?.Type(tokens.PeekTypeName());
 
             return;
         }

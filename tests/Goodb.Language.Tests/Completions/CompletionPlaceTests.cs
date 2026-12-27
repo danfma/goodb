@@ -57,9 +57,9 @@ public sealed class CompletionPlaceTests
     {
         yield return ("~", "entity", "entity,query,mutation,scalar,trait,alias", "from");
         yield return ("entity A { id: Uuid @primary; }\n~", "scalar", "scalar,entity", "where");
-        yield return ("entity A { m: ~; }", "String", "String,Code,Local,Set", "Named,Customer");
-        yield return ("entity A { m: Set<~>; }", "Local", "Local,String", "Set,Customer");
-        yield return ("entity A { m: Map<String, ~>; }", "Local", "Local,Int", "Set,Customer");
+        yield return ("entity A { m: ~; }", "String", "String,Code,Local,Set,Customer", "Named");
+        yield return ("entity A { m: Set<~>; }", "Local", "Local,String,Customer", "Set");
+        yield return ("entity A { m: Map<String, ~>; }", "Local", "Local,Int,Customer", "Set");
         yield return (
             "query q(p: ~) { from c in Customer select c }",
             "Uuid",

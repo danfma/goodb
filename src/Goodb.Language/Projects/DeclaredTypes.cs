@@ -16,6 +16,13 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, NameHolder>> _holders =
         ProjectNames.HoldersByModule(files);
 
+    private readonly DeclarationIndex _index = new(
+        files.SelectMany(x =>
+            x.Named.Select(n => (x.ModuleName, n.Name))
+                .Concat(x.Aliases.Select(a => (x.ModuleName, a.Name)))
+        )
+    );
+
     public (NameKind Kind, LocationInfo? Declaration)? TypeOf(string module, string written)
     {
         if (TypeMap.TryMap(written, out _))
@@ -36,11 +43,20 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
                 : (holder.Kind, entity?.NameLocation ?? holder.Location);
         }
 
-        // What another module declares is reached only by the name of an entity.
-        return entity is null ? null : (NameKind.Entity, entity.NameLocation);
+        return entity is null ? Elsewhere(module, written) : (NameKind.Entity, entity.NameLocation);
     }
 
     /// <summary>The entity, abstract entity or trait that a module means by a name.</summary>
     public EntityModel? EntityOf(string module, string name) =>
         entities.Referred(module, name)?.Model;
+
+    // A scalar or an alias of another module, by its name alone or with its module (049).
+    private (NameKind Kind, LocationInfo? Declaration)? Elsewhere(string module, string written)
+    {
+        var meant = _index.Meant(written, module);
+
+        return meant.Module is { } owner && _holders[owner].TryGetValue(meant.Name, out var holder)
+            ? (holder.Kind, holder.Location)
+            : null;
+    }
 }

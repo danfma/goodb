@@ -165,10 +165,20 @@ internal sealed class MigrationStatusReader(
 
         var plan = prepared.PendingAfter(reading.Records);
 
+        var external = await ExternalTableCheck
+            .RefusalAsync(
+                database.TablesOf(session),
+                prepared.ExternalTablesBefore(plan.Migrations),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        IEnumerable<MigrationRefusal?> divergences = [plan.Refusal, external];
+
         return looked with
         {
             Pending = pending,
-            Divergences = plan.Refusal is null ? [] : [plan.Refusal],
+            Divergences = [.. divergences.OfType<MigrationRefusal>()],
             Warnings = [.. plan.Warnings, .. said],
         };
     }

@@ -25,7 +25,7 @@ internal sealed class ReplayedDatabase
         StringComparer.Ordinal
     );
 
-    private readonly ReferenceBindings _references = new();
+    private readonly ReferenceBindings _references;
     private readonly TableIndex _tables = new();
 
     // Those whose table may not be the one that the index has, which is brought up to date once it is asked. A module
@@ -45,7 +45,11 @@ internal sealed class ReplayedDatabase
     private ImmutableSortedDictionary<string, ReplayedExtension> _extensions =
         ImmutableSortedDictionary.Create<string, ReplayedExtension>(StringComparer.Ordinal);
 
-    public ReplayedDatabase(NamingConvention convention) => Convention = convention;
+    public ReplayedDatabase(NamingConvention convention)
+    {
+        Convention = convention;
+        _references = new ReferenceBindings(Module);
+    }
 
     public NamingConvention Convention { get; }
 
@@ -133,6 +137,8 @@ internal sealed class ReplayedDatabase
             }
         );
 
+        WriteAnew(module);
+
         // Without anything kept there is nothing that follows.
         if (!HasKept)
         {
@@ -152,6 +158,23 @@ internal sealed class ReplayedDatabase
         }
 
         _kept.Retarget(moved);
+    }
+
+    // References may write the name of the module, which is now another.
+    private void WriteAnew(ReplayedModule module)
+    {
+        var referred = module
+            .Entities.Values.SelectMany(x =>
+                _references.Of(x).Select(r => (r.Owner, r.Member, Target: x))
+            )
+            .ToList();
+
+        foreach (var (owner, member, target) in referred)
+        {
+            owner.Model = Retargeted(owner.Model, [member], WrittenIn(owner, target));
+            Place(owner);
+            _changed.Add(owner);
+        }
     }
 
     public ReplayedEntity Add(ReplayedModule module, EntityModel model, Touch touch)
@@ -191,6 +214,16 @@ internal sealed class ReplayedDatabase
 
         entity.Module = module;
         entity.Model = entity.Model with { Name = name };
+
+        // Its own references are written for the module that it is in now.
+        foreach (var reference in entity.Model.References.Select(x => x.Name).ToList())
+        {
+            if (_references.TargetOf(entity, reference) is { } target)
+            {
+                entity.Model = Retargeted(entity.Model, [reference], WrittenIn(entity, target));
+            }
+        }
+
         entity.Touched = touch;
         module.Entities.Add(name, entity);
 
@@ -199,7 +232,7 @@ internal sealed class ReplayedDatabase
         {
             var owner = referrer.Key;
             var members = new HashSet<string>(referrer.Select(x => x.Member));
-            owner.Model = Retargeted(owner.Model, members, name);
+            owner.Model = Retargeted(owner.Model, members, WrittenIn(owner, entity));
             Place(owner);
             _changed.Add(owner);
         }
@@ -484,6 +517,10 @@ internal sealed class ReplayedDatabase
 
     private void Retarget(QualifiedEntityName from, KeptTarget to) =>
         _kept.Retarget(new Dictionary<QualifiedEntityName, KeptTarget> { [from] = to });
+
+    // The name of the target as a reference of the owner writes it.
+    private static string WrittenIn(ReplayedEntity owner, ReplayedEntity target) =>
+        owner.Module == target.Module ? target.Name : $"{target.Module.Name}.{target.Name}";
 
     private static EntityModel Retargeted(EntityModel model, HashSet<string> members, string to) =>
         model with

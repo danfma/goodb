@@ -1,0 +1,77 @@
+# Feature 049: each later feature, with a name of another module.
+module downstream;
+
+session branch: Int;
+
+entity Page {
+  id: Int @primary;
+  owner: upstream.Person?;
+  locales: Set<String>(from: upstream.Label, value: locale);
+  labels: Map<String, upstream.Label>(key: code);
+}
+
+entity Note extending upstream.Branched {
+  id: Int @primary;
+  title: String;
+}
+
+mutation add_page(id: Int, person: Int, email: upstream.Email, born: upstream.Day) {
+  with o = (insert upstream.Person x {
+    x.id = person
+    x.email = email
+    x.born = born
+  })
+  insert Page p {
+    p.id = id
+    p.owner = o
+  }
+  returning p.id
+}
+
+mutation add_label(code: upstream.Code36, locale: String, content: Bytes, page: Int) {
+  insert upstream.Label l {
+    l.code = code
+    l.locale = locale
+    l.content = content
+    l.page = page
+  }
+}
+
+mutation disown(id: Int) {
+  update Page p
+  where p.id == id
+  set { p.owner = null }
+}
+
+mutation add_note(id: Int, title: String) {
+  insert Note n {
+    n.id = id
+    n.title = title
+  }
+}
+
+query pages_by_owner(email: upstream.Email, code: upstream.Code36, content: Bytes) {
+  from p in Page
+  where p.owner.email == email && p.labels.Any(l => l.code == code && l.content == content)
+  select p { id, locales, one = p.labels[code] { code, content }, owner: { email, born } }
+}
+
+query all_pages() {
+  from p in Page
+  order by p.id
+  select p { id, locales, owner: { email } }
+}
+
+query hold_people() {
+  from p in Page
+  join o in upstream.Person on o.id == p.owner.id
+  order by o.id
+  for update of o skip locked
+  select { o.email }
+}
+
+query note_titles() {
+  from n in Note
+  order by n.id
+  select n { title }
+}

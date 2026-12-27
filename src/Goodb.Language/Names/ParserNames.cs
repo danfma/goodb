@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Names;
 
@@ -111,7 +112,34 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
         index.Add(location, written, kind);
 
     /// <summary>A name of a type, which may be of another file.</summary>
-    public void Type(Token name) => index.Type(TokenLocation.Of(filePath, name), name.Text, module);
+    public void Type(Token name)
+    {
+        var written = QualifiedTypeName.Parse(name.Text);
+
+        if (written.Module is not { } qualifier)
+        {
+            index.Type(TokenLocation.Of(filePath, name), name.Text, module);
+
+            return;
+        }
+
+        // The module and the name are two names of one token: each is where it stands.
+        var before = name.Length - written.Name.Length;
+
+        var named = name with
+        {
+            Start = name.Start + before,
+            Column = name.Column + before,
+            Length = written.Name.Length,
+        };
+
+        index.Qualifier(
+            TokenLocation.Of(filePath, name with { Length = qualifier.Length }),
+            qualifier
+        );
+
+        index.Type(TokenLocation.Of(filePath, named), name.Text, module);
+    }
 
     /// <summary>A name of a member of an entity, which may be of another file.</summary>
     public void MemberOf(string entity, LocationInfo location, string written) =>

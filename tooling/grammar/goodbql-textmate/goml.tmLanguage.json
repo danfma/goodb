@@ -826,7 +826,7 @@
       ]
     },
     "keyword": {
-      "match": "\\b(module|entity|create|alter|rename|keep|restore|drop|declare|run|todo|without|transaction|add|remove|constraint)\\b",
+      "match": "\\b(module|external|adopt|entity|create|alter|rename|keep|restore|drop|declare|run|todo|without|transaction|add|remove|constraint)\\b",
       "name": "keyword.control.goodbql"
     },
     "operator": {
@@ -873,28 +873,10 @@
       ]
     },
     "call": {
-      "comment": "A function of the database (042): 'name(\u2026)' or 'module::name(\u2026)'.",
+      "comment": "A function of the database (042): 'name(\u2026)'. That of another module is read as a member (049).",
       "patterns": [
         {
-          "match": "(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)(::)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
-          "captures": {
-            "1": {
-              "name": "entity.name.namespace.goodbql"
-            },
-            "2": {
-              "name": "punctuation.separator.goodbql"
-            },
-            "3": {
-              "name": "entity.name.function.goodbql"
-            }
-          }
-        },
-        {
           "match": "(?<![A-Za-z0-9_.:])(?!(?:from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|conflict|ignore|let|like|optional)\\b)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
-          "name": "entity.name.function.goodbql"
-        },
-        {
-          "match": "(?<=::)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
           "name": "entity.name.function.goodbql"
         }
       ]

@@ -26,14 +26,17 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
     {
         var given = files.ToList();
 
-        var entities = new EquatableArray<string>([
-            .. given
-                .SelectMany(x => x.Named)
-                .Where(x => x.Kind == DeclaredName.Entity)
-                .Select(x => x.Name)
-                .Distinct()
-                .OrderBy(x => x, System.StringComparer.Ordinal),
-        ]);
+        var entities = given
+            .SelectMany(
+                x => x.Named.Where(n => n.Kind == DeclaredName.Entity),
+                (file, named) => (file.ModuleName, named.Name)
+            )
+            .SelectMany(x => new[] { x.Name, QualifiedTypeName.Join(x.ModuleName, x.Name) })
+            .Distinct()
+            .OrderBy(x => x, System.StringComparer.Ordinal);
+
+        var declaredEntities = new EquatableArray<string>([.. entities]);
+        var across = NamesAcrossModules.Of(given);
 
         var resolved = given
             .Select((File, Index) => (File, Index))
@@ -44,12 +47,24 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
                 var ordered = module.ToList();
 
                 return AliasResolution
-                    .Of([.. ordered.Select(x => x.File)])
-                    .Zip(ordered, (names, x) => (Names: names, x.Index));
+                    .Of([.. ordered.Select(x => x.File)], across.SeenFrom(module.Key))
+                    .Zip(ordered, (names, x) => (Names: across.AddedTo(names, x.File), x.Index));
             })
             .OrderBy(x => x.Index)
-            .Select(x => x.Names with { Module = x.Names.Module with { Entities = entities } })
+            .Select(x =>
+                x.Names with
+                {
+                    Module = x.Names.Module with { Entities = declaredEntities },
+                }
+            )
             .ToList();
+
+        var modules = resolved
+            .Select((x, i) => (given[i].ModuleName, x.Module))
+            .GroupBy(x => x.ModuleName)
+            .ToDictionary(x => x.Key, x => x.First().Module);
+
+        resolved = [.. resolved.Select((x, i) => across.ScalarsAddedTo(x, given[i], modules))];
 
         var (values, problems) = SessionResolution.Of(
             [

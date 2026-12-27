@@ -240,7 +240,9 @@ internal sealed record CreateTableStatement(
     IReadOnlyList<ConstraintDef>? TableConstraints = null,
     IReadOnlyList<ForeignKeyDef>? ForeignKeys = null,
     // The entity that the table holds, as module.Entity, which the schema snapshot records.
-    string? Entity = null
+    string? Entity = null,
+    // Of another project (049): nothing creates, alters or drops it, and it is there for what refers to it.
+    bool IsExternal = false
 ) : SqlStatement
 {
     /// <summary>The policies of the table (041): that of every role first, then those of roles (065).</summary>

@@ -25,6 +25,8 @@ internal sealed class CompletionSubject(
 
     public string Module => module;
 
+    public IReadOnlyList<FileDeclarations> Files => files;
+
     /// <summary>The file that is asked about.</summary>
     public string Path => path;
 

@@ -1,0 +1,5 @@
+module app;
+
+external entity Operator {
+  id: Uuid @primary;
+}

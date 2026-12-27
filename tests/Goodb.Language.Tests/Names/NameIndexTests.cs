@@ -203,7 +203,7 @@ public sealed class NameIndexTests
             function joined(parts: List<String>): String = "joined";
             query titles(wanted: String) {
               from b in Book
-              where folded(b.title) == app::folded(wanted)
+              where folded(b.title) == app.folded(wanted)
               select b
             }
             query unknown() { from b in Book where other::folded(b.title) == "" select b }

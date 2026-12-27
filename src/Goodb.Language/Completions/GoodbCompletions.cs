@@ -33,6 +33,50 @@ internal static class GoodbCompletions
 {
     public static CompletionList At(CompletionQuestion question, int offset)
     {
+        var asked = AsWritten(question, offset);
+
+        return asked.Items.Count > 0 ? asked : AfterModule(question, offset) ?? asked;
+    }
+
+    // Where the parsers say nothing after 'module.', what the module declares of what may stand there unqualified.
+    private static CompletionList? AfterModule(CompletionQuestion question, int offset)
+    {
+        if (ModuleBeforeCursor.At(question.Text, offset) is not { } before)
+        {
+            return null;
+        }
+
+        var subject = Read(question, new AskedCursor(offset));
+
+        if (!subject.Files.Any(x => x.ModuleName == before.Module))
+        {
+            return null;
+        }
+
+        var unqualified = AsWritten(
+            question with
+            {
+                Text = before.Unqualified(question.Text),
+            },
+            offset
+        );
+
+        var taken = new HashSet<CompletionKind>(unqualified.Items.Select(x => x.Kind));
+
+        return taken.Count == 0
+            ? null
+            : new CompletionList(
+                [
+                    .. ModuleItems
+                        .Of(before.Module, taken, subject)
+                        .OrderBy(x => x.Label, System.StringComparer.Ordinal),
+                ],
+                new TextSpan(before.Word, offset - before.Word)
+            );
+    }
+
+    private static CompletionList AsWritten(CompletionQuestion question, int offset)
+    {
         var cursor = new AskedCursor(offset);
         var subject = Read(question, cursor);
 
@@ -65,18 +109,36 @@ internal static class GoodbCompletions
             : [];
 
         List<FileDeclarations> declarations = [.. others, current];
-        var names = ProjectNames.Resolve(declarations).Of(question.Path);
+        var projectNames = ProjectNames.Resolve(declarations);
+        var names = projectNames.Of(question.Path);
+        var files = question.Project?.Files ?? [];
 
-        var schema = SchemaReader.ReadBesideUnits(
+        var shared = ProjectDeclarations.Of([
+            .. declarations.Select(x => new DeclaringFile(
+                x.FilePath,
+                x.FilePath == question.Path
+                    ? question.Text
+                    : question.TextOf(x.FilePath) ?? string.Empty,
+                x,
+                projectNames.Of(x.FilePath)
+            )),
+        ]);
+
+        var read = SchemaReader.ReadBesideUnits(
             question.Path,
             question.Text,
             question.Settings.Naming,
             names,
+            shared.ImportsOf(NamingAll(current, declarations), names.Module),
             said: null,
             cursor
         );
 
-        var files = question.Project?.Files ?? [];
+        var schema = new SchemaLinker([
+            .. files.Where(x => x.Path != question.Path).Select(x => x.Schema),
+            read,
+        ]).Linked(read, question.Settings.Naming);
+
         var before = files.FirstOrDefault(x => x.Path == question.Path)?.Schema;
 
         List<SchemaModel> schemas =
@@ -100,6 +162,21 @@ internal static class GoodbCompletions
             question.Comments
         );
     }
+
+    // What may be written is more than what is: the file is read as one that names all that the project declares.
+    private static FileDeclarations NamingAll(
+        FileDeclarations file,
+        IReadOnlyList<FileDeclarations> declarations
+    ) =>
+        file with
+        {
+            Mentions = new EquatableArray<string>([
+                .. file.Mentions.Union(
+                    declarations.SelectMany(x => x.Named).Select(x => x.Name),
+                    System.StringComparer.Ordinal
+                ),
+            ]),
+        };
 
     private static SchemaModel WithWhatWasLost(SchemaModel now, SchemaModel? before)
     {
