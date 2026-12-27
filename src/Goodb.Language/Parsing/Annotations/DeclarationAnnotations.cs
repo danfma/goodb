@@ -196,12 +196,25 @@ internal static class DeclarationAnnotations
     public static ExpectedMemberName ArgumentOf(Annotation annotation, string entity)
     {
         var definition = AnnotationCatalog.Find(annotation.Name);
+        var written = annotation.Arguments.Where(x => x.Name is not null).ToList();
+        var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
 
         return new ExpectedMemberName(entity)
         {
-            ArgumentNames = definition is null
-                ? []
-                : AnnotationArguments.NamedArgumentsOf(definition),
+            // The condition stands before them.
+            ArgumentNames =
+                definition is null || isInCondition
+                    ? []
+                    :
+                    [
+                        .. AnnotationArguments
+                            .NamedArgumentsOf(definition)
+                            .Where(x => written.All(a => a.Name != x)),
+                    ],
+            // None without a name comes after one that has it, or after a condition.
+            IsNamed =
+                !isInCondition
+                && (written.Count > 0 || AnnotationReader.TakesCondition(annotation.Name)),
             IsDefaultValue = definition?.Name == AnnotationCatalog.Default,
         };
     }
@@ -221,7 +234,7 @@ internal static class DeclarationAnnotations
         }
 
         tokens.Asked?.Takes(
-            asked.Cursor == AnnotationCursor.Argument
+            asked.Cursor is AnnotationCursor.Argument or AnnotationCursor.Condition
                 ? ArgumentOf(asked, target.Entity ?? target.Name)
                 : new ExpectedAnnotation(
                     target,

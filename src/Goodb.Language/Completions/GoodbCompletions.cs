@@ -130,8 +130,9 @@ internal static class GoodbCompletions
         expectation switch
         {
             ExpectedWords words => UnitItems.Words(words.Words),
-            ExpectedRowLock words => UnitItems.RowLock(words, subject),
-            ExpectedLockedRow row => UnitItems.LockedRows(row),
+            ExpectedNull missing => RowMemberItems.Null(missing, subject),
+            ExpectedRowLock words => RowLockItems.Words(words, subject),
+            ExpectedLockedRow row => RowLockItems.Rows(row),
             ExpectedType type => TypeItems.At(type, subject),
             ExpectedBase bases => SchemaItems.Bases(bases),
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),

@@ -161,6 +161,12 @@ internal sealed record EntityModel(
 
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
     public bool IsTemplate => Kind != EntityKind.Concrete;
+
+    /// <summary>Whether a row always has a value of the member, which is then never assigned <c>null</c> (052).</summary>
+    public bool Requires(string member) =>
+        Properties.FirstOrDefault(x => x.Name == member) is { } property
+            ? !property.IsNullable
+            : References.Any(x => x.Name == member && x.IsRequired);
 }
 
 /// <summary>A declared value property.</summary>

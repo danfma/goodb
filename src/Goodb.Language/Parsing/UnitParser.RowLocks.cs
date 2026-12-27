@@ -11,18 +11,19 @@ namespace Goodb.SourceGeneration.Parsing;
 /// </summary>
 internal sealed partial class UnitParser
 {
-    // What the completion offers of a lock, made once: a build asks for none of it.
-    private static readonly string[] LockStrengths =
+    private static readonly LockPhrase<RowLockStrength>[] LockStrengths =
     [
-        "update",
-        "no key update",
-        "share",
-        "key share",
+        new("update", RowLockStrength.Update),
+        new("no key update", RowLockStrength.NoKeyUpdate),
+        new("share", RowLockStrength.Share),
+        new("key share", RowLockStrength.KeyShare),
     ];
 
-    private static readonly string[] LockedNamesStart = ["of"];
-    private static readonly string[] LockWaits = ["skip locked", "nowait"];
-    private static readonly string[] Locks = [.. LockStrengths.Select(x => "for " + x)];
+    private static readonly LockPhrase<RowLockWait>[] LockWaits =
+    [
+        new("skip locked", RowLockWait.SkipLocked),
+        new("nowait", RowLockWait.NoWait),
+    ];
 
     // lock := 'for' strength ('of' name (',' name)*)? ('skip' 'locked' | 'nowait')?
     private bool ParseRowLock(BlockBody body, bool isNested)
@@ -44,14 +45,15 @@ internal sealed partial class UnitParser
         }
 
         _pos++; // 'for'
-        ExpectRestAtCursor(LockStrengths);
+        var asked = _cursor is not null && TakesRowLock(body, isNested) ? body : null;
+        ExpectOfLock(asked, LockStrengths);
 
         if (ParseRowLockStrength() is not var (strength, written))
         {
             return false;
         }
 
-        if (ParseLockedNames() is not { } names || ParseRowLockWait() is not { } wait)
+        if (ParseLockedNames(asked) is not { } names || ParseRowLockWait(asked) is not { } wait)
         {
             return false;
         }
@@ -80,38 +82,33 @@ internal sealed partial class UnitParser
 
     private (RowLockStrength Strength, string Written)? ParseRowLockStrength()
     {
-        if (TakeWords("update"))
+        foreach (var phrase in LockStrengths)
         {
-            return (RowLockStrength.Update, "for update");
+            if (TakeWords(phrase.Words))
+            {
+                return (phrase.Meaning, "for " + phrase.Text);
+            }
         }
 
-        if (TakeWords("no", "key", "update"))
-        {
-            return (RowLockStrength.NoKeyUpdate, "for no key update");
-        }
-
-        if (TakeWords("share"))
-        {
-            return (RowLockStrength.Share, "for share");
-        }
-
-        if (TakeWords("key", "share"))
-        {
-            return (RowLockStrength.KeyShare, "for key share");
-        }
+        var accepted = LockStrengths.Select(x => $"'{x.Text}'").ToList();
+        var last = accepted[accepted.Count - 1];
 
         InvalidRowLock(
-            $"'for' takes 'update', 'no key update', 'share' or 'key share', but found '{Describe(Current)}'"
+            $"'for' takes {string.Join(", ", accepted.Take(accepted.Count - 1))} or {last}, but found '{Describe(Current)}'"
         );
 
         return null;
     }
 
     // Null after reporting a name that is missing.
-    private List<NameSegment>? ParseLockedNames()
+    private List<NameSegment>? ParseLockedNames(BlockBody? asked)
     {
         var names = new List<NameSegment>();
-        ExpectRestAtCursor(LockedNamesStart);
+
+        if (asked is not null && IsAtCursor)
+        {
+            ExpectOfLock(asked, ["of"]);
+        }
 
         if (!TakeWords("of"))
         {
@@ -120,9 +117,12 @@ internal sealed partial class UnitParser
 
         do
         {
-            CursorHere?.Takes(
-                new ExpectedLockedRow(_cursor!.CurrentScope, [.. names.Select(x => x.Text)])
-            );
+            if (asked is not null)
+            {
+                CursorHere?.Takes(
+                    new ExpectedLockedRow(_cursor!.CurrentScope, [.. names.Select(x => x.Text)])
+                );
+            }
 
             if (Current.Kind != TokenKind.Identifier)
             {
@@ -138,13 +138,16 @@ internal sealed partial class UnitParser
         return names;
     }
 
-    private RowLockWait? ParseRowLockWait()
+    private RowLockWait? ParseRowLockWait(BlockBody? asked)
     {
-        ExpectRestAtCursor(LockWaits);
+        ExpectOfLock(asked, LockWaits);
 
-        if (TakeWords("nowait"))
+        foreach (var phrase in LockWaits)
         {
-            return RowLockWait.NoWait;
+            if (TakeWords(phrase.Words))
+            {
+                return phrase.Meaning;
+            }
         }
 
         if (!IsKeyword("skip"))
@@ -152,47 +155,47 @@ internal sealed partial class UnitParser
             return RowLockWait.Waits;
         }
 
-        if (TakeWords("skip", "locked"))
-        {
-            return RowLockWait.SkipLocked;
-        }
-
         InvalidRowLock("'skip' of a row lock is followed by 'locked'");
 
         return null;
     }
 
-    // What the rules of a lock leave of the places where one may be written (ORM491 and 492).
+    // A lock is the last thing before 'select', so it is offered where nothing else follows.
     private void ExpectRowLock(BlockBody body, bool isNested)
     {
-        var isOverPage = body.Clauses.Exists(x => x is TakeClause) && !body.HasTake;
-        var isRefused = isNested || isOverPage || body.Clauses.Exists(x => x is SkipClause);
+        var isLast =
+            Peek().Kind is TokenKind.RightBrace or TokenKind.EndOfFile || Peek().Text == "select";
 
-        if (body.Select is null && body.Lock is null && !isRefused)
+        if (isLast && body.Select is null && body.Lock is null && TakesRowLock(body, isNested))
         {
-            CursorHere?.Expects(new ExpectedRowLock(Locks));
+            ExpectOfLock(body, [.. LockStrengths.Select(x => "for " + x.Text)]);
         }
     }
 
+    private static bool TakesRowLock(BlockBody body, bool isNested) =>
+        !isNested && !RowLockRefusals.Of(body.Clauses).Any();
+
     // What is left to write of each phrase whose first words stand here with the cursor after them.
-    private void ExpectRestAtCursor(string[] phrases)
+    private void ExpectOfLock<T>(BlockBody? asked, LockPhrase<T>[] phrases)
     {
-        if (_cursor is null)
+        if (asked is null)
         {
             return;
         }
 
         foreach (var phrase in phrases)
         {
-            var words = phrase.Split(' ');
-            var written = words.TakeWhile((x, i) => IsWordAt(i, x)).Count();
+            var written = phrase.Words.TakeWhile((x, i) => IsWordAt(i, x)).Count();
 
-            if (written < words.Length && IsCursor(PeekAt(written)))
+            if (written < phrase.Words.Length && IsCursor(PeekAt(written)))
             {
-                _cursor.Expects(new ExpectedRowLock([string.Join(" ", words.Skip(written))]));
+                ExpectOfLock(asked, [string.Join(" ", phrase.Words.Skip(written))]);
             }
         }
     }
+
+    private void ExpectOfLock(BlockBody asked, string[] words) =>
+        _cursor?.Expects(new ExpectedRowLock(_cursor.CurrentScope, words, [.. asked.Clauses]));
 
     // Passes over the words if all of them come next.
     private bool TakeWords(params string[] words)
@@ -219,7 +222,7 @@ internal sealed partial class UnitParser
     // A command locks what it writes by itself, so a lock written after one is a mistake of its own.
     private bool RefuseRowLockOfCommand()
     {
-        if (!IsKeyword("for") || Peek().Text is not ("update" or "no" or "share" or "key"))
+        if (!IsKeyword("for") || LockStrengths.All(x => x.Words[0] != Peek().Text))
         {
             return false;
         }
@@ -237,4 +240,16 @@ internal sealed partial class UnitParser
 
     private void InvalidRowLock(string problem) =>
         _diagnostics.Add(Located(DiagnosticDescriptors.InvalidRowLock, Current, problem));
+
+    /// <summary>Words of a row lock that are written together.</summary>
+    /// <param name="text">The words, with a space between them.</param>
+    /// <param name="meaning">What they say.</param>
+    private sealed class LockPhrase<T>(string text, T meaning)
+    {
+        public string Text => text;
+
+        public T Meaning => meaning;
+
+        public string[] Words { get; } = text.Split(' ');
+    }
 }

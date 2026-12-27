@@ -87,6 +87,15 @@ internal static class RowMemberItems
         ];
     }
 
+    public static IEnumerable<Completion> Null(ExpectedNull expected, CompletionSubject subject)
+    {
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        return types.RowOf(expected.Alias) is { } entity && !entity.Model.Requires(expected.Member)
+            ? UnitItems.Words(["null"])
+            : [];
+    }
+
     private static string Block(IEnumerable<string> lines) =>
         "{\n" + string.Join(string.Empty, lines.Select(x => x + "\n")) + "}";
 

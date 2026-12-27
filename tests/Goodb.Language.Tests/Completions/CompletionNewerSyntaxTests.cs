@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -17,6 +18,7 @@ public sealed class CompletionNewerSyntaxTests
         entity Writer {
             id: Int @primary;
             name: String;
+            books: Set<Book>;
         }
 
         entity Book {
@@ -24,6 +26,8 @@ public sealed class CompletionNewerSyntaxTests
             sku: Sku;
             title: String?;
             writer: Writer;
+            tags: Set<String>;
+            pages: Map<String, Int>;
         }
 
         """;
@@ -54,6 +58,9 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book take 1 where b.id > 1 | select b")]
     [Arguments("from b in Book select b |")]
     [Arguments("from b in Book let w = (from x in Writer |) select b")]
+    [Arguments("from b in Book take 1 let t = b.title | select b")]
+    [Arguments("from b in Book | where b.id == 1 select b")]
+    [Arguments("from w in Writer where w.books.Any() | select w")]
     public async Task A_row_lock_is_not_offered_where_it_is_refused(string body)
     {
         await Assert.That(Query(body).Intersect(Locks)).IsEmpty();
@@ -69,6 +76,58 @@ public sealed class CompletionNewerSyntaxTests
     public async Task What_is_left_of_a_row_lock_is_offered(string written, string expected)
     {
         await Assert.That(Query("from b in Book " + written)).IsEquivalentTo(expected.Split(','));
+    }
+
+    [Test]
+    [Arguments("from b in Book skip 1 for |")]
+    [Arguments("from b in Book skip 1 for update |")]
+    [Arguments("from b in Book skip 1 for update of |")]
+    [Arguments("from b in Book let w = (from x in Writer for |) select b")]
+    [Arguments("from w in Writer where w.books.Any() for |")]
+    public async Task Nothing_of_a_row_lock_is_offered_in_one_that_is_refused(string body)
+    {
+        await Assert.That(Query(body).Except(["select"])).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_row_lock_is_offered_after_what_counts_the_values_of_a_column()
+    {
+        var labels = Query("from b in Book where b.tags.Count() > 1 | select b");
+
+        await Assert.That(labels).Contains("for update");
+    }
+
+    [Test]
+    public async Task Distinct_is_not_offered_to_a_query_that_locks()
+    {
+        await Assert.That(Query("from b in Book select |")).Contains("distinct");
+        await Assert.That(Query("from b in Book for update select |")).DoesNotContain("distinct");
+    }
+
+    // What is offered of a lock, put in its place, is not refused.
+    [Test]
+    [Arguments("from b in Book | select b")]
+    [Arguments("from b in Book order by b.id take 1 | select b")]
+    [Arguments("from b in Book where b.tags.Count() > 1 | select b")]
+    [Arguments("from b in Book for update | select b")]
+    [Arguments("from b in Book join w in Writer on w.id == b.writer.id for share of | select b")]
+    public async Task What_is_offered_of_a_row_lock_is_accepted(string body)
+    {
+        var offered = Asked
+            .At(Shop + "query q() { " + body + " }")
+            .Items.Where(x =>
+                x.Label is "skip locked" or "nowait"
+                || x.Label.StartsWith("for ", StringComparison.Ordinal)
+                || body.Contains("of |", StringComparison.Ordinal)
+            )
+            .ToList();
+
+        var refusals = offered.SelectMany(x =>
+            ErrorsOf(Shop + "query q() { " + body.Replace("|", x.Label) + " }")
+        );
+
+        await Assert.That(offered).IsNotEmpty();
+        await Assert.That(refusals).IsEmpty();
     }
 
     [Test]
@@ -109,6 +168,20 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
+    [Arguments("b.title += |")]
+    [Arguments("b.pages[\"a\"] = |")]
+    [Arguments("b.id = |")]
+    [Arguments("b.writer = |")]
+    public async Task Null_is_not_offered_where_it_is_refused(string assignment)
+    {
+        var labels = Asked.Labels(
+            Shop + $"mutation m() {{ update Book b where b.id == 1 set {{ {assignment} }} }}"
+        );
+
+        await Assert.That(labels).DoesNotContain("null");
+    }
+
+    [Test]
     [Arguments("query q(sku: |) { from b in Book select b }")]
     [Arguments("query q(sku: optional |) { from b in Book select b }")]
     [Arguments("query q(skus: List<|>) { from b in Book select b }")]
@@ -118,18 +191,57 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
-    public async Task A_check_is_offered_its_name_and_its_language()
+    [Arguments("\"n > 1\", |", "name,language")]
+    [Arguments("n > 1, |", "name,language")]
+    [Arguments("n > 1, name: \"x\", |", "language")]
+    [Arguments("n > 1, name: \"x\", language: \"goql\", |", "")]
+    public async Task A_check_is_offered_the_names_that_it_does_not_have(
+        string written,
+        string expected
+    )
     {
-        var member = Asked.Labels(
-            "module shop;\nentity P { id: Int @primary; n: Int @check(\"n > 1\", |); }"
+        var ofMember = Asked.Labels(
+            $"module shop;\nentity P {{ id: Int @primary; n: Int @check({written}); }}"
         );
 
         var ofEntity = Asked.Labels(
-            "module shop;\n@postgres::check(\"n > 1\", |)\nentity P { id: Int @primary; n: Int; }"
+            $"module shop;\n@postgres::check({written})\nentity P {{ id: Int @primary; n: Int; }}"
         );
 
-        await Assert.That(member).Contains("name").And.Contains("language");
-        await Assert.That(ofEntity).Contains("name").And.Contains("language");
+        var names = expected.Split(',', StringSplitOptions.RemoveEmptyEntries);
+
+        await Assert.That(ofMember).IsEquivalentTo(names);
+        await Assert.That(ofEntity).IsEquivalentTo(names);
+    }
+
+    [Test]
+    [Arguments("|")]
+    [Arguments("n > 1 && |")]
+    public async Task The_condition_of_a_check_is_offered_the_members_alone(string written)
+    {
+        var labels = Asked.Labels(
+            $"module shop;\n@check({written})\nentity P {{ id: Int @primary; n: Int; }}"
+        );
+
+        await Assert.That(labels).Contains("n");
+        await Assert.That(labels).DoesNotContain("name").And.DoesNotContain("language");
+    }
+
+    [Test]
+    public async Task An_alias_of_a_list_of_a_scalar_types_a_parameter()
+    {
+        var labels = Asked.Labels(
+            Shop + "alias Skus = List<Sku>;\nquery q(skus: |) { from b in Book select b }"
+        );
+
+        var refusals = ErrorsOf(
+            Shop
+                + "alias Skus = List<Sku>;\n"
+                + "query q(skus: Skus) { from b in Book where b.sku in skus select b }"
+        );
+
+        await Assert.That(labels).Contains("Skus");
+        await Assert.That(refusals).IsEmpty();
     }
 
     [Test]
@@ -155,6 +267,14 @@ public sealed class CompletionNewerSyntaxTests
             .That(Asked.Labels("module shop;\n" + function))
             .IsEquivalentTo(["postgres::column_type"]);
     }
+
+    private static IReadOnlyList<string> ErrorsOf(string text) =>
+        [
+            .. ProjectCheck
+                .Run([new ProjectFile("/sample/a.goql", text)], RepositoryProjects.Settings)
+                .Diagnostics.Where(x => x.IsError)
+                .Select(x => $"{x.Descriptor.Id} {x.Message}"),
+        ];
 
     private static IReadOnlyList<string> Query(string body) =>
         Asked.Labels(Shop + "query q() { " + body + " }");

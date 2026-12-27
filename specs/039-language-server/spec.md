@@ -125,9 +125,9 @@ index of names as the tokens: the name at the position, or else the one that end
 | the parentheses of a collection of values (047) | `from:` and `value:`, then the options that the read takes; after them the entity, and the members that may be the value or the key |
 | the shape of an item of a map, and after `?.` on it (047) | the members of the item |
 | the type of a parameter or of the values of a list (045) | also the scalars of the module |
-| where a value is assigned (052) | also `null`; not in a comparison |
-| where a query takes a row lock, and inside of one (059) | `for update` and the other strengths, then `of` and the rows that surely exist, `skip locked` and `nowait`; none in a query in parentheses, with a `skip`, over a page, or in a project of SQLite alone |
-| the arguments of a `check` (061) | `name:` and `language:` |
+| where a member that may have no value is assigned with `=` (052) | also `null` |
+| where a query takes a row lock, and inside of one (059) | `for update` and the other strengths, then `of` and the rows that surely exist, `skip locked` and `nowait`; none in a query in parentheses, with a `skip` or an aggregate, over a page, or in a project of SQLite alone |
+| the arguments of a `check` (061) | in the condition, the members; after it, those of `name:` and `language:` that are not written |
 | after the type of a parameter or of the result of a `function` (062) | `postgres::column_type` |
 | in a comment or a string | nothing |
 

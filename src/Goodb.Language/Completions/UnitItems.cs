@@ -13,21 +13,6 @@ internal static class UnitItems
     public static IEnumerable<Completion> Words(IEnumerable<string> words) =>
         words.Select(x => new Completion(x, CompletionKind.Keyword) { Rank = CompletionRank.Word });
 
-    // A project of SQLite alone is refused every row lock (ORM494).
-    public static IEnumerable<Completion> RowLock(
-        ExpectedRowLock expected,
-        CompletionSubject subject
-    ) => subject.Entities.Settings.RunsOnSqliteAlone ? [] : Words(expected.Words);
-
-    // The side of a 'left join' that may have no row is not locked (ORM493).
-    public static IEnumerable<Completion> LockedRows(ExpectedLockedRow expected) =>
-        expected
-            .Scope.Names.Where(x =>
-                x is { Origin: NameOrigin.Row, MayHaveNoRow: false }
-                && !expected.Written.Contains(x.Text)
-            )
-            .Select(NameOf);
-
     public static IEnumerable<Completion> Values(ExpectedValue expected, CompletionSubject subject)
     {
         var scope = expected.Scope;
@@ -196,7 +181,7 @@ internal static class UnitItems
         entity.Model.References.Any(x => x.Name == reference && x.Kind != ReferenceKind.Ref);
 
     // A name of the unit has no comment of its own, and finding that out would read every unit of the file.
-    private static Completion NameOf(ScopedName name) =>
+    public static Completion NameOf(ScopedName name) =>
         new(name.Text, KindOf(name.Origin))
         {
             Detail = name.Entity ?? DetailOf(name.Origin),

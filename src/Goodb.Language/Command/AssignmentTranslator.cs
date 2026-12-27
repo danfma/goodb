@@ -83,7 +83,7 @@ internal sealed class AssignmentTranslator(
             : MayBeMissing(assignment.Value) ? $"'{assignment.Value.Text}' may be missing"
             : null;
 
-        if (missing is null || !IsRequired(assignment.Column))
+        if (missing is null || !root.Model.Requires(assignment.Column))
         {
             return false;
         }
@@ -104,11 +104,6 @@ internal sealed class AssignmentTranslator(
 
     private bool MayBeMissing(CommandValue value) =>
         value.Kind == CommandValueKind.Parameter && scope.Unit.MayBeMissing(value.Text);
-
-    private bool IsRequired(string name) =>
-        root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? !property.IsNullable
-            : root.Model.References.Any(x => x.Name == name && x.IsRequired);
 
     // NULL in every column of its own. A shared member of a reference is a member of the row, and stays (040).
     private IReadOnlyList<SqlAssignment> Missing(Assignment assignment)

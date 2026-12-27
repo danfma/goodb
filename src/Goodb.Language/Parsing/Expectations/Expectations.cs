@@ -68,8 +68,11 @@ internal sealed record ExpectedAnnotation(
 /// <param name="Entity">The entity, as it is written.</param>
 internal sealed record ExpectedMemberName(string Entity) : Expectation
 {
-    /// <summary>The names that an argument of the annotation may be given.</summary>
+    /// <summary>The names that an argument may be given there.</summary>
     public IReadOnlyList<string> ArgumentNames { get; init; } = [];
+
+    /// <summary>Whether only a named argument may follow what is written.</summary>
+    public bool IsNamed { get; init; }
 
     /// <summary>Whether it is what <c>@default</c> takes, which may be a call of the library.</summary>
     public bool IsDefaultValue { get; init; }
@@ -141,8 +144,21 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     public bool IsParameterOnly { get; init; }
 }
 
+/// <summary>The word <c>null</c>, assigned to a member of the row of a command (052).</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Alias">The alias of the row.</param>
+/// <param name="Member">The member.</param>
+internal sealed record ExpectedNull(CursorScope Scope, string Alias, string Member) : Expectation;
+
 /// <summary>What a row lock is written with (059), which a project of SQLite alone has none of.</summary>
-internal sealed record ExpectedRowLock(IReadOnlyList<string> Words) : Expectation;
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Words">What may be written, each a word or more.</param>
+/// <param name="Clauses">The clauses before it, whose aggregates leave no row to lock.</param>
+internal sealed record ExpectedRowLock(
+    CursorScope Scope,
+    IReadOnlyList<string> Words,
+    IReadOnlyList<QueryClause> Clauses
+) : Expectation;
 
 /// <summary>A row that a row lock names after <c>of</c>.</summary>
 /// <param name="Scope">The names in scope.</param>

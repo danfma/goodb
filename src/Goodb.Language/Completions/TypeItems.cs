@@ -28,7 +28,7 @@ internal static class TypeItems
 
         var declared =
             taken.TakesScalars ? ScalarsAt(expected, place, subject)
-            : taken.TakesScalarsOfModule ? subject.ParameterScalars()
+            : taken.TakesScalarsOfUnits ? subject.ScalarsOfUnits()
             : [];
         var scalars = declared.Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
 
@@ -174,7 +174,7 @@ internal static class TypeItems
 
         if (alias.Type!.IsCollection)
         {
-            return taken.TakesCollections && IsCollectionOf(place, alias.Type);
+            return taken.TakesCollections && IsCollectionOf(place, alias.Type, subject);
         }
 
         if (alias.IsEntity)
@@ -188,12 +188,17 @@ internal static class TypeItems
     }
 
     // A parameter is a collection of values only, but for a list of a query, which 'in' reads.
-    private static bool IsCollectionOf(TypePlace place, TypeReference written) =>
+    private static bool IsCollectionOf(
+        TypePlace place,
+        TypeReference written,
+        CompletionSubject subject
+    ) =>
         place switch
         {
             TypePlace.Parameter when written.Kind == ReferenceKind.List => AcceptedTypes
                 .At(TypePlace.ListElement)
-                .Values.Contains(written.Name),
+                .Values.Concat(subject.ScalarsOfUnits())
+                .Contains(written.Name),
             TypePlace.Parameter or TypePlace.FunctionParameter => ValueCollectionType.Of(written)
                 is not null,
             _ => true,

@@ -134,7 +134,10 @@ internal static class SchemaItems
                 .Prepend(FunctionItems.LibraryCall());
         }
 
-        if (subject.Entities.Referred(subject.Module, expected.Entity) is not { } declared)
+        if (
+            expected.IsNamed
+            || subject.Entities.Referred(subject.Module, expected.Entity) is not { } declared
+        )
         {
             return argumentNames;
         }

@@ -266,7 +266,7 @@ internal static class AnnotationReader
         var endsInComma = false;
         var isMalformed = false;
 
-        var hasCondition = name.Text is "check" or AnnotationCatalog.Policy;
+        var hasCondition = TakesCondition(name.Text);
 
         if (!hasParentheses && hasCondition)
         {
@@ -316,15 +316,19 @@ internal static class AnnotationReader
         )
         {
             Cursor =
-                hasParentheses && tokens.HasCursorSince(opened)
-                    ? AnnotationCursor.Argument
-                    : AnnotationCursor.None,
+                !hasParentheses || !tokens.HasCursorSince(opened) ? AnnotationCursor.None
+                : condition.IsRead ? AnnotationCursor.Argument
+                : AnnotationCursor.Condition,
         };
 
         return condition.Text is { } text && !isMalformed
             ? CheckConditionReader.WithText(tokens, annotation, text, condition)
             : annotation;
     }
+
+    /// <summary>Whether a condition stands first in the parentheses of the annotation of that name.</summary>
+    public static bool TakesCondition(string annotation) =>
+        annotation is "check" or AnnotationCatalog.Policy;
 
     // False when an argument could not be read, which is then reported.
     private static bool ReadArguments(

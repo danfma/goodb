@@ -121,7 +121,7 @@ internal static class CheckConditionReader
             || (
                 tokens.Peek.Kind == TokenKind.Comma
                 && (
-                    tokens.PeekAt(2).Kind == TokenKind.RightParen
+                    tokens.PeekAt(2).Kind is TokenKind.RightParen or TokenKind.Cursor
                     || tokens.PeekAt(3).Kind == TokenKind.Colon
                 )
             );
@@ -161,7 +161,7 @@ internal static class CheckConditionReader
 
         // Only the named arguments of the constraint follow an expression.
         var isFollowed = tokens.Accept(TokenKind.Comma)
-            ? tokens.Current.Kind == TokenKind.RightParen
+            ? tokens.Current.Kind is TokenKind.RightParen or TokenKind.Cursor
                 || (
                     tokens.Current.Kind == TokenKind.Identifier
                     && tokens.Peek.Kind == TokenKind.Colon

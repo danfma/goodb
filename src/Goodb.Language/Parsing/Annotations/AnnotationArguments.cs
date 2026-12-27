@@ -11,6 +11,12 @@ internal static class AnnotationArguments
     private const string Name = "name";
     public const string Converter = "converter";
 
+    // Made once: a build asks for them too.
+    private static readonly string[] OfConstraint = [Name];
+    private static readonly string[] OfCheck = [Name, CheckLanguage.Argument];
+    private static readonly string[] OfTable = [AnnotationCatalog.Schema];
+    private static readonly string[] OfCSharp = [Converter];
+
     /// <summary><see langword="null"/> when the arguments are those the annotation takes there.</summary>
     public static string? Fault(
         AnnotationDefinition definition,
@@ -24,10 +30,11 @@ internal static class AnnotationArguments
 
     /// <summary>The names that the arguments of the annotation may have.</summary>
     public static IReadOnlyList<string> NamedArgumentsOf(AnnotationDefinition definition) =>
-        definition.Constraint == ConstraintKind.Check ? [Name, CheckLanguage.Argument]
-        : definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? [Name]
-        : definition.Name == AnnotationCatalog.Table ? [AnnotationCatalog.Schema]
-        : definition.Name == AnnotationCatalog.CSharp ? [Converter]
+        definition.Constraint == ConstraintKind.Check ? OfCheck
+        : definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy
+            ? OfConstraint
+        : definition.Name == AnnotationCatalog.Table ? OfTable
+        : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
         : [];
 
     private static string? CommaFault(Annotation annotation) =>

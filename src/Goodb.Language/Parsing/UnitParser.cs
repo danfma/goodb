@@ -1136,7 +1136,7 @@ internal sealed partial class UnitParser
                 return ParseTake(body);
             case ClauseKind.Select:
                 CheckClauseOrder("select", IsLate("select", body));
-                body.Select = ParseSelectClause(alias, isNested);
+                body.Select = ParseSelectClause(alias, isNested, body.Lock is not null);
                 return body.Select is not null;
         }
 
@@ -1454,10 +1454,15 @@ internal sealed partial class UnitParser
     }
 
     // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
-    private SelectModel? ParseSelectClause(string alias, bool isNested)
+    private SelectModel? ParseSelectClause(string alias, bool isNested, bool isLocked = false)
     {
         _pos++;
-        ExpectAtCursor("distinct");
+
+        // What is distinct is no row of a table, which a lock needs (ORM491).
+        if (!isLocked)
+        {
+            ExpectAtCursor("distinct");
+        }
 
         var isDistinct =
             IsKeyword("distinct")
@@ -3696,14 +3701,16 @@ internal sealed partial class UnitParser
         }
     }
 
-    // returning := alias | '{' member (','? member)* '}' | alias '.' member  (mirrors select + a scalar form)
-    private ReturningShape? ParseReturning(string alias)
+    // Apart from what reads it, which would make the closure of the lambda in every build.
+    private void ExpectNameAlone(string alias)
     {
-        CursorHere?.Takes(
+        var scope = _cursor!.CurrentScope;
+
+        _cursor.Takes(
             new ExpectedValue(
-                _cursor!.CurrentScope with
+                scope with
                 {
-                    Names = [.. _cursor!.CurrentScope.Names.Where(n => n.Text == alias)],
+                    Names = [.. scope.Names.Where(x => x.Text == alias)],
                     Parameters = [],
                     Bindings = [],
                 },
@@ -3713,6 +3720,15 @@ internal sealed partial class UnitParser
                 IsNameOnly = true,
             }
         );
+    }
+
+    // returning := alias | '{' member (','? member)* '}' | alias '.' member  (mirrors select + a scalar form)
+    private ReturningShape? ParseReturning(string alias)
+    {
+        if (IsAtCursor)
+        {
+            ExpectNameAlone(alias);
+        }
 
         if (Current.Kind == TokenKind.LeftBrace)
         {
@@ -3864,6 +3880,11 @@ internal sealed partial class UnitParser
                 return false;
             }
 
+            if (operation == AssignmentOperator.Replace && key is null)
+            {
+                CursorHere?.Expects(new ExpectedNull(_cursor!.CurrentScope, alias, column));
+            }
+
             var value = ParseValue();
 
             isWhole &= value is not null;
@@ -3985,8 +4006,6 @@ internal sealed partial class UnitParser
     // value := expression
     private CommandValue? ParseValue()
     {
-        ExpectAtCursor("null");
-
         if (IsKeyword("null") && EndsAfterCurrent())
         {
             var written = LocationOf(Current);

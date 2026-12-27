@@ -9,7 +9,7 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Query;
 
 /// <summary>Holds the row lock of a query to its rules, and says which sources it locks (059).</summary>
-internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, QueryStages stages)
+internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
 {
     private readonly QueryModel query = context.Query;
 
@@ -33,15 +33,9 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
             Refuse(aggregate.Location, $"it has the aggregate '{aggregate.Method}'");
         }
 
-        // PostgreSQL locks the rows that OFFSET passes over, which are none of the page.
-        if (query.Body.Clauses.Any(x => x is SkipClause))
+        foreach (var refusal in RowLockRefusals.Of(query.Body.Clauses))
         {
-            Refuse(clause.Location, "PostgreSQL also locks the rows that 'skip' passes over");
-        }
-
-        if (stages.All.Skip(1).Any())
-        {
-            Refuse(clause.Location, "its rows are filtered, joined or ordered after a page");
+            Refuse(clause.Location, refusal);
         }
 
         return new SqlRowLock(

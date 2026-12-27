@@ -21,7 +21,7 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
     public bool TakesScalars { get; init; }
 
     /// <summary>Whether a scalar of any file of the module may be named, as a parameter of a unit is typed (045).</summary>
-    public bool TakesScalarsOfModule { get; init; }
+    public bool TakesScalarsOfUnits { get; init; }
 
     /// <summary>Whether an entity may be named.</summary>
     public bool TakesEntities { get; init; }
@@ -62,7 +62,7 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             },
             TypePlace.Parameter => new AcceptedTypes(TypeMap.Names)
             {
-                TakesScalarsOfModule = true,
+                TakesScalarsOfUnits = true,
                 TakesEntities = true,
                 TakesCollections = true,
             },
@@ -82,7 +82,7 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             },
             TypePlace.ListElement => new AcceptedTypes(TypeMap.Names)
             {
-                TakesScalarsOfModule = true,
+                TakesScalarsOfUnits = true,
             },
             _ => new AcceptedTypes(TypeMap.Names),
         };

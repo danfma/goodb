@@ -87,7 +87,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         planner.Read(clauses.Skip(last + 1));
 
         var rowLock = query.Body.Lock is { } written
-            ? new RowLockPlanner(scope, context, stages).Plan(written)
+            ? new RowLockPlanner(scope, context).Plan(written)
             : null;
 
         // What could not be planned says nothing of what it would have built.

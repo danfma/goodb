@@ -53,5 +53,6 @@ internal enum AnnotationCursor
     None,
     Name,
     DatabaseName,
+    Condition,
     Argument,
 }
