@@ -67,6 +67,21 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             .IsEqualTo(string.Empty);
     }
 
+    [Test]
+    public async Task Renaming_follows_a_call_of_a_function_that_is_declared_later_in_the_file()
+    {
+        await Assert
+            .That(() =>
+                Replayed(
+                    $"create module {of};\ncreate module m;\nmodule m;\n"
+                        + $"create entity Seat {{ id: Int @primary; at: Date @default({of}.today()); }}\n"
+                        + $"rename module {of} to core;\nmodule core;\n"
+                        + "create function today(): Date = \"public.today\";"
+                )
+            )
+            .ThrowsNothing();
+    }
+
     // The function is kept with the column that the caller has no more.
     [Test]
     public async Task Renaming_follows_the_calls_of_kept_columns()

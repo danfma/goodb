@@ -38,6 +38,9 @@ internal sealed class ReplayedDatabase
     private readonly HashSet<ReplayedModule> _placedModules = [];
     private readonly HashSet<ReplayedEntity> _placedEntities = [];
 
+    // Whether any default ever named the module of its function (072).
+    private bool _hasCallsAcross;
+
     private int _order;
     private int _sequence;
 
@@ -197,6 +200,12 @@ internal sealed class ReplayedDatabase
     // The defaults that call a function of the module name it anew (072); those of its own entities name none.
     private void FollowCalls(string old, ReplayedModule module)
     {
+        // Most schemas have none, and pay nothing for them at each rename.
+        if (!_hasCallsAcross)
+        {
+            return;
+        }
+
         foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
         {
             if (!entity.Model.Properties.Any(x => Calls(x.Default, old)))
@@ -244,7 +253,18 @@ internal sealed class ReplayedDatabase
 
         foreach (var (owner, member, target) in referred)
         {
-            owner.Model = Retargeted(owner.Model, [member], WrittenIn(owner, target));
+            var written = WrittenIn(owner, target);
+
+            // Most are of the module itself and name none; their tables have moved with it already.
+            if (
+                owner.Module == module
+                && owner.Model.References.All(x => x.Name != member || x.TargetEntity == written)
+            )
+            {
+                continue;
+            }
+
+            owner.Model = Retargeted(owner.Model, [member], written);
             Place(owner);
             _changed.Add(owner);
         }
@@ -564,6 +584,7 @@ internal sealed class ReplayedDatabase
     {
         _unindexed.Add(entity);
         _placedEntities.Add(entity);
+        _hasCallsAcross |= entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null);
 
         if (entity.IsKept)
         {
