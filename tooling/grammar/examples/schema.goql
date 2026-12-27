@@ -35,6 +35,12 @@ entity Customer extending Party, Stamped {
 
 @check(pages > 0, name: "book_has_pages")
 @unique(author, title)
+# An index changes nothing of the model. Its members may be 'desc', and 'where:' says which rows are in it.
+@index(author, pages desc)
+@index(status, where: status == "published", name: "ix_book_published")
+# A partial unique index is no constraint: nothing relies on it as a key.
+@unique(title, where: status == "published")
+@postgres::index(title, include: (status))
 entity Book extending Versioned {
   id: Uuid @primary;
   isbn: Isbn @unique;

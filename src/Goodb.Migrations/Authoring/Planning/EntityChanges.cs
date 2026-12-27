@@ -16,7 +16,7 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// </summary>
 internal sealed class EntityChanges
 {
-    private const string MayFail =
+    public const string MayFail =
         "Rows that exist may not satisfy this; apply fails then (ORM244).";
 
     private readonly EntityPair _pair;
@@ -93,6 +93,7 @@ internal sealed class EntityChanges
         }
 
         Constrain(constraints, staged, [.. added, .. restored, .. altered]);
+        Index([.. gone.Select(x => x.Name)]);
         CollectionTableChanges.Write(_pair, _convention, _changes);
 
         foreach (var line in _policies.Lines())
@@ -154,7 +155,7 @@ internal sealed class EntityChanges
         var isFilled = !isDeclared && old.IsNullable && !member.IsNullable;
 
         var isRenamed = !old.Columns.SequenceEqual(member.Columns);
-        var renameComments = isRenamed ? SqlCheckComments() : [];
+        var renameComments = isRenamed ? SqlComments() : [];
 
         if (isFilled && IsStagedOverRows(member))
         {
@@ -382,32 +383,58 @@ internal sealed class EntityChanges
                     {
                         $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
                         $"rename {x.Name} to {member.Name};",
-                    }.Concat(SqlCheckComments())
+                    }.Concat(SqlComments())
                 ),
         ];
 
     // A column that changes its name is not followed into SQL, which is not read (061).
-    private IReadOnlyList<string> SqlCheckComments()
+    private IReadOnlyList<string> SqlComments()
     {
-        var checks = Source.Constraints.Where(x => x.Declaration?.Sql is not null).ToList();
+        var checks = Source
+            .Constraints.Where(x => x.Declaration?.Sql is not null)
+            .Select(x => new KeptSql(
+                KeptSqlKind.Check,
+                x.DatabaseName,
+                x.Declaration!.Database == DatabaseName.PostgreSql
+            ));
 
-        if (checks.Count == 0)
+        var indexes = Source
+            .Indexes.Where(x => x.Declaration.Sql is not null)
+            .Select(x => new KeptSql(
+                KeptSqlKind.Index,
+                x.DatabaseName,
+                x.Declaration.IsPostgreSqlOnly
+            ));
+
+        var kept = checks.Concat(indexes).ToList();
+
+        if (kept.Count == 0)
         {
             return [];
         }
 
-        var names = string.Join(", ", checks.Select(x => $"\"{x.DatabaseName}\"").Distinct());
+        var said = kept.GroupBy(x => x.Kind).Select(Named).ToList();
 
-        // SQLite holds nothing of a check of PostgreSQL alone.
-        var consequence = checks.All(x => x.Declaration!.Database == DatabaseName.PostgreSql)
+        var verb = said.Count == 1 ? "has" : "have";
+
+        // SQLite holds nothing of what is of PostgreSQL alone.
+        var consequence = kept.All(x => x.IsPostgreSqlAlone)
             ? ""
             : ", or SQLite refuses to build the table again";
 
         return
         [
-            $"A rename leaves SQL as it is written: the check {names} has to say the new name in this migration if it "
-                + $"names the column{consequence}.",
+            $"A rename leaves SQL as it is written: {string.Join(" and ", said)} {verb} to say the new name in this "
+                + $"migration if it names the column{consequence}.",
         ];
+    }
+
+    private static string Named(IGrouping<KeptSqlKind, KeptSql> kept)
+    {
+        var kind = kept.Key == KeptSqlKind.Check ? "check" : "index";
+        var names = string.Join(", ", kept.Select(x => $"\"{x.Name}\"").Distinct());
+
+        return $"the {kind} {names}";
     }
 
     private void Keep(MemberShape member)
@@ -493,6 +520,45 @@ internal sealed class EntityChanges
         }
     }
 
+    private void Index(IReadOnlyList<string> gone)
+    {
+        foreach (var index in _pair.Difference.GoneIndexes)
+        {
+            var members = index.Declaration.NamedMembers.ToList();
+
+            // One over a member that goes is gone with it.
+            if (members.Any(gone.Contains))
+            {
+                continue;
+            }
+
+            _changes.Add(
+                BlockPosition.Removal,
+                new ChangeLine($"remove @index(name: {GoodbqlText.Quoted(index.DatabaseName)});"),
+                members.Any(_declared.Has)
+            );
+        }
+
+        foreach (var index in _pair.Difference.NewIndexes)
+        {
+            var members = index.Declaration.NamedMembers.ToList();
+
+            var canFail =
+                index.Declaration.IsUnique
+                && !Source.Indexes.Any(x => x.Says == index.Says)
+                && members.Any(HasValues);
+
+            _changes.Add(
+                BlockPosition.Constraint,
+                new ChangeLine(
+                    $"add {DeclarationText.OfIndex(index.Declaration)};",
+                    canFail ? [MayFail] : null
+                ),
+                members.Any(_declared.Has)
+            );
+        }
+    }
+
     // What the table held rows to already, under any name, and what is looser than it, cannot fail.
     private bool CanFail(ComparedConstraint constraint) =>
         constraint.Role != ConstraintRole.PrimaryKey
@@ -515,4 +581,12 @@ internal sealed class EntityChanges
         string.Join(", ", columns.Select(x => $"\"{x}\""));
 
     private static string Fill(bool isFilled) => isFilled ? " = todo" : string.Empty;
+
+    private enum KeptSqlKind
+    {
+        Check,
+        Index,
+    }
+
+    private readonly record struct KeptSql(KeptSqlKind Kind, string Name, bool IsPostgreSqlAlone);
 }

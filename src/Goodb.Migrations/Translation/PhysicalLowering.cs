@@ -527,16 +527,18 @@ internal static class PhysicalLowering
             ))
         );
 
-    // Without the constraints that name a member which the entity does not have yet.
+    // Without the constraints and the indexes that name a member which the entity does not have yet.
     private static EntityModel Complete(EntityModel model) =>
-        model.WithoutConstraints(
-            (constraint, _) =>
-                constraint.Targets.Any(x => !model.Has(x))
-                || constraint
-                    .Check?.DescendantsAndSelf()
-                    .OfType<NameExpression>()
-                    .Any(x => !model.Has(x.Segments[0].Text)) == true
-        );
+        model
+            .WithoutIndexes(x => x.NamedMembers.Any(m => !model.Has(m)))
+            .WithoutConstraints(
+                (constraint, _) =>
+                    constraint.Targets.Any(x => !model.Has(x))
+                    || constraint
+                        .Check?.DescendantsAndSelf()
+                        .OfType<NameExpression>()
+                        .Any(x => !model.Has(x.Segments[0].Text)) == true
+            );
 
     // Without the checks that do not type in the middle of a migration, as one over a member whose type a later
     // statement of the file takes it away with.
@@ -548,7 +550,15 @@ internal static class PhysicalLowering
     {
         var members = EntityColumns.ConstraintMembers(model, referred, convention);
 
-        return model.WithoutConstraints(
+        var typed = model.WithoutIndexes(x =>
+            (x.Method is { } method && !IndexAccessMethod.Exists(method))
+            || (
+                x.Where is not null
+                && CheckDefinition.ConditionOfIndex(x, model.Name, members, convention, []) is null
+            )
+        );
+
+        return typed.WithoutConstraints(
             (constraint, _) =>
                 constraint.Check is not null
                 && CheckDefinition.Condition(constraint, model.Name, members, convention, [])

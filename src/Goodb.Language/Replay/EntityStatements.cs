@@ -424,6 +424,10 @@ internal static class EntityStatements
             NameLocation: statement.Entity.Location
         )
         {
+            Indexes = new EquatableArray<IndexModel>([
+                .. statement.Indexes,
+                .. statement.Members.SelectMany(x => x.Parsed.Indexes),
+            ]),
             Policies = statement.Policies,
             IsExternal = statement.Origin == EntityOrigin.External,
         };

@@ -262,7 +262,12 @@ internal sealed class TokenStream
     /// <summary>The expression of a check, or <see langword="null"/> after reporting why there is none.</summary>
     /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
     /// <param name="readsSession">Whether the condition may read a value of the session.</param>
-    public Expression? ReadCheck(string checkedBy = "'@check'", bool readsSession = false)
+    /// <param name="readsNow">Whether 'std::now()' is read, for what refuses it by saying why (061, 063).</param>
+    public Expression? ReadCheck(
+        string checkedBy = "'@check'",
+        bool readsSession = false,
+        bool readsNow = false
+    )
     {
         var parser = new ExpressionParser(
             _filePath,
@@ -275,7 +280,8 @@ internal sealed class TokenStream
             said: Said,
             checkedBy: checkedBy,
             cursor: Asked,
-            conditionReadsSession: readsSession
+            conditionReadsSession: readsSession,
+            readsNow: readsNow
         );
 
         var expression = parser.Parse();
@@ -306,7 +312,8 @@ internal sealed class TokenStream
             [],
             inCheck: true,
             said: Said,
-            checkedBy: checkedBy
+            checkedBy: checkedBy,
+            readsNow: true
         );
 
         var expression = parser.Parse();

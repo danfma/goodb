@@ -131,7 +131,7 @@ internal sealed class SqliteAlterationPlanner
     }
 
     // Writes the drops and gives the checks that are to be added. One that only has another name is both, since SQLite
-    // renames no constraint.
+    // renames no constraint, and so is one that is written again.
     private IReadOnlyList<ConstraintDef> DropChecks()
     {
         var pairing = ConstraintPairs.Of(
@@ -141,9 +141,11 @@ internal sealed class SqliteAlterationPlanner
             Renderer.CheckCondition
         );
 
-        var renamed = pairing.Pairs.Where(x => x.Before.Name != x.After.Name).ToList();
+        var made = pairing
+            .Pairs.Where(x => x.Before.Name != x.After.Name || _change.IsWrittenAgain(x.Before))
+            .ToList();
 
-        foreach (var check in pairing.Removed.Concat(renamed.Select(x => x.Before)))
+        foreach (var check in pairing.Removed.Concat(made.Select(x => x.Before)))
         {
             _steps.Add(
                 new SqliteStep(
@@ -154,7 +156,7 @@ internal sealed class SqliteAlterationPlanner
             );
         }
 
-        return [.. pairing.Added, .. renamed.Select(x => x.After)];
+        return [.. pairing.Added, .. made.Select(x => x.After)];
     }
 
     private void DropColumns()

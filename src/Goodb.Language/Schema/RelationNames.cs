@@ -16,6 +16,9 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal sealed class RelationNames
 {
+    // No database schema has this name, so it stands for the names of a SQLite database.
+    private const string SqliteNames = "\0sqlite";
+
     private readonly Dictionary<NameKey, List<Relation>> _taken = new(NameKeyComparer.Instance);
     private readonly Dictionary<int, List<(NameKey Key, Relation Relation)>> _byOwner = [];
 
@@ -56,7 +59,8 @@ internal sealed class RelationNames
         TableRef table,
         string entity,
         bool hasPrimaryColumn,
-        IReadOnlyList<KeptConstraint> constraints
+        IReadOnlyList<KeptConstraint> constraints,
+        IEnumerable<IndexDef> indexes
     )
     {
         var problems = new List<DiagnosticInfo>(
@@ -87,6 +91,30 @@ internal sealed class RelationNames
                     database: null
                 )
             );
+        }
+
+        foreach (var index in indexes)
+        {
+            var coverage = NameCoverage.Index(index.Name);
+            var definition = $"reserved {table.Schema}.{table.Name} {index.Name} {coverage}";
+
+            var relation = new Relation(
+                owner,
+                index.Name,
+                definition,
+                $"an index of the kept '{entity}'",
+                RelationScope.Schema,
+                null,
+                table
+            )
+            {
+                IsIndex = true,
+                SqliteName = index.IsPostgreSqlOnly
+                    ? null
+                    : SqliteRenderer.Instance.IndexName(table, index),
+            };
+
+            problems.AddRange(Take(relation));
         }
 
         foreach (var (kind, name, coverage, database) in constraints)
@@ -142,7 +170,12 @@ internal sealed class RelationNames
 
         // Every holder, since the first may be of the other database.
         var first = keys.Where(_taken.ContainsKey)
-            .SelectMany(x => _taken[x])
+            .SelectMany(x =>
+                x.Schema == SqliteNames
+                    // Two tables of one name on SQLite are told as that (ORM013), and no index is a table.
+                    ? _taken[x].Where(y => y.IsIndex || relation.IsIndex)
+                    : _taken[x]
+            )
             .FirstOrDefault(x => !x.IsOneWith(relation));
 
         foreach (var key in keys)
@@ -196,7 +229,10 @@ internal sealed class RelationNames
             $"table {ownTable}",
             $"the table of '{entity.Name}'",
             RelationScope.Schema
-        );
+        ) with
+        {
+            SqliteName = SqliteRenderer.TableName(table.Table),
+        };
 
         if (HasColumnKey(table.Columns.Any(x => x.PrimaryKey), constraints.Select(x => x.Kind)))
         {
@@ -239,6 +275,23 @@ internal sealed class RelationNames
             {
                 IsWritten = constraint.IsNameWritten,
                 Database = constraint.Database,
+            };
+        }
+
+        foreach (var index in table.Indexes)
+        {
+            yield return Of(
+                index.Name,
+                $"index {ownTable} {IndexDefinitions.Described(index)}",
+                $"an index of '{entity.Name}'",
+                RelationScope.Schema
+            ) with
+            {
+                IsWritten = index.IsNameWritten,
+                SqliteName = index.IsPostgreSqlOnly
+                    ? null
+                    : SqliteRenderer.Instance.IndexName(table.Table, index),
+                IsIndex = true,
             };
         }
 
@@ -306,6 +359,11 @@ internal sealed class RelationNames
         // The one database that has it, or none for every one.
         public DatabaseName? Database { get; init; }
 
+        public bool IsIndex { get; init; }
+
+        /// <summary>The name in the one set of names of SQLite, for a table and for an index.</summary>
+        public string? SqliteName { get; init; }
+
         // What the name has to be alone in.
         public IEnumerable<NameKey> Keys()
         {
@@ -320,6 +378,11 @@ internal sealed class RelationNames
             if (Scope.HasFlag(RelationScope.Table))
             {
                 yield return new NameKey(schema, ConstraintNames.AsStored(Table.Name), stored);
+            }
+
+            if (SqliteName is { } onSqlite)
+            {
+                yield return new NameKey(SqliteNames, Table: null, onSqlite);
             }
         }
 

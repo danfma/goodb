@@ -120,6 +120,24 @@
 
 - A request that waits while its document is edited is always answered with `ContentModified`. It could be answered from the
   text of before.
+### Language — indexes, and `on conflict ignore` without a target (063)
+
+- `@index(members…, where:, name:)` on entities, abstract entities, traits and members; `@unique(…, where:)` is a partial
+  unique index; `@postgres::index` takes `using:` and `include:`. New diagnostics: `ORM508` to `ORM512`, `ORM514`
+  and `ORM551` (an index on an `external entity`, which takes a partial `@unique` alone).
+- `where:` of an index may be SQL, with `language: "sql"` and a `name:`, by the rules of a check in SQL. SQLite does not
+  build a table again while such SQL names a column that was renamed or dropped (`ORM249`).
+- A function called in a `@check` is refused with `ORM132`; `std::now()` there said `ORM001`.
+- `on conflict` may name the members of a partial unique index. `on conflict ignore` needs no target; `update` without one
+  is `ORM513`.
+- `.goml` has `add @index(…)` and `remove @index(name: …)`, and `create @index(…) entity`, or `@index` after a member there. `migration
+  create` writes them, and `apply`, `script` and replay read them.
+- `EnsureCreatedAsync` creates the indexes, and those that are missing on a table that exists.
+
+### Grammar — indexes (063)
+
+- Tree-sitter and TextMate highlight `asc`, `desc`, `where:` and `include:` in an annotation, and the `where` of a conflict
+  target. The pins of the Zed extension are not moved yet.
 
 ### Grammar — a list of roles (065)
 

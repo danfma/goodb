@@ -1,0 +1,20 @@
+# 'on conflict' over a partial unique index of an entity of another module.
+module index_remote;
+
+mutation issue_voucher(id: Int, code: String, at: Int) {
+  insert index_apart.Voucher v { v.id = id v.code = code v.issued_at = at }
+  on conflict (v.code) ignore
+}
+
+mutation reissue_voucher(id: Int, code: String, at: Int) {
+  insert index_apart.Voucher v { v.id = id v.code = code v.issued_at = at }
+  on conflict (v.code) where v.retired_at is null update { v.issued_at = at }
+}
+
+mutation retire_voucher(id: Int) {
+  update index_apart.Voucher v where v.id == id set { v.retired_at = 1 }
+}
+
+entity Teller {
+  id: Int @primary;
+}

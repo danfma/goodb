@@ -55,6 +55,14 @@ public interface IEntityBinding
 
     /// <summary>The roles that the policies of this table name, which the database has to have (065).</summary>
     IReadOnlyList<string> PolicyRoles => [];
+
+    /// <summary>
+    /// The DDL that creates the indexes of this entity's table that are not there (063), run once every table exists;
+    /// empty without one for the dialect.
+    /// </summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The DDL, or empty when not applicable.</returns>
+    string AddIndexesSql(DialectId dialect) => "";
 }
 
 /// <summary>

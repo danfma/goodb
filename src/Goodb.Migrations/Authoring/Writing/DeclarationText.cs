@@ -64,6 +64,47 @@ internal static class DeclarationText
         return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{command}{name})";
     }
 
+    /// <summary>An index (063), as it stands before <c>entity</c> or after <c>add</c>.</summary>
+    public static string OfIndex(IndexModel index)
+    {
+        var arguments = index
+            .Members.Select(x => x.Descending ? $"{x.Name} desc" : x.Name)
+            .ToList();
+
+        if (index.Method is { } method)
+        {
+            arguments.Add("using: " + GoodbqlText.Quoted(method));
+        }
+
+        if (index.Include.Count > 0)
+        {
+            arguments.Add($"include: ({string.Join(", ", index.Include.Select(x => x.Name))})");
+        }
+
+        if (index.Where is { } condition)
+        {
+            arguments.Add("where: " + GoodbqlText.Of(condition));
+        }
+
+        if (index.Sql is { } sql)
+        {
+            arguments.Add("where: " + GoodbqlText.Quoted(sql));
+            arguments.Add("language: \"sql\"");
+        }
+
+        if (index.SqlName is { } name)
+        {
+            arguments.Add("name: " + GoodbqlText.Quoted(name));
+        }
+
+        var annotation =
+            index.IsPostgreSqlOnly ? $"postgres::{AnnotationCatalog.Index}"
+            : index.IsUnique ? AnnotationCatalog.Unique
+            : AnnotationCatalog.Index;
+
+        return $"@{annotation}({string.Join(", ", arguments)})";
+    }
+
     /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>
     public static string OfEntity(ConstraintModel constraint) =>
         Annotation(constraint, ConditionOf(constraint) ?? [.. constraint.Targets]);

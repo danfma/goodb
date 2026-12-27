@@ -35,7 +35,8 @@ internal sealed class ExpressionParser(
     AskedCursor? cursor = null,
     bool conditionReadsSession = false,
     ModuleQualifications? qualifications = null,
-    ExpectedNull? assignedNull = null
+    ExpectedNull? assignedNull = null,
+    bool readsNow = false
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -1027,16 +1028,18 @@ internal sealed class ExpressionParser(
     private Expression? RefuseCall() =>
         Report(DiagnosticDescriptors.FunctionNotCalledHere, Current, Current.Text, checkedBy);
 
-    private bool NamesUnknownFunction()
-    {
-        var name = tokens[System.Math.Min(Position + 2, tokens.Count - 1)];
-        var parenthesis = tokens[System.Math.Min(Position + 3, tokens.Count - 1)];
+    // Without the parenthesis it is no call, as in the 'a::int' of PostgreSQL.
+    private bool NamesCall() =>
+        tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Kind == TokenKind.Identifier
+        && tokens[System.Math.Min(Position + 3, tokens.Count - 1)].Kind == TokenKind.LeftParen;
 
-        // Without the parenthesis it is no call, as in the 'a::int' of PostgreSQL.
-        return name.Kind == TokenKind.Identifier
-            && parenthesis.Kind == TokenKind.LeftParen
-            && NativeFunction.Find(Current.Text, name.Text) is null;
-    }
+    private bool NamesUnknownFunction() =>
+        NamesCall()
+        && NativeFunction.Find(
+            Current.Text,
+            tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Text
+        )
+            is null;
 
     // A check writes no call, so a function that there is not is refused where it is read.
     private Expression? RefuseFunction()
@@ -1124,7 +1127,7 @@ internal sealed class ExpressionParser(
 
         if (Next.Kind == TokenKind.DoubleColon)
         {
-            if (!inCheck)
+            if (!inCheck || (readsNow && NamesCall() && !NamesUnknownFunction()))
             {
                 return ParseFunction();
             }

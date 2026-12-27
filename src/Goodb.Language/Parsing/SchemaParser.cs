@@ -694,6 +694,7 @@ internal sealed class SchemaParser
         var members = new EntityMembers { Declaration = $"{word} {name}" };
         members.Constraints.AddRange(declared.Constraints);
         members.Policies.AddRange(declared.Policies);
+        members.Indexes.AddRange(declared.Indexes);
         ParseEntityBody(name, members);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
         _tokens.Covered(nameToken, _declarationStart);
@@ -728,6 +729,7 @@ internal sealed class SchemaParser
             Module = _moduleName,
             IsExternal = isExternal,
             Collections = new EquatableArray<TableCollectionModel>([.. composed.Collections]),
+            Indexes = new EquatableArray<IndexModel>([.. composed.Indexes]),
         };
 
         var isDeclared = _composition.Declare(model);
@@ -1141,9 +1143,11 @@ internal sealed class SchemaParser
         {
             case ValueMember value:
                 members.Properties.Add(value.Property);
+                members.Indexes.AddRange(value.Indexes);
                 break;
             case ReferenceMember reference:
                 members.References.Add(reference.Reference);
+                members.Indexes.AddRange(reference.Indexes);
                 break;
         }
     }

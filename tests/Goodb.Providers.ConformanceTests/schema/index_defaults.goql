@@ -1,0 +1,30 @@
+# Feature 063 beside 066: defaults of functions and lengths of two bounds, in indexes and in their conditions.
+module index_defaults;
+
+function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper";
+function distance(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs";
+
+@unique(code, where: rank == 5)
+@unique(label, where: code != "ABC")
+@index(rank, code)
+entity Item {
+  id: Int @primary;
+  code: String @default(shout("abc")) @length(2, 5);
+  rank: Int @default(distance(-5));
+  label: String @length(1, 8);
+}
+
+mutation add_item(id: Int, label: String) {
+  insert Item i { i.id = id i.label = label }
+  on conflict (i.code) ignore
+}
+
+mutation add_labelled(id: Int, code: String, label: String) {
+  insert Item i { i.id = id i.code = code i.label = label }
+  on conflict (i.label) ignore
+}
+
+mutation add_item_anyway(id: Int, label: String) {
+  insert Item i { i.id = id i.label = label }
+  on conflict ignore
+}

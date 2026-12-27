@@ -253,6 +253,34 @@ public sealed class ListPositionTests
         await Assert.That(diagnostics[0]).StartsWith("ORM314 ");
     }
 
+    // A key over the position would make the row of a concurrent insert be left out, and not fail.
+    [Test]
+    [Arguments("@unique(owner, position)")]
+    [Arguments("@unique(owner, position, where: text != \"\")")]
+    public async Task Ignore_of_any_key_is_refused_where_a_key_is_over_a_position_left_out(
+        string key
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            Schema("lines: List<Line>(index: position);", key),
+            Add.Replace("l.small = 1 }", "l.small = 1 } on conflict ignore")
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM314 ");
+    }
+
+    [Test]
+    public async Task Ignore_of_any_key_computes_a_position_that_no_key_is_over()
+    {
+        var schema = Schema("lines: List<Line>(index: position);");
+        var units = Add.Replace("l.small = 1 }", "l.small = 1 } on conflict ignore");
+
+        await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(schema, units)).IsEmpty();
+        await Assert.That(Filled.Generated(schema, units)).Contains("ON CONFLICT DO NOTHING");
+    }
+
     [Test]
     [Arguments("missing")]
     [Arguments("owner")]

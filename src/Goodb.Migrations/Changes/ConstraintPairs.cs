@@ -102,8 +102,9 @@ internal static class ConstraintPairs
         return $"{constraint.Kind}|{string.Join(",", constraint.Columns)}|{said}";
     }
 
+    /// <summary>A text of SQL with the columns that it names under their new names.</summary>
     // A text of SQL has its quote doubled inside, so every other piece between quotes is outside of one.
-    private static string WithNames(string sql, IReadOnlyDictionary<string, string> renamed)
+    public static string WithNames(string sql, IReadOnlyDictionary<string, string> renamed)
     {
         var pieces = sql.Split('\'');
 

@@ -22,6 +22,9 @@ internal sealed record DeclaredAnnotations(
     /// <summary>The policies of an entity (041), in the order written.</summary>
     public IReadOnlyList<PolicyModel> Policies { get; init; } = [];
 
+    /// <summary>The indexes (063), in the order written.</summary>
+    public IReadOnlyList<IndexModel> Indexes { get; init; } = [];
+
     /// <summary>The type that <c>@postgres::column_type</c> gives the column (044), and where it stands.</summary>
     public DeclaredColumnType? ColumnType { get; init; }
 

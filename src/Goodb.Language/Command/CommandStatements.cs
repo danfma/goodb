@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -72,7 +73,7 @@ internal static class CommandStatements
                     .. OwnerKeyOf(root, entities, convention, translated)
                         .Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
                 ],
-                Resolution(cmd, root, convention, translated)
+                Resolution(cmd, root, entities, convention, translated)
             )
             {
                 OverridesGeneratedKey = cmd.Assignments.Any(x =>
@@ -169,6 +170,7 @@ internal static class CommandStatements
     private static ConflictResolution? Resolution(
         CommandModel command,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         TranslatedCommand translated
     )
@@ -194,8 +196,30 @@ internal static class CommandStatements
             ? new PrimaryKeyColumn(EntityColumns.ValueColumn(single, convention), single.DslType)
             : null;
 
-        return new ConflictResolution(translated.ConflictKey, update, primaryKey);
+        return new ConflictResolution(translated.ConflictKey, update, primaryKey)
+        {
+            Condition = conflict.IsForAnyKey
+                ? null
+                : IndexCondition(command, conflict, root, entities, convention),
+        };
     }
+
+    // That of the partial index that the target names; a constraint has none.
+    private static CheckCondition? IndexCondition(
+        CommandModel command,
+        ConflictClause conflict,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention
+    ) =>
+        ConflictTarget.Of(command.Name, conflict, root, entities, convention) switch
+        {
+            ConflictTarget.PartialIndex index => index.Condition,
+            ConflictTarget.Constraint => null,
+            _ => throw new InvalidOperationException(
+                $"Mutation '{command.Name}' reached its statement with a conflict target that names nothing."
+            ),
+        };
 
     /// <summary>The columns of the key of an <c>on conflict</c>.</summary>
     public static IReadOnlyList<string> ConflictKey(

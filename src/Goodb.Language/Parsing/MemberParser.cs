@@ -41,6 +41,9 @@ internal sealed record MemberSignature(
 internal abstract record ParsedMember
 {
     public abstract string Name { get; }
+
+    /// <summary>The indexes that its annotations declare (063), which are of its entity.</summary>
+    public IReadOnlyList<IndexModel> Indexes { get; init; } = [];
 }
 
 /// <summary>A member that holds a value.</summary>
@@ -261,7 +264,7 @@ internal sealed class MemberParser
                 CSharp = converted,
             };
 
-            return new ValueMember(property);
+            return new ValueMember(property) { Indexes = declared.Indexes };
         }
 
         if (QualifiedTypeName.LooksLikeValueType(typeName))
@@ -300,6 +303,6 @@ internal sealed class MemberParser
             Shared = signature.Shared,
         };
 
-        return new ReferenceMember(reference);
+        return new ReferenceMember(reference) { Indexes = onReference.Indexes };
     }
 }

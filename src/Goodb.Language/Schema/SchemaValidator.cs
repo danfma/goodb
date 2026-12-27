@@ -61,6 +61,10 @@ internal static class SchemaValidator
 
         diagnostics.AddRange(PolicyRules.NameClashes(entities, convention));
 
+        diagnostics.AddRange(
+            InheritedProblems.ToldOnce(entities, x => IndexRules.Problems(x, referred, convention))
+        );
+
         diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(

@@ -47,6 +47,8 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         await RenameColumnsAsync(cancellationToken).ConfigureAwait(false);
         await RefuseMovedChecksAsync(cancellationToken).ConfigureAwait(false);
         var attached = await AttachedAsync(cancellationToken).ConfigureAwait(false);
+        RefuseMovedIndexConditions(attached);
+
         var sequence = await SequenceAsync(cancellationToken).ConfigureAwait(false);
 
         await RunAsync(
@@ -95,7 +97,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     private async ValueTask RefuseMovedChecksAsync(CancellationToken cancellationToken)
     {
         var kept = (_change.After.TableConstraints ?? [])
-            .Where(x => x.Condition is SqlCondition && IsInBefore(x))
+            .Where(x => x.Condition is SqlCondition && IsInBefore(x) && !_change.IsWrittenAgain(x))
             .Select(x => x.Name)
             .ToHashSet(SqliteNameComparer.Instance);
 
@@ -127,6 +129,37 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
                 $"has the check \"{broken.Name}\", whose SQL names a column that is renamed or dropped; remove it, or write "
                     + "its new SQL, in the same migration"
             );
+        }
+    }
+
+    // SQLite has rewritten the index of the old table with the new names, and would be made again as it is now. Where
+    // that is no longer what the schema writes, its SQL names a column that has moved, and what is made from the schema
+    // afterwards would be over whichever column has that name by then (061, for an index of 063).
+    private void RefuseMovedIndexConditions(IReadOnlyList<SqliteObject> attached)
+    {
+        foreach (var index in _change.After.Indexes)
+        {
+            if (index.Condition is not SqlCondition condition)
+            {
+                continue;
+            }
+
+            var name = Renderer.IndexName(_change.After.Table, index);
+            var written = Said(Renderer.IndexCondition(condition));
+
+            var moved = attached.Any(x =>
+                SqliteNameComparer.Instance.Equals(x.Name, name)
+                && !Said(x.Sql).Contains(written, StringComparison.Ordinal)
+            );
+
+            if (moved)
+            {
+                throw SqliteTableGuard.Lost(
+                    _name,
+                    $"has the index \"{name}\", whose SQL names a column that is renamed or dropped; remove it, or write "
+                        + "its new SQL, in the same migration"
+                );
+            }
         }
     }
 
@@ -399,4 +432,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         await catalog.ExecuteAsync(sql, cancellationToken).ConfigureAwait(false);
         _ran.Add(sql);
     }
+
+    // The tokens of a statement as one text, so that the layout and the case of what SQLite stores make no difference.
+    private static string Said(string sql) => string.Join(" ", SqliteToken.Of(sql) ?? []);
 }

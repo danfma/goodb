@@ -1,0 +1,6 @@
+# The tables of the indexes are in the module of the entity, not in that of the template.
+module index_apart;
+
+entity Voucher extending index_shared.Issued {
+  id: Int @primary;
+}

@@ -71,7 +71,7 @@ public sealed class CompletionTenantAndValuesTests
         var sqlite = Asked.Labels("module shop;\n@sqlite::|\nentity Product { id: Int @primary; }");
 
         await Assert.That(bare).Contains("policy").And.Contains("postgres::policy");
-        await Assert.That(prefixed).IsEquivalentTo(["policy", "check"]);
+        await Assert.That(prefixed).IsEquivalentTo(["policy", "check", "index"]);
         await Assert.That(sqlite).IsEquivalentTo(["check"]);
     }
 
@@ -82,7 +82,7 @@ public sealed class CompletionTenantAndValuesTests
         var prefixed = Asked.Labels("module shop;\nentity Product { id: Int @postgres::|; }");
 
         await Assert.That(bare).Contains("postgres::column_type").And.DoesNotContain("column_type");
-        await Assert.That(prefixed).IsEquivalentTo(["column_type", "check"]);
+        await Assert.That(prefixed).IsEquivalentTo(["column_type", "check", "index"]);
     }
 
     [Test]

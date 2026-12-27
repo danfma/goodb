@@ -11,7 +11,7 @@ internal readonly record struct MemberKey(int Entity, string Member);
 
 /// <summary>
 /// What the statements of a unit say that its two states do not: which member each member was, what the rows that
-/// exist get, and the constraints that are removed by their names.
+/// exist get, and the constraints and indexes that are removed by their names.
 /// </summary>
 internal sealed class MemberOrigins
 {
@@ -20,8 +20,15 @@ internal sealed class MemberOrigins
 
     private readonly Dictionary<MemberKey, MemberDefault> _fills = [];
     private readonly List<(int Entity, string Name)> _removedByName = [];
+    private readonly List<(int Entity, string Name)> _removedChecks = [];
+    private readonly List<(int Entity, string Name)> _removedIndexes = [];
 
     public IReadOnlyList<(int Entity, string Name)> RemovedByName => _removedByName;
+
+    /// <summary>The checks that <c>remove @check</c> names.</summary>
+    public IReadOnlyList<(int Entity, string Name)> RemovedChecks => _removedChecks;
+
+    public IReadOnlyList<(int Entity, string Name)> RemovedIndexes => _removedIndexes;
 
     public static MemberOrigins Of(ReplayUnit unit)
     {
@@ -135,6 +142,12 @@ internal sealed class MemberOrigins
                 break;
             case RemoveConstraintByName removal:
                 _removedByName.Add((entity, removal.Name));
+                break;
+            case RemoveCheck removal:
+                _removedChecks.Add((entity, removal.Name));
+                break;
+            case RemoveIndex removal:
+                _removedIndexes.Add((entity, removal.Name));
                 break;
         }
     }

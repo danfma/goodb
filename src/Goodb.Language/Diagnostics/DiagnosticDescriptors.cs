@@ -2330,7 +2330,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownCheckLanguage = new(
         id: "ORM500",
         title: "Unknown language of a check",
-        messageFormat: "'{0}' is no language of a check; 'language:' takes \"goql\", which is the default, or \"sql\"",
+        messageFormat: "'{0}' is no language of a condition; 'language:' takes \"goql\", which is the default, or \"sql\"",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2340,7 +2340,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SqlCheckWithoutText = new(
         id: "ORM501",
         title: "SQL of a check is a text",
-        messageFormat: "with language: \"sql\" the condition is SQL in quotes, as in @check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")",
+        messageFormat: "with language: \"sql\" the condition is SQL in quotes, as in {0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2350,7 +2350,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SqlCheckWithoutName = new(
         id: "ORM502",
         title: "SQL check without a name",
-        messageFormat: "a check in SQL takes 'name:', since Goodb derives no name from a text that it does not read",
+        messageFormat: "{0} with a condition in SQL takes 'name:', since Goodb reads nothing of the text",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2360,7 +2360,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SqlCheckOutOfParentheses = new(
         id: "ORM503",
         title: "SQL that leaves its parentheses",
-        messageFormat: "the SQL of a check is written in parentheses, and {0}",
+        messageFormat: "the SQL of {1} is written in parentheses, and {0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2386,11 +2386,31 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM508 — a member that cannot be in an index (063).</summary>
+    public static readonly DiagnosticDescriptor UnindexableMember = new(
+        id: "ORM508",
+        title: "A member that cannot be in an index",
+        messageFormat: "'{0}' cannot be in an index of '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>An argument of the call of a <c>@default</c> is no literal (066).</summary>
     public static readonly DiagnosticDescriptor DefaultCallArgument = new(
         id: "ORM525",
         title: "Argument of a default that is no literal",
         messageFormat: "'@default' calls '{0}' with literals alone, a text, a number, 'true' or 'false': no member of the row, no session value and no other call",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM509 — a condition that no index can have (063).</summary>
+    public static readonly DiagnosticDescriptor InvalidIndexCondition = new(
+        id: "ORM509",
+        title: "A condition that no index can have",
+        messageFormat: "The index of '{0}' cannot have this condition: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2446,11 +2466,31 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM510 — an access method, include or database that an index cannot take (063).</summary>
+    public static readonly DiagnosticDescriptor InvalidIndexOption = new(
+        id: "ORM510",
+        title: "An access method, include or database that an index cannot take",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM436 — External table that differs from its declaration.</summary>
     public static readonly DiagnosticDescriptor ExternalTableDiffers = new(
         id: "ORM436",
         title: "External table that differs from its declaration",
         messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM511 — condition of no partial unique index (063).</summary>
+    public static readonly DiagnosticDescriptor ConflictConditionOfNoIndex = new(
+        id: "ORM511",
+        title: "Condition of no partial unique index",
+        messageFormat: "Mutation '{0}': no partial unique index of '{1}' over ({2}) has this 'where'{3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2478,6 +2518,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM512 — two partial unique indexes fit the conflict target (063).</summary>
+    public static readonly DiagnosticDescriptor AmbiguousConflictIndex = new(
+        id: "ORM512",
+        title: "Two partial unique indexes fit the conflict target",
+        messageFormat: "Mutation '{0}': 'on conflict ({1})' fits more than one partial unique index of '{2}'; {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM551 — an index on an external entity (049, 063).</summary>
+    public static readonly DiagnosticDescriptor IndexOnExternalEntity = new(
+        id: "ORM551",
+        title: "Index on an external entity",
+        messageFormat: "'{0}' is external and takes no index, its own or inherited: this project does not make its table. A partial '@unique' is taken, for a table that has that index",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A parameter typed by an entity whose key is of one member (040), so that it has no type of its own.</summary>
     public static readonly DiagnosticDescriptor ParameterOfEntityWithoutCompositeKey = new(
         id: "ORM553",
@@ -2488,11 +2548,31 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM513 — 'on conflict update' without a target (063).</summary>
+    public static readonly DiagnosticDescriptor ConflictUpdateWithoutTarget = new(
+        id: "ORM513",
+        title: "'on conflict update' without a target",
+        messageFormat: "Mutation '{0}': 'on conflict update' says which row to update; write 'on conflict (…) update', since the database may find a row for more than one key",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A policy of the schema that a database does not have for a table of the project (041, 049).</summary>
     public static readonly DiagnosticDescriptor PolicyLacking = new(
         id: "ORM554",
         title: "Table without the policy of its entity",
         messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM514 — a condition on a conflict target that is a constraint (063).</summary>
+    public static readonly DiagnosticDescriptor ConditionOnAKey = new(
+        id: "ORM514",
+        title: "A condition on a conflict target that is a constraint",
+        messageFormat: "Mutation '{0}': 'on conflict ({1})' is a key of '{2}', which is no partial index and takes no 'where'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

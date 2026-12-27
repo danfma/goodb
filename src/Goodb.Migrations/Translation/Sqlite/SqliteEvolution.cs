@@ -35,8 +35,15 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         var origins = MemberOrigins.Of(unit);
         var will = after.ToDictionary(x => x.Id);
         var dropped = _tables.Keys.Where(x => !will.ContainsKey(x)).Order().ToList();
-        var changes = new List<DatabaseChange>(dropped.Select(x => Drop(x)));
         var staying = after.Where(x => _tables.ContainsKey(x.Id)).ToList();
+
+        // An index that goes may be over a column that goes, and may hold a name that another is to take.
+        var indexes = staying
+            .Select(x => SqliteIndexes.Of(_tables[x.Id].Table, x, origins))
+            .ToList();
+
+        var changes = new List<DatabaseChange>(indexes.SelectMany(x => x.Dropped));
+        changes.AddRange(dropped.Select(x => Drop(x)));
         changes.AddRange(Renames(staying));
 
         // A table without a column is none to SQLite: a later statement of the file gives it one.
@@ -68,6 +75,9 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         {
             _tables[shape.Table.Id] = shape;
         }
+
+        changes.AddRange(created.SelectMany(x => SqliteIndexes.All(x.Table)));
+        changes.AddRange(indexes.SelectMany(x => x.Created));
 
         return new UnitChanges(changes, UnheldPolicyOf(before, after));
     }
@@ -222,13 +232,21 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             .Select(x => x.Name)
             .ToList();
 
+        var again = SqlWrittenAgain.Of(table, origins);
+
         var change = new AlterSqliteTable(
             AsItIsNow(was, table, targets),
             KeysInDatabase(was, targets),
             WithNamesOfNow(shape, targets),
             columns,
             removed
-        );
+        )
+        {
+            ChecksWrittenAgain =
+            [
+                .. (was.Statement.TableConstraints ?? []).Where(again.Holds).Select(x => x.Name),
+            ],
+        };
 
         return (change, shape, null);
     }

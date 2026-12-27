@@ -116,6 +116,8 @@ internal sealed class EntityAlteration
             RenameMember rename => Rename(rename),
             KeepMember keep => Keep(keep),
             AddEntityAnnotation added => Annotate(added),
+            AddIndex added => Index(added),
+            RemoveIndex removed => Unindex(removed),
             AddPolicy added => Guard(added),
             RemovePolicy removed => Unguard(removed),
             _ => Removal.Apply(change),
@@ -179,7 +181,7 @@ internal sealed class EntityAlteration
             );
         }
 
-        var model = Model.With(change.Member.Parsed);
+        var model = Model.With(change.Member.Parsed).WithIndexes(change.Member.Parsed.Indexes);
         var columns = ColumnsOf(model, name);
 
         if (
@@ -205,6 +207,11 @@ internal sealed class EntityAlteration
         if (!Model.Has(name))
         {
             return RefuseMissing(name, location);
+        }
+
+        if (RefuseRestatedIndex(change.Member, location))
+        {
+            return false;
         }
 
         // The member is restated whole, with the 'unique' and the key that are over it alone.
@@ -268,6 +275,11 @@ internal sealed class EntityAlteration
     {
         var (name, location) = (change.Member.Name, change.Location);
         Database.NameKeyParts();
+
+        if (RefuseRestatedIndex(change.Member, location))
+        {
+            return false;
+        }
 
         if (Database.Column(_entity, name) is not { } kept)
         {
@@ -755,6 +767,51 @@ internal sealed class EntityAlteration
         return true;
     }
 
+    private bool Index(AddIndex change)
+    {
+        Replace(Model.WithIndexes([change.Index]), change.Location);
+
+        return true;
+    }
+
+    // By the name it has in the database, which is how a written one and a derived one are told alike.
+    private bool Unindex(RemoveIndex change)
+    {
+        var targets = Database.References.TargetsOf(_entity, Model);
+        var table = Database.TableOf(_entity).Name;
+
+        bool IsNamed(IndexModel index) =>
+            IndexDefinitions.NameOf(Model, index, table, targets, Database.Convention)
+            == change.Name;
+
+        var removed = new HashSet<IndexModel>(Model.Indexes.Where(IsNamed));
+
+        if (removed.Count == 0)
+        {
+            return Refuse(change.Location, $"{_entity.Name} has no index named '{change.Name}'.");
+        }
+
+        Replace(Model.WithoutIndexes(removed.Contains), change.Location);
+
+        return true;
+    }
+
+    // An index is of the entity, and stays or goes by statements of its own.
+    private bool RefuseRestatedIndex(MigrationMember member, LocationInfo location)
+    {
+        if (member.Parsed.Indexes.Count == 0)
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"An index is added by 'add @index(…);', and '{member.Name}' is restated without it."
+        );
+
+        return true;
+    }
+
     private bool Guard(AddPolicy change)
     {
         var model = Model with
@@ -822,7 +879,8 @@ internal sealed class EntityAlteration
     private EntityModel Without(string member) =>
         Model
             .WithoutMember(member)
-            .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member));
+            .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member))
+            .WithoutIndexes(x => x.NamedMembers.Contains(member));
 
     private IReadOnlyList<string> ColumnsOf(EntityModel model, string member) =>
         model.ColumnsOf(member, Database.References.TargetsOf(_entity, model), Database.Convention);

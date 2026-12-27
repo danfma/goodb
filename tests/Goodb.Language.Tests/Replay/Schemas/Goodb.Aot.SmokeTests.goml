@@ -26,7 +26,9 @@ create entity Appointment {
   cancelled: LocalDateTime?;
   agenda: Agenda;
 }
-create entity Tally { name: String @primary; hits: Int; total: Decimal; }
+create @index(hits desc, where: hits > 0)
+@postgres::index(total, include: (hits))
+entity Tally { name: String @primary; hits: Int; total: Decimal; }
 create entity Ticket {
   id: Int @primary @generated;
   title: String;

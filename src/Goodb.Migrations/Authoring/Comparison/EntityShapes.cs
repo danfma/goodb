@@ -15,6 +15,9 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <summary>Takes the shape of an entity from the table that the generator lowers it to.</summary>
 internal static class EntityShapes
 {
+    // What stands for the name of an index that was given none.
+    private const string DerivedName = "(derived)";
+
     /// <param name="entity">An entity that passed the rules of a schema.</param>
     /// <param name="module">The name of its module.</param>
     /// <param name="moduleSchema">The database schema of the module.</param>
@@ -69,7 +72,60 @@ internal static class EntityShapes
                     .Schema.CollectionTables.Of(entity)
                     .Select(x => EntityTables.Of(x, moduleSchema, convention)),
             ],
+            Indexes = IndexDefinitions.WithoutRepeats(
+                [.. Indexes(entity, table.Table.Name, byColumn, targets, convention)],
+                x => x.Name != DerivedName,
+                (x, y) =>
+                    x.Says == y.Says
+                    && SqliteNameComparer.Instance.Equals(x.DatabaseName, y.DatabaseName)
+            ),
         };
+    }
+
+    // Each declaration by itself, so that what it lowers to is told from what another does.
+    private static IEnumerable<ComparedIndex> Indexes(
+        EntityModel entity,
+        string table,
+        Dictionary<string, string> byColumn,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
+    {
+        foreach (var declaration in entity.Indexes)
+        {
+            var alone = entity with { Indexes = new EquatableArray<IndexModel>([declaration]) };
+
+            var index = IndexDefinitions.Of(alone, table, targets, convention)[0];
+
+            var said = IndexDefinitions.Said(index, x => byColumn[x], ConditionOf(index, byColumn));
+
+            yield return new ComparedIndex(
+                $"{index.IsPostgreSqlOnly}|{said}",
+                index.IsNameWritten ? index.Name : DerivedName,
+                index.Name,
+                declaration
+            );
+        }
+    }
+
+    // SQL is compared as it is written: nothing of it is read.
+    private static string ConditionOf(IndexDef index, Dictionary<string, string> byColumn)
+    {
+        if (index.Condition is not ExpressionCondition condition)
+        {
+            return index.Condition is SqlCondition sql ? $"sql\n{sql.Sql.Value}" : string.Empty;
+        }
+
+        var ofPostgreSql = Relabelled(
+            PostgreSqlRenderer.Instance.IndexCondition(condition),
+            byColumn
+        );
+
+        return index.IsPostgreSqlOnly
+            ? ofPostgreSql
+            : ofPostgreSql
+                + "\n"
+                + Relabelled(SqliteRenderer.Instance.IndexCondition(condition), byColumn);
     }
 
     // A reference to a key of several is one member over all of its columns.

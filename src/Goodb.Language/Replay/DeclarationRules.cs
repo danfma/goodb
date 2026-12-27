@@ -90,6 +90,7 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
             Policies = new EquatableArray<PolicyModel>([]),
+            Indexes = new EquatableArray<IndexModel>([]),
         };
 
         return ProblemsOf(alone, [], convention, sessions);
@@ -149,6 +150,7 @@ internal static class DeclarationRules
                 ),
             ]),
             Policies = new EquatableArray<PolicyModel>([]),
+            Indexes = new EquatableArray<IndexModel>([]),
         };
     }
 
@@ -179,6 +181,7 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
             Policies = new EquatableArray<PolicyModel>([]),
+            Indexes = new EquatableArray<IndexModel>([]),
         };
 
     private static PropertyModel PlainKey(string name) =>

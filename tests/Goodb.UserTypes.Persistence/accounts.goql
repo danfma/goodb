@@ -61,3 +61,24 @@ query users_by_handles(handles: List<Handle>, handle: optional Handle) {
   order by u.handle
   select u
 }
+
+# 063: a partial unique index over a member of a C# type of the user, and an index that compares it.
+@unique(holder, where: retired == 0)
+@index(holder, where: holder != 0, name: "pass_held")
+entity Pass { number: Long @primary @generated; holder: UserId; note: String; retired: Int; }
+
+mutation take_pass(holder: UserId, note: String) {
+  insert Pass p { p.holder = holder, p.note = note, p.retired = 0 }
+  on conflict (p.holder) ignore
+  returning p.number
+}
+
+mutation put_pass(holder: UserId, note: String) {
+  insert Pass p { p.holder = holder, p.note = note, p.retired = 0 }
+  on conflict (p.holder) update { p.note = note }
+  returning p.holder
+}
+
+mutation retire_passes(holder: UserId) { update Pass p where p.holder == holder set { p.retired = 1 } }
+
+query passes_of(holder: UserId) { from p in Pass where p.holder == holder order by p.number select p }

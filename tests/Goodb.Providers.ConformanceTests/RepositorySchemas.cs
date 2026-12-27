@@ -58,7 +58,13 @@ internal static class RepositorySchemas
             .. Rendered(database.Schemas, renderer),
             .. Rendered(database.Tables, renderer),
             .. Rendered(ForeignKeys(database), renderer),
+            .. Rendered(Indexes(database), renderer),
         ];
+
+    public static IEnumerable<CreateIndexStatement> Indexes(DatabaseTables database) =>
+        database.Tables.SelectMany(x =>
+            (x.Indexes ?? []).Select(index => new CreateIndexStatement(x.Table, index, false))
+        );
 
     public static IEnumerable<AddForeignKeysStatement> ForeignKeys(DatabaseTables database) =>
         database

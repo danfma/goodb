@@ -65,6 +65,19 @@ internal static class AnnotationPlacement
                 : "'@schema' goes after the name of a module; an entity takes '@table(schema: \"…\")'";
         }
 
+        if (definition.Name == AnnotationCatalog.Index)
+        {
+            return OfAnIndex(annotation, target);
+        }
+
+        if (
+            target.Kind == DeclarationKind.Scalar
+            && AnnotationArguments.IsIndex(definition, annotation)
+        )
+        {
+            return $"'@{definition.Name}' with 'where:' is a partial unique index, which is of a table and not of a scalar";
+        }
+
         return target.Kind switch
         {
             DeclarationKind.Module => $"'@{definition.Name}' does not go on a module",
@@ -80,6 +93,37 @@ internal static class AnnotationPlacement
                 OverEntity(definition, annotation, target),
             _ => OverValue(definition, annotation, target),
         };
+    }
+
+    // An index is of a table: on an entity it names its members, and on a member it is of that one.
+    private static string? OfAnIndex(Annotation annotation, AnnotationTarget target)
+    {
+        var namesNone = annotation.Arguments.All(x => x.Name is not null);
+
+        if (target.IsEntity)
+        {
+            return namesNone
+                ? $"'@index' over an entity says which members: write '@index(a, b)' before 'entity {target.Name}', "
+                    + "or '@index' after the type of the member"
+                : null;
+        }
+
+        if (
+            target.Kind
+            is DeclarationKind.Member
+                or DeclarationKind.Reference
+                or DeclarationKind.ValueCollection
+        )
+        {
+            return namesNone
+                ? null
+                : $"'{annotation.Text}' names members, and on a member an index is of that member; "
+                    + $"write it before 'entity {target.Entity ?? "…"}'";
+        }
+
+        return target.Kind == DeclarationKind.Collection
+            ? $"'@index' is not supported on collection member '{target.Name}', which has no column"
+            : $"'@index' does not go on {(target.Kind == DeclarationKind.Scalar ? "a scalar" : "a module")}";
     }
 
     // A value member and a scalar: the annotation is about them, so it names no member.

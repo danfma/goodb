@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Matching;
+using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>
+/// The indexes (063) of an entity that is adopted (049) and that its <c>external</c> declaration did not say: <c>adopt</c>
+/// would only say that the table has them, and nothing would ever make them.
+/// </summary>
+internal static class AdoptedIndexes
+{
+    private static readonly string[] Reason =
+    [
+        "'adopt' makes nothing in the table, so an index that the external declaration did not have is made here. If",
+        "the table has it already, take its line out and write the annotation in front of 'entity' in the 'adopt'",
+        "above: apply refuses an index whose name is taken, and makes another beside one of another name.",
+    ];
+
+    /// <summary>Those that the declaration before said, which the <c>adopt</c> says again.</summary>
+    public static IReadOnlyList<IndexModel> StatedBy(EntityPair pair) => Of(pair, isStated: true);
+
+    /// <summary>Those that it did not say, which are added after the <c>adopt</c>.</summary>
+    public static IReadOnlyList<IndexModel> AddedBy(EntityPair pair) => Of(pair, isStated: false);
+
+    public static IReadOnlyList<ChangeLine> LinesOf(IReadOnlyList<IndexModel> indexes) =>
+        [.. indexes.Select((x, i) => Adding(x, i == 0 ? Reason : []))];
+
+    private static ChangeLine Adding(IndexModel index, IReadOnlyList<string> reason)
+    {
+        // The table holds rows that nothing has held to a unique index.
+        var comments = index.IsUnique
+            ? reason.Append(EntityChanges.MayFail).ToArray()
+            : reason.ToArray();
+
+        return new ChangeLine($"add {DeclarationText.OfIndex(index)};", comments);
+    }
+
+    // By what an index says, so that one that is declared twice is in one of the two only.
+    private static IReadOnlyList<IndexModel> Of(EntityPair pair, bool isStated) =>
+        [
+            .. pair
+                .Target.Indexes.Where(x =>
+                    pair.Source.Indexes.Any(y => y.Says == x.Says) == isStated
+                )
+                .Select(x => x.Declaration),
+        ];
+}

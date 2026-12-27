@@ -75,6 +75,8 @@ public sealed class UpsertTests
     [Arguments("on conflict (i.id) update { i.name = i.owner.name }", "ORM065")]
     [Arguments("on conflict (i.id) update { i.name = i.note }", "ORM065")]
     [Arguments("on conflict (i.id) ignore returning i.note", "ORM093")]
+    // 'where' after the target says which partial index it is (063), and a key is none.
+    [Arguments("on conflict (i.id) where i.stock > 0 update { i.name = name }", "ORM514")]
     public async Task A_clause_that_cannot_be_honored_is_refused(string clause, string id)
     {
         var diagnostics = Diagnostics(clause);
@@ -91,7 +93,6 @@ public sealed class UpsertTests
         "on conflict (i.id) update { i.name = name } returning { i.id, old.name }",
         "previous row"
     )]
-    [Arguments("on conflict (i.id) where i.stock > 0 update { i.name = name }", "condition")]
     [Arguments("on conflict (i.id) update where i.stock > 0 { i.name = name }", "condition")]
     [Arguments("on conflict (i.id) update { i.name = name } where i.stock > 0", "condition")]
     [Arguments("on conflict (i.id) update { i.name = name } when name", "condition")]
@@ -333,6 +334,73 @@ public sealed class UpsertTests
         await Assert
             .That(Run($"{unit} update {{ excluded.name = \"b\" }} }}").Single())
             .StartsWith("ORM093 ");
+    }
+
+    [Test]
+    [Arguments("on conflict ignore")]
+    [Arguments("on conflict ignore returning i")]
+    [Arguments("on conflict ignore returning i.id")]
+    [Arguments("on conflict ignore returning { i.id, i.note }")]
+    public async Task Ignore_needs_no_target(string clause)
+    {
+        await Assert.That(Diagnostics(clause)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Ignore_without_a_target_leaves_any_row_that_conflicts()
+    {
+        var source = $$"""
+            mutation whole({{Parameters}}) { {{InsertItem}} on conflict ignore }
+            mutation key({{Parameters}}) { {{InsertItem}} on conflict ignore returning i.id }
+            """;
+
+        var generated = Generated(source);
+
+        await Assert.That(generated).Contains("ValueTask<Item?> Whole(");
+        await Assert.That(generated).Contains("ValueTask<int?> Key(");
+        await Assert.That(generated).Contains("ON CONFLICT DO NOTHING RETURNING \"id\"");
+
+        await Assert
+            .That(GeneratedCodeCompilation.Errors($"{Schema}\n{source}", string.Empty))
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("on conflict update { i.name = name }")]
+    [Arguments("on conflict update { i.name = name } returning i")]
+    [Arguments("on conflict update { }")]
+    public async Task An_update_without_a_target_is_refused_with_why(string clause)
+    {
+        var diagnostics = Diagnostics(clause);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM513 ");
+        await Assert.That(diagnostics[0]).Contains("more than one key");
+    }
+
+    [Test]
+    [Arguments("on conflict where i.stock > 0 ignore")]
+    [Arguments("on conflict ignore where i.stock > 0")]
+    public async Task A_condition_without_a_target_is_refused(string clause)
+    {
+        var diagnostics = Diagnostics(clause);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM093 ");
+        await Assert.That(diagnostics[0]).Contains("condition");
+    }
+
+    [Test]
+    public async Task Ignore_without_a_target_is_decided_as_with_one()
+    {
+        var lone = Diagnostics("on conflict ignore returning i.note");
+
+        var bound = Run(
+            $"mutation m({Parameters}) {{ with a = ({InsertItem} on conflict ignore) {InsertItem} }}"
+        );
+
+        await Assert.That(lone.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM093"]);
+        await Assert.That(bound.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM092"]);
     }
 
     // The diagnostics of an insert of Item followed by the clause.

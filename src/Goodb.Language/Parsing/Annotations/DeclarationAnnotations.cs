@@ -18,7 +18,14 @@ internal static class DeclarationAnnotations
     {
         var constraints = new List<ConstraintModel>();
         var policies = new List<PolicyModel>();
-        var declared = new DeclaredAnnotations(constraints) { Policies = policies };
+        var indexes = new List<IndexModel>();
+
+        var declared = new DeclaredAnnotations(constraints)
+        {
+            Policies = policies,
+            Indexes = indexes,
+        };
+
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
         if (tokens.Asked is not null)
@@ -41,7 +48,14 @@ internal static class DeclarationAnnotations
 
             var positional = annotation.Arguments.Where(x => x.Name is null).ToList();
 
-            if (definition.Constraint is { } kind)
+            if (AnnotationArguments.IsIndex(definition, annotation))
+            {
+                if (IndexOf(tokens, definition, annotation, target) is { } index)
+                {
+                    indexes.Add(index);
+                }
+            }
+            else if (definition.Constraint is { } kind)
             {
                 if (ConstraintOf(tokens, kind, annotation, target) is { } constraint)
                 {
@@ -220,19 +234,36 @@ internal static class DeclarationAnnotations
                     :
                     [
                         .. AnnotationArguments
-                            .NamedArgumentsOf(definition)
+                            .NamedArgumentsOf(definition, annotation)
                             .Where(x => written.All(a => a.Name != x))
-                            // It needs 'to:', so it is offered once that is written (069).
-                            .Where(x =>
-                                x != AnnotationCatalog.Command
-                                || written.Any(a => a.Name == AnnotationCatalog.Roles)
-                            ),
+                            .Where(x => IsStillOffered(x, annotation, written)),
                     ],
             // None without a name comes after one that has it, or after a condition.
-            IsNamed = !isInCondition && (written.Count > 0 || definition?.HasCondition == true),
+            IsNamed =
+                !isInCondition
+                && (
+                    written.Count > 0
+                    || definition?.HasCondition == true
+                    || annotation.IsConditional
+                ),
             IsDefaultValue = definition?.CallsFunctions == true,
         };
     }
+
+    // 'where:' is written once, 'using:' and 'include:' are of an index of PostgreSQL alone, and 'for:' needs 'to:' (069).
+    private static bool IsStillOffered(
+        string argument,
+        Annotation annotation,
+        IReadOnlyList<AnnotationArgument> written
+    ) =>
+        argument switch
+        {
+            AnnotationArguments.Where => !annotation.IsConditional,
+            AnnotationArguments.Using or AnnotationArguments.Include => annotation.Database
+                is not null,
+            AnnotationCatalog.Command => written.Any(x => x.Name == AnnotationCatalog.Roles),
+            _ => true,
+        };
 
     // What is asked of the annotations is answered by what they annotate.
     private static void ExpectAt(
@@ -326,7 +357,11 @@ internal static class DeclarationAnnotations
             return null;
         }
 
-        if (!MayRepeat(definition, target) && !seen.Add(definition.Name))
+        if (
+            !AnnotationArguments.IsIndex(definition, annotation)
+            && !MayRepeat(definition, target)
+            && !seen.Add(definition.Name)
+        )
         {
             tokens.Report(
                 DiagnosticDescriptors.RepeatedAnnotation,
@@ -341,6 +376,17 @@ internal static class DeclarationAnnotations
         // What is wrong with it is said; its arguments are not all there to be judged.
         if (annotation.IsMalformed)
         {
+            return null;
+        }
+
+        if (AnnotationArguments.IsOfAnIndexOnAConstraint(definition, annotation))
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidIndexOption,
+                annotation.Location,
+                "'using:' and 'include:' are of PostgreSQL alone: write them on '@postgres::index'"
+            );
+
             return null;
         }
 
@@ -477,6 +523,7 @@ internal static class DeclarationAnnotations
 
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Constraint == ConstraintKind.Check
+        || definition.Name == AnnotationCatalog.Index
         || (target.RepeatsConstraints && definition.Constraint is not null)
         || (definition.Constraint == ConstraintKind.Unique && target.IsEntity)
         || definition.Name == AnnotationCatalog.Policy;
@@ -503,9 +550,26 @@ internal static class DeclarationAnnotations
             return null;
         }
 
-        if (constraint.SqlName is null)
+        return SqlOf(tokens, annotation, text, constraint.SqlName, "a check") is { } sql
+            ? constraint with
+            {
+                Sql = sql,
+            }
+            : null;
+    }
+
+    // The SQL of a condition, of a check or of an index; null once what is wrong with it is said.
+    private static CheckSql? SqlOf(
+        TokenStream tokens,
+        Annotation annotation,
+        string text,
+        string? name,
+        string subject
+    )
+    {
+        if (name is null)
         {
-            tokens.Report(DiagnosticDescriptors.SqlCheckWithoutName, annotation.Location);
+            tokens.Report(DiagnosticDescriptors.SqlCheckWithoutName, annotation.Location, subject);
 
             return null;
         }
@@ -515,16 +579,75 @@ internal static class DeclarationAnnotations
             tokens.Report(
                 DiagnosticDescriptors.SqlCheckOutOfParentheses,
                 annotation.Location,
-                problem!
+                problem!,
+                subject
             );
 
             return null;
         }
 
-        return constraint with
+        return sql;
+    }
+
+    // Null once what is wrong with the SQL of its condition is said.
+    private static IndexModel? IndexOf(
+        TokenStream tokens,
+        AnnotationDefinition definition,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        var index = Index(definition, annotation, target);
+
+        if (annotation.Sql is not { } text)
         {
-            Sql = sql,
+            return index;
+        }
+
+        return SqlOf(tokens, annotation, text, index.SqlName, "an index") is { } sql
+            ? index with
+            {
+                Sql = sql,
+            }
+            : null;
+    }
+
+    // Over an entity the members are those that are named, and after a member it is that one.
+    private static IndexModel Index(
+        AnnotationDefinition definition,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        var members = target.IsEntity
+            ? annotation.Arguments.Where(x => x.Name is null).Select(MemberOf).ToArray()
+            : [new IndexMember(target.Name, false, annotation.Location)];
+
+        var include = annotation.Arguments.FirstOrDefault(x =>
+            x.Name == AnnotationArguments.Include
+        );
+
+        return new IndexModel(
+            new EquatableArray<IndexMember>(members),
+            definition.Name == AnnotationCatalog.Unique,
+            annotation.Check,
+            Named(annotation, "name"),
+            annotation.Location
+        )
+        {
+            IsPostgreSqlOnly = annotation.Database is not null,
+            Method = Named(annotation, AnnotationArguments.Using),
+            Include = include is null
+                ? new EquatableArray<IndexMember>([])
+                : new EquatableArray<IndexMember>([
+                    .. (include.Items.Count > 0 ? [.. include.Items] : new[] { include }).Select(
+                        MemberOf
+                    ),
+                ]),
         };
+
+        IndexMember MemberOf(AnnotationArgument argument) =>
+            new(argument.Value, argument.IsDescending, argument.Location ?? annotation.Location);
     }
 
     private static ConstraintModel Constraint(

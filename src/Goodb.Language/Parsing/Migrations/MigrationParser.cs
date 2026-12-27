@@ -337,6 +337,7 @@ internal sealed partial class MigrationParser
             location
         )
         {
+            Indexes = new EquatableArray<IndexModel>([.. declared.Indexes]),
             Policies = new EquatableArray<PolicyModel>([.. declared.Policies]),
         };
     }
@@ -526,6 +527,15 @@ internal sealed partial class MigrationParser
                 constraint.Location,
                 "only '@table' goes before 'alter entity'; '@primary', '@unique' and '@check' are changed by 'add' and "
                     + "'remove'"
+            );
+        }
+
+        foreach (var index in declared.Indexes)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                index.Location,
+                "only '@table' goes before 'alter entity'; an index is changed by 'add' and 'remove'"
             );
         }
 

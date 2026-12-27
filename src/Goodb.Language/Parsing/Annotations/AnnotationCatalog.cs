@@ -52,6 +52,8 @@ internal static class AnnotationCatalog
     public const string Setting = "setting";
     public const string ColumnType = "column_type";
     public const string CSharp = "csharp";
+    public const string Index = "index";
+    public const string Unique = "unique";
 
     /// <summary>The argument of a policy that names the roles it is for (065).</summary>
     public const string Roles = "to";
@@ -104,6 +106,15 @@ internal static class AnnotationCatalog
             RequiresDatabase = true,
         },
         new(CSharp, null, IsArgumentRequired: true),
+        new(
+            Index,
+            null,
+            Databases: [DatabaseName.PostgreSql],
+            Refusal: new(
+                DiagnosticDescriptors.InvalidIndexOption,
+                "'@sqlite::index' is refused: write '@index' for an index of every database, or '@postgres::index'"
+            )
+        ),
     ];
 
     public static IReadOnlyList<AnnotationDefinition> Definitions => All;

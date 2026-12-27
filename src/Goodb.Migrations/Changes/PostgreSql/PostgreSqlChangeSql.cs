@@ -54,6 +54,7 @@ internal static class PostgreSqlChangeSql
             DropForeignKey x => [ConstraintSql.Drop(x, source)],
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
             RunSql x => AsWritten(x, source),
+            IndexChange x => [IndexSql.Of(x, source)],
             WriteRows x =>
             [
                 new DataSql(

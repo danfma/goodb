@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Changes;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying.Sqlite;
@@ -76,7 +77,18 @@ internal sealed class SqliteStatementExecution : IStatementExecution
                 break;
         }
 
-        await RunAsync(catalog, statement, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RunAsync(catalog, statement, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbException failure)
+            when (statement.Refusal is { } refusing && SqliteRefusals.IsOfRows(failure))
+        {
+            throw new StatementRefusedException(
+                DiagnosticDescriptors.ExistingRowsRefuse,
+                $"{refusing.Problem} {refusing.Query}"
+            );
+        }
 
         return new Execution();
     }

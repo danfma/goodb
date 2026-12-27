@@ -101,6 +101,9 @@ external entity Operator {
 - `external` stands before `entity`, after the annotations. It does not go with `abstract entity` or `trait` (`ORM430`), and
   nothing extends an external entity (`ORM431`).
 - It takes no `@postgres::policy`, its own or inherited (`ORM433`): row level security of the table is its owner's.
+- It takes no `@index` and no `@postgres::index`, its own or inherited (`ORM551`): Goodb makes nothing in its table. It
+  takes a partial `@unique(…, where: …)`, which says that the table has that unique index: `on conflict` may name it, and
+  `apply` does not look for it.
 - One project may not declare an entity of one name both ways (`ORM432`).
 - See [migrations](migrations.md#external-entities) for what `apply` looks for in the database.
 
@@ -247,7 +250,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@concurrency` | a member or scalar | Optimistic concurrency token, counted by Goodb |
 | `@generated` | a member | The database fills the key |
 | `@default(value)` | a member | What an insert writes when the member is left out |
-| `@unique` | a member or scalar; an entity, with members | No two rows alike |
+| `@unique` | a member or scalar; an entity, with members | No two rows alike; with `where:`, a [partial unique index](#partial-unique-indexes) |
+| `@index` | a member; an entity, with members | An [index](#indexes) |
 | `@check(expression)` | a member, scalar or entity | A condition each row meets ([or SQL](#checks-written-in-sql)) |
 | `@one_of(a, b, …)` | a member or scalar | One of these values |
 | `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included; a `range` whose least is over its most is `ORM118` |
@@ -269,7 +273,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
   scalar. `@table` is not: neither has a table.
 - A composite primary key may name required references, along with other members. A reference to such an entity has
   [one column for each part](#references-to-a-composite-key). A key of one reference is not supported.
-- Only `@check`, and `@unique` over an entity, may be written twice on one declaration.
+- Only `@check`, `@index`, and `@unique` over an entity, may be written twice on one declaration.
 - A `query`, a `mutation` and a `group` have no annotation yet.
 
 Errors: `ORM036` an annotation where it has no meaning (one after the name of an entity or a trait included), `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
@@ -280,9 +284,10 @@ with nothing after it, `ORM109` wrong arguments.
 `database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
 `sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
 database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency` and
-`@unique` never may. Three annotations take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
-`@sqlite::check`, [`@postgres::column_type`](#column-types) and [`@postgres::policy`](multi-tenancy.md); SQLite refuses
-the last two (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
+`@unique` never may. Four annotations take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
+`@sqlite::check`, [`@postgres::index`](#what-only-postgresql-has), which creates nothing on SQLite,
+[`@postgres::column_type`](#column-types) and [`@postgres::policy`](multi-tenancy.md); SQLite refuses
+the last two (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sql
 database ([migrations](migrations.md#sql-blocks)).
 
 ### Texts In An Annotation
@@ -870,6 +875,83 @@ a member declares the key without a name and the `unique` has one, the key takes
 A table that was created before names were shortened holds the long name cut by PostgreSQL. A migration that renames or
 removes such a constraint looks it up by that cut name. `EnsureCreated` leaves a table that exists as it is.
 
+## Indexes
+
+```goql
+entity User { id: Long @primary; }
+
+@index(tenant_id, created_at desc)
+@index(status, where: status == "open", name: "ix_ticket_open")
+@unique(venue, name, where: deleted_at is null)
+@index(owner)
+entity Ticket {
+  id: Long @primary;
+  tenant_id: Long;
+  created_at: DateTime;
+  status: String;
+  venue: String;
+  name: String;
+  deleted_at: DateTime?;
+  email: String @index;
+  owner: User;
+}
+```
+
+`@index` changes nothing in the C# or in what a query means. It is created on both databases, by `EnsureCreated` and by
+[migrations](migrations.md#indexes).
+
+- In front of an `entity`, `@index` names the members in the order of the index, each followed by `asc` or `desc` if wanted.
+  After the type of a member, it indexes that member alone and names none. An `abstract entity` and a `trait` give their
+  indexes to who extends them, each over its own table.
+- A reference stands for its columns. A collection of values is one column and may be a member; a collection of entities
+  and a `JsonText` may not (`ORM508`), and neither may a member named twice.
+- `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
+  It reads the members of the entity alone: a path through a reference, a subquery, a parameter, `std::now()` and
+  `session::` are refused (`ORM509`), as the databases refuse them.
+- What GoodbQL cannot say is written in SQL, as in a [check](#checks-written-in-sql):
+  `@index(at, where: "deleted_at IS NULL", language: "sql", name: "ix_live")`, and the same on `@unique(…, where:)`. It
+  names columns, takes a `name:` (`ORM502`), and the database reads it, not the build. A renamed column leaves the text as
+  it was: remove the index and add it with the new name in that migration, or SQLite refuses to build the table again.
+  Such an index in a `trait` that two entities extend would have one name twice (`ORM032`).
+- Members have no `nulls first` or `nulls last`: each database keeps its own place for NULL.
+- There are no operator classes, expressions or functions as members.
+- A name that is not given is `{table}_{columns}_idx`, cut at 63 bytes with a hash where it does not fit. On SQLite,
+  which has one set of names for the whole file, the derived name of an index of a table without `@table` starts with the
+  module, as the table does. Two declarations that say the same are one index; two that say something else and would have
+  one name are `ORM032`, and one of them needs `name:`.
+- `EnsureCreated` creates, on a table that exists, the indexes that are missing by name, and leaves the others.
+- Goodb creates no index that the schema does not say, not even for a [foreign key](#foreign-keys).
+
+### Partial Unique Indexes
+
+`@unique(…, where: …)` says that no two rows that meet the condition are alike. It is an index and **not a constraint**:
+no foreign key, `Map` key or `GetAsync` relies on it. It takes no `desc`, its derived name ends in `_key`, and `@primary`
+takes no `where:`.
+
+An [upsert](queries-and-mutations.md#upsert) may name its members after `on conflict`; the build writes the condition of
+the index.
+
+### What Only PostgreSQL Has
+
+```goql
+@postgres::index(tags, using: "gin")
+@postgres::index(venue, include: (status, name))
+entity Event {
+  id: Long @primary;
+  venue: String;
+  status: String;
+  name: String;
+  tags: List<String>;
+}
+```
+
+`using:` is `"btree"`, `"hash"`, `"gin"`, `"gist"` or `"brin"`, and `include:` is a member, or members in parentheses, that
+the index carries without ordering by them. SQLite creates nothing for `@postgres::index`. The build refuses (`ORM510`)
+`desc` with a method other than `btree`, several members with `hash`, `include:` with a method other than `btree` and
+`gist`, a member that is in the index and in `include:`, `using:` or `include:` on `@index` or `@unique`, and
+`@sqlite::index`. Whether the method can index the type of a column is left to PostgreSQL: `gin` over a `String`, say,
+needs an extension.
+
 ## Assigned Values
 
 What a mutation assigns to a member is checked when the project is built, and a literal is turned into a C# value of the
@@ -925,7 +1007,7 @@ any [expression](queries-and-mutations.md#predicates) does.
 | `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
 | `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
-| `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite names no constraint in a schema, so it asks for nothing more |
+| `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite names no constraint in a schema, so it asks for nothing more |
 | `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
@@ -1138,8 +1220,8 @@ A reference holds the key of its target, so a single reference to an entity with
 member of the target with `@primary`, or declare a value member instead. A reference to an abstract entity is an error too (`ORM096`).
 
 - **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
-  Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Create it
-  yourself where that matters: `CREATE INDEX ON "app"."article" ("writer_id");`
+  Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Say it
+  where that matters: `writer: User @index;`, or [`@index(writer, …)`](#indexes) in front of the entity.
 - **References in both directions.** An entity may refer to itself, and two entities to each other. The constraints are checked
   by each statement, not at commit, so one of the two references has to be optional (`Team?`): insert that row first without
   it, then set it. Deleting them needs the same step the other way round. A row with a required reference to its own entity can

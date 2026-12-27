@@ -49,9 +49,31 @@ internal sealed class SqliteChangeWriter : IChangeWriter
                     source
                 ),
             ],
+            CreateIndex x =>
+            [
+                new ChangeSql(
+                    Renderer.Render(new CreateIndexStatement(x.Table, x.Index, IfNotExists: false)),
+                    source,
+                    x.Index.IsUnique ? Repeated(x) : null
+                ),
+            ],
+            DropIndex x =>
+            [
+                new ChangeSql(
+                    $"DROP INDEX IF EXISTS {Renderer.Quote(Renderer.IndexName(x.Table, x.Index))}",
+                    source
+                ),
+            ],
             DropStated => [],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
+
+    private static RowsThatRefuse Repeated(CreateIndex change) =>
+        SqliteRefusals.Repeated(
+            SqliteRenderer.TableName(change.Table),
+            [.. change.Index.Columns.Select(x => x.Column)],
+            change.Index.Condition is { } condition ? Renderer.IndexCondition(condition) : null
+        );
 
     // Not with 'IF NOT EXISTS', which would take a table of that name for the one that is asked for.
     private static ChangeSql Create(CreateTableStatement table, StatementSource source) =>

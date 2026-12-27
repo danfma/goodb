@@ -20,6 +20,8 @@ internal sealed class EntityMembers
     /// <summary>The collections with a table of their own (048).</summary>
     public List<TableCollectionModel> Collections { get; } = [];
 
+    public List<IndexModel> Indexes { get; } = [];
+
     /// <summary>The reports of its old forms, which wait for the entity to be whole.</summary>
     public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
 
@@ -34,6 +36,7 @@ internal sealed class EntityMembers
         Mark(Collections, x => x with { Trait = trait });
         Mark(Constraints, x => x with { Trait = trait });
         Mark(Policies, x => x with { Trait = trait });
+        Mark(Indexes, x => x with { Trait = trait });
     }
 
     private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
@@ -52,6 +55,7 @@ internal sealed class EntityMembers
         members.Collections.AddRange(entity.Collections);
         members.Constraints.AddRange(entity.Constraints);
         members.Policies.AddRange(entity.Policies);
+        members.Indexes.AddRange(entity.Indexes);
 
         return members;
     }

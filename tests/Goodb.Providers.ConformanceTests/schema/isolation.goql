@@ -608,3 +608,42 @@ query tenant_key_shifts() {
   order by s.code
   select s { code, tags }
 }
+
+# 063: partial unique indexes over the tenant of the session, one with its condition in GoodbQL and one in SQL.
+@unique(tenant_id, email, where: left_at is null)
+@unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key")
+@primary(tenant_id, id)
+@postgres::policy(tenant_id == session::tenant_id)
+entity Guest {
+  tenant_id: Uuid @default(session::tenant_id);
+  id: Int;
+  email: String;
+  badge: String;
+  name: String;
+  left_at: Int?;
+}
+
+mutation isolated_claim_guest(id: Int, email: String, name: String) {
+  insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
+  on conflict (g.tenant_id, g.email) ignore
+}
+
+mutation isolated_put_guest(id: Int, email: String, name: String) {
+  insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
+  on conflict (g.tenant_id, g.email) update { g.name = name }
+}
+
+mutation isolated_put_guest_by_badge(id: Int, badge: String, name: String) {
+  insert Guest g { g.id = id g.email = name g.badge = badge g.name = name }
+  on conflict (g.tenant_id, g.badge) update { g.name = name }
+}
+
+mutation isolated_keep_guest(id: Int, email: String, name: String) {
+  insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
+  on conflict ignore
+}
+
+mutation isolated_plant_guest(tenant: Uuid, id: Int, email: String, name: String) {
+  insert Guest g { g.tenant_id = tenant g.id = id g.email = email g.badge = email g.name = name }
+  on conflict (g.tenant_id, g.email) update { g.name = name }
+}

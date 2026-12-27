@@ -105,6 +105,15 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     public static string TableName(TableRef table) =>
         table.Schema is null || table.IsNameExplicit ? table.Name : table.Schema + "." + table.Name;
 
+    // SQLite has one set of names for every table, so a derived name carries the module as that of the table does.
+    public override string IndexName(TableRef table, IndexDef index) =>
+        index.IsNameWritten || table.Schema is null || table.IsNameExplicit
+            ? index.Name
+            : table.Schema + "." + index.Name;
+
+    protected override string RenderCreateIndex(CreateIndexStatement create) =>
+        create.Index.IsPostgreSqlOnly ? string.Empty : base.RenderCreateIndex(create);
+
     protected override string RenderTableExists(TableExistsStatement exists) => string.Empty;
 
     protected override string Placeholder(int index) =>

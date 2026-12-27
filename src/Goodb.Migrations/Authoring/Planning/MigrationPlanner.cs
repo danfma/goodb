@@ -240,9 +240,24 @@ internal sealed class MigrationPlanner
     // Before what may refer to them.
     private void WriteExternals()
     {
-        foreach (var (verb, entity) in ExternalEntityStatements.Of(_match, _blockage))
+        foreach (
+            var (verb, entity, indexes, after) in ExternalEntityStatements.Of(_match, _blockage)
+        )
         {
-            _migration.AddBlock(entity.Module, Head(entity, entity.Name, verb), Members(entity));
+            _migration.AddBlock(
+                entity.Module,
+                Head(entity, entity.Name, verb, indexes),
+                Members(entity)
+            );
+
+            if (after.Count > 0)
+            {
+                _migration.AddBlock(
+                    entity.Module,
+                    $"alter entity {entity.Name}",
+                    AdoptedIndexes.LinesOf(after)
+                );
+            }
 
             // 'adopt' says what a table has and makes nothing, and the table of another owner has no policy of Goodb.
             if (entity.Model.Policies.Count > 0)
@@ -331,13 +346,19 @@ internal sealed class MigrationPlanner
     private void Create(EntityShape entity) =>
         _migration.AddBlock(entity.Module, Head(entity, entity.Name), Members(entity));
 
-    private static string Head(EntityShape entity, string name, string verb = "create")
+    private static string Head(
+        EntityShape entity,
+        string name,
+        string verb = "create",
+        IReadOnlyList<IndexModel>? indexes = null
+    )
     {
         var model = entity.Model;
 
         var annotations = model
             .Constraints.Where(x => !IsWrittenOnMember(model, x))
             .Select(DeclarationText.OfEntity)
+            .Concat((indexes ?? model.Indexes).Select(DeclarationText.OfIndex))
             .Concat(
                 verb == ExternalEntityStatements.Adopt
                     ? []

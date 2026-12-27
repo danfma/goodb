@@ -63,9 +63,10 @@ internal static class TableComparison
         // The names of indexes in each schema that a table is in, before it moves or after.
         var indexNames = freed
             .SelectMany(x =>
-                x.Before.Constraints.Where(c => c.IsIndex())
-                    .SelectMany(c =>
-                        new[] { (x.Before.Table.Schema, c.Name), (x.After.Table.Schema, c.Name) }
+                IndexComparison
+                    .IndexNamesOf(x.Before)
+                    .SelectMany(name =>
+                        new[] { (x.Before.Table.Schema, name), (x.After.Table.Schema, name) }
                     )
             )
             .ToHashSet();
@@ -77,7 +78,14 @@ internal static class TableComparison
             PolicyComparison.Write(from, to, changes);
         }
 
+        var indexes = new IndexComparison(IndexComparison.NamesOf(before, after), changes);
         var problem = WriteEach(freed, columns, origins, changes, renames);
+
+        // By the tables as they were before any name of a constraint was put aside.
+        foreach (var (from, to) in matched)
+        {
+            indexes.Write(from, to, columns[to.Id], origins);
+        }
 
         foreach (var change in DerivedNames.InOrder(renames))
         {
@@ -87,6 +95,7 @@ internal static class TableComparison
         foreach (var table in after.Where(x => !was.ContainsKey(x.Id)))
         {
             changes.Add(ChangePhase.NewTables, new CreateTable(table.Declared));
+            indexes.Create(table);
 
             foreach (var policy in table.Declared.Policies)
             {
@@ -144,9 +153,7 @@ internal static class TableComparison
             .ToList();
 
         var taken = there
-            .SelectMany(x => x.Constraints)
-            .Where(x => x.IsIndex())
-            .Select(x => x.Name)
+            .SelectMany(IndexComparison.IndexNamesOf)
             .Concat(there.Select(x => x.Table.Name))
             .ToHashSet();
 

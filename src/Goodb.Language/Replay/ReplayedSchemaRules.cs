@@ -423,7 +423,8 @@ internal sealed class ReplayedSchemaRules
                     table,
                     entity.Name,
                     entity.Model.Properties.Any(x => x.IsPrimary),
-                    KeptConstraints(entity)
+                    KeptConstraints(entity),
+                    KeptIndexes(entity, table)
                 )
             );
         }
@@ -431,15 +432,22 @@ internal sealed class ReplayedSchemaRules
         return problems;
     }
 
-    // The constraints of a kept entity whose names its table has.
-    private List<KeptConstraint> KeptConstraints(ReplayedEntity entity)
+    // The indexes that the table of a kept entity has.
+    private IReadOnlyList<Ir.IndexDef> KeptIndexes(ReplayedEntity entity, Ir.TableRef table) =>
+        IndexDefinitions.Of(entity.Model, table.Name, KeptTargets(entity), _database.Convention);
+
+    // What the references of a kept entity held when it was kept, or what they reach now.
+    private ReferenceTargets KeptTargets(ReplayedEntity entity)
     {
         var now = _database.References.TargetsOf(entity, entity.Model);
 
-        var targets = entity.Kept is { } left
-            ? KeptColumns.TargetsOf(now.Entities, left.References)
-            : now;
+        return entity.Kept is { } left ? KeptColumns.TargetsOf(now.Entities, left.References) : now;
+    }
 
+    // The constraints of a kept entity whose names its table has.
+    private List<KeptConstraint> KeptConstraints(ReplayedEntity entity)
+    {
+        var targets = KeptTargets(entity);
         var kept = new List<KeptConstraint>();
         var position = 0;
 

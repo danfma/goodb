@@ -137,6 +137,18 @@ internal static class MemberDeclarations
             Constraints = new EquatableArray<ConstraintModel>([.. entity.Constraints, added]),
         };
 
+    public static EntityModel WithIndexes(this EntityModel entity, IEnumerable<IndexModel> added) =>
+        entity with
+        {
+            Indexes = new EquatableArray<IndexModel>([.. entity.Indexes, .. added]),
+        };
+
+    /// <summary>The indexes of the entity, but those that <paramref name="removed"/> picks (063).</summary>
+    public static EntityModel WithoutIndexes(
+        this EntityModel entity,
+        System.Func<IndexModel, bool> removed
+    ) => entity with { Indexes = Without(entity.Indexes, removed) };
+
     /// <summary>The constraints of the entity and of its members, but those that <paramref name="removed"/> picks.</summary>
     public static EntityModel WithoutConstraints(
         this EntityModel entity,
@@ -240,6 +252,9 @@ internal static class MemberDeclarations
                 ),
             ]),
             Constraints = Renaming(entity.Constraints, from, to),
+            Indexes = new EquatableArray<IndexModel>([
+                .. entity.Indexes.Select(x => Renaming(x, from, to)),
+            ]),
             Policies = new EquatableArray<PolicyModel>([
                 .. entity.Policies.Select(x =>
                     x with
@@ -294,6 +309,20 @@ internal static class MemberDeclarations
                 }
             ),
         ]);
+
+    private static IndexModel Renaming(IndexModel index, string from, string to) =>
+        index with
+        {
+            Members = Renaming(index.Members, from, to),
+            Include = Renaming(index.Include, from, to),
+            Where = index.Where is null ? null : Renaming(index.Where, from, to),
+        };
+
+    private static EquatableArray<IndexMember> Renaming(
+        EquatableArray<IndexMember> members,
+        string from,
+        string to
+    ) => new([.. members.Select(x => x.Name == from ? x with { Name = to } : x)]);
 
     private static Expression Renaming(Expression expression, string from, string to) =>
         expression is NameExpression name && name.Segments[0].Text == from

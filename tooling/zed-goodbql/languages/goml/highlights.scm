@@ -158,3 +158,8 @@
 (function_parameter name: (identifier) @variable.parameter @variable.special)
 (function_target database: (identifier) @property)
 (drop_function name: (identifier) @function)
+
+; 063: what an index says of its members and of its rows
+(argument ["asc" "desc"] @keyword)
+(argument ["where" "include"] @property)
+(argument "include" (identifier) @property)

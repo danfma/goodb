@@ -162,13 +162,23 @@ internal static class RowMemberItems
             );
     }
 
-    // A key of the conflict is one of the entity: a member goes with those that are written.
+    // A key of the conflict is one of the entity, or the members of a partial unique index (063): a member goes with
+    // those that are written.
     private static bool MayConflict(
         EntityModel entity,
         string member,
         ExpectedRowMember expected
     ) =>
-        UniqueKeys.Of(entity).Any(x => x.Contains(member) && expected.Written.All(x.Contains))
+        UniqueKeys
+            .Of(entity)
+            .Concat(
+                entity
+                    .Indexes.Where(x => x.IsUnique)
+                    .Select(x => (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)])
+                    // No target names the number of the row with others (ORM093).
+                    .Where(x => RowIdKey.Of(entity) is not { } rowId || !x.Contains(rowId.Name))
+            )
+            .Any(x => x.Contains(member) && expected.Written.All(x.Contains))
         && FilledMemberValidator.ChosenByTheDatabase(entity, [member], expected.Overwritten)
             is null;
 }

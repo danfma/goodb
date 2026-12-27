@@ -49,7 +49,42 @@ internal static class CheckDefinition
 
         var scope = new Scope(entity, members, convention, diagnostics, sessions: null);
 
-        return new PredicateTranslator(scope).Condition(expression);
+        return IsCalling(expression, scope, "a check: a row is checked only when it is written")
+            ? null
+            : new PredicateTranslator(scope).Condition(expression);
+    }
+
+    /// <summary>
+    /// The condition of the <c>where:</c> of an index (063): that of a check, without what a database takes in no
+    /// index. Null after adding to <paramref name="diagnostics"/> why there is none.
+    /// </summary>
+    public static SqlExpr? ConditionOfIndex(
+        IndexModel index,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics,
+        string? alias = null
+    )
+    {
+        if (index.Where is not { } expression)
+        {
+            return null;
+        }
+
+        var scope = new Scope(entity, members, convention, diagnostics, sessions: null)
+        {
+            IsOfAnIndex = true,
+            Alias = alias,
+        };
+
+        return IsCalling(
+            expression,
+            scope,
+            "an index: its rows would not stay the ones it was built of"
+        )
+            ? null
+            : new PredicateTranslator(scope).Condition(expression);
     }
 
     /// <summary>The condition of a policy (041): that of a check, which may also read the values of the session.</summary>
@@ -67,6 +102,22 @@ internal static class CheckDefinition
         return new PredicateTranslator(scope).Condition(policy.Condition);
     }
 
+    // std::now() is taken by the translator of every definition, and neither a check nor an index has a time of its
+    // own.
+    private static bool IsCalling(Expression expression, Scope scope, string where)
+    {
+        var called = expression.DescendantsAndSelf().OfType<FunctionExpression>().FirstOrDefault();
+
+        if (called is null)
+        {
+            return false;
+        }
+
+        scope.Invalid(called.Location, $"a function is not called in {where}");
+
+        return true;
+    }
+
     // Inside a check a name is a member of the entity, or a to-one reference standing for its column, and a literal is
     // part of the definition.
     private sealed class Scope(
@@ -79,18 +130,43 @@ internal static class CheckDefinition
     {
         public override bool IsDefinition => true;
 
+        public bool IsOfAnIndex { get; init; }
+
+        /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>
+        public string? Alias { get; init; }
+
+        private string Expression =>
+            IsOfAnIndex ? "the condition of an index" : "a check expression";
+
         public override Operand? Session(SessionExpression value) =>
             sessions is null ? base.Session(value) : sessions(value);
 
         protected override string Subject => entity;
 
-        public override Operand? Name(NameExpression name)
+        public override Operand? Name(NameExpression written)
         {
+            var name = written;
+
+            if (Alias is not null)
+            {
+                if (written.Segments.Count < 2 || written.Segments[0].Text != Alias)
+                {
+                    Invalid(written.Location, $"a member is read as '{Alias}.member' here");
+
+                    return null;
+                }
+
+                name = written with
+                {
+                    Segments = new EquatableArray<NameSegment>([.. written.Segments.Skip(1)]),
+                };
+            }
+
             if (name.Segments.Count > 1)
             {
                 Invalid(
                     name.Location,
-                    "relationship navigation is not allowed in a check expression" + InsteadOf(name)
+                    $"relationship navigation is not allowed in {Expression}" + InsteadOf(name)
                 );
 
                 return null;
@@ -142,7 +218,11 @@ internal static class CheckDefinition
 
         public override Operand? Parameter(ParameterExpression parameter)
         {
-            Invalid(parameter.Location, "a check takes no parameters");
+            Invalid(
+                parameter.Location,
+                IsOfAnIndex ? "an index takes no parameters" : "a check takes no parameters"
+            );
+
             return null;
         }
 
@@ -204,7 +284,14 @@ internal static class CheckDefinition
         {
             if (sessions is null)
             {
-                Report(DiagnosticDescriptors.UnrunnableCheck, location, entity, message);
+                Report(
+                    IsOfAnIndex
+                        ? DiagnosticDescriptors.InvalidIndexCondition
+                        : DiagnosticDescriptors.UnrunnableCheck,
+                    location,
+                    entity,
+                    message
+                );
 
                 return;
             }
@@ -249,7 +336,7 @@ internal static class CheckDefinition
             Report(
                 DiagnosticDescriptors.ConstraintTypeMismatch,
                 location,
-                "check",
+                IsOfAnIndex ? "where" : "check",
                 member?.Name ?? "a literal",
                 type
             );

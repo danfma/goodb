@@ -16,6 +16,9 @@ internal readonly record struct WrittenCondition(
     bool IsRead
 )
 {
+    /// <summary>What <c>language:</c> of an index says that is no language, which is refused at its <c>where:</c>.</summary>
+    public Token? UnknownLanguage { get; init; }
+
     public static WrittenCondition None { get; } = new(null, null, false, false, true);
 
     public static WrittenCondition Unread { get; } = new(null, null, false, false, false);

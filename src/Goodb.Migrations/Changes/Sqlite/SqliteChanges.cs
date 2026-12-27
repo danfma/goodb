@@ -54,6 +54,9 @@ internal sealed class AlterSqliteTable : DatabaseChange
     /// <summary>The constraints that <c>remove constraint "…"</c> takes away, if they are there.</summary>
     public IReadOnlyList<string> RemovedByName { get; }
 
+    /// <summary>The checks in SQL that are dropped and added again, although their text is the same.</summary>
+    public IReadOnlyList<string> ChecksWrittenAgain { get; init; } = [];
+
     public override string? Deletes
     {
         get
@@ -70,6 +73,8 @@ internal sealed class AlterSqliteTable : DatabaseChange
     }
 
     public override IEnumerable<string> Schemas => After.Table.Schema is { } schema ? [schema] : [];
+
+    public bool IsWrittenAgain(ConstraintDef check) => ChecksWrittenAgain.Contains(check.Name);
 }
 
 /// <summary>Drops a table. The columns that the migrations know of it are looked for first: any other is lost with it.</summary>

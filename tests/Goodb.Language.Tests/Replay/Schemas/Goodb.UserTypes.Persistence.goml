@@ -36,6 +36,9 @@ create module accounts;
 
 create entity User { id: Long @primary @generated; name: String; handle: String? @max_length(8) @unique; }
 create entity Badge { id: Long @primary @generated; owner: User; }
+create @unique(holder, where: retired == 0)
+@index(holder, where: holder != 0, name: "pass_held")
+entity Pass { number: Long @primary @generated; holder: Long; note: String; retired: Int; }
 
 create module vault;
 

@@ -972,7 +972,7 @@ On an `update` or a `delete`, the row may not be there:
 - When several rows match, all of them change, and the method returns the first one the database sends, which is not a
   chosen one.
 
-An `insert`, with or without `on conflict … update`, always gives a row, so its result is not nullable.
+An `insert`, without `on conflict` or with `on conflict … update`, always gives a row, so its result is not nullable.
 
 ## Functions Of The Database
 
@@ -1116,7 +1116,7 @@ query living_at(zip: String) {
 
 ## Upsert
 
-An `insert` can say what to do when a row with its key already exists:
+An `insert` can say what to do when a row with one of its keys already exists:
 
 ```goodbql
 mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
@@ -1140,11 +1140,16 @@ On an entity with one key, neither gets an error. Nothing is read before the wri
 With a second `unique` constraint, two sessions that insert the **same new row** together can fail on PostgreSQL with a unique
 violation (`23505`) on the other key, because `ON CONFLICT` watches only the key it names. This happens with `update` and with
 `ignore`. Run the call again: the row is there by then, and the call succeeds. Inside a transaction of yours, dispose it and run
-the whole unit of work again. Goodb does not retry by itself.
+the whole unit of work again. Goodb does not retry by itself. `on conflict ignore`, without a target, watches every key.
 
-- The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
-  its foreign key (`ORM090`). The columns that the members give are what has to be a key: where `venue` holds `buffet`,
+- The members after `on conflict`, its target, are the primary key, one `unique` constraint of the entity or the members of a
+  [partial unique index](goodbql-schema.md#partial-unique-indexes), in any order; a reference stands for its foreign key
+  (`ORM090`). The columns that the members give are what has to be a key: where `venue` holds `buffet`,
   `(s.venue, s.name)` is `@unique(buffet, venue, name)`.
+- `where` after the target names one of two partial unique indexes over the same members (`ORM512`). It is the condition of
+  the index (`ORM511`), and a target that is a key takes none (`ORM514`). With one index, leave it out: the build writes it.
+  An index whose condition is SQL is chosen only this way, as the only key over its members. An index over the one `Int`
+  or `Long` key with other members is no target (`ORM093`), as SQLite cannot find it.
 - The insert half fills what a plain `insert` fills, and takes `overwrite`. The `update` half adds 1 to the version of
   the row that exists, takes no `overwrite` and no assignment of a `@generated` or `@concurrency` member, and keeps the
   value of a `@default` member that it does not assign. `ignore` changes nothing.
@@ -1155,14 +1160,17 @@ the whole unit of work again. Goodb does not retry by itself.
 - In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
   one. The block cannot assign a column of the key (`ORM091`) and cannot be empty.
 - `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
-- A conflict on another unique key is an error of the database.
+- `on conflict ignore`, without a target, does the same when **any** unique key conflicts: the primary key, a `unique`
+  constraint or a partial unique index. A violation of anything else (`NOT NULL`, a check, a foreign key) still fails.
+- `update` needs a target (`ORM513`): the database may find a row for more than one key.
+- A conflict on a unique key that the target does not name is an error of the database.
 
 | Clause | The method returns |
 | --- | --- |
 | `update` | What a plain `insert` returns, read from the row as stored |
 | `ignore` | The same, nullable |
 
-In a `with` binding, `update` works like `insert`, and `ignore` is a build error (`ORM092`). The previous row (`old`), a
+In a `with` binding, `update` works like `insert`, and `ignore`, with a target or without one, is a build error (`ORM092`). The previous row (`old`), a
 condition on the update and many rows are not supported (`ORM093`). See
 [the specification](../../specs/023-upsert/spec.md).
 

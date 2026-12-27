@@ -120,6 +120,10 @@
 (collection_option name: (identifier) @property)
 (option_member member: (identifier) @property)
 (option_member "desc" @keyword)
+; 063: what an index says of its members and of its rows
+(argument ["asc" "desc"] @keyword)
+(argument ["where" "include"] @property)
+(argument "include" (identifier) @property)
 ; 047: `from:` names an entity, the other options name members
 ((collection_option name: (identifier) @property (option_member member: (identifier) @type))
   (#eq? @property "from"))

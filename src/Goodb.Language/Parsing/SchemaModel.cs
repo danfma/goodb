@@ -178,6 +178,9 @@ internal sealed record EntityModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>The indexes of the entity (063), those that its members declare among them.</summary>
+    public EquatableArray<IndexModel> Indexes { get; init; } = new([]);
+
     /// <summary>
     /// Whether a broken alias or a refused trait left out a member of it, its own or an inherited one (035).
     /// </summary>

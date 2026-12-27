@@ -193,6 +193,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             RowlessSelectStatement select => "SELECT "
                 + string.Join(", ", select.Values.Select(x => RenderExpr(x))),
             AddPolicyStatement add => RenderAddPolicy(add),
+            CreateIndexStatement create => RenderCreateIndex(create),
             _ => throw new System.NotSupportedException(
                 $"Unknown statement: {statement.GetType().Name}"
             ),
@@ -284,9 +285,19 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         ConflictResolution conflict
     )
     {
-        sb.Append(" ON CONFLICT (")
-            .Append(string.Join(", ", conflict.Key.Select(Quote)))
-            .Append(')');
+        sb.Append(" ON CONFLICT");
+
+        // Without a target, any unique key that conflicts leaves the row that is there.
+        if (conflict.Key.Count > 0)
+        {
+            sb.Append(" (").Append(string.Join(", ", conflict.Key.Select(Quote))).Append(')');
+        }
+
+        // A partial index is told by its condition, which the database wants as the index has it.
+        if (conflict.Condition is { } condition)
+        {
+            sb.Append(" WHERE ").Append(IndexCondition(condition));
+        }
 
         if (conflict.Update is not { } update)
         {
@@ -433,6 +444,52 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             default:
                 return string.Empty;
         }
+    }
+
+    /// <summary>The name an index has in this database.</summary>
+    public virtual string IndexName(TableRef table, IndexDef index) => index.Name;
+
+    /// <summary>The condition of an index, as the statement that creates it writes it (063).</summary>
+    public string IndexCondition(CheckCondition condition) =>
+        condition switch
+        {
+            ExpressionCondition x => CheckSqlWriter.Write(x.Expression, CheckDialect(x.Expression)),
+            SqlCondition x => "(" + x.Sql.Value + ")",
+            _ => throw new System.InvalidOperationException(
+                "The condition of an index is an expression or SQL."
+            ),
+        };
+
+    /// <summary>Empty for a database that the index is not for.</summary>
+    protected virtual string RenderCreateIndex(CreateIndexStatement create)
+    {
+        var index = create.Index;
+
+        var columns = string.Join(
+            ", ",
+            index.Columns.Select(x => Quote(x.Column) + (x.Descending ? " DESC" : string.Empty))
+        );
+
+        var included =
+            index.Include.Count == 0
+                ? string.Empty
+                : " INCLUDE (" + string.Join(", ", index.Include.Select(Quote)) + ")";
+
+        var condition = index.Condition is { } where
+            ? " WHERE " + IndexCondition(where)
+            : string.Empty;
+
+        return (index.IsUnique ? "CREATE UNIQUE INDEX " : "CREATE INDEX ")
+            + (create.IfNotExists ? "IF NOT EXISTS " : string.Empty)
+            + Quote(IndexName(create.Table, index))
+            + " ON "
+            + QualifyTable(create.Table)
+            + (index.Method is { } method ? " USING " + method.Value : string.Empty)
+            + " ("
+            + columns
+            + ")"
+            + included
+            + condition;
     }
 
     public string CheckCondition(ConstraintDef constraint) =>

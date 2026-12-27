@@ -83,6 +83,9 @@ internal sealed record CreateEntity(
     EntityOrigin Origin = EntityOrigin.Created
 ) : StructuralStatement(Location)
 {
+    /// <summary>The indexes that stand over it (063); those of a member are in the member.</summary>
+    public EquatableArray<IndexModel> Indexes { get; init; } = new([]);
+
     /// <summary>The policies that stand over it (041).</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
 }
@@ -218,6 +221,12 @@ internal sealed record DropMember(MemberName Member, LocationInfo Location)
 /// <summary><c>add @primary(…);</c>, <c>add @unique(…);</c> or <c>add @check(…);</c>.</summary>
 internal sealed record AddEntityAnnotation(ConstraintModel Constraint, LocationInfo Location)
     : MemberChange(Location);
+
+/// <summary><c>add @index(…);</c>, <c>add @postgres::index(…);</c> or <c>add @unique(…, where: …);</c> (063).</summary>
+internal sealed record AddIndex(IndexModel Index, LocationInfo Location) : MemberChange(Location);
+
+/// <summary><c>remove @index(name: "…");</c> (063), which names the index in the database.</summary>
+internal sealed record RemoveIndex(string Name, LocationInfo Location) : MemberChange(Location);
 
 /// <summary><c>add @policy(…);</c> or <c>add @postgres::policy(…);</c> (041).</summary>
 internal sealed record AddPolicy(PolicyModel Policy, LocationInfo Location)

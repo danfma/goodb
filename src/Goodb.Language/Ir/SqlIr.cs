@@ -119,14 +119,19 @@ internal sealed record InsertStatement(
 }
 
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
-/// <param name="Key">The columns of the primary key or of one unique constraint.</param>
+/// <param name="Key">The columns of the primary key, of one unique constraint or of a partial unique index; none
+/// for <c>on conflict ignore</c> without a target.</param>
 /// <param name="Update">The change to the existing row; null leaves it as it is (<c>DO NOTHING</c>).</param>
 /// <param name="PrimaryKey">The primary key of the table when it is one column; null for a key of several.</param>
 internal sealed record ConflictResolution(
     IReadOnlyList<string> Key,
     ConflictUpdate? Update,
     PrimaryKeyColumn? PrimaryKey
-);
+)
+{
+    /// <summary>The condition of the partial unique index over the key (063), or null for a constraint.</summary>
+    public CheckCondition? Condition { get; init; }
+}
 
 /// <summary>A primary key of one column and the GoodbQL type of its values.</summary>
 internal sealed record PrimaryKeyColumn(string Column, string DslType);
@@ -252,6 +257,41 @@ internal sealed record ConstraintDef(
     public bool IsIn(DatabaseName database) => Database is null || Database == database;
 }
 
+/// <summary>A column of an index and its order.</summary>
+internal sealed record IndexColumn(string Column, bool Descending);
+
+/// <summary>An index of a table (063), which is no constraint: nothing relies on it as a key.</summary>
+/// <param name="Name">Its name in PostgreSQL; SQLite may qualify it, as it does the table.</param>
+/// <param name="Columns">The key of the index, in order.</param>
+/// <param name="IsUnique">Whether no two rows that the condition takes share the key.</param>
+/// <param name="Condition">The rows that are in it, or null for all.</param>
+internal sealed record IndexDef(
+    string Name,
+    EquatableArray<IndexColumn> Columns,
+    bool IsUnique,
+    CheckCondition? Condition
+)
+{
+    /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
+    public bool IsNameWritten { get; init; }
+
+    /// <summary>Whether PostgreSQL alone has it (<c>@postgres::index</c>).</summary>
+    public bool IsPostgreSqlOnly { get; init; }
+
+    /// <summary>The access method of <c>using:</c>, or null for that of the database.</summary>
+    public IndexAccessMethod? Method { get; init; }
+
+    /// <summary>The columns of <c>include:</c>.</summary>
+    public EquatableArray<string> Include { get; init; } = new([]);
+}
+
+/// <summary>Creates an index of a table that is there.</summary>
+/// <param name="Table">The table.</param>
+/// <param name="Index">The index.</param>
+/// <param name="IfNotExists">Whether an index of that name that is there is left as it is.</param>
+internal sealed record CreateIndexStatement(TableRef Table, IndexDef Index, bool IfNotExists)
+    : SqlStatement;
+
 /// <summary>A column of a foreign key and the column of the key that it holds.</summary>
 internal sealed record ForeignKeyColumn(string Column, string Referenced);
 
@@ -309,6 +349,9 @@ internal sealed record CreateTableStatement(
 {
     /// <summary>The policies of the table (041): that of every role first, then those of roles (065).</summary>
     public EquatableArray<PolicyDef> Policies { get; init; } = new([]);
+
+    /// <summary>The indexes of the table (063), which are created after it.</summary>
+    public IReadOnlyList<IndexDef> Indexes { get; init; } = [];
 }
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>

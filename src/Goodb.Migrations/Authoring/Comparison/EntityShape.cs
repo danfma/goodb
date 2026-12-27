@@ -36,6 +36,9 @@ internal sealed record EntityShape(
     /// <summary>Its table and those of its collections.</summary>
     public IEnumerable<TableRef> Tables => CollectionTables.Prepend(Table);
 
+    /// <summary>Every index that the table is created with (063).</summary>
+    public IReadOnlyList<ComparedIndex> Indexes { get; init; } = [];
+
     public string Name => Model.Name;
 
     public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
@@ -170,4 +173,19 @@ internal sealed record ComparedConstraint(
         Role == other.Role && Members.Equals(other.Members) && Condition == other.Condition;
 
     public bool IsSameAs(ComparedConstraint other) => SaysTheSameAs(other) && Name == other.Name;
+}
+
+/// <summary>An index by what it says and by the name that the database has for it (063).</summary>
+/// <param name="Says">Its key, its options and its condition on both databases, with members in place of columns.</param>
+/// <param name="Name">The name that was given to it, or <c>(derived)</c>.</param>
+/// <param name="DatabaseName">The name that PostgreSQL has for it, which a removal says.</param>
+/// <param name="Declaration">The annotation it comes from.</param>
+internal sealed record ComparedIndex(
+    string Says,
+    string Name,
+    string DatabaseName,
+    IndexModel Declaration
+)
+{
+    public bool IsSameAs(ComparedIndex other) => Says == other.Says && Name == other.Name;
 }

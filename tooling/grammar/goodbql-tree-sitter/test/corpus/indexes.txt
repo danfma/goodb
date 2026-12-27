@@ -1,0 +1,127 @@
+==================
+Indexes of an entity and of a member
+==================
+
+@index(a, b desc)
+@unique(a, where: deleted is null, name: "u")
+@postgres::index(a, using: "gin", include: (b, c))
+entity E {
+  a: Int @index;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
+          (expression
+            (identifier)))))
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
+          (expression
+            (null_test
+              (expression
+                (identifier)))))
+        (argument
+          (identifier)
+          (string_literal))))
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
+          (identifier)
+          (string_literal))
+        (argument
+          (identifier)
+          (identifier))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))))
+
+==================
+Conflicts with and without a target
+==================
+
+mutation m(a: Int) {
+  insert E e { e.a = a } on conflict (e.a) where e.a == 1 ignore
+}
+
+mutation n(a: Int) {
+  insert E e { e.a = a } on conflict ignore
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (conflict_clause
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier)))
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (number_literal))))))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (conflict_clause)))))

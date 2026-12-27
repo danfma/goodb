@@ -5,49 +5,99 @@ using Goodb.SourceGeneration.Names;
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>
-/// The condition that stands first in the parentheses of a <c>check</c> or of a policy: GoodbQL, and for a
-/// <c>check</c> also SQL (061), which <c>language:</c> says, wherever it is written after the condition.
+/// The condition that stands first in the parentheses of a <c>check</c> or of a policy, and that of <c>where:</c> of an
+/// index (063): GoodbQL, and for a <c>check</c> and an index also SQL (061), which <c>language:</c> says, wherever it
+/// is written in the parentheses.
 /// </summary>
 internal static class CheckConditionReader
 {
     private const string Check = "check";
 
-    /// <summary>Reads the condition, or reports why it cannot be read.</summary>
+    private const string SqlOfACheck =
+        "@check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")";
+
+    private const string SqlOfAnIndex =
+        "@index(code, where: \"deleted_at IS NULL\", language: \"sql\", name: \"ix_code\")";
+
+    /// <summary>
+    /// Reads the condition that stands first, or reports why it cannot be read. That of an index stands after
+    /// <c>where:</c>, so only its language is taken here.
+    /// </summary>
     public static WrittenCondition Read(TokenStream tokens, string annotation)
     {
         var isCheck = annotation == Check;
-        var written = isCheck ? LanguageWritten(tokens) : null;
+        var isOfAnIndex = annotation is AnnotationCatalog.Index or AnnotationCatalog.Unique;
+        var written = isCheck || isOfAnIndex ? LanguageWritten(tokens) : null;
 
-        if (written is { } language && !IsLanguage(language))
+        var unknown = written is { } language && !IsLanguage(language) ? written : null;
+
+        // That of an index is said at its 'where:', once the members before it are read.
+        if (unknown is { } other && !isOfAnIndex)
         {
-            tokens.Report(
-                DiagnosticDescriptors.UnknownCheckLanguage,
-                tokens.LocationOf(language),
-                language.Text
-            );
-
-            return WrittenCondition.Unread;
+            return RefuseLanguage(tokens, other);
         }
 
-        var isSql = written is { Text: CheckLanguage.Sql };
+        var asSaid = WrittenCondition.None with
+        {
+            IsSql = written is { Text: CheckLanguage.Sql },
+            IsLanguageWritten = written is not null,
+            UnknownLanguage = unknown,
+        };
+
+        if (isOfAnIndex)
+        {
+            return asSaid;
+        }
 
         if (isCheck && TryReadText(tokens) is { } text)
         {
-            return WrittenCondition.InQuotes(text, isSql, written is not null);
+            tokens.Accept(TokenKind.Comma);
+
+            return asSaid with
+            {
+                Text = text,
+            };
         }
 
         // Before the condition is read, since SQL without quotes does not read as GoodbQL.
-        if (isSql)
+        if (asSaid.IsSql)
         {
-            tokens.Report(
-                DiagnosticDescriptors.SqlCheckWithoutText,
-                tokens.LocationOf(written!.Value)
-            );
-
-            return WrittenCondition.Unread;
+            return RefuseSqlWithoutText(tokens, written!.Value, SqlOfACheck);
         }
 
         return ReadExpression(tokens, annotation);
+    }
+
+    /// <summary>The condition after <c>where:</c> of an index, in the language that the annotation says.</summary>
+    public static WrittenCondition ReadOfIndex(
+        TokenStream tokens,
+        string annotation,
+        WrittenCondition language
+    )
+    {
+        if (language.UnknownLanguage is { } unknown)
+        {
+            return RefuseLanguage(tokens, unknown);
+        }
+
+        if (TryReadText(tokens) is { } text)
+        {
+            return language with { Text = text };
+        }
+
+        if (language.IsSql)
+        {
+            return RefuseSqlWithoutText(tokens, tokens.Current, SqlOfAnIndex);
+        }
+
+        var condition = tokens.ReadCheck($"'@{annotation}'", readsNow: true);
+
+        return condition is null
+            ? WrittenCondition.Unread
+            : language with
+            {
+                Expression = condition,
+            };
     }
 
     /// <summary>The annotation with what its condition in quotes says.</summary>
@@ -74,6 +124,28 @@ internal static class CheckConditionReader
             Check = expression,
             IsMalformed = expression is null,
         };
+    }
+
+    private static WrittenCondition RefuseLanguage(TokenStream tokens, Token written)
+    {
+        tokens.Report(
+            DiagnosticDescriptors.UnknownCheckLanguage,
+            tokens.LocationOf(written),
+            written.Text
+        );
+
+        return WrittenCondition.Unread;
+    }
+
+    private static WrittenCondition RefuseSqlWithoutText(
+        TokenStream tokens,
+        Token at,
+        string example
+    )
+    {
+        tokens.Report(DiagnosticDescriptors.SqlCheckWithoutText, tokens.LocationOf(at), example);
+
+        return WrittenCondition.Unread;
     }
 
     private static bool IsLanguage(Token written) =>
@@ -131,10 +203,7 @@ internal static class CheckConditionReader
             return null;
         }
 
-        var text = tokens.Advance();
-        tokens.Accept(TokenKind.Comma);
-
-        return text;
+        return tokens.Advance();
     }
 
     // Unread when there is an expression that cannot be read, which is then reported. `name:` at the start is the named
@@ -151,7 +220,8 @@ internal static class CheckConditionReader
 
         var check = tokens.ReadCheck(
             $"'@{name}'",
-            readsSession: AnnotationCatalog.Find(name)?.ReadsSession == true
+            readsSession: AnnotationCatalog.Find(name)?.ReadsSession == true,
+            readsNow: name == Check
         );
 
         if (check is null)

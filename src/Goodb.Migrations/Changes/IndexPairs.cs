@@ -1,0 +1,95 @@
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Changes;
+
+/// <summary>Pairs the indexes of a table with those it is to have, by what they say.</summary>
+internal static class IndexPairs
+{
+    private static readonly Dictionary<string, string> NoRenames = [];
+
+    /// <summary>
+    /// The pairs, what goes and what comes. The columns of those of <paramref name="before"/> are read under the names
+    /// that <paramref name="renamed"/> gives them, and their conditions in the SQL of <paramref name="condition"/>.
+    /// </summary>
+    public static IndexPairing Of(
+        IReadOnlyList<IndexDef> before,
+        IReadOnlyList<IndexDef> after,
+        IReadOnlyDictionary<string, string> renamed,
+        Func<CheckCondition, string> condition
+    )
+    {
+        var left = after.ToList();
+        var pairs = new List<IndexPair>();
+        var waiting = before.Select(x => (Index: x, Says: Says(x, renamed, condition))).ToList();
+
+        var unpaired = new List<(IndexDef Index, string Says)>();
+        var removed = new List<IndexDef>();
+
+        // Those that keep their name are paired first: two of them may say the same.
+        foreach (var index in waiting)
+        {
+            if (!Take(index, x => x.Name == index.Index.Name))
+            {
+                unpaired.Add(index);
+            }
+        }
+
+        foreach (var index in unpaired)
+        {
+            if (!Take(index, _ => true))
+            {
+                removed.Add(index.Index);
+            }
+        }
+
+        return new IndexPairing(pairs, removed, left);
+
+        bool Take((IndexDef Index, string Says) index, Func<IndexDef, bool> alsoHolds)
+        {
+            var at = left.FindIndex(x =>
+                alsoHolds(x) && Says(x, NoRenames, condition) == index.Says
+            );
+
+            if (at < 0)
+            {
+                return false;
+            }
+
+            pairs.Add(new IndexPair(index.Index, left[at]));
+            left.RemoveAt(at);
+
+            return true;
+        }
+    }
+
+    private static string Says(
+        IndexDef index,
+        IReadOnlyDictionary<string, string> renamed,
+        Func<CheckCondition, string> condition
+    )
+    {
+        // The SQL of a condition is written as it is, whatever its columns are called (061).
+        var written = index.Condition switch
+        {
+            null => string.Empty,
+            SqlCondition sql => condition(sql),
+            { } said => ConstraintPairs.WithNames(condition(said), renamed),
+        };
+
+        return IndexDefinitions.Said(index, x => ConstraintPairs.Renamed(renamed, x), written);
+    }
+}
+
+/// <summary>An index that a table keeps, as it was and as it is to be.</summary>
+internal sealed record IndexPair(IndexDef Before, IndexDef After);
+
+/// <summary>What becomes of the indexes of a table.</summary>
+/// <param name="Pairs">Those that stay, under the name they had and the one they are to have.</param>
+/// <param name="Removed">Those that go.</param>
+/// <param name="Added">Those that come.</param>
+internal sealed record IndexPairing(
+    IReadOnlyList<IndexPair> Pairs,
+    IReadOnlyList<IndexDef> Removed,
+    IReadOnlyList<IndexDef> Added
+);

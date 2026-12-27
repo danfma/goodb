@@ -229,11 +229,19 @@ ORM433  | GoodbQL | Error    | Policy on an external entity
 ORM434  | GoodbQL | Error    | Alias with the name of a module
 ORM435  | GoodbQL | Error    | Extending that leads back to itself
 ORM436  | GoodbQL | Error    | External table that differs from its declaration
+ORM508  | GoodbQL | Error    | A member that cannot be in an index
+ORM509  | GoodbQL | Error    | A condition that no index can have
+ORM510  | GoodbQL | Error    | An access method, include or database that an index cannot take
+ORM511  | GoodbQL | Error    | Condition of no partial unique index
+ORM512  | GoodbQL | Error    | Two partial unique indexes fit the conflict target
+ORM513  | GoodbQL | Error    | 'on conflict update' without a target
+ORM514  | GoodbQL | Error    | A condition on a conflict target that is a constraint
 ORM525  | GoodbQL | Error    | Argument of a default that is no literal
 ORM526  | GoodbQL | Error    | Conflict over a key that a function fills
 ORM530  | GoodbQL | Warning  | Carriage return in a text
 ORM535  | GoodbQL | Error    | Invalid command of a policy
 ORM548  | GoodbQL | Error    | Two generated names that are one
+ORM551  | GoodbQL | Error    | Index on an external entity
 ORM552  | GoodbQL | Error    | Collection with a table under a policy of one command
 ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity

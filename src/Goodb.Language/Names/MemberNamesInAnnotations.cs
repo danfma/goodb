@@ -35,6 +35,19 @@ internal static class MemberNamesInAnnotations
                 said.MemberOf(entity, argument.Location!, argument.Value);
             }
 
+            var included = isOfEntity
+                ? annotation.Arguments.SelectMany(x =>
+                    x.Name == AnnotationArguments.Include && x.Items.Count > 0 ? [.. x.Items]
+                    : x.Name == AnnotationArguments.Include ? new[] { x }
+                    : []
+                )
+                : [];
+
+            foreach (var argument in included.Where(x => x.Location is not null))
+            {
+                said.MemberOf(entity, argument.Location!, argument.Value);
+            }
+
             var names =
                 annotation.Check?.DescendantsAndSelf().OfType<NameExpression>()
                 ?? Enumerable.Empty<NameExpression>();

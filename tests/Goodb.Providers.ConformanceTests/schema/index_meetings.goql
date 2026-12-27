@@ -1,0 +1,113 @@
+# Feature 063 beside 040, 044 and 052, and conditions of a partial index written in SQL, on both databases.
+module index_meetings;
+
+# A member that may be missing, under a partial unique index.
+@unique(email, where: left_at is null)
+entity Person {
+  id: Int @primary;
+  email: String?;
+  name: String;
+  left_at: Int?;
+}
+
+mutation sign_up(id: Int, email: String?) {
+  insert Person p { p.id = id p.email = email p.name = "first" }
+  on conflict (p.email) ignore
+}
+
+mutation sign_up_anyway(id: Int, email: String?) {
+  insert Person p { p.id = id p.email = email p.name = "first" }
+  on conflict ignore
+}
+
+mutation sign_up_again(id: Int, email: String?, name: String) {
+  insert Person p { p.id = id p.email = email p.name = name }
+  on conflict (p.email) update { p.name = name }
+}
+
+mutation leave_person(id: Int) { update Person p where p.id == id set { p.left_at = 1 } }
+
+# A column of a type that PostgreSQL has and SQLite keeps as a text.
+@unique(address, where: address != "127.0.0.1")
+@index(address, where: address == "10.0.0.1", name: "host_gateway")
+@unique(label, where: "address <> '0.0.0.0'", language: "sql", name: "host_label_key")
+entity Host {
+  id: Int @primary;
+  address: String @postgres::column_type("inet");
+  label: String;
+}
+
+mutation claim_address(id: Int, address: String, label: String) {
+  insert Host h { h.id = id h.address = address h.label = label }
+  on conflict (h.address) ignore
+}
+
+mutation claim_label(id: Int, address: String, label: String) {
+  insert Host h { h.id = id h.address = address h.label = label }
+  on conflict (h.label) ignore
+}
+
+mutation move_label(id: Int, address: String, label: String) {
+  insert Host h { h.id = id h.address = address h.label = label }
+  on conflict (h.label) update { h.address = address }
+}
+
+# Conditions in SQL that 'on conflict' has to repeat: each unique over a member of its own.
+@unique(a, where: "state = 'open' OR state = 'held'", language: "sql", name: "slot_a_key")
+@unique(b, where: "lower(state) IN ('open', 'held') AND note IS NULL", language: "sql", name: "slot_b_key")
+@unique(c, where: "state NOT LIKE '%?@:x%' AND state <> '$1'", language: "sql", name: "slot_c_key")
+@unique(d, where: "CASE WHEN \"state\" = 'open' THEN 1 ELSE 0 END = 1", language: "sql", name: "slot_d_key")
+@unique(e, where: "hits BETWEEN -5 AND 5", language: "sql", name: "slot_e_key")
+@index(state, where: "note IS NOT NULL", language: "sql", name: "slot_noted")
+@postgres::index(note, where: "note ~ '^[a-z]+$'", language: "sql", name: "slot_words")
+entity Slot {
+  id: Int @primary;
+  a: Int;
+  b: Int;
+  c: Int;
+  d: Int;
+  e: Int;
+  state: String;
+  note: String?;
+  hits: Int;
+  code: String? @unique(where: "code <> ''", language: "sql", name: "slot_code_key");
+}
+
+mutation add_slot(id: Int, key: Int, state: String, hits: Int) {
+  insert Slot s { s.id = id s.a = key s.b = key s.c = key s.d = key s.e = key s.state = state s.hits = hits }
+}
+
+mutation put_slot_a(id: Int, key: Int, state: String) {
+  insert Slot s { s.id = id s.a = key s.b = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  on conflict (s.a) update { s.hits += 1 }
+}
+
+mutation put_slot_b(id: Int, key: Int, state: String) {
+  insert Slot s { s.id = id s.b = key s.a = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  on conflict (s.b) update { s.hits += 1 }
+}
+
+mutation put_slot_c(id: Int, key: Int, state: String) {
+  insert Slot s { s.id = id s.c = key s.a = -id s.b = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  on conflict (s.c) update { s.hits += 1 }
+}
+
+mutation put_slot_d(id: Int, key: Int, state: String) {
+  insert Slot s { s.id = id s.d = key s.a = -id s.b = -id s.c = -id s.e = -id s.state = state s.hits = 0 }
+  on conflict (s.d) update { s.hits += 1 }
+}
+
+mutation put_slot_e(id: Int, key: Int, state: String) {
+  insert Slot s { s.id = id s.e = key s.a = -id s.b = -id s.c = -id s.d = -id s.state = state s.hits = 0 }
+  on conflict (s.e) update { s.hits += 1 }
+}
+
+mutation claim_slot_a(id: Int, key: Int, state: String) {
+  insert Slot s { s.id = id s.a = key s.b = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  on conflict (s.a) ignore
+}
+
+mutation claim_slot_code(id: Int, code: String?) {
+  insert Slot s { s.id = id s.a = -id s.b = -id s.c = -id s.d = -id s.e = -id s.state = "closed" s.hits = 9 s.code = code }
+  on conflict (s.code) ignore
+}

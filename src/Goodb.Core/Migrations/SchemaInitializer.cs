@@ -109,6 +109,13 @@ public static class SchemaInitializer
             await ExecuteAsync(db, binding.AddPolicySql(db.Dialect), cancellationToken)
                 .ConfigureAwait(false);
         }
+
+        // An index is found by its name, so that of a table that was there is created too when it is missing.
+        foreach (var binding in bindings)
+        {
+            await ExecuteAsync(db, binding.AddIndexesSql(db.Dialect), cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     private static async ValueTask ExecuteAsync(

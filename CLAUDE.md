@@ -61,6 +61,11 @@ table has a policy that asks for the row of the owner (`OwnerRowExpr`). `positio
 the owner are implicit members of an item, read and never written; `ORM548` is two generated names that are one (`GeneratedNameRules`).
 The statements over the items are one batch in a run of its own (`StatementRuns`); an owner with a `for:` policy takes none (`ORM552`).
 
+**Feature 063 – Indexes** (`specs/063-indexes/spec.md`): `@index(…, where:, name:)`, `@postgres::index(using:, include:)` and
+`@unique(…, where:)`, which is an index (`EntityModel.Indexes`) and never a constraint, so nothing relies on it. `on conflict`
+names a partial one by its members (`ConflictTarget` finds the condition), and `on conflict ignore` needs no target. A
+`where:` in SQL is 061's: the same reader, a `name:` demanded, and `ORM249` on SQLite when the text names a column that moved.
+
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
 

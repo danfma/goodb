@@ -3,11 +3,20 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Planning.Blocking;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
-/// <summary>An entity that a statement declares whole, with the word the statement starts with.</summary>
-internal sealed record DeclaredWhole(string Verb, EntityShape Entity);
+/// <summary>
+/// An entity that a statement declares whole, with the word the statement starts with, the indexes that are written in
+/// front of it and those that are added after it.
+/// </summary>
+internal sealed record DeclaredWhole(
+    string Verb,
+    EntityShape Entity,
+    IReadOnlyList<IndexModel> Indexes,
+    IReadOnlyList<IndexModel> IndexesAfter
+);
 
 /// <summary>
 /// What <c>create</c> writes of the entities that are external on either side (049). None of it touches the database,
@@ -28,18 +37,25 @@ internal static class ExternalEntityStatements
         [
             .. match
                 .NewEntities.Where(x => x.Model.IsExternal && !blockage.Holds(x.QualifiedName))
-                .Select(x => new DeclaredWhole(External, x)),
+                .Select(x => new DeclaredWhole(External, x, x.Model.Indexes, [])),
             .. match
                 .Pairs.Where(x =>
                     x.IsDeclaredWhole
                     && !blockage.Holds(x.QualifiedName)
                     && (x.IsRestored || IsAnotherDeclaration(x))
                 )
-                .Select(x => new DeclaredWhole(
-                    x.Target.Model.IsExternal ? External : Adopt,
-                    x.Target
-                )),
+                .Select(Declaring),
         ];
+
+    private static DeclaredWhole Declaring(EntityPair pair) =>
+        pair.Target.Model.IsExternal
+            ? new DeclaredWhole(External, pair.Target, pair.Target.Model.Indexes, [])
+            : new DeclaredWhole(
+                Adopt,
+                pair.Target,
+                AdoptedIndexes.StatedBy(pair),
+                AdoptedIndexes.AddedBy(pair)
+            );
 
     private static bool IsAnotherDeclaration(EntityPair pair)
     {
@@ -47,6 +63,8 @@ internal static class ExternalEntityStatements
 
         return source.Model.IsExternal != target.Model.IsExternal
             || !source.HasTableOf(target)
+            || source.Indexes.Count != target.Indexes.Count
+            || !source.Indexes.All(x => target.Indexes.Any(x.IsSameAs))
             || !ByName(source).SequenceEqual(ByName(target))
             || source.Constraints.Count != target.Constraints.Count
             || !source.Constraints.All(x => target.Constraints.Any(x.IsSameAs));

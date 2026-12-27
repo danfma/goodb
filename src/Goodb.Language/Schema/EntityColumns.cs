@@ -93,12 +93,18 @@ internal static class EntityColumns
         EntityModel entity,
         ReferenceTargets targets,
         NamingConvention convention
+    ) => ConstraintMembers(entity, x => targets.ColumnsOf(entity, x, convention));
+
+    /// <summary>The same, for who says the columns of a reference in another way.</summary>
+    internal static List<PropertyModel> ConstraintMembers(
+        EntityModel entity,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         var references = ToOne(entity)
             .Select(x =>
             {
-                var columns = targets.ColumnsOf(entity, x, convention);
+                var columns = columnsOf(x);
                 var type = columns.Count > 1 ? x.TargetEntity : columns[0].DslType;
 
                 return new PropertyModel(
@@ -120,7 +126,7 @@ internal static class EntityColumns
     }
 
     /// <summary>
-    /// Where a row keeps each of the <see cref="ConstraintMembers"/>: the column of a value member, or those of a to-one
+    /// Where a row keeps each of the <see cref="ConstraintMembers(EntityModel, ReferenceTargets, NamingConvention)"/>: the column of a value member, or those of a to-one
     /// reference, the shared ones included.
     /// </summary>
     internal static Dictionary<string, IReadOnlyList<string>> ColumnsByMember(
@@ -145,7 +151,7 @@ internal static class EntityColumns
     }
 
     /// <summary>
-    /// Whether a member of <see cref="ConstraintMembers"/> is a reference of several columns, which is no one value: its
+    /// Whether a member of <see cref="ConstraintMembers(EntityModel, ReferenceTargets, NamingConvention)"/> is a reference of several columns, which is no one value: its
     /// type is the entity that it refers to.
     /// </summary>
     internal static bool IsSeveralColumns(PropertyModel member) =>

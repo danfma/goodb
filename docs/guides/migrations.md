@@ -231,6 +231,8 @@ external entity platform.Operator {
   `baseline`, it says that the database has what it says. A constraint that the table does not have is not created. Its
   policy is written after it, in an `alter entity` that makes it:
   [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
+  An [index](goodbql-schema.md) that the external declaration did not have is written after it too, in an
+  `alter entity` that makes it. If the table has it already, move the annotation into the `adopt`.
 
 `apply`, `status` and `baseline` look at the database for every external entity before anything runs: the table, each
 declared column, its type, and a default where the member has `@default` or `@generated`. A difference is `ORM436`: `apply`
@@ -397,6 +399,42 @@ Before it runs the first pending migration, `apply` looks at every extension tha
 The owner of a trusted extension cannot move it: that is `ORM253` too. A server with rules of its own may refuse what the
 catalogue allows; `apply` then says the error of the database with the same code, and the migration is rolled back. A
 `script` carries the same guards, and stops at an extension that is active elsewhere.
+
+## Indexes
+
+A migration says an [index](goodbql-schema.md#indexes) in the words of the schema:
+
+```goql
+create @index(status, where: status == "open", name: "ix_ticket_open")
+entity Ticket {
+  id: Long @primary;
+  status: String;
+  tenant_id: Long;
+  created_at: DateTime;
+}
+```
+
+```goql
+alter entity Ticket {
+  add @index(tenant_id, created_at desc);
+  remove @index(name: "ix_ticket_open");
+}
+```
+
+- `create @index(…) entity` and `add` bring an index, and `remove @index(name: "…")` takes away the index of that name, which is the
+  one PostgreSQL has, written or derived; a partial unique index too. A member restated by `alter` or `restore` says no
+  index.
+- `migration create` writes what differs. A changed index is removed and added.
+- A dropped index loses no data, so it takes no `drop` and no `--allow-destructive`.
+- A partial unique index that is added over rows that repeat makes `apply` fail (`ORM244`), and `create` warns of it.
+- A renamed member or entity keeps its indexes, and a derived name follows. A member that is dropped or kept takes with it
+  the indexes that name it, in their members or in their condition.
+- A rebuild of a SQLite table makes its indexes again. It is refused (`ORM249`) while the SQL condition of an index names
+  a column that was renamed or dropped, as for a [check in SQL](#checks-written-in-sql): remove the index, or add it with
+  the new SQL.
+- `baseline` does not verify that the indexes of the migrations are in the database.
+- `CREATE INDEX CONCURRENTLY` is not offered, as a migration runs in a transaction: building an index locks the writes of
+  its table for as long as it takes.
 
 ## Session Values And Policies
 

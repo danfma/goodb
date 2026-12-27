@@ -20,6 +20,10 @@ create entity Customer {
 
 create @check(pages > 0, name: "book_has_pages")
 @unique(author, title)
+@index(author, pages desc)
+@index(status, where: status == "published", name: "ix_book_published")
+@unique(title, where: status == "published")
+@postgres::index(title, include: (status))
 entity Book {
   created_at: DateTime @default(std::now());
   version: Int @concurrency;

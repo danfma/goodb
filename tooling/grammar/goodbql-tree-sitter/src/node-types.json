@@ -75,11 +75,15 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "identifier",
           "named": true
         },
         {
@@ -285,7 +289,7 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "assignment",
@@ -2044,6 +2048,10 @@
     "named": false
   },
   {
+    "type": "asc",
+    "named": false
+  },
+  {
     "type": "ascending",
     "named": false
   },
@@ -2130,6 +2138,10 @@
   },
   {
     "type": "in",
+    "named": false
+  },
+  {
+    "type": "include",
     "named": false
   },
   {

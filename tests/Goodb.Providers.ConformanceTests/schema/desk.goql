@@ -1,0 +1,119 @@
+# Feature 063: indexes, and the conflicts that they may raise, on both databases.
+module desk;
+
+trait Dated {
+  opened_on: Int;
+}
+
+entity Person {
+  id: Int @primary;
+}
+
+@index(tenant_id, opened_on desc)
+@index(status, where: status == "open", name: "ix_ticket_open")
+@unique(venue, name, where: deleted_at is null)
+@index(owner)
+@postgres::index(tags, using: "gin")
+@postgres::index(venue, include: (status, name))
+entity Ticket extending Dated {
+  id: Int @primary;
+  tenant_id: Int;
+  status: String;
+  venue: String;
+  name: String;
+  deleted_at: Int?;
+  email: String @index;
+  code: String @unique(where: code != "");
+  owner: Person?;
+  tags: List<String>;
+}
+
+mutation open_ticket(id: Int, venue: String, name: String, code: String) {
+  insert Ticket t {
+    t.id = id
+    t.tenant_id = 1
+    t.opened_on = id
+    t.status = "open"
+    t.venue = venue
+    t.name = name
+    t.email = "a@example.com"
+    t.code = code
+  }
+}
+
+mutation delete_ticket(id: Int, at: Int) {
+  update Ticket t where t.id == id set { t.deleted_at = at }
+}
+
+query ticket(id: Int) { from t in Ticket where t.id == id select t }
+
+mutation claim_name(id: Int, venue: String, name: String, code: String) {
+  insert Ticket t {
+    t.id = id
+    t.tenant_id = 1
+    t.opened_on = id
+    t.status = "open"
+    t.venue = venue
+    t.name = name
+    t.email = "a@example.com"
+    t.code = code
+  } on conflict (t.venue, t.name) ignore
+}
+
+mutation reopen_name(id: Int, venue: String, name: String, code: String) {
+  insert Ticket t {
+    t.id = id
+    t.tenant_id = 1
+    t.opened_on = id
+    t.status = "open"
+    t.venue = venue
+    t.name = name
+    t.email = "a@example.com"
+    t.code = code
+  } on conflict (t.venue, t.name) where t.deleted_at is null update {
+    t.opened_on = id
+  }
+}
+
+mutation claim_code(id: Int, name: String, code: String) {
+  insert Ticket t {
+    t.id = id
+    t.tenant_id = 1
+    t.opened_on = id
+    t.status = "open"
+    t.venue = "nowhere"
+    t.name = name
+    t.email = "a@example.com"
+    t.code = code
+  } on conflict (t.code) ignore
+}
+
+# Without a target, a row that conflicts on any unique key is left out, a partial one included.
+mutation keep_ticket(id: Int, venue: String, name: String, code: String) {
+  insert Ticket t {
+    t.id = id
+    t.tenant_id = 1
+    t.opened_on = id
+    t.status = "open"
+    t.venue = venue
+    t.name = name
+    t.email = "a@example.com"
+    t.code = code
+  } on conflict ignore
+  returning t.id
+}
+
+mutation keep_ticket_of_new_owner(person: Int, id: Int, venue: String, name: String, code: String) {
+  with who = (insert Person p { p.id = person } returning p.id)
+  insert Ticket t {
+    t.id = id
+    t.tenant_id = 1
+    t.opened_on = id
+    t.status = "open"
+    t.venue = venue
+    t.name = name
+    t.email = "a@example.com"
+    t.code = code
+    t.owner = who
+  } on conflict ignore
+}

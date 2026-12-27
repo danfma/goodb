@@ -80,6 +80,7 @@ internal static class EntityBindingEmitter
             EmitCreateSchemaSql(writer, new CreateSchemaStatement(tableRef.Schema!));
             EmitCreateTableSql(writer, createTable);
             EmitForeignKeySql(writer, createTable);
+            EmitIndexSql(writer, createTable);
         }
 
         EmitMaterialize(writer, entity);
@@ -263,6 +264,36 @@ internal static class EntityBindingEmitter
         writer.Line($"public string TableExistsSql({DialectId} dialect) =>");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", tableExists, ";");
         writer.Line();
+    }
+
+    // Only an entity with an index says so, the others take what the interface gives.
+    private static void EmitIndexSql(SourceWriter writer, CreateTableStatement createTable)
+    {
+        if (createTable.Indexes.Count == 0)
+        {
+            return;
+        }
+
+        writer.Open($"public string AddIndexesSql({DialectId} dialect)");
+
+        DialectSwitch.WriteSwitchArg(
+            writer,
+            "",
+            "dialect",
+            x =>
+                string.Join(
+                    "; ",
+                    createTable
+                        .Indexes.Select(index =>
+                            x.Render(new CreateIndexStatement(createTable.Table, index, true))
+                        )
+                        .Where(sql => sql.Length > 0)
+                ),
+            ";",
+            "return "
+        );
+
+        writer.Close().Line();
     }
 
     private static void EmitMaterialize(SourceWriter writer, EntityModel entity)

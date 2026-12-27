@@ -27,6 +27,9 @@ internal readonly record struct NameCoverage
             : throw new ArgumentException("A 'unique' is over a column at least.", nameof(columns));
     }
 
+    /// <summary>An index, which is one with the one of its name alone.</summary>
+    public static NameCoverage Index(string name) => new("index " + name);
+
     /// <summary>A constraint that is one with no other, told by its place among those of its entity.</summary>
     public static NameCoverage ItsOwn(int position) =>
         position > 0

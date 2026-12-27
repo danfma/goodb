@@ -77,6 +77,13 @@ internal static class TableLowering
                 entity.OwnerPolicies.Count > 0
                     ? PolicyDefinition.OfItems(entity, tableRef, foreignKeys.Single())
                     : PolicyDefinition.Of(entity, tableRef.Name, members, convention, sessions),
+            Indexes = IndexDefinitions.Of(
+                entity,
+                tableRef.Name,
+                members,
+                references.ToDictionary(x => x.Reference.Name, x => x.Columns),
+                convention
+            ),
         };
 
         return TableConstraints.Declare(table);

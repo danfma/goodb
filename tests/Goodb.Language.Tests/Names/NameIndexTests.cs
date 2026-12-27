@@ -172,6 +172,35 @@ public sealed class NameIndexTests
             );
     }
 
+    // 063: an index says its members, those it includes and those of its condition, and so does a conflict target.
+    [Test]
+    public async Task The_members_of_an_index_and_of_a_conflict_condition_are_named()
+    {
+        var index = Index(
+            """
+            @index(a desc, where: b > 0)
+            @postgres::index(b, include: (a))
+            entity E { id: Int @primary; a: Int; b: Int; }
+            """
+        );
+
+        var conflict = Index(
+            """
+            entity E { id: Int @primary; a: Int @unique(where: a > 0); }
+            mutation put(id: Int) { insert E e { e.id = id e.a = 1 } on conflict (e.a) where e.a > 0 ignore }
+            """
+        );
+
+        await Assert
+            .That(index)
+            .Contains(
+                "index:Annotation a:Member where:ArgumentName b:Member "
+                    + "postgres:Database index:Annotation b:Member include:ArgumentName a:Member"
+            );
+
+        await Assert.That(conflict).Contains("e:RowAlias a:Member e:RowAlias a:Member");
+    }
+
     // 040: the first of a pair is of the target, also through an alias of it, and the second of the owner.
     [Test]
     public async Task The_parts_that_a_reference_shares_are_named()

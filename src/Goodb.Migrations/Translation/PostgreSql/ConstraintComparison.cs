@@ -29,8 +29,12 @@ internal static class ConstraintComparison
         var pairing = DerivedNames.Pair(before.Constraints, after.Constraints, columns.Renames);
         var retyped = columns.Retyped.ToList();
 
+        var again = SqlWrittenAgain.Of(after, origins);
+
         // A check over a column that changes its type is written again over the new one.
-        var rewritten = pairing.Pairs.Where(x => Reads(x.After, retyped)).ToList();
+        var rewritten = pairing
+            .Pairs.Where(x => Reads(x.After, retyped) || again.Holds(x.Before))
+            .ToList();
 
         var removed = pairing
             .Removed.Concat(rewritten.Select(x => x.Before))

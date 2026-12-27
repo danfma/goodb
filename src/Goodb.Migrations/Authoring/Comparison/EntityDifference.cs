@@ -41,13 +41,23 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
     public IReadOnlyList<ComparedConstraint> GoneConstraints =>
         Missing(Before.ConstraintsOfTheEntity, After.ConstraintsOfTheEntity.ToList());
 
+    /// <summary>Indexes that the project has and the migrations do not, under that name.</summary>
+    public IReadOnlyList<ComparedIndex> NewIndexes =>
+        [.. After.Indexes.Where(x => !Before.Indexes.Any(x.IsSameAs))];
+
+    /// <summary>Indexes that the migrations give and the project does not have under that name.</summary>
+    public IReadOnlyList<ComparedIndex> GoneIndexes =>
+        [.. Before.Indexes.Where(x => !After.Indexes.Any(x.IsSameAs))];
+
     public bool IsEmpty =>
         !IsTableChanged
         && NewMembers.Count == 0
         && GoneMembers.Count == 0
         && ChangedMembers.Count == 0
         && NewConstraints.Count == 0
-        && GoneConstraints.Count == 0;
+        && GoneConstraints.Count == 0
+        && NewIndexes.Count == 0
+        && GoneIndexes.Count == 0;
 
     private static bool HaveTheSame(
         IReadOnlyList<ComparedConstraint> before,

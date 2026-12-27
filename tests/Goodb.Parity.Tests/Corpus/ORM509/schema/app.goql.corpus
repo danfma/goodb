@@ -1,0 +1,9 @@
+module app;
+
+@index(b, where: other.id == 1)
+entity E {
+  id: Int @primary;
+  b: Int;
+  s: String;
+  j: JsonText?;
+}

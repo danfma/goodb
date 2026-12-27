@@ -1,0 +1,73 @@
+using System.Linq;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Completions;
+
+// Feature 039 over feature 063: what an index is offered between its parentheses.
+public sealed class CompletionIndexTests
+{
+    private const string Members = "entity P { id: Int @primary; n: Int; }";
+
+    [Test]
+    [Arguments("@index(n, |)", "where,name,language")]
+    [Arguments("@postgres::index(n, |)", "where,name,language,using,include")]
+    [Arguments("@index(n, where: n > 1, |)", "name,language")]
+    [Arguments("@unique(n, |)", "where,name")]
+    [Arguments("@unique(n, where: n > 1, |)", "name,language")]
+    [Arguments("@unique(n, where: \"n > 1\", |)", "name,language")]
+    [Arguments("@unique(n, where: \"n > 1\", lan|)", "language")]
+    [Arguments("@unique(n, where: \"n > 1\", |name: \"a\")", "language")]
+    public async Task An_index_is_offered_the_names_that_it_does_not_have(
+        string annotation,
+        string expected
+    )
+    {
+        var labels = Asked.Labels($"module shop;\n{annotation}\n{Members}");
+
+        foreach (var name in expected.Split(','))
+        {
+            await Assert.That(labels).Contains(name);
+        }
+    }
+
+    [Test]
+    [Arguments("t.|", "venue,name")]
+    [Arguments("t.venue, t.|", "name")]
+    public async Task A_conflict_target_is_offered_the_members_of_a_partial_unique_index(
+        string written,
+        string expected
+    )
+    {
+        var labels = Asked.Labels(
+            "module shop;\n@unique(venue, name, where: n > 0)\n"
+                + "entity P { id: Int @primary; n: Int; venue: String; name: String; }\n"
+                + $"mutation put() {{ insert P t {{ t.id = 1 }} on conflict ({written}) ignore }}"
+        );
+
+        await Assert.That(labels.Where(x => x != "id")).IsEquivalentTo(expected.Split(','));
+    }
+
+    // SQLite takes the key of integers as the number of the row, so the build refuses such a target (ORM093).
+    [Test]
+    public async Task A_conflict_target_is_not_offered_the_key_of_the_row_for_a_partial_unique_index()
+    {
+        var labels = Asked.Labels(
+            "module shop;\n@unique(id, venue, where: n > 0)\n"
+                + "entity P { id: Int @primary; n: Int; venue: String; }\n"
+                + "mutation put() { insert P t { t.id = 1 } on conflict (t.|) ignore }"
+        );
+
+        await Assert.That(labels).Contains("id");
+        await Assert.That(labels).DoesNotContain("venue");
+    }
+
+    [Test]
+    public async Task An_index_is_offered_again_after_one_is_written()
+    {
+        var labels = Asked.Labels($"module shop;\n@index(n)\n@|\n{Members}");
+
+        await Assert.That(labels).Contains("index");
+    }
+}

@@ -25,6 +25,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Foreign keys | **Implemented** | For references to an entity with a key of one column or of several, whose parts may be shared with members of the owner. |
 | `Json` and `JsonText` | **Implemented** | |
 | Generated types as `internal` (`GoodbAccessibility`) | **Implemented** | For the whole project; see [naming and generated code](guides/naming-and-generated-code.md#accessibility-of-the-generated-types). |
+| Indexes (`@index`, partial unique indexes, `@postgres::index`) | **Partial** | See [indexes](guides/goodbql-schema.md#indexes). Operator classes, expressions, `nulls first/last` and `CREATE INDEX CONCURRENTLY` do not exist. |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
 | Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is an empty project today. |
 
@@ -37,7 +38,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
 | Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/queries-and-mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
-| Upsert (`on conflict … update \| ignore`) | **Implemented** | |
+| Upsert (`on conflict … update \| ignore`, and `on conflict ignore` without a target) | **Implemented** | |
 | Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
 | Grouping (`group by`) | **Planned** | |

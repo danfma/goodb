@@ -177,7 +177,8 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             {
                 await catalog.ExecuteAsync(step.Sql, cancellationToken).ConfigureAwait(false);
             }
-            catch (DbException failure) when (step.Refusal is { } rows && IsOfRows(failure))
+            catch (DbException failure)
+                when (step.Refusal is { } rows && SqliteRefusals.IsOfRows(failure))
             {
                 throw new StatementRefusedException(
                     DiagnosticDescriptors.ExistingRowsRefuse,
@@ -272,7 +273,4 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             SqliteNameComparer.Fold(step.Target!) + " (",
             StringComparison.Ordinal
         );
-
-    private static bool IsOfRows(DbException failure) =>
-        failure.Message.Contains("constraint failed", StringComparison.Ordinal);
 }

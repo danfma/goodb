@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Kind">The kind of token the value is.</param>
 internal sealed record AnnotationArgument(string? Name, string Value, TokenKind Kind)
 {
-    /// <summary>Whether <c>desc</c> follows it, which only a member of the removed <c>@order_by</c> takes.</summary>
+    /// <summary>Whether <c>desc</c> follows it, which a member of an index and of the removed <c>@order_by</c> takes.</summary>
     public bool IsDescending { get; init; }
 
     /// <summary>Where the value stands.</summary>
@@ -20,12 +20,15 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
 
     /// <summary>The call of a function of the database, which '@default' alone takes (066).</summary>
     public FunctionExpression? Call { get; init; }
+
+    /// <summary>The names in parentheses, of <c>include:</c> (063).</summary>
+    public EquatableArray<AnnotationArgument> Items { get; init; } = new([]);
 }
 
 /// <summary><c>@name</c> or <c>@name(arguments)</c> as written, before anything says whether it may stand where it is.</summary>
 /// <param name="Name">The name after <c>@</c>.</param>
 /// <param name="Arguments">Positional and named arguments, in order.</param>
-/// <param name="Check">The expression of <c>@check</c>.</param>
+/// <param name="Check">The expression of <c>@check</c> and <c>@policy</c>, or that of <c>where:</c> (063).</param>
 /// <param name="Text">The annotation as written.</param>
 /// <param name="Location">Where its name stands.</param>
 /// <param name="EndsInComma">Whether a <c>,</c> stands before the <c>)</c>.</param>
@@ -40,6 +43,12 @@ internal sealed record Annotation(
     bool IsMalformed
 )
 {
+    /// <summary>Whether a condition is written, in GoodbQL or in SQL.</summary>
+    public bool IsConditional => Check is not null || Sql is not null || HasQuotedCondition;
+
+    /// <summary>Whether a condition is written in quotes, which is not read while the parentheses are being written.</summary>
+    public bool HasQuotedCondition { get; init; }
+
     /// <summary>The database before <c>::</c>, of an annotation that takes one.</summary>
     public DatabaseName? Database { get; init; }
 

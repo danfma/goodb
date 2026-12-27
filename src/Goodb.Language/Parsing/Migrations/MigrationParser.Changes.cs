@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 internal sealed partial class MigrationParser
 {
     private const string Removals =
-        "@unique(members), @primary(members), @check(name: \"…\"), @policy(…), @table or 'constraint \"…\"' after 'remove'";
+        "@unique(members), @primary(members), @check(name: \"…\"), @index(name: \"…\"), @policy(…), @table or 'constraint \"…\"' after 'remove'";
 
     private List<MemberChange> ReadChanges(string entity)
     {
@@ -132,6 +132,11 @@ internal sealed partial class MigrationParser
         if (declared.Policies.Count == 1)
         {
             return new AddPolicy(declared.Policies[0], location);
+        }
+
+        if (declared.Indexes.Count == 1)
+        {
+            return new AddIndex(declared.Indexes[0], location);
         }
 
         return declared.Constraints.Count == 1
@@ -540,6 +545,10 @@ internal sealed partial class MigrationParser
                 when annotation is { Check: null, Sql: null }
                     && members.Count == 0
                     && name is not null => new RemoveCheck(name, annotation.Database, location),
+            AnnotationCatalog.Index
+                when annotation is { Check: null, Sql: null }
+                    && members.Count == 0
+                    && name is not null => new RemoveIndex(name, location),
             AnnotationCatalog.Table when annotation.Arguments.Count == 0 => new RemoveTable(
                 location
             ),

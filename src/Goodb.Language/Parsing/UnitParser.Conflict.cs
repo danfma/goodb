@@ -1,22 +1,39 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-// 023: 'on conflict (…) update { … } | ignore', and what is written like it and not supported.
+// 023: 'on conflict (…) update { … } | ignore', 063: 'on conflict ignore', and what is written like it and not supported.
 internal sealed partial class UnitParser
 {
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
 
-    // conflict := 'on' 'conflict' '(' member (',' member)* ')' ('update' block | 'ignore')
+    // conflict := 'on' 'conflict' (target ('where' condition)?)? ('update' block | 'ignore')
+    // target := '(' member (',' member)* ')'
+    // An 'update' without a target is read here too, so that it is refused for what it is.
     // Returns null after reporting why the clause cannot be read.
     private ConflictClause? ParseConflict(string alias, IReadOnlyList<string> overwritten)
     {
         var location = LocationOf(Current);
         _pos += 2; // 'on' 'conflict'
 
-        if (ParseConflictKey(alias, overwritten) is not { } key || RefuseCondition())
+        var isForAnyKey = IsKeyword("ignore") || IsKeyword("update") || IsKeyword("where");
+
+        if (isForAnyKey && RefuseConditionWithoutTarget())
+        {
+            return null;
+        }
+
+        var key = isForAnyKey ? [] : ParseConflictKey(alias, overwritten);
+
+        if (key is null)
+        {
+            return null;
+        }
+
+        if (!TryParseTargetCondition(alias, out var condition))
         {
             return null;
         }
@@ -40,8 +57,52 @@ internal sealed partial class UnitParser
                 location
             )
             {
+                Alias = alias,
+                IsForAnyKey = isForAnyKey,
+                Condition = condition,
                 LeavesAssignmentsOut = !isWhole,
             };
+    }
+
+    // The 'where' after the target, which names a partial index (063). False once what is wrong is reported.
+    private bool TryParseTargetCondition(string alias, out Expression? condition)
+    {
+        condition = null;
+
+        if (!ConsumeKeyword("where"))
+        {
+            return !RefuseCondition();
+        }
+
+        var start = _pos;
+        condition = ParseExpression();
+
+        if (condition is null)
+        {
+            return false;
+        }
+
+        SayMembers(alias, start, _pos);
+
+        return true;
+    }
+
+    // What reads the condition of an index resolves no name of a unit, so its members are said here.
+    private void SayMembers(string alias, int start, int end)
+    {
+        for (var i = start; i + 2 < end; i++)
+        {
+            var isMember =
+                _tokens[i] is { Kind: TokenKind.Identifier } row
+                && row.Text == alias
+                && _tokens[i + 1].Kind == TokenKind.Dot;
+
+            if (isMember)
+            {
+                _said?.Use(_tokens[i], _names);
+                _said?.MemberAfter(alias, _tokens[i + 2], _names);
+            }
+        }
     }
 
     private List<string>? ParseConflictKey(string alias, IReadOnlyList<string> overwritten)
@@ -108,6 +169,20 @@ internal sealed partial class UnitParser
         }
 
         Unsupported("a condition on the update of 'on conflict' is not supported");
+
+        return true;
+    }
+
+    private bool RefuseConditionWithoutTarget()
+    {
+        if (!IsKeyword("where"))
+        {
+            return false;
+        }
+
+        Unsupported(
+            "the condition of 'on conflict' says which partial index its target names, and there is no target"
+        );
 
         return true;
     }

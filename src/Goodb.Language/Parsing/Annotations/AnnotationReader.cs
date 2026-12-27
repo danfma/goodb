@@ -300,6 +300,7 @@ internal static class AnnotationReader
         var isMalformed = false;
 
         var hasCondition = AnnotationCatalog.Find(name.Text)?.HasCondition == true;
+        var isOfAnIndex = name.Text is AnnotationCatalog.Index or AnnotationCatalog.Unique;
 
         if (!hasParentheses && hasCondition)
         {
@@ -308,13 +309,25 @@ internal static class AnnotationReader
         }
 
         var condition =
-            hasParentheses && hasCondition
+            hasParentheses && (hasCondition || isOfAnIndex)
                 ? CheckConditionReader.Read(tokens, name.Text)
                 : WrittenCondition.None;
 
         if (hasParentheses)
         {
-            var isRead = condition.IsRead && ReadArguments(tokens, arguments, name.Text);
+            var isRead =
+                condition.IsRead
+                && ReadArguments(
+                    tokens,
+                    arguments,
+                    new ArgumentForms(
+                        name.Text,
+                        name.Text == AnnotationCatalog.Index
+                            || RemovedAnnotationNames.TakesDirection(name.Text),
+                        isOfAnIndex
+                    ),
+                    ref condition
+                );
 
             endsInComma =
                 tokens.Previous.Kind == TokenKind.Comma
@@ -339,6 +352,7 @@ internal static class AnnotationReader
             isMalformed
         )
         {
+            HasQuotedCondition = condition.Text is not null,
             Cursor =
                 !hasParentheses || !tokens.HasCursorSince(opened) ? AnnotationCursor.None
                 : condition.IsRead ? AnnotationCursor.Argument
@@ -350,24 +364,22 @@ internal static class AnnotationReader
             : annotation;
     }
 
-    // False when an argument could not be read, which is then reported.
+    // False when an argument could not be read, which is then reported. `where:` of an index is no argument but its
+    // condition, which stands among them.
     private static bool ReadArguments(
         TokenStream tokens,
         List<AnnotationArgument> arguments,
-        string annotation
+        ArgumentForms forms,
+        ref WrittenCondition condition
     )
     {
-        var takesDirection = RemovedAnnotationNames.TakesDirection(annotation);
-        var takesFunction = AnnotationCatalog.Find(annotation)?.CallsFunctions == true;
-
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
             var name = ReadArgumentName(tokens);
-            var location = tokens.LocationOf(tokens.Current);
 
             // Kept, so that what stands after 'for:' can be asked for (069). A build never has it.
             if (
-                annotation == AnnotationCatalog.Policy
+                forms.Annotation == AnnotationCatalog.Policy
                 && name == AnnotationCatalog.Command
                 && tokens.IsAtCursor
             )
@@ -377,32 +389,24 @@ internal static class AnnotationReader
                 return false;
             }
 
-            var read =
-                StartsList(tokens, name) ? ReadList(tokens, name)
-                : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
-                : takesFunction && StartsFunctionCall(tokens) ? DefaultCallReader.Read(tokens, name)
-                : StartsCall(tokens) ? ReadCall(tokens, name, annotation)
-                : ReadValue(tokens, name);
-
-            if (read is not { } argument)
+            if (forms.IsOfAnIndex && name == AnnotationArguments.Where)
             {
-                return false;
-            }
+                condition = ReadWhere(tokens, forms, condition);
 
-            if (takesDirection && tokens.Current.Kind == TokenKind.Identifier)
-            {
-                if (tokens.Current.Text != "desc")
+                if (!condition.IsRead)
                 {
-                    tokens.Error("only 'desc' may follow a member of '@order_by'");
-
+                    return false;
+                }
+            }
+            else
+            {
+                if (ReadArgument(tokens, forms, name) is not { } argument)
+                {
                     return false;
                 }
 
-                tokens.Advance();
-                argument = argument with { IsDescending = true };
+                arguments.Add(argument);
             }
-
-            arguments.Add(argument with { Location = location });
 
             if (!tokens.Accept(TokenKind.Comma))
             {
@@ -411,6 +415,129 @@ internal static class AnnotationReader
         }
 
         return true;
+    }
+
+    // The condition of 'where:' (063); unread once what is wrong is reported.
+    private static WrittenCondition ReadWhere(
+        TokenStream tokens,
+        ArgumentForms forms,
+        WrittenCondition already
+    )
+    {
+        if (already.Expression is not null || already.Text is not null)
+        {
+            tokens.Error("'where:' is written twice");
+
+            return WrittenCondition.Unread;
+        }
+
+        return CheckConditionReader.ReadOfIndex(tokens, forms.Annotation, already);
+    }
+
+    // One argument with its place; null once what cannot be read is reported.
+    private static AnnotationArgument? ReadArgument(
+        TokenStream tokens,
+        ArgumentForms forms,
+        string? name
+    )
+    {
+        var location = tokens.LocationOf(tokens.Current);
+
+        if (forms.IsOfAnIndex && name == AnnotationArguments.Include)
+        {
+            return ReadNames(tokens, name!, location);
+        }
+
+        var takesFunction = AnnotationCatalog.Find(forms.Annotation)?.CallsFunctions == true;
+
+        var read =
+            StartsList(tokens, name) ? ReadList(tokens, name)
+            : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
+            : takesFunction && StartsFunctionCall(tokens) ? DefaultCallReader.Read(tokens, name)
+            : StartsCall(tokens) ? ReadCall(tokens, name, forms.Annotation)
+            : ReadValue(tokens, name);
+
+        if (read is not { } argument)
+        {
+            return null;
+        }
+
+        var placed = argument with { Location = location };
+
+        return forms.TakesDirection && tokens.Current.Kind == TokenKind.Identifier
+            ? ReadDirection(tokens, forms, placed)
+            : placed;
+    }
+
+    // 'desc' after a member, and 'asc' after that of an index.
+    private static AnnotationArgument? ReadDirection(
+        TokenStream tokens,
+        ArgumentForms forms,
+        AnnotationArgument argument
+    )
+    {
+        var direction = tokens.Current.Text;
+        var isOfIndex = forms.Annotation == AnnotationCatalog.Index;
+
+        if (direction != "desc" && !(isOfIndex && direction == "asc"))
+        {
+            tokens.Error(
+                isOfIndex
+                    ? "only 'asc' or 'desc' may follow a member of '@index'"
+                    : $"only 'desc' may follow a member of '@{forms.Annotation}'"
+            );
+
+            return null;
+        }
+
+        tokens.Advance();
+
+        return argument with
+        {
+            IsDescending = direction == "desc",
+        };
+    }
+
+    // 'include: a' or 'include: (a, b)'; null once what cannot be read is reported.
+    private static AnnotationArgument? ReadNames(
+        TokenStream tokens,
+        string name,
+        LocationInfo location
+    )
+    {
+        if (!tokens.Accept(TokenKind.LeftParen))
+        {
+            return ReadValue(tokens, name) is { } one ? one with { Location = location } : null;
+        }
+
+        var items = new List<AnnotationArgument>();
+
+        do
+        {
+            if (tokens.Current.Kind != TokenKind.Identifier)
+            {
+                tokens.Error("expected the name of a member");
+
+                return null;
+            }
+
+            var at = tokens.LocationOf(tokens.Current);
+
+            items.Add(
+                new AnnotationArgument(null, tokens.Advance().Text, TokenKind.Identifier)
+                {
+                    Location = at,
+                }
+            );
+        } while (tokens.Accept(TokenKind.Comma));
+
+        return tokens.Expect(TokenKind.RightParen, "')' to close 'include:'")
+            ? new AnnotationArgument(name, string.Empty, TokenKind.LeftParen)
+            {
+                Items = new EquatableArray<AnnotationArgument>([.. items]),
+                Location = location,
+            }
+            : null;
     }
 
     // 'session::name' (041), which has no parentheses.
@@ -581,3 +708,13 @@ internal static class AnnotationReader
         return name;
     }
 }
+
+/// <summary>What the arguments of an annotation may be written as.</summary>
+/// <param name="Annotation">Its name.</param>
+/// <param name="TakesDirection">Whether <c>desc</c> may follow one.</param>
+/// <param name="IsOfAnIndex">Whether <c>where:</c> and <c>include:</c> are read as they are in an index.</param>
+internal readonly record struct ArgumentForms(
+    string Annotation,
+    bool TakesDirection,
+    bool IsOfAnIndex
+);

@@ -245,7 +245,9 @@ group items {
   }
 }
 
-# Upsert (023): the stored row is changed, or kept and reported as missing.
+# Upsert (023): the stored row is changed, or kept and reported as missing. Its indexes (063) are created with it.
+@index(hits desc, where: hits > 0)
+@postgres::index(total, include: (hits))
 entity Tally {
   name: String @primary;
   hits: Int;
@@ -272,6 +274,16 @@ mutation start_tally(name: String) {
     t.total = 0
   }
   on conflict (t.name) ignore
+  returning t.hits
+}
+
+mutation keep_tally(name: String) {
+  insert Tally t {
+    t.name = name
+    t.hits = 0
+    t.total = 0
+  }
+  on conflict ignore
   returning t.hits
 }
 

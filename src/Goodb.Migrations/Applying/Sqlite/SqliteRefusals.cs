@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -15,6 +16,10 @@ internal static class SqliteRefusals
     public const string Check = "23514";
 
     private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
+
+    /// <summary>Whether it is the rows that SQLite refuses, and not the statement.</summary>
+    public static bool IsOfRows(DbException failure) =>
+        failure.Message.Contains("constraint failed", StringComparison.Ordinal);
 
     public static RowsThatRefuse RowsWithout(string table, string column)
     {
@@ -38,17 +43,24 @@ internal static class SqliteRefusals
         );
     }
 
-    public static RowsThatRefuse Repeated(string table, IReadOnlyList<string> columns)
+    public static RowsThatRefuse Repeated(
+        string table,
+        IReadOnlyList<string> columns,
+        string? condition = null
+    )
     {
         var from = Renderer.Quote(table);
         var names = string.Join(", ", columns.Select(Renderer.Quote));
 
         var present = string.Join(" AND ", columns.Select(x => Renderer.Quote(x) + " IS NOT NULL"));
 
+        // Of a partial index, only the rows that it takes repeat.
+        var taken = condition is null ? present : $"{present} AND ({condition})";
+
         return new RowsThatRefuse(
             Unique,
             $"{from} has rows that repeat ({names}), which has to be unique.",
-            $"SELECT {names}, count(*) FROM {from} WHERE {present} GROUP BY {names} HAVING count(*) > 1;"
+            $"SELECT {names}, count(*) FROM {from} WHERE {taken} GROUP BY {names} HAVING count(*) > 1;"
         );
     }
 }

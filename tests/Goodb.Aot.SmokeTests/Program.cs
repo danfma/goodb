@@ -182,7 +182,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         && Matches(provider, "places", await Places(session), "crossed/crossed/1")
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "bytes", await Files(session), "00FF00/- /- found:1 00FF00")
-        && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
+        && Matches(provider, "upsert", await Upserts(session), "0 - - 1 2/3.5")
         && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
         && Matches(provider, "receipts", await Receipts(session), "True/1:True/1")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
@@ -367,13 +367,14 @@ static async Task<string> Upserts(ISession session)
 
     var started = await session.StartTally(name);
     var ignored = await session.StartTally(name);
+    var kept = await session.KeepTally(name);
     var created = await session.CountHit($"{name}-new", 1.25m);
     await session.CountHit(name, 1.25m);
     var counted = await session.CountHit(name, 2.25m);
 
     return string.Create(
         CultureInfo.InvariantCulture,
-        $"{started} {ignored?.ToString(CultureInfo.InvariantCulture) ?? "-"} {created.Hits} {counted.Hits}/{counted.Total:0.0}"
+        $"{started} {ignored?.ToString(CultureInfo.InvariantCulture) ?? "-"} {kept?.ToString(CultureInfo.InvariantCulture) ?? "-"} {created.Hits} {counted.Hits}/{counted.Total:0.0}"
     );
 }
 

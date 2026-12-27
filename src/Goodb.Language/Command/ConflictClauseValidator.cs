@@ -19,9 +19,16 @@ internal sealed class ConflictClauseValidator(
     NamingConvention convention
 )
 {
+    private readonly IReadOnlyList<ListPosition> positions = entities.PositionsOf(root);
+
     private readonly EntityModel _entity = root.Model;
 
     public IReadOnlyList<DiagnosticInfo> Problems() =>
+        conflict is { IsForAnyKey: true, IsIgnore: false }
+            ? [Report(DiagnosticDescriptors.ConflictUpdateWithoutTarget, command.Name)]
+            : OfReadableClause();
+
+    private List<DiagnosticInfo> OfReadableClause() =>
         [
             .. RowName(),
             .. Target(),
@@ -38,29 +45,12 @@ internal sealed class ConflictClauseValidator(
         }
     }
 
-    private IEnumerable<DiagnosticInfo> Target()
-    {
-        var keys = UniqueKeys.Of(_entity);
-        var named = ColumnsOf(conflict.Key);
-
-        var isKey =
-            named is not null
-            && conflict.Key.Distinct().Count() == conflict.Key.Count
-            && keys.Any(x => ColumnsOf(x) is { } columns && named.SetEquals(columns));
-
-        if (!isKey)
-        {
-            var existing = keys.Select(x => "(" + string.Join(", ", x) + ")").Distinct().ToList();
-
-            yield return Report(
-                DiagnosticDescriptors.ConflictTargetIsNotAKey,
-                command.Name,
-                string.Join(", ", conflict.Key),
-                _entity.Name,
-                existing.Count == 0 ? "no key" : string.Join(", ", existing)
-            );
-        }
-    }
+    private IReadOnlyList<DiagnosticInfo> Target() =>
+        !conflict.IsForAnyKey
+        && ConflictTarget.Of(command.Name, conflict, root, entities, convention)
+            is ConflictTarget.Refused refused
+            ? refused.Problems
+            : [];
 
     // The next position of an owner is one that none of its elements has.
     private IEnumerable<DiagnosticInfo> PositionLeftOut()
@@ -75,7 +65,9 @@ internal sealed class ConflictClauseValidator(
             .Of(command, _entity, entities.PositionsOf(root))
             .ByPosition.Select(x => x.Position.Member);
 
-        var computed = conflict.Key.FirstOrDefault(leftOut.Contains);
+        // Without a target every unique key counts, and a row that two inserts compute alike would be left out.
+        var targeted = conflict.IsForAnyKey ? MembersOfUniqueKeys() : conflict.Key;
+        var computed = targeted.FirstOrDefault(leftOut.Contains);
 
         if (computed is not null)
         {
@@ -86,6 +78,16 @@ internal sealed class ConflictClauseValidator(
             );
         }
     }
+
+    private IEnumerable<string> MembersOfUniqueKeys() =>
+        UniqueKeys
+            .Of(_entity)
+            .SelectMany(x => x)
+            .Concat(
+                _entity
+                    .Indexes.Where(x => x.IsUnique)
+                    .SelectMany(x => x.Members.Select(y => y.Name))
+            );
 
     // Without the row there is nothing to tell an optional member that is missing from a row that existed.
     private IEnumerable<DiagnosticInfo> Ignored()

@@ -1068,6 +1068,18 @@ entity Folder { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; 
 create @postgres::policy(tenant_id == session::tenant_id)
 @primary(operation, code)
 entity Shift { tenant_id: Uuid @default(session::tenant_id); operation: Operation(tenant_id: tenant_id); code: Int; tags: Set<String>(table: "shift_tags"); }
+create @unique(tenant_id, email, where: left_at is null)
+@unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key")
+@primary(tenant_id, id)
+@postgres::policy(tenant_id == session::tenant_id)
+entity Guest {
+  tenant_id: Uuid @default(session::tenant_id);
+  id: Int;
+  email: String;
+  badge: String;
+  name: String;
+  left_at: Int?;
+}
 create module stalls;
 create session branch: String;
 create @postgres::policy(branch == session::branch)
@@ -1531,4 +1543,93 @@ create entity Route {
 create module freight_base;
 create entity Depot {
   id: Int @primary;
+}
+
+create module desk;
+create entity Person {
+  id: Int @primary;
+}
+create @index(tenant_id, opened_on desc)
+@index(status, where: status == "open", name: "ix_ticket_open")
+@unique(venue, name, where: deleted_at is null)
+@index(owner)
+@postgres::index(tags, using: "gin")
+@postgres::index(venue, include: (status, name))
+entity Ticket {
+  opened_on: Int;
+  id: Int @primary;
+  tenant_id: Int;
+  status: String;
+  venue: String;
+  name: String;
+  deleted_at: Int?;
+  email: String @index;
+  code: String @unique(where: code != "");
+  owner: Person?;
+  tags: List<String>;
+}
+create module index_meetings;
+create @unique(email, where: left_at is null)
+entity Person {
+  id: Int @primary;
+  email: String?;
+  name: String;
+  left_at: Int?;
+}
+create @unique(address, where: address != "127.0.0.1")
+@index(address, where: address == "10.0.0.1", name: "host_gateway")
+@unique(label, where: "address <> '0.0.0.0'", language: "sql", name: "host_label_key")
+entity Host {
+  id: Int @primary;
+  address: String @postgres::column_type("inet");
+  label: String;
+}
+create @unique(a, where: "state = 'open' OR state = 'held'", language: "sql", name: "slot_a_key")
+@unique(b, where: "lower(state) IN ('open', 'held') AND note IS NULL", language: "sql", name: "slot_b_key")
+@unique(c, where: "state NOT LIKE '%?@:x%' AND state <> '$1'", language: "sql", name: "slot_c_key")
+@unique(d, where: "CASE WHEN \"state\" = 'open' THEN 1 ELSE 0 END = 1", language: "sql", name: "slot_d_key")
+@unique(e, where: "hits BETWEEN -5 AND 5", language: "sql", name: "slot_e_key")
+@index(state, where: "note IS NOT NULL", language: "sql", name: "slot_noted")
+@postgres::index(note, where: "note ~ '^[a-z]+$'", language: "sql", name: "slot_words")
+entity Slot {
+  id: Int @primary;
+  a: Int;
+  b: Int;
+  c: Int;
+  d: Int;
+  e: Int;
+  state: String;
+  note: String?;
+  hits: Int;
+  code: String? @unique(where: "code <> ''", language: "sql", name: "slot_code_key");
+}
+
+create module index_shared;
+create entity Issuer { id: Int @primary; }
+
+create module index_apart;
+create @unique(code, where: retired_at is null)
+@index(issued_at desc)
+@index(code, where: "retired_at IS NULL", language: "sql", name: "voucher_live")
+entity Voucher {
+  code: String;
+  retired_at: Int?;
+  issued_at: Int;
+  id: Int @primary;
+}
+
+create module index_remote;
+create entity Teller { id: Int @primary; }
+
+create module index_defaults;
+create function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper";
+create function distance(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs";
+create @unique(code, where: rank == 5)
+@unique(label, where: code != "ABC")
+@index(rank, code)
+entity Item {
+  id: Int @primary;
+  code: String @default(shout("abc")) @length(2, 5);
+  rank: Int @default(distance(-5));
+  label: String @length(1, 8);
 }

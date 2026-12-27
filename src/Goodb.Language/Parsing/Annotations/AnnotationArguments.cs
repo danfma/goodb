@@ -10,6 +10,9 @@ internal static class AnnotationArguments
 {
     private const string Name = "name";
     public const string Converter = "converter";
+    public const string Using = "using";
+    public const string Include = "include";
+    public const string Where = "where";
 
     // Made once: a build asks for them too.
     private static readonly string[] NameOnly = [Name];
@@ -22,6 +25,16 @@ internal static class AnnotationArguments
     ];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
+    private static readonly string[] OfUnique = [Where, Name];
+
+    private static readonly string[] OfIndex =
+    [
+        Where,
+        Name,
+        CheckLanguage.Argument,
+        Using,
+        Include,
+    ];
 
     /// <summary><see langword="null"/> when the arguments are those the annotation takes there.</summary>
     public static string? Fault(
@@ -35,13 +48,32 @@ internal static class AnnotationArguments
         ?? PositionalFault(definition, annotation, target);
 
     /// <summary>The names that the arguments of the annotation may have.</summary>
-    public static IReadOnlyList<string> NamedArgumentsOf(AnnotationDefinition definition) =>
-        definition.Constraint == ConstraintKind.Check ? OfCheck
+    public static IReadOnlyList<string> NamedArgumentsOf(
+        AnnotationDefinition definition,
+        Annotation annotation
+    ) =>
+        IsIndex(definition, annotation) ? OfIndex
+        : definition.Constraint == ConstraintKind.Unique ? OfUnique
+        : definition.Constraint == ConstraintKind.Check ? OfCheck
         : definition.Name == AnnotationCatalog.Policy ? OfPolicy
         : definition.Constraint is not null ? NameOnly
         : definition.Name == AnnotationCatalog.Table ? OfTable
         : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
         : [];
+
+    /// <summary>Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>.</summary>
+    public static bool IsIndex(AnnotationDefinition definition, Annotation annotation) =>
+        definition.Name == AnnotationCatalog.Index
+        || (definition.Name == AnnotationCatalog.Unique && annotation.IsConditional);
+
+    /// <summary>Whether a <c>@unique</c> that is a constraint takes what only an index takes (063).</summary>
+    public static bool IsOfAnIndexOnAConstraint(
+        AnnotationDefinition definition,
+        Annotation annotation
+    ) =>
+        definition.Name == AnnotationCatalog.Unique
+        && !IsIndex(definition, annotation)
+        && annotation.Arguments.Any(x => x.Name is Using or Include);
 
     private static string? CommaFault(Annotation annotation) =>
         annotation.EndsInComma ? "a ',' has an argument after it" : null;
@@ -55,7 +87,7 @@ internal static class AnnotationArguments
 
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
-        var accepted = NamedArgumentsOf(definition);
+        var accepted = NamedArgumentsOf(definition, annotation);
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
         foreach (var argument in annotation.Arguments)
@@ -78,6 +110,25 @@ internal static class AnnotationArguments
             if (!seen.Add(argument.Name))
             {
                 return $"'{argument.Name}:' is written twice";
+            }
+
+            if (argument.Name == Include)
+            {
+                if (argument.Kind != TokenKind.Identifier && argument.Items.Count == 0)
+                {
+                    return "'include:' takes a member, or members in parentheses";
+                }
+
+                continue;
+            }
+
+            if (
+                argument.Name == CheckLanguage.Argument
+                && IsIndex(definition, annotation)
+                && !annotation.IsConditional
+            )
+            {
+                return "'language:' says what 'where:' is written in, and there is no 'where:'";
             }
 
             // What 'language:' takes is judged where the condition is read, and 'to:' and 'for:' by the rules of
@@ -108,7 +159,11 @@ internal static class AnnotationArguments
         && argument is AnnotationCatalog.Roles or AnnotationCatalog.Command;
 
     private static bool IsLanguageOfCheck(AnnotationDefinition definition, string argument) =>
-        definition.Constraint == ConstraintKind.Check && argument == CheckLanguage.Argument;
+        (definition.Constraint == ConstraintKind.Check || IsOfAnIndex(definition))
+        && argument == CheckLanguage.Argument;
+
+    private static bool IsOfAnIndex(AnnotationDefinition definition) =>
+        definition.Name is AnnotationCatalog.Index or AnnotationCatalog.Unique;
 
     private static string? PositionalFault(
         AnnotationDefinition definition,
@@ -117,6 +172,13 @@ internal static class AnnotationArguments
     )
     {
         var positional = annotation.Arguments.Where(x => x.Name is null).ToList();
+
+        if (definition.Name == AnnotationCatalog.Index)
+        {
+            return positional.All(x => x.Kind == TokenKind.Identifier)
+                ? null
+                : "members are named by their identifiers, not by texts";
+        }
 
         // Over an entity, `@primary` and `@unique` take the names of members.
         if (

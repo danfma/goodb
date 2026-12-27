@@ -1,0 +1,14 @@
+module app;
+
+@unique(b, where: s == "x", name: "x")
+@unique(b, where: s == "y", name: "y")
+entity E {
+  id: Int @primary;
+  b: Int;
+  s: String;
+  j: JsonText?;
+}
+
+mutation put(id: Int, b: Int, s: String) {
+  insert E e { e.id = id e.b = b e.s = s } on conflict (e.b) ignore
+}

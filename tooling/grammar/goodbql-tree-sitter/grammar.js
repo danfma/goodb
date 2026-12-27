@@ -96,10 +96,13 @@ module.exports = grammar({
     ),
 
     // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression. The `to:` of a policy
-    // takes several roles in parentheses (065).
+    // takes several roles in parentheses (065). `@index` (063) orders a member, takes its condition after `where:`,
+    // and its other columns in `include: (a, b)`.
     argument: $ => choice(
       seq(field('name', $.identifier), ':', choice($.string_literal, $.string_list)),
-      $.expression,
+      seq('where', ':', $.expression),
+      seq('include', ':', '(', $.identifier, repeat(seq(',', $.identifier)), ')'),
+      seq($.expression, optional(choice('asc', 'desc'))),
     ),
 
     string_list: $ => seq('(', $.string_literal, repeat(seq(',', $.string_literal)), optional(','), ')'),
@@ -389,13 +392,20 @@ module.exports = grammar({
       optional($.conflict_clause),
     ),
 
-    // `on conflict (<members>) update { … } | ignore` (023).
+    // `on conflict (<members>) [where <condition>] update { … } | ignore` (023, 063), and `on conflict ignore`
+    // without a target, which is any unique key.
     conflict_clause: $ => seq(
       'on', 'conflict',
-      '(',
-      seq($.expression, repeat(seq(',', $.expression))),
-      ')',
-      choice('ignore', seq('update', '{', repeat(seq($.assignment, optional(','))), '}')),
+      choice(
+        seq(
+          '(',
+          seq($.expression, repeat(seq(',', $.expression))),
+          ')',
+          optional(seq('where', $.expression)),
+          choice('ignore', seq('update', '{', repeat(seq($.assignment, optional(','))), '}')),
+        ),
+        'ignore',
+      ),
     ),
 
     update_statement: $ => seq(
