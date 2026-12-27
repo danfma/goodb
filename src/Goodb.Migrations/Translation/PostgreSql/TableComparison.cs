@@ -78,7 +78,12 @@ internal static class TableComparison
             PolicyComparison.Write(from, to, changes);
         }
 
-        var indexes = new IndexComparison(IndexComparison.NamesOf(before, after), changes);
+        var indexes = new IndexComparison(
+            IndexComparison.NamesOf(before, after),
+            after.Select(x => (x.Table.Schema, x.Table.Name)).ToHashSet(),
+            changes
+        );
+
         var problem = WriteEach(freed, columns, origins, changes, renames);
 
         // By the tables as they were before any name of a constraint was put aside.

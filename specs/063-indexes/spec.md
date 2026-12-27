@@ -174,7 +174,7 @@ alter entity Ticket {
   keeps its indexes, whose names stay taken.
 - A table that moves to another database schema has its indexes dropped and created.
 - `create` says a name that an index of a kept table still has, as it says that of a constraint, and tells beside a `rename`
-  that it suggests which named indexes and checks the rename takes along, and which say something else and are removed.
+  that it suggests which named indexes and checks the rename takes along. What else changes in one is for the next `create`.
 - A database that took the migrations in another order is refused (`ORM242`) when it would be left with other indexes.
 - A rebuild of a SQLite table keeps the indexes: those of the migrations that stay are made again, and so are those
   that a person made.

@@ -222,13 +222,13 @@ public sealed class IndexMigrationConformanceTests
 
     // The index follows its table to another name, and a second table takes the one that the index had.
     [Test]
-    public async Task A_table_takes_the_name_that_a_renamed_index_had()
+    [Arguments("alter @table(\"c\") entity A; alter @table(\"a_v_idx\") entity B;")]
+    [Arguments("alter @table(\"a_v_idx\") entity B; alter @table(\"c\") entity A;")]
+    public async Task A_table_takes_the_name_that_a_renamed_index_had(string moved)
     {
         const string created =
             "create module shop; create entity A { id: Int @primary; v: Int @index; } "
             + "create entity B { id: Int @primary; }";
-
-        const string moved = "alter @table(\"c\") entity A; alter @table(\"a_v_idx\") entity B;";
 
         await PostgreSqlAsync(created, moved);
         await SqliteAsync(created, moved);

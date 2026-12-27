@@ -9,9 +9,11 @@ namespace Goodb.Migrations.Translation.PostgreSql;
 /// one whose table changes its schema is made again, as is one that reads a column of another type.
 /// </summary>
 /// <param name="taken">The names that relations of each schema have before the changes.</param>
+/// <param name="tables">The tables of each schema after the changes, which take their names before an index changes its own.</param>
 /// <param name="changes">Where the changes are told.</param>
 internal sealed class IndexComparison(
     IReadOnlySet<(string? Schema, string Name)> taken,
+    IReadOnlySet<(string? Schema, string Name)> tables,
     OrderedChanges changes
 )
 {
@@ -105,7 +107,8 @@ internal sealed class IndexComparison(
         }
 
         // A table may take the name that the index had, and another relation may hold the one it is to have.
-        return was.Name == will.Name || !taken.Contains((schema, will.Name));
+        return was.Name == will.Name
+            || (!taken.Contains((schema, will.Name)) && !tables.Contains((schema, was.Name)));
     }
 
     private static bool Reads(IndexDef index, IReadOnlyList<string> columns) =>

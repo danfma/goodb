@@ -513,7 +513,7 @@ internal sealed partial class MigrationParser
 
     // removal := "@unique" "(" identifier {"," identifier} ["," "name" ":" String] ")"
     //          | "@primary" "(" identifier {"," identifier} ")"
-    //          | "@check" "(" "name" ":" String ")" | "@table"
+    //          | ("@check" | "@index") "(" "name" ":" String ")" | "@table"
     private static MemberChange? RemovalOf(Annotation annotation, LocationInfo location)
     {
         var written = annotation.Arguments.TakeWhile(x => x.Name is null).ToList();

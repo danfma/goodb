@@ -91,60 +91,64 @@ public class CreateIndexTests
         await Assert.That(text).Contains("todo;");
     }
 
-    // What the rename takes with it would be added twice under one name.
-    [Test]
-    [Arguments("@index({0}, name: \"ix\")")]
-    [Arguments("@index(id, where: {0} > 0, name: \"ix\")")]
-    [Arguments("@check({0} > 0, name: \"ix\")")]
-    public async Task A_suggested_rename_says_what_follows_it(string over)
-    {
-        var entity = " entity Item { id: Int @primary; {0}: Int; }";
-        string Of(string member) => (over + entity).Replace("{0}", member);
-
-        var text = Created([$"create module m; create {Of("old")}"], $"module m; {Of("fresh")}");
-
-        await Assert.That(text).Contains("// rename old to fresh;");
-        await Assert
-            .That(text)
-            .Contains("// Leave out the `add` of \"ix\" too, which the rename takes along.");
-    }
-
-    // The rename takes the old definition, and the new one would be asked for only by the next 'create'.
+    // What the rename takes with it would be there twice under one name. 'M' is the member, before and after.
     [Test]
     [Arguments(
-        "@index(old, name: \"ix\")",
-        "@index(fresh desc, name: \"ix\")",
-        "remove @index(name: \"ix\");"
+        "@index(M, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "@index(M, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
     )]
     [Arguments(
-        "@index(id, where: old > 0, name: \"ix\")",
-        "@index(id, where: fresh > 1, name: \"ix\")",
-        "remove @index(name: \"ix\");"
+        "@index(id, where: M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "@index(id, where: M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
     )]
     [Arguments(
-        "@check(old > 0, name: \"ix\")",
-        "@check(fresh > 1, name: \"ix\")",
-        "remove constraint \"ix\";"
+        "@check(M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "@check(M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
     )]
-    public async Task A_suggested_rename_removes_what_says_something_else(
-        string before,
-        string after,
-        string removal
-    )
+    [Arguments(
+        "@index(M, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "@index(M desc, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
+    )]
+    [Arguments(
+        "@index(id, where: M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "@index(id, where: M > 1, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
+    )]
+    [Arguments(
+        "@check(M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "@check(M > 1, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
+    )]
+    [Arguments(
+        "@check(M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }",
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }"
+    )]
+    [Arguments(
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }",
+        "@check(M > 0, name: \"ix\") entity Item { id: Int @primary; M: Int; }"
+    )]
+    [Arguments(
+        "@check(M > 0, name: \"ix\") entity Item { id: Int @primary; k: Int; M: Int; }",
+        "entity Item { id: Int @primary; k: Int @check(k > M, name: \"ix\"); M: Int; }"
+    )]
+    public async Task A_suggested_rename_works_as_it_is_written(string before, string after)
     {
-        var created =
-            $"create module m; create {before} entity Item {{ id: Int @primary; old: Int; }}";
-        var schema = $"module m; {after} entity Item {{ id: Int @primary; fresh: Int; }}";
-
+        var created = $"create module m; create {before.Replace("M", "old")}";
+        var schema = $"module m; {after.Replace("M", "fresh")}";
         var text = Created([created], schema);
 
-        await Assert.That(text).Contains($"// {removal}");
-        await Assert.That(text).DoesNotContain("which the rename takes along");
+        await Assert.That(text).Contains("// rename old to fresh;");
 
-        // Written as it is suggested, it leaves nothing for the next one.
-        var suggested =
-            $"module m; alter entity Item {{ rename old to fresh; {removal} add {after}; }}";
-        await Assert.That(Created([created, suggested], schema)).IsEmpty();
+        await Assert
+            .That(text)
+            .Contains(
+                "// Leave out each other line that says \"ix\" too: the rename takes it along,"
+            );
+
+        // The rename alone, and what the next 'create' writes after it, if it has anything to write.
+        const string Renamed = "module m; alter entity Item { rename old to fresh; }";
+        var next = Created([created, Renamed], schema);
+        var all = next.Length == 0 ? new[] { created, Renamed } : [created, Renamed, next];
+
+        await Assert.That(Created(all, schema)).IsEmpty();
     }
 
     // A collection of values is one column (037), and its annotations are read apart from those of other members.

@@ -55,6 +55,7 @@ public sealed class IndexDiagnosticsTests
     [Arguments("@index(b asc, s desc)")]
     [Arguments("@index(other)")]
     [Arguments("@postgres::index(tags, using: \"gin\")")]
+    [Arguments("@postgres::index(b, include: s)")]
     [Arguments("@unique(b, where: s != \"\") @unique(b, where: s == \"\", name: \"n\")")]
     public async Task An_index_that_both_databases_can_be_told_of_is_accepted(string annotations)
     {

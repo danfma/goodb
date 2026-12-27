@@ -1048,12 +1048,16 @@ An `insert` that leaves the member out writes an empty collection. One statement
 **Searching.** `p.tags.Contains(x)` and `x in p.tags` are the same, on a `Set`, a `List` and a `Bag`; `p.titles.ContainsKey(k)`
 asks a `Map`; `Count()` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
 
-On PostgreSQL the searches are `@>` and `?`, which a GIN index serves. GoodbQL does not declare that index; create it in a
-migration with a `sql` block:
+On PostgreSQL the searches are `@>` and `?`, which a GIN index serves ([indexes](goodbql-schema.md#indexes)):
 
-```sql
-CREATE INDEX product_tags ON app.product USING gin (tags);
-CREATE INDEX product_titles ON app.product USING gin (titles);
+```goodbql
+@postgres::index(tags, using: "gin")
+@postgres::index(titles, using: "gin")
+entity Product {
+  id: Int @primary;
+  tags: Set<String>;
+  titles: Map<String, String>;
+}
 ```
 
 A collection [read from an entity](goodbql-schema.md#read-from-an-entity) is read and searched the same way, and is written
@@ -1148,7 +1152,7 @@ the whole unit of work again. Goodb does not retry by itself. `on conflict ignor
   `(s.venue, s.name)` is `@unique(buffet, venue, name)`.
 - `where` after the target names one of two partial unique indexes over the same members (`ORM512`). It is the condition of
   the index (`ORM511`), and a target that is a key takes none (`ORM514`). With one index, leave it out: the build writes it.
-  An index whose condition is SQL is chosen only this way, as the only key over its members. An index over the one `Int`
+  `where` never picks an index whose condition is SQL, which is the target only when it is the one key over its members. An index over the one `Int`
   or `Long` key with other members is no target (`ORM093`), as SQLite cannot find it.
 - The insert half fills what a plain `insert` fills, and takes `overwrite`. The `update` half adds 1 to the version of
   the row that exists, takes no `overwrite` and no assignment of a `@generated` or `@concurrency` member, and keeps the

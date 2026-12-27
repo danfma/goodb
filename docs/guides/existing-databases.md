@@ -109,7 +109,7 @@ writer: Writer @column("author_ref");
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.
 
 `EnsureCreated` creates the schemas and tables that are missing and leaves a table that exists as it is, without adding
-constraints to it. A role that may not create schemas can use `public`. Any other schema that the module names needs the
+constraints to it, but for the [indexes](goodbql-schema.md#indexes) that it lacks. A role that may not create schemas can use `public`. Any other schema that the module names needs the
 right to create schemas in the database, even when the schema is there: PostgreSQL asks for it before it looks.
 
 ## Tables Of Another Project

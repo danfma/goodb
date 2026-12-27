@@ -303,7 +303,7 @@ janitor writes the rows of that tenant, as any role does.
 
 ## Tables, References And Unique Values
 
-`EnsureCreatedAsync` creates each table and its policy in one transaction. It leaves a table that exists as it is.
+`EnsureCreatedAsync` creates each table and its policy in one transaction. It adds no policy to a table that exists.
 
 A query that [locks rows](queries-and-mutations.md#row-locks) gets those that also pass the policies of `update`. The policy
 of Goodb holds for every command, so this differs only where the database has another one.

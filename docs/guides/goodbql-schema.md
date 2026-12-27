@@ -873,7 +873,7 @@ A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one co
 a member declares the key without a name and the `unique` has one, the key takes that name.
 
 A table that was created before names were shortened holds the long name cut by PostgreSQL. A migration that renames or
-removes such a constraint looks it up by that cut name. `EnsureCreated` leaves a table that exists as it is.
+removes such a constraint looks it up by that cut name. `EnsureCreated` adds no constraint to a table that exists.
 
 ## Indexes
 
@@ -919,7 +919,10 @@ entity Ticket {
   which has one set of names for the whole file, the derived name of an index of a table without `@table` starts with the
   module, as the table does. Two declarations that say the same are one index; two that say something else and would have
   one name are `ORM032`, and one of them needs `name:`.
-- `EnsureCreated` creates, on a table that exists, the indexes that are missing by name, and leaves the others.
+- `EnsureCreated` creates, on a table that exists, the indexes that are missing by name, and leaves the others. It fails, and
+  makes nothing, where such a table has no column for one or holds rows that a partial `@unique` refuses. For each index,
+  even one that is there, PostgreSQL asks for the owner of the table, and holds back writes to it until `EnsureCreated`
+  ends: where that matters at the start of an application, use migrations.
 - Goodb creates no index that the schema does not say, not even for a [foreign key](#foreign-keys).
 
 ### Partial Unique Indexes

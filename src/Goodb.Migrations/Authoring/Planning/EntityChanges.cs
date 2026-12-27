@@ -385,52 +385,47 @@ internal sealed class EntityChanges
                         $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
                         $"rename {x.Name} to {member.Name};",
                     }
-                        .Concat(TakenAlong(x.Name, member.Name))
+                        .Concat(TakenAlong(x.Name))
                         .Concat(SqlComments())
                 ),
         ];
 
-    // What is over the member and has a name of its own would be there twice: the rename takes it, and 'add' makes it.
-    // One that says something else than before has to go first, and is made by its 'add'.
-    private IReadOnlyList<string> TakenAlong(string member, string renamed)
+    // What is over the member and has a name of its own is taken by the rename, as it was: a line of the block that says
+    // it would make it twice. What changes in it is left for the next 'create', in whatever way it changes.
+    private IReadOnlyList<string> TakenAlong(string member)
     {
-        var constraints =
-            from old in Source.Constraints
-            where
-                old.Declaration is { SqlName: not null, Sql: null } && old.Members.Contains(member)
-            let now = Target.Constraints.FirstOrDefault(x => x.Name == old.Name)
-            where now is not null
-            select (
-                old.Name,
-                IsSame: now.SaysTheSameAs(old.Renaming(member, renamed)),
-                Removal: $"remove constraint \"{old.Name}\";"
-            );
+        var constraints = Source
+            .Constraints.Where(x =>
+                x.Declaration is { SqlName: not null, Sql: null } && x.Members.Contains(member)
+            )
+            .Select(x => x.DatabaseName);
 
-        var indexes =
-            from old in Source.Indexes
-            where
-                old.Declaration is { SqlName: not null, Sql: null }
-                && old.Declaration.NamedMembers.Contains(member)
-            let now = Target.Indexes.FirstOrDefault(x => x.Name == old.Name)
-            where now is not null
-            select (
-                old.Name,
-                IsSame: now.IsSameAs(old.Renaming(member, renamed)),
-                Removal: $"remove @index(name: \"{old.Name}\");"
-            );
+        var indexes = Source
+            .Indexes.Where(x =>
+                x.Declaration is { SqlName: not null, Sql: null }
+                && x.Declaration.NamedMembers.Contains(member)
+            )
+            .Select(x => x.DatabaseName);
 
-        var taken = constraints.Concat(indexes).Distinct().ToList();
-        var names = taken.Where(x => x.IsSame).Select(x => $"\"{x.Name}\"").ToList();
+        var declared = Target
+            .Constraints.Select(x => x.DatabaseName)
+            .Concat(Target.Indexes.Select(x => x.DatabaseName))
+            .ToHashSet();
 
-        var omitted =
-            names.Count == 0
-                ? []
-                : new[]
-                {
-                    $"Leave out the `add` of {string.Join(", ", names)} too, which the rename takes along.",
-                };
+        var names = constraints
+            .Concat(indexes)
+            .Where(declared.Contains)
+            .Select(GoodbqlText.Quoted)
+            .Distinct()
+            .ToList();
 
-        return [.. taken.Where(x => !x.IsSame).Select(x => x.Removal), .. omitted];
+        return names.Count == 0
+            ? []
+            :
+            [
+                $"Leave out each other line that says {string.Join(", ", names)} too: the rename takes it along,",
+                "and the next `create` writes what else changes in it.",
+            ];
     }
 
     // A column that changes its name is not followed into SQL, which is not read (061).
