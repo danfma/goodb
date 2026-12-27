@@ -143,6 +143,34 @@ The generated method declares the parameters in the order of the unit, so every 
 `name: Type?` is a parameter whose value may be missing, written as a member is. See
 [writing a missing value](#writing-a-missing-value).
 
+## The Key Of A Reference
+
+The row that refers holds the key of its target, so reading members of that key alone joins nothing:
+
+```goql
+query badges_of(owner: Long) {
+  from b in Badge
+  where b.owner.id == owner
+  order by b.owner.id
+  select b { id, owner: { id } }
+}
+```
+
+This is so in `where`, `order by`, `select`, shapes, `let`, aggregates, and the `where` of an `update` or a `delete`, for
+a key of one member or of several. An optional reference that is not there reads as `null`, as through a join.
+
+The target is joined when something else is read from it: another member, a collection, or a shape that names either. The
+join is of the whole row, so a shape such as `owner: { id, name }` reads its `id` from the joined row too.
+
+What is read from the row is what the row holds, whether or not its target can be read. Where a join would leave a row out,
+reading the key alone keeps it:
+
+- in a database that has no foreign key for the reference ([baseline](existing-databases.md#migrations-the-baseline)), a row
+  that points at no row;
+- a row that points at one that a [policy](multi-tenancy.md) of the target hides. The policy of the entity of the row
+  holds as ever, but the policy of the target does not filter the rows that refer to it. To keep only rows whose target the
+  session can read, read a member of it that is not of its key, or say the condition on the entity that refers.
+
 ## References To A Composite Key
 
 A [reference to an entity with a composite key](goodbql-schema.md#references-to-a-composite-key) is used as any other. Each

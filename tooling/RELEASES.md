@@ -65,6 +65,28 @@
 - The grammars of `.goml` read and highlight the three statements; calls inside an annotation are highlighted as calls.
   The Zed extension pins them, as version 0.12.0.
 
+### Language — a name that is no type
+
+- `ORM001`, `ORM002`, `ORM003`, `ORM033` and `ORM370` list the value types for a name that is none of them. `ORM065` says
+  that `Contains` and `ContainsKey` of a collection of values take a value and no lambda.
+
+### Language — `select u.member`
+
+- `select u.email` and `select distinct u.email` in a query say to write `select { u.email }`, in place of the message of
+  the removed leading-dot form.
+
+### Language — a value outside `@one_of`
+
+- A unit that assigns a written value that `@one_of` does not list, or compares a member with one (`==`, `!=`, `in`), is
+  `ORM425`, with the listed values. **A build that passed can fail now.**
+
+### Language — the key of a reference joins nothing
+
+- Reading members of the key of a to-one reference (`where i.buffet.id == x`, `order by`, `select`, shapes, `let`,
+  aggregates, `update`/`delete`) reads the columns of the row, without a join or an `EXISTS`. **What can change:** a row
+  whose target a policy hides, or that points at no row in a database without the foreign key, is no longer left out by
+  such a read.
+
 ### Language — column types of a function (062)
 
 - The parameters and the result of a `function` take `@postgres::column_type("…")`: a column of that type is passed as it

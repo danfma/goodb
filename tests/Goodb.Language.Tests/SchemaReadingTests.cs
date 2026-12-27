@@ -90,7 +90,9 @@ public sealed class SchemaReadingTests
         await Assert.That(diagnostic.Descriptor.DefaultSeverity.ToString()).IsEqualTo("Error");
         await Assert
             .That(diagnostic.Message)
-            .IsEqualTo("Property 'id' has unknown GoodbQL type 'str'");
+            .IsEqualTo(
+                "Property 'id' has unknown GoodbQL type 'str'; the value types are String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, LocalDateTime, Date, Time, Bytes, Json, JsonText"
+            );
         await Assert.That(diagnostic.Location!.FilePath).IsEqualTo("schema/shop.goql");
         await Assert.That(diagnostic.Location.LineSpan.Start.Line).IsEqualTo(3);
     }

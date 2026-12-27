@@ -357,7 +357,10 @@ internal sealed class FunctionSyntax
         {
             if (!IsReportedElsewhere(written) && !TypeMap.TryMap(written.Name, out _))
             {
-                Refuse(location, $"{what} is not of a value type such as 'String' or 'Int'");
+                Refuse(
+                    location,
+                    $"{what} is not of a value type; the value types are {TypeMap.ValueTypes}"
+                );
             }
 
             return written.Name;

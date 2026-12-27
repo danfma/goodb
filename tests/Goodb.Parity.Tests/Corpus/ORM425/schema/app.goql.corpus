@@ -1,0 +1,7 @@
+module app;
+
+entity User { id: Int @primary; state: String @one_of("Active", "Closed"); }
+
+query q() { from u in User where u.state == "Actve" || u.state in ["Gone"] select u }
+
+mutation m(id: Int) { update User u where u.id == id set { u.state = "Boss" } }

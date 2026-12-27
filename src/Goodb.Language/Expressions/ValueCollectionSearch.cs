@@ -22,21 +22,22 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
 
         return call.Method switch
         {
-            MethodCatalog.Contains when !collection.IsMap => Contains(call, receiver, collection),
-            MethodCatalog.ContainsKey when collection.IsMap => ContainsKey(
-                call,
-                receiver,
-                collection
-            ),
-            MethodCatalog.Count => Count(call, receiver),
-            MethodCatalog.Contains => Refuse(
+            MethodCatalog.Contains when collection.IsMap => Refuse(
                 call.Location,
                 "a Map is searched by its keys, with 'ContainsKey'"
             ),
-            MethodCatalog.ContainsKey => Refuse(
+            MethodCatalog.ContainsKey when !collection.IsMap => Refuse(
                 call.Location,
                 $"'ContainsKey' is a method of a Map, not of a {collection.Kind}"
             ),
+            MethodCatalog.Contains
+            or MethodCatalog.ContainsKey when call.Arguments is [LambdaExpression lambda] => Refuse(
+                lambda.Location,
+                $"'{call.Method}' of a collection of values takes the value that is sought, and no lambda"
+            ),
+            MethodCatalog.Contains => Contains(call, receiver, collection),
+            MethodCatalog.ContainsKey => ContainsKey(call, receiver, collection),
+            MethodCatalog.Count => Count(call, receiver),
             _ => Unsupported(
                 call.Location,
                 $"'{call.Method}' of a collection of values does not exist yet; it has 'Contains', 'ContainsKey' and 'Count'"

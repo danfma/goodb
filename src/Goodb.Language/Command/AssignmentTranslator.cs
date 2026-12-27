@@ -54,8 +54,27 @@ internal sealed class AssignmentTranslator(
             return Keys(assignment, composite);
         }
 
+        RequireListed(assignment);
+
         return One(assignment) is { } written ? [written] : [];
     }
+
+    // What is written whole is one of the listed values; what '+=' computes from the stored one is for the database.
+    private void RequireListed(Assignment assignment)
+    {
+        if (IsWrittenWhole(assignment) && AssignedMember(assignment.Column) is { } member)
+        {
+            scope.RequireListed(member, assignment.Value.Tree ?? Tree(assignment));
+        }
+    }
+
+    private static bool IsWrittenWhole(Assignment assignment) =>
+        assignment.Operator == AssignmentOperator.Replace
+        && assignment.Key is null
+        && assignment.Value.Kind
+            is CommandValueKind.StringLiteral
+                or CommandValueKind.NumberLiteral
+                or CommandValueKind.Computed;
 
     // 'null' is assigned with '=' alone, and neither it nor a parameter that may be missing is taken by what a row
     // cannot be without (052). A key of an item is refused where the collection is written.
@@ -584,6 +603,23 @@ internal sealed class AssignmentTranslator(
             assignment.Value.Tree ?? Tree(assignment),
             assignment.Location
         );
+    }
+
+    // The member that holds what is assigned: of the row, or the key that a reference of one column holds.
+    private PropertyModel? AssignedMember(string name)
+    {
+        if (root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property;
+        }
+
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == name
+        );
+
+        return reference is not null && entities.Target(root, reference) is { } target
+            ? EntityColumns.SingleKey(target.Model)
+            : null;
     }
 
     private Operand? Converted(Operand? value, Assignment assignment, Target target)

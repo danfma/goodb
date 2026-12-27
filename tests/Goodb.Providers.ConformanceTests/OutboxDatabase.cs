@@ -35,6 +35,8 @@ internal sealed class OutboxDatabase : IAsyncDisposable
             VALUES (1, '{North}', 'north', false), (101, '{South}', 'south', false);
             INSERT INTO outbox.event (id, tenant_id, kind)
             VALUES (1, '{North}', 1), (2, '{North}', 2), (101, '{South}', 1), (102, '{South}', 2);
+            INSERT INTO outbox.tenant (id, name) VALUES ('{North}', 'north'), ('{South}', 'south');
+            INSERT INTO outbox.job (id, tenant_id) VALUES (1, '{North}'), (101, '{South}');
             -- For what runs as the role itself, after 'SET ROLE'.
             GRANT USAGE ON SCHEMA outbox TO outbox_dispatcher;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA outbox TO outbox_dispatcher;

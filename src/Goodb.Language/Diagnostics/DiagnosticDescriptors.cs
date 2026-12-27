@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Diagnostics;
@@ -23,7 +24,8 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UndefinedLinkTarget = new(
         id: "ORM002",
         title: "Link targets an undefined entity",
-        messageFormat: "Link '{0}' targets entity '{1}', which is not defined in the schema",
+        messageFormat: "Link '{0}' targets entity '{1}', which is not defined in the schema, and is no value type; the value types are "
+            + TypeMap.ValueTypes,
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -33,7 +35,8 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownPropertyType = new(
         id: "ORM003",
         title: "Unknown property type",
-        messageFormat: "Property '{0}' has unknown GoodbQL type '{1}'",
+        messageFormat: "Property '{0}' has unknown GoodbQL type '{1}'; the value types are "
+            + TypeMap.ValueTypes,
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -200,7 +203,8 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnknownScalarBase = new(
         id: "ORM033",
         title: "Unknown scalar base type",
-        messageFormat: "Scalar type '{0}' extends '{1}', which is not a known base scalar type",
+        messageFormat: "Scalar type '{0}' extends '{1}', which is not a known base scalar type; the value types are "
+            + TypeMap.ValueTypes,
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2012,6 +2016,16 @@ internal static class DiagnosticDescriptors
         id: "ORM405",
         title: "Item of a map that cannot be read",
         messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM425 — a written value that <c>@one_of</c> does not list, stored or compared with.</summary>
+    public static readonly DiagnosticDescriptor ValueNotListed = new(
+        id: "ORM425",
+        title: "Value that '@one_of' does not list",
+        messageFormat: "{0} is not among the values that '@one_of' lists for '{1}': {2}{3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

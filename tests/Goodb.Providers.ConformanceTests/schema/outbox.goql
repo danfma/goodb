@@ -29,6 +29,37 @@ entity Journal {
   note: String;
 }
 
+# The tenant as a reference, whose entity no 'to:' opens: the dispatcher reads its key alone, which is in the row.
+@postgres::policy(id == session::tenant_id)
+entity Tenant {
+  id: Uuid @primary;
+  name: String;
+}
+
+@postgres::policy(tenant == session::tenant_id)
+@postgres::policy(true, to: "outbox_dispatcher")
+entity Job {
+  id: Int @primary;
+  tenant: Tenant;
+}
+
+query outbox_jobs() {
+  from j in Job
+  order by j.tenant.id, j.id
+  select { id = j.id, tenant_id = j.tenant.id }
+}
+
+query outbox_jobs_of(tenant: Uuid) {
+  from j in Job
+  where j.tenant.id == tenant
+  select { id = j.id }
+}
+
+query outbox_job_tenants() {
+  from j in Job
+  select { id = j.id, name = j.tenant.name }
+}
+
 query outbox_messages() {
   from m in Message
   order by m.id

@@ -216,6 +216,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     public abstract Operand Literal(LiteralExpression literal, GoodbType type);
 
     /// <summary>
+    /// Reports each value written in <paramref name="value"/>, alone or as a branch of a choice, that the
+    /// <c>@one_of</c> of <paramref name="member"/> does not list. A <c>check</c> may say what it likes.
+    /// </summary>
+    public virtual void RequireListed(PropertyModel member, Expression value) { }
+
+    /// <summary>
     /// Reports two sides of <paramref name="comparison"/>, an operator or a <c>.method</c>, that say the same, and
     /// returns whether it did. A <c>check</c> may say what it likes.
     /// </summary>

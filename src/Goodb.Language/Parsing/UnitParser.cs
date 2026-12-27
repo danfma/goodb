@@ -2712,7 +2712,9 @@ internal sealed partial class UnitParser
 
         if (clrType.Length == 0)
         {
-            Error($"unknown parameter type '{written ?? dslType}'");
+            Error(
+                $"unknown parameter type '{written ?? dslType}'; the value types are {TypeMap.ValueTypes}"
+            );
         }
 
         clrType = converted?.TypeName ?? clrType;
@@ -3375,6 +3377,15 @@ internal sealed partial class UnitParser
                 };
         }
 
+        if (
+            Current.Kind == TokenKind.Identifier
+            && Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot
+        )
+        {
+            ReportValueAlone();
+            return null;
+        }
+
         // `select alias` → full entity.
         if (Current.Kind == TokenKind.Identifier)
         {
@@ -3574,6 +3585,28 @@ internal sealed partial class UnitParser
         return Expect(TokenKind.RightBrace, "'}' to close the projection")
             ? new SelectModel(new EquatableArray<SelectedMember>([.. projection]))
             : null;
+    }
+
+    // 'select u.email', which a query in parentheses writes and a query of its own does not.
+    private void ReportValueAlone()
+    {
+        var start = Current;
+        var select = _tokens[_pos - 1].Text == "distinct" ? "select distinct" : "select";
+
+        if (ParseExpression() is not { } value)
+        {
+            return;
+        }
+
+        var member = value is NameExpression name ? name.Path : "name = …";
+
+        _diagnostics.Add(
+            Located(
+                DiagnosticDescriptors.SyntaxError,
+                start,
+                $"a query selects the row or a record, not a value alone; write '{select} {{ {member} }}'"
+            )
+        );
     }
 
     // A name alone where the row is expected may be a member without its alias.

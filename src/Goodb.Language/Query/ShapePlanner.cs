@@ -736,19 +736,35 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     )
     {
         var mayBeAbsent = owner.MayBeAbsent || !reference.IsRequired;
-        var child = new Owner(target, alias, IsRoot: false, mayBeAbsent) { Path = path };
+        var held = HeldBy(owner, reference);
+        var readsRowAlone = held.Holds(node.Children, target, Entities);
 
-        joins.Add(
-            ReferenceJoin.Create(
-                Entities.ColumnsOf(owner.Entity, reference, Convention),
-                owner.Alias,
-                alias,
-                target.Model,
-                target.DefaultSchema,
-                mayBeAbsent,
-                Convention
-            )
-        );
+        var child = readsRowAlone
+            ? owner with
+            {
+                Entity = target,
+                IsRoot = false,
+                MayBeAbsent = mayBeAbsent,
+                Path = path,
+                Collection = null,
+                Key = held,
+            }
+            : new Owner(target, alias, IsRoot: false, mayBeAbsent) { Path = path };
+
+        if (!readsRowAlone)
+        {
+            joins.Add(
+                ReferenceJoin.Create(
+                    Entities.ColumnsOf(owner.Entity, reference, Convention),
+                    owner.Alias,
+                    alias,
+                    target.Model,
+                    target.DefaultSchema,
+                    mayBeAbsent,
+                    Convention
+                )
+            );
+        }
 
         var typeName = new BuiltType(type, node.Into?.TypeName).Name;
 
@@ -760,20 +776,44 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             );
         }
 
-        // A row that is not there has no first column of its key.
-        var key = Entities.KeyOf(target, Convention).Columns[0];
-
-        var isAbsent = columns.IsAbsent(
-            new ColumnExpr(child.Alias, key.Column, key.Stored),
-            key.Stored.Value,
-            EntityKeyProperties.ClrType(key.DslType)
-        );
+        var isAbsent = readsRowAlone
+            ? IsAbsentInRow(held, child.Alias, columns)
+            : IsAbsentAsRow(target, child.Alias, columns);
 
         var construct = Construct(type, node.Children, child, columns, joins, node.Into);
 
         return (
             new NamedResultType(typeName, IsNullable: true),
             new PresentValue(isAbsent, construct)
+        );
+    }
+
+    // The columns of the key that a reference points at, in the row of its owner or in the one that holds the owner's.
+    private RowHeldKey HeldBy(Owner owner, ReferenceModel reference) =>
+        owner.Key?.Under(reference.Name)
+        ?? new RowHeldKey(owner.Entity, Entities.ColumnsOf(owner.Entity, reference, Convention));
+
+    // A reference that is not there has no value in a column of its own.
+    private static ResultValue IsAbsentInRow(RowHeldKey held, string alias, IShapeColumns columns)
+    {
+        var own = held.Columns.Own()[0];
+
+        return columns.IsAbsent(
+            new ColumnExpr(alias, own.Column, own.Stored),
+            own.Stored.Value,
+            EntityKeyProperties.ClrType(own.DslType)
+        );
+    }
+
+    // A row that is not there has no first column of its key.
+    private ResultValue IsAbsentAsRow(CatalogEntity target, string alias, IShapeColumns columns)
+    {
+        var key = Entities.KeyOf(target, Convention).Columns[0];
+
+        return columns.IsAbsent(
+            new ColumnExpr(alias, key.Column, key.Stored),
+            key.Stored.Value,
+            EntityKeyProperties.ClrType(key.DslType)
         );
     }
 
@@ -959,8 +999,17 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return collection.Storage is null ? member : member.OfItsBase();
     }
 
-    private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
-        Entities.ColumnOf(owner.Entity, property, owner.Alias, Convention);
+    private ColumnExpr ColumnOf(Owner owner, PropertyModel property)
+    {
+        if (owner.Key is not { } key)
+        {
+            return Entities.ColumnOf(owner.Entity, property, owner.Alias, Convention);
+        }
+
+        var held = key.Of(property);
+
+        return Entities.ColumnOf(key.Row, held.Column, held.Stored, owner.Alias, Convention);
+    }
 
     /// <summary>What a node builds: the record named after its place, or the type of its <c>into</c>.</summary>
     private sealed record BuiltType(string RecordName, string? UserType)
@@ -985,5 +1034,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         /// <summary>The collection that the row is an element of, as <c>c.venues</c>, where a nested shape lists it.</summary>
         public string? Collection { get; init; }
+
+        /// <summary>
+        /// Where the entity is not joined: what the row under <see cref="Alias"/> holds of its key.
+        /// </summary>
+        public RowHeldKey? Key { get; init; }
     }
 }

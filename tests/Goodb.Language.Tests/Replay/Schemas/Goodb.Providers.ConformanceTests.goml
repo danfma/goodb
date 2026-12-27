@@ -1264,6 +1264,11 @@ create @postgres::policy(tenant_id == session::tenant_id)
 @postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"))
 entity Event { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); kind: Int; }
 create entity Journal { id: Int @primary; note: String; }
+create @postgres::policy(id == session::tenant_id)
+entity Tenant { id: Uuid @primary; name: String; }
+create @postgres::policy(tenant == session::tenant_id)
+@postgres::policy(true, to: "outbox_dispatcher")
+entity Job { id: Int @primary; tenant: Tenant; }
 
 create module completed_keys;
 create @primary(buffet, id) entity Venue {
@@ -1388,3 +1393,18 @@ create @unique(page, locale) entity Label {
   content: Bytes;
   page: downstream.Page;
 }
+
+create module larder;
+create session crock_id: Int;
+create @postgres::policy(id == session::crock_id)
+entity Crock { id: Int @primary; name: String; }
+create entity Label { id: Int @primary; crock: Crock; }
+
+create module pantry;
+create session buffet_id: Int;
+create entity Buffet { id: Int @primary; name: String; }
+create entity Line { id: Int @primary; buffet: Buffet; spare: Buffet?; servings: Int; }
+create @primary(buffet, number)
+entity Shelf { buffet: Buffet; number: Int; label: String; }
+create entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf?; }
+create entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf(buffet: buffet)?; }

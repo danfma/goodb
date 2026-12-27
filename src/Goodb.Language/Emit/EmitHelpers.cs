@@ -9,6 +9,10 @@ namespace Goodb.SourceGeneration.Emit;
 /// <summary>Maps GoodbQL v1 value types to their build-time-known CLR types (spec FR-036).</summary>
 internal static class TypeMap
 {
+    /// <summary>The value types as a message lists them, for a name that is none of them.</summary>
+    public const string ValueTypes =
+        "String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, LocalDateTime, Date, Time, Bytes, Json, JsonText";
+
     // Feature 012: PascalCase value-type vocabulary (cross-language friendly; not literal .NET type
     // names — Int/Long/Float are PascalCased C# keywords, Uuid is DB-neutral). The old lowercase
     // aliases (str/int/uuid/…) were removed (MAJOR clean break); a lowercase type now surfaces as

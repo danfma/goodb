@@ -11,8 +11,8 @@ public sealed class WriteFilterTests
     [Test]
     [Arguments("delete Article a where a.writer.name == name", "\"writer\".\"name\" = $1")]
     [Arguments(
-        "update Article a where a.writer.id == id set { a.name = name }",
-        "\"writer\".\"id\" = $2"
+        "update Article a where a.writer.city == name set { a.name = name }",
+        "\"writer\".\"city\" = $2"
     )]
     [Arguments("delete Article a where a.writer.city == name", "\"writer\".\"city\" = $1")]
     public async Task A_filter_through_a_reference_reads_the_referenced_row(

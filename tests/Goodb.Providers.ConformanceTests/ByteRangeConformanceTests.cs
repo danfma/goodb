@@ -104,7 +104,7 @@ public sealed class ByteRangeConformanceTests
         await session.AddGauge(1, 1);
 
         await Assert.That(async () => await session.RaiseLevel(1, 1)).Throws<DbException>();
-        await Assert.That(async () => await session.Regrade(1, false)).Throws<DbException>();
+        await Assert.That(async () => await session.Regrade(1, false, 'c')).Throws<DbException>();
 
         var row = (await session.Gauges().ToListAsync()).Single();
 

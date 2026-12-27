@@ -698,6 +698,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             }
 
             items.Add(item.Sql);
+            RequireListed(operand, membership.Operand, literal);
         }
 
         if (failed)
@@ -782,9 +783,32 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var left = literalOnTheLeft ? secondOperand : firstOperand;
         var right = literalOnTheLeft ? firstOperand : secondOperand;
 
-        return Compare(left, right, comparison.Operator, comparison.Location) is { } sql
-            ? new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence }
-            : null;
+        if (Compare(left, right, comparison.Operator, comparison.Location) is not { } sql)
+        {
+            return null;
+        }
+
+        // A value may well be below or above one that is not listed, and never equal to it.
+        if (isEquality)
+        {
+            RequireListed(left, comparison.Left, comparison.Right);
+            RequireListed(right, comparison.Right, comparison.Left);
+        }
+
+        return new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence };
+    }
+
+    // Only a value as it is read is one of those listed: what is computed from it, such as its length, is another.
+    private void RequireListed(Operand member, Expression read, Expression value)
+    {
+        if (
+            read.Unwrapped is NameExpression or ItemExpression
+            && member.Member is { } held
+            && member.Type == GoodbType.From(held.DslType)
+        )
+        {
+            scope.RequireListed(held, value);
+        }
     }
 
     /// <summary>

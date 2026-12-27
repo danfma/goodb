@@ -246,6 +246,9 @@ await foreach (var message in session.PendingMessages(20))
 - A role has the policy when it **has the privileges** of the role of `to:`: the role itself, a role that inherits from
   it, or a member after `SET ROLE`. **Never grant the dispatcher role to the role of the application**: the application
   would read every tenant.
+- Where the tenant is a reference to an entity with a policy of its own, the dispatcher reads its key (`j.tenant.id`)
+  without a policy with `to:` on that entity: the key is in the row. For its name, or any other member, that entity needs
+  the policy too.
 - The role is asked for with every statement that such a session sends, in the same batch, so `SET ROLE` and `RESET ROLE`
   on a pooled connection are followed. A held table costs no further round trip. The other checks of a table are asked
   once for a data source, so give each role its own.
@@ -258,6 +261,9 @@ await foreach (var message in session.PendingMessages(20))
 
 A query that [locks rows](queries-and-mutations.md#row-locks) gets those that also pass the policies of `update`. The policy
 of Goodb holds for every command, so this differs only where the database has another one.
+
+A unit that reads [the key of a reference alone](queries-and-mutations.md#the-key-of-a-reference) does not join its target,
+so the policy of the target filters nothing there: the policy of the entity that refers is what holds its rows.
 
 PostgreSQL checks foreign keys **without** policies. A reference to a policed entity by its id alone lets one tenant
 point at a row of another. Put the tenant in the reference and in the key that it refers to:

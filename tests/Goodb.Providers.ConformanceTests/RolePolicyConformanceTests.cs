@@ -68,6 +68,35 @@ public sealed class RolePolicyConformanceTests
         await Assert.That(await held.GetAsync<Message>(101)).IsNull();
     }
 
+    // The key of a reference is in the row, so the policy of its target is not met (124).
+    [Test]
+    public async Task The_dispatcher_reads_the_key_of_a_tenant_whose_entity_it_may_not_read()
+    {
+        await using var database = await OutboxDatabase.CreateAsync();
+        var app = database.Factory(await database.RoleAsync());
+        var dispatcher = database.Factory(await database.RoleAsync("outbox_dispatcher"));
+
+        await using var held = await app.OpenSessionAsync(OutboxDatabase.ValuesOf(North));
+        await using var free = await dispatcher.OpenSessionAsync();
+
+        var all = await free.OutboxJobs().ToListAsync();
+        var ofSouth = await free.OutboxJobsOf(South).ToListAsync();
+        var own = await held.OutboxJobs().ToListAsync();
+        var none = await held.OutboxJobsOf(South).ToListAsync();
+
+        await Assert
+            .That(all.Select(x => (x.Id, x.TenantId)))
+            .IsEquivalentTo([(1, North), (101, South)]);
+        await Assert.That(ofSouth.Select(x => x.Id)).IsEquivalentTo(IdsOf(101));
+        await Assert.That(own.Select(x => x.Id)).IsEquivalentTo(IdsOf(1));
+        await Assert.That(none).IsEmpty();
+
+        await Assert
+            .That(async () => await free.OutboxJobTenants().ToListAsync())
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining(Refusal);
+    }
+
     [Test]
     public async Task The_application_without_values_is_refused_and_writes_nothing()
     {

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -65,7 +66,9 @@ internal static class KeyParameters
             : new DiagnosticInfo(
                 DiagnosticDescriptors.SyntaxError,
                 location,
-                new EquatableArray<string>([$"unknown parameter type '{parameter.DslType}'"])
+                new EquatableArray<string>([
+                    $"unknown parameter type '{parameter.DslType}'; the value types are {TypeMap.ValueTypes}",
+                ])
             );
 
     private static DiagnosticInfo WithoutCompositeKey(

@@ -888,6 +888,11 @@ is `ORM058`, as in a `check` with `in`; a bound is only compared with, and `@max
 `@primary` with the names of members, exist; any other constraint there is `ORM036`. A constraint of a member is
 about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036` too.
 
+A unit that writes a value that `one_of` does not list, or compares a member with one by `==`, `!=` or `in`, is a build
+error (`ORM425`): the value is never stored, so it is never found. This looks at values written in the unit, not at
+parameters, and not at a column of another [type](#column-types), which may compare otherwise. `<` and `>` take any value
+of the type.
+
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
 `String` with `Char`. A `Bool` is written as `@check(done)` or `@check(!done)`. A `check` nests and chains only as far as

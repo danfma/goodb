@@ -72,12 +72,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>Whether there is a row whose members can be read, as the update of an upsert has one.</summary>
     public bool ReadsRow { get; set; } = unit.ReadsRow;
 
-    /// <summary>
-    /// The alias of a row whose references are not joined yet, as in the <c>on</c> of its own join: the key of what
-    /// it refers to is read from its foreign key.
-    /// </summary>
-    public string? Joining { get; set; }
-
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
 
@@ -281,31 +275,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        if (row.SqlAlias == Joining && IsReferencedKey(path))
-        {
-            SayMembers(name.Segments, path);
-
-            var foreignKey = EntityColumns.ForeignKeyColumn(
-                path.Hops[0].Reference,
-                unit.Convention
-            );
-
-            return new Operand(
-                unit.Entities.ColumnOf(
-                    row.Entity,
-                    foreignKey,
-                    path.Member.Stored,
-                    row.SqlAlias,
-                    unit.Convention
-                ),
-                GoodbType.From(path.Member.DslType),
-                path.Member
-            )
-            {
-                Absence = Absence.If(path.MayBeAbsent),
-            };
-        }
-
         SayMembers(name.Segments, path);
         var alias = JoinPath.Add(path.Hops, row, Joins, unit.Convention);
 
@@ -407,9 +376,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         }
     }
 
-    // What a name reads from the columns of a composite reference, which the row that refers holds itself (040): all
-    // of them, those of a part that is a reference, or one. Null for any other name. With 'takesKeyOfOne', a name that
-    // ends in a reference to a key of one column reads that column (045).
+    // What a name reads from the columns of a reference, which the row that refers holds itself: all of a composite key
+    // (040), those of a part that is a reference, or one member of the key. Null for any other name, which is read
+    // from the joined row. With 'takesKeyOfOne', a name that ends in a reference to a key of one column reads that
+    // column (045).
     private HeldColumns? ColumnsAlong(
         RowSymbol row,
         EquatableArray<NameSegment> segments,
@@ -433,7 +403,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             var columns = unit.Entities.ColumnsOf(owner, reference, unit.Convention);
             var rest = segments.Skip(i + 1).Select(x => x.Text).ToList();
 
-            if (columns.Count > 1 || takesKeyOfOne && rest.Count == 0)
+            // A reference to a key of one column is that column only where a value of the key is compared with it (045).
+            if (columns.Count > 1 || takesKeyOfOne || rest.Count > 0)
             {
                 var under = columns
                     .Where(x =>
@@ -665,11 +636,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             input(new ReferenceKeyPart(column.Property) { CSharp = column.CSharp }),
             GoodbType.From(column.DslType)
         );
-
-    // 'alias.reference.key', which the row holds itself.
-    private static bool IsReferencedKey(NavigationPath path) =>
-        path.Hops.Count == 1
-        && EntityColumns.SingleKey(path.Hops[0].Target)?.Name == path.Member.Name;
 
     private void ReportNoRow(NameSegment first)
     {
@@ -1452,6 +1418,38 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 + $"'??', or, for a filter of a query, declare it 'optional' and write 'when {name}'"
         );
 
+    public override void RequireListed(PropertyModel member, Expression value)
+    {
+        switch (value)
+        {
+            case GroupedExpression group:
+                RequireListed(member, group.Inner);
+                break;
+            case ChoiceExpression choice:
+                RequireListed(member, choice.Then);
+                RequireListed(member, choice.Otherwise);
+                break;
+            case CoalesceExpression coalesce:
+                RequireListed(member, coalesce.Left);
+                RequireListed(member, coalesce.Right);
+                break;
+            case LiteralExpression literal
+                when ListedValues.Refusal(member, literal.Text) is { } refusal:
+                var isText = literal.Kind == LiteralKind.Text;
+
+                Report(
+                    DiagnosticDescriptors.ValueNotListed,
+                    literal.Location,
+                    isText ? $"\"{literal.Text}\"" : literal.Text,
+                    member.Name,
+                    refusal.Listed,
+                    refusal.Meant is { } meant ? $"; did you mean {meant}?" : string.Empty
+                );
+
+                break;
+        }
+    }
+
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(ConstantInput.Written(literal.Text, type), type) with
         {
@@ -1653,9 +1651,9 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
     public CSharpType? CSharp { get; init; }
 }
 
-/// <summary>The columns of a composite reference that a name reads.</summary>
+/// <summary>The columns of a reference that a name reads from the row that refers.</summary>
 /// <param name="Hops">The references followed to the row that holds them.</param>
-/// <param name="Reference">The composite reference.</param>
+/// <param name="Reference">The reference, to a key of one member or of several.</param>
 /// <param name="Entity">The entity that the columns are read as a key of, or that declares the value.</param>
 /// <param name="Columns">The columns read.</param>
 /// <param name="Member">The value member, when the name ends at one.</param>

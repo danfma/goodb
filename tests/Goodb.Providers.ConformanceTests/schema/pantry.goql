@@ -1,0 +1,159 @@
+# The key of a reference is a column of the row that refers: reading it joins nothing.
+module pantry;
+
+session buffet_id: Int;
+
+entity Buffet {
+  id: Int @primary;
+  name: String;
+  lines: Set<Line>(owner: buffet);
+}
+
+entity Line {
+  id: Int @primary;
+  buffet: Buffet;
+  spare: Buffet?;
+  servings: Int;
+}
+
+@primary(buffet, number)
+entity Shelf {
+  buffet: Buffet;
+  number: Int;
+  label: String;
+}
+
+entity Jar {
+  id: Int @primary;
+  shelf: Shelf;
+  spare: Shelf?;
+}
+
+# Its optional reference shares the buffet, which the row holds whether or not it is on a shelf.
+entity Tin {
+  id: Int @primary;
+  buffet: Buffet;
+  shelf: Shelf(buffet: buffet)?;
+}
+
+mutation pantry_add_tin(id: Int, buffet: Int, shelf: Shelf?) {
+  insert Tin t { t.id = id, t.buffet = buffet, t.shelf = shelf }
+}
+
+query pantry_tins() {
+  from t in Tin
+  order by t.id
+  select t { id, shelf: { number, buffet: { id } } }
+}
+
+query pantry_tin_keys() {
+  from t in Tin
+  order by t.id
+  select { id = t.id, buffet = t.shelf.buffet.id, number = t.shelf.number }
+}
+
+query pantry_tins_in(buffet: Int) {
+  from t in Tin
+  where t.shelf.buffet.id == buffet
+  order by t.id
+  select t
+}
+
+mutation pantry_add_buffet(id: Int, name: String) {
+  insert Buffet b { b.id = id, b.name = name }
+}
+
+mutation pantry_add_line(id: Int, buffet: Int, spare: Int?, servings: Int) {
+  insert Line l { l.id = id, l.buffet = buffet, l.spare = spare, l.servings = servings }
+}
+
+mutation pantry_add_shelf(buffet: Int, number: Int, label: String) {
+  insert Shelf s { s.buffet = buffet, s.number = number, s.label = label }
+}
+
+mutation pantry_add_jar(id: Int, shelf: Shelf, spare: Shelf?) {
+  insert Jar j { j.id = id, j.shelf = shelf, j.spare = spare }
+}
+
+query pantry_lines_of(buffet: Int) {
+  from l in Line
+  where l.buffet.id == buffet
+  order by l.id
+  select l
+}
+
+query pantry_lines_of_session() {
+  from l in Line
+  where l.buffet.id == session::buffet_id
+  order by l.id
+  select l
+}
+
+query pantry_lines_by_spare() {
+  from l in Line
+  order by l.spare.id, l.id
+  select { id = l.id, buffet = l.buffet.id, spare = l.spare.id }
+}
+
+query pantry_lines_without_spare() {
+  from l in Line
+  where l.spare.id is null || l.spare.id != l.buffet.id
+  order by l.id
+  select { id = l.id }
+}
+
+query pantry_lines_let() {
+  from l in Line
+  let buffet = l.buffet.id
+  where buffet > 0
+  order by buffet, l.id
+  select { id = l.id, buffet = buffet }
+}
+
+query pantry_line_shapes() {
+  from l in Line
+  order by l.id
+  select l { id, buffet: { id }, spare: { id } }
+}
+
+query pantry_line_names() {
+  from l in Line
+  order by l.id
+  select l { id, buffet: { name } }
+}
+
+query pantry_line_figures() {
+  from l in Line
+  order by l.id
+  take 1
+  select {
+    least = (from x in Line select x.buffet.id).Min(),
+    most = (from x in Line select x.spare.id).Max(),
+    in_first = (from x in Line where x.buffet.id == 1 select x).Count()
+  }
+}
+
+query pantry_jars(buffet: Int) {
+  from j in Jar
+  where j.shelf.buffet.id == buffet
+  order by j.id
+  select j { id, shelf: { number, buffet: { id } }, spare: { number } }
+}
+
+mutation pantry_serve(buffet: Int) {
+  update Line l
+  where l.buffet.id == buffet
+  set { l.servings += 1 }
+}
+
+mutation pantry_serve_session(id: Int) {
+  update Line l
+  where l.buffet.id == session::buffet_id && l.id == id
+  set { l.servings += 10 }
+  returning l
+}
+
+mutation pantry_clear(spare: Int) {
+  delete Line l
+  where l.spare.id == spare
+}

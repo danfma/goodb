@@ -257,9 +257,7 @@ internal sealed class ClausePlanner(
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
         var errorsBefore = context.Errors;
-        scope.Joining = alias;
         var on = new PredicateTranslator(scope).Condition(clause.On);
-        scope.Joining = null;
 
         // Later clauses and the result may find no row.
         scope.Declare(row with { IsOptional = clause.IsLeft });
