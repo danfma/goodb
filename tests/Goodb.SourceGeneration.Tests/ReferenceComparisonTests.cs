@@ -56,6 +56,30 @@ public sealed class ReferenceComparisonTests
         await Assert.That(Diagnostics(unit)).Contains("ORM065");
     }
 
+    // A value that may be missing is compared with nothing (052), whatever has the key.
+    [Test]
+    [Arguments("query q(owner: Long?) { from b in Badge where b.owner == #owner select b }")]
+    [Arguments("query q(owner: Long?) { from b in Badge where owner != b.#owner select b }")]
+    [Arguments("query q(owner: Long?) { from b in Badge where b.#holder == owner select b }")]
+    public async Task A_value_that_may_be_missing_is_told_as_beside_the_key(string unit)
+    {
+        var whole = Diagnostics(unit.Replace("#", string.Empty, System.StringComparison.Ordinal));
+
+        var member = Diagnostics(
+            unit.Replace("#owner == owner", "owner.id == owner", System.StringComparison.Ordinal)
+                .Replace(
+                    "b.owner == #owner",
+                    "b.owner.id == owner",
+                    System.StringComparison.Ordinal
+                )
+                .Replace("b.#owner", "b.owner.id", System.StringComparison.Ordinal)
+                .Replace("b.#holder", "b.holder.id", System.StringComparison.Ordinal)
+        );
+
+        await Assert.That(whole).IsNotEmpty();
+        await Assert.That(whole).IsEquivalentTo(member);
+    }
+
     [Test]
     [Arguments("query q(owner: Long) { from b in Badge where b?.owner == owner select b }")]
     [Arguments("query q(owner: Long) { from b in Badge where owner == b?.owner select b }")]
