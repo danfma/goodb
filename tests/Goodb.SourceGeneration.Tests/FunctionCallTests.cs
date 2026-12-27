@@ -194,7 +194,6 @@ public sealed class FunctionCallTests
     }
 
     [Test]
-    [Arguments("entity F { id: Int @primary; name: String @default(fold(\"a\")); }")]
     [Arguments("@check(fold(name) != \"\") entity F { id: Int @primary; name: String; }")]
     public async Task A_call_in_a_definition_is_reported_with_its_reason(string entity)
     {

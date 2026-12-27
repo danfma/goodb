@@ -172,6 +172,21 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_function_that_a_default_calls_shows_its_declaration()
+    {
+        var units = """
+            module shop;
+
+            function new_code(prefix: String): String = "public.new_code";
+            entity Ticket { id: Int @primary; code: String @default(new_code("A")); }
+            """;
+
+        await Assert
+            .That(HoverOn(units, "new_code(\"A\")").Declaration)
+            .IsEqualTo("function new_code(prefix: String): String = \"public.new_code\";");
+    }
+
+    [Test]
     public async Task A_parameter_a_let_and_a_with_show_their_type()
     {
         await Assert.That(HoverOn(Units, "address == email", 0, "email").Type).IsEqualTo("String");

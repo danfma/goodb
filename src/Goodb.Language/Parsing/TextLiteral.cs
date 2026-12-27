@@ -6,6 +6,12 @@ namespace Goodb.SourceGeneration.Parsing;
 internal static class TextLiteral
 {
     /// <summary>
+    /// A text of a schema or of a migration in quotes. <c>\"</c> is the one escape there, so a quote alone is escaped and a
+    /// backslash stays as it is.
+    /// </summary>
+    public static string QuoteSchema(string value) => "\"" + value.Replace("\"", "\\\"") + "\"";
+
+    /// <summary>
     /// The value of a literal in a unit, with the C# escapes <c>\" \\ \n \r \t</c>. Returns
     /// <see langword="null"/> and the offending escape when there is another one.
     /// </summary>

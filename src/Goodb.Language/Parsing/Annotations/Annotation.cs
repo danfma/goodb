@@ -17,6 +17,9 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
 
     /// <summary>The texts of <c>("a", "b")</c>, which only the <c>to:</c> of a policy takes (065).</summary>
     public EquatableArray<AnnotationArgument>? Listed { get; init; }
+
+    /// <summary>The call of a function of the database, which '@default' alone takes (066).</summary>
+    public FunctionExpression? Call { get; init; }
 }
 
 /// <summary><c>@name</c> or <c>@name(arguments)</c> as written, before anything says whether it may stand where it is.</summary>

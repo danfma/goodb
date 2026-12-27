@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
@@ -66,6 +67,9 @@ internal sealed record KeptModule(string Name, string? Schema, string Since)
 {
     /// <summary>Its session values (041), which the policies of its kept tables go on reading.</summary>
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
+
+    /// <summary>Its functions of the database (066), which the defaults of its kept tables go on calling.</summary>
+    public EquatableArray<DatabaseFunction> Functions { get; init; } = new([]);
 }
 
 /// <summary>A column that stays in the database, nullable and without a foreign key.</summary>
@@ -92,6 +96,13 @@ internal sealed record KeptColumn(
     string Since
 )
 {
+    /// <summary>It as a member: nullable, with the default that it keeps.</summary>
+    public PropertyModel AsMember() =>
+        new(Member, Type, Type, IsNullable: true, IsPrimary: false, IsConcurrency)
+        {
+            Default = Default,
+        };
+
     /// <summary>The part of the key that <see cref="Column"/> holds, of a reference to a key of several.</summary>
     public string Referenced { get; init; } = string.Empty;
 

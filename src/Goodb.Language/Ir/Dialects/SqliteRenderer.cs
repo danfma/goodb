@@ -300,6 +300,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         : literal.StartsWith("'", System.StringComparison.Ordinal) ? literal
         : BareLiterals(literal);
 
+    protected override string RenderCallDefault(string call) => "(" + call + ")";
+
     // SQLite takes an expression as a default only in parentheses.
     protected override string RenderColumnDefault(string literal) =>
         literal == ColumnDefaults.Now ? "(" + RenderFilled(literal) + ")" : RenderFilled(literal);

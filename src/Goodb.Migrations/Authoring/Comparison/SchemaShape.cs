@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
@@ -40,6 +41,9 @@ internal sealed record ModuleShape(
     /// <summary>Its session values (041).</summary>
     public IReadOnlyList<SessionValueModel> Sessions { get; init; } = [];
 
+    /// <summary>Its functions of the database (066).</summary>
+    public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
+
     public static ModuleShape Of(SchemaModel module, NamingConvention convention)
     {
         var schema = EntityTables.SchemaOf(module, convention);
@@ -59,13 +63,15 @@ internal sealed record ModuleShape(
                             schema,
                             targets,
                             convention,
-                            module.Sessions
+                            module.Sessions,
+                            new DeclaredFunctions(module.ModuleName, module.ModuleFunctions)
                         )
                     ),
             ]
         )
         {
             Sessions = module.Sessions,
+            Functions = module.ModuleFunctions,
         };
     }
 }

@@ -363,6 +363,32 @@ entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }
 `create` writes by itself only what narrows. A policy that leaves the schema or changes is a comment in the file, for you to
 decide. SQLite passes over `@postgres::policy`, and refuses the migration that brings a `@policy`.
 
+## Functions That Defaults Call
+
+A [default that a function gives](goodbql-schema.md#a-default-that-a-function-gives) is in a migration with the
+declaration of its function, which `create` writes before what calls it:
+
+```
+create function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
+
+create entity Product { id: Uuid @primary @default(uuidv7()); }
+```
+
+| Statement | Does |
+| --- | --- |
+| `create function f(…): T = "name";` | Declares it, written as in a schema. It runs nothing in the database |
+| `alter function f(…): T = "name";` | States it again, whole; the columns that call it are set again |
+| `drop function f;` | Removes it, once no default calls it |
+
+`create` writes a function with the first default that calls it, and leaves `drop function` for you, as a comment. A new
+signature of a function that a default calls is a comment too: order it with the change of the default.
+
+The function itself has to be in the database before the column: put the `sql` block that creates it above the statement
+that uses it, in the same file or an earlier one. A required member with such a default is added to a table with rows
+without a `todo`, and the function is called for each row. On SQLite the table is rebuilt for this, and `apply` has no
+function of your application: a function that is not one of SQLite stops the migration, with nothing changed, when the
+table has rows. Add the member as optional, fill it from your program, and require it in a later migration.
+
 ## Functions That Are Missing
 
 On PostgreSQL, `status` says which [functions that the schema declares](goodbql-schema.md#functions-of-the-database) the

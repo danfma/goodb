@@ -67,6 +67,24 @@ public sealed class TenantKeyMigrationConformanceTests
         await Assert.That(await CountAsync(database)).IsEqualTo("1");
     }
 
+    // 'apply' sets no value of the session, so the default has none for the rows that are there.
+    [Test]
+    public async Task A_required_member_of_a_session_value_is_refused_over_rows_with_the_reason()
+    {
+        await using var database = await AppliedAsync(Created, Rows);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            LanguageMigrations.Directory(
+                Created,
+                Rows,
+                "module app; alter entity Note { add owner: Uuid @default(session::tenant_id); }"
+            ),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Message).Contains("they have no value for \"owner\"");
+    }
+
     [Test]
     public async Task SQLite_applies_the_same_migrations()
     {

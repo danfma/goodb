@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
@@ -80,6 +81,18 @@ internal sealed record AlterSession(SessionDeclaration Session, LocationInfo Loc
 
 /// <summary><c>drop session name;</c></summary>
 internal sealed record DropSession(string Name, LocationInfo Location)
+    : StructuralStatement(Location);
+
+/// <summary><c>create function</c> (066), in the module of the scope.</summary>
+internal sealed record CreateFunction(DatabaseFunction Function, LocationInfo Location)
+    : StructuralStatement(Location);
+
+/// <summary><c>alter function</c>, which restates the declaration whole.</summary>
+internal sealed record AlterFunction(DatabaseFunction Function, LocationInfo Location)
+    : StructuralStatement(Location);
+
+/// <summary><c>drop function name;</c></summary>
+internal sealed record DropFunction(string Name, LocationInfo Location)
     : StructuralStatement(Location);
 
 /// <summary><c>alter module</c>.</summary>

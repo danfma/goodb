@@ -21,13 +21,15 @@ internal static class EntityShapes
     /// <param name="targets">The entities that its references reach.</param>
     /// <param name="convention">The naming convention.</param>
     /// <param name="sessions">The session values of the module.</param>
+    /// <param name="functions">The functions of the module.</param>
     public static EntityShape Of(
         EntityModel entity,
         string module,
         string moduleSchema,
         ReferenceTargets targets,
         NamingConvention convention,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        DeclaredFunctions functions
     )
     {
         var table = TableLowering.BuildCreateTable(
@@ -35,7 +37,8 @@ internal static class EntityShapes
             moduleSchema,
             convention,
             targets,
-            sessions
+            sessions,
+            functions
         );
 
         var members = table
@@ -92,6 +95,7 @@ internal static class EntityShapes
         )
         {
             SessionDefault = property?.Default?.Session,
+            CallDefault = property?.Default is { Call: not null } called ? called.Text : null,
             ColumnType = property?.ColumnType,
             Parts = isOfSeveral
                 ? new EquatableArray<KeptPart>([

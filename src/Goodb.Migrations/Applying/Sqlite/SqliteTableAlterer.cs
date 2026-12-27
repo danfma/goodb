@@ -62,8 +62,8 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             return true;
         }
 
-        // A column whose default is the instant of the statement is added in place to a table without rows alone.
-        if (alteration.AddedNow.Count == 0)
+        // A column whose default is computed for each row is added in place to a table without rows alone.
+        if (alteration.AddedWithComputedDefault.Count == 0)
         {
             return false;
         }

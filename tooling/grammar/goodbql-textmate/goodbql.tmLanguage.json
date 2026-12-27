@@ -225,6 +225,9 @@
           "name": "variable.other.property.goodbql"
         },
         {
+          "include": "#call"
+        },
+        {
           "include": "#member-access"
         },
         {

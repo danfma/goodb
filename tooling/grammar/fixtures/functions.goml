@@ -1,0 +1,10 @@
+module app;
+create function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
+create function next_code(prefix: String, width: Int): String = postgres::"public.next_code", sqlite::"next_code";
+alter function next_code(prefix: String, width: Int): String = "other";
+drop function uuidv7;
+
+create entity Product {
+  id: Uuid @primary @default(uuidv7());
+  code: String @default(next_code("P", 6));
+}

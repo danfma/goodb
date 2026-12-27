@@ -64,12 +64,12 @@ internal sealed class SqliteAlterationPlanner
             return null;
         }
 
-        var addedNow = _change
-            .Columns.Where(x => x.Before is null && x.After?.Default == ColumnDefaults.Now)
+        var addedWithComputedDefault = _change
+            .Columns.Where(x => x.Before is null && x.After is { } after && IsOfTheStatement(after))
             .Select(x => x.After!.Name)
             .ToList();
 
-        return new SqliteAlteration(_name, _change, _steps, mustRebuild, addedNow);
+        return new SqliteAlteration(_name, _change, _steps, mustRebuild, addedWithComputedDefault);
     }
 
     // The key and the 'unique' constraints, by their columns: their names are not compared.
@@ -214,7 +214,10 @@ internal sealed class SqliteAlterationPlanner
         foreach (var column in _change.Columns.Where(x => x.Before is null && x.After is not null))
         {
             var definition = column.After!;
-            var isWhole = definition is { NotNull: true, Default: not null } && column.Fill is null;
+            var isWhole =
+                definition is { NotNull: true }
+                && DefaultOf(definition) is not null
+                && column.Fill is null;
 
             var key = KeysAfter.FirstOrDefault(x =>
                 x.Columns is [var only] && only.Column == definition.Name
@@ -331,6 +334,10 @@ internal sealed class SqliteAlterationPlanner
 
     private static bool IsRequired(ColumnDef column) => column.NotNull || column.PrimaryKey;
 
-    private static string? DefaultOf(ColumnDef column) =>
-        column.Default is { } literal ? Renderer.DefaultExpression(literal) : null;
+    // A default that each row computes, which SQLite adds in place to a table without rows alone.
+    private static bool IsOfTheStatement(ColumnDef column) =>
+        column.Default == ColumnDefaults.Now
+        || column.CallDefault is not null && DefaultOf(column) is not null;
+
+    private static string? DefaultOf(ColumnDef column) => Renderer.ColumnDefaultOf(column);
 }

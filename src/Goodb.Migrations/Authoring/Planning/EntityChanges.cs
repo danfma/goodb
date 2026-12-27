@@ -131,6 +131,8 @@ internal sealed class EntityChanges
     private bool IsStaged(MemberShape member) =>
         !_declared.Has(member.Name)
         && (!member.IsNullable || member.Default is not null)
+        // A function gives each row its own value, or the database refuses the migration.
+        && member.CallDefault is null
         && !OneValueFills(member);
 
     // The same of a column that is there, where a default fills no row that has none.
@@ -283,6 +285,7 @@ internal sealed class EntityChanges
         var isRequired =
             !member.IsNullable
             && member.Default is null
+            && member.CallDefault is null
             && !member.IsConcurrency
             && !member.IsGenerated;
 

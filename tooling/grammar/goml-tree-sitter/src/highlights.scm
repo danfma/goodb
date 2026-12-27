@@ -149,3 +149,10 @@
 (session_value name: (identifier) @variable.parameter @variable.special)
 
 "session" @keyword
+
+; A function of the database (066), declared as a schema declares it.
+"function" @keyword
+(function_definition name: (identifier) @function)
+(function_parameter name: (identifier) @variable.parameter @variable.special)
+(function_target database: (identifier) @property)
+(drop_function name: (identifier) @function)

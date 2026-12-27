@@ -19,6 +19,16 @@
 - `goodb-language-server` answers `textDocument/completion` in `.goql` files: keywords, types, entities and their members,
   shapes, annotations, options of collections, functions, methods and values of the session. The grammars are unchanged.
 
+### Language — two bounds of a length, and a default from the database (066)
+
+- `@length(min, max, name: "…")` is one constraint of both bounds; `@length(n)` is as it was.
+- `@default(f())` calls a declared `function`, also on the only member of a key. New diagnostics: `ORM525`, `ORM526`.
+- The migration language has `create function`, `alter function` and `drop function`.
+
+### Grammar — functions in migrations (066)
+
+- The grammars of `.goml` read and highlight the three statements; calls inside an annotation are highlighted as calls.
+
 ### Language — column types of a function (062)
 
 - The parameters and the result of a `function` take `@postgres::column_type("…")`: a column of that type is passed as it

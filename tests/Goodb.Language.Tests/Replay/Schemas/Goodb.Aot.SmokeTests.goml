@@ -1,5 +1,12 @@
 create module smoke;
 
+create function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id";
+
+create entity Badge {
+  id: Uuid @primary @default(badge_id());
+  label: String @length(1, 20);
+}
+
 create entity Item {
   id: Uuid @primary;
   name: String;

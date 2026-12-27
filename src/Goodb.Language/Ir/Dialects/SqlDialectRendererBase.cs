@@ -346,7 +346,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// insert binds it on every other.
     /// </summary>
     public virtual string? ColumnDefaultOf(ColumnDef column) =>
-        string.IsNullOrEmpty(column.Default) ? null : DefaultExpression(column.Default!);
+        column.CallDefault is { } call ? DefaultOfCall(column, call)
+        : string.IsNullOrEmpty(column.Default) ? null
+        : DefaultExpression(column.Default!);
+
+    // The call as an insert writes it (066); none in a database that has no name for the function, where a unit that
+    // would call it throws.
+    private string? DefaultOfCall(ColumnDef column, DatabaseCallExpr call) =>
+        call.Function.NameIn(Database) is null
+            ? null
+            : RenderCallDefault(
+                RenderValue(new ComputedValue(call) { Cast = ColumnCast.Of(column.Stored) })
+            );
+
+    /// <summary>Writes a call, already written, where it is the default of a column.</summary>
+    protected virtual string RenderCallDefault(string call) => call;
 
     public string DefaultExpression(string literal) => RenderColumnDefault(literal);
 

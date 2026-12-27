@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
@@ -101,6 +102,7 @@ internal sealed class ReplayedDatabase
             new KeptModule(module.Name, module.Schema, since)
             {
                 Sessions = new EquatableArray<SessionValueModel>([.. module.SessionValues]),
+                Functions = new EquatableArray<DatabaseFunction>([.. module.Functions]),
             }
         );
     }

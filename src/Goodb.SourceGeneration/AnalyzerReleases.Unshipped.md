@@ -212,3 +212,5 @@ ORM501  | GoodbQL | Error    | SQL of a check is a text
 ORM502  | GoodbQL | Error    | SQL check without a name
 ORM503  | GoodbQL | Error    | SQL that leaves its parentheses
 ORM504  | GoodbQL | Error    | SQL check on a scalar
+ORM525  | GoodbQL | Error    | Argument of a default that is no literal
+ORM526  | GoodbQL | Error    | Conflict over a key that a function fills

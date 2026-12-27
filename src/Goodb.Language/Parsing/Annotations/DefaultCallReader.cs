@@ -1,0 +1,137 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
+
+namespace Goodb.SourceGeneration.Parsing.Annotations;
+
+/// <summary>
+/// Reads the call of <c>@default(name(…))</c> (066): a function of the database with literals as arguments. A
+/// <c>module::</c> prefix is read only to be refused.
+/// </summary>
+internal static class DefaultCallReader
+{
+    /// <summary>Null once what cannot be read of it is reported.</summary>
+    public static AnnotationArgument? Read(TokenStream tokens, string? name)
+    {
+        var first = tokens.Current;
+        var module = ReadModulePrefix(tokens);
+
+        if (tokens.Current.Kind != TokenKind.Identifier)
+        {
+            tokens.Error("expected a function name after '::'");
+
+            return null;
+        }
+
+        var called = tokens.Advance();
+
+        if (!tokens.Expect(TokenKind.LeftParen, "'(' after the name of the function"))
+        {
+            return null;
+        }
+
+        var written = module is { } prefix ? prefix.Text + "::" + called.Text : called.Text;
+
+        tokens.Said?.Function(module, called);
+
+        if (ReadArguments(tokens, written) is not { } arguments)
+        {
+            return null;
+        }
+
+        var call = new FunctionExpression(
+            module?.Text,
+            called.Text,
+            new EquatableArray<Expression>([.. arguments]),
+            tokens.LocationOf(first)
+        );
+
+        var text = written + "(" + string.Join(", ", arguments.Select(AsWritten)) + ")";
+
+        return new AnnotationArgument(name, text, TokenKind.DoubleColon) { Call = call };
+    }
+
+    // The word of 'module::', if one is written.
+    private static Token? ReadModulePrefix(TokenStream tokens)
+    {
+        if (tokens.Peek.Kind != TokenKind.DoubleColon)
+        {
+            return null;
+        }
+
+        var written = tokens.Advance();
+        tokens.Advance(); // '::'
+
+        return written;
+    }
+
+    // What stands between '(' and ')', past the latter; null after reporting what is no literal.
+    private static List<LiteralExpression>? ReadArguments(TokenStream tokens, string function)
+    {
+        var arguments = new List<LiteralExpression>();
+
+        while (!tokens.Accept(TokenKind.RightParen))
+        {
+            if (ReadLiteral(tokens) is not { } literal)
+            {
+                return Refused(tokens, function);
+            }
+
+            arguments.Add(literal);
+
+            if (!tokens.Accept(TokenKind.Comma) && tokens.Current.Kind != TokenKind.RightParen)
+            {
+                return Refused(tokens, function);
+            }
+        }
+
+        return arguments;
+    }
+
+    private static List<LiteralExpression>? Refused(TokenStream tokens, string function)
+    {
+        tokens.Report(
+            DiagnosticDescriptors.DefaultCallArgument,
+            tokens.LocationOf(tokens.Current),
+            function
+        );
+
+        return null;
+    }
+
+    private static LiteralExpression? ReadLiteral(TokenStream tokens)
+    {
+        var location = tokens.LocationOf(tokens.Current);
+
+        if (tokens.Current.Kind == TokenKind.Minus && tokens.Peek.IsNumber)
+        {
+            tokens.Advance();
+
+            return new LiteralExpression(LiteralKind.Number, "-" + tokens.Advance().Text, location);
+        }
+
+        if (tokens.Current.IsNumber)
+        {
+            return new LiteralExpression(LiteralKind.Number, tokens.Advance().Text, location);
+        }
+
+        if (tokens.Current.Kind == TokenKind.String)
+        {
+            var text = TextLiteral.DecodeSchema(tokens.Advance().Text);
+
+            return new LiteralExpression(LiteralKind.Text, text, location);
+        }
+
+        var isBoolean =
+            tokens.Current is { Kind: TokenKind.Identifier, Text: "true" or "false" }
+            && tokens.Peek.Kind is TokenKind.Comma or TokenKind.RightParen;
+
+        return isBoolean
+            ? new LiteralExpression(LiteralKind.Boolean, tokens.Advance().Text, location)
+            : null;
+    }
+
+    private static string AsWritten(LiteralExpression literal) =>
+        literal.Kind == LiteralKind.Text ? TextLiteral.QuoteSchema(literal.Text) : literal.Text;
+}

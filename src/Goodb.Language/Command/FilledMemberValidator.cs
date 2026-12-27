@@ -25,6 +25,7 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
             .. command.Assignments.SelectMany(x => OfAssignment(x, inserts)),
             .. updated.SelectMany(x => OfAssignment(x, inserts: false)),
             .. OfConflictKey(),
+            .. OfConflictOverCalledKey(),
         ];
     }
 
@@ -93,6 +94,29 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
                 chosen
             );
         }
+    }
+
+    // A function gives the only member of a key another value at each insert (066), so the row that the insert proposes
+    // has none that is there. Over a 'unique' it may give one value to several, as the user of the session is.
+    private IEnumerable<DiagnosticInfo> OfConflictOverCalledKey()
+    {
+        if (
+            command.Conflict is not { } conflict
+            || command.LeavesAssignmentsOut
+            || EntityColumns.SingleKey(_entity) is not { Default.Call: { } call } key
+            || !conflict.Key.Contains(key.Name)
+            || command.Assignments.Any(x => x.Column == key.Name)
+        )
+        {
+            yield break;
+        }
+
+        yield return Report(
+            DiagnosticDescriptors.ConflictOverCalledKey,
+            conflict.Location,
+            key.Name,
+            call.Written
+        );
     }
 
     // Null for a member that a command may assign, a '@default' one included.

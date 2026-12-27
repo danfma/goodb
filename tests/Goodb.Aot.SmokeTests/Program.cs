@@ -77,7 +77,15 @@ await using (
             LoggerFactory = log,
             LogParameterValues = true,
             ConfigureConnection = connection =>
-                connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value)),
+            {
+                connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value));
+
+                // A Uuid is stored as a text in upper case.
+                connection.CreateFunction(
+                    "goodb_badge_id",
+                    () => Guid.NewGuid().ToString("D").ToUpperInvariant()
+                );
+            },
         }
     )
 )
@@ -145,6 +153,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
         && Matches(provider, "receipts", await Receipts(session), "True/1:True/1")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
+        && Matches(provider, "badges", await Badges(session), "True/one True")
         && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
             provider,
@@ -770,6 +779,15 @@ static async Task<string> Absolutes(ISession session)
     }
 
     return read.ToString();
+}
+
+// Each insert calls the function and gives back the key that it wrote (066).
+static async Task<string> Badges(ISession session)
+{
+    var one = await session.AddBadge("one");
+    var two = await session.AddBadge("two");
+
+    return $"{one.Id != Guid.Empty}/{one.Label} {one.Id != two.Id}";
 }
 
 static async Task<string> Files(ISession session)

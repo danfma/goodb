@@ -747,6 +747,17 @@ internal sealed class AuthoredProject : IDisposable
         return result.Written is { } written ? File.ReadAllText(written) : string.Empty;
     }
 
+    /// <summary>The last migration, as a person leaves it after writing in it.</summary>
+    public void Rewrite(string text)
+    {
+        var last = System
+            .IO.Directory.EnumerateFiles(_directory, "*.goml", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Last();
+
+        File.WriteAllText(last, text);
+    }
+
     public PreparedDirectory Directory(IMigrationDatabase database)
     {
         var reading = ReadableDirectory.From(new MigrationDirectory(_directory).Read());

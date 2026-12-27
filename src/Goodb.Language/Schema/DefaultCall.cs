@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>
+/// The call that a <c>@default</c> writes (066), held to the declaration that the module of its entity has (042).
+/// </summary>
+/// <param name="Sql">The call, or null when the member has none or the rules refuse it.</param>
+/// <param name="Problem">
+/// What the rules refuse, as <c>ORM156</c> says it; null when they refuse nothing, or when what is wrong is said of the
+/// declaration.
+/// </param>
+internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
+{
+    private static readonly DefaultCall None = new(null, null);
+
+    /// <param name="member">The member.</param>
+    /// <param name="module">The name of the module of its entity.</param>
+    /// <param name="functions">The functions of that module.</param>
+    public static DefaultCall Of(
+        PropertyModel member,
+        string module,
+        IReadOnlyList<DatabaseFunction> functions
+    )
+    {
+        if (member.Default?.Call is not { } call)
+        {
+            return None;
+        }
+
+        var declared = functions.FirstOrDefault(x => x.Name == call.Name);
+
+        // The clock is asked for as a function of a database would be.
+        if (declared is null && call.Name == NativeFunction.Now.Name)
+        {
+            return Refused(
+                $"'{call.Written}' does not exist; the clock is {NativeFunction.Now.Call}"
+            );
+        }
+
+        // Without a module in front, so that renaming the module changes nothing of the default.
+        if (call.Library is { } prefix)
+        {
+            return Refused(
+                $"write '{call.Name}(…)' without '{prefix}::'; a default calls a function of the module of its entity"
+            );
+        }
+
+        if (declared is not { } function)
+        {
+            return Refused($"'{call.Name}' is not declared as a function of module '{module}'");
+        }
+
+        if (function.IsBroken)
+        {
+            return None;
+        }
+
+        if (call.Arguments.Count != function.Parameters.Count)
+        {
+            return Refused(
+                $"'{function.Name}' takes {function.Parameters.Count} argument(s), and {call.Arguments.Count} given"
+            );
+        }
+
+        var holders = function
+            .Parameters.Zip(call.Arguments.Cast<LiteralExpression>(), Holding)
+            .ToList();
+
+        var wrong = holders.FirstOrDefault(x =>
+            ConstraintArguments.DefaultProblem(x, x.Default!) is not null
+        );
+
+        if (wrong is not null)
+        {
+            return Refused(
+                $"'{wrong.Name}' of '{function.Name}' is a {wrong.DslType}, and '{wrong.Default!.Text}' is not written as one"
+            );
+        }
+
+        var problem =
+            function.ResultType != member.DslType
+                ? $"'{function.Name}' gives a '{function.ResultType}', and this is a '{member.TypeName}'"
+            : function.ResultCanBeNull && !member.IsNullable
+                ? $"'{function.Name}' may give NULL, and this member is not optional"
+            : null;
+
+        if (problem is not null)
+        {
+            return Refused(problem);
+        }
+
+        // As the literal '@default' of a member of the type of the parameter is written.
+        var arguments = holders.Select(x => (SqlExpr)new FilledExpr(ColumnDefaults.Of(x)!));
+
+        return new DefaultCall(
+            new DatabaseCallExpr(function, new EquatableArray<SqlExpr>([.. arguments])),
+            null
+        );
+    }
+
+    private static DefaultCall Refused(string problem) => new(null, problem);
+
+    // A member of the type of the parameter, whose '@default' is the literal given to it.
+    private static PropertyModel Holding(FunctionParameter parameter, LiteralExpression literal) =>
+        new(
+            parameter.Name,
+            parameter.DslType,
+            parameter.DslType,
+            IsNullable: false,
+            IsPrimary: false,
+            IsConcurrency: false
+        )
+        {
+            Default = new MemberDefault(
+                literal.Text,
+                literal.Kind == LiteralKind.Text,
+                IsNow: false,
+                literal.Location
+            ),
+        };
+}

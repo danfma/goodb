@@ -175,9 +175,24 @@ public sealed class NowExpressionTests
         await Assert.That(source[start..end]).IsEqualTo(call);
     }
 
-    // With a module in front it is a function of the database (042), which a definition does not call.
+    // A '@default' may call a function of the database (066), so it says where the clock is.
     [Test]
-    [Arguments("at: DateTime @default(app::now());")]
+    public async Task A_default_that_calls_a_function_named_as_the_clock_points_at_it()
+    {
+        var source =
+            "module app; entity E { id: Int @primary; at: DateTime @default(app::now()); }";
+
+        var diagnostic = Results(source).Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM156");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .EndsWith("'app::now' does not exist; the clock is std::now()");
+    }
+
+    // With a module in front it is a function of the database (042), which a check does not call.
+    [Test]
     [Arguments("at: DateTime @check(value < app::now());")]
     public async Task An_annotation_refuses_a_function_of_a_module_and_points_at_it(string member)
     {

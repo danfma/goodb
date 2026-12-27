@@ -1305,3 +1305,30 @@ create @unique(tenant_id, code, id) entity Voucher {
   tenant_id: Int?;
   code: String;
 }
+
+create module calls;
+
+create function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id";
+create function repeated(value: String, times: Int): String = postgres::"pg_catalog.repeat", sqlite::"calls_repeated";
+create function magnitude(value: Short): Short = postgres::"pg_catalog.abs", sqlite::"abs";
+create function positive(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs";
+
+create @primary(tenant_id, id)
+entity School { tenant_id: Int; id: Int; }
+create entity Product {
+  id: Uuid @primary @default(new_id());
+  token: Uuid @default(new_id());
+  code: String @default(repeated("ab", 3));
+  rank: Short @default(magnitude(-5));
+  name: String;
+}
+create entity Note {
+  id: Uuid @primary @default(new_id());
+  product: Product;
+  text: String;
+}
+create entity Enrollment {
+  id: Int @primary;
+  tenant_id: Int @default(positive(-7));
+  school: School(tenant_id: tenant_id);
+}

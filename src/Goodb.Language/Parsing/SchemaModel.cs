@@ -25,6 +25,12 @@ internal sealed record SchemaModel(
     /// <summary>The functions of the database that the file declares (042).</summary>
     public EquatableArray<DatabaseFunction> Functions { get; init; } = new([]);
 
+    /// <summary>
+    /// The functions of the module of the file, whichever file declares them, which a <c>@default</c> calls (066). Set once
+    /// every file is read (<c>ModuleFunctions</c>).
+    /// </summary>
+    public EquatableArray<DatabaseFunction> ModuleFunctions { get; init; } = new([]);
+
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
 
@@ -247,6 +253,12 @@ internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, Loc
 {
     /// <summary>The name of the session value of <c>@default(session::name)</c> (041), or null.</summary>
     public string? Session { get; init; }
+
+    /// <summary>
+    /// The call of a function of the database that <c>@default(name(…))</c> writes (066), with literals as arguments, or
+    /// null. <see cref="Text"/> is then the call as GoodbQL writes it.
+    /// </summary>
+    public FunctionExpression? Call { get; init; }
 }
 
 /// <summary>One <c>@policy(condition)</c> (041).</summary>

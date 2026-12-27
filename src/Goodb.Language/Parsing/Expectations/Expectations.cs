@@ -74,7 +74,7 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether only a named argument may follow what is written.</summary>
     public bool IsNamed { get; init; }
 
-    /// <summary>Whether it is what <c>@default</c> takes, which may be a call of the library.</summary>
+    /// <summary>Whether it is what <c>@default</c> takes, which may be a call.</summary>
     public bool IsDefaultValue { get; init; }
 }
 

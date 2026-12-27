@@ -65,7 +65,8 @@ the caller as it is.
   (`CAST(… AS smallint)`), so that it finds the function that was declared. A column is cast too: that of a derived table
   may hold what another function or an aggregate gave, in a wider type.
 - **FR-013**: A call is refused in `@check` and `@default` (`ORM374`): the database asks there for what the declaration
-  does not say (that the function is immutable). A call is not for `@policy` either.
+  does not say (that the function is immutable). A call is not for `@policy` either. Feature 066 takes the call in
+  `@default`, which asks for no such thing.
 
 ## A query without `from`
 

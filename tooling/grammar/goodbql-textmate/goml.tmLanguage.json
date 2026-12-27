@@ -11,6 +11,12 @@
       "include": "#dropped-session"
     },
     {
+      "include": "#function-declaration"
+    },
+    {
+      "include": "#dropped-function"
+    },
+    {
       "include": "#string"
     },
     {
@@ -224,6 +230,9 @@
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
           "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#call"
         },
         {
           "include": "#member-access"
@@ -1317,6 +1326,75 @@
           "include": "#clauses"
         }
       ]
+    },
+    "function-declaration": {
+      "comment": "The declaration of a function of the database (066).",
+      "begin": "\\b(?:(create|alter)\\s+)?(function)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "keyword.control.goodbql"
+        },
+        "3": {
+          "name": "entity.name.function.goodbql"
+        }
+      },
+      "end": ";|(?=\\b(?:create|alter|drop|module)\\s+[A-Za-z_@])",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#annotation"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "match": "([A-Za-z_][A-Za-z0-9_]*)(\\s*)(::)",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.goodbql"
+            },
+            "3": {
+              "name": "punctuation.separator.goodbql"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
+          "name": "variable.parameter.goodbql"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "dropped-function": {
+      "match": "\\b(drop)\\s+(function)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "keyword.control.goodbql"
+        },
+        "3": {
+          "name": "entity.name.function.goodbql"
+        }
+      }
+    },
+    "type-name": {
+      "match": "[A-Za-z_][A-Za-z0-9_]*",
+      "name": "entity.name.type.goodbql"
     },
     "session": {
       "comment": "A word only where it declares (041).",

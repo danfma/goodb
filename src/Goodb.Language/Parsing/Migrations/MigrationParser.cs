@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -261,7 +262,12 @@ internal sealed partial class MigrationParser
             return ReadSession() is { } session ? new CreateSession(session, location) : null;
         }
 
-        Expected("'module', 'entity' or 'session' after 'create'");
+        if (_tokens.IsKeyword("function"))
+        {
+            return ReadFunction() is { } function ? new CreateFunction(function, location) : null;
+        }
+
+        Expected("'module', 'entity', 'session' or 'function' after 'create'");
         SkipRestOfBlock();
 
         return null;
@@ -315,6 +321,16 @@ internal sealed partial class MigrationParser
         RefuseDangling(session.FollowingAnnotations);
 
         return SessionDeclaration.Of(session, _tokens);
+    }
+
+    // "function" name "(" parameters ")" ":" Type "=" targets ";", as a schema writes it. A migration has no 'alias'.
+    private DatabaseFunction? ReadFunction()
+    {
+        var names = new ModuleNames(new([]), new([]), new([]));
+        var (function, following) = FunctionSyntax.Read(_tokens, names);
+        RefuseDangling(following);
+
+        return function is { IsBroken: false } ? function : null;
     }
 
     private List<MigrationMember> ReadCreatedMembers(string entity)
@@ -374,7 +390,12 @@ internal sealed partial class MigrationParser
             return ReadSession() is { } session ? new AlterSession(session, location) : null;
         }
 
-        Expected("'module', 'entity' or 'session' after 'alter'");
+        if (_tokens.IsKeyword("function"))
+        {
+            return ReadFunction() is { } function ? new AlterFunction(function, location) : null;
+        }
+
+        Expected("'module', 'entity', 'session' or 'function' after 'alter'");
         SkipRestOfBlock();
 
         return null;
@@ -573,6 +594,11 @@ internal sealed partial class MigrationParser
             return ReadDroppedSession(location);
         }
 
+        if (keyword.Text == "drop" && _tokens.IsKeyword("function"))
+        {
+            return ReadDroppedFunction(location);
+        }
+
         if (ReadKind(keyword.Text) is not { } kind || ReadDeclarationName(kind) is not { } name)
         {
             return null;
@@ -600,6 +626,20 @@ internal sealed partial class MigrationParser
         ExpectEnd();
 
         return new DropSession(name.Name, location);
+    }
+
+    private DropFunction? ReadDroppedFunction(LocationInfo location)
+    {
+        _tokens.Advance(); // 'function'
+
+        if (ReadMemberName() is not { } name)
+        {
+            return null;
+        }
+
+        ExpectEnd();
+
+        return new DropFunction(name.Name, location);
     }
 
     private Declare? ReadDeclare()

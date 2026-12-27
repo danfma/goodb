@@ -32,6 +32,11 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 (PostgreSQL joins them with `OR`) and lets a role without session values through; the role is asked for in the batch of
 each statement (`RoleGate`), so it costs no round trip and follows `SET ROLE`. The role has to exist (`ORM523`).
 
+**Feature 066 – Lengths And Defaults** (`specs/066-lengths-and-defaults/spec.md`): `@length(min, max)` is one constraint.
+`@default(f())` calls a declared function with literals (`DefaultCall` judges it, `ModuleFunctions` gives each file those of
+its module): the statement calls it and the column has it (`ColumnDef.CallDefault`), and migrations declare it with
+`create function` (`ORM525`/`ORM526`). Goodb has no function of its own that makes a value in C#.
+
 **Feature 062 – Tenant Keys** (`specs/062-tenant-keys/spec.md`): a member of a key of several parts takes
 `@default(session::x)` (`ORM156` for any other default on a key), and a `function` takes `@postgres::column_type` on its
 parameters and result: a column of the type is passed as it is, all else is cast, and a typed result is a `StoredColumn`.

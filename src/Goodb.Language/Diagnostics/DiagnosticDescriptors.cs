@@ -2216,6 +2216,28 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An argument of the call of a <c>@default</c> is no literal (066).</summary>
+    public static readonly DiagnosticDescriptor DefaultCallArgument = new(
+        id: "ORM525",
+        title: "Argument of a default that is no literal",
+        messageFormat: "'@default' calls '{0}' with literals alone, a text, a number, 'true' or 'false': no member of the row, no session value and no other call",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// An <c>on conflict</c> over a key of one member that a function fills at the insert (066), so no row can have it.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ConflictOverCalledKey = new(
+        id: "ORM526",
+        title: "Conflict over a key that a function fills",
+        messageFormat: "Mutation '{0}' can never meet a row on '{1}', to which '{2}' gives a new value at the insert; assign it or name another key",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

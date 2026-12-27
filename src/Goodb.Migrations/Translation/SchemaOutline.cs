@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Translation;
@@ -107,5 +108,24 @@ internal static class SchemaOutline
     private static string DefaultOf(ColumnDef column, IDatabaseTranslation database) =>
         column.SessionDefault is { } session && database.SettingOf(session.Setting) is { } setting
             ? $"the setting {setting}"
-            : column.Default ?? "none";
+        : column.CallDefault is { } call ? CallOf(call)
+        : column.Default ?? "none";
+
+    // By what it calls and gives, which says nothing of where the function was declared.
+    private static string CallOf(DatabaseCallExpr call)
+    {
+        var names = call.Function.Targets.Select(TargetOf);
+        var arguments = call.Arguments.OfType<FilledExpr>().Select(x => x.Literal);
+
+        return $"a call of {string.Join(", ", names)} with ({string.Join(", ", arguments)})";
+    }
+
+    private static string TargetOf(FunctionTarget target)
+    {
+        var name = target.Name.Schema is { } schema
+            ? $"{schema}.{target.Name.Name}"
+            : target.Name.Name;
+
+        return target.Database is { } database ? $"{database.Value}::{name}" : name;
+    }
 }

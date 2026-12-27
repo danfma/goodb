@@ -88,7 +88,7 @@ internal static class ProjectCheck
     {
         var (files, declarations) = Read(given, settings, names, cancellationToken);
         var schemas = files.Select(x => x.Schema).ToList();
-        var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
+        var declared = ModuleFunctions.Shared(EntityDeclarations.FirstOfEach(schemas));
         var entities = new ProjectEntities(declared, settings);
 
         List<DiagnosticInfo> diagnostics =

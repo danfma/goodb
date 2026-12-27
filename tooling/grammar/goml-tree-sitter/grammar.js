@@ -73,6 +73,8 @@ module.exports = grammar(goodbql, {
       $.create_extension,
       $.declare_session,
       $.drop_session,
+      $.declare_function,
+      $.drop_function,
       $.alter_module,
       $.alter_entity,
       $.alter_extension,
@@ -106,6 +108,11 @@ module.exports = grammar(goodbql, {
     ),
 
     drop_session: $ => seq('drop', 'session', field('name', $.identifier), $._end),
+
+    // `create function …` and `alter function …`, which restate the declaration whole as a schema writes it (066).
+    declare_function: $ => seq(choice('create', 'alter'), $.function_definition),
+
+    drop_function: $ => seq('drop', 'function', field('name', $.identifier), $._end),
 
     create_entity: $ => seq(
       'create',

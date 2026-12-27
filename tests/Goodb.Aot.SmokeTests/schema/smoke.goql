@@ -3,6 +3,18 @@ module smoke;
 # A function of the database (042): PostgreSQL has its own, and the program registers that of SQLite.
 function absolute(value: Int): Int = postgres::"abs", sqlite::"goodb_absolute";
 
+# Defaults that a function of the database gives (066), on the only member of a key, and a length of two bounds.
+function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id";
+
+entity Badge {
+  id: Uuid @primary @default(badge_id());
+  label: String @length(1, 20);
+}
+
+mutation add_badge(label: String) {
+  insert Badge b { b.label = label }
+}
+
 query absolutes(value: Int) {
   select { own = absolute(value), shifted = absolute(value - 10) }
 }

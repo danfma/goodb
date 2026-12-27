@@ -27,9 +27,7 @@ public sealed class LengthBoundsTests
     {
         var generated = Generated("a: String @length(8);");
 
-        await Assert
-            .That(generated)
-            .Contains("CONSTRAINT \"t_a_len\" CHECK (length(\"a\") = 8)");
+        await Assert.That(generated).Contains("CONSTRAINT \"t_a_len\" CHECK (length(\"a\") = 8)");
     }
 
     [Test]
@@ -42,9 +40,7 @@ public sealed class LengthBoundsTests
 
         await Assert
             .That(generated)
-            .Contains(
-                "CONSTRAINT \"code_size\" CHECK (length(\"a\") >= 2 AND length(\"a\") <= 8)"
-            );
+            .Contains("CONSTRAINT \"code_size\" CHECK (length(\"a\") >= 2 AND length(\"a\") <= 8)");
     }
 
     [Test]
@@ -78,7 +74,12 @@ public sealed class LengthBoundsTests
         string.Join("\n", Run(member, declarations).GeneratedTrees);
 
     private static List<string> Reported(string member) =>
-        [.. Run(member, "").Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error).Select(x => x.Id).Distinct()];
+        [
+            .. Run(member, "")
+                .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)
+                .Select(x => x.Id)
+                .Distinct(),
+        ];
 
     private static GeneratorDriverRunResult Run(string member, string declarations)
     {

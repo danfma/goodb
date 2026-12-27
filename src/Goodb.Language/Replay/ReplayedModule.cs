@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -18,6 +19,9 @@ internal sealed class ReplayedModule
 
     private ImmutableSortedDictionary<string, ReplayedSession> _sessions =
         ImmutableSortedDictionary.Create<string, ReplayedSession>(StringComparer.Ordinal);
+
+    private ImmutableSortedDictionary<string, DatabaseFunction> _functions =
+        ImmutableSortedDictionary.Create<string, DatabaseFunction>(StringComparer.Ordinal);
 
     public ReplayedModule(int order, string name, string? schema, string path)
     {
@@ -69,6 +73,24 @@ internal sealed class ReplayedModule
         _version = null;
     }
 
+    /// <summary>Its functions of the database (066), by name.</summary>
+    public IReadOnlyList<DatabaseFunction> Functions => [.. _functions.Values];
+
+    public DatabaseFunction? Function(string name) =>
+        _functions.TryGetValue(name, out var function) ? function : null;
+
+    public void Put(DatabaseFunction function)
+    {
+        _functions = _functions.SetItem(function.Name, function);
+        _version = null;
+    }
+
+    public void ForgetFunction(string function)
+    {
+        _functions = _functions.Remove(function);
+        _version = null;
+    }
+
     public void Put(int order, EntityModel entity)
     {
         Live = Live.SetItem(order, entity);
@@ -91,7 +113,7 @@ internal sealed class ReplayedModule
 
     /// <summary>The module as it is now, which later changes leave as it is.</summary>
     public ModuleVersion Version() =>
-        _version ??= new ModuleVersion(Name, Path, Schema, Live, SessionValues);
+        _version ??= new ModuleVersion(Name, Path, Schema, Live, SessionValues, Functions);
 }
 
 /// <summary>A module at one point, whose <see cref="SchemaModel"/> is built once it is asked for.</summary>
@@ -106,7 +128,8 @@ internal sealed class ModuleVersion
         string path,
         string? schema,
         ImmutableSortedDictionary<int, EntityModel> entities,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        IReadOnlyList<DatabaseFunction> functions
     )
     {
         _name = name;
@@ -121,6 +144,7 @@ internal sealed class ModuleVersion
             )
             {
                 Sessions = new EquatableArray<SessionValueModel>([.. sessions]),
+                ModuleFunctions = new EquatableArray<DatabaseFunction>([.. functions]),
             }
         );
     }

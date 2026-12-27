@@ -42,14 +42,14 @@ internal sealed record SqliteStep(
 /// <param name="Change">The table as it is and as it is to be.</param>
 /// <param name="Steps">The statements in place; of no use when the table has to be rebuilt.</param>
 /// <param name="MustRebuild">Whether no statement in place gives the table that is asked for.</param>
-/// <param name="AddedNow">
-/// The columns that the statements add with the instant of the statement as their default, which SQLite takes only for a
-/// table without rows.
+/// <param name="AddedWithComputedDefault">
+/// The columns that the statements add with a default that each row computes, the instant of the statement or a function,
+/// which SQLite takes only for a table without rows.
 /// </param>
 internal sealed record SqliteAlteration(
     string Table,
     AlterSqliteTable Change,
     IReadOnlyList<SqliteStep> Steps,
     bool MustRebuild,
-    IReadOnlyList<string> AddedNow
+    IReadOnlyList<string> AddedWithComputedDefault
 );

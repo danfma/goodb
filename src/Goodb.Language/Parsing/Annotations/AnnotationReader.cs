@@ -321,7 +321,8 @@ internal static class AnnotationReader
                     RemovedAnnotationNames.TakesDirection(name.Text),
                     // Of an annotation with a condition, only the condition reads the session, and it is read above.
                     takesSession: !hasCondition
-                        && AnnotationCatalog.Find(name.Text)?.ReadsSession == true
+                        && AnnotationCatalog.Find(name.Text)?.ReadsSession == true,
+                    takesDatabaseCall: name.Text == AnnotationCatalog.Default
                 );
 
             endsInComma =
@@ -363,7 +364,8 @@ internal static class AnnotationReader
         TokenStream tokens,
         List<AnnotationArgument> arguments,
         bool takesDirection,
-        bool takesSession
+        bool takesSession,
+        bool takesDatabaseCall
     )
     {
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
@@ -374,6 +376,8 @@ internal static class AnnotationReader
             var read =
                 StartsList(tokens, name) ? ReadList(tokens, name)
                 : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
+                : takesDatabaseCall && StartsCall(tokens) && !StartsLibraryCall(tokens)
+                    ? DefaultCallReader.Read(tokens, name)
                 : StartsCall(tokens) ? ReadCall(tokens, name, takesSession)
                 : ReadValue(tokens, name);
 
@@ -423,11 +427,11 @@ internal static class AnnotationReader
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen;
 
-    /// <summary>Whether a call of the library of the language starts here, which no function of the database is.</summary>
+    /// <summary>Whether what starts here is of the language itself, as 'std::' and 'session::' are, and of no database.</summary>
     public static bool StartsLibraryCall(TokenStream tokens) =>
         tokens.Peek.Kind == TokenKind.DoubleColon
         && tokens.Current is { Kind: TokenKind.Identifier, Text: var library }
-        && library == NativeFunction.Now.Library;
+        && (library == NativeFunction.Now.Library || library == SessionExpression.Library);
 
     // Without a '(' it is a value of the session, and 'session::name()' is a call of no library.
     private static bool StartsSessionValue(TokenStream tokens) =>

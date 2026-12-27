@@ -7,12 +7,8 @@ namespace Goodb.Migrations.Authoring.Writing;
 /// <summary>Writes values and expressions so that the lexer and the parser read them back to the same.</summary>
 internal static class GoodbqlText
 {
-    /// <summary>
-    /// A text in quotes. <c>\"</c> is the one escape of a schema and of a migration, so a quote alone is escaped and a
-    /// backslash stays as it is.
-    /// </summary>
-    public static string Quoted(string value) =>
-        "\"" + value.Replace("\"", "\\\"", System.StringComparison.Ordinal) + "\"";
+    /// <summary>A text in quotes.</summary>
+    public static string Quoted(string value) => TextLiteral.QuoteSchema(value);
 
     /// <summary>A literal that is not <c>std::now()</c>.</summary>
     public static string Literal(string text, bool isString) => isString ? Quoted(text) : text;
@@ -22,6 +18,7 @@ internal static class GoodbqlText
         {
             { Session: { } session } => SessionExpression.Prefix + session,
             { IsNow: true } => "std::now()",
+            { Call: not null } => value.Text,
             _ => Literal(value.Text, value.IsString),
         };
 

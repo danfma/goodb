@@ -4,6 +4,7 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -37,6 +38,20 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         ?? state.KeptModules.FirstOrDefault(x => x.Name == module)?.Sessions
         ?? (IReadOnlyList<SessionValueModel>)[];
 
+    /// <summary>The functions of a module, live or kept (066).</summary>
+    public IReadOnlyList<DatabaseFunction> FunctionsOf(string module) =>
+        Live.Module(module)?.Functions
+        ?? state.KeptModules.FirstOrDefault(x => x.Name == module)?.Functions
+        ?? (IReadOnlyList<DatabaseFunction>)[];
+
+    /// <summary>Whether a default of the module, live or kept, calls the function (066).</summary>
+    public bool Calls(string module, string function) =>
+        DeclaredIn(module)
+            .SelectMany(x => x.Properties)
+            .Select(x => x.Default)
+            .Concat(state.Columns.Where(x => x.Module == module).Select(x => x.Default))
+            .Any(x => x?.Call?.Name == function);
+
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
     public bool Reads(string module, string session) =>
         DeclaredIn(module).Any(x => x.Reads(session));
@@ -59,7 +74,8 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             moduleSchema,
             ReferenceTargets.Of(declared),
             convention,
-            SessionsOf(kept.Module)
+            SessionsOf(kept.Module),
+            new DeclaredFunctions(kept.Module, FunctionsOf(kept.Module))
         );
     }
 

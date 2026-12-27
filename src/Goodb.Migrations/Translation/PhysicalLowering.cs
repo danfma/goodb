@@ -57,6 +57,7 @@ internal static class PhysicalLowering
                 )
                 {
                     Sessions = module.Sessions,
+                    Functions = new(module.ModuleName, module.ModuleFunctions),
                 };
             }
         }
@@ -79,6 +80,12 @@ internal static class PhysicalLowering
                     state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.Sessions
                     ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Sessions
                     ?? new([]),
+                Functions = new(
+                    kept.Module,
+                    state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.ModuleFunctions
+                        ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Functions
+                        ?? new([])
+                ),
             };
         }
     }
@@ -103,7 +110,8 @@ internal static class PhysicalLowering
             entity.Schema,
             convention,
             referred,
-            entity.Sessions
+            entity.Sessions,
+            entity.Functions
         );
 
         var (columns, foreignKeys, awaited) = Resolved(
@@ -135,7 +143,7 @@ internal static class PhysicalLowering
                         ? new PhysicalColumn(x.Member!, x, part.Part) { Path = part.Path }
                         : new PhysicalColumn(x.Member!, x)
                 ),
-                .. kept.SelectMany(x => Columns(x, convention)),
+                .. kept.SelectMany(x => Columns(x, convention, entity.Functions)),
             ],
             [.. FoldedConstraints.DeclaredBy(declared), .. UniquesOf(kept)],
             entity.IsKept
@@ -465,7 +473,8 @@ internal static class PhysicalLowering
     // A kept column is nullable and keeps the default that new rows had.
     private static IEnumerable<PhysicalColumn> Columns(
         KeptColumn kept,
-        NamingConvention convention
+        NamingConvention convention,
+        DeclaredFunctions functions
     ) =>
         kept.Parts.Select(part =>
         {
@@ -491,6 +500,7 @@ internal static class PhysicalLowering
             )
             {
                 ColumnType = part.ColumnType,
+                CallDefault = functions.CallOf(member),
             };
 
             return new PhysicalColumn(kept.Member, definition, part.Referenced);
@@ -516,6 +526,9 @@ internal static class PhysicalLowering
 
         /// <summary>The session values of its module (041), which its policy and defaults read.</summary>
         public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
+
+        /// <summary>The functions of its module (066), which its defaults call.</summary>
+        public DeclaredFunctions Functions { get; init; } = new(Module, []);
     }
 
     // What a reference means: the entity that the state says, or else the one of its name in its module, as it is now

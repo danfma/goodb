@@ -925,15 +925,72 @@ table; for a member that gains or loses `@generated` in an existing table, `crea
 you write the SQL. A `Uuid`
 key, a computed column and a value from a trigger are not supported.
 
-`@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are, or
-`std::now()` for a `DateTime`. The member of the [`index`](#list-with-an-index) of a `List` is filled too, by the next
+`@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are,
+`std::now()` for a `DateTime`, or a [function of the database](#a-default-that-a-function-gives). The member of the [`index`](#list-with-an-index) of a `List` is filled too, by the next
 position. The insert writes the value, so it holds over a table without the default; the DDL and the
 migrations also give it to the column, so a required member with a default can be added to a table that has rows. In a
 JSON default each quote is written `\"`: `@default("{\"a\": \"b\"}")`.
 
-A key has no default, with one exception: a member of a key of **several** members may take a
-[session value](multi-tenancy.md#the-tenant-in-the-key), `@default(session::tenant_id)`. A literal or `std::now()` there,
-and any default on a key of one member, are `ORM156`. A reference takes no `@default`.
+A key has no default, with two exceptions. A member of a key of **several** members may take a
+[session value](multi-tenancy.md#the-tenant-in-the-key), `@default(session::tenant_id)`, and the only member of a key may
+take a [function](#a-default-that-a-function-gives), since each row gets another value. A literal or `std::now()` on a key,
+a session value on a key of one member, and a function on a part of a key of several, are `ORM156`. A reference takes no
+`@default`.
+
+### A Default That A Function Gives
+
+```goql
+module app;
+
+function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
+function next_code(prefix: String): String = "public.next_code";
+
+entity Product {
+  id: Uuid @primary @default(uuidv7());
+  code: String @default(next_code("P"));
+}
+```
+
+`@default` may call a [function](#functions-of-the-database) that the module of the entity declares, written without the
+module (`app::uuidv7()` there is `ORM156`, so that renaming a module changes no default). Goodb has no function
+of its own here: who reads the schema sees that the database has it.
+
+- The arguments are literals alone: a text, a number, `true` or `false`. A member of the row, a session value or another
+  call is `ORM525`.
+- The result has the type of the member, and one declared with `?` needs an optional member (`ORM156`).
+- An `insert` that leaves the member out calls the function in its statement, once for each row, and returns the value
+  that was written; a `with` binding holds it. Assign the member to write your own value: no `overwrite` is needed, as
+  the member is not `@generated`.
+- The column has the call as its `DEFAULT`, so a row that another program inserts gets a value too.
+- An `on conflict` over a key that is such a member, which the insert does not assign, can meet no row (`ORM526`). Over
+  a `@unique` member it is accepted: a function such as the user of the session gives the same value to several rows.
+- A [shared part](#references-that-share-members-of-the-owner) of a key that a function fills is compared by calling the
+  function again, so a function that gives another value each time cannot fill one: assign it.
+
+On SQLite the function is one that the application registers on each connection (`ConfigureConnection` of
+`SqliteOptions`), or one of SQLite itself. The column has the default, so:
+
+- a program that inserts without the function registered fails with `no such function` (reads and updates still work),
+  and so does `goodb migration apply` when it has to give a value to rows that are there;
+- `PRAGMA trusted_schema=off` refuses a function of the application in a default;
+- register a function that gives a new value without `isDeterministic`, or SQLite calls it once for many rows;
+- a `Uuid` is a text in upper case in SQLite: a function that gives one returns `id.ToString("D").ToUpperInvariant()`.
+
+A function with no name for SQLite is left out of the SQLite column, and a unit that would call it throws
+`NotSupportedException`, as a [call](#functions-of-the-database) does.
+
+#### A UUID Of Version 7
+
+Keys of version 7 are ordered by time, which keeps an index compact. There are two ways to have one:
+
+- **from the database**, with `function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";` and `@default(uuidv7())`
+  (PostgreSQL 18; on an older one, `gen_random_uuid()` gives version 4);
+- **from the application**, with no default, passing `Guid.CreateVersion7()` to the mutation. This works on every
+  database.
+
+```csharp
+await session.AddProduct(Guid.CreateVersion7(), "chair");
+```
 
 Who may assign what, `overwrite`, and upsert are in
 [queries and mutations](queries-and-mutations.md#values-the-schema-fills). The entity stays as it was: a `@generated`

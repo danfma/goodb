@@ -12,6 +12,8 @@ internal sealed partial class PostgreSqlRenderer
     public override string? ColumnDefaultOf(ColumnDef column) =>
         column.SessionDefault is { } session
             ? PostgreSqlSetting.Default(session, ColumnCast.Of(column.Stored))
+        // A call is cast as the value of a statement is, and is no literal.
+        : column.CallDefault is not null ? base.ColumnDefaultOf(column)
         : base.ColumnDefaultOf(column) is { } literal
             ? PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.DslType, literal)
         : null;

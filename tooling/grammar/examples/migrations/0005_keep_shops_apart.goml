@@ -27,3 +27,19 @@ alter entity ShopNote {
 }
 
 drop session trial;
+
+# A function of the database is declared before the default that calls it, restated whole, and dropped once nothing
+# calls it.
+create function new_note_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"new_note_id";
+
+alter entity ShopNote {
+  alter id: Uuid @primary @default(new_note_id());
+}
+
+alter function new_note_id(): Uuid = postgres::"public.new_note_id", sqlite::"new_note_id";
+
+alter entity ShopNote {
+  alter id: Uuid @primary;
+}
+
+drop function new_note_id;

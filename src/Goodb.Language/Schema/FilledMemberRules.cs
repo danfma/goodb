@@ -121,8 +121,10 @@ internal static class FilledMemberRules
         {
             yield return Report(DiagnosticDescriptors.InvalidDefault, entity, member, problem);
         }
+        // A call is held to the declaration of its function, once every file is read (ModuleFunctions).
         else if (
-            value.Session is null
+            value.Call is null
+            && value.Session is null
             && !value.IsNow
             && ConstraintArguments.DefaultProblem(member, value) is { } wrong
         )
@@ -132,7 +134,8 @@ internal static class FilledMemberRules
     }
 
     // The parts of a key of several may be of the session (062): the tenant, which every row of a session shares, and even
-    // all of them, for the one row that a user has of a table.
+    // all of them, for the one row that a user has of a table. A function of the database gives each row another value,
+    // so the only member of a key may take one (066).
     private static string? RefusedInKey(
         EntityModel entity,
         PropertyModel member,
@@ -145,8 +148,15 @@ internal static class FilledMemberRules
         }
 
         // A trait or an abstract entity has no key of its own: each table that takes the member is judged.
+        if (value.Call is not null)
+        {
+            return !entity.IsTemplate && EntityColumns.HasCompositeKey(entity)
+                ? "a part of a key of several members takes no function; only the only member of a key does"
+                : null;
+        }
+
         return value.Session is null
-                ? "a key has no default, but that of a session value on a key of several parts"
+                ? "a key has no default, but that of a session value on a key of several parts, or that of a function on a key of one"
             : !entity.IsTemplate && !EntityColumns.HasCompositeKey(entity)
                 ? "every row that a session inserts would have this one key; only a key of several parts takes a session value"
             : null;

@@ -95,7 +95,7 @@ done
 
 # 3. Edge-case fixtures must exist (spec.md Edge Cases: escaped/raw strings, special chars).
 for fx in fixtures/edge-cases.goql fixtures/queries-026.goql fixtures/migration.goml fixtures/without-transaction.goml \
-  fixtures/quoting.goml fixtures/recovery.goml; do
+  fixtures/quoting.goml fixtures/recovery.goml fixtures/functions.goml; do
   [ -f "$fx" ] && echo "✓ fixture present: $fx" || fail "missing fixture: $fx"
 done
 

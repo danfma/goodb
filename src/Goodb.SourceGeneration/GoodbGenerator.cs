@@ -170,7 +170,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         var schemas = declaredSchemas
             .Collect()
-            .SelectMany(static (all, _) => EntityDeclarations.FirstOfEach(all))
+            .SelectMany(
+                static (all, _) => ModuleFunctions.Shared(EntityDeclarations.FirstOfEach(all))
+            )
             .WithTrackingName(TrackingNames.FirstDeclarations);
 
         // 022: a group may be split over files, so what they share is emitted, and their names checked, from the

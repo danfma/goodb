@@ -146,29 +146,25 @@ internal sealed class ColumnComparison
             );
         }
 
-        DefaultOfSession(pair, changes);
+        StandingDefault(pair, changes);
         Require(pair, changes);
 
         return null;
     }
 
-    // It is set again under a new type, and dropped only where no literal takes its place.
-    private void DefaultOfSession(ColumnPair pair, OrderedChanges changes)
+    // A default of the session or of a function is set again under a new type, and dropped only where no literal takes
+    // its place. The two are compared as PostgreSQL is told them, which says nothing of where they were declared.
+    private void StandingDefault(ColumnPair pair, OrderedChanges changes)
     {
         var (before, after) = (pair.Before.Definition, pair.After.Definition);
+        var (was, isNow) = (ExpressionDefaultOf(before), ExpressionDefaultOf(after));
 
-        var isSet =
-            after.SessionDefault is not null
-            && (before.SessionDefault != after.SessionDefault || IsRetyped(pair));
-
-        var isDropped =
-            before.SessionDefault is not null
-            && after.SessionDefault is null
-            && after.Default is null;
+        var isSet = isNow is not null && (was != isNow || IsRetyped(pair));
+        var isDropped = was is not null && isNow is null && after.Default is null;
 
         if (isSet || isDropped)
         {
-            changes.Add(ChangePhase.AlteredColumns, new ChangeSessionDefault(_after.Table, after));
+            changes.Add(ChangePhase.AlteredColumns, new ChangeStandingDefault(_after.Table, after));
         }
     }
 
@@ -208,6 +204,12 @@ internal sealed class ColumnComparison
     private static string? DefaultOf(ColumnDef column) =>
         column.Default is { } value
             ? PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.DslType, value)
+            : null;
+
+    // The default that is no literal, or null.
+    private static string? ExpressionDefaultOf(ColumnDef column) =>
+        column.SessionDefault is not null || column.CallDefault is not null
+            ? PostgreSqlRenderer.Instance.ColumnDefaultOf(column)
             : null;
 
     private static bool IsRetyped(ColumnPair pair) =>

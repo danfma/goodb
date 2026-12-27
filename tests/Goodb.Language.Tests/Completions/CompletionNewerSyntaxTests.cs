@@ -286,4 +286,23 @@ public sealed class CompletionNewerSyntaxTests
 
     private static IReadOnlyList<string> Query(string body) =>
         Asked.Labels(Shop + "query q() { " + body + " }");
+
+    // A default calls a function of the module of its entity, whichever file declares it (066).
+    [Test]
+    public async Task A_default_is_offered_the_functions_of_its_module()
+    {
+        const string product = "module shop;\nentity Product { id: Uuid @primary @default(|); }";
+
+        var ofTheModule = Asked.Labels(
+            product,
+            "module shop;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+        );
+        var ofAnother = Asked.Labels(
+            product,
+            "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+        );
+
+        await Assert.That(ofTheModule).Contains("new_id").And.Contains("std::now");
+        await Assert.That(ofAnother).DoesNotContain("new_id").And.DoesNotContain("audit::new_id");
+    }
 }

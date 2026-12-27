@@ -69,7 +69,8 @@ internal static class DatabaseLowering
                     schema,
                     convention,
                     targets,
-                    module.Sessions
+                    module.Sessions,
+                    new DeclaredFunctions(module.ModuleName, module.ModuleFunctions)
                 ) with
                 {
                     Entity = $"{module.ModuleName}.{entity.Name}",

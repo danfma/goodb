@@ -154,10 +154,10 @@ internal sealed class RequireColumn : ColumnChange
 internal sealed class MakeColumnOptional(TableRef table, string column)
     : ColumnChange(table, column);
 
-/// <summary>Gives a column a default of the session, or takes it away (041).</summary>
-internal sealed class ChangeSessionDefault : ColumnChange
+/// <summary>Gives a column a default of the session (041) or of a function (066), or takes it away.</summary>
+internal sealed class ChangeStandingDefault : ColumnChange
 {
-    public ChangeSessionDefault(TableRef table, ColumnDef after)
+    public ChangeStandingDefault(TableRef table, ColumnDef after)
         : base(table, after.Name) => Definition = after;
 
     public ColumnDef Definition { get; }

@@ -32,24 +32,23 @@ internal static class SchemaReader
     {
         var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
 
-        return
-        [
-            .. files.Select(
-                (x, i) =>
-                {
-                    var schema = ReadBesideUnits(x.Path, x.Text, convention, names.Files[i]);
-                    var lexical = LexicalProblems.Of(x.Path, x.Text);
+        var read = files.Select(
+            (x, i) =>
+            {
+                var schema = ReadBesideUnits(x.Path, x.Text, convention, names.Files[i]);
+                var lexical = LexicalProblems.Of(x.Path, x.Text);
 
-                    return schema with
-                    {
-                        Diagnostics = new EquatableArray<DiagnosticInfo>([
-                            .. lexical,
-                            .. schema.Diagnostics,
-                        ]),
-                    };
-                }
-            ),
-        ];
+                return schema with
+                {
+                    Diagnostics = new EquatableArray<DiagnosticInfo>([
+                        .. lexical,
+                        .. schema.Diagnostics,
+                    ]),
+                };
+            }
+        );
+
+        return ModuleFunctions.Shared(read);
     }
 
     /// <summary>
@@ -69,6 +68,8 @@ internal static class SchemaReader
                         convention
                     )
                 )
+                // Said here, as a function of another file of the module is known once every file is read (066).
+                .Concat(ModuleFunctions.Problems(schema))
                 // Warnings, which are not among those of the model: any of them would leave it unread.
                 .Concat(
                     PolicyWarnings.Problems(

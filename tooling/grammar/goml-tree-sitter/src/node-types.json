@@ -474,6 +474,21 @@
     }
   },
   {
+    "type": "declare_function",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "function_definition",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "declare_session",
     "named": true,
     "fields": {
@@ -536,11 +551,19 @@
           "named": true
         },
         {
+          "type": "declare_function",
+          "named": true
+        },
+        {
           "type": "declare_session",
           "named": true
         },
         {
           "type": "disposal_statement",
+          "named": true
+        },
+        {
+          "type": "drop_function",
           "named": true
         },
         {
@@ -609,6 +632,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "drop_function",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -820,6 +859,100 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "function_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "function_parameter",
+          "named": true
+        },
+        {
+          "type": "function_target",
+          "named": true
+        },
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "function_parameter",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "function_target",
+    "named": true,
+    "fields": {
+      "database": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -1338,6 +1471,10 @@
           "named": true
         },
         {
+          "type": "declare_function",
+          "named": true
+        },
+        {
           "type": "declare_session",
           "named": true
         },
@@ -1347,6 +1484,10 @@
         },
         {
           "type": "disposal_statement",
+          "named": true
+        },
+        {
+          "type": "drop_function",
           "named": true
         },
         {
@@ -1772,6 +1913,10 @@
   },
   {
     "type": "false",
+    "named": false
+  },
+  {
+    "type": "function",
     "named": false
   },
   {

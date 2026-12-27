@@ -23,13 +23,14 @@ internal static class TableLowering
         string schema,
         NamingConvention convention,
         ReferenceTargets targets,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        DeclaredFunctions functions
     )
     {
         var tableRef = EntityTables.Of(entity, schema, convention);
 
         var ddlColumns = entity
-            .Properties.Select(p => ValueColumn(p, convention, sessions))
+            .Properties.Select(p => ValueColumn(p, convention, sessions, functions))
             .ToList();
 
         var references = EntityColumns
@@ -422,7 +423,8 @@ internal static class TableLowering
     private static ColumnDef ValueColumn(
         PropertyModel p,
         NamingConvention convention,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        DeclaredFunctions functions
     )
     {
         return new ColumnDef(
@@ -436,6 +438,7 @@ internal static class TableLowering
         {
             IsGenerated = p.IsGenerated,
             SessionDefault = SessionDefaultOf(p, sessions),
+            CallDefault = functions.CallOf(p),
             ColumnType = p.ColumnType,
         };
     }

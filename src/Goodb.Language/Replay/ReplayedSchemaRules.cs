@@ -222,6 +222,8 @@ internal sealed class ReplayedSchemaRules
         var targets = Targets(entity).Where(x => x != entity).ToList();
         var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
         var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
+        RefuseCalls(migration, entity);
+
         var sessions = entity.Module.SessionValues;
 
         var problems = DeclarationRules.ProblemsOf(
@@ -342,6 +344,26 @@ internal sealed class ReplayedSchemaRules
         }
     }
 
+    // A default calls a function that the module has at this point of the files (066), that of a column that stays
+    // included.
+    private void RefuseCalls(ReplayedMigration migration, ReplayedEntity entity)
+    {
+        var kept = _database.ColumnsOf(entity).Select(x => x.AsMember());
+
+        foreach (var member in entity.Model.Properties.Concat(kept))
+        {
+            var call = DefaultCall.Of(member, entity.Module.Name, entity.Module.Functions);
+
+            if (call.Problem is { } problem)
+            {
+                migration.Refuse(
+                    Latest(entity, entity),
+                    $"{entity.Name}.{member.Name}: {problem}."
+                );
+            }
+        }
+    }
+
     private Ir.CreateTableStatement TableOf(ReplayedEntity entity)
     {
         var declared = Targets(entity)
@@ -355,7 +377,8 @@ internal sealed class ReplayedSchemaRules
             _database.SchemaOf(entity.Module),
             _database.Convention,
             ReferenceTargets.Of(declared),
-            entity.Module.SessionValues
+            entity.Module.SessionValues,
+            new DeclaredFunctions(entity.Module.Name, entity.Module.Functions)
         );
     }
 

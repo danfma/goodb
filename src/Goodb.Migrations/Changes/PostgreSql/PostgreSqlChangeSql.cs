@@ -142,7 +142,7 @@ internal static class PostgreSqlChangeSql
                     source
                 ),
             ],
-            ChangeSessionDefault x => [One(StandingDefault(alterColumn, x.Definition), source)],
+            ChangeStandingDefault x => [One(StandingDefault(alterColumn, x.Definition), source)],
             RequireColumn x => Require(x, source),
             FillColumn x => [Fill(change, x.ExistingRows, source)],
             MakeColumnOptional => [One($"{alterColumn} DROP NOT NULL", source)],
@@ -161,15 +161,22 @@ internal static class PostgreSqlChangeSql
             {
                 Default = change.ExistingRows,
                 SessionDefault = null,
+                CallDefault = null,
             };
 
-        var refusal = definition is { NotNull: true, Default: null }
-            ? new RowsThatRefuse(
-                "23502",
-                $"{table} has rows, and they have no value for {Renderer.Quote(change.Column)}.",
-                $"SELECT * FROM {table};"
+        // A default of a session value has none here: 'apply' sets no value of the session.
+        var refusal =
+            definition.NotNull
+            && (
+                definition.SessionDefault is not null
+                || Renderer.ColumnDefaultOf(definition) is null
             )
-            : null;
+                ? new RowsThatRefuse(
+                    "23502",
+                    $"{table} has rows, and they have no value for {Renderer.Quote(change.Column)}.",
+                    $"SELECT * FROM {table};"
+                )
+                : null;
 
         yield return new ChangeSql(
             $"ALTER TABLE {table} ADD COLUMN {Renderer.ColumnDefinition(definition, tableKey: null)}",

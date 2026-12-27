@@ -41,13 +41,17 @@ internal sealed record ColumnDef(
     /// <summary>The session value that the column takes when an insert names none, where a database has one (041).</summary>
     public SessionExpr? SessionDefault { get; init; }
 
+    /// <summary>The function of the database that gives the column of a row that names no value (066).</summary>
+    public DatabaseCallExpr? CallDefault { get; init; }
+
     /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
     public StoredType Stored => new(DslType, ColumnType);
 
     /// <summary>Whether the database has a value for a row that gives none, of the schema or of the session.</summary>
-    public bool HasDefault => Default is not null || SessionDefault is not null;
+    public bool HasDefault =>
+        Default is not null || SessionDefault is not null || CallDefault is not null;
 }
 
 /// <summary>

@@ -104,6 +104,9 @@ internal sealed record MemberShape(
     /// <summary>The session value that gives the column its default (041), or none.</summary>
     public string? SessionDefault { get; init; }
 
+    /// <summary>The call of its <c>@default</c> (066), as it is written in one way, or null.</summary>
+    public string? CallDefault { get; init; }
+
     public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
 }
 

@@ -131,7 +131,8 @@ internal static class SchemaItems
         {
             return SessionItems
                 .Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
-                .Prepend(FunctionItems.LibraryCall());
+                .Prepend(FunctionItems.LibraryCall())
+                .Concat(FunctionItems.Functions(subject.Module, subject));
         }
 
         if (

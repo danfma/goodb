@@ -1,0 +1,75 @@
+# Feature 066: defaults that a function of the database gives. PostgreSQL has each of them; SQLite has 'abs', and the
+# tests register the others.
+module calls;
+
+function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id";
+function repeated(value: String, times: Int): String = postgres::"pg_catalog.repeat", sqlite::"calls_repeated";
+function magnitude(value: Short): Short = postgres::"pg_catalog.abs", sqlite::"abs";
+function positive(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs";
+
+@primary(tenant_id, id)
+entity School {
+  tenant_id: Int;
+  id: Int;
+}
+
+entity Product {
+  id: Uuid @primary @default(new_id());
+  token: Uuid @default(new_id());
+  code: String @default(repeated("ab", 3));
+  rank: Short @default(magnitude(-5));
+  name: String;
+}
+
+entity Note {
+  id: Uuid @primary @default(new_id());
+  product: Product;
+  text: String;
+}
+
+entity Enrollment {
+  id: Int @primary;
+  tenant_id: Int @default(positive(-7));
+  school: School(tenant_id: tenant_id);
+}
+
+mutation add_school(tenant_id: Int, id: Int) {
+  insert School s {
+    s.tenant_id = tenant_id
+    s.id = id
+  }
+}
+
+mutation add_product(name: String) {
+  insert Product p {
+    p.name = name
+  }
+}
+
+mutation add_coded_product(id: Uuid, code: String, name: String) {
+  insert Product p {
+    p.id = id
+    p.code = code
+    p.name = name
+  }
+}
+
+mutation add_noted_product(name: String, text: String) {
+  with product = (insert Product p { p.name = name })
+  insert Note n {
+    n.product = product
+    n.text = text
+  }
+}
+
+mutation enroll(id: Int, school: School) {
+  insert Enrollment e {
+    e.id = id
+    e.school = school
+  }
+}
+
+query notes() {
+  from n in Note
+  select { n.text, name = n.product.name }
+}

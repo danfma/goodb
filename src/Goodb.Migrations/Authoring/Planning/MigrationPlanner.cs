@@ -145,6 +145,7 @@ internal sealed class MigrationPlanner
         }
 
         WriteSessions();
+        WriteFunctions();
 
         var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
 
@@ -166,6 +167,29 @@ internal sealed class MigrationPlanner
             );
 
             foreach (var line in lines.To(module.Sessions))
+            {
+                _migration.Add(module.Name, line);
+            }
+        }
+    }
+
+    // Before the entities, whose defaults call them.
+    private void WriteFunctions()
+    {
+        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        {
+            var lines = new FunctionLines(
+                _replayed.FunctionsOf(module.Name),
+                x => _replayed.Calls(module.Name, x)
+            );
+
+            var called = module
+                .Entities.SelectMany(x => x.Model.Properties)
+                .Select(x => x.Default?.Call?.Name)
+                .OfType<string>()
+                .ToHashSet();
+
+            foreach (var line in lines.To(module.Functions, called))
             {
                 _migration.Add(module.Name, line);
             }

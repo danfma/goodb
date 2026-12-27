@@ -30,7 +30,7 @@ entity Product { id: Uuid @primary @default(uuidv7()); code: String @default(nex
 
 Goodb has no function of its own that makes a value in C#. A value made in C# is passed by the application.
 
-- The function is one that the **module of the entity** declares (042). Its arguments are literals: a text, a number,
+- The function is one that the **module of the entity** declares (042), written without `module::`. Its arguments are literals: a text, a number,
   `true` or `false` (`ORM525` for anything else). Its result is the type of the member, and a result that may be NULL
   goes on an optional member alone. What does not fit is `ORM156`.
 - It may be on the only member of a primary key, unlike a literal. A part of a key of several members takes none.
@@ -57,8 +57,12 @@ alter function uuidv7(): Uuid = postgres::"public.uuidv7";
 drop function uuidv7;
 ```
 
-- `create` writes `create function` before what reads it, and `alter function` when the declaration of one that is read
-  changes. A function that nothing reads any more stays declared; `drop function` is written by hand.
+- `create` writes `create function` before the first default that calls it, and `alter function` when the declaration
+  changes. It removes none by itself: one that the schema no longer declares is a `drop function` in a comment, and a
+  new signature of one that a default calls is a comment too.
 - A default that calls a function which no statement declared is refused, and so is `drop function` of one that is read.
-- The function has to be in the database when the column is made. A `database { up sql … }` statement written before the
-  column may create it.
+- The function has to be in the database when the column is made. A `postgres::sql { … }` block written before the
+  statement that uses it may create it.
+- A required member with such a default goes to a table with rows without a `todo`, and each row gets its own call.
+  SQLite rebuilds the table, and `apply` has no function of the application: one that SQLite has not stops the migration
+  when there are rows.

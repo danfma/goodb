@@ -496,13 +496,18 @@ internal static class DeclarationAnnotations
     /// <summary>The value that <c>@default</c> takes, and the <c>=</c> of a migration.</summary>
     public static MemberDefault DefaultOf(AnnotationArgument argument, LocationInfo location) =>
         new(
-            TextLiteral.DecodeSchema(argument.Value),
+            // A call is written already as GoodbQL writes it.
+            argument.Call
+                is null
+                ? TextLiteral.DecodeSchema(argument.Value)
+                : argument.Value,
             argument.Kind == TokenKind.String,
             argument.Kind == TokenKind.DoubleColon && argument.Value == NativeFunction.Now.Call,
             location
         )
         {
             Session = SessionNameOf(argument),
+            Call = argument.Call,
         };
 
     private static string? SessionNameOf(AnnotationArgument argument) =>

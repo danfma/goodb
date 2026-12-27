@@ -48,6 +48,54 @@ internal static class SchemaFill
         ];
 
     /// <summary>
+    /// The calls of the functions of the database that an insert writes for the members that it leaves out (066). A
+    /// statement calls its function itself, so a column that has no default is filled all the same.
+    /// </summary>
+    public static List<SqlAssignment> OfCalls(
+        InsertOmissions omitted,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        UnitScope scope
+    ) =>
+        [
+            .. omitted
+                .BySchema.Where(x => x.Default?.Call is not null)
+                .Select(x => Called(x, root, entities, convention, scope))
+                .OfType<SqlAssignment>(),
+        ];
+
+    // None where the declaration is broken: the unit is then left out, and what is wrong is said of the schema.
+    private static SqlAssignment? Called(
+        PropertyModel member,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        UnitScope scope
+    )
+    {
+        var written = member.Default!.Call!;
+
+        if (
+            entities.Functions.Find(root.Module, written.Name) is not { } function
+            || new DeclaredFunctions(root.Module, [function]).CallOf(member) is not { } call
+        )
+        {
+            scope.Unit.Called.AddRefused();
+
+            return null;
+        }
+
+        // A unit that would call a function which its database has no name for throws there.
+        scope.Unit.Called.Add(call.Function, written.Written);
+
+        return new SqlAssignment(
+            EntityColumns.ValueColumn(member, convention),
+            new ComputedValue(call) { Cast = ColumnCast.Of(member.Stored) }
+        );
+    }
+
+    /// <summary>
     /// The positions an insert computes, for the members that it leaves out (034), from the owner that
     /// <paramref name="written"/> gives the row.
     /// </summary>
