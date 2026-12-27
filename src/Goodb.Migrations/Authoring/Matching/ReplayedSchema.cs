@@ -64,7 +64,7 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             )
             .Concat(state.Columns.Select(x => (Owner: x.Module, x.Default)))
             .Any(x =>
-                x.Default?.Function == function && (x.Default.Call!.Library ?? x.Owner) == module
+                x.Default?.Function == function && x.Default.FunctionModule(x.Owner) == module
             );
 
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>

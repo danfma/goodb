@@ -23,10 +23,10 @@ internal static class DefaultCallModules
 
     /// <summary>The value as an entity of <paramref name="module"/> writes it.</summary>
     public static PropertyModel SeenFrom(PropertyModel property, string module) =>
-        property.Default is { Call: { UsesColons: false } call } value && call.Library == module
+        property.Default is { } value
             ? property with
             {
-                Default = value.Naming(null),
+                Default = value.SeenFrom(module),
             }
             : property;
 }

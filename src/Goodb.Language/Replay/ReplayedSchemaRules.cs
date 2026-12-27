@@ -353,7 +353,7 @@ internal sealed class ReplayedSchemaRules
         {
             var call = DefaultCall.Of(member, _database.FunctionsSeenBy(entity.Module));
 
-            if (call.Problem is { } problem)
+            if ((call.Problem ?? OfKeptModule(entity, member)) is { } problem)
             {
                 migration.Refuse(
                     Latest(entity, entity),
@@ -361,6 +361,21 @@ internal sealed class ReplayedSchemaRules
                 );
             }
         }
+    }
+
+    // What a live entity calls stays in the schema: a kept module serves kept tables alone (072).
+    private string? OfKeptModule(ReplayedEntity entity, PropertyModel member)
+    {
+        if (entity.IsKept || member.Default is not { Call: not null } value)
+        {
+            return null;
+        }
+
+        var module = value.FunctionModule(entity.Module.Name);
+
+        return _database.Module(module)?.KeptSince is null
+            ? null
+            : $"module '{module}' is kept; restore it first";
     }
 
     private Ir.CreateTableStatement TableOf(ReplayedEntity entity)

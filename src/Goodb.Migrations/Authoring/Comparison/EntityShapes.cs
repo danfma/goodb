@@ -6,7 +6,6 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -98,7 +97,7 @@ internal static class EntityShapes
         {
             SessionDefault = property?.Default?.Session,
             CallDefault = property?.Default is { Call: not null }
-                ? DefaultCallModules.SeenFrom(property, module).Default!.Text
+                ? property.Default.SeenFrom(module).Text
                 : null,
             ColumnType = property?.ColumnType,
             Parts = isOfSeveral

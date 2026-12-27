@@ -117,7 +117,7 @@ internal static class FunctionStatements
                 .FilledMembersOf(entity)
                 .Where(x =>
                     x.Default?.Function == function
-                    && (x.Default.Call!.Library ?? entity.Module.Name) == module.Name
+                    && x.Default.FunctionModule(entity.Module.Name) == module.Name
                 );
 
             // An entity of another module is named with it.

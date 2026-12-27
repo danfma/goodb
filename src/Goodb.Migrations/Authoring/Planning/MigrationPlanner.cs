@@ -139,14 +139,14 @@ internal sealed class MigrationPlanner
 
     private void WriteModules()
     {
-        var called = _project.CalledFunctions;
+        var called = _project.FunctionsCalledByDefaults;
 
         // A module that declares nothing but functions that others call has its statements too (072).
-        foreach (
-            var module in _project.Modules.Where(x =>
-                x.Entities.Count > 0 || called.Any(y => y.Module == x.Name)
-            )
-        )
+        var written = _project
+            .Modules.Where(x => x.Entities.Count > 0 || called.Any(y => y.Module == x.Name))
+            .ToList();
+
+        foreach (var module in written)
         {
             if (_replayed.Live.Module(module.Name) is null)
             {
@@ -155,7 +155,7 @@ internal sealed class MigrationPlanner
         }
 
         WriteSessions();
-        WriteFunctions(called);
+        WriteFunctions(called, [.. _project.Modules.Where(x => written.Contains(x) || IsLive(x))]);
 
         var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
 
@@ -183,10 +183,16 @@ internal sealed class MigrationPlanner
         }
     }
 
+    // A kept module that the plan does not restore takes no statement.
+    private bool IsLive(ModuleShape module) => _replayed.Live.Module(module.Name) is not null;
+
     // Before the entities of every module, whose defaults call them.
-    private void WriteFunctions(IReadOnlyCollection<(string Module, string Name)> called)
+    private void WriteFunctions(
+        IReadOnlyCollection<(string Module, string Name)> called,
+        IReadOnlyList<ModuleShape> modules
+    )
     {
-        foreach (var module in _project.Modules)
+        foreach (var module in modules)
         {
             var lines = new FunctionLines(
                 _replayed.FunctionsOf(module.Name),

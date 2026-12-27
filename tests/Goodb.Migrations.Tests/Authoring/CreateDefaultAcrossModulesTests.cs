@@ -114,6 +114,41 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             .WithMessageContaining($"'m.Seat' still calls '{of}.today' in a default.");
     }
 
+    // Nothing calls it, so the module stays kept and nothing is written of its function.
+    [Test]
+    public async Task A_kept_module_that_nothing_calls_has_no_statement()
+    {
+        var kept =
+            $"create module {of};\nmodule {of};\n"
+            + $"create function today(): Date = \"public.today\";\nkeep module {of};";
+
+        var text = Created(
+            [kept],
+            $"module {of};\nfunction today(): Date = \"public.later\";",
+            "module m;\nentity Seat { id: Int @primary; }"
+        );
+
+        await Assert.That(text).DoesNotContain("today");
+    }
+
+    [Test]
+    public async Task A_live_entity_does_not_call_a_function_of_a_kept_module()
+    {
+        var kept =
+            $"create module {of};\nmodule {of};\n"
+            + $"create function today(): Date = \"public.today\";\nkeep module {of};";
+
+        await Assert
+            .That(() =>
+                Replayed(
+                    kept,
+                    $"create module m;\ncreate entity Seat {{ id: Int @primary; at: Date @default({of}.today()); }}"
+                )
+            )
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining($"module '{of}' is kept");
+    }
+
     [Test]
     public async Task A_new_signature_is_held_to_the_callers_of_every_module()
     {

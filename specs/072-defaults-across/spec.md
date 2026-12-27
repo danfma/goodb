@@ -29,7 +29,8 @@ entity Menu extending platform.Identified { name: String; }
    and `@default(new_id())` for one of its own, as before: files that exist replay to what they did, with the same
    `migrations.lock`. `create function` comes before what calls it, whatever the order of the modules. `alter function`,
    `drop function` and `drop module` see the callers of every module, `keep module` is refused while a live entity of
-   another module calls one of its functions, and `rename module` changes the calls.
+   another module calls one of its functions, a live entity does not call a function of a kept module, and
+   `rename module` changes the calls.
 5. Renaming a module without changing its functions gives no migration of the defaults beyond the rename.
 
 The physical `DEFAULT` of a column is the same text as before.

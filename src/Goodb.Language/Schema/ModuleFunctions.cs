@@ -38,22 +38,23 @@ internal static class ModuleFunctions
             .SelectMany(x => x.ModuleFunctions.Select(f => (x.ModuleName, Function: f)))
             .ToLookup(x => (x.ModuleName, x.Function.Name), x => x.Function);
 
-        return [.. files.Select(x => x with { CalledFunctions = CalledBy(x, declared) })];
+        return [.. files.Select(x => x with { FunctionsOfOtherModules = CalledBy(x, declared) })];
     }
 
-    private static EquatableArray<CalledFunction> CalledBy(
+    private static EquatableArray<FunctionOfModule> CalledBy(
         SchemaModel file,
         ILookup<(string, string), DatabaseFunction> declared
     ) =>
         new([
             .. file
-                .Entities.Concat(file.Reached)
-                .SelectMany(x => x.Properties)
+                .Entities.SelectMany(x => x.Properties)
                 .Select(x => x.Default?.Call)
                 .Where(x => x?.Library is { } module && module != file.ModuleName)
                 .Select(x => (Module: x!.Library!, x.Name))
                 .Distinct()
-                .SelectMany(x => declared[x].Take(1).Select(f => new CalledFunction(x.Module, f))),
+                .SelectMany(x =>
+                    declared[x].Take(1).Select(f => new FunctionOfModule(x.Module, f))
+                ),
         ]);
 
     // Without their places, which no rule of a default asks for: a line moved in the file that declares a function then

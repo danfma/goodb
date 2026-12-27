@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
@@ -18,14 +17,14 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
     /// <summary>The functions that a default of an entity calls, each with its module (072).</summary>
-    public IReadOnlyCollection<(string Module, string Name)> CalledFunctions =>
+    public IReadOnlyCollection<(string Module, string Name)> FunctionsCalledByDefaults =>
         Modules
             .SelectMany(module =>
                 module
                     .Entities.SelectMany(x => x.Model.Properties)
-                    .Select(x => x.Default?.Call)
-                    .OfType<FunctionExpression>()
-                    .Select(x => (x.Library ?? module.Name, x.Name))
+                    .Select(x => x.Default)
+                    .Where(x => x?.Call is not null)
+                    .Select(x => (x!.FunctionModule(module.Name), x.Function!))
             )
             .ToHashSet();
 

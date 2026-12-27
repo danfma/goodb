@@ -28,7 +28,7 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
             return None;
         }
 
-        var module = call.Library ?? functions.Module;
+        var module = member.Default.FunctionModule(functions.Module);
         var declared = functions.Find(module, call.Name);
 
         // The clock is asked for as a function of a database would be.

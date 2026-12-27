@@ -172,8 +172,6 @@ internal sealed class ReplayedDatabase
     {
         foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
         {
-            var written = entity.Module == module ? null : module.Name;
-
             if (!entity.Model.Properties.Any(x => Calls(x.Default, old)))
             {
                 continue;
@@ -183,7 +181,13 @@ internal sealed class ReplayedDatabase
             {
                 Properties = new EquatableArray<PropertyModel>([
                     .. entity.Model.Properties.Select(x =>
-                        Calls(x.Default, old) ? x with { Default = x.Default!.Naming(written) } : x
+                        Calls(x.Default, old)
+                            ? x with
+                            {
+                                Default = x.Default!.Naming(module.Name)
+                                    .SeenFrom(entity.Module.Name),
+                            }
+                            : x
                     ),
                 ]),
             };
@@ -196,7 +200,7 @@ internal sealed class ReplayedDatabase
             Calls(x.Default, old)
                 ? x with
                 {
-                    Default = x.Default!.Naming(x.Module == module.Name ? null : module.Name),
+                    Default = x.Default!.Naming(module.Name).SeenFrom(x.Module),
                 }
                 : null
         );

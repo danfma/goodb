@@ -33,10 +33,10 @@ internal sealed record SchemaModel(
     public EquatableArray<DatabaseFunction> ModuleFunctions { get; init; } = new([]);
 
     /// <summary>
-    /// The functions of other modules that a <c>@default</c> of an entity of the file, or of one that it reaches, calls
+    /// The functions of other modules that a <c>@default</c> of an entity of the file calls
     /// (072), each with its module; given as <see cref="ModuleFunctions"/> is.
     /// </summary>
-    public EquatableArray<CalledFunction> CalledFunctions { get; init; } = new([]);
+    public EquatableArray<FunctionOfModule> FunctionsOfOtherModules { get; init; } = new([]);
 
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
@@ -287,6 +287,13 @@ internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, Loc
 
     /// <summary>The name of the function that <see cref="Call"/> calls, or null.</summary>
     public string? Function => Call?.Name;
+
+    /// <summary>The module of the function of <see cref="Call"/>, in an entity of <paramref name="module"/> (072).</summary>
+    public string FunctionModule(string module) => Call?.Library ?? module;
+
+    /// <summary>This value as an entity of <paramref name="module"/> writes it: its own module is not named.</summary>
+    public MemberDefault SeenFrom(string module) =>
+        Call is { UsesColons: false } call && call.Library == module ? Naming(null) : this;
 
     /// <summary>This call with the module of its function written before it, or with none; any other value as it is.</summary>
     public MemberDefault Naming(string? module)
