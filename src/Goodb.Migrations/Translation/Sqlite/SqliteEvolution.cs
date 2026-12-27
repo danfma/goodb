@@ -83,11 +83,13 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
     public void TakeAsMade(SchemaState state, IReadOnlyList<PhysicalTable> tables)
     {
+        var before = _tables.ToDictionary(x => x.Key, x => x.Value);
         _tables.Clear();
 
         foreach (var table in tables.Where(x => x.Columns.Count > 0))
         {
-            _tables[table.Id] = SqliteShape.Of(table);
+            before.TryGetValue(table.Id, out var was);
+            _tables[table.Id] = SqliteShape.Made(table, was);
         }
     }
 

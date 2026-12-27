@@ -16,6 +16,23 @@ internal sealed record SqliteShape(PhysicalTable Table, IReadOnlyList<PhysicalFo
     public static SqliteShape Of(PhysicalTable table) =>
         new(table, [.. table.ForeignKeys, .. table.AwaitedForeignKeys]);
 
+    /// <summary>
+    /// As the SQL of a person leaves it. A key whose target comes later is there only when the table had it already: the
+    /// one of a reference that is new is made when its target is.
+    /// </summary>
+    /// <param name="table">The table afterwards.</param>
+    /// <param name="was">As it was, or null when it is new.</param>
+    public static SqliteShape Made(PhysicalTable table, SqliteShape? was) =>
+        new(
+            table,
+            [
+                .. table.ForeignKeys,
+                .. table.AwaitedForeignKeys.Where(x =>
+                    was?.Keys.Any(y => y.Member == x.Member && y.TargetId == x.TargetId) == true
+                ),
+            ]
+        );
+
     public CreateTableStatement Statement
     {
         get

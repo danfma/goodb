@@ -551,4 +551,18 @@ public sealed class KeepRestoreDropTests
 
         await Assert.That(said).IsEmpty();
     }
+
+    // 049: the table is of another project, which may do what it wants with the column.
+    [Test]
+    public async Task What_was_kept_of_an_entity_that_becomes_external_is_forgotten()
+    {
+        var state = Replayed.State(
+            "create module shop; create entity Customer { id: Int @primary; mail: String @unique; }",
+            "module shop; alter entity Customer { keep mail; }",
+            "module shop; external entity Customer { id: Int @primary; address: String @column(\"mail\"); }",
+            "module shop; adopt entity Customer { id: Int @primary; address: String @column(\"mail\"); }"
+        );
+
+        await Assert.That(state.Columns).IsEmpty();
+    }
 }

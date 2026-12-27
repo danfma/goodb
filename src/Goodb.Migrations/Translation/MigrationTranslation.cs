@@ -68,7 +68,7 @@ internal sealed class MigrationTranslation
             if (units[i].IsRun)
             {
                 PutOff(migration);
-                Run(migration, units[i], TablesAfter(units, i));
+                Run(migration, units, i);
             }
             else if (units[i].Statement is ExtensionStatement extension)
             {
@@ -187,8 +187,10 @@ internal sealed class MigrationTranslation
         _tables = after;
     }
 
-    private void Run(Translating migration, ReplayUnit unit, IReadOnlyList<PhysicalTable> after)
+    private void Run(Translating migration, List<ReplayUnit> units, int at)
     {
+        var unit = units[at];
+
         switch (unit.Steps[0])
         {
             case DataStep data:
@@ -203,7 +205,7 @@ internal sealed class MigrationTranslation
                 migration.Add(sql, _tables);
                 break;
             case { Statement: Declare declare }:
-                Declared(migration, unit, declare, after);
+                Declared(migration, unit, declare, TablesAfter(units, at));
                 break;
             case { Statement: Todo }:
                 break;

@@ -119,6 +119,15 @@ internal static class EntityStatements
         var model = WithoutRepeatedTargets(migration, Declared(migration, statement));
         database.Replace(entity, model, database.Touch(statement.Location));
 
+        // Its table is of another project, and so are the columns that were kept of it.
+        if (statement.Origin == EntityOrigin.External)
+        {
+            foreach (var member in entity.KeptMembers.Keys.ToList())
+            {
+                database.RemoveColumn(entity, member, database.Touch(statement.Location));
+            }
+        }
+
         foreach (var member in statement.Members.Where(x => model.Has(x.Name)))
         {
             entity.Traces[member.Name] = migration.Trace(statement.Location, "declared");
