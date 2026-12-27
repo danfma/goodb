@@ -1,0 +1,130 @@
+# The second half of 045 beside the features that it did not meet when it was written: column types (044), policies (041),
+# items of maps and collections read from an entity (047), missing values (052) and Bytes (054).
+module registry;
+
+scalar TenantId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
+scalar AccountId extending Uuid @postgres::column_type("varchar(36)") @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
+scalar Address extending String @postgres::column_type("varchar(80)") @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
+scalar FolderId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter");
+scalar Slot extending Uuid @postgres::column_type("varchar(36)");
+scalar Title extending String @max_length(20);
+scalar Print extending Bytes;
+
+session tenant: TenantId;
+
+entity Account { id: AccountId @primary; label: String; }
+entity Mailbox { id: Address @primary; label: String; }
+entity Locker { id: Slot @primary; label: String; }
+
+entity Entry {
+  id: FolderId @primary @generated;
+  account: Account;
+  mailbox: Mailbox?;
+  locker: Locker?;
+  print: Print?;
+}
+
+@postgres::policy(tenant == session::tenant)
+entity Folder {
+  id: FolderId @primary @generated;
+  tenant: TenantId @default(session::tenant);
+  name: String;
+  account: Account?;
+  documents: Map<String, Document>(key: title);
+  titles: Set<String>(from: Document, value: title);
+}
+
+# No policy here: a reference between two policed entities has to share the tenant in a composite key, which no
+# generated key can be a part of.
+@unique(folder, title)
+entity Document {
+  id: FolderId @primary @generated;
+  title: String;
+  folder: Folder;
+}
+
+mutation add_account(id: AccountId, label: String) { insert Account a { a.id = id a.label = label } }
+
+mutation add_mailbox(id: Address, label: String) { insert Mailbox m { m.id = id m.label = label } }
+
+mutation add_locker(id: Slot, label: String) { insert Locker l { l.id = id l.label = label } }
+
+mutation add_entry(account: AccountId, mailbox: Address, locker: Slot, print: Print) {
+  insert Entry e {
+    e.account = account
+    e.mailbox = mailbox
+    e.locker = locker
+    e.print = print
+  } returning e
+}
+
+mutation add_bare_entry(account: AccountId) { insert Entry e { e.account = account } returning e }
+
+mutation file_entry(id: FolderId, mailbox: Address) {
+  update Entry e where e.id == id set { e.mailbox = mailbox } returning e
+}
+
+query entries_of(account: AccountId) { from e in Entry where e.account == account order by e.id select e }
+
+query entries_of_base(account: Uuid) { from e in Entry where e.account == account order by e.id select e }
+
+query entries_outside(account: AccountId) { from e in Entry where e.account != account order by e.id select e }
+
+query entries_in_mailbox(mailbox: optional Address) {
+  from e in Entry
+  where e.mailbox == mailbox when mailbox
+  order by e.id
+  select e
+}
+
+query entries_in_locker(locker: Slot) { from e in Entry where e.locker == locker order by e.id select e }
+
+query entries_printed(print: Print) { from e in Entry where e.print == print order by e.id select e }
+
+query entries_printed_in(prints: List<Print>) { from e in Entry where e.print in prints order by e.id select e }
+
+mutation close_account(id: AccountId, label: String) {
+  with account = (update Account a where a.id == id set { a.label = label } returning a.id)
+  delete Entry e where e.account == account
+}
+
+mutation add_folder(name: String) { insert Folder f { f.name = name } returning f }
+
+mutation assign_folder(id: FolderId, account: AccountId) {
+  update Folder f where f.id == id set { f.account = account } returning f
+}
+
+query folders_of(account: AccountId) { from f in Folder where f.account == account order by f.id select f }
+
+mutation open_folder(name: String, title: Title) {
+  with folder = (insert Folder f { f.name = name } returning f.id)
+  insert Document d { d.folder = folder d.title = title } returning d
+}
+
+mutation add_document(folder: FolderId, title: Title) {
+  insert Document d { d.folder = folder d.title = title } returning d
+}
+
+mutation empty_folder(folder: FolderId) { delete Document d where d.folder == folder }
+
+query documents_of(folder: FolderId) { from d in Document where d.folder == folder order by d.id select d }
+
+query folder_contents(id: FolderId) {
+  from f in Folder
+  where f.id == id
+  select f { id, tenant, titles, documents: { id, title } }
+}
+
+query folder_document(id: FolderId, title: Title) {
+  from f in Folder
+  where f.id == id
+  select { id = f.id  document = f.documents[title] { id, title } }
+}
+
+# The item is a row once a 'let' names it, and its reference is compared with the key.
+query folders_holding(title: Title, folder: FolderId) {
+  from f in Folder
+  let d = f.documents[title]
+  where d?.folder == folder
+  select f
+}

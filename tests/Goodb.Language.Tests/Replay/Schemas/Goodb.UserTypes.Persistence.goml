@@ -48,3 +48,30 @@ create entity Upload {
   shelf: Shelf;
   replaced: Upload?;
 }
+
+create module registry;
+
+create session tenant: Uuid;
+
+create entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); label: String; }
+create entity Mailbox { id: String @primary @postgres::column_type("varchar(80)"); label: String; }
+create entity Locker { id: Uuid @primary @postgres::column_type("varchar(36)"); label: String; }
+
+create entity Entry {
+  id: Long @primary @generated;
+  account: Account;
+  mailbox: Mailbox?;
+  locker: Locker?;
+  print: Bytes?;
+}
+
+create @postgres::policy(tenant == session::tenant)
+entity Folder {
+  id: Long @primary @generated;
+  tenant: Uuid @default(session::tenant);
+  name: String;
+  account: Account?;
+}
+
+create @unique(folder, title)
+entity Document { id: Long @primary @generated; title: String; folder: Folder; }

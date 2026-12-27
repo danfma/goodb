@@ -21,6 +21,22 @@ public sealed class ParcelIdConverter : IDatabaseConverter<ParcelId, int>
     public static int ToDatabase(ParcelId value) => value.Value;
 }
 
+public readonly record struct ReceiptId
+{
+    private ReceiptId(long value) => Value = value;
+
+    public long Value { get; }
+
+    public static ReceiptId From(long value) => new(value);
+}
+
+public sealed class ReceiptIdConverter : IDatabaseConverter<ReceiptId, long>
+{
+    public static ReceiptId FromDatabase(long value) => ReceiptId.From(value);
+
+    public static long ToDatabase(ReceiptId value) => value.Value;
+}
+
 public sealed record Tracking(string Code) : IDatabaseConverter<Tracking, string>
 {
     public static Tracking FromDatabase(string value) => new(value);

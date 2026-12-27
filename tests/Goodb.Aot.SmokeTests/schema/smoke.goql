@@ -557,3 +557,17 @@ query lockers_locked(tenant: Int) {
   for no key update skip locked
   select l
 }
+
+# Feature 045: a key of a type of the user that the database fills, and a reference compared with such a key.
+scalar ReceiptId extending Long @csharp("Goodb.Aot.SmokeTests.ReceiptId", converter: "Goodb.Aot.SmokeTests.ReceiptIdConverter");
+
+entity Receipt {
+  id: ReceiptId @primary @generated;
+  parcel: Parcel;
+}
+
+mutation add_receipt(parcel: ParcelId) { insert Receipt r { r.parcel = parcel } returning r.id }
+
+query receipts_of(parcel: ParcelId) { from r in Receipt where r.parcel == parcel order by r.id select r }
+
+mutation drop_receipt(id: ReceiptId) { delete Receipt r where r.id == id }

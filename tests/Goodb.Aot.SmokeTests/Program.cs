@@ -143,6 +143,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         && Matches(provider, "bytes", await Files(session), "00FF00/- /- found:1 00FF00")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
         && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
+        && Matches(provider, "receipts", await Receipts(session), "True/1:True/1")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
         && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
@@ -738,6 +739,24 @@ static async Task<bool> HasParcels(ISession session, ParcelId[] ids)
     }
 
     return false;
+}
+
+// A key that the database fills, of a type of the user (045), returned, read by its reference and given back.
+static async Task<string> Receipts(ISession session)
+{
+    var parcel = ParcelId.From(1);
+    var key = await session.AddReceipt(parcel);
+    var found = new System.Collections.Generic.List<ReceiptId>();
+
+    await foreach (var receipt in session.ReceiptsOf(parcel))
+    {
+        found.Add(receipt.Id);
+    }
+
+    // A second run on the same database finds no receipt of the first, which was dropped.
+    var dropped = await session.DropReceipt(key);
+
+    return $"{key.Value > 0}/{found.Count}:{found.Contains(key)}/{dropped}";
 }
 
 // Calls of a function of the database in a query without 'from', read as a record.

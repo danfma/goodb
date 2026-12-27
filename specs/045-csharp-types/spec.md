@@ -64,6 +64,9 @@ public interface IDatabaseConverter<TValue, TDatabase>
   binding of the base of that key, as the foreign key of the row, without a join; also where the reference is a part of a
   composite reference. A reference that shares members of its row (040) is refused as before. A literal, another reference, ordering
   and `in` are `ORM065`, as before.
+  The reference of an item of a `Map` (047) is compared through a `let` that names the item (`d?.owner == owner`), not
+  straight off `map[key]?`, which reads values alone. A session value is no value of a caller: a policy compares it with a
+  reference, and a unit names the member.
 
 ## What is refused
 
