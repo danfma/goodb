@@ -50,7 +50,8 @@ internal static class FunctionStatements
         }
 
         // What calls it is held to the new declaration.
-        var problem = Readers(migration.Database, module, declared.Name)
+        var problem = migration
+            .Database.CallersOf(module, declared.Name)
             .Select(x =>
                 (x.Owner, DefaultCall.Of(x.Member, Declaring(x.Entity.Module, declared)).Problem)
             )
@@ -82,7 +83,7 @@ internal static class FunctionStatements
         }
 
         if (
-            Readers(migration.Database, module, statement.Name).FirstOrDefault() is
+            migration.Database.CallersOf(module, statement.Name).FirstOrDefault() is
             { Owner: { } reader }
         )
         {
@@ -97,37 +98,6 @@ internal static class FunctionStatements
         module.ForgetFunction(statement.Name);
 
         return true;
-    }
-
-    /// <summary>
-    /// The members of every module, and the columns that stay of members that left, whose default calls the function of
-    /// <paramref name="module"/> (072).
-    /// </summary>
-    public static IEnumerable<(string Owner, ReplayedEntity Entity, PropertyModel Member)> Readers(
-        ReplayedDatabase database,
-        ReplayedModule module,
-        string function
-    )
-    {
-        foreach (
-            var entity in database.Modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id)
-        )
-        {
-            var members = database
-                .FilledMembersOf(entity)
-                .Where(x =>
-                    x.Default?.Function == function
-                    && x.Default.FunctionModule(entity.Module.Name) == module.Name
-                );
-
-            // An entity of another module is named with it.
-            var owner = entity.Module == module ? entity.Name : entity.QualifiedName.ToString();
-
-            foreach (var member in members)
-            {
-                yield return (owner, entity, member);
-            }
-        }
     }
 
     // What the defaults of a module would call if the function were declared so.

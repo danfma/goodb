@@ -353,7 +353,7 @@ internal sealed class ReplayedSchemaRules
         {
             var call = DefaultCall.Of(member, _database.FunctionsSeenBy(entity.Module));
 
-            if ((call.Problem ?? OfKeptModule(entity, member)) is { } problem)
+            if ((call.Problem ?? KeptModuleProblem(entity, member)) is { } problem)
             {
                 migration.Refuse(
                     Latest(entity, entity),
@@ -364,7 +364,7 @@ internal sealed class ReplayedSchemaRules
     }
 
     // What a live entity calls stays in the schema: a kept module serves kept tables alone (072).
-    private string? OfKeptModule(ReplayedEntity entity, PropertyModel member)
+    private string? KeptModuleProblem(ReplayedEntity entity, PropertyModel member)
     {
         if (entity.IsKept || member.Default is not { Call: not null } value)
         {

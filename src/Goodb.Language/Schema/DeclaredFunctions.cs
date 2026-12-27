@@ -12,10 +12,14 @@ internal delegate DatabaseFunction? FunctionLookup(string module, string name);
 /// The functions of the database that the column defaults of a module call (066): its own, written without a module,
 /// and those of other modules (072).
 /// </summary>
-/// <param name="Module">The name of the module.</param>
-/// <param name="Find">The function that a module declares by a name, if any.</param>
-internal readonly record struct DeclaredFunctions(string Module, FunctionLookup Find)
+/// <param name="module">The name of the module.</param>
+/// <param name="find">The function that a module declares by a name, if any.</param>
+internal sealed class DeclaredFunctions(string module, FunctionLookup find)
 {
+    public string Module => module;
+
+    public FunctionLookup Find => find;
+
     /// <summary>The call that the <c>@default</c> of <paramref name="member"/> writes, or null.</summary>
     public DatabaseCallExpr? CallOf(PropertyModel member) => DefaultCall.Of(member, this).Sql;
 

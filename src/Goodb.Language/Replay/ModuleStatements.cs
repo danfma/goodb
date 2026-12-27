@@ -169,8 +169,8 @@ internal static class ModuleStatements
     {
         var called = module
             .Functions.SelectMany(x =>
-                FunctionStatements
-                    .Readers(migration.Database, module, x.Name)
+                migration
+                    .Database.CallersOf(module, x.Name)
                     .Where(r => r.Entity.Module != module && isAsked(r.Entity))
                     .Select(r => (r.Owner, Function: x.Name))
             )

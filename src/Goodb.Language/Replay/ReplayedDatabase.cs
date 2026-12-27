@@ -167,6 +167,33 @@ internal sealed class ReplayedDatabase
         FollowCalls(old, module);
     }
 
+    /// <summary>
+    /// The members of every module, and the columns that stay of members that left, whose default calls the function of
+    /// <paramref name="module"/> (072).
+    /// </summary>
+    public IEnumerable<(string Owner, ReplayedEntity Entity, PropertyModel Member)> CallersOf(
+        ReplayedModule module,
+        string function
+    )
+    {
+        foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
+        {
+            var members = FilledMembersOf(entity)
+                .Where(x =>
+                    x.Default?.Function == function
+                    && x.Default.FunctionModule(entity.Module.Name) == module.Name
+                );
+
+            // An entity of another module is named with it.
+            var owner = entity.Module == module ? entity.Name : entity.QualifiedName.ToString();
+
+            foreach (var member in members)
+            {
+                yield return (owner, entity, member);
+            }
+        }
+    }
+
     // The defaults that call a function of the module name it anew (072); those of its own entities name none.
     private void FollowCalls(string old, ReplayedModule module)
     {

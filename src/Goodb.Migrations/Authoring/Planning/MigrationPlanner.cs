@@ -142,8 +142,13 @@ internal sealed class MigrationPlanner
         var called = _project.FunctionsCalledByDefaults;
 
         // A module that declares nothing but functions that others call has its statements too (072).
+        var restored = ModulesToRestore();
         var written = _project
-            .Modules.Where(x => x.Entities.Count > 0 || called.Any(y => y.Module == x.Name))
+            .Modules.Where(x =>
+                x.Entities.Count > 0
+                || restored.Contains(x.Name)
+                || called.Any(y => y.Module == x.Name)
+            )
             .ToList();
 
         foreach (var module in written)
@@ -152,6 +157,12 @@ internal sealed class MigrationPlanner
             {
                 Introduce(module);
             }
+        }
+
+        // One that the schema declares no more comes back for the columns that call it (072).
+        foreach (var name in restored.Where(x => _project.Module(x) is null))
+        {
+            _migration.Add(Restoring(name));
         }
 
         WriteSessions();
@@ -164,6 +175,19 @@ internal sealed class MigrationPlanner
             _migration.Add(new ChangeLine(Moving(module)));
         }
     }
+
+    // A restored entity brings back defaults, and what they call has to be live (072).
+    private IReadOnlyList<string> ModulesToRestore() =>
+        [
+            .. Writable
+                .Where(x => x.IsRestored)
+                .SelectMany(x => _replayed.ModulesCalledBy(x.Kept!))
+                .Where(_replayed.IsKeptModule)
+                .Distinct(),
+        ];
+
+    private static ChangeLine Restoring(string module) =>
+        new($"restore module {module};", ["The database schema that was kept comes back."]);
 
     // Before the entities, whose policies and defaults read them.
     private void WriteSessions()
@@ -245,12 +269,7 @@ internal sealed class MigrationPlanner
             return;
         }
 
-        _migration.Add(
-            new ChangeLine(
-                $"restore module {module.Name};",
-                ["The database schema that was kept comes back."]
-            )
-        );
+        _migration.Add(Restoring(module.Name));
     }
 
     private static string Moving(ModuleShape module) =>
@@ -503,14 +522,41 @@ internal sealed class MigrationPlanner
             if (module.Entities.All(_leaving.Contains))
             {
                 _migration.Add(
-                    new ChangeLine(
-                        $"keep module {module.Name};",
-                        Aside: $"drop module {module.Name};"
-                    )
+                    StaysCalled(module.Name)
+                        ? KeepingLater(module.Name)
+                        : new ChangeLine(
+                            $"keep module {module.Name};",
+                            Aside: $"drop module {module.Name};"
+                        )
                 );
             }
         }
     }
+
+    // A column that stays keeps its default. A member that the schema still declares has it altered before.
+    private bool StaysCalled(string module) =>
+        _replayed
+            .CallersOf(module)
+            .Any(caller =>
+                caller.Entity.Module != module
+                && _leaving.All(x => x.QualifiedName != caller.Entity)
+                && (caller.IsKeptColumn || !IsDeclared(caller))
+            );
+
+    private bool IsDeclared(FunctionCaller caller) =>
+        _project
+            .Entity(caller.Entity.Module, caller.Entity.Entity)
+            ?.Members.Any(x => x.Name == caller.Member) == true;
+
+    private static ChangeLine KeepingLater(string module) =>
+        new(
+            string.Empty,
+            [
+                "A column that stays calls a function of this module in its default.",
+                "After the change that ends that, write:",
+                $"keep module {module};",
+            ]
+        );
 
     private static ChangeLine Forgetting(EntityShape entity) => new($"drop entity {entity.Name};");
 

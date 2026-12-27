@@ -114,6 +114,37 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             .WithMessageContaining($"'m.Seat' still calls '{of}.today' in a default.");
     }
 
+    // The column that stays calls the function, so keeping its module is for a person to order.
+    [Test]
+    public async Task A_module_that_a_kept_column_calls_is_not_kept_by_create()
+    {
+        var first = Created([], Platform, App);
+
+        var text = Created([first], "module m;\nentity Seat { id: Int @primary; }");
+
+        await Assert.That(text).Contains("keep at;");
+        await Assert.That(text).Contains($"// keep module {of};");
+        await Assert.That(() => Replayed(first, text)).ThrowsNothing();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Restoring_a_caller_restores_the_module_of_the_function(bool isDeclared)
+    {
+        var first = Created([], Platform, App);
+        var left = "module m;\nalter entity Seat { keep at; }";
+        var kept = $"module m;\nkeep entity Seat;\nkeep module {of};";
+        var declared = $"module {of};\nfunction today(): Date = \"public.today\";";
+        var seat = "module m;\nentity Seat { id: Int @primary; }";
+
+        var text = Created([first, left, kept], isDeclared ? [declared, seat] : [seat]);
+
+        await Assert.That(text).Contains($"restore module {of};");
+        await Assert.That(text).Contains("restore entity Seat;");
+        await Assert.That(() => Replayed(first, left, kept, text)).ThrowsNothing();
+    }
+
     // Nothing calls it, so the module stays kept and nothing is written of its function.
     [Test]
     public async Task A_kept_module_that_nothing_calls_has_no_statement()
