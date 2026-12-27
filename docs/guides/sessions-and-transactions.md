@@ -17,7 +17,8 @@ await using var factory = GoodbPostgres.CreateSessionFactory(dataSource);
 - The data source stays yours: disposing the factory does not dispose it.
 - `GoodbPostgres.EnsureCreatedAsync` takes the result of `GoodbPostgres.CreateDataSource(dataSource)`.
 - `NpgsqlSlimDataSourceBuilder` leaves features out. Call `EnableArrays()` on it, which collections need, and
-  `EnableTransportSecurity()` to encrypt.
+  `EnableTransportSecurity()` to encrypt. Without arrays, opening a session throws `InvalidOperationException` with the
+  line to add. The first session of the data source asks the driver, which sends nothing to the server.
 - With a connection string, `SSL Mode` means what it means to Npgsql: without one, the connection is encrypted when the server
   offers it, and is not when it does not. Use `SSL Mode=VerifyFull` where it has to be.
 

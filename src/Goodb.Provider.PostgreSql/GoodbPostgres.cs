@@ -95,7 +95,10 @@ public static class GoodbPostgres
     /// <see cref="NpgsqlSlimDataSourceBuilder.EnableArrays"/>, and
     /// <see cref="NpgsqlSlimDataSourceBuilder.EnableTransportSecurity"/> to encrypt.
     /// </param>
-    /// <returns>An open-able data source.</returns>
+    /// <returns>
+    /// An open-able data source. Without arrays, every session that is opened from it throws
+    /// <see cref="InvalidOperationException"/>.
+    /// </returns>
     public static IDataSource CreateDataSource(NpgsqlDataSource dataSource) =>
         CreateDataSource(dataSource, new PostgreSqlOptions());
 
@@ -119,7 +122,8 @@ public static class GoodbPostgres
                     dataSource,
                     NamesTimeLimit(dataSource.ConnectionString),
                     ownsDataSource: false,
-                    new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies)
+                    new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies),
+                    new ArraySupport()
                 ),
             Dialect,
             options
