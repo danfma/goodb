@@ -301,6 +301,13 @@ public sealed class MissingValueTests
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words < (from b in Article select b.words + p).Sum() select a }"
     )]
+    // A sum and a count have a value whatever they read, also beside a member that may have none.
+    [Arguments(
+        "query q(p: Int?) { from a in Article where (from b in Article select b.words + p).Sum() + a.rating > 0 select a }"
+    )]
+    [Arguments(
+        "query q(p: Int?) { from a in Article where (from b in Article select distinct b.words + p).Count() + a.rating > 0 select a }"
+    )]
     public async Task A_value_that_has_one_again_is_compared(string unit)
     {
         await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();

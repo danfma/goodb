@@ -53,7 +53,8 @@ internal sealed class MissingValues
                     return expression;
 
                 // Whether a value or a row is there is never missing itself, and neither is what a function that
-                // always answers gives.
+                // always answers gives, a count or a sum.
+                case AggregateExpr { Function: AggregateFunction.Count or AggregateFunction.Sum }:
                 case IsNullExpr:
                 case ExistsBlockExpr:
                 case DatabaseCallExpr { Function.ResultCanBeNull: false }:
