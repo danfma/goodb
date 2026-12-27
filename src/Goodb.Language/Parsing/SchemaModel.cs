@@ -5,7 +5,6 @@ using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -36,10 +35,7 @@ internal sealed record SchemaModel(
     /// The functions of other modules that a <c>@default</c> of an entity of the file, or of one that it reaches, calls
     /// (072), each with its module; given as <see cref="ModuleFunctions"/> is.
     /// </summary>
-    public EquatableArray<(
-        string Module,
-        DatabaseFunction Function
-    )> CalledFunctions { get; init; } = new([]);
+    public EquatableArray<CalledFunction> CalledFunctions { get; init; } = new([]);
 
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);

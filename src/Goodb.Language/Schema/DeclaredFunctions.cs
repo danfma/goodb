@@ -28,7 +28,7 @@ internal readonly record struct DeclaredFunctions(
                         .CalledFunctions.FirstOrDefault(x =>
                             x.Module == module && x.Function.Name == name
                         )
-                        .Function
+                        ?.Function
         );
 
     /// <summary>The call that the <c>@default</c> of <paramref name="member"/> writes, or null.</summary>

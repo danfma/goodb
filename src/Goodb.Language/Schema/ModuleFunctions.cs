@@ -41,7 +41,7 @@ internal static class ModuleFunctions
         return [.. files.Select(x => x with { CalledFunctions = CalledBy(x, declared) })];
     }
 
-    private static EquatableArray<(string Module, DatabaseFunction Function)> CalledBy(
+    private static EquatableArray<CalledFunction> CalledBy(
         SchemaModel file,
         ILookup<(string, string), DatabaseFunction> declared
     ) =>
@@ -53,7 +53,7 @@ internal static class ModuleFunctions
                 .Where(x => x?.Library is { } module && module != file.ModuleName)
                 .Select(x => (Module: x!.Library!, x.Name))
                 .Distinct()
-                .SelectMany(x => declared[x].Take(1).Select(f => (x.Module, f))),
+                .SelectMany(x => declared[x].Take(1).Select(f => new CalledFunction(x.Module, f))),
         ]);
 
     // Without their places, which no rule of a default asks for: a line moved in the file that declares a function then
