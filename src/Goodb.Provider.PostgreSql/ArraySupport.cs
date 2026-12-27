@@ -42,9 +42,11 @@ internal sealed class ArraySupport
         {
             throw new InvalidOperationException(Missing, refused);
         }
-        // The refusal of the second parameter, not one of a connection that is gone.
         catch (InvalidOperationException x)
-            when (x is not ObjectDisposedException && connection.State == ConnectionState.Open) { }
+            when (x is not ObjectDisposedException && connection.State == ConnectionState.Open)
+        {
+            // The refusal of the second parameter, not one of a connection that is gone.
+        }
 
         _isThere = true;
     }
