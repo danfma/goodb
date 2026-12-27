@@ -107,11 +107,17 @@ internal sealed class ConflictClauseValidator(
 
         var assigned = conflict.Assignments.Select(x => x.Column).ToList();
 
-        var target = ColumnsOf(conflict.Key)!;
-
-        foreach (var member in assigned.Distinct().Where(x => Writes(x, target)))
+        // A target that names no member has no columns, and is refused as no key.
+        if (ColumnsOf(conflict.Key) is { } target)
         {
-            yield return Report(DiagnosticDescriptors.ConflictKeyAssigned, command.Name, member);
+            foreach (var member in assigned.Distinct().Where(x => Writes(x, target)))
+            {
+                yield return Report(
+                    DiagnosticDescriptors.ConflictKeyAssigned,
+                    command.Name,
+                    member
+                );
+            }
         }
 
         foreach (var repeated in assigned.GroupBy(x => x).Where(x => x.Count() > 1))

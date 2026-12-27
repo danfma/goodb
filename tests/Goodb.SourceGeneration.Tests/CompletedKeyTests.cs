@@ -88,4 +88,24 @@ public sealed class CompletedKeyTests
         await Assert.That(refused).Count().IsEqualTo(1);
         await Assert.That(refused[0]).StartsWith("ORM091 ");
     }
+
+    [Test]
+    [Arguments("s.other = name")]
+    [Arguments("s.venue = venue")]
+    public async Task A_target_that_names_no_member_is_only_refused(string assignment)
+    {
+        var units = $$"""
+            mutation put(id: Int, buffet: Uuid, venue: Venue, name: String) {
+              insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
+              on conflict (s.nope) update { {{assignment}} }
+            }
+            """;
+
+        var refused = Filled.Diagnostics(Schema("@unique(buffet, venue, name)"), units);
+
+        await Assert.That(refused).IsNotEmpty();
+        await Assert
+            .That(refused.Where(x => x.StartsWith("CS8785", StringComparison.Ordinal)))
+            .IsEmpty();
+    }
 }
