@@ -64,9 +64,10 @@ compares.
 - **FR-011** SQL that a program sends itself through the session carries no mark, and is not compared. A statement that touches
   no policed table and belongs to a unit that reads no session value is not compared either.
   **What the database reaches by itself is not seen**: a `function` that a unit calls, a view mapped as an entity without a
-  policy, a trigger or a cascade may read a policed table, or a setting, and Goodb does not compare for it. Its policies
+  policy, or a trigger may read a policed table, or a setting, and Goodb does not compare for it. Its policies
   then apply to what the application set, which may be another tenant than the one the session was given. A session of
-  `OpenSessionAsync(values)` differs here: it sends its values with every statement.
+  `OpenSessionAsync(values)` differs here: it sends its values with every statement. A referential action of a foreign
+  key, as `ON DELETE CASCADE`, is held by no policy at all, on any session.
 
 ### The form of the values
 
@@ -127,7 +128,7 @@ database.
 
 ## Success Criteria
 
-- A statement of Goodb never runs over the values of another tenant than the one the session was given: proven on PostgreSQL
-  with each way of the setting being absent or other.
+- A statement of Goodb that depends on the values (FR-005) never runs over those of another tenant than the one the session
+  was given: proven on PostgreSQL with each way of the setting being absent or other.
 - A session without values, and one of a factory, behave and cost as before.
 - The AOT smoke test publishes with no warning.
