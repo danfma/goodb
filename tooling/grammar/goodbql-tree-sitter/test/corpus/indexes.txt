@@ -5,6 +5,7 @@ Indexes of an entity and of a member
 @index(a, b desc)
 @unique(a, where: deleted is null, name: "u")
 @postgres::index(a, using: "gin", include: (b, c))
+@postgres::index(a, include: b)
 entity E {
   a: Int @index;
 }
@@ -48,6 +49,15 @@ entity E {
           (string_literal))
         (argument
           (identifier)
+          (identifier))))
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
           (identifier))))
     (identifier)
     (member_declaration
