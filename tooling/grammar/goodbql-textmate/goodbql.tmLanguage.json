@@ -229,6 +229,9 @@
           "name": "variable.other.property.goodbql"
         },
         {
+          "include": "#value-receiver"
+        },
+        {
           "include": "#call"
         },
         {
