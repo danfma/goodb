@@ -4055,7 +4055,11 @@ internal sealed partial class UnitParser
                 CursorHere?.Expects(new ExpectedNull(_cursor!.CurrentScope, alias, column));
             }
 
-            var value = ParseValue();
+            var value = ParseValue(
+                operation == AssignmentOperator.Replace && key is null && _cursor is not null
+                    ? new ExpectedNull(_cursor.CurrentScope, alias, column)
+                    : null
+            );
 
             isWhole &= value is not null;
 
@@ -4120,10 +4124,10 @@ internal sealed partial class UnitParser
         return location;
     }
 
-    private Expression? ParseExpression()
+    private Expression? ParseExpression(ExpectedNull? assignedNull = null)
     {
         var from = Current.Start;
-        var parser = NewExpressionParser();
+        var parser = NewExpressionParser(assignedNull);
         var expression = parser.Parse();
         _pos = parser.Position;
 
@@ -4135,7 +4139,7 @@ internal sealed partial class UnitParser
         return expression;
     }
 
-    private ExpressionParser NewExpressionParser() =>
+    private ExpressionParser NewExpressionParser(ExpectedNull? assignedNull = null) =>
         new(
             _filePath,
             _tokens,
@@ -4149,7 +4153,8 @@ internal sealed partial class UnitParser
             _nesting,
             _said,
             cursor: _cursor,
-            qualifications: _qualifications
+            qualifications: _qualifications,
+            assignedNull: assignedNull
         );
 
     private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
@@ -4175,7 +4180,7 @@ internal sealed partial class UnitParser
     }
 
     // value := expression
-    private CommandValue? ParseValue()
+    private CommandValue? ParseValue(ExpectedNull? assignedNull)
     {
         if (IsKeyword("null") && EndsAfterCurrent())
         {
@@ -4185,7 +4190,7 @@ internal sealed partial class UnitParser
             return new CommandValue(CommandValueKind.Null, "null", written);
         }
 
-        return ValueOf(ParseExpression());
+        return ValueOf(ParseExpression(assignedNull));
     }
 
     private CommandValue? ValueOf(Expression? expression) =>

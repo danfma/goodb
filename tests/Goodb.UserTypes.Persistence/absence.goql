@@ -216,3 +216,14 @@ mutation move_booking(id: Int, next: Int, spare: Slot?, spare_seat: Seat?) {
 }
 
 query bookings() { from b in Booking order by b.id select b }
+
+mutation pick_sheet(
+  id: Int, keep: Bool, mail: Email, who: MemberId, seen_at: Visit, blob: Digest
+) {
+  update Sheet s where s.id == id
+  set {
+    s.email = keep ? mail : null s.member = keep ? who : null s.visit = keep ? null : seen_at
+    s.digest = keep ? blob : null
+  }
+  returning s
+}

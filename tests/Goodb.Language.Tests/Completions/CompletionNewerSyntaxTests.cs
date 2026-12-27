@@ -174,8 +174,23 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(compared).DoesNotContain("null");
     }
 
+    // A branch of a '?:' that is the value assigned takes 'null' too (052).
+    [Test]
+    [Arguments("b.title = b.id == 1 ? |")]
+    [Arguments("b.title = b.id == 1 ? \"x\" : |")]
+    [Arguments("b.title = b.id == 1 ? \"x\" : b.id == 2 ? |")]
+    public async Task Null_is_offered_in_a_branch_of_an_assigned_value(string assignment)
+    {
+        var labels = Asked.Labels(
+            Shop + $"mutation m() {{ update Book b where b.id == 1 set {{ {assignment} }} }}"
+        );
+
+        await Assert.That(labels).Contains("null");
+    }
+
     [Test]
     [Arguments("b.title += |")]
+    [Arguments("b.id = b.title == \"x\" ? |")]
     [Arguments("b.pages[\"a\"] = |")]
     [Arguments("b.id = |")]
     [Arguments("b.chapters = |")]

@@ -38,3 +38,50 @@ mutation m(last_day: Date?) {
               (identifier))
             (identifier))
           (null_literal))))))
+
+==================
+A null that is a branch of a conditional (052)
+==================
+
+mutation m(keep: Bool) {
+  update Membership m where m.id == 1
+  set { m.valid_to = keep ? null : 2 }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (number_literal)))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (conditional_expression
+              (expression
+                (identifier))
+              (null_literal)
+              (expression
+                (number_literal)))))))))

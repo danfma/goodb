@@ -283,6 +283,68 @@ public sealed class MissingValueConformanceTests
     private static async Task<Holder> Only(ISession session) =>
         (await session.Holders().ToListAsync()).Single();
 
+    // PostgreSQL types a CASE whose branch is NULL by the parameter or the literal of the other one.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_branch_that_is_null_takes_the_type_of_the_column(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedReferred(session);
+        await session.AddDefaulted(1, 1);
+
+        var kept = await session.PickHolder(1, true, true, Token, Instant, Wall, 4, 9.5m, "[1]", 1);
+        var taken = await session.PickHolder(
+            1,
+            false,
+            false,
+            Token,
+            Instant,
+            Wall,
+            4,
+            9.5m,
+            "[1]",
+            1
+        );
+
+        await Assert
+            .That((kept!.Token, kept.Instant))
+            .IsEqualTo(((Guid?)Token, (DateTime?)Instant));
+        await Assert.That(kept.Wall).IsNull();
+        await Assert.That((kept.Whole, kept.Price)).IsEqualTo(((int?)4, (decimal?)9.5m));
+        await Assert.That(kept.Document).IsNotNull();
+        await Assert.That(kept.Day).IsEqualTo(new DateOnly(2026, 1, 2));
+        await Assert.That(kept.Hour).IsNull();
+        await Assert.That(kept.OwnerId).IsEqualTo(1);
+        await Assert.That((taken!.Token, taken.Instant)).IsEqualTo(((Guid?)null, (DateTime?)null));
+        await Assert.That(taken.Wall).IsEqualTo(Wall);
+        await Assert.That((taken.Whole, taken.Price)).IsEqualTo(((int?)null, (decimal?)null));
+        await Assert.That(taken.Document).IsNull();
+        await Assert.That(taken.Day).IsNull();
+        await Assert.That(taken.Hour).IsEqualTo(new TimeOnly(5, 6, 7));
+        await Assert.That(taken.OwnerId).IsNull();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_insert_and_an_upsert_take_a_null_branch(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var inserted = await session.PutPicked(1, true, Token, Instant);
+        var updated = await session.PutPicked(1, false, Token, Instant);
+
+        await Assert
+            .That((inserted!.Token, inserted.Instant))
+            .IsEqualTo(((Guid?)Token, (DateTime?)null));
+        await Assert
+            .That((updated!.Token, updated.Instant))
+            .IsEqualTo(((Guid?)null, (DateTime?)Instant));
+    }
+
     private static async Task AddMissing(ISession session, int id) =>
         await session.AddHolder(
             id,

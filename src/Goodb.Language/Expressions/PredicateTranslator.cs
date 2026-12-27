@@ -92,7 +92,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ItemExpression x => Item(x),
             PropertyExpression x => Property(x),
             LikeExpression x => Texts.Like(x),
-            ChoiceExpression x => Choice(x, expected),
+            ChoiceExpression x => Choice(x, expected, isAssigned: false),
             CoalesceExpression x => Coalesce(x, expected),
             MembershipExpression x => Membership(x),
             NameExpression x => scope.IsKey(x) ? OneValue(x, x.Path) : Name(x),
@@ -309,6 +309,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     public Operand? Value(Expression expression, GoodbType expected) =>
         Hinted(expression, expected);
 
+    /// <summary>
+    /// The value that is assigned to a member. It alone takes <c>null</c> as a branch of its <c>? :</c> (052).
+    /// </summary>
+    public Operand? Assigned(Expression expression, GoodbType expected) =>
+        expression switch
+        {
+            GroupedExpression { YieldsNull: true } x => Assigned(x.Inner, expected) is { } inner
+                ? inner with
+                {
+                    Sql = new GroupExpr(inner.Sql),
+                }
+                : null,
+            ChoiceExpression { YieldsNull: true } x => Choice(x, expected, isAssigned: true),
+            _ => Value(expression, expected),
+        };
+
     /// <summary>The SQL of a value that the statement stores or returns.</summary>
     public static SqlExpr Output(Operand operand) =>
         operand.Type == GoodbType.Decimal && IsComputed(operand.Sql)
@@ -391,10 +407,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return new Operand(function.Sql, function.Type) { Input = function.Call };
     }
 
-    private Operand? Choice(ChoiceExpression choice, GoodbType? expected)
+    private Operand? Choice(ChoiceExpression choice, GoodbType? expected, bool isAssigned)
     {
         var condition = Condition(choice.Condition);
-        var (then, otherwise) = Pair(choice.Then, choice.Otherwise, expected);
+        var (then, otherwise) = Branches(choice, expected, isAssigned);
 
         if (condition is null || then is null || otherwise is null)
         {
@@ -419,6 +435,72 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             IsLiteral = then.IsLiteral && otherwise.IsLiteral,
         };
     }
+
+    // The two values of a '?:'. A 'null' is of the type of the other value, and may only be where one is assigned.
+    private (Operand? Then, Operand? Otherwise) Branches(
+        ChoiceExpression choice,
+        GoodbType? expected,
+        bool isAssigned
+    )
+    {
+        var thenNull = choice.Then.Unwrapped as NullExpression;
+        var otherwiseNull = choice.Otherwise.Unwrapped as NullExpression;
+
+        if (!isAssigned)
+        {
+            if ((thenNull ?? otherwiseNull) is not { } misplaced)
+            {
+                return Pair(choice.Then, choice.Otherwise, expected);
+            }
+
+            scope.Report(
+                DiagnosticDescriptors.SyntaxError,
+                misplaced.Location,
+                "'null' is a value only where one is assigned, alone or as a branch of an assigned '? :'; this "
+                    + "'? :' is not the value assigned"
+            );
+
+            return default;
+        }
+
+        if (thenNull is not null && otherwiseNull is not null)
+        {
+            scope.Invalid(
+                choice.Location,
+                "both values of this '? :' are 'null', which leaves nothing to choose; assign 'null' itself"
+            );
+
+            return default;
+        }
+
+        var type = expected!.Value;
+
+        if (thenNull is not null)
+        {
+            var present = Assigned(choice.Otherwise, type);
+
+            return (MissingAs(present), present);
+        }
+
+        if (otherwiseNull is not null)
+        {
+            var present = Assigned(choice.Then, type);
+
+            return (present, MissingAs(present));
+        }
+
+        return (Assigned(choice.Then, type), Assigned(choice.Otherwise, type));
+    }
+
+    // NULL as a value of the type of the other branch, from which it also takes its type of C#.
+    private static Operand? MissingAs(Operand? present) =>
+        present is null
+            ? null
+            : present with
+            {
+                Sql = new NullExpr(),
+                Absence = present.Absence | Absence.Possible,
+            };
 
     private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)
     {
@@ -933,6 +1015,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             PrefixExpression x => IsWritten(x.Operand),
             BitExpression x => IsWritten(x.Left) && IsWritten(x.Right),
             ArithmeticExpression x => IsWritten(x.Left) && IsWritten(x.Right),
+            NullExpression => true,
             ChoiceExpression x => IsWritten(x.Then) && IsWritten(x.Otherwise),
             _ => false,
         };

@@ -183,7 +183,7 @@ group customers {
 
 Mutations take `insert`, `update`, and `delete` with `=` (plus `+=`, `-=` in `set` and `on conflict ... update`; `map[k] = v` and `map -= k` for value maps). Mutations cannot take `optional` parameters (`ORM062`).
 
-- **Missing values**: `name: Type?` is a parameter whose value may be missing (nullable in C#, no default), and `null` is a value where one is assigned (`insert`, `set`, `overwrite`, `on conflict ... update`). Both write NULL to an optional member or reference; a required one is `ORM065`, and so is comparing or searching for a `Type?` parameter (`p is null` asks, `??` gives it a value). `optional` is another thing: it leaves a filter of a query out.
+- **Missing values**: `name: Type?` is a parameter whose value may be missing (nullable in C#, no default), and `null` is a value where one is assigned (`insert`, `set`, `overwrite`, `on conflict ... update`), alone or in a branch of an assigned `c ? x : null` (nested too; both branches `null` is refused, and elsewhere `null` in a `? :` is `ORM001`). Both write NULL to an optional member or reference; a required one is `ORM065`, and so is comparing or searching for a `Type?` parameter (`p is null` asks, `??` gives it a value). `optional` is another thing: it leaves a filter of a query out.
 
 ```goql
 mutation set_translator(id: Uuid, translator: Long?) {

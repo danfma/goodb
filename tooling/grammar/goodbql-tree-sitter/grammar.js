@@ -489,8 +489,9 @@ module.exports = grammar({
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 
+    // A branch may be 'null' (052), which the compiler takes where the conditional is the value assigned.
     conditional_expression: $ => prec.right(1, seq(
-      $.expression, '?', $.expression, ':', $.expression,
+      $.expression, '?', choice($.expression, $.null_literal), ':', choice($.expression, $.null_literal),
     )),
 
     binary_expression: $ => {

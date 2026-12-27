@@ -854,6 +854,20 @@ The C# parameter is `DateOnly?`, `string?` and so on, with no default: the calle
 key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or `Map` (`ORM333`). It is not
 `optional name: Type`, which leaves a filter out; writing both is an error.
 
+`null` is also a branch of a `? :` that is itself the value assigned, in the same places, nested ones included. Its type is that
+of the member and of the other branch:
+
+```goql
+mutation lock(id: Uuid, keep: Bool, until: DateTime) {
+  update Account a where a.id == id
+  set { a.locked_until = keep ? until : null }
+}
+```
+
+Both branches `null` is refused. In a condition, a comparison, a selection or under another operator (`??`, `+`), `null` is
+`ORM001`, and a required member refuses such a value as it refuses `null` (`ORM065`). A reference to a composite key takes a
+whole key, which a `? :` is not.
+
 `null` is written in `insert`, `set`, `overwrite`, the `update` of `on conflict` and a data statement of a migration. It goes,
 as a `Type?` parameter does, to an optional member or an optional reference, all columns of its own for a composite one; a
 member that a reference shares is not written. Assigning either to a required member is a build error (`ORM065`); a collection

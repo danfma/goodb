@@ -22,6 +22,12 @@
 
 - `for:` is offered after `to:` in a policy, and its four values after it. The grammars are unchanged.
 
+### Language — `null` in a branch of `? :` (052)
+
+- `a.locked_until = keep ? until : null` is accepted where the conditional is the value assigned (`insert`, `set`,
+  `overwrite`, `on conflict ... update`, nested conditionals), for a member that may be missing. It was `ORM001`. Elsewhere it
+  still is, with a message that says where it can be. Tree-sitter and TextMate read it.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.

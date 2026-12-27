@@ -501,6 +501,51 @@ public sealed class ColumnTypeConformanceTests
         await Assert.That(note.Account).IsEqualTo(new AccountCard(Ada, "Ada@example.org"));
     }
 
+    // A CASE with a branch NULL has the type of the other branch, which the column of another type takes (052).
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_null_branch_is_written_to_a_column_of_another_type(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAdaAsync(session);
+
+        var kept = await session.PickAccount(
+            Ada,
+            true,
+            "10.0.0.2",
+            "calm",
+            Legacy,
+            External,
+            "kim",
+            Note
+        );
+        var taken = await session.PickAccount(
+            Ada,
+            false,
+            "10.0.0.2",
+            "calm",
+            Legacy,
+            External,
+            "kim",
+            Note
+        );
+
+        await Assert.That(kept!.Address).StartsWith("10.0.0.2");
+        await Assert.That(kept.Feeling).IsEqualTo("calm");
+        await Assert
+            .That((kept.Legacy, kept.External, kept.Native))
+            .IsEqualTo(((Guid?)Legacy, (Guid?)null, (Guid?)Note));
+        await Assert.That(kept.Nickname).IsEqualTo("kim");
+        await Assert.That(taken!.Address).IsNull();
+        await Assert.That(taken.Feeling).IsNull();
+        await Assert
+            .That((taken.Legacy, taken.External, taken.Native))
+            .IsEqualTo(((Guid?)null, (Guid?)External, (Guid?)null));
+        await Assert.That(taken.Nickname).IsNull();
+    }
+
     private static Task<Account> AddAdaAsync(ISession session) =>
         session
             .AddAccount(Ada, "Ada@example.org", "10.0.0.1", "calm", Legacy, External, "ada")

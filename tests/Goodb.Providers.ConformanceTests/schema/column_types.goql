@@ -482,3 +482,17 @@ query note_locked_by_id(id: Uuid) {
   for update nowait
   select n
 }
+
+# 'null' as a branch of '? :' beside a parameter or a literal, over columns of another type (052, 044).
+mutation pick_account(
+  id: Uuid, keep: Bool, new_address: String, new_feeling: String, new_legacy: Uuid, new_external: Uuid,
+  new_nickname: String, new_native: Uuid
+) {
+  update Account a where a.id == id
+  set {
+    a.address = keep ? new_address : null a.feeling = keep ? "calm" : null a.legacy = keep ? new_legacy : null
+    a.external = keep ? null : new_external a.nickname = keep ? new_nickname : null
+    a.native = keep ? new_native : null
+  }
+  returning a
+}

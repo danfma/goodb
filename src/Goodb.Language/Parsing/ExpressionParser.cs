@@ -34,7 +34,8 @@ internal sealed class ExpressionParser(
     string checkedBy = "'@check'",
     AskedCursor? cursor = null,
     bool conditionReadsSession = false,
-    ModuleQualifications? qualifications = null
+    ModuleQualifications? qualifications = null,
+    ExpectedNull? assignedNull = null
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -71,7 +72,7 @@ internal sealed class ExpressionParser(
         return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh(start);
     }
 
-    private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice();
+    private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice(isAssigned: true);
 
     private Expression? TooHigh(Token at) =>
         Fail(
@@ -79,7 +80,8 @@ internal sealed class ExpressionParser(
             $"the chain of operations is too long: an expression is at most {MaxHeight} levels deep"
         );
 
-    private Expression? ParseChoice()
+    // 'isAssigned' is that of the value being read itself, and of the branches of its '?:' (052).
+    private Expression? ParseChoice(bool isAssigned = false)
     {
         var condition = ParseCoalesce();
 
@@ -89,7 +91,7 @@ internal sealed class ExpressionParser(
         }
 
         var location = Take();
-        var then = Nested(ParseChoice);
+        var then = ParseBranch(isAssigned, isLast: false);
 
         if (then is null)
         {
@@ -105,12 +107,49 @@ internal sealed class ExpressionParser(
         }
 
         Position++;
-        var otherwise = Nested(ParseChoice);
+        var otherwise = ParseBranch(isAssigned, isLast: true);
 
         return otherwise is null
             ? null
             : new ChoiceExpression(condition, then, otherwise, location);
     }
+
+    // Apart, so that nothing is allocated to read a branch.
+    private Expression? ParseAssignedChoice() => ParseChoice(isAssigned: true);
+
+    private Expression? ParseOtherChoice() => ParseChoice();
+
+    // A branch may be the word 'null', alone (052).
+    private Expression? ParseBranch(bool isAssigned, bool isLast)
+    {
+        if (isAssigned && assignedNull is not null && Current.Kind == TokenKind.Cursor)
+        {
+            cursor?.Expects(assignedNull);
+        }
+
+        return IsWord("null") && (isLast ? EndsAfterCurrent() : Next.Kind == TokenKind.Colon)
+                ? new NullExpression(Take())
+            : isAssigned ? Nested(ParseAssignedChoice)
+            : Nested(ParseOtherChoice);
+    }
+
+    // Whether what follows the current token goes on with no expression: a closing mark, the other value of a '?:'
+    // around this one, or the next assignment, of a row that may well be named as an operator is.
+    private bool EndsAfterCurrent() =>
+        Next.Kind switch
+        {
+            TokenKind.RightBrace
+            or TokenKind.RightBracket
+            or TokenKind.RightParen
+            or TokenKind.Comma
+            or TokenKind.Semicolon
+            or TokenKind.Colon
+            or TokenKind.EndOfFile => true,
+            TokenKind.Identifier => tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Kind
+                == TokenKind.Dot
+                || Next.Text is not ("is" or "in" or "like" or "not"),
+            _ => false,
+        };
 
     private Expression? ParseCoalesce()
     {
@@ -967,7 +1006,7 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            var argument = StartsLambda() ? NestedLambda(over) : Nested(ParseChoice);
+            var argument = StartsLambda() ? NestedLambda(over) : Nested(ParseOtherChoice);
 
             if (argument is null)
             {
@@ -1121,8 +1160,8 @@ internal sealed class ExpressionParser(
                 case "null":
                     return Fail(
                         first,
-                        "'null' is a value only where one is assigned; to ask whether a value is missing, write "
-                            + "'is null' or 'is not null'"
+                        "'null' is a value only where one is assigned, alone or as a branch of an assigned '? :'; "
+                            + "to ask whether a value is missing, write 'is null' or 'is not null'"
                     );
                 case "not" when Next.Kind is TokenKind.Identifier or TokenKind.LeftParen:
                     return Removed("'not' is not a logical operator; use '!'");

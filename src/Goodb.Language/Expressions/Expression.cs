@@ -32,6 +32,9 @@ internal abstract record Expression(LocationInfo Location)
     /// <summary>The expression without the parentheses written around it.</summary>
     public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
 
+    /// <summary>Whether a value of it is the word <c>null</c>: it is it, or a branch of its <c>? :</c> is (052).</summary>
+    public virtual bool YieldsNull => false;
+
     /// <summary>The same expression with each of the expressions it is made of replaced by what
     /// <paramref name="map"/> gives for it. Literals and parameters that a list holds stay as they are.</summary>
     public virtual Expression WithChildren(System.Func<Expression, Expression> map) => this;
@@ -165,6 +168,8 @@ internal sealed record NotExpression(Expression Operand, LocationInfo Location)
 internal sealed record GroupedExpression(Expression Inner, LocationInfo Location)
     : Expression(Location)
 {
+    public override bool YieldsNull => Inner.YieldsNull;
+
     protected override string Detail => string.Empty;
 
     public override IEnumerable<Expression> Children => [Inner];
@@ -346,6 +351,14 @@ internal sealed record LikeExpression(Expression Operand, Expression Pattern, Lo
         };
 }
 
+/// <summary><c>null</c> as a branch of a <c>? :</c>, which is a value only where one is assigned (052).</summary>
+internal sealed record NullExpression(LocationInfo Location) : Expression(Location)
+{
+    public override bool YieldsNull => true;
+
+    protected override string Detail => string.Empty;
+}
+
 /// <summary><c>condition ? then : otherwise</c>; the location is the <c>?</c>.</summary>
 internal sealed record ChoiceExpression(
     Expression Condition,
@@ -354,6 +367,8 @@ internal sealed record ChoiceExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    public override bool YieldsNull => Then.YieldsNull || Otherwise.YieldsNull;
+
     protected override string Detail => string.Empty;
 
     public override IEnumerable<Expression> Children => [Condition, Then, Otherwise];

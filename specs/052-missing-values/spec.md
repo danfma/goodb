@@ -26,6 +26,10 @@ there are no optional collections. It is not `optional name: Type`, which leaves
 A value only where one is assigned: `insert`, `set`, `overwrite`, the `update` of `on conflict`, a data statement of a
 migration. Elsewhere it is an error; a test is written `is null` or `is not null`.
 
+It is also a branch of a `? :` that is itself the value assigned, nested ones included (`set { a.x = c ? y : null }`). Its
+type is that of the member and of the other branch; both branches `null` is refused (`ORM065`). Under another operator, or
+in a condition, a comparison or a selection, it stays `ORM001`.
+
 ## Where a missing value is written
 
 - An optional member or an optional single reference: every column of its own. A shared member (040) is not written.

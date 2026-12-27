@@ -95,6 +95,28 @@ public sealed class MissingUserTypeConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_null_branch_is_written_beside_a_type_of_the_user(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddFull(session, 1);
+
+        var kept = await session.PickSheet(1, true, Bob, Member, Seen, Hash);
+        var taken = await session.PickSheet(1, false, Bob, Member, Seen, Hash);
+
+        await Assert
+            .That((kept!.Email, kept.Member, kept.Digest))
+            .IsEqualTo(((Email?)Bob, (MemberId?)Member, (Digest?)Hash));
+        await Assert.That(kept.Visit).IsNull();
+        await Assert
+            .That((taken!.Email, taken.Member, taken.Digest))
+            .IsEqualTo(((Email?)null, (MemberId?)null, (Digest?)null));
+        await Assert.That(taken.Visit).IsEqualTo(Seen);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task The_update_of_an_upsert_writes_the_value_or_none(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

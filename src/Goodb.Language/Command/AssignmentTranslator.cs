@@ -80,7 +80,9 @@ internal sealed class AssignmentTranslator(
     // cannot be without (052). A key of an item is refused where the collection is written.
     private bool ReportsMissingWhereNoneIsTaken(Assignment assignment)
     {
-        var isNull = assignment.Value.Kind == CommandValueKind.Null;
+        var isNull =
+            assignment.Value.Kind == CommandValueKind.Null
+            || assignment.Value.Tree?.YieldsNull == true;
 
         if (assignment.Key is not null || assignment.Operator != AssignmentOperator.Replace)
         {
@@ -562,7 +564,7 @@ internal sealed class AssignmentTranslator(
         // Only a computed value is replaced here; a simple one is bound as it is.
         if (assignment.Operator == AssignmentOperator.Replace)
         {
-            var computed = translator.Value(assignment.Value.Tree!, target.Type);
+            var computed = translator.Assigned(assignment.Value.Tree!, target.Type);
 
             return Converted(computed, assignment, target);
         }

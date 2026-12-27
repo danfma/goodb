@@ -184,3 +184,26 @@ mutation clear_booking(id: Int) {
 }
 
 query bookings() { from b in Booking order by b.id select b }
+
+# 'null' as a branch of '? :', beside a parameter, a literal and another '? :'.
+mutation pick_holder(
+  id: Int, keep: Bool, also: Bool, new_token: Uuid, new_instant: DateTime, new_wall: LocalDateTime,
+  new_whole: Int, new_price: Decimal, new_document: Json, new_owner: Int
+) {
+  update Holder h where h.id == id
+  set {
+    h.token = keep ? new_token : null h.instant = keep ? new_instant : null h.wall = keep ? null : new_wall
+    h.whole = keep ? (also ? new_whole : null) : null h.price = keep ? new_price : null
+    h.document = keep ? new_document : null h.day = keep ? "2026-01-02" : null
+    h.hour = keep ? null : also ? null : "05:06:07" h.owner = keep ? new_owner : null
+  }
+  returning h
+}
+
+mutation put_picked(id: Int, keep: Bool, new_token: Uuid, new_instant: DateTime) {
+  insert Holder h {
+    h.id = id h.tenant = 1 h.token = keep ? new_token : null h.instant = keep ? null : new_instant
+  }
+  on conflict (h.id) update { h.token = keep ? new_token : null h.instant = keep ? null : new_instant }
+  returning h
+}

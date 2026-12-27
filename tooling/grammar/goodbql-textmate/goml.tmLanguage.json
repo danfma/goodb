@@ -107,6 +107,10 @@
           "name": "constant.language.boolean.goodbql"
         },
         {
+          "match": "(?<=\\?\\s)null\\b(?=\\s*:)",
+          "name": "constant.language.null.goodbql"
+        },
+        {
           "match": "(?<!\\bis\\s)(?<!\\bnot\\s)(?<!\\.)\\bnull\\b(?!\\s*:)",
           "name": "constant.language.null.goodbql"
         },
