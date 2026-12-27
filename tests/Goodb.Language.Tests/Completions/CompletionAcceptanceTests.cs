@@ -14,7 +14,7 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed partial class CompletionAcceptanceTests
 {
     private const int Seed = 39;
-    private const double SampledShare = 0.0025;
+    private const double SampledShare = 0.003;
 
     // What follows from where an item is spliced into a text that was written for another, and not from its name: the
     // arguments that are not written yet, the type of its value, what an insert of another entity needs.

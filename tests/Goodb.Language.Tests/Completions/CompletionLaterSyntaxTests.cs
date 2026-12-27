@@ -140,6 +140,30 @@ public sealed class CompletionLaterSyntaxTests
         await Assert.That(second).IsEmpty();
     }
 
+    // '(venue, id)' names no 'buffet', whose column the reference to a venue gives.
+    [Test]
+    public async Task A_shared_part_is_offered_where_the_unique_gives_its_column_by_a_reference()
+    {
+        const string Venues = """
+            module shop;
+
+            @primary(buffet, id)
+            entity Venue { buffet: Uuid; id: Int; }
+
+            @unique(venue, id)
+            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); name: String; }
+
+            """;
+
+        var labels = Asked.Labels(
+            Venues
+                + "entity Booking { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); "
+                + "shift: Shift(venue: venue, |); }"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(["buffet"]);
+    }
+
     [Test]
     public async Task A_shared_part_is_held_by_a_member_of_the_owner_that_may_hold_it()
     {
