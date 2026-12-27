@@ -60,7 +60,10 @@ internal sealed class FallingBeforeCommitDataSource(
 
             try
             {
-                await session.ExecuteAsync(new PreparedStatement("SELECT 1"), cancellationToken);
+                await session.ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement("SELECT 1")),
+                    cancellationToken
+                );
             }
             catch (DbException)
             {
@@ -74,12 +77,12 @@ internal sealed class FallingBeforeCommitDataSource(
             session.RollbackAsync(cancellationToken);
 
         public ValueTask<int> ExecuteAsync(
-            PreparedStatement statement,
+            AdmittedStatement statement,
             CancellationToken cancellationToken = default
         ) => session.ExecuteAsync(statement, cancellationToken);
 
         public IAsyncEnumerable<TRow> QueryAsync<TRow>(
-            PreparedStatement statement,
+            AdmittedStatement statement,
             RowMaterializer<TRow> materialize,
             CancellationToken cancellationToken = default
         ) => session.QueryAsync(statement, materialize, cancellationToken);

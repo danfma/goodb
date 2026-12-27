@@ -27,7 +27,9 @@ public sealed class FallenConnectionConformanceTests
         await EndAsync(database, session);
 
         await Assert
-            .That(async () => await session.ExecuteAsync(new PreparedStatement("SELECT 1")))
+            .That(async () =>
+                await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement("SELECT 1")))
+            )
             .Throws<DbException>();
 
         await session.RollbackAsync();
@@ -53,11 +55,15 @@ public sealed class FallenConnectionConformanceTests
         await database.ExecuteAsync("CREATE TABLE kept (id integer)");
         await using var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
-        await session.ExecuteAsync(new PreparedStatement("INSERT INTO kept VALUES (1)"));
+        await session.ExecuteAsync(
+            new AdmittedStatement(new PreparedStatement("INSERT INTO kept VALUES (1)"))
+        );
         await EndAsync(database, session);
 
         await Assert
-            .That(async () => await session.ExecuteAsync(new PreparedStatement("SELECT 1")))
+            .That(async () =>
+                await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement("SELECT 1")))
+            )
             .Throws<DbException>();
 
         var failure = await Assert
@@ -83,7 +89,7 @@ public sealed class FallenConnectionConformanceTests
         await using var database = await CreateAsync();
         var session = await new FallingBeforeCommitDataSource(database, EndAsync).OpenAsync();
         await session.BeginAsync();
-        await session.ExecuteAsync(new PreparedStatement("SELECT 1"));
+        await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement("SELECT 1")));
 
         await Assert
             .That(async () => await session.CommitAsync())
@@ -162,7 +168,7 @@ public sealed class FallenConnectionConformanceTests
 
         await foreach (
             var id in session.QueryAsync(
-                new PreparedStatement("SELECT pg_backend_pid()"),
+                new AdmittedStatement(new PreparedStatement("SELECT pg_backend_pid()")),
                 static x => x.GetValue<int>(0)
             )
         )

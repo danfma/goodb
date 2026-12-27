@@ -68,7 +68,7 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             : session.RollbackAsync(cancellationToken);
 
     public IAsyncEnumerable<TRow> QueryAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken = default
     ) =>
@@ -77,7 +77,7 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             : session.QueryAsync(statement, materialize, cancellationToken);
 
     public ValueTask<int> ExecuteAsync(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         CancellationToken cancellationToken = default
     ) =>
         log.IsListening
@@ -128,7 +128,7 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
     }
 
     private async ValueTask<int> ExecuteLoggedAsync(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         CancellationToken cancellationToken
     )
     {

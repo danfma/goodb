@@ -41,6 +41,7 @@ The intended dependency direction is inward:
 providers/tools/samples -> core/source generation -> abstractions
 tool -> migrations, language, providers      (it reaches the internals of the first two: InternalsVisibleTo)
 migrations -> language, abstractions
+core -> abstractions                                 (it reaches the internals that run a batch: InternalsVisibleTo)
 language server -> language
 ```
 

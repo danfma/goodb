@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Policies;

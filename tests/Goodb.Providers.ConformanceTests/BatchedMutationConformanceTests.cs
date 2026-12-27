@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
+using Goodb.Core.Persistence;
 using Goodb.Core.Persistence.Logging;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -757,6 +758,89 @@ public sealed class BatchedMutationConformanceTests
         await Assert
             .That(async () => await session.ExecuteBatchAsync(batch))
             .Throws<InvalidOperationException>();
+    }
+
+    // The database may have written it: a row that C# fails to read answers nothing, and the batch was sent all the same.
+    [Test]
+    [Arguments("postgres", false, 2)]
+    [Arguments("sqlite", false, 0)]
+    [Arguments("postgres", true, 0)]
+    [Arguments("sqlite", true, 0)]
+    public async Task A_batch_whose_first_row_was_not_read_is_not_sent_again(
+        string provider,
+        bool inTransaction,
+        int kept
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var batch = NotesOfWhichTheFirstIsUnread(provider);
+
+        await using (var transaction = inTransaction ? await session.BeginTransactionAsync() : null)
+        {
+            await Assert
+                .That(async () => await session.ExecuteBatchAsync(batch))
+                .Throws<FormatException>();
+        }
+
+        await Assert
+            .That(async () => await session.ExecuteBatchAsync(batch))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("already been sent");
+
+        await Assert.That((await session.Notes().ToListAsync()).Count).IsEqualTo(kept);
+    }
+
+    // The first waits for its transaction, and has not sent the batch yet.
+    [Test]
+    public async Task A_batch_that_another_call_is_sending_is_not_sent_by_this_one()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        var begin = new TaskCompletionSource();
+
+        var received = new ReceivedStatements(
+            GoodbSqlite.CreateDataSource(harness.ConnectionString)
+        )
+        {
+            FirstBeginWaitsFor = begin.Task,
+        };
+
+        await using var sessions = new SessionFactory(received);
+        await using var first = await sessions.OpenSessionAsync();
+        await using var second = await sessions.OpenSessionAsync();
+        var batch = new StatementBatch();
+        batch.AddCount(new PreparedStatement("SELECT 1"));
+
+        var sending = first.ExecuteBatchAsync(batch).AsTask();
+
+        await Assert
+            .That(async () => await second.ExecuteBatchAsync(batch))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("already been sent");
+
+        begin.SetResult();
+        await sending;
+    }
+
+    private static StatementBatch NotesOfWhichTheFirstIsUnread(string provider)
+    {
+        var batch = new StatementBatch();
+        var table = provider == "postgres" ? "batches.note" : "\"batches.note\"";
+
+        batch.AddRow<int>(
+            new PreparedStatement(
+                $"INSERT INTO {table} (id, number, text) VALUES ('{Guid.NewGuid()}', 1, 'a') RETURNING number"
+            ),
+            _ => throw new FormatException("unreadable")
+        );
+
+        batch.AddCount(
+            new PreparedStatement(
+                $"INSERT INTO {table} (id, number, text) VALUES ('{Guid.NewGuid()}', 2, 'b')"
+            )
+        );
+
+        return batch;
     }
 
     private static StatementBatch NotesOfWhichTheLastIsUnread()

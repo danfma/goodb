@@ -11,11 +11,14 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
 
     public IReadOnlyList<PreparedStatement> Statements => _statements;
 
+    /// <summary>What the first transaction that is begun waits for.</summary>
+    public Task? FirstBeginWaitsFor { get; set; }
+
     /// <summary>The settings of the session that was opened last.</summary>
     public IReadOnlyList<SessionSetting> Settings { get; private set; } = [];
 
     public async ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
-        new Session(await dataSource.OpenAsync(cancellationToken), _statements);
+        new Session(await dataSource.OpenAsync(cancellationToken), this);
 
     public async ValueTask<IDbSession> OpenAsync(
         IReadOnlyList<SessionSetting> settings,
@@ -24,13 +27,23 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
     {
         Settings = settings;
 
-        return new Session(await dataSource.OpenAsync(settings, cancellationToken), _statements);
+        return new Session(await dataSource.OpenAsync(settings, cancellationToken), this);
     }
 
     public ValueTask DisposeAsync() => dataSource.DisposeAsync();
 
-    private sealed class Session(IDbSession session, List<PreparedStatement> statements)
-        : IDbSession
+    private async ValueTask WaitToBeginAsync()
+    {
+        var wait = FirstBeginWaitsFor;
+        FirstBeginWaitsFor = null;
+
+        if (wait is not null)
+        {
+            await wait;
+        }
+    }
+
+    private sealed class Session(IDbSession session, ReceivedStatements received) : IDbSession
     {
         public DialectId Dialect => session.Dialect;
 
@@ -45,13 +58,18 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
             CancellationToken cancellationToken = default
         )
         {
-            statements.AddRange(batched.Where(x => !x.ReadsRow).Select(x => x.Statement));
+            received._statements.AddRange(
+                batched.Where(x => !x.ReadsRow).Select(x => x.Statement.Prepared)
+            );
 
             return session.ExecuteBatchAsync(batched, cancellationToken);
         }
 
-        public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
-            session.BeginAsync(cancellationToken);
+        public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
+        {
+            await received.WaitToBeginAsync();
+            await session.BeginAsync(cancellationToken);
+        }
 
         public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
             session.LockSchemaAsync(cancellationToken);
@@ -63,17 +81,17 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
             session.RollbackAsync(cancellationToken);
 
         public IAsyncEnumerable<TRow> QueryAsync<TRow>(
-            PreparedStatement statement,
+            AdmittedStatement statement,
             RowMaterializer<TRow> materialize,
             CancellationToken cancellationToken = default
         ) => session.QueryAsync(statement, materialize, cancellationToken);
 
         public ValueTask<int> ExecuteAsync(
-            PreparedStatement statement,
+            AdmittedStatement statement,
             CancellationToken cancellationToken = default
         )
         {
-            statements.Add(statement);
+            received._statements.Add(statement.Prepared);
 
             return session.ExecuteAsync(statement, cancellationToken);
         }

@@ -22,7 +22,10 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
         var set = forTransactionOnly ? "SET LOCAL " : "SET ";
 
         await session
-            .ExecuteAsync(new PreparedStatement(set + ReadStringsAsStandard), cancellationToken)
+            .ExecuteAsync(
+                new AdmittedStatement(new PreparedStatement(set + ReadStringsAsStandard)),
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 
@@ -40,7 +43,10 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
         }
 
         var rows = await session
-            .ExecuteAsync(PostgreSqlVerbatimStatement.Of(statement.Sql), cancellationToken)
+            .ExecuteAsync(
+                new AdmittedStatement(PostgreSqlVerbatimStatement.Of(statement.Sql)),
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         return statement is DataSql ? new Execution(Rows: rows) : new Execution();

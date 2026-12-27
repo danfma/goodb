@@ -90,7 +90,12 @@ public sealed class LoggingConformanceTests
         await using var scene = await Scene.CreateAsync(provider);
         await using var db = await scene.DataSource.OpenAsync();
 
-        await foreach (var _ in db.QueryAsync(new PreparedStatement(CountToThree), ReadInt))
+        await foreach (
+            var _ in db.QueryAsync(
+                new AdmittedStatement(new PreparedStatement(CountToThree)),
+                ReadInt
+            )
+        )
         {
             break;
         }
@@ -109,7 +114,10 @@ public sealed class LoggingConformanceTests
         await using var scene = await Scene.CreateAsync(provider);
         await using var db = await scene.DataSource.OpenAsync();
 
-        var rows = db.QueryAsync(new PreparedStatement(CountToThree), ReadInt);
+        var rows = db.QueryAsync(
+            new AdmittedStatement(new PreparedStatement(CountToThree)),
+            ReadInt
+        );
         await using (var unread = rows.GetAsyncEnumerator()) { }
 
         await Assert.That(scene.Log.Entries).IsEmpty();
@@ -122,7 +130,10 @@ public sealed class LoggingConformanceTests
     {
         await using var scene = await Scene.CreateAsync(provider);
         await using var db = await scene.DataSource.OpenAsync();
-        var rows = db.QueryAsync(new PreparedStatement(CountToThree), ReadInt);
+        var rows = db.QueryAsync(
+            new AdmittedStatement(new PreparedStatement(CountToThree)),
+            ReadInt
+        );
 
         await foreach (var _ in rows) { }
         await foreach (var _ in rows) { }
@@ -179,7 +190,7 @@ public sealed class LoggingConformanceTests
         await using var db = await scene.DataSource.OpenAsync();
 
         var rows = db.QueryAsync(
-            new PreparedStatement(CountToThree),
+            new AdmittedStatement(new PreparedStatement(CountToThree)),
             static reader =>
                 reader.GetValue<int>(0) == 2
                     ? throw new FormatException("second row")
@@ -208,13 +219,20 @@ public sealed class LoggingConformanceTests
         await cancellation.CancelAsync();
 
         await CaughtAsync(() =>
-            db.ExecuteAsync(new PreparedStatement("SELECT 1"), cancellation.Token).AsTask()
+            db.ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement("SELECT 1")),
+                    cancellation.Token
+                )
+                .AsTask()
         );
 
         // The token of the enumeration too, which the call did not have.
         await CaughtAsync(async () =>
         {
-            var rows = db.QueryAsync(new PreparedStatement(CountToThree), ReadInt);
+            var rows = db.QueryAsync(
+                new AdmittedStatement(new PreparedStatement(CountToThree)),
+                ReadInt
+            );
 
             await foreach (var _ in rows.WithCancellation(cancellation.Token)) { }
         });
@@ -235,7 +253,7 @@ public sealed class LoggingConformanceTests
         await using var db = await scene.DataSource.OpenAsync();
 
         var rows = db.QueryAsync(
-                new PreparedStatement("SELECT 7 FROM pg_sleep(0.5)"),
+                new AdmittedStatement(new PreparedStatement("SELECT 7 FROM pg_sleep(0.5)")),
                 static reader => reader.GetValue<int>(0)
             )
             .GetAsyncEnumerator();
@@ -261,7 +279,10 @@ public sealed class LoggingConformanceTests
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
 
         var thrown = await CaughtAsync(() =>
-            db.ExecuteAsync(new PreparedStatement("SELECT pg_sleep(30)"), cancellation.Token)
+            db.ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement("SELECT pg_sleep(30)")),
+                    cancellation.Token
+                )
                 .AsTask()
         );
 
@@ -417,7 +438,7 @@ public sealed class LoggingConformanceTests
             }
         );
 
-        await db.ExecuteAsync(statement);
+        await db.ExecuteAsync(new AdmittedStatement(statement));
 
         var parameters = scene.Log.Entries.Single().Parameters;
         var hex = Convert.ToHexString(bytes.AsSpan(0, 100));
@@ -540,7 +561,7 @@ public sealed class LoggingConformanceTests
             writer => writer.Write(1, "secret-value")
         );
 
-        await CaughtAsync(() => db.ExecuteAsync(statement).AsTask());
+        await CaughtAsync(() => db.ExecuteAsync(new AdmittedStatement(statement)).AsTask());
 
         var entry = scene.Log.Entries.Single();
         await Assert.That(entry.Exception!.Message).Contains("secret-value");
@@ -584,7 +605,7 @@ public sealed class LoggingConformanceTests
             ],
         };
 
-        await db.ExecuteAsync(sent);
+        await db.ExecuteAsync(new AdmittedStatement(sent, []));
 
         // A new property left at its default would compare equal though the copy dropped it, so each one that can be set
         // has to be set above.
@@ -707,7 +728,7 @@ public sealed class LoggingConformanceTests
         await holding.ExecuteNonQueryAsync();
         await using var db = await dataSource.OpenAsync();
 
-        await CaughtAsync(() => db.ExecuteAsync(Restock(5)).AsTask());
+        await CaughtAsync(() => db.ExecuteAsync(new AdmittedStatement(Restock(5))).AsTask());
 
         var entry = log.Entries.Single();
         await Assert.That(entry.Level).IsEqualTo(LogLevel.Error);
@@ -722,7 +743,9 @@ public sealed class LoggingConformanceTests
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        await CaughtAsync(() => db.ExecuteAsync(Restock(5), cancellation.Token).AsTask());
+        await CaughtAsync(() =>
+            db.ExecuteAsync(new AdmittedStatement(Restock(5)), cancellation.Token).AsTask()
+        );
 
         var entry = scene.Log.Entries.Single();
         await Assert.That(entry.Event.Id).IsEqualTo(SqlLogEvents.StatementCancelled);
@@ -753,7 +776,9 @@ public sealed class LoggingConformanceTests
     {
         var read = new List<int>();
 
-        await foreach (var row in db.QueryAsync(new PreparedStatement(sql), ReadInt))
+        await foreach (
+            var row in db.QueryAsync(new AdmittedStatement(new PreparedStatement(sql)), ReadInt)
+        )
         {
             read.Add(row);
         }

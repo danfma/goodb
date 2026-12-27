@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Recording;
@@ -183,7 +184,11 @@ public sealed class MigrationTakeoverConformanceTests
         await holder.BeginAsync();
 
         await holder.ExecuteAsync(
-            new("INSERT INTO goodb.migration_history SELECT * FROM recorded WHERE name = 'more'")
+            new AdmittedStatement(
+                new(
+                    "INSERT INTO goodb.migration_history SELECT * FROM recorded WHERE name = 'more'"
+                )
+            )
         );
 
         using var cancellation = new CancellationTokenSource();

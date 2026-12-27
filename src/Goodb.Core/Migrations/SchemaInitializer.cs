@@ -80,7 +80,10 @@ public static class SchemaInitializer
 
             if (!string.IsNullOrEmpty(schemaSql) && seenSchemas.Add(binding.Schema))
             {
-                await db.ExecuteAsync(new PreparedStatement(schemaSql), cancellationToken)
+                await db.ExecuteAsync(
+                        new AdmittedStatement(new PreparedStatement(schemaSql)),
+                        cancellationToken
+                    )
                     .ConfigureAwait(false);
             }
         }
@@ -96,7 +99,10 @@ public static class SchemaInitializer
 
             if (!string.IsNullOrEmpty(tableSql))
             {
-                await db.ExecuteAsync(new PreparedStatement(tableSql), cancellationToken)
+                await db.ExecuteAsync(
+                        new AdmittedStatement(new PreparedStatement(tableSql)),
+                        cancellationToken
+                    )
                     .ConfigureAwait(false);
             }
         }
@@ -129,7 +135,8 @@ public static class SchemaInitializer
             return;
         }
 
-        await db.ExecuteAsync(new PreparedStatement(sql), cancellationToken).ConfigureAwait(false);
+        await db.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     // The tables that are not there yet and get something after they are created.
@@ -167,7 +174,7 @@ public static class SchemaInitializer
     )
     {
         var rows = db.QueryAsync(
-            new PreparedStatement(binding.TableExistsSql(db.Dialect)),
+            new AdmittedStatement(new PreparedStatement(binding.TableExistsSql(db.Dialect))),
             static reader => reader.GetValue<int>(0),
             cancellationToken
         );

@@ -19,7 +19,7 @@ internal static class DeclaredRoles
         var problem = await PolicyRoleCheck
             .ProblemOfAsync(
                 session,
-                EntityBindings.All().SelectMany(x => x.PolicyRoles),
+                EntityBindings.All().SelectMany(RolesOf),
                 "call EnsureCreatedAsync again",
                 cancellationToken
             )
@@ -30,4 +30,7 @@ internal static class DeclaredRoles
             throw new InvalidOperationException($"{PolicyRoleCheck.Code}: {problem}");
         }
     }
+
+    private static IEnumerable<string> RolesOf(IEntityBinding binding) =>
+        binding.PolicedTable?.RolePolicies.SelectMany(x => x.Roles) ?? [];
 }

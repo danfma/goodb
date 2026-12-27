@@ -138,16 +138,18 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
 
         await session
             .ExecuteAsync(
-                new PreparedStatement(
-                    Insertion("@p1", "@p2", "@p3", "@p4", "@p5"),
-                    x =>
-                    {
-                        x.Write(1, migration.File.Name.Value);
-                        x.Write(2, migration.Hash.Value);
-                        x.Write(3, toolVersion);
-                        x.Write(4, NameOf(how));
-                        x.Write(5, ran);
-                    }
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        Insertion("@p1", "@p2", "@p3", "@p4", "@p5"),
+                        x =>
+                        {
+                            x.Write(1, migration.File.Name.Value);
+                            x.Write(2, migration.Hash.Value);
+                            x.Write(3, toolVersion);
+                            x.Write(4, NameOf(how));
+                            x.Write(5, ran);
+                        }
+                    )
                 ),
                 cancellationToken
             )
@@ -162,13 +164,15 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
     ) =>
         await session
             .ExecuteAsync(
-                new PreparedStatement(
-                    $"UPDATE {Qualified} SET \"sql\" = @p1 WHERE \"name\" = @p2",
-                    x =>
-                    {
-                        x.Write(1, sql);
-                        x.Write(2, name);
-                    }
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        $"UPDATE {Qualified} SET \"sql\" = @p1 WHERE \"name\" = @p2",
+                        x =>
+                        {
+                            x.Write(1, sql);
+                            x.Write(2, name);
+                        }
+                    )
                 ),
                 cancellationToken
             )
@@ -182,9 +186,11 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
     {
         var removed = await session
             .ExecuteAsync(
-                new PreparedStatement(
-                    $"DELETE FROM {Qualified} WHERE \"name\" = @p1",
-                    x => x.Write(1, name)
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        $"DELETE FROM {Qualified} WHERE \"name\" = @p1",
+                        x => x.Write(1, name)
+                    )
                 ),
                 cancellationToken
             )

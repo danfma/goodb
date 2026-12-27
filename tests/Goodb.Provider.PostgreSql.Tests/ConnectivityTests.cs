@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.PostgreSql;
 using Goodb.Testing.PostgreSql;
@@ -23,16 +24,22 @@ public sealed class ConnectivityTests
         {
             await session.BeginAsync();
             await session.ExecuteAsync(
-                new PreparedStatement("CREATE TABLE t (n integer not null, label text not null)")
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        "CREATE TABLE t (n integer not null, label text not null)"
+                    )
+                )
             );
             await session.ExecuteAsync(
-                new PreparedStatement(
-                    "INSERT INTO t(n, label) VALUES ($1, $2)",
-                    writer =>
-                    {
-                        writer.Write(1, 42);
-                        writer.Write(2, "answer");
-                    }
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        "INSERT INTO t(n, label) VALUES ($1, $2)",
+                        writer =>
+                        {
+                            writer.Write(1, 42);
+                            writer.Write(2, "answer");
+                        }
+                    )
                 )
             );
             await session.CommitAsync();
@@ -43,7 +50,9 @@ public sealed class ConnectivityTests
         {
             await foreach (
                 var row in session.QueryAsync(
-                    new PreparedStatement("SELECT n, label FROM t ORDER BY n"),
+                    new AdmittedStatement(
+                        new PreparedStatement("SELECT n, label FROM t ORDER BY n")
+                    ),
                     reader => (reader.GetValue<int>(0), reader.GetValue<string>(1))
                 )
             )

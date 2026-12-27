@@ -66,7 +66,10 @@ internal static class DeclaredExtensions
         try
         {
             await session
-                .ExecuteAsync(new PreparedStatement(need.Statement), cancellationToken)
+                .ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement(need.Statement)),
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
         catch (DbException failure)

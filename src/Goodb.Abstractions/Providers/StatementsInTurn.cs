@@ -6,8 +6,8 @@ namespace Goodb.Abstractions.Providers;
 /// <remarks>
 /// Each is checked when its turn comes. A provider that refuses a statement for what the database holds, as one whose
 /// <see cref="IDbSession.HoldsPolicies"/> is true, first looks at the
-/// <see cref="PreparedStatement.TablesLeftToRole"/> of every statement, and at whether any
-/// <see cref="PreparedStatement.DependsOnSessionValues"/>, so that none is run when one is refused.
+/// <see cref="AdmittedStatement.TablesLeftToRole"/> of every statement, and at whether any
+/// <see cref="AdmittedStatement.DependsOnSessionValues"/>, so that none is run when one is refused.
 /// </remarks>
 public static class StatementsInTurn
 {

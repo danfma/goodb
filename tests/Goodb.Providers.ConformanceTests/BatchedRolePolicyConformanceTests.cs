@@ -274,9 +274,29 @@ public sealed class BatchedRolePolicyConformanceTests
             .Throws<PostgresException>();
     }
 
-    // Refused before anything ran, so it may run again, with what the second session holds.
+    // The session refused it before it sent anything, so it may run again.
     [Test]
-    public async Task A_refused_batch_is_judged_again_by_the_session_that_runs_it_next()
+    public async Task A_batch_that_the_session_refused_to_send_may_run_again()
+    {
+        await using var database = await OutboxDatabase.CreateAsync();
+        var sessions = database.Factory(await database.RoleAsync());
+        await using var session = await sessions.OpenSessionAsync();
+        var batch = new StatementBatch();
+        batch.AddCount(new PreparedStatement("SELECT 1") { LocksRows = true });
+
+        await Assert
+            .That(async () => await session.ExecuteBatchAsync(batch))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("locks rows");
+
+        await using var transaction = await session.BeginTransactionAsync();
+
+        await Assert.That(async () => await session.ExecuteBatchAsync(batch)).ThrowsNothing();
+    }
+
+    // The role is asked for in the batch, so the database has seen it.
+    [Test]
+    public async Task A_batch_that_the_database_refused_is_not_sent_again()
     {
         await using var database = await OutboxDatabase.CreateAsync();
         var table = await TextsForTheDispatcherAsync(database);
@@ -291,7 +311,10 @@ public sealed class BatchedRolePolicyConformanceTests
             .Throws<InvalidOperationException>()
             .WithMessageContaining(Refusal);
 
-        await Assert.That(async () => await with.ExecuteBatchAsync(batch)).ThrowsNothing();
+        await Assert
+            .That(async () => await with.ExecuteBatchAsync(batch))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("already been sent");
     }
 
     // What Npgsql says that it sent in the batch of the call.

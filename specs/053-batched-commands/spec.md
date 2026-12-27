@@ -57,12 +57,37 @@ batches calls.
 joins or sets a savepoint as before. The log (050) still has one entry for each statement; in a batch, the time of each
 is that of the batch.
 
+## Who holds what
+
+What the application and the generated code hold only gives the result, and what the provider holds only takes the
+answer. Neither is a cast away from the other.
+
+- `StatementBatch.AddRow` and `AddCount` return `BatchedRow<T>` (`Value`, `RowsAffected`) and `BatchedCount`
+  (`RowsAffected`): structs over the one object that each statement makes, so they cost no allocation of their own.
+- That object is a `Goodb.Abstractions.Providers.BatchedStatement`, which only `IDbSession` is given: `Statement`,
+  `ReadsRow`, `Read`, `Answer`, `IsAnswered`, `RowsAffected`, `LacksRow`; what wraps a provider reads the last three. `StatementBatch` gives no public way to it; `Goodb.Core`, which
+  runs the batch, sees it.
+- A statement reaches `IDbSession` as an `AdmittedStatement`: what the build produced (`Prepared`), and what the database
+  still has to judge of it (065). It is a struct, so that admitting allocates nothing.
+
+A batch is **sent once**, whatever the answer, also when two sessions are given it at once: also when its first row was not read, or the database refused it. A new
+one has to be built. What the session refuses before it sends anything (a lock outside a transaction) leaves the batch
+to be run. A refusal of the provider counts as sent, one that stopped short of the database included (067): the session
+cannot tell it from a failure after the send.
+
+Once a call took a batch to be sent, `AddRow` and `AddCount` refuse, whether the call is the same one or another: a
+statement added then would not be admitted. While a call is adding, no call takes the batch. The default of
+`BatchedRow<T>` and `BatchedCount` says that no batch gave it.
+
+`AdmittedStatement` with the statement alone refuses a statement over a table with a policy: who runs one through the
+driver port says what is left to the role, with the other constructor.
+
 ## Policies
 
 Each statement of a batch is held by the policies of its tables (041, 065) as it is alone:
 
-- the session admits every statement before any is sent, and tells each what it leaves to the role
-  (`BatchedStatement.LeaveToRole`);
+- the session admits every statement before any is sent, and each is given to the provider with what it leaves to the
+  role (`AdmittedStatement.TablesLeftToRole`);
 - PostgreSQL sends the session values once, and asks the role once, about every table that any statement leaves to it, in
   front of the first statement. A role that is not let through fails the question, and no statement of the batch runs.
   The message is that of the first such table in the order of the statements;

@@ -192,6 +192,8 @@ await session.CreateUser(id, "ada@example.com", DateTime.UtcNow); // already dur
 ```
 
 A mutation with a `with` block runs several statements, and is still all-or-nothing: if one of them fails, none is kept.
+A `StatementBatch` that you build yourself and run with `ExecuteBatchAsync` is sent once: after a failure, outside a
+transaction its statements may have written, so build a new one. Once a call took it, it takes no other statement.
 
 The statements that need no value from the database between them are sent together, so a parent and its children, with keys
 that you give, take one round trip on PostgreSQL. You write nothing for it, and it is no promise of the language. A key

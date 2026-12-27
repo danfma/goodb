@@ -53,7 +53,7 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         {
             await foreach (
                 var _ in session.QueryAsync(
-                    RestockAll,
+                    new AdmittedStatement(RestockAll),
                     row =>
                     {
                         reached.Set();
@@ -118,7 +118,9 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         await database.SeedAsync(id);
         await using var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
-        await session.ExecuteAsync(new("UPDATE \"catalog.widget\" SET quantity = 7"));
+        await session.ExecuteAsync(
+            new AdmittedStatement(new("UPDATE \"catalog.widget\" SET quantity = 7"))
+        );
 
         await Assert
             .That(async () => await session.BeginAsync())
@@ -160,7 +162,9 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         for (var time = 0; time < 2000; time++)
         {
             var session = await database.DataSource.OpenAsync();
-            var writing = Task.Run(async () => await session.ExecuteAsync(RestockUncounted));
+            var writing = Task.Run(async () =>
+                await session.ExecuteAsync(new AdmittedStatement(RestockUncounted))
+            );
             Thread.SpinWait(Random.Shared.Next(20_000));
             await session.DisposeAsync();
             failures.Add((await FailureOfAsync(writing))?.GetType().Name ?? "none");
@@ -197,7 +201,9 @@ public sealed class SqliteConcurrentCallTests(bool logged)
             }
         );
 
-        var writing = OnItsOwnThread(async () => await session.ExecuteAsync(statement));
+        var writing = OnItsOwnThread(async () =>
+            await session.ExecuteAsync(new AdmittedStatement(statement))
+        );
         await Assert.That(reached.Wait(Patience)).IsTrue();
         var disposing = Task.Run(async () => await session.DisposeAsync());
         await Task.Delay(TimeSpan.FromMilliseconds(500));
@@ -253,7 +259,9 @@ public sealed class SqliteConcurrentCallTests(bool logged)
 
         var enumeration = async () =>
         {
-            await foreach (var _ in session.QueryAsync(statement, static row => 0)) { }
+            await foreach (
+                var _ in session.QueryAsync(new AdmittedStatement(statement), static row => 0)
+            ) { }
         };
 
         await Assert.That(enumeration).Throws<InvalidOperationException>();
@@ -296,11 +304,11 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         switch (call)
         {
             case SecondCall.Write:
-                await session.ExecuteAsync(new(update), cancellationToken);
+                await session.ExecuteAsync(new AdmittedStatement(new(update)), cancellationToken);
                 break;
             case SecondCall.WriteThatStartsWithWith:
                 await session.ExecuteAsync(
-                    new($"WITH unused AS (SELECT 1) {update}"),
+                    new AdmittedStatement(new($"WITH unused AS (SELECT 1) {update}")),
                     cancellationToken
                 );
 
@@ -308,7 +316,7 @@ public sealed class SqliteConcurrentCallTests(bool logged)
             case SecondCall.Read:
                 await foreach (
                     var _ in session.QueryAsync(
-                        new("SELECT quantity FROM \"catalog.widget\""),
+                        new AdmittedStatement(new("SELECT quantity FROM \"catalog.widget\"")),
                         static row => row.GetValue<int>(0),
                         cancellationToken
                     )

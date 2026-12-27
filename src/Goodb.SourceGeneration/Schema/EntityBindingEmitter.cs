@@ -160,20 +160,12 @@ internal static class EntityBindingEmitter
             )
             .Line();
 
-        if (ofRoles.Count > 0)
-        {
-            var roles = ofRoles
-                .SelectMany(x => x.Roles)
-                .Select(x => x.Value)
-                .Distinct(System.StringComparer.Ordinal);
-
-            writer
-                .Line(
-                    "public global::System.Collections.Generic.IReadOnlyList<string> PolicyRoles => "
-                        + $"[{string.Join(", ", roles.Select(Quote))}];"
-                )
-                .Line();
-        }
+        // Explicit, since the field of the table has the name that the statements of the module refer to.
+        writer
+            .Line(
+                $"{Abs}.Querying.PolicedTable? {Abs}.Entities.IEntityBinding.PolicedTable => Policed;"
+            )
+            .Line();
 
         writer.Line($"public string AddPolicySql({DialectId} dialect) =>");
 

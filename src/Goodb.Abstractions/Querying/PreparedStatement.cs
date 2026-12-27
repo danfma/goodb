@@ -42,13 +42,6 @@ public sealed class PreparedStatement
     public IReadOnlyList<TableCommands> PolicedCommands { get; init; } = [];
 
     /// <summary>
-    /// Those of <see cref="PolicedTables"/> whose values the session that sends the statement does not hold, and
-    /// which the role of the connection may reach without them (065). A provider whose database holds policies has to
-    /// refuse the statement there for any other role.
-    /// </summary>
-    public IReadOnlyList<TableLeftToRole> TablesLeftToRole { get; init; } = [];
-
-    /// <summary>
     /// Whether the statement locks the rows that it reads until the transaction ends (059). A session refuses it
     /// outside a transaction, where the lock would end with the statement.
     /// </summary>
@@ -59,12 +52,6 @@ public sealed class PreparedStatement
     /// application compares its values before it, as before a statement over a table with a policy (067).
     /// </summary>
     public bool UnitReadsSessionValues { get; init; }
-
-    /// <summary>
-    /// Whether what the statement does depends on the session values: a session that did not send them itself has to
-    /// compare them with those of the database before it (067).
-    /// </summary>
-    public bool DependsOnSessionValues => UnitReadsSessionValues || PolicedTables.Count > 0;
 
     /// <summary>
     /// The commands that the statement runs on a table of <see cref="PolicedTables"/>: every one where it names none.
@@ -85,27 +72,15 @@ public sealed class PreparedStatement
         return said == PolicyCommands.None ? PolicyCommands.All : said;
     }
 
-    /// <summary>The statement with what the role of the connection has to be asked for (065).</summary>
-    /// <param name="tables">The tables of <see cref="TablesLeftToRole"/>.</param>
-    public PreparedStatement LeavingToRole(IReadOnlyList<TableLeftToRole> tables) =>
-        Copy(BindParameters, tables);
-
     /// <summary>The statement with another binder of its parameters, and all else as it is.</summary>
     /// <param name="bindParameters">The binder.</param>
-    public PreparedStatement BindingWith(Action<IParameterWriter>? bindParameters) =>
-        Copy(bindParameters, TablesLeftToRole);
-
-    // The one copy, so that nothing a statement carries is lost on the way to the provider.
-    private PreparedStatement Copy(
-        Action<IParameterWriter>? bindParameters,
-        IReadOnlyList<TableLeftToRole> left
-    ) =>
+    internal PreparedStatement BindingWith(Action<IParameterWriter>? bindParameters) =>
+        // The one copy, so that nothing a statement carries is lost on the way to the provider.
         new(Sql, bindParameters)
         {
             MayTakeLong = MayTakeLong,
             PolicedTables = PolicedTables,
             PolicedCommands = PolicedCommands,
-            TablesLeftToRole = left,
             LocksRows = LocksRows,
             UnitReadsSessionValues = UnitReadsSessionValues,
         };

@@ -59,6 +59,7 @@ parameters and result: a column of the type is passed as it is, all else is cast
 **Feature 053 – Batched Commands** (`specs/053-batched-commands/spec.md`): statements of a `with` block that need no value
 from the database go in one batch (`StatementRuns`, `CallerValues`; `IDbSession.ExecuteBatchAsync`), one round trip on PostgreSQL.
 What has to hold before a statement (policies, `RoleGate`, `AppliedSettings`) holds for all of a batch before its first one runs.
+`IDbSession` takes `AdmittedStatement` and `Providers.BatchedStatement`; what `StatementBatch` returns only gives results, and a batch is sent once and takes no statement after a call took it.
 
 **Feature 060 – Internal Types** (`specs/060-internal-types/spec.md`): `GoodbAccessibility` (`public` or `internal`,
 `ORM495`) is the accessibility of every generated type, not of their members (`TypeAccessibility`, in `ProjectSettings`).

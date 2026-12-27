@@ -14,7 +14,7 @@ internal sealed class SqlLog(ILogger logger, ISqlDialect dialect, bool withValue
     public bool IsListening => logger.IsEnabled(LogLevel.Debug) || logger.IsEnabled(LogLevel.Error);
 
     /// <summary>The entry that the statement will have, started at <paramref name="started"/>.</summary>
-    public StatementEntry Entry(PreparedStatement statement, long started) =>
+    public StatementEntry Entry(AdmittedStatement statement, long started) =>
         new(this, statement, new BoundParameters(dialect, withValues), started);
 
     /// <summary>The milliseconds since <paramref name="started"/>.</summary>

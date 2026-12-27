@@ -121,8 +121,8 @@ database.
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession`: four overloads each.
 - `ConfiguredSession.Over(Func<IReadOnlyList<SessionSetting>, IDbSession>, ISqlDialect, GoodbOptions, IReadOnlyList<ISessionValues>)`,
   for who writes a provider.
-- `PreparedStatement.UnitReadsSessionValues`, which the generator sets, and `DependsOnSessionValues`, which says for every
-  provider before what to compare.
+- `PreparedStatement.UnitReadsSessionValues`, which the generator sets, and `AdmittedStatement.DependsOnSessionValues`,
+  which says for every provider before what to compare.
 - `ConfiguredSession.Over(IDbSession, …)` of 051 is gone: no provider used it.
 
 ## Out Of Scope

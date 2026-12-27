@@ -31,13 +31,13 @@ internal sealed class UngatedSession(IDbSession session) : IDbSession
         session.RollbackAsync(cancellationToken);
 
     public IAsyncEnumerable<TRow> QueryAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken = default
     ) => session.QueryAsync(Bare(statement), materialize, cancellationToken);
 
     public ValueTask<int> ExecuteAsync(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         CancellationToken cancellationToken = default
     ) => session.ExecuteAsync(Bare(statement), cancellationToken);
 
@@ -48,6 +48,6 @@ internal sealed class UngatedSession(IDbSession session) : IDbSession
 
     public ValueTask DisposeAsync() => session.DisposeAsync();
 
-    private static PreparedStatement Bare(PreparedStatement statement) =>
-        new(statement.Sql, statement.BindParameters);
+    private static AdmittedStatement Bare(AdmittedStatement statement) =>
+        new(new PreparedStatement(statement.Prepared.Sql, statement.Prepared.BindParameters));
 }

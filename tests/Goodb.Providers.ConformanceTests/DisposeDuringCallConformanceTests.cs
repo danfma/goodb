@@ -128,7 +128,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
         await scene.ReleaseAsync();
         await running.WaitAsync(Patience);
         await AssertQuantityAsync(scene, 1);
-        await session.ExecuteAsync(SetQuantity(3));
+        await session.ExecuteAsync(new AdmittedStatement(SetQuantity(3)));
         await AssertQuantityAsync(scene, 3);
     }
 
@@ -216,7 +216,10 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
         }
 
         var rows = session
-            .QueryAsync(new("SELECT g FROM generate_series(1, 3) g"), row => row.GetValue<int>(0))
+            .QueryAsync(
+                new AdmittedStatement(new("SELECT g FROM generate_series(1, 3) g")),
+                row => row.GetValue<int>(0)
+            )
             .GetAsyncEnumerator();
 
         await Assert.That(await rows.MoveNextAsync()).IsTrue();
@@ -318,7 +321,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
         );
 
         await session.BeginAsync();
-        await session.ExecuteAsync(SetQuantity(9));
+        await session.ExecuteAsync(new AdmittedStatement(SetQuantity(9)));
         var failed = false;
 
         connection.StateChange += (_, change) =>
@@ -377,7 +380,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
     private static async Task AssertTakesNoCallAsync(IDbSession session)
     {
         await Assert
-            .That(async () => await session.ExecuteAsync(SetQuantity(2)))
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(SetQuantity(2))))
             .Throws<ObjectDisposedException>();
 
         await Assert.That(async () => await session.BeginAsync()).Throws<ObjectDisposedException>();
@@ -386,7 +389,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
     private static async Task AssertConnectionIsBackAsync(Scene scene)
     {
         await using var next = await scene.DataSource.OpenAsync();
-        await next.ExecuteAsync(new("SELECT 1"));
+        await next.ExecuteAsync(new AdmittedStatement(new("SELECT 1")));
     }
 
     private static async Task AssertQuantityAsync(Scene scene, int quantity)
@@ -473,7 +476,9 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
                 case Waiting.Write:
                     await HoldRowAsync();
 
-                    return await BlockedAsync(session.ExecuteAsync(SetQuantity(9)).AsTask());
+                    return await BlockedAsync(
+                        session.ExecuteAsync(new AdmittedStatement(SetQuantity(9))).AsTask()
+                    );
 
                 case Waiting.WriteThatReturnsRows:
                     await HoldRowAsync();
@@ -495,7 +500,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
 
                 default:
                     // No lock stalls a rollback, so its answer is held on the way back.
-                    await session.ExecuteAsync(SetQuantity(9));
+                    await session.ExecuteAsync(new AdmittedStatement(SetQuantity(9)));
                     Relay.Stall();
 
                     _release = () =>
@@ -525,7 +530,10 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
         private static async Task<int> ReadFirstRowAsync(IDbSession session, string sql)
         {
             await foreach (
-                var row in session.QueryAsync(new(sql), fields => fields.GetValue<int>(0))
+                var row in session.QueryAsync(
+                    new AdmittedStatement(new(sql)),
+                    fields => fields.GetValue<int>(0)
+                )
             )
             {
                 return row;
@@ -545,9 +553,11 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
             // The first row is large enough to reach the client before the second one, which waits for the lock.
             var rows = session
                 .QueryAsync(
-                    new(
-                        "SELECT CASE g WHEN 1 THEN 'a' WHEN 2 THEN repeat('x', 100000) "
-                            + $"ELSE pg_advisory_lock({RowGate})::text END FROM generate_series(1, 3) g"
+                    new AdmittedStatement(
+                        new(
+                            "SELECT CASE g WHEN 1 THEN 'a' WHEN 2 THEN repeat('x', 100000) "
+                                + $"ELSE pg_advisory_lock({RowGate})::text END FROM generate_series(1, 3) g"
+                        )
                     ),
                     fields => fields.GetValue<string>(0)
                 )

@@ -110,7 +110,7 @@ public sealed class LoweringConformanceTests
 
         foreach (var sql in StatementsOf(project, DialectId.Sqlite))
         {
-            await session.ExecuteAsync(new PreparedStatement(sql));
+            await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)));
         }
 
         var expected = await DatabaseCatalog.OfSqliteAsync(created);

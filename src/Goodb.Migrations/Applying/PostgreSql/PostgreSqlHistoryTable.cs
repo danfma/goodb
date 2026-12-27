@@ -187,7 +187,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         CancellationToken cancellationToken
     ) =>
         await session
-            .ExecuteAsync(new PreparedStatement(Creation), cancellationToken)
+            .ExecuteAsync(new AdmittedStatement(new PreparedStatement(Creation)), cancellationToken)
             .ConfigureAwait(false);
 
     /// <summary>
@@ -211,16 +211,18 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
 
         await session
             .ExecuteAsync(
-                new PreparedStatement(
-                    Insertion("$1", "$2", "$3", "$4", "$5"),
-                    x =>
-                    {
-                        x.Write(1, migration.File.Name.Value);
-                        x.Write(2, migration.Hash.Value);
-                        x.Write(3, toolVersion);
-                        x.Write(4, NameOf(how));
-                        x.Write(5, ran);
-                    }
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        Insertion("$1", "$2", "$3", "$4", "$5"),
+                        x =>
+                        {
+                            x.Write(1, migration.File.Name.Value);
+                            x.Write(2, migration.Hash.Value);
+                            x.Write(3, toolVersion);
+                            x.Write(4, NameOf(how));
+                            x.Write(5, ran);
+                        }
+                    )
                 ),
                 cancellationToken
             )
@@ -235,13 +237,15 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
     ) =>
         await session
             .ExecuteAsync(
-                new PreparedStatement(
-                    $"UPDATE {Qualified} SET \"sql\" = $1 WHERE \"name\" = $2",
-                    x =>
-                    {
-                        x.Write(1, sql);
-                        x.Write(2, name);
-                    }
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        $"UPDATE {Qualified} SET \"sql\" = $1 WHERE \"name\" = $2",
+                        x =>
+                        {
+                            x.Write(1, sql);
+                            x.Write(2, name);
+                        }
+                    )
                 ),
                 cancellationToken
             )
@@ -255,9 +259,11 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
     {
         var removed = await session
             .ExecuteAsync(
-                new PreparedStatement(
-                    $"DELETE FROM {Qualified} WHERE \"name\" = $1",
-                    x => x.Write(1, name)
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        $"DELETE FROM {Qualified} WHERE \"name\" = $1",
+                        x => x.Write(1, name)
+                    )
                 ),
                 cancellationToken
             )
@@ -327,7 +333,11 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
     )
     {
         var rows = new List<TRow>();
-        var answer = session.QueryAsync(statement, materialize, cancellationToken);
+        var answer = session.QueryAsync(
+            new AdmittedStatement(statement),
+            materialize,
+            cancellationToken
+        );
 
         await foreach (var row in answer.ConfigureAwait(false))
         {

@@ -1,4 +1,5 @@
 using System.Data;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
 using Goodb.Testing.PostgreSql;
@@ -115,7 +116,7 @@ public sealed class ApplicationDataSourceTests
         var slow = new PreparedStatement("SELECT pg_sleep(20)") { MayTakeLong = true };
 
         await Assert
-            .That(async () => await session.ExecuteAsync(slow))
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(slow)))
             .Throws<NpgsqlException>()
             .WithInnerException()
             .And.IsTypeOf<TimeoutException>();

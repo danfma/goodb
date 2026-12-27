@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -490,14 +491,20 @@ public sealed class SqliteRebuildMigrationTests
         await using var session = await database.DataSource.OpenAsync();
 
         await session.ExecuteAsync(
-            new PreparedStatement("INSERT INTO \"app.above\" (id, count, price) VALUES (1, 0, '1')")
+            new AdmittedStatement(
+                new PreparedStatement(
+                    "INSERT INTO \"app.above\" (id, count, price) VALUES (1, 0, '1')"
+                )
+            )
         );
 
         await Assert
             .That(async () =>
                 await session.ExecuteAsync(
-                    new PreparedStatement(
-                        "INSERT INTO \"app.above\" (id, count, price) VALUES (2, 0, '0.9999999999999999999999')"
+                    new AdmittedStatement(
+                        new PreparedStatement(
+                            "INSERT INTO \"app.above\" (id, count, price) VALUES (2, 0, '0.9999999999999999999999')"
+                        )
                     )
                 )
             )

@@ -1,4 +1,6 @@
 using System.Data.Common;
+using Goodb.Abstractions.Entities;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Core.Persistence;
@@ -215,7 +217,13 @@ public sealed class RolePolicyConformanceTests
         await Assert
             .That(async () =>
                 await session.ExecuteAsync(
-                    new PreparedStatement("SELECT id FROM outbox.odd") { PolicedTables = [table] }
+                    new AdmittedStatement(
+                        new PreparedStatement("SELECT id FROM outbox.odd")
+                        {
+                            PolicedTables = [table],
+                        },
+                        []
+                    )
                 )
             )
             .ThrowsNothing();
@@ -260,9 +268,8 @@ public sealed class RolePolicyConformanceTests
             ],
         };
 
-        await using var dataSource = GoodbPostgres.CreateDataSource(
-            await database.RoleAsync("outbox_dispatcher")
-        );
+        var login = await database.RoleAsync("outbox_dispatcher");
+        await using var dataSource = GoodbPostgres.CreateDataSource(login);
 
         await using var session = await dataSource.OpenAsync();
 
@@ -274,23 +281,27 @@ public sealed class RolePolicyConformanceTests
         };
 
         await Assert
-            .That(async () => await session.ExecuteAsync(statement))
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(statement, [])))
             .Throws<PostgresException>();
 
         await Assert
             .That(async () =>
                 await session
-                    .QueryAsync(statement, static x => x.GetValue<int>(0))
+                    .QueryAsync(
+                        new AdmittedStatement(statement, []),
+                        static x => x.GetValue<int>(0)
+                    )
                     .FirstOrDefaultAsync()
             )
             .Throws<PostgresException>();
 
+        await using var batching = await database.Factory(login).OpenSessionAsync();
         var batch = new StatementBatch();
         batch.AddCount(statement);
         batch.AddCount(statement);
 
         await Assert
-            .That(async () => await session.ExecuteBatchAsync(batch.Statements))
+            .That(async () => await batching.ExecuteBatchAsync(batch))
             .Throws<PostgresException>();
     }
 
@@ -647,6 +658,17 @@ public sealed class RolePolicyConformanceTests
             .That(async () => await MessageIdsAsync(without))
             .Throws<InvalidOperationException>()
             .WithMessageContaining(Refusal);
+    }
+
+    // What EnsureCreatedAsync asks the database for is read from here: the binding says nothing of it a second time.
+    [Test]
+    public async Task The_binding_of_a_table_gives_its_policies_of_roles()
+    {
+        var roles = EntityBindings.Get<Event>().PolicedTable!.RolePolicies.SelectMany(x => x.Roles);
+
+        await Assert
+            .That(roles)
+            .IsEquivalentTo(["outbox_relay", "outbox_auditor", "outbox_relay_auditor"]);
     }
 
     // A server of its own, since the roles are of the whole server and the others have them.

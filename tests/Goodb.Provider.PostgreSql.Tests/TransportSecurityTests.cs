@@ -75,7 +75,9 @@ public sealed class TransportSecurityTests
 
         await foreach (
             var isEncrypted in session.QueryAsync(
-                new("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()"),
+                new AdmittedStatement(
+                    new("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+                ),
                 static row => row.GetValue<bool>(0)
             )
         )

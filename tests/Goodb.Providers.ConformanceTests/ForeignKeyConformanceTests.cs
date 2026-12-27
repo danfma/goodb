@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
@@ -197,7 +198,9 @@ public sealed class ForeignKeyConformanceTests
 
             await using (var other = await dataSource.OpenAsync())
             {
-                await other.ExecuteAsync(new PreparedStatement("PRAGMA foreign_keys = OFF"));
+                await other.ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement("PRAGMA foreign_keys = OFF"))
+                );
             }
 
             await using var factory = GoodbSqlite.CreateSessionFactory(connectionString);

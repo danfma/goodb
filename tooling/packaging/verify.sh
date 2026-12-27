@@ -96,6 +96,22 @@ for from in "${expected[@]}"; do
   done <<<"$(dependencies "$from")"
 done
 
+# A package that reads internals of another, as InternalsVisibleTo of that one says, asks for exactly its version.
+for from in "${expected[@]}"; do
+  while IFS= read -r dependency; do
+    [[ -n $dependency ]] || continue
+    to=$(dependency_id "$dependency")
+    grep -q "<InternalsVisibleTo Include=\"$from\"" "$repository/src/$to/$to.csproj" || continue
+    grep -qF "version=\"[$version]\"" <<<"$dependency" ||
+      fail "$from reads internals of $to and takes another version of it: $dependency"
+  done <<<"$(dependencies "$from")"
+done
+# The two that there are, by name: the loop above finds nothing if the declarations are written another way.
+for pair in Goodb.Core:Goodb.Abstractions Goodb.Migrations:Goodb.Language; do
+  dependencies "${pair%:*}" | grep -qF "id=\"${pair#*:}\" version=\"[$version]\"" ||
+    fail "${pair%:*} does not ask for exactly the version of ${pair#*:}"
+done
+
 # From here on: a cache of their own, so that no package of an earlier run stands in for one of this run.
 export NUGET_PACKAGES=$work/cache
 

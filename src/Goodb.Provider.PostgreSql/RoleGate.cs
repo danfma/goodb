@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.PostgreSql;
 using Npgsql;

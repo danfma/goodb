@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Goodb.Abstractions.Providers;
 using Goodb.Core.Migrations;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -96,7 +97,7 @@ public sealed class FailedSchemaCreationTests
 
         await using var session = await dataSource.OpenAsync();
         await session.BeginAsync();
-        await session.ExecuteAsync(new("INSERT INTO notes VALUES (1)"));
+        await session.ExecuteAsync(new AdmittedStatement(new("INSERT INTO notes VALUES (1)")));
 
         await Assert
             .That(async () => await SchemaInitializer.EnsureCreatedAsync(session))

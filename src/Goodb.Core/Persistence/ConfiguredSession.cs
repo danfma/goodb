@@ -19,7 +19,7 @@ public static class ConfiguredSession
     /// Makes the session of the provider from the settings of the values, none for an empty list. It writes none of them.
     /// With settings, it has to refuse a connection without a transaction, and, where
     /// <see cref="IDbSession.HoldsPolicies"/> is true, to compare them with those of the transaction before every statement
-    /// that <see cref="Abstractions.Querying.PreparedStatement.DependsOnSessionValues"/>, and refuse a missing or different
+    /// that <see cref="Abstractions.Providers.AdmittedStatement.DependsOnSessionValues"/>, and refuse a missing or different
     /// one, for a batch (053) once and before its first statement: the session takes the values as held, and lets those statements through.
     /// </param>
     /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>

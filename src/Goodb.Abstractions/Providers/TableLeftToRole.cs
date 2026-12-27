@@ -1,4 +1,6 @@
-namespace Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Querying;
+
+namespace Goodb.Abstractions.Providers;
 
 /// <summary>
 /// A table with a policy whose values a session does not hold, and which a role of its own may reach without them

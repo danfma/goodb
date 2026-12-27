@@ -31,7 +31,7 @@ public interface IDbSession : IAsyncDisposable
     /// <summary>
     /// Whether the database holds the policy of a table (041). One that does not is refused the tables whose policy has to
     /// hold everywhere. One that does is also sent statements whose tables are left to the role of the connection, and has
-    /// to refuse them there for any other role: see <see cref="PreparedStatement.TablesLeftToRole"/> (065).
+    /// to refuse them there for any other role: see <see cref="AdmittedStatement.TablesLeftToRole"/> (065).
     /// </summary>
     bool HoldsPolicies { get; }
 
@@ -95,7 +95,7 @@ public interface IDbSession : IAsyncDisposable
 
     /// <summary>Executes a query and streams materialized rows without boxing.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
-    /// <param name="statement">The prebuilt, parameterized statement.</param>
+    /// <param name="statement">The statement, as admitted.</param>
     /// <param name="materialize">The generated row materializer.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>An async stream of materialized rows.</returns>
@@ -103,17 +103,17 @@ public interface IDbSession : IAsyncDisposable
     /// The transaction ended while its rows were read, where the database cannot go on with them, as PostgreSQL.
     /// </exception>
     IAsyncEnumerable<TRow> QueryAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken = default
     );
 
     /// <summary>Executes a non-query statement (insert/update/delete) and returns affected rows.</summary>
-    /// <param name="statement">The prebuilt, parameterized statement.</param>
+    /// <param name="statement">The statement, as admitted.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of affected rows.</returns>
     ValueTask<int> ExecuteAsync(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         CancellationToken cancellationToken = default
     );
 

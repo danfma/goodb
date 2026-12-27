@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Core.Persistence;
@@ -263,13 +264,15 @@ public sealed class CommandPolicyConformanceTests
         };
 
         await Assert
-            .That(async () => await session.ExecuteAsync(statement))
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(statement, [])))
             .Throws<InvalidOperationException>()
             .WithMessageContaining(Delete);
 
         await database.ExecuteAsOwnerAsync($"GRANT purge_delete TO \"{UserOf(login)}\"");
 
-        await Assert.That(async () => await session.ExecuteAsync(statement)).ThrowsNothing();
+        await Assert
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(statement, [])))
+            .ThrowsNothing();
     }
 
     // The statements of a batch (053) run different commands on one table: each command is asked about.
@@ -401,7 +404,10 @@ public sealed class CommandPolicyConformanceTests
             PolicedCommands = [new TableCommands(table, said)],
         };
 
-        await RefusedForAsync(async () => await session.ExecuteAsync(statement), Select);
+        await RefusedForAsync(
+            async () => await session.ExecuteAsync(new AdmittedStatement(statement, [])),
+            Select
+        );
     }
 
     [Test]

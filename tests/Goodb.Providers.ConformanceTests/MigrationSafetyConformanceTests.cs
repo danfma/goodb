@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
@@ -387,7 +388,7 @@ public sealed class MigrationSafetyConformanceTests
 
         await using var writer = await database.DataSource.OpenAsync();
         await writer.BeginAsync();
-        await writer.ExecuteAsync(new("INSERT INTO app.item VALUES (1, 1)"));
+        await writer.ExecuteAsync(new AdmittedStatement(new("INSERT INTO app.item VALUES (1, 1)")));
 
         var applying = Task.Run(() => database.ApplyAsync(first, index));
         await database.WaitUntilAsync(

@@ -107,8 +107,10 @@ internal sealed class IsolatedSchool : IAsyncDisposable
         await using var db = await Source.OpenAsync();
 
         var rows = db.QueryAsync(
-            new PreparedStatement(
-                "SELECT coalesce(current_setting('isolation.tenant_id', true), ''), pg_backend_pid()"
+            new AdmittedStatement(
+                new PreparedStatement(
+                    "SELECT coalesce(current_setting('isolation.tenant_id', true), ''), pg_backend_pid()"
+                )
             ),
             static reader => (reader.GetValue<string>(0), reader.GetValue<int>(1))
         );

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Npgsql;
 

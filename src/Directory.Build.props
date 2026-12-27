@@ -29,6 +29,33 @@
     </ProjectReference>
   </ItemDefinitionGroup>
 
+  <!-- A package that reads internals of another asks for exactly the version that it was built with: with any other one
+       it would fail only when it runs. Which packages read whose internals is what InternalsVisibleTo says. -->
+  <Target Name="_GoodbInternalsReaders" Returns="@(_GoodbInternalsReader)">
+    <ItemGroup>
+      <_GoodbInternalsReader
+        Include="@(InternalsVisibleTo)"
+        OwnerProject="$(MSBuildProjectFullPath)"
+      />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_GoodbAskForExactVersionOfInternals" AfterTargets="_GetProjectReferenceVersions">
+    <MSBuild Projects="@(_ProjectReferencesWithVersions)" Targets="_GoodbInternalsReaders">
+      <Output TaskParameter="TargetOutputs" ItemName="_GoodbReadByAnother" />
+    </MSBuild>
+    <ItemGroup>
+      <_GoodbReadByThis Include="@(_GoodbReadByAnother->WithMetadataValue('Identity', '$(AssemblyName)')->'%(OwnerProject)')" />
+      <!-- MSBuild has no intersection: what is read is what is left once the rest is excluded. -->
+      <_GoodbNotRead Include="@(_ProjectReferencesWithVersions)" Exclude="@(_GoodbReadByThis)" />
+      <_GoodbExact Include="@(_ProjectReferencesWithVersions)" Exclude="@(_GoodbNotRead)" />
+      <_ProjectReferencesWithVersions Remove="@(_GoodbExact)" />
+      <_ProjectReferencesWithVersions Include="@(_GoodbExact)">
+        <ProjectVersion>[%(ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)PACKAGE.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>

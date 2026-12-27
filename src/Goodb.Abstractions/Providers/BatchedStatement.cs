@@ -1,23 +1,22 @@
-namespace Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Querying;
+
+namespace Goodb.Abstractions.Providers;
 
 /// <summary>
-/// One statement of a <see cref="StatementBatch"/> (053) and what it gave. A provider hands it its row, when it reads
-/// one and there is one, and then answers it.
+/// One statement of a <see cref="StatementBatch"/> (053) as a provider holds it, which takes its answer: a provider
+/// hands it its row, when it reads one and there is one, and then answers it. What the application holds of it,
+/// <see cref="BatchedRow{TRow}"/> and <see cref="BatchedCount"/>, only gives the result.
 /// </summary>
 public abstract class BatchedStatement
 {
-    private readonly PreparedStatement _built;
-
     private protected BatchedStatement(PreparedStatement statement)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-
-        _built = statement;
-        Statement = statement;
+        // Nothing is left to the role until the session that runs the batch admits it.
+        Statement = new AdmittedStatement(statement, []);
     }
 
     /// <summary>The statement to run.</summary>
-    public PreparedStatement Statement { get; private set; }
+    public AdmittedStatement Statement { get; private set; }
 
     /// <summary>Whether a row of the statement is read; if not, only how many rows it changed is counted.</summary>
     public abstract bool ReadsRow { get; }
@@ -38,18 +37,6 @@ public abstract class BatchedStatement
     public virtual bool Read(IFieldReader reader) =>
         throw new InvalidOperationException("The statement reads no row.");
 
-    /// <summary>
-    /// Sets what the role of the connection has to be asked for before the statement runs (065). The session that
-    /// runs the batch says it, from the values that it holds; what another one said before is dropped.
-    /// </summary>
-    /// <param name="tables">The tables of <see cref="PreparedStatement.TablesLeftToRole"/>, or none.</param>
-    public void LeaveToRole(IReadOnlyList<TableLeftToRole> tables)
-    {
-        ArgumentNullException.ThrowIfNull(tables);
-
-        Statement = tables.Count == 0 ? _built : _built.LeavingToRole(tables);
-    }
-
     /// <summary>Says that the statement ran.</summary>
     /// <param name="rowsAffected">The rows it changed, or the rows that were read.</param>
     public void Answer(int rowsAffected)
@@ -57,4 +44,9 @@ public abstract class BatchedStatement
         RowsAffected = rowsAffected;
         IsAnswered = true;
     }
+
+    // What the session that runs the batch admitted it with, from the values that it holds; what another one said before
+    // is dropped.
+    internal void Admit(IReadOnlyList<TableLeftToRole> tablesLeftToRole) =>
+        Statement = new AdmittedStatement(Statement.Prepared, tablesLeftToRole);
 }

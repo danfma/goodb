@@ -199,7 +199,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         var statement = Naming(TypeOfColumn, [table.Schema, table.Name, column.Name, type]);
 
         var rows = session.QueryAsync(
-            statement,
+            new AdmittedStatement(statement),
             static reader => new ColumnType(
                 reader.GetValue<string>(0),
                 reader.GetValue<string>(1),
@@ -418,7 +418,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         var found = new List<string>();
 
         var rows = session.QueryAsync(
-            statement,
+            new AdmittedStatement(statement),
             static reader => reader.GetValue<string>(0),
             cancellationToken
         );

@@ -129,16 +129,17 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     }
 
     public async ValueTask<int> ExecuteAsync(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         CancellationToken cancellationToken = default
     )
     {
+        var prepared = statement.Prepared;
         var joinsTransaction = _inTransaction;
 
-        if (CommitsOnItsOwn(statement))
+        if (CommitsOnItsOwn(prepared))
         {
             return await CommitWhenFreeAsync(
-                    () => Count(statement, cancellationToken),
+                    () => Count(prepared, cancellationToken),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -156,7 +157,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             ThrowIfNotItsTurn(joinsTransaction);
 
-            return Count(statement, cancellationToken);
+            return Count(prepared, cancellationToken);
         }
     }
 
@@ -168,13 +169,13 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     // A read is handed to the driver as it is, with no iterator of its own around it.
     public IAsyncEnumerable<TRow> QueryAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken = default
     ) =>
-        IsWrite(statement.Sql)
-            ? WriteAsync(statement, materialize, cancellationToken)
-            : StreamAsync(statement, materialize, cancellationToken);
+        IsWrite(statement.Prepared.Sql)
+            ? WriteAsync(statement.Prepared, materialize, cancellationToken)
+            : StreamAsync(statement.Prepared, materialize, cancellationToken);
 
     public ValueTask DisposeAsync()
     {

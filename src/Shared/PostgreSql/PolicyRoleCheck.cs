@@ -38,7 +38,7 @@ internal static class PolicyRoleCheck
         var missing = new List<string>();
 
         var rows = session.QueryAsync(
-            new PreparedStatement(Missing, writer => writer.Write(1, named)),
+            new AdmittedStatement(new PreparedStatement(Missing, writer => writer.Write(1, named))),
             static reader => reader.GetValue<string>(0),
             cancellationToken
         );

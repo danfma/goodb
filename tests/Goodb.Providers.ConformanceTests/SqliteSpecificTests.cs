@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using TUnit.Assertions;
@@ -82,12 +83,14 @@ public sealed class SqliteSpecificTests
 
         await using (var session = await source.OpenAsync())
         {
-            await session.ExecuteAsync(new("CREATE TABLE kept (id INTEGER)"));
+            await session.ExecuteAsync(
+                new AdmittedStatement(new("CREATE TABLE kept (id INTEGER)"))
+            );
         }
 
         await using (var session = await source.OpenAsync())
         {
-            await session.ExecuteAsync(new("INSERT INTO kept VALUES (1)"));
+            await session.ExecuteAsync(new AdmittedStatement(new("INSERT INTO kept VALUES (1)")));
         }
     }
 }

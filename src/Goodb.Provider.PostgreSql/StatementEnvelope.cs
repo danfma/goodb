@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql.Io;
@@ -27,7 +28,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <param name="connection">The connection.</param>
     /// <param name="transaction">The transaction that the connection is in, if any.</param>
     public StatementEnvelope(
-        IReadOnlyList<PreparedStatement> statements,
+        IReadOnlyList<AdmittedStatement> statements,
         IReadOnlyList<SessionSetting> settings,
         RoleGate? gate,
         NpgsqlConnection connection,
@@ -50,8 +51,10 @@ internal sealed class StatementEnvelope : IAsyncDisposable
 
         foreach (var statement in statements)
         {
-            var command = new NpgsqlBatchCommand(statement.Sql);
-            statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
+            var command = new NpgsqlBatchCommand(statement.Prepared.Sql);
+            statement.Prepared.BindParameters?.Invoke(
+                new PostgreSqlParameterWriter(command.Parameters)
+            );
 
             _batch.BatchCommands.Add(command);
             _statements.Add(command);

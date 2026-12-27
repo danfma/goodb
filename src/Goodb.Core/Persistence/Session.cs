@@ -97,21 +97,17 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     {
         ArgumentNullException.ThrowIfNull(batch);
 
-        // The answers it holds would be taken for those of this run.
-        if (batch.Statements.Any(x => x.IsAnswered))
-        {
-            throw new InvalidOperationException("The batch has already run.");
-        }
+        using var claim = batch.Claim();
 
         // Every statement is admitted before any is sent.
         foreach (var batched in batch.Statements)
         {
-            batched.LeaveToRole(LeftToRole(batched.Statement));
+            batched.Admit(LeftToRole(batched.Statement.Prepared));
         }
 
         if (_transaction is null && !db.InCallersTransaction && db.CommitsBatchAsOne)
         {
-            await db.ExecuteBatchAsync(batch.Statements, cancellationToken).ConfigureAwait(false);
+            await db.ExecuteBatchAsync(claim.Send(), cancellationToken).ConfigureAwait(false);
             RequireRows(batch);
 
             return;
@@ -122,7 +118,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
         await using var disposal = transaction.ConfigureAwait(false);
 
-        await ExecuteObservedAsync(batch, cancellationToken).ConfigureAwait(false);
+        await ExecuteObservedAsync(claim.Send(), cancellationToken).ConfigureAwait(false);
         RequireRows(batch);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -181,12 +177,8 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     // What has to hold before a statement is sent, and the statement as it is sent: with what the database has to
     // judge of it (065).
-    private PreparedStatement Admit(PreparedStatement statement)
-    {
-        var left = LeftToRole(statement);
-
-        return left.Count == 0 ? statement : statement.LeavingToRole(left);
-    }
+    private AdmittedStatement Admit(PreparedStatement statement) =>
+        new(statement, LeftToRole(statement));
 
     // Judged from the tables of the statement alone, so that nothing that another session left on it counts.
     private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
@@ -203,11 +195,11 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     // As a statement of its own does, a batch that fails forbids the commit of the active transaction.
     private ValueTask ExecuteObservedAsync(
-        StatementBatch batch,
+        IReadOnlyList<BatchedStatement> statements,
         CancellationToken cancellationToken
     )
     {
-        var run = db.ExecuteBatchAsync(batch.Statements, cancellationToken);
+        var run = db.ExecuteBatchAsync(statements, cancellationToken);
 
         return _transaction is null ? run : _transaction.ObserveAsync(run);
     }
@@ -242,7 +234,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     }
 
     private async ValueTask<TRow?> FirstOrDefaultAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     )
@@ -259,7 +251,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     // For reads enumerated at once; a stream handed to the caller goes through SessionRows instead.
     private IAsyncEnumerable<TRow> ReadAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     ) => ObserveAsync(db.QueryAsync(statement, materialize, cancellationToken));

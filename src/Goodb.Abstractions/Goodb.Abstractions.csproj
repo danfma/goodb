@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Goodb.Core" />
     <InternalsVisibleTo Include="Goodb.Migrations.Tests" />
   </ItemGroup>
 </Project>

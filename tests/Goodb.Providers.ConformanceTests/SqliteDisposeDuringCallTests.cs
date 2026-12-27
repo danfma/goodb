@@ -77,7 +77,9 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         await database.SeedAsync(Guid.NewGuid());
         var session = await database.DataSource.OpenAsync();
         var holder = await HoldAsync(database, "BEGIN EXCLUSIVE");
-        var rows = session.QueryAsync(Quantities, row => row.GetValue<int>(0)).GetAsyncEnumerator();
+        var rows = session
+            .QueryAsync(new AdmittedStatement(Quantities), row => row.GetValue<int>(0))
+            .GetAsyncEnumerator();
         var reading = await StartUntilItSleepsAsync(() => rows.MoveNextAsync().AsTask());
         var disposing = Task.Run(async () => await session.DisposeAsync());
         await Task.Delay(Instant);
@@ -110,9 +112,11 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         // The second row is counted to, which takes SQLite a while.
         var rows = session
             .QueryAsync(
-                new(
-                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) "
-                        + "SELECT i FROM n WHERE i = 1 OR i = 20000000"
+                new AdmittedStatement(
+                    new(
+                        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) "
+                            + "SELECT i FROM n WHERE i = 1 OR i = 20000000"
+                    )
                 ),
                 row => row.GetValue<int>(0)
             )
@@ -156,14 +160,14 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         if (inTransaction)
         {
             await session.BeginAsync();
-            await session.ExecuteAsync(Restock);
+            await session.ExecuteAsync(new AdmittedStatement(Restock));
         }
 
         await session.DisposeAsync();
         await session.DisposeAsync();
 
         await Assert
-            .That(async () => await session.ExecuteAsync(Restock))
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(Restock)))
             .Throws<ObjectDisposedException>();
 
         await Assert.That(async () => await session.BeginAsync()).Throws<ObjectDisposedException>();
@@ -174,7 +178,7 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
     private static Task StartAsync(IDbSession session, Waiting waiting) =>
         waiting switch
         {
-            Waiting.Write => session.ExecuteAsync(Restock).AsTask(),
+            Waiting.Write => session.ExecuteAsync(new AdmittedStatement(Restock)).AsTask(),
             Waiting.WriteThatReturnsRows => ReadAsync(
                 session,
                 new($"{Restock.Sql} RETURNING quantity")
@@ -184,7 +188,12 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
 
     private static async Task ReadAsync(IDbSession session, PreparedStatement statement)
     {
-        await foreach (var _ in session.QueryAsync(statement, row => row.GetValue<int>(0))) { }
+        await foreach (
+            var _ in session.QueryAsync(
+                new AdmittedStatement(statement),
+                row => row.GetValue<int>(0)
+            )
+        ) { }
     }
 
     // The driver sleeps between its attempts to take a lock, on the thread that called it. A call seen asleep several
@@ -239,6 +248,8 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
     private static async Task AssertNoLockIsLeftAsync(SqliteFileDatabase database)
     {
         await using var next = await database.DataSource.OpenAsync();
-        await next.ExecuteAsync(new("UPDATE \"catalog.widget\" SET quantity = quantity"));
+        await next.ExecuteAsync(
+            new AdmittedStatement(new("UPDATE \"catalog.widget\" SET quantity = quantity"))
+        );
     }
 }

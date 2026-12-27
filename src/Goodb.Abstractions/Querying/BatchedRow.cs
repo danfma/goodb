@@ -1,42 +1,26 @@
+using Goodb.Abstractions.Providers;
+
 namespace Goodb.Abstractions.Querying;
 
-/// <summary>A statement of a batch whose first row is read, held without boxing.</summary>
+/// <summary>The row of a statement of a batch. It only gives the result; <see cref="StatementBatch"/> makes it.</summary>
 /// <typeparam name="TRow">The type of the row.</typeparam>
-public sealed class BatchedRow<TRow> : BatchedStatement
+public readonly struct BatchedRow<TRow>
 {
-    private readonly RowMaterializer<TRow> _materialize;
-    private readonly bool _mayGiveNoRow;
+    private readonly RowStatement<TRow>? _statement;
 
-    private bool _hasRow;
-
-    internal BatchedRow(
-        PreparedStatement statement,
-        RowMaterializer<TRow> materialize,
-        bool mayGiveNoRow
-    )
-        : base(statement)
-    {
-        ArgumentNullException.ThrowIfNull(materialize);
-
-        _materialize = materialize;
-        _mayGiveNoRow = mayGiveNoRow;
-    }
+    internal BatchedRow(RowStatement<TRow> statement) => _statement = statement;
 
     /// <summary>The row, once the batch ran; the default of the type where there was none.</summary>
-    public TRow Value { get; private set; } = default!;
+    /// <exception cref="InvalidOperationException">This is the default of the struct, which no batch gave.</exception>
+    public TRow Value => Statement.Row;
 
-    /// <inheritdoc/>
-    public override bool ReadsRow => true;
+    /// <summary>One where there was a row, zero where there was none and before the batch ran.</summary>
+    /// <exception cref="InvalidOperationException">This is the default of the struct, which no batch gave.</exception>
+    public int RowsAffected => Statement.RowsAffected;
 
-    /// <inheritdoc/>
-    public override bool LacksRow => IsAnswered && !_hasRow && !_mayGiveNoRow;
-
-    /// <inheritdoc/>
-    public override bool Read(IFieldReader reader)
-    {
-        Value = _materialize(reader);
-        _hasRow = true;
-
-        return true;
-    }
+    private RowStatement<TRow> Statement =>
+        _statement
+        ?? throw new InvalidOperationException(
+            "This BatchedRow is the default of the struct: take the one that StatementBatch.AddRow returns."
+        );
 }

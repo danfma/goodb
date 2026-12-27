@@ -118,7 +118,11 @@ internal sealed class ExtensionCatalog(IDbSession session)
         where T : class
     {
         var found = default(T);
-        var rows = session.QueryAsync(statement, materialize, cancellationToken);
+        var rows = session.QueryAsync(
+            new AdmittedStatement(statement),
+            materialize,
+            cancellationToken
+        );
 
         await foreach (var row in rows.ConfigureAwait(false))
         {

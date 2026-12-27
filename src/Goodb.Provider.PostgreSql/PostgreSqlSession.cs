@@ -156,7 +156,7 @@ internal sealed class PostgreSqlSession(
     }
 
     public async ValueTask<int> ExecuteAsync(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         CancellationToken cancellationToken = default
     )
     {
@@ -171,7 +171,7 @@ internal sealed class PostgreSqlSession(
 
             if (settings.Count == 0 && gate is null)
             {
-                await using var command = CreateCommand(statement);
+                await using var command = CreateCommand(statement.Prepared);
 
                 return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -221,7 +221,7 @@ internal sealed class PostgreSqlSession(
     // A call runs from one row asked for to the next, not while the caller holds a row: the first one includes the
     // start of the statement, the last one what the driver still reads when the reader is disposed.
     public async IAsyncEnumerable<TRow> QueryAsync<TRow>(
-        PreparedStatement statement,
+        AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
@@ -238,7 +238,7 @@ internal sealed class PostgreSqlSession(
             var isAlone = settings.Count == 0 && gate is null;
 
             // One of the two: a batch when settings or the question of the role have to go with the statement.
-            await using var command = isAlone ? CreateCommand(statement) : null;
+            await using var command = isAlone ? CreateCommand(statement.Prepared) : null;
             await using var envelope = isAlone ? null : Envelope([statement], gate);
 
             var reader = await OpenReaderAsync(command, envelope, cancellationToken)
@@ -475,11 +475,11 @@ internal sealed class PostgreSqlSession(
         }
     }
 
-    private StatementEnvelope Envelope(IReadOnlyList<PreparedStatement> statements, RoleGate? gate)
+    private StatementEnvelope Envelope(IReadOnlyList<AdmittedStatement> statements, RoleGate? gate)
     {
         var envelope = new StatementEnvelope(statements, settings, gate, connection, Transaction);
 
-        if (statements.Any(WaitsWithoutLimit))
+        if (statements.Any(x => WaitsWithoutLimit(x.Prepared)))
         {
             envelope.WaitWithoutLimit();
         }
@@ -505,7 +505,7 @@ internal sealed class PostgreSqlSession(
     // What has to hold in the database before statements that go together, any of which may depend on the session, and
     // what has to be asked with them.
     private async ValueTask<RoleGate?> CheckSessionAsync(
-        IReadOnlyList<PreparedStatement> statements,
+        IReadOnlyList<AdmittedStatement> statements,
         CancellationToken cancellationToken
     )
     {
@@ -523,12 +523,12 @@ internal sealed class PostgreSqlSession(
     // What the database is asked before statements over tables with a policy, and what has to be asked with them: each
     // command on a table that is left to the role (069) once, for all the statements that go together.
     private async ValueTask<RoleGate?> CheckPoliciesAsync(
-        IReadOnlyList<PreparedStatement> statements,
+        IReadOnlyList<AdmittedStatement> statements,
         CancellationToken cancellationToken
     )
     {
         // Most statements are over no such table, and make nothing here.
-        if (statements.All(x => x.PolicedTables.Count == 0))
+        if (statements.All(x => x.Prepared.PolicedTables.Count == 0))
         {
             return null;
         }
@@ -537,7 +537,7 @@ internal sealed class PostgreSqlSession(
 
         foreach (var statement in statements)
         {
-            if (statement.PolicedTables.Count == 0)
+            if (statement.Prepared.PolicedTables.Count == 0)
             {
                 continue;
             }
@@ -548,7 +548,7 @@ internal sealed class PostgreSqlSession(
                 .EnsureHeldAsync(
                     connection,
                     Transaction,
-                    statement.PolicedTables,
+                    statement.Prepared.PolicedTables,
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -567,7 +567,7 @@ internal sealed class PostgreSqlSession(
 
     // Those that the session of Goodb said it holds no values of, or, for a session without any that is used
     // directly, every one of them.
-    private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
+    private IReadOnlyList<TableLeftToRole> LeftToRole(AdmittedStatement statement)
     {
         if (statement.TablesLeftToRole.Count > 0 || HoldsValues)
         {
@@ -576,8 +576,8 @@ internal sealed class PostgreSqlSession(
 
         return
         [
-            .. statement.PolicedTables.SelectMany(x =>
-                x.AskedFor(statement.CommandsOn(x)).Select(y => LeftToRoleFor(x, y))
+            .. statement.Prepared.PolicedTables.SelectMany(x =>
+                x.AskedFor(statement.Prepared.CommandsOn(x)).Select(y => LeftToRoleFor(x, y))
             ),
         ];
     }

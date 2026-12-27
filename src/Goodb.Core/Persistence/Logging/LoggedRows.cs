@@ -13,7 +13,7 @@ namespace Goodb.Core.Persistence.Logging;
 internal sealed class LoggedRows<TRow>(
     IDbSession session,
     SqlLog log,
-    PreparedStatement statement,
+    AdmittedStatement statement,
     RowMaterializer<TRow> materialize,
     CancellationToken callToken
 ) : IAsyncEnumerable<TRow>

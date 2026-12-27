@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Microsoft.Extensions.Logging;
 
@@ -17,25 +18,25 @@ internal sealed class StatementEntry
 
     public StatementEntry(
         SqlLog log,
-        PreparedStatement statement,
+        AdmittedStatement statement,
         BoundParameters parameters,
         long started
     )
     {
         _log = log;
-        _statement = statement;
+        _statement = statement.Prepared;
         _parameters = parameters;
         _started = started;
 
         // Without debug only a failure is written, which is rare: its parameters are read then, not at every statement.
         Statement =
-            statement.BindParameters is not null && log.Logger.IsEnabled(LogLevel.Debug)
-                ? Noting(statement)
+            _statement.BindParameters is not null && log.Logger.IsEnabled(LogLevel.Debug)
+                ? new AdmittedStatement(Noting(_statement), statement.TablesLeftToRole)
                 : statement;
     }
 
     /// <summary>The statement to hand to the provider.</summary>
-    public PreparedStatement Statement { get; }
+    public AdmittedStatement Statement { get; }
 
     public void Executed(int rows)
     {

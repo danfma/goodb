@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
@@ -140,7 +141,7 @@ public sealed class SqliteLockTests
             {
                 await foreach (
                     var quantity in session.QueryAsync(
-                        RestockAll,
+                        new AdmittedStatement(RestockAll),
                         static row => row.GetValue<int>(0)
                     )
                 )
@@ -167,7 +168,12 @@ public sealed class SqliteLockTests
         await database.SeedAsync(first, second);
         await using var session = await database.DataSource.OpenAsync();
 
-        await foreach (var _ in session.QueryAsync(RestockAll, static row => row.GetValue<int>(0)))
+        await foreach (
+            var _ in session.QueryAsync(
+                new AdmittedStatement(RestockAll),
+                static row => row.GetValue<int>(0)
+            )
+        )
         {
             // Committed by the time the first row is given.
             await Assert.That(await database.QuantityOfAsync(second)).IsEqualTo(7);
@@ -299,7 +305,7 @@ public sealed class SqliteLockTests
 
         await foreach (
             var timeout in session.QueryAsync(
-                new("PRAGMA busy_timeout"),
+                new AdmittedStatement(new("PRAGMA busy_timeout")),
                 static row => row.GetValue<int>(0)
             )
         )
@@ -487,12 +493,14 @@ public sealed class SqliteLockTests
         );
 
         await Assert
-            .That(async () => await session.ExecuteAsync(duplicate))
+            .That(async () => await session.ExecuteAsync(new AdmittedStatement(duplicate)))
             .Throws<SqliteException>();
 
         await Assert
             .That(async () =>
-                await session.ExecuteAsync(new("UPDATE \"catalog.widget\" SET quantity = 7"))
+                await session.ExecuteAsync(
+                    new AdmittedStatement(new("UPDATE \"catalog.widget\" SET quantity = 7"))
+                )
             )
             .Throws<InvalidOperationException>();
 

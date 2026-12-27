@@ -114,15 +114,18 @@ public interface ISession : IAsyncDisposable
     /// that has to stop those after it when it matches nothing has to be the last of its batch.
     /// <para>
     /// The policies of the tables hold each statement as if it were alone (041, 065), and session values that the
-    /// application applies (067) are compared once: when one statement is refused so, none is run.
+    /// application applies (067) are compared once: when one statement is refused so, none is run. A refusal of the
+    /// provider or of the database, as of the role (065) or of the values that the application applies (067), counts as
+    /// sent; what the session refuses itself, as a policy that its values do not hold or a lock outside a transaction,
+    /// leaves the batch to run.
     /// </para>
     /// </remarks>
-    /// <param name="batch">The statements, each of which holds its result afterwards.</param>
+    /// <param name="batch">The statements. What <c>AddRow</c> and <c>AddCount</c> returned gives each result.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when every statement ran and its work is kept or awaits the transaction.</returns>
     /// <exception cref="InvalidOperationException">
-    /// A statement gave no row where it has to; or the batch has already run, or a policy or the session values refuse a
-    /// statement, and nothing was run.
+    /// A statement gave no row where it has to; a policy or the session values refuse a statement, and none was run; or
+    /// the batch has already been sent, whatever its answer was.
     /// </exception>
     ValueTask ExecuteBatchAsync(
         StatementBatch batch,

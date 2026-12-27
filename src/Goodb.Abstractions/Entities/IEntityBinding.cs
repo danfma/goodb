@@ -53,8 +53,11 @@ public interface IEntityBinding
     /// <returns>The DDL, or empty when not applicable.</returns>
     string AddPolicySql(DialectId dialect) => "";
 
-    /// <summary>The roles that the policies of this table name, which the database has to have (065).</summary>
-    IReadOnlyList<string> PolicyRoles => [];
+    /// <summary>
+    /// The table of this entity with its policies (041), or null without one. The roles that those of its
+    /// <see cref="PolicedTable.RolePolicies"/> name are what the database has to have (065).
+    /// </summary>
+    PolicedTable? PolicedTable => null;
 
     /// <summary>
     /// The DDL that creates the indexes of this entity's table that are not there (063), run once every table exists;

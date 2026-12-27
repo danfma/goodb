@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
@@ -94,7 +95,9 @@ public sealed class CommitInFlightConformanceTests(bool logged)
         var id = Guid.NewGuid();
 
         await db.ExecuteAsync(
-            new($"INSERT INTO catalog.widget (id, name, quantity) VALUES ('{id}', 'port', 1)")
+            new AdmittedStatement(
+                new($"INSERT INTO catalog.widget (id, name, quantity) VALUES ('{id}', 'port', 1)")
+            )
         );
 
         var committing = db.CommitAsync().AsTask();

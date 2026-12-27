@@ -58,6 +58,9 @@ The packages are **not published**. This feature makes them; publishing them is 
   (`snupkg`) and a deterministic build. No key, account or signature.
   The generator is the exception to `snupkg`: NuGet collects symbol files only for a package with build output
   (`IncludeBuildOutput`), so its symbols are embedded in the assembly.
+- **FR-006a** A package that reads internals of another (`InternalsVisibleTo`) asks for exactly its version, as
+  `Goodb.Core` of `Goodb.Abstractions` and `Goodb.Migrations` of `Goodb.Language`: with another one it would fail only
+  when it runs. `src/Directory.Build.props` says it for all, at pack, and `verify.sh` reads it from the packages.
 - **FR-007** Every package declares the licence of the repository, MIT (`LICENSE`), as an SPDX expression.
 - **FR-008** `tooling/packaging/verify.sh` packs into a local folder, makes projects outside of the repository that
   have that folder as their only source of Goodb, and checks: the declared licence, build, run, publish with Native AOT without a
@@ -68,5 +71,5 @@ The packages are **not published**. This feature makes them; publishing them is 
 ## Not in this feature
 
 Publishing, a publishing workflow, reserved names, signing, a package icon, API compatibility baselines, and exact
-version ranges between the Goodb packages: a dependency states a minimum, so an application can mix versions once
-there are two of them.
+version ranges between the other Goodb packages: there a dependency states a minimum, so an application can mix versions
+once there are two of them.

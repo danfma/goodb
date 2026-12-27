@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Providers;
 
 namespace Goodb.Core.Persistence.Logging;
 
