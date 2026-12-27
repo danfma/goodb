@@ -325,6 +325,12 @@ public sealed class MapItemConformanceTests
         await Assert.That(wares[0].Whole!.Text).IsEqualTo("Chaise");
         await Assert.That(wares[0].Whole!.WareId).IsEqualTo(1);
         await Assert.That(wares[0].Shaped!.Id).IsEqualTo(12);
+
+        // The record of the shape and not the entity, which has these members too.
+        await Assert
+            .That(wares[0].Shaped!.GetType().Name)
+            .IsEqualTo("ItemsInACollectionResultWaresShaped");
+
         await Assert.That(wares[2].Whole).IsNull();
         await Assert.That(wares[2].Shaped).IsNull();
     }

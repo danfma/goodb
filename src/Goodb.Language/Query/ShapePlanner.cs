@@ -71,38 +71,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     {
         var columns = new RowColumns();
         var joins = new List<SqlJoin>();
-        var members = new List<RecordMember>();
-        var arguments = new List<ConstructionArgument>();
         var built = new BuiltType(resultType, query.IntoType);
-        var position = _records.Count;
+        var (_, construct) = Record(built, query.Composition!.Members, columns, joins);
 
-        if (built.IsRecord)
-        {
-            _records.Add(null);
-        }
-
-        foreach (var member in query.Composition!.Members)
-        {
-            var planned = member.Shape is { } shape
-                ? PlanItem(resultType, shape, columns, joins)
-                : Member(resultType, member.Name, member.Value, columns, joins);
-
-            if (planned is not { } value)
-            {
-                continue;
-            }
-
-            members.Add(new RecordMember(member.Name, value.Type));
-
-            arguments.Add(built.Argument(member.Name, value.Read));
-        }
-
-        if (built.IsRecord)
-        {
-            _records[position] = new RecordPlan(resultType, members);
-        }
-
-        return Result(columns, joins, built.Construction(arguments));
+        return Result(columns, joins, construct);
     }
 
     private ShapePlan Result(RowColumns columns, List<SqlJoin> joins, ResultValue result) =>
@@ -499,8 +471,15 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         }
 
         var members =
-            select.Composition?.Members.Select(x => (x.Name, x.Value)).ToList()
-            ?? select.Projection.Select(x => (x.Name, (Expression)RowMember(rows, x))).ToList();
+            select.Composition?.Members
+            ?? new EquatableArray<CompositionMember>([
+                .. select.Projection.Select(x =>
+                {
+                    var value = RowMember(rows, x);
+
+                    return new CompositionMember(x.Name, value, value.Location);
+                }),
+            ]);
 
         if (members.Count == 0)
         {
@@ -532,26 +511,38 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
     private (ResultType Type, ResultValue Construct) Record(
         BuiltType built,
-        IReadOnlyList<(string Name, Expression Value)> members,
-        ElementColumns columns,
+        EquatableArray<CompositionMember> members,
+        IShapeColumns columns,
         List<SqlJoin> joins
     )
     {
         var declarations = new List<RecordMember>();
         var arguments = new List<ConstructionArgument>();
+        var position = _records.Count;
 
-        foreach (var (name, value) in members)
+        if (built.IsRecord)
         {
-            if (Member(built.RecordName, name, value, columns, joins) is { } member)
+            _records.Add(null); // an outer record is declared before the ones it nests
+        }
+
+        foreach (var member in members)
+        {
+            var planned = member.Shape is { } shape
+                ? PlanItem(built.RecordName, shape, columns, joins)
+                : Member(built.RecordName, member.Name, member.Value, columns, joins);
+
+            if (planned is not var (type, read))
             {
-                declarations.Add(new RecordMember(name, member.Type));
-                arguments.Add(built.Argument(name, member.Read));
+                continue;
             }
+
+            declarations.Add(new RecordMember(member.Name, type));
+            arguments.Add(built.Argument(member.Name, read));
         }
 
         if (built.IsRecord)
         {
-            _records.Add(new RecordPlan(built.RecordName, declarations));
+            _records[position] = new RecordPlan(built.RecordName, declarations);
         }
 
         return (new NamedResultType(built.Name), built.Construction(arguments));

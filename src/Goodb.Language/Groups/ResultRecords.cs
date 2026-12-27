@@ -34,11 +34,7 @@ internal static class ResultRecords
 
         if (query.IsComposed)
         {
-            var nested = query.Composition!.Members.SelectMany(x =>
-                x.Shape is { } shape
-                    ? Nested(result, new([shape]), lets)
-                    : Collection(result, x.Name, x.Value, lets)
-            );
+            var nested = Composed(result, query.Composition!, lets);
 
             return query.IntoType is null ? new[] { result }.Concat(nested) : nested;
         }
@@ -50,6 +46,17 @@ internal static class ResultRecords
         command.Returning?.Kind == ReturningKind.Projection
             ? [GroupName.ResultTypeName(command.Group, Naming.ToPascalCase(command.Name))]
             : [];
+
+    private static IEnumerable<string> Composed(
+        string parent,
+        FreeComposition composition,
+        IReadOnlyDictionary<string, Expression> lets
+    ) =>
+        composition.Members.SelectMany(x =>
+            x.Shape is { } shape
+                ? Nested(parent, new([shape]), lets)
+                : Collection(parent, x.Name, x.Value, lets)
+        );
 
     // A member selected twice is reported as such, and is one record here.
     private static IEnumerable<string> Nested(
@@ -93,9 +100,12 @@ internal static class ResultRecords
         var type = GroupName.NestedTypeName(parent, member);
         var inner = Lets(subquery.Query);
 
-        return new[] { type }.Concat(
-            select.Shape is { } shape ? Nested(type, shape.Nodes, inner) : []
-        );
+        var nested =
+            select.Shape is { } shape ? Nested(type, shape.Nodes, inner)
+            : select.Composition is { } composition ? Composed(type, composition, inner)
+            : [];
+
+        return new[] { type }.Concat(nested);
     }
 
     // What a value is, where it is the name of a 'let'.
