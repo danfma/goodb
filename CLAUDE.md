@@ -36,7 +36,7 @@ provider leaves both to the caller; `BeginTransactionAsync` is refused there, an
 
 **Feature 061 – SQL Checks** (`specs/061-sql-checks/spec.md`): `@check("…", language: "sql", name: "…")` is SQL that Goodb
 does not read (`CheckSql` only keeps it in its parentheses, `ORM500`–`504`; `SqlPieces` is the one reader of the lexical rules
-of SQL, for it and for `sql` blocks), and `@postgres::check`/`@sqlite::check` hold in
+of SQL, for it and for `sql` blocks; the `SqliteTokens` of the rebuild compares texts by itself), and `@postgres::check`/`@sqlite::check` hold in
 one database (`ConstraintModel.Database`, `ConstraintDef.IsIn`): what lists the constraints of a database has to ask.
 
 **Feature 050 – SQL Logging** (`specs/050-sql-logging/spec.md`): `LoggerFactory` of the options makes `Goodb.Core` wrap the

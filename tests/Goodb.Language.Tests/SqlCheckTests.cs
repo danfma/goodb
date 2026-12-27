@@ -31,9 +31,11 @@ public sealed class SqlCheckTests
         var plain = Read(Entity($"@check({unquoted}, name: \"c\")"));
 
         await Assert.That(Ids(text)).IsEqualTo(string.Empty);
+
         await Assert
             .That(Ddl(text, PostgreSqlRenderer.Instance))
             .IsEqualTo(Ddl(plain, PostgreSqlRenderer.Instance));
+
         await Assert
             .That(Ddl(text, SqliteRenderer.Instance))
             .IsEqualTo(Ddl(plain, SqliteRenderer.Instance));
@@ -253,9 +255,6 @@ public sealed class SqlCheckTests
         await Assert.That(Clashes(schema)).IsEqualTo("ORM032");
     }
 
-    private static string Named(string database) =>
-        $"@{(database.Length == 0 ? "" : database + "::")}check(amount > 0, name: \"c\")";
-
     [Test]
     [Arguments("length(code) = 3", true)]
     [Arguments("length(\"Code\") = 3", true)]
@@ -345,6 +344,9 @@ public sealed class SqlCheckTests
     // What a table is held to, without its columns.
     private static string Constraints(string ddl) =>
         ddl[ddl.IndexOf("CONSTRAINT", StringComparison.Ordinal)..];
+
+    private static string Named(string database) =>
+        $"@{(database.Length == 0 ? "" : database + "::")}check(amount > 0, name: \"c\")";
 
     private static string SqlCheck(string prefix, string sql) =>
         $"@{prefix}check(\"{sql.Replace("\"", "\\\"")}\", language: \"sql\", name: \"c\")";

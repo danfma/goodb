@@ -36,9 +36,11 @@ internal readonly record struct CheckSql
     /// </summary>
     public bool MayName(string column)
     {
-        for (var at = 0; at < Value.Length; )
+        var at = 0;
+
+        while (at < Value.Length)
         {
-            var piece = SqlPieces.At(Value, at, isPostgreSql: true);
+            var piece = SqlPieces.At(Value, at, DatabaseName.PostgreSql);
 
             var name = piece.Kind switch
             {
@@ -88,9 +90,11 @@ internal readonly record struct CheckSql
     {
         var depth = 0;
 
-        for (var at = 0; at < text.Length; )
+        var at = 0;
+
+        while (at < text.Length)
         {
-            var piece = SqlPieces.At(text, at, database == DatabaseName.PostgreSql);
+            var piece = SqlPieces.At(text, at, database);
 
             if (piece.Kind == SqlPieceKind.Comment)
             {

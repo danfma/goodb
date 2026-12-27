@@ -12,7 +12,7 @@ internal sealed class SqlReading
 
     private readonly string _text;
     private readonly int _openBrace;
-    private readonly bool _isPostgres;
+    private readonly DatabaseName _database;
     private readonly SqlStatements _statements;
     private int _pos;
     private int _braces;
@@ -26,8 +26,9 @@ internal sealed class SqlReading
     {
         _text = text;
         _openBrace = openBrace;
-        _isPostgres = dialect == SqlDialects.PostgreSql;
-        _statements = new SqlStatements(_isPostgres);
+        var isPostgres = dialect == SqlDialects.PostgreSql;
+        _database = isPostgres ? DatabaseName.PostgreSql : DatabaseName.Sqlite;
+        _statements = new SqlStatements(isPostgres);
         _pos = openBrace + 1;
     }
 
@@ -76,7 +77,7 @@ internal sealed class SqlReading
 
     private void ReadPiece()
     {
-        var piece = SqlPieces.At(_text, _pos, _isPostgres);
+        var piece = SqlPieces.At(_text, _pos, _database);
 
         if (piece.Kind is not (SqlPieceKind.Blank or SqlPieceKind.Comment))
         {

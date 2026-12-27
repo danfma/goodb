@@ -56,6 +56,7 @@ public sealed class TypedCheckMigrationConformanceTests
         await databases.ApplyAsync(project);
         await databases.TakesAsync("INSERT INTO ITEM VALUES (1, 'ada@example.org')");
         await databases.RefusesAsync("item_mail", "INSERT INTO ITEM VALUES (2, 'a@b.c')");
+
         await databases.RefusesAsync(
             "item_not_root",
             "INSERT INTO ITEM VALUES (3, 'root@example.org')"
@@ -152,6 +153,7 @@ public sealed class TypedCheckMigrationConformanceTests
         await using var databases = await BothAsync.CreateAsync();
         await databases.ApplyAsync(project);
         await databases.TakesAsync("INSERT INTO ITEM (id, tenant_id, level) VALUES (1, 1, 1)");
+
         await databases.RefusesAsync(
             "item_level",
             "INSERT INTO ITEM (id, tenant_id, level) VALUES (2, 1, 0)"
@@ -173,6 +175,7 @@ public sealed class TypedCheckMigrationConformanceTests
         await databases.PostgreSql.ExecuteAsync(
             $"INSERT INTO moved.item VALUES ({id}, '{code}', '\\x{hex}', 0)"
         );
+
         await databases.Sqlite.ExecuteAsync(
             $"INSERT INTO \"moved.item\" VALUES ({id}, '{code}', X'{hex}', 0)"
         );

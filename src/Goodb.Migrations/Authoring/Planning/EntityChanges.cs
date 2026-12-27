@@ -164,20 +164,14 @@ internal sealed class EntityChanges
                 ),
                 member: member.Name
             );
+
             Finish(member, constraints);
 
             return;
         }
 
         var text = DeclarationText.Member(Target.Model, member.Name);
-
-        List<string> comments =
-        [
-            .. isFilled
-                ? ["Rows that exist may hold no value; give them one."]
-                : Array.Empty<string>(),
-            .. renameComments,
-        ];
+        var comments = AlterationComments(isFilled, renameComments);
 
         _changes.Add(
             BlockPosition.Alteration,
@@ -191,6 +185,17 @@ internal sealed class EntityChanges
             member.Name
         );
     }
+
+    private static List<string> AlterationComments(
+        bool isFilled,
+        IReadOnlyList<string> renameComments
+    ) =>
+        [
+            .. isFilled
+                ? ["Rows that exist may hold no value; give them one."]
+                : Array.Empty<string>(),
+            .. renameComments,
+        ];
 
     private void Restore(MemberShape member, ConstraintChanges constraints)
     {
@@ -380,26 +385,17 @@ internal sealed class EntityChanges
     // A column that changes its name is not followed into SQL, which is not read (061).
     private IReadOnlyList<string> SqlCheckComments()
     {
-        var checks = Source
-            .Constraints.Select(x => x.Declaration)
-            .Where(x => x?.Sql is not null)
-            .ToList();
+        var checks = Source.Constraints.Where(x => x.Declaration?.Sql is not null).ToList();
 
         if (checks.Count == 0)
         {
             return [];
         }
 
-        var names = string.Join(
-            ", ",
-            Source
-                .Constraints.Where(x => x.Declaration?.Sql is not null)
-                .Select(x => $"\"{x.DatabaseName}\"")
-                .Distinct()
-        );
+        var names = string.Join(", ", checks.Select(x => $"\"{x.DatabaseName}\"").Distinct());
 
         // SQLite holds nothing of a check of PostgreSQL alone.
-        var consequence = checks.All(x => x!.Database == DatabaseName.PostgreSql)
+        var consequence = checks.All(x => x.Declaration!.Database == DatabaseName.PostgreSql)
             ? ""
             : ", or SQLite refuses to build the table again";
 

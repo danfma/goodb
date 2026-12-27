@@ -62,9 +62,11 @@ public sealed class SqlCheckMigrationConformanceTests
         await Assert.That(written).Contains("language: \"sql\"");
         await Assert.That(written).Contains("@postgres::check(\"code ~ '^[a-z]+$'\"");
         await Assert.That(written).Contains("@sqlite::check(");
+
         await Assert
             .That(written)
             .Contains("@postgres::check(amount > 0, name: \"item_positive\")");
+
         await Assert.That(project.Create(First)).IsEqualTo(string.Empty);
 
         await using var databases = await BothAsync.CreateAsync();
@@ -74,6 +76,7 @@ public sealed class SqlCheckMigrationConformanceTests
         await databases.RefusesAsync("item_code", "INSERT INTO ITEM VALUES (2, 'ab', 5)");
         await databases.RefusesAsync("item_letters", "INSERT INTO ITEM VALUES (3, 'a1c', 5)");
         await databases.RefusesAsync("item_amount", "INSERT INTO ITEM VALUES (4, 'abc', 13)");
+
         await databases.PostgreSqlAloneRefusesAsync(
             "item_positive",
             "INSERT INTO ITEM VALUES (5, 'abc', -1)"
@@ -124,6 +127,7 @@ public sealed class SqlCheckMigrationConformanceTests
             "item_letters",
             "INSERT INTO ITEM VALUES (5, 'zzz', 5)"
         );
+
         await databases.RefusesAsync("item_letters", "INSERT INTO ITEM VALUES (6, 'a1c', 5)");
     }
 
@@ -288,6 +292,7 @@ public sealed class SqlCheckMigrationConformanceTests
             "item_code",
             "INSERT INTO ITEM (id, sku, n) VALUES (1, 'ab', 1)"
         );
+
         await databases.TakesAsync("INSERT INTO ITEM (id, sku, n) VALUES (2, 'abc', 2)");
     }
 
@@ -297,12 +302,14 @@ public sealed class SqlCheckMigrationConformanceTests
         string[] files = [Coded, Alter(RenameCode), Alter(MakeNumberUnique)];
 
         await using var databases = await BothAsync.CreateAsync();
+
         var (postgres, sqlite) = await databases.TryApplyAsync(
             Directory(files),
             SqliteDirectory(files)
         );
 
         await Assert.That(postgres.Refusal).IsNull();
+
         await Assert
             .That(sqlite.Refusal?.Message ?? string.Empty)
             .Contains("check item_code (length ( sku ) = 3)");
@@ -333,6 +340,7 @@ public sealed class SqlCheckMigrationConformanceTests
         );
 
         await Assert.That(suggested).Contains("// rename code to label;");
+
         await Assert
             .That(suggested)
             .Contains("// A rename leaves SQL as it is written: the check \"item_code\"");
@@ -614,17 +622,21 @@ public sealed class SqlCheckMigrationConformanceTests
         await Assert.That(sqlite.Refusal).IsNull();
 
         await using var databases = await BothAsync.CreateAsync();
+
         var said = await databases.PostgreSql.RunWithPsqlAsync(
             postgres.Script!,
             stopsAtAnError: true
         );
+
         await Assert.That(said).IsEqualTo(string.Empty);
+
         await Assert
             .That(await databases.Sqlite.RunScriptAsync(sqlite.Script!))
             .IsEqualTo(string.Empty);
 
         await databases.TakesAsync("INSERT INTO ITEM VALUES (1, 'abc', 5)");
         await databases.RefusesAsync("item_code", "INSERT INTO ITEM VALUES (2, 'ab', 5)");
+
         await databases.PostgreSqlAloneRefusesAsync(
             "item_positive",
             "INSERT INTO ITEM VALUES (3, 'abc', -1)"

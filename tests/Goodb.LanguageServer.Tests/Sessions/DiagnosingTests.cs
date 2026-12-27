@@ -53,6 +53,7 @@ public sealed class DiagnosingTests
     public async Task Says_where_an_error_is_inside_a_text_and_that_SQL_says_it_is_SQL()
     {
         await using var session = await EditorSession.Open(new SampleProject());
+
         const string text =
             "module shop;\n@check(\"nam != \\\"x\\\"\", name: \"c\")\nentity A { id: Int @primary; name: String; }\n";
 
@@ -67,6 +68,7 @@ public sealed class DiagnosingTests
     public async Task Says_that_SQL_takes_its_language()
     {
         await using var session = await EditorSession.Open(new SampleProject());
+
         const string text =
             "module shop;\n@check(\"length(name) == 1\", name: \"c\")\nentity A { id: Int @primary; name: String; }\n";
 

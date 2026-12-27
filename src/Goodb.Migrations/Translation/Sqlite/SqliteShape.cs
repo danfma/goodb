@@ -5,7 +5,8 @@ namespace Goodb.Migrations.Translation.Sqlite;
 
 /// <summary>
 /// A table as SQLite holds it, which is one <c>CREATE TABLE</c>: its columns, those that are kept among them, its
-/// constraints and its foreign keys.
+/// constraints and its foreign keys. The constraints of its statement are those that are declared, those of PostgreSQL
+/// alone among them (061), which whoever reads them for SQLite leaves out.
 /// </summary>
 /// <param name="Table">The table as the migrations have it.</param>
 /// <param name="Keys">The foreign keys that the database has of it.</param>

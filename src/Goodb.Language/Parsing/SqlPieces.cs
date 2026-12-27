@@ -33,8 +33,9 @@ internal readonly record struct SqlPiece(SqlPieceKind Kind, int End, bool IsClos
 internal static class SqlPieces
 {
     /// <summary>The piece that starts at <paramref name="start"/>. Each character is read a bounded number of times.</summary>
-    public static SqlPiece At(string text, int start, bool isPostgreSql)
+    public static SqlPiece At(string text, int start, DatabaseName database)
     {
+        var isPostgreSql = database == DatabaseName.PostgreSql;
         var current = text[start];
         var next = CharAt(text, start + 1);
 

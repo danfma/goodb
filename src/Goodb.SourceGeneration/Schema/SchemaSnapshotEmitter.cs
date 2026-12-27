@@ -137,14 +137,13 @@ internal static class SchemaSnapshotEmitter
         {
             null => null,
             PatternCondition x => x.Pattern,
-            _ when constraint.Database == DatabaseName.Sqlite =>
-                SqliteRenderer.Instance.CheckCondition(constraint),
-            _ => PostgreSqlRenderer.Instance.CheckCondition(constraint),
+            _ => RendererOf(constraint.Database ?? DatabaseName.PostgreSql)
+                .CheckCondition(constraint),
         };
 
     private static string ConstraintMarks(ConstraintDef constraint) =>
         constraint.Database is { } database
-            ? $" {{ Database = global::Goodb.Abstractions.Providers.DialectId.{DialectOf(database)} }}"
+            ? $" {{ Database = global::Goodb.Abstractions.Providers.DialectId.{RendererOf(database).EnumMember} }}"
             : "";
 
     private static string ColumnMarks(ColumnDef column)
@@ -202,6 +201,6 @@ internal static class SchemaSnapshotEmitter
 
     private static string NullableStr(string? value) => value is null ? "null" : Str(value);
 
-    private static string DialectOf(DatabaseName database) =>
-        database == DatabaseName.Sqlite ? "Sqlite" : "PostgreSql";
+    private static ISqlDialectRenderer RendererOf(DatabaseName database) =>
+        DialectRenderers.All.First(x => x.Database == database);
 }
