@@ -33,11 +33,16 @@ internal static class BoundCheckSqlWriter
                     )
                 )
                 + ")",
-            LengthCondition x => Length(x.Column, dialect)
-                + " "
-                + SqlOperator.Of(x.Operator)
-                + " "
-                + x.Length,
+            LengthCondition x => string.Join(
+                " AND ",
+                x.Bounds.Select(bound =>
+                    Length(x.Column, dialect)
+                    + " "
+                    + SqlOperator.Of(bound.Operator)
+                    + " "
+                    + bound.Literal
+                )
+            ),
             AllOrNoneCondition x => "("
                 + string.Join(" AND ", x.Columns.Select(c => Quoted(c) + " IS NULL"))
                 + ") OR ("

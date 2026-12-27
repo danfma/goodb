@@ -190,7 +190,7 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            new LengthCondition(column, ComparisonOperator.LessOrEqual, Arg(c, 0)),
+                            Lengths(column, (ComparisonOperator.LessOrEqual, Arg(c, 0))),
                             table,
                             col
                         );
@@ -200,24 +200,14 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            new LengthCondition(
-                                column,
-                                ComparisonOperator.GreaterOrEqual,
-                                Arg(c, 0)
-                            ),
+                            Lengths(column, (ComparisonOperator.GreaterOrEqual, Arg(c, 0))),
                             table,
                             col
                         );
 
                         break;
                     case ConstraintKind.Length:
-                        AddCheck(
-                            result,
-                            c,
-                            new LengthCondition(column, ComparisonOperator.Equal, Arg(c, 0)),
-                            table,
-                            col
-                        );
+                        AddCheck(result, c, LengthOf(column, c), table, col);
 
                         break;
                     case ConstraintKind.Range:
@@ -378,11 +368,26 @@ internal static class TableLowering
     private static BoundCondition Bounds(
         ColumnExpr column,
         params (ComparisonOperator Operator, string Literal)[] bounds
-    ) =>
-        new(
-            column,
-            new EquatableArray<Bound>([.. bounds.Select(x => new Bound(x.Operator, x.Literal))])
-        );
+    ) => new(column, AsBounds(bounds));
+
+    private static EquatableArray<Bound> AsBounds(
+        IReadOnlyList<(ComparisonOperator Operator, string Literal)> bounds
+    ) => new([.. bounds.Select(x => new Bound(x.Operator, x.Literal))]);
+
+    // '@length(n)' is that length; '@length(min, max)' is the least and the most (066).
+    private static LengthCondition LengthOf(ColumnExpr column, ConstraintModel constraint) =>
+        constraint.Args.Count == 2
+            ? Lengths(
+                column,
+                (ComparisonOperator.GreaterOrEqual, Arg(constraint, 0)),
+                (ComparisonOperator.LessOrEqual, Arg(constraint, 1))
+            )
+            : Lengths(column, (ComparisonOperator.Equal, Arg(constraint, 0)));
+
+    private static LengthCondition Lengths(
+        ColumnExpr column,
+        params (ComparisonOperator Operator, string Literal)[] bounds
+    ) => new(column, AsBounds(bounds));
 
     private static void AddCheck(
         List<ConstraintDef> result,

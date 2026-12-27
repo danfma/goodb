@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -26,11 +27,13 @@ internal static class ConstraintShape
             ConstraintKind.OneOf => constraint.Args.Count > 0
                 ? null
                 : "takes the values it allows, such as @one_of(1, 2)",
-            ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length => IsOne(
-                constraint
-            ) && IsCount(constraint.Args[0])
+            ConstraintKind.MaxLength or ConstraintKind.MinLength => IsOne(constraint)
+            && IsCount(constraint.Args[0])
                 ? null
                 : "takes a whole number of characters, such as @max_length(30)",
+            ConstraintKind.Length => IsLength(constraint)
+                ? null
+                : "takes a whole number of characters, such as @length(8), or the least and the most, such as @length(1, 30)",
             ConstraintKind.Regex => IsOne(constraint) && constraint.Args[0].IsString
                 ? null
                 : "takes one regular expression in quotes",
@@ -42,4 +45,13 @@ internal static class ConstraintShape
         && int.TryParse(argument.Value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     private static bool IsOne(ConstraintModel constraint) => constraint.Args.Count == 1;
+
+    // One count, or the least and then the most of two.
+    private static bool IsLength(ConstraintModel constraint) =>
+        constraint.Args.Count is 1 or 2
+        && constraint.Args.All(IsCount)
+        && CountOf(constraint.Args[0]) <= CountOf(constraint.Args[constraint.Args.Count - 1]);
+
+    private static int CountOf(ConstraintArg argument) =>
+        int.Parse(argument.Value, CultureInfo.InvariantCulture);
 }

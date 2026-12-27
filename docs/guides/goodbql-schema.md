@@ -185,7 +185,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@one_of(a, b, …)` | a member or scalar | One of these values |
 | `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included |
 | `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
-| `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length of a text |
+| `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length: characters of a `String`, bytes of a `Bytes` |
+| `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint |
 | `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
 | `@column("…")` | a member or a to-one reference | The name of its column |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
@@ -193,6 +194,9 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 
 - On a member or a scalar, an annotation is about it and names no member. On an entity, `@primary`, `@unique` and
   `@check` say which members. Those names are identifiers, and each is checked (`ORM031`).
+- `@length(1, 4096)` is one constraint, `CHECK (length(x) >= 1 AND length(x) <= 4096)`, with one name, as a table that
+  exists often has it (`octet_length` for `Bytes`). `@min_length(1) @max_length(4096)` are two. The least length above the
+  most is an error (`ORM118`).
 - Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
 - Constraints and `@column` of an abstract entity and of a trait are inherited, and so are the constraints of a custom
   scalar. `@table` is not: neither has a table.

@@ -27,6 +27,9 @@ internal static class ConstraintLooseness
             ConstraintKind.Min or ConstraintKind.MinExclusive or ConstraintKind.MinLength =>
                 AtLeast(old, 0, now, 0),
             ConstraintKind.Range => AtLeast(old, 0, now, 0) && AtLeast(now, 1, old, 1),
+            // One length is the least and the most at once.
+            ConstraintKind.Length => AtLeast(old, 0, now, 0)
+                && AtLeast(now, now.Args.Count - 1, old, old.Args.Count - 1),
             ConstraintKind.OneOf => old.Args.All(x => now.Args.Contains(x)),
             _ => false,
         };
