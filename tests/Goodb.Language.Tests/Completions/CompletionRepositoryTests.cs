@@ -135,6 +135,7 @@ public sealed class CompletionRepositoryTests
                 || written.EndsWith("::" + x.Label, StringComparison.Ordinal)
                 // A member of a row is offered with its alias, and a database with what follows it.
                 || x.Label.StartsWith(written + ".", StringComparison.Ordinal)
+                || x.Label.StartsWith(written + "?.", StringComparison.Ordinal)
                 || x.Label.StartsWith(written + "::", StringComparison.Ordinal)
                 || x.Label == written + "::"
             );
