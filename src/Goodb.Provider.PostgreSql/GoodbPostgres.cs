@@ -17,9 +17,10 @@ public static class GoodbPostgres
     /// A session over a connection that the application opened, in its transaction when one is given (051). Disposing the
     /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction,
     /// but for a unit that cannot be rolled back alone, as one left while a reader of the application runs: the
-    /// connection is then closed, with nothing of the transaction saved. In a transaction, <see cref="ISession.BeginTransactionAsync"/> throws, and
-    /// <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a savepoint. Give the transaction that the connection is
-    /// in: the driver runs every command in it, and Goodb cannot ask for it.
+    /// connection is then closed, with nothing of the transaction saved. In a transaction,
+    /// <see cref="ISession.BeginTransactionAsync"/> throws, and <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a
+    /// savepoint. Give the transaction that the connection is in: the driver runs every command in it, and Goodb cannot ask
+    /// for it.
     /// </summary>
     /// <param name="connection">The open connection.</param>
     /// <param name="transaction">Its transaction, if it is in one.</param>
@@ -39,7 +40,9 @@ public static class GoodbPostgres
     /// </summary>
     /// <param name="connection">The open connection.</param>
     /// <param name="transaction">Its transaction, or <see langword="null"/>.</param>
-    /// <param name="options">The options.</param>
+    /// <param name="options">
+    /// What is logged. What it says of roles and policies has no effect here: a table with a policy is refused.
+    /// </param>
     /// <returns>A session.</returns>
     public static ISession CreateSession(
         NpgsqlConnection connection,

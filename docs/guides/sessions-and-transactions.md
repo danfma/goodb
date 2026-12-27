@@ -322,8 +322,8 @@ open another session for work that runs at the same time.
   ends. A commit or a rollback that is refused because a query or another statement is running or being enumerated is
   another matter: it discards the transaction, which is rolled back (by the running call, when it ends, if one is
   running), and a query cannot be read further.
-- **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
-  PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
+- **SQLite** lets a session write, and commit, while it enumerates its own query, but not commit while the rows of a write
+  with `returning` are still to be read. Code that relies on it fails on PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
   another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken.
   Both give up a `CommitAsync` that is waiting; a begin or a write outside a transaction that is waiting is given up only
   by its token or by disposing the session. Await the call that was given up before using the session again. When a

@@ -90,6 +90,51 @@ public sealed class PausedEnumerationConformanceTests
         await Assert.That(string.Join(",", others)).IsEqualTo("200,300,400,500");
     }
 
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task Postgres_leaves_alone_a_reader_that_the_application_opened_after_its_transaction(
+        bool hasUnit,
+        bool leavesTheRows
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var caller = await Caller.ConnectAsync(harness, "postgres");
+        await caller.BeginAsync();
+        var session = caller.Session();
+        var unit = hasUnit ? await session.JoinOrBeginTransactionAsync() : null;
+        var rows = session.QueryAsync(Series).GetAsyncEnumerator();
+        await rows.MoveNextAsync();
+        await caller.AbandonAsync();
+
+        await using var command = caller.Command("SELECT 100 * generate_series(1, 5)");
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+
+        if (leavesTheRows)
+        {
+            await rows.DisposeAsync();
+        }
+
+        if (unit is not null)
+        {
+            await unit.DisposeAsync();
+        }
+
+        await session.DisposeAsync();
+
+        var others = new List<int>();
+
+        while (await reader.ReadAsync())
+        {
+            others.Add(reader.GetInt32(0));
+        }
+
+        await Assert.That(string.Join(",", others)).IsEqualTo("200,300,400,500");
+    }
+
     // The rows that nobody asked for are read when the unit ends, and one of them fails. The unit can still be undone.
     [Test]
     public async Task Postgres_undoes_a_unit_alone_when_the_rest_of_its_rows_fails()

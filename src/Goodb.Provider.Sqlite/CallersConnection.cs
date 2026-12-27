@@ -50,7 +50,7 @@ internal sealed class CallersConnection
     public bool HasEnded => Transaction is { Connection: null };
 
     public UnitSql NextSavepoint() =>
-        Savepoint = UnitSql.Savepoint(UnitSavepoints.NextName(_connection));
+        Savepoint = UnitSql.Savepoint(SavepointName.NextOf(_connection));
 
     public void UnitBegun() => HasBegun = true;
 

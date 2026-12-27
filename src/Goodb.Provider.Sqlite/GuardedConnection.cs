@@ -35,11 +35,15 @@ internal readonly struct GuardedConnection
     /// Whether a lock of another connection may be what stands in the way of beginning or committing. A savepoint takes none:
     /// it is refused for a statement of the same connection, which nobody ends while this one waits.
     /// </summary>
-    public bool WaitsForLocks => !IsSavepoint;
+    public bool WaitsForLocks => !InCallersTransaction;
 
-    private bool IsSavepoint => _callers?.Transaction is not null;
+    /// <summary>Whether the application gave it, and it stays open.</summary>
+    public bool IsCallers => _callers is not null;
 
-    private UnitSql Unit => IsSavepoint ? _callers!.Savepoint : UnitSql.Transaction;
+    /// <summary>Whether it is in a transaction of the application, where a unit is a savepoint.</summary>
+    public bool InCallersTransaction => _callers?.Transaction is not null;
+
+    private UnitSql Unit => InCallersTransaction ? _callers!.Savepoint : UnitSql.Transaction;
 
     /// <summary>The <c>Default Timeout</c> of the connection string, in seconds.</summary>
     public int DefaultTimeout => _connection.DefaultTimeout;
@@ -107,7 +111,8 @@ internal readonly struct GuardedConnection
     public void Run(UnitStep step)
     {
         using var held = Hold();
-        var unit = step == UnitStep.Begin && IsSavepoint ? _callers!.NextSavepoint() : Unit;
+        var unit =
+            step == UnitStep.Begin && InCallersTransaction ? _callers!.NextSavepoint() : Unit;
         var sql = step == UnitStep.Begin ? unit.Begin : unit.Commit;
         var code = raw.sqlite3_exec(_connection.Handle, sql);
         SqliteException.ThrowExceptionForRC(code, _connection.Handle);

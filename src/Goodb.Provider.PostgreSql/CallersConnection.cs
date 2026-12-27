@@ -30,7 +30,7 @@ internal sealed class CallersConnection
     private bool IsBusy =>
         (_connection.FullState & (ConnectionState.Executing | ConnectionState.Fetching)) != 0;
 
-    public string NextSavepointName() => UnitSavepoints.NextName(_connection);
+    public SavepointName NextSavepointName() => SavepointName.NextOf(_connection);
 
     /// <param name="isReading">Whether the reader that runs is one of the session, which the driver deals with.</param>
     /// <exception cref="InvalidOperationException">Nothing can be sent.</exception>

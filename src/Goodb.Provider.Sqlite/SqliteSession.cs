@@ -24,7 +24,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     public bool HoldsPolicies => false;
 
-    public bool InCallersTransaction => callers?.Transaction is not null;
+    public bool InCallersTransaction => _connection.InCallersTransaction;
 
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
     // transactions that read and then write block each other in a way no wait solves.
@@ -142,7 +142,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
 
         // Said first: a call that writes leaves the connection in a transaction that would be taken for another one.
-        if (callers is not null)
+        if (_connection.IsCallers)
         {
             ThrowIfExclusiveCallRunning();
         }
@@ -352,7 +352,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
                 yield return materialize(fieldReader);
 
                 // Closing its own connection ends the reader; one of the application stays open.
-                if (callers is not null)
+                if (_connection.IsCallers)
                 {
                     ThrowIfReleased();
                 }

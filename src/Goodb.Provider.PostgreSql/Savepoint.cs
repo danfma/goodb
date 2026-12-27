@@ -1,3 +1,4 @@
+using Goodb.Core.Persistence;
 using Npgsql;
 
 namespace Goodb.Provider.PostgreSql;
@@ -7,11 +8,11 @@ internal sealed class Savepoint : IPostgreSqlUnit
 {
     private readonly CallersConnection _callers;
     private readonly NpgsqlTransaction _transaction;
-    private readonly string _name;
+    private readonly SavepointName _name;
 
     private bool _ended;
 
-    private Savepoint(CallersConnection callers, NpgsqlTransaction transaction, string name)
+    private Savepoint(CallersConnection callers, NpgsqlTransaction transaction, SavepointName name)
     {
         _callers = callers;
         _transaction = transaction;

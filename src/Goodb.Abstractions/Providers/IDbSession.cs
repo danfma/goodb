@@ -98,6 +98,9 @@ public interface IDbSession : IAsyncDisposable
     /// <param name="materialize">The generated row materializer.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>An async stream of materialized rows.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The transaction ended while its rows were read, where the database cannot go on with them, as PostgreSQL.
+    /// </exception>
     IAsyncEnumerable<TRow> QueryAsync<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,

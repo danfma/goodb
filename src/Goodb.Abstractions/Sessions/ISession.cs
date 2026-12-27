@@ -51,6 +51,9 @@ public interface ISession : IAsyncDisposable
     /// <param name="query">The compiled query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>An async stream of immutable results.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The transaction ended while its rows were read, where the database cannot go on with them, as PostgreSQL.
+    /// </exception>
     IAsyncEnumerable<TResult> QueryAsync<TResult>(
         CompiledQuery<TResult> query,
         CancellationToken cancellationToken = default

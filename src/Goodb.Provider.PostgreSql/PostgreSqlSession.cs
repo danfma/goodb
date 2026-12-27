@@ -29,11 +29,7 @@ internal sealed class PostgreSqlSession(
     private RunningCall _running;
 
     private IPostgreSqlUnit? _unit;
-    private NpgsqlDataReader? _reader;
-
-    // The driver has one reader object for all the statements of a connection, so which of them it is at is counted: an
-    // enumeration that outlives its transaction must not take the rows of another, nor end it.
-    private int _reading;
+    private CurrentReading _reading;
 
     public DialectId Dialect => DialectId.PostgreSql;
 
@@ -51,7 +47,7 @@ internal sealed class PostgreSqlSession(
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
     {
         _running.ThrowIfDisposed();
-        callers?.ThrowIfUnusable(isReading: _reader is not null);
+        callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
 
         _unit = callers is { Transaction: { } theirs }
             ? await Savepoint.SetAsync(callers, theirs, cancellationToken).ConfigureAwait(false)
@@ -161,7 +157,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            callers?.ThrowIfUnusable(isReading: _reader is not null);
+            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
             await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
             if (settings.Count == 0)
@@ -199,7 +195,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            callers?.ThrowIfUnusable(isReading: _reader is not null);
+            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
             await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
             // One of the two: a batch when settings have to go with the statement.
@@ -214,8 +210,7 @@ internal sealed class PostgreSqlSession(
                 )
                 .ConfigureAwait(false);
 
-            _reader = reader;
-            var reading = ++_reading;
+            var reading = _reading.Start(reader);
 
             try
             {
@@ -272,10 +267,15 @@ internal sealed class PostgreSqlSession(
                 // on one reader would leave the connection stuck.
                 owns = owns || _running.TryEnter();
 
-                if (owns && IsStillAt(reading))
+                if (owns && _reading.Is(reading))
                 {
-                    _reader = null;
-                    await reader.DisposeAsync().ConfigureAwait(false);
+                    var isOurs = IsStillAt(reading);
+                    _reading.Take();
+
+                    if (isOurs)
+                    {
+                        await reader.DisposeAsync().ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -296,7 +296,8 @@ internal sealed class PostgreSqlSession(
     }
 
     // A transaction of the application may have ended without this session being asked.
-    private bool IsStillAt(int reading) => reading == _reading && callers is not { HasEnded: true };
+    private bool IsStillAt(int reading) =>
+        _reading.Is(reading) && callers is not { HasEnded: true };
 
     private async ValueTask LeaveAsync(bool owns)
     {
@@ -359,7 +360,7 @@ internal sealed class PostgreSqlSession(
         try
         {
             await EndTransactionAsync().ConfigureAwait(false);
-            await DisposeReaderAsync().ConfigureAwait(false);
+            await EndReadingAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -371,15 +372,17 @@ internal sealed class PostgreSqlSession(
     }
 
     // Closing its own connection takes the reader with it. One of the application would stay busy with the rows that an
-    // enumeration, paused when the session or its unit ended, never asks for.
-    private async ValueTask DisposeReaderAsync()
+    // enumeration, paused when the session or its unit ended, never asks for. Once the application ended its transaction,
+    // the driver has ended the reader too, and what it is at now is not of the session.
+    private async ValueTask EndReadingAsync()
     {
-        if (callers is null || _reader is not { } reader)
+        var reader = _reading.Take();
+
+        if (reader is null || callers is null or { HasEnded: true })
         {
             return;
         }
 
-        _reader = null;
         await reader.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -393,17 +396,16 @@ internal sealed class PostgreSqlSession(
         }
 
         _unit = null;
-        _reading++;
+
+        // The rows that nobody asked for may hold the failure of the statement, which does not keep the unit from being
+        // undone.
+        await IgnoreFailureAsync(EndReadingAsync()).ConfigureAwait(false);
 
         // A transaction of a connection that the application closed is gone with it.
         if (callers is { IsOpen: false })
         {
             return;
         }
-
-        // The rows that nobody asked for may hold the failure of the statement, which does not keep the unit from being
-        // undone.
-        await IgnoreFailureAsync(DisposeReaderAsync()).ConfigureAwait(false);
 
         try
         {

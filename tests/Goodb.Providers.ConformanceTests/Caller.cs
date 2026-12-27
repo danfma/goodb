@@ -56,6 +56,9 @@ internal sealed class Caller : IAsyncDisposable
         await EndAsync();
     }
 
+    /// <summary>Leaves the transaction without saying how it ends, which rolls it back.</summary>
+    public Task AbandonAsync() => EndAsync();
+
     /// <summary>A session of Goodb over the connection, in its transaction when there is one.</summary>
     public ISession Session(ILoggerFactory? loggerFactory = null) =>
         Connection is NpgsqlConnection postgres
