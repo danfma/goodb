@@ -933,6 +933,9 @@ create entity Transfer { id: Int @primary; tenant_id: Int; origin_tenant: Int; s
 create entity Tenant { id: Int @primary; }
 create @unique(holder, id) entity Club { id: Int @primary; holder: Tenant; name: String; }
 create entity Membership { id: Int @primary; holder: Tenant; club: Club(holder: holder); }
+create @primary(tenant_id, id) entity Lanyard { id: Int; tenant_id: Int; student: Student(tenant_id: tenant_id); }
+create @primary(holder, id) entity Locker { holder: Tenant; id: Int; }
+create entity Keyring { id: Int @primary; holder: Tenant; locker: Locker(holder: holder)?; }
 
 create module seeded;
 

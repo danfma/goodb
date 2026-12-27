@@ -214,12 +214,13 @@ is not how "no row was found" looks: that stays a count of 0 or a null result.
     (`where e.tenant_id == tenant && e.id == id`, or by the key of a reference, `e.holder.id == holder`);
   - for the `update` of a conflict, writing it in the insert where the conflict key holds it
     (`on conflict (e.tenant_id, e.id)`).
-- As in an `insert`, the comparison comes first: the call throws also where the statement would have written nothing, such
-  as an `update` that finds no row, or the `update` of a conflict that does not happen. It does not tell you whether there
-  is such a row.
+- As in an `insert`, the comparison comes first, whatever rows are there. An `update` that would reach no row throws
+  instead of answering 0 or null. An upsert whose `update` of the conflict is given a key of another owner throws too when
+  there is no conflict, although its insert alone would have been accepted: nothing is inserted.
 - Where only the database knows the value, the statement compares it, without another round trip: the `where` does not
   fix it (`||`, `!=`, a range, a calculation, a value of another type), the value is a `with` binding that may be null, or
-  it is a `String` in a column of another [type](goodbql-schema.md#column-types), which may compare otherwise than C#. It
+  it is, or is compared through, a `String` in a column of another [type](goodbql-schema.md#column-types), which may
+  compare otherwise than C#. It
   fails as any statement does: **the transaction is over**, and
   [cannot be committed](sessions-and-transactions.md#after-an-error). PostgreSQL logs the failure as an invalid boolean
   (`22P02`), with a text that names the member.

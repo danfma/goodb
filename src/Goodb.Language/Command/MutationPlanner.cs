@@ -211,15 +211,18 @@ internal static class MutationPlanner
                 )
                 .ToList();
 
+            var conflictKey = command.Conflict is { } clause
+                ? CommandStatements.ConflictKey(clause, root, entities, convention)
+                : [];
+
             // Compared last, so that what only a comparison binds is numbered after everything else.
             var shared = new SharedPartComparisons(scope);
 
-            SqlAssignment[] filled =
-            [
-                .. SchemaFill.OfInsert(omitted, convention),
-                .. fromSession,
-                .. positions,
-            ];
+            var filled = SchemaFill
+                .OfInsert(omitted, convention)
+                .Concat(fromSession)
+                .Concat(positions)
+                .ToList();
 
             var written = shared.Apply(
                 assignments,
@@ -230,17 +233,13 @@ internal static class MutationPlanner
                     : new StoredRow(Alias: null, FixedColumns.ByFilter(where, command.Alias))
             );
 
-            var conflictKey = command.Conflict is { } clause
-                ? CommandStatements.ConflictKey(clause, root, entities, convention)
-                : [];
-
             var overwritten = shared.Apply(
                 conflict.Assignments,
                 filled: [],
                 conflict.Claims,
                 new StoredRow(
                     command.Alias,
-                    FixedColumns.ByConflictKey(conflictKey, [.. assignments, .. filled])
+                    FixedColumns.ByConflictKey(conflictKey, assignments.Concat(filled))
                 )
             );
 
@@ -252,7 +251,8 @@ internal static class MutationPlanner
                 positions,
                 omitted,
                 shared.Checks,
-                fromSession
+                fromSession,
+                conflictKey
             );
 
             statements.Add(command, translated);

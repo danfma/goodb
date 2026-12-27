@@ -16,6 +16,7 @@ namespace Goodb.SourceGeneration.Command;
 /// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 /// <param name="Checks">The shared parts that C# compares, before the statement that writes them.</param>
 /// <param name="FromSession">What an insert writes from the session for the members that it leaves out.</param>
+/// <param name="ConflictKey">The columns of the key of its <c>on conflict</c>; empty without one.</param>
 internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlAssignment> OnConflict,
@@ -24,7 +25,8 @@ internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Positions,
     InsertOmissions Omitted,
     IReadOnlyList<SharedPartCheck> Checks,
-    IReadOnlyList<SqlAssignment> FromSession
+    IReadOnlyList<SqlAssignment> FromSession,
+    IReadOnlyList<string> ConflictKey
 );
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
@@ -65,7 +67,7 @@ internal static class CommandStatements
                     entities,
                     convention
                 ),
-                Resolution(cmd, root, entities, convention, translated)
+                Resolution(cmd, root, convention, translated)
             )
             {
                 OverridesGeneratedKey = cmd.Assignments.Any(x =>
@@ -96,7 +98,6 @@ internal static class CommandStatements
     private static ConflictResolution? Resolution(
         CommandModel command,
         CatalogEntity root,
-        EntityCatalog entities,
         NamingConvention convention,
         TranslatedCommand translated
     )
@@ -108,8 +109,6 @@ internal static class CommandStatements
             return null;
         }
 
-        var key = ConflictKey(conflict, root, entities, convention);
-
         var update = conflict.IsIgnore
             ? null
             : new ConflictUpdate(
@@ -120,7 +119,7 @@ internal static class CommandStatements
                 ]
             );
 
-        return new ConflictResolution(key, update);
+        return new ConflictResolution(translated.ConflictKey, update);
     }
 
     /// <summary>The columns of the key of an <c>on conflict</c>.</summary>

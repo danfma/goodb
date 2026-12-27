@@ -142,15 +142,15 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     // Whether a row that the database finds equal to the value holds what C# finds equal to it.
     private bool ComparesAsInCSharp(SharedPartClaim claim, SqlBind value)
     {
-        // A column of another type (044) may find texts equal that C# tells apart, as 'citext' and 'char(n)' do.
-        var isTextOfAnotherType = claim.Type == GoodbType.String && claim.Stored.Column is not null;
-
         // A NULL finds no row, which is not another tenant.
         var mayBeNull =
             value.Input is BindingInput { Part: null } binding
             && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
 
-        return value.Type == claim.Type && !isTextOfAnotherType && !mayBeNull;
+        // The conflict key gives its columns without comparing them, so the type of the column is asked here too.
+        return value.Type == claim.Type
+            && !FixedColumns.IsTextOfAnotherType(claim.Stored)
+            && !mayBeNull;
     }
 
     private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, SqlBind held) =>

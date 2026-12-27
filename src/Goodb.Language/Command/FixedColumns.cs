@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -15,6 +16,13 @@ internal sealed class FixedColumns
 
     private FixedColumns(IEnumerable<(string Column, int Parameter)> pairs) =>
         _parameters = pairs.ToLookup(x => x.Column, x => x.Parameter);
+
+    /// <summary>Whether the database may find two texts of such a column equal that are not the same text.</summary>
+    public static bool IsTextOfAnotherType(StoredType stored) =>
+        stored.Value == GoodbType.String && stored.Column is not null;
+
+    /// <summary>The numbers of the parameters that the column is held to; none where only the database knows.</summary>
+    public IEnumerable<int> ParametersOf(string column) => _parameters[column];
 
     /// <summary>
     /// The columns that the conditions compare with <c>==</c> to a parameter, alone or joined by <c>&amp;&amp;</c>, and
@@ -54,9 +62,6 @@ internal sealed class FixedColumns
             where value is not null
             select (assignment.Column, value.Index)
         );
-
-    /// <summary>The numbers of the parameters that the column is held to; none where only the database knows.</summary>
-    public IEnumerable<int> ParametersOf(string column) => _parameters[column];
 
     // Nothing but '&&' is walked into: under '||', '!' or a 'when', a row need not meet the comparison. A subquery that
     // has to find a row meets its conditions and its inner joins with it.
@@ -122,8 +127,12 @@ internal sealed class FixedColumns
     private static SqlExpr Read(SqlExpr expression) =>
         expression is GuardedExpr guarded ? guarded.Value : expression;
 
+    // A text in a column of another type (044) may be equal there to what C# tells apart, as in 'citext' and 'char(n)',
+    // so no equality is taken through one.
     private static Column? ColumnOf(SqlExpr expression, string alias) =>
-        Read(expression) is ColumnExpr x ? new Column(x.Alias ?? alias, x.Column) : null;
+        Read(expression) is ColumnExpr x && !IsTextOfAnotherType(x.Stored)
+            ? new Column(x.Alias ?? alias, x.Column)
+            : null;
 
     private sealed record Column(string Alias, string Name);
 }

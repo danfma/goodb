@@ -167,6 +167,21 @@ public sealed class SharedPartComparisonTests
         await LeftToTheStatement(generated);
     }
 
+    // The text of the member is linked to the value through a column that compares without regard to case.
+    [Test]
+    public async Task A_value_that_reaches_the_member_through_a_column_of_another_type_is_left_to_the_database()
+    {
+        var generated = Generated(
+            "@primary(code, id) entity Shelf { code: String; id: Int; }\n"
+                + "entity Label { id: Int @primary; code: String @postgres::column_type(\"public.citext\"); }\n"
+                + "entity Item { id: Int @primary; code: String; shelf: Shelf(code: code); label: Label; }\n"
+                + "mutation m(c: String, s: Shelf) { update Item i "
+                + "where i.code == i.label.code && i.label.code == c set { i.shelf = s } }"
+        );
+
+        await LeftToTheStatement(generated);
+    }
+
     // The row that conflicts holds, in every column of the conflict key, what the insert writes there.
     [Test]
     public async Task A_shared_part_in_the_conflict_key_is_compared_before_the_statement()
