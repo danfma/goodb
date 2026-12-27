@@ -160,7 +160,7 @@ public sealed class PolicyEmitTests
     {
         var method = Method(Generated("Commands"), "NoteThenEnroll");
 
-        await Assert.That(method.Split("ReadsSessionValues = true").Length - 1).IsEqualTo(2);
+        await Assert.That(method.Split("UnitReadsSessionValues = true").Length - 1).IsEqualTo(2);
     }
 
     [Test]
@@ -168,11 +168,11 @@ public sealed class PolicyEmitTests
     {
         await Assert
             .That(Method(Generated("Queries"), "Students"))
-            .DoesNotContain("ReadsSessionValues");
+            .DoesNotContain("UnitReadsSessionValues");
 
         await Assert
             .That(Method(Generated("Queries"), "OfTenant"))
-            .Contains("ReadsSessionValues = true");
+            .Contains("UnitReadsSessionValues = true");
     }
 
     [Test]

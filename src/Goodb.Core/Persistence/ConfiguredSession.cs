@@ -10,30 +10,17 @@ namespace Goodb.Core.Persistence;
 /// </summary>
 public static class ConfiguredSession
 {
-    /// <summary>A session over a driver session.</summary>
-    /// <param name="session">The session of the provider, which is disposed with the one returned.</param>
-    /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>
-    /// <param name="options">The options of the application.</param>
-    /// <returns>A session.</returns>
-    public static ISession Over(IDbSession session, ISqlDialect dialect, GoodbOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-
-        return Over(_ => session, dialect, options, []);
-    }
-
     /// <summary>
-    /// A session over a driver session of a connection of the application that was given session values (067). The values
-    /// are refused as by <see cref="ISessionFactory.OpenSessionAsync(IReadOnlyList{ISessionValues}, CancellationToken)"/>,
-    /// before <paramref name="open"/> is called.
+    /// A session over a driver session of a connection of the application (051), with the session values that it was given
+    /// (067), none for an empty list. The values are refused as by
+    /// <see cref="ISessionFactory.OpenSessionAsync(IReadOnlyList{ISessionValues}, CancellationToken)"/>, before <paramref name="open"/> is called.
     /// </summary>
     /// <param name="open">
     /// Makes the session of the provider from the settings of the values, none for an empty list. It writes none of them.
     /// With settings, it has to refuse a connection without a transaction, and, where
     /// <see cref="IDbSession.HoldsPolicies"/> is true, to compare them with those of the transaction before every statement
-    /// that has <see cref="Abstractions.Querying.PreparedStatement.PolicedTables"/> or
-    /// <see cref="Abstractions.Querying.PreparedStatement.ReadsSessionValues"/>, and refuse a missing or different one:
-    /// the session takes the values as held, and lets those statements through.
+    /// that <see cref="Abstractions.Querying.PreparedStatement.DependsOnSessionValues"/>, and refuse a missing or different
+    /// one: the session takes the values as held, and lets those statements through.
     /// </param>
     /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>
     /// <param name="options">The options of the application.</param>

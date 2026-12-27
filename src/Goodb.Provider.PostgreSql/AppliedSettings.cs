@@ -27,10 +27,6 @@ internal sealed class AppliedSettings
             );
     }
 
-    /// <summary>The settings to compare, or null for a session without values.</summary>
-    public static AppliedSettings? Of(IReadOnlyList<SessionSetting> expected) =>
-        expected.Count == 0 ? null : new AppliedSettings(expected);
-
     /// <summary>Reads the settings that the transaction has now.</summary>
     /// <exception cref="InvalidOperationException">One is missing or different.</exception>
     public async ValueTask EnsureAppliedAsync(
@@ -61,6 +57,10 @@ internal sealed class AppliedSettings
             ThrowUnlessEqual(_expected[i], applied);
         }
     }
+
+    /// <summary>The settings to compare, or null for a session without values.</summary>
+    public static AppliedSettings? Of(IReadOnlyList<SessionSetting> expected) =>
+        expected.Count == 0 ? null : new AppliedSettings(expected);
 
     // A setting that a transaction set for itself is left empty after it, which a policy reads as none.
     private static void ThrowUnlessEqual(SessionSetting expected, string applied)

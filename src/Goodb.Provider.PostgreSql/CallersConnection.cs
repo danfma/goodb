@@ -12,6 +12,8 @@ internal sealed class CallersConnection
 {
     private readonly NpgsqlConnection _connection;
 
+    private readonly AppliedSettings? _values;
+
     private InvalidOperationException? _closedOverUnit;
 
     private CallersConnection(
@@ -22,13 +24,13 @@ internal sealed class CallersConnection
     {
         _connection = connection;
         Transaction = transaction;
-        Values = values;
+        _values = values;
     }
 
     public NpgsqlTransaction? Transaction { get; }
 
-    /// <summary>The session values that the application applies (067), or null when the session was given none.</summary>
-    public AppliedSettings? Values { get; }
+    /// <summary>Whether the session was given session values, which the application applies (067).</summary>
+    public bool HoldsValues => _values is not null;
 
     public bool IsOpen => _connection.State == ConnectionState.Open;
 
@@ -68,6 +70,11 @@ internal sealed class CallersConnection
             );
         }
     }
+
+    /// <summary>Compares the session values with those that the transaction has now (067).</summary>
+    /// <exception cref="InvalidOperationException">One is missing or different.</exception>
+    public ValueTask EnsureValuesAppliedAsync(CancellationToken cancellationToken) =>
+        _values?.EnsureAppliedAsync(_connection, Transaction, cancellationToken) ?? default;
 
     /// <summary>
     /// Closes the connection, which ends its transaction with nothing saved, and says so by throwing. The transaction

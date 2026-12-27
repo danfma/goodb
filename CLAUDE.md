@@ -53,8 +53,8 @@ of SQL, for it and for `sql` blocks; the `SqliteTokens` of the rebuild compares 
 one database (`ConstraintModel.Database`, `ConstraintDef.IsIn`): what lists the constraints of a database has to ask.
 
 **Feature 067 – Connection Values** (`specs/067-connection-values/spec.md`): `CreateSession(connection, transaction, values)`
-writes no setting: `AppliedSettings` compares `current_setting` before every statement with `PolicedTables` or
-`ReadsSessionValues` (set on every statement of a unit that binds `session::x`), never cached, a round trip each.
+writes no setting: `AppliedSettings` compares `current_setting` before every statement that
+`DependsOnSessionValues` (over a policed table, or of a unit that binds `session::x`), never cached, a round trip each.
 
 **Feature 050 – SQL Logging** (`specs/050-sql-logging/spec.md`): `LoggerFactory` of the options makes `Goodb.Core` wrap the
 data source and its sessions (`Persistence/Logging`); providers know nothing of logging, and values of parameters are private.

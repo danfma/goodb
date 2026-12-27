@@ -25,6 +25,10 @@ internal sealed class HeldValues
 
     public static HeldValues None { get; } = new([], []);
 
+    // One for all: such a session is made for each request.
+    private static HeldValues NoneOverCallersConnection { get; } =
+        new([], [], overCallersConnection: true);
+
     /// <summary>Each value as a setting of the database.</summary>
     public IReadOnlyList<SessionSetting> Settings { get; }
 
@@ -85,6 +89,11 @@ internal sealed class HeldValues
     /// </summary>
     public static HeldValues OverCallersConnection(IReadOnlyList<ISessionValues> records)
     {
+        if (records is { Count: 0 })
+        {
+            return NoneOverCallersConnection;
+        }
+
         var held = Of(records);
 
         return new HeldValues(held._records, held.Settings, overCallersConnection: true);

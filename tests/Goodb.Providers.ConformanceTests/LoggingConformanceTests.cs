@@ -570,7 +570,7 @@ public sealed class LoggingConformanceTests
         {
             MayTakeLong = mayTakeLong,
             LocksRows = mayTakeLong,
-            ReadsSessionValues = mayTakeLong,
+            UnitReadsSessionValues = mayTakeLong,
             PolicedTables =
             [
                 new PolicedTable(

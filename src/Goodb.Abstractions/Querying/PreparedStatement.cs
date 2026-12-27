@@ -52,7 +52,13 @@ public sealed class PreparedStatement
     /// Whether the statement belongs to a unit that reads <c>session::x</c>. A session over a connection of the
     /// application compares its values before it, as before a statement over a table with a policy (067).
     /// </summary>
-    public bool ReadsSessionValues { get; init; }
+    public bool UnitReadsSessionValues { get; init; }
+
+    /// <summary>
+    /// Whether what the statement does depends on the session values: a session that did not send them itself has to
+    /// compare them with those of the database before it (067).
+    /// </summary>
+    public bool DependsOnSessionValues => UnitReadsSessionValues || PolicedTables.Count > 0;
 
     /// <summary>The statement with what the role of the connection has to be asked for (065).</summary>
     /// <param name="tables">The tables of <see cref="TablesLeftToRole"/>.</param>
@@ -75,6 +81,6 @@ public sealed class PreparedStatement
             PolicedTables = PolicedTables,
             TablesLeftToRole = left,
             LocksRows = LocksRows,
-            ReadsSessionValues = ReadsSessionValues,
+            UnitReadsSessionValues = UnitReadsSessionValues,
         };
 }

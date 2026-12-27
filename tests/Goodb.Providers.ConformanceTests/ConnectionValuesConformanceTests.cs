@@ -22,52 +22,6 @@ public sealed class ConnectionValuesConformanceTests
 
     private const string Different = "is different";
 
-    private static T[] IdsOf<T>(params T[] ids) => ids;
-
-    private static async Task<IsolatedSchool> SeededAsync()
-    {
-        var school = await IsolatedSchool.CreateAsync();
-        await school.SeedAsync();
-
-        return school;
-    }
-
-    private static async Task<List<T>> ListAsync<T>(IAsyncEnumerable<T> rows)
-    {
-        var list = new List<T>();
-
-        await foreach (var row in rows)
-        {
-            list.Add(row);
-        }
-
-        return list;
-    }
-
-    private static async Task<string> RefusalOf(Func<Task> call)
-    {
-        try
-        {
-            await call();
-        }
-        catch (InvalidOperationException refusal)
-        {
-            return refusal.Message;
-        }
-
-        return "nothing was refused";
-    }
-
-    private static async Task AssertRefusedAsync(string refusal, string setting, string how)
-    {
-        await Assert.That(refusal).Contains($"'{setting}' {how}");
-        await Assert.That(refusal).DoesNotContain(North.ToString());
-        await Assert.That(refusal).DoesNotContain(South.ToString());
-    }
-
-    private static Task<IReadOnlyList<string>> PupilsAsync(IsolatedSchool school) =>
-        school.RowsAsOwnerAsync("SELECT id, name FROM isolation.pupil ORDER BY id");
-
     [Test]
     public async Task The_values_that_the_application_set_give_the_rows_of_its_tenant()
     {
@@ -499,6 +453,52 @@ public sealed class ConnectionValuesConformanceTests
         await Assert.That(all.Select(x => x.Id)).IsEquivalentTo(IdsOf(1, 101));
         await Assert.That(who.Single().Tenant).IsEqualTo(North);
     }
+
+    private static T[] IdsOf<T>(params T[] ids) => ids;
+
+    private static async Task<IsolatedSchool> SeededAsync()
+    {
+        var school = await IsolatedSchool.CreateAsync();
+        await school.SeedAsync();
+
+        return school;
+    }
+
+    private static async Task<List<T>> ListAsync<T>(IAsyncEnumerable<T> rows)
+    {
+        var list = new List<T>();
+
+        await foreach (var row in rows)
+        {
+            list.Add(row);
+        }
+
+        return list;
+    }
+
+    private static async Task<string> RefusalOf(Func<Task> call)
+    {
+        try
+        {
+            await call();
+        }
+        catch (InvalidOperationException refusal)
+        {
+            return refusal.Message;
+        }
+
+        return "nothing was refused";
+    }
+
+    private static async Task AssertRefusedAsync(string refusal, string setting, string how)
+    {
+        await Assert.That(refusal).Contains($"'{setting}' {how}");
+        await Assert.That(refusal).DoesNotContain(North.ToString());
+        await Assert.That(refusal).DoesNotContain(South.ToString());
+    }
+
+    private static Task<IReadOnlyList<string>> PupilsAsync(IsolatedSchool school) =>
+        school.RowsAsOwnerAsync("SELECT id, name FROM isolation.pupil ORDER BY id");
 
     private static ISession SessionOf(Caller caller, params IsolationSessionValues[] values) =>
         caller.Connection is NpgsqlConnection postgres

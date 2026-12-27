@@ -76,7 +76,7 @@ internal static class SessionRequirements
 
         if (readsValues)
         {
-            members.Add("ReadsSessionValues = true");
+            members.Add("UnitReadsSessionValues = true");
         }
 
         return members.Count == 0 ? string.Empty : $" {{ {string.Join(", ", members)} }}";
