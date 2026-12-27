@@ -12,6 +12,8 @@ internal sealed class CallersConnection
 {
     private readonly NpgsqlConnection _connection;
 
+    private InvalidOperationException? _closedOverUnit;
+
     private CallersConnection(NpgsqlConnection connection, NpgsqlTransaction? transaction)
     {
         _connection = connection;
@@ -35,6 +37,11 @@ internal sealed class CallersConnection
     /// <exception cref="InvalidOperationException">Nothing can be sent.</exception>
     public void ThrowIfUnusable(bool isReading)
     {
+        if (_closedOverUnit is { } closed)
+        {
+            throw closed;
+        }
+
         if (!IsOpen)
         {
             throw new InvalidOperationException("The connection is not open.");
@@ -53,6 +60,26 @@ internal sealed class CallersConnection
                 "The transaction of the session has ended. Dispose the session with its transaction."
             );
         }
+    }
+
+    /// <summary>
+    /// Closes the connection, which ends its transaction with nothing saved, and says so by throwing. The transaction
+    /// cannot just be rolled back: what the application sends after it would then commit on its own.
+    /// </summary>
+    /// <param name="cause">What kept the unit from being rolled back.</param>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public async ValueTask CloseOverUnitAsync(Exception cause)
+    {
+        _closedOverUnit = new InvalidOperationException(
+            "A unit could not be rolled back, as when a reader of the application still runs or its savepoint is "
+                + "gone. Goodb closed the connection, so that nothing of the transaction was saved. Dispose the "
+                + "transaction and the session, and run the whole unit of work again.",
+            cause
+        );
+
+        await _connection.CloseAsync().ConfigureAwait(false);
+
+        throw _closedOverUnit;
     }
 
     public static CallersConnection Adopt(

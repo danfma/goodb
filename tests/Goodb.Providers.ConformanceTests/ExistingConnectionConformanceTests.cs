@@ -17,6 +17,16 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>A session over a connection and a transaction of the application (051), on PostgreSQL and SQLite.</summary>
 public sealed class ExistingConnectionConformanceTests
 {
+    private const string NothingRefused = "nothing was refused";
+
+    public enum UnitLeft
+    {
+        Disposed,
+        RolledBack,
+        Committed,
+        WithTheSession,
+    }
+
     [Test]
     [Arguments("postgres", true)]
     [Arguments("postgres", false)]
@@ -495,16 +505,22 @@ public sealed class ExistingConnectionConformanceTests
         await Assert.That(await WidgetExists(harness, id)).IsEqualTo(committed);
     }
 
-    // PostgreSQL takes no rollback while the reader of the caller runs: it is made at the next chance.
+    // PostgreSQL takes no rollback while the reader of the caller runs: the unit cannot be undone alone, and a commit
+    // of the caller would keep its work.
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task Postgres_rolls_back_a_unit_left_while_the_caller_was_reading(bool usedAgain)
+    [Arguments(UnitLeft.Disposed)]
+    [Arguments(UnitLeft.RolledBack)]
+    [Arguments(UnitLeft.Committed)]
+    [Arguments(UnitLeft.WithTheSession)]
+    public async Task Postgres_saves_nothing_of_a_unit_left_while_the_caller_was_reading(
+        UnitLeft left
+    )
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
         await using var caller = await Caller.ConnectAsync(harness, "postgres");
-        var (lost, after) = (Guid.NewGuid(), Guid.NewGuid());
+        var lost = Guid.NewGuid();
         await caller.BeginAsync();
+        await caller.NoteAsync("before");
         var session = caller.Session();
         var unit = await session.JoinOrBeginTransactionAsync();
         await session.CreateWidget(lost, "lost", 1);
@@ -512,19 +528,110 @@ public sealed class ExistingConnectionConformanceTests
         await using (var command = caller.Command("SELECT generate_series(1, 2)"))
         await using (var reader = await command.ExecuteReaderAsync())
         {
+            await LeaveAsync(left, session, unit);
+        }
+
+        await Assert
+            .That(async () => await caller.NoteAsync("after"))
+            .Throws<InvalidOperationException>();
+
+        await Assert
+            .That(async () => await caller.CommitAsync())
+            .Throws<InvalidOperationException>();
+
+        await session.DisposeAsync();
+        await Assert.That(await WidgetExists(harness, lost)).IsFalse();
+        await Assert.That(await Caller.NotesAsync(harness)).IsEmpty();
+
+        // The server has ended the transaction, and holds no lock of it.
+        await harness.ExecuteAsync(
+            "BEGIN; LOCK TABLE catalog.widget IN ACCESS EXCLUSIVE MODE NOWAIT; COMMIT"
+        );
+    }
+
+    [Test]
+    public async Task Postgres_says_why_it_closed_the_connection_to_who_uses_the_session_again()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var caller = await Caller.ConnectAsync(harness, "postgres");
+        await caller.BeginAsync();
+        await using var session = caller.Session();
+        var unit = await session.JoinOrBeginTransactionAsync();
+
+        await using (var command = caller.Command("SELECT generate_series(1, 2)"))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
             await unit.DisposeAsync();
         }
 
-        if (usedAgain)
+        var refusal = await RefusalOf(async () => await session.GetAsync<Widget>(Guid.NewGuid()));
+
+        await Assert.That(refusal).Contains("Goodb closed the connection");
+        await Assert.That(refusal).Contains("nothing of the transaction was saved");
+    }
+
+    // Releasing a savepoint of its own that is older removes that of the unit and keeps the work, which nothing can then
+    // undo alone. Rolling back to it undoes the work, and the session cannot tell the two apart.
+    [Test]
+    [Arguments("postgres", "RELEASE SAVEPOINT mine", true)]
+    [Arguments("postgres", "RELEASE SAVEPOINT mine", false)]
+    [Arguments("postgres", "ROLLBACK TO SAVEPOINT mine", false)]
+    [Arguments("sqlite", "RELEASE SAVEPOINT mine", true)]
+    [Arguments("sqlite", "RELEASE SAVEPOINT mine", false)]
+    [Arguments("sqlite", "ROLLBACK TO SAVEPOINT mine", false)]
+    public async Task A_unit_whose_savepoint_the_caller_removed_is_never_saved_in_silence(
+        string provider,
+        string removal,
+        bool commitsTheUnit
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var caller = await Caller.ConnectAsync(harness, provider);
+        var id = Guid.NewGuid();
+        await caller.BeginAsync();
+        await caller.ExecuteAsync("SAVEPOINT mine");
+        await using var session = caller.Session();
+        var unit = await session.JoinOrBeginTransactionAsync();
+        await session.CreateWidget(id, "removed", 1);
+        await caller.ExecuteAsync(removal);
+
+        // Each asserts that leaving the unit was refused.
+        await LeaveAsync(
+            commitsTheUnit ? UnitLeft.Committed : UnitLeft.RolledBack,
+            session,
+            unit
+        );
+
+        await Assert.That(async () => await caller.CommitAsync()).Throws<Exception>();
+        await Assert.That(await WidgetExists(harness, id)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("SELECT body FROM caller_note")]
+    [Arguments("INSERT INTO caller_note (body) VALUES ('x'), ('y') RETURNING 1")]
+    public async Task Sqlite_undoes_a_unit_left_while_the_caller_was_reading(string statement)
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await using var caller = await Caller.ConnectAsync(harness, "sqlite");
+        var lost = Guid.NewGuid();
+        await caller.BeginAsync();
+        await caller.NoteAsync("one");
+        await caller.NoteAsync("two");
+        await using var session = caller.Session();
+        var unit = await session.JoinOrBeginTransactionAsync();
+        await session.CreateWidget(lost, "lost", 1);
+
+        await using (var command = caller.Command(statement))
+        await using (var reader = await command.ExecuteReaderAsync())
         {
-            await session.CreateWidget(after, "after", 1);
+            await reader.ReadAsync();
+            await unit.DisposeAsync();
         }
 
-        await session.DisposeAsync();
         await caller.CommitAsync();
 
         await Assert.That(await WidgetExists(harness, lost)).IsFalse();
-        await Assert.That(await WidgetExists(harness, after)).IsEqualTo(usedAgain);
+        await Assert.That(await Caller.NotesAsync(harness)).Contains("one");
     }
 
     [Test]
@@ -615,48 +722,6 @@ public sealed class ExistingConnectionConformanceTests
         await rows.DisposeAsync();
         await caller.CommitAsync();
         await Assert.That(await Caller.NotesAsync(harness)).IsEmpty();
-    }
-
-    // Nothing can be sent while the reader of the application runs, and that is not to pass in silence.
-    [Test]
-    public async Task Postgres_says_that_a_unit_stayed_when_disposed_while_the_caller_reads()
-    {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
-        await using var caller = await Caller.ConnectAsync(harness, "postgres");
-        await caller.BeginAsync();
-        var session = caller.Session();
-        await session.JoinOrBeginTransactionAsync();
-        await session.CreateWidget(Guid.NewGuid(), "stays", 1);
-
-        await using (var command = caller.Command("SELECT generate_series(1, 2)"))
-        await using (var reader = await command.ExecuteReaderAsync())
-        {
-            var refusal = await RefusalOf(async () => await session.DisposeAsync());
-
-            await Assert.That(refusal).Contains("Roll the transaction back");
-        }
-
-        await caller.RollbackAsync();
-    }
-
-    // Rolling back to a savepoint of its own that is older removes that of the unit.
-    [Test]
-    public async Task Postgres_does_not_blame_a_reader_for_a_savepoint_that_the_caller_removed()
-    {
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
-        await using var caller = await Caller.ConnectAsync(harness, "postgres");
-        await caller.BeginAsync();
-        await caller.ExecuteAsync("SAVEPOINT mine");
-        var session = caller.Session();
-        await session.JoinOrBeginTransactionAsync();
-        await session.CreateWidget(Guid.NewGuid(), "removed", 1);
-        await caller.ExecuteAsync("ROLLBACK TO SAVEPOINT mine");
-
-        var refusal = await RefusalOf(async () => await session.DisposeAsync());
-
-        await Assert.That(refusal).Contains("Roll the transaction back");
-        await Assert.That(refusal).DoesNotContain("reader");
-        await caller.RollbackAsync();
     }
 
     [Test]
@@ -968,6 +1033,34 @@ public sealed class ExistingConnectionConformanceTests
                 (SqliteTransaction)transaction
             );
 
+    private static async Task LeaveAsync(UnitLeft left, ISession session, ISessionTransaction unit)
+    {
+        switch (left)
+        {
+            case UnitLeft.Disposed:
+                await unit.DisposeAsync();
+                break;
+
+            case UnitLeft.RolledBack:
+                await Assert
+                    .That(await RefusalOf(async () => await unit.RollbackAsync()))
+                    .IsNotEqualTo(NothingRefused);
+                break;
+
+            case UnitLeft.Committed:
+                await Assert
+                    .That(await RefusalOf(async () => await unit.CommitAsync()))
+                    .IsNotEqualTo(NothingRefused);
+                break;
+
+            default:
+                await Assert
+                    .That(await RefusalOf(async () => await session.DisposeAsync()))
+                    .Contains("nothing of the transaction was saved");
+                break;
+        }
+    }
+
     private static async Task<string> RefusalOf<T>(Func<Task<T>> call)
     {
         try
@@ -979,7 +1072,7 @@ public sealed class ExistingConnectionConformanceTests
             return refusal.Message;
         }
 
-        return "nothing was refused";
+        return NothingRefused;
     }
 
     private static async Task<string> RefusalOf(Func<Task> call) =>

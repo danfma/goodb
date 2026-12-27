@@ -89,6 +89,11 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
                 exception
             );
         }
+        catch when (EndTransaction() is { } lost)
+        {
+            // In place of the failure of the commit, which does not say that the transaction is gone.
+            throw lost;
+        }
         finally
         {
             EndTransaction();
@@ -105,7 +110,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             return ValueTask.CompletedTask;
         }
 
-        EndTransaction();
+        if (EndTransaction() is { } lost)
+        {
+            return ValueTask.FromException(lost);
+        }
 
         return cancellationToken.IsCancellationRequested
             ? ValueTask.FromCanceled(cancellationToken)
@@ -158,15 +166,16 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     {
         // The transaction of a write that is still waiting counts too: closing the connection would hand it to the
         // pool with its lock.
-        _connection.Close(ref _inTransaction);
-
-        return ValueTask.CompletedTask;
+        return _connection.Close(ref _inTransaction) is { } lost
+            ? ValueTask.FromException(lost)
+            : ValueTask.CompletedTask;
     }
 
-    private void EndTransaction()
+    private InvalidOperationException? EndTransaction()
     {
         _inTransaction = false;
-        _connection.RollBack();
+
+        return _connection.RollBack();
     }
 
     // Some errors, and a conflict clause of ROLLBACK, end the transaction by themselves. A statement run after that

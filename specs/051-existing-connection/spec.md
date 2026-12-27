@@ -43,12 +43,14 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
   enumeration of its own that is paused. On PostgreSQL, a savepoint that ends while such an enumeration is paused
   ends it too. On SQLite, a unit rolled back while an enumeration of a write with `RETURNING` is paused is undone, but SQLite
   keeps its empty savepoint until the transaction ends.
-- **FR-006a** PostgreSQL takes no rollback while a reader of the application runs. A unit left then stays until the
-  session is next used or disposed, which rolls it back first; disposed while the reader still runs, the session throws
-  `InvalidOperationException`, as it does when the rollback fails for another reason, such as a savepoint of the
-  application that took that of the unit with it. Until that happens the savepoint holds: what the application sends on the connection in the
-  meantime is rolled back with the unit, and a commit of the transaction keeps the work of the unit. So, after leaving a
-  unit with a reader open, close the reader and dispose the session before anything else.
+- **FR-006a** A unit that cannot be rolled back is never left for a commit to keep: the transaction is doomed there and
+  then, and the call says so. PostgreSQL takes no rollback while a reader of the application runs, and a savepoint of the
+  application that took that of the unit with it cannot be undone either; Goodb then **closes the connection**, which saves
+  nothing of the transaction. Rolling the transaction back would not do: it ends the reader, and what the application sends
+  afterwards would commit on its own. On SQLite, where a reader is no obstacle, a savepoint that is gone makes Goodb roll
+  the whole transaction back. `CommitAsync` and `RollbackAsync` of the unit, and the disposal of the session, throw
+  `InvalidOperationException` saying that nothing of the transaction was saved; the disposal of the unit does not throw, and
+  the commit of the application then does. This is the one case in which Goodb ends what is the application's.
 - **FR-007** A single statement that fails does what it does to the driver: PostgreSQL fails the transaction (`25P02`
   until it is rolled back), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
 

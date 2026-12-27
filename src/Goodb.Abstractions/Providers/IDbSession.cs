@@ -18,10 +18,9 @@ namespace Goodb.Abstractions.Providers;
 /// A session over a connection of the application (051) leaves that connection open when it is disposed. In a
 /// transaction of the application, what <see cref="BeginAsync"/> begins is a savepoint:
 /// <see cref="CommitAsync"/> releases it and <see cref="RollbackAsync"/> rolls back to it, and the transaction goes on.
-/// A provider that cannot roll back while a reader of the application runs does it before its next statement, or when it
-/// is disposed, and everything sent in between is undone with it.
-/// Disposing throws <see cref="InvalidOperationException"/> when it still cannot, or the rollback fails: the
-/// application then rolls its transaction back.
+/// A savepoint that cannot be rolled back, as PostgreSQL takes no rollback while a reader of the application runs, is
+/// never left for a commit to keep: the provider ends the whole transaction with nothing saved, by closing the
+/// connection if it has to, and the call that finds it out throws <see cref="InvalidOperationException"/>.
 /// </para>
 /// </remarks>
 public interface IDbSession : IAsyncDisposable

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Data;
-using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
@@ -32,9 +31,6 @@ internal sealed class PostgreSqlSession(
     private IPostgreSqlUnit? _unit;
     private NpgsqlDataReader? _reader;
 
-    // A savepoint that was left while the connection took no rollback: its work is not to stay.
-    private IPostgreSqlUnit? _notUndone;
-
     public DialectId Dialect => DialectId.PostgreSql;
 
     public bool HoldsPolicies => true;
@@ -49,7 +45,7 @@ internal sealed class PostgreSqlSession(
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
     {
         _running.ThrowIfDisposed();
-        await PrepareAsync(cancellationToken).ConfigureAwait(false);
+        callers?.ThrowIfUnusable(isReading: _reader is not null);
 
         _unit = callers is { Transaction: { } theirs }
             ? await Savepoint.SetAsync(callers, theirs, cancellationToken).ConfigureAwait(false)
@@ -159,7 +155,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            await PrepareAsync(cancellationToken).ConfigureAwait(false);
+            callers?.ThrowIfUnusable(isReading: _reader is not null);
             await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
             if (settings.Count == 0)
@@ -197,7 +193,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            await PrepareAsync(cancellationToken).ConfigureAwait(false);
+            callers?.ThrowIfUnusable(isReading: _reader is not null);
             await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
             // One of the two: a batch when settings have to go with the statement.
@@ -347,7 +343,6 @@ internal sealed class PostgreSqlSession(
         {
             await DisposeReaderAsync().ConfigureAwait(false);
             await EndTransactionAsync().ConfigureAwait(false);
-            await UndoAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -369,30 +364,6 @@ internal sealed class PostgreSqlSession(
 
         _reader = null;
         await reader.DisposeAsync().ConfigureAwait(false);
-    }
-
-    // The last chance for a savepoint that could not be rolled back when it was left.
-    private async ValueTask UndoAsync()
-    {
-        if (_notUndone is not { } unit || callers is { IsOpen: false })
-        {
-            return;
-        }
-
-        _notUndone = null;
-
-        try
-        {
-            await unit.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (NpgsqlOperationInProgressException exception)
-        {
-            throw NotUndone("the connection is busy with a reader of the application", exception);
-        }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException)
-        {
-            throw NotUndone("the rollback to its savepoint failed", exception);
-        }
     }
 
     // The driver refuses a command that still points to a completed transaction, so the reference is dropped
@@ -418,28 +389,11 @@ internal sealed class PostgreSqlSession(
         {
             await unit.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception)
-            when (callers is not null && exception is DbException or InvalidOperationException)
+        // Whatever keeps a unit of a transaction of the application from being undone, a commit of the application would
+        // keep its work. So its transaction ends here, with the connection.
+        catch (Exception exception) when (callers is not null)
         {
-            _notUndone = unit;
-        }
-    }
-
-    // Asked of a connection of the application only, which may have been used since the last call. A statement sent
-    // after a savepoint that was left would be undone with it later, so that one is rolled back first.
-    private async ValueTask PrepareAsync(CancellationToken cancellationToken)
-    {
-        if (callers is null)
-        {
-            return;
-        }
-
-        callers.ThrowIfUnusable(isReading: _reader is not null);
-
-        if (_notUndone is { } unit)
-        {
-            await unit.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            _notUndone = null;
+            await callers.CloseOverUnitAsync(exception).ConfigureAwait(false);
         }
     }
 
@@ -554,11 +508,4 @@ internal sealed class PostgreSqlSession(
         }
         catch (Exception) { }
     }
-
-    private static InvalidOperationException NotUndone(string reason, Exception cause) =>
-        new(
-            $"The work of a unit could not be rolled back, for {reason}. Roll the transaction back: a commit could "
-                + "keep that work.",
-            cause
-        );
 }

@@ -198,27 +198,64 @@ internal readonly struct GuardedConnection
         }
     }
 
-    // Some errors end the transaction by themselves, and a closed connection has nothing left to roll back. The
-    // result is not looked at: the error that brought a caller here is the one it has to see.
-    public void RollBack()
+    /// <summary>Undoes what was begun here, if anything is left of it.</summary>
+    /// <returns>
+    /// The error that says that the unit could not be undone alone, and that the whole transaction was rolled back
+    /// instead, or null.
+    /// </returns>
+    public InvalidOperationException? RollBack()
     {
         lock (_use)
         {
             // On its own connection whatever is open goes; on one of the application, only what was begun here.
             var isOurs = _callers is null || _callers.HasBegun;
 
-            if (isOurs && IsOpen && raw.sqlite3_get_autocommit(_connection.Handle) == 0)
-            {
-                raw.sqlite3_exec(_connection.Handle, Unit.Rollback);
-            }
+            var lost =
+                isOurs && IsOpen && raw.sqlite3_get_autocommit(_connection.Handle) == 0
+                    ? Undo()
+                    : null;
 
             _callers?.UnitEnded();
+
+            return lost;
         }
+    }
+
+    // Some errors end the transaction by themselves, and a closed connection has nothing left to roll back. The
+    // results are not looked at, for the error that brought a caller here is the one it has to see, but for one: a
+    // savepoint that cannot be rolled back to leaves work that a commit of the application would keep.
+    private InvalidOperationException? Undo()
+    {
+        var unit = Unit;
+
+        if (raw.sqlite3_exec(_connection.Handle, unit.Rollback) == raw.SQLITE_OK)
+        {
+            if (unit.Release is { } release)
+            {
+                raw.sqlite3_exec(_connection.Handle, release);
+            }
+
+            return null;
+        }
+
+        if (unit.Release is null)
+        {
+            return null;
+        }
+
+        raw.sqlite3_exec(_connection.Handle, UnitSql.Transaction.Rollback);
+
+        return new InvalidOperationException(
+            "A unit could not be rolled back, for its savepoint is gone. Goodb rolled the whole transaction back, so "
+                + "that nothing of it was saved. Dispose the transaction and the session, and run the whole unit of work "
+                + "again."
+        );
     }
 
     /// <summary>Rolls back and closes, with no other use in between.</summary>
     /// <param name="inTransaction">What the session remembers of its transaction, which ends here.</param>
-    public void Close(ref bool inTransaction)
+    /// <returns>As <see cref="RollBack"/>.</returns>
+    public InvalidOperationException? Close(ref bool inTransaction)
     {
         // The driver closes on the calling thread, so nothing is given up by not awaiting it.
         lock (_use)
@@ -229,7 +266,8 @@ internal readonly struct GuardedConnection
 
                 // First: SQLite refuses to release a savepoint while a write is pending.
                 _callers?.EndReaders();
-                RollBack();
+
+                return RollBack();
             }
             finally
             {

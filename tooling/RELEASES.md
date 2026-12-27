@@ -18,6 +18,8 @@
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take an open connection and its transaction, which stay the
   caller's. There, `BeginTransactionAsync` throws, and a unit, as a mutation with a `with` block, is a savepoint.
 - The log has `SavepointSet`, `SavepointReleased` and `SavepointRolledBack` (1017 to 1019).
+- A unit that cannot be rolled back, as one left while a reader of the application runs on PostgreSQL, saves nothing:
+  Goodb closes the connection and the transaction is lost with it.
 
 ### Language — session values and policies (041)
 

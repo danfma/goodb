@@ -271,10 +271,13 @@ await transaction.CommitAsync(); // both, or neither
   from committing a part that was left without commit.
 - `JoinOrBeginTransactionAsync`, and so every mutation with a `with` block, sets a **savepoint**. A `with` block that fails leaves
   nothing, and your transaction goes on, on PostgreSQL too. When you use it yourself, everything that runs on the connection
-  until its commit, your own statements included, is undone if you leave it without one. End the unit after your readers:
-  PostgreSQL takes no rollback while one runs. The unit then stays until the session is used or disposed: what you send in
-  the meantime is rolled back with it, and a commit keeps its work. Close the reader and dispose the session first; disposing it while the reader still runs throws `InvalidOperationException`,
-  and you then roll your transaction back.
+  until its commit, your own statements included, is undone if you leave it without one.
+- **End a unit after your readers.** PostgreSQL takes no rollback while one runs, and a commit of yours would then keep the
+  work of the unit. So Goodb **closes your connection** when a unit is left, or committed, while a reader of yours runs:
+  nothing of the transaction is saved, and your next statement or commit throws. The same happens when a savepoint of yours
+  took that of the unit with it (on SQLite, the whole transaction is rolled back). `CommitAsync`, `RollbackAsync` and
+  disposing the session say so with `InvalidOperationException`; leaving an `await using` unit is silent, and your commit
+  is what fails. Run the whole unit of work again.
 - Any other statement that fails does what it does to the driver: PostgreSQL refuses every following statement until you roll
   back (error `25P02`), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
 - Settings of the transaction, as `set_config('app.tenant', 'acme', true)`, apply to the queries of Goodb, row level security
