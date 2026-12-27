@@ -1,0 +1,39 @@
+# Feature Specification: A default that calls a function of another module
+
+**Feature Branch**: `072-defaults-across`
+
+**Status**: Implemented
+
+It joins 049 (references across modules) and 066 (`@default(f())`).
+
+```goql
+module platform;
+function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
+trait Identified { id: Uuid @primary @default(new_id()); }
+```
+
+```goql
+module academic;
+entity Menu extending platform.Identified { name: String; }
+```
+
+## Rules
+
+1. The function of a default is the one that the module **where the default is written** declares. An entity that inherits
+   the default declares nothing, and a function of the same name in its module changes nothing.
+2. `@default(platform.new_id())` calls that function, as `platform.new_id()` does in a unit (049). A function has no lookup
+   over the project: without a module it is of the module where it is written. `platform::new_id()` is refused (`ORM156`).
+3. The rules of 066 are unchanged: literals as arguments, the type and the nullability of the result, one member alone as
+   a key.
+4. Migrations. A replayed entity has no trait, so it writes `@default(platform.new_id())` for a function of another module
+   and `@default(new_id())` for one of its own, as before: files that exist replay to what they did, with the same
+   `migrations.lock`. `create function` comes before what calls it, whatever the order of the modules. `alter function`,
+   `drop function` and `drop module` see the callers of every module, and `rename module` changes the calls.
+5. Renaming a module without changing its functions gives no migration of the defaults beyond the rename.
+
+The physical `DEFAULT` of a column is the same text as before.
+
+## Outside this feature
+
+`rename entity` from one module to another does not rewrite its calls: an unqualified one then means the module the entity
+arrived in, as before, and replay refuses it (`ORM236`) unless that module declares the function or the default names one.

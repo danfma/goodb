@@ -411,6 +411,10 @@ create entity Product { id: Uuid @primary @default(uuidv7()); }
 | `alter function f(…): T = "name";` | States it again, whole; the columns that call it are set again |
 | `drop function f;` | Removes it, once no default calls it |
 
+A default of a migration names the module of its function when it is not that of the entity, since a migration has no
+traits: `@default(platform.uuidv7())`. `create function` comes before what calls it, `alter function` and
+`drop function` are held to the callers of every module, and `rename module` changes the calls with the module.
+
 `create` writes a function with the first default that calls it, and leaves `drop function` for you, as a comment. A new
 signature of a function that a default calls is a comment too: order it with the change of the default.
 

@@ -37,9 +37,10 @@ statement says the commands it runs on such a table (`StatementCommands`, `Prepa
 session without values is asked about each; a new kind of statement has to be added there.
 
 **Feature 066 – Lengths And Defaults** (`specs/066-lengths-and-defaults/spec.md`): `@length(min, max)` is one constraint.
-`@default(f())` calls a declared function with literals (`DefaultCall` judges it, `ModuleFunctions` gives each file those of
-its module): the statement calls it and the column has it (`ColumnDef.CallDefault`), and migrations declare it with
-`create function` (`ORM525`/`ORM526`). Goodb has no function of its own that makes a value in C#.
+`@default(f())` calls a declared function with literals (`DefaultCall` judges it, `ModuleFunctions` gives each file those it
+may call): the statement calls it and the column has it (`ColumnDef.CallDefault`), and migrations declare it with
+`create function` (`ORM525`/`ORM526`). Goodb has no function of its own that makes a value in C#. The function is that of the
+module where the default is written, or `module.f()` (072, `specs/072-defaults-across`, `DefaultCallModules`).
 
 **Feature 062 – Tenant Keys** (`specs/062-tenant-keys/spec.md`): a member of a key of several parts takes
 `@default(session::x)` (`ORM156` for any other default on a key), and a `function` takes `@postgres::column_type` on its

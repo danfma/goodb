@@ -46,6 +46,17 @@
   still is, with a message that says where it can be. Tree-sitter and TextMate read it. The Zed extension pins it, as
   version 0.14.0.
 
+### Language — a default that calls a function of another module (072)
+
+- A `@default(f())` calls the function of the module where it is written. A `trait` or an `abstract entity` of another
+  module needs no second `function` in the module that extends it. `@default(platform.f())` names one of another module.
+- **Break**, only where both modules declare the name with different SQL: the default of the entity that extends now calls
+  the function of the module of the trait, and not its own. Write `@default(app.f())` in an entity of `app` for its own, or
+  rename one of the two.
+- Migration files that exist replay as they did. A migration names the module of a function when it is not that of the
+  entity (`@default(platform.f())`), and `create` writes it so.
+- Completion offers the functions of other modules in `@default(`.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.

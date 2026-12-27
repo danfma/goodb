@@ -31,7 +31,8 @@ entity Product { id: Uuid @primary @default(uuidv7()); code: String @default(nex
 
 Goodb has no function of its own that makes a value in C#. A value made in C# is passed by the application.
 
-- The function is one that the **module of the entity** declares (042), written without `module::`. Its arguments are literals: a text, a number,
+- The function is one that the **module where the default is written** declares (042), or one of another written
+  `module.name(…)` (072); never `module::`. Its arguments are literals: a text, a number,
   `true` or `false` (`ORM525` for anything else). Its result is the type of the member, and a result that may be NULL
   goes on an optional member alone. What does not fit is `ORM156`.
 - It may be on the only member of a primary key, unlike a literal. A part of a key of several members takes none.

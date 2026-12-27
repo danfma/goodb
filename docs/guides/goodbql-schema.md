@@ -1027,10 +1027,31 @@ entity Product {
 }
 ```
 
-`@default` may call a [function](#functions-of-the-database) that the module of the entity declares, written without the
-module (`app.uuidv7()` there is `ORM156`, so that renaming a module changes no default). Goodb has no function
-of its own here: who reads the schema sees that the database has it. A trait or an `abstract entity` of another module
-brings its members with their defaults, so the module that extends it declares the function too.
+`@default` calls a [function](#functions-of-the-database) that the module where it is written declares, or one of
+another module, written with its name: `@default(platform.uuidv7())`. Goodb has no function of its own here: who reads
+the schema sees that the database has it.
+
+A trait or an `abstract entity` brings its defaults to whatever extends it, and each goes on calling the function of the
+module that declares it. The module that extends it declares nothing, and a function of the same name there changes
+nothing:
+
+```goql
+# platform.goql
+module platform;
+
+function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
+
+trait Identified { id: Uuid @primary @default(new_id()); }
+```
+
+```goql
+# academic.goql
+module academic;
+
+entity Menu extending platform.Identified { name: String; }
+```
+
+`platform::new_id()` is `ORM156`: a module takes a `.`.
 
 - The arguments are literals alone: a text, a number, `true` or `false`. A member of the row, a session value or another
   call is `ORM525`.
