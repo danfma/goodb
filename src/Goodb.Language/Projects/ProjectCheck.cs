@@ -36,6 +36,9 @@ internal sealed record CheckedProject(
     IReadOnlyList<DiagnosticInfo> Diagnostics
 )
 {
+    /// <summary>What each file declares of the names that serve its whole module.</summary>
+    public required IReadOnlyList<FileDeclarations> Declarations { get; init; }
+
     /// <summary>The entities of the project, as its units are held to them.</summary>
     public required ProjectEntities Entities { get; init; }
 }
@@ -137,6 +140,7 @@ internal static class ProjectCheck
             diagnostics
         )
         {
+            Declarations = declarations,
             Entities = entities,
         };
     }

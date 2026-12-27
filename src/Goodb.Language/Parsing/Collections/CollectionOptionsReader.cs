@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Collections;
 
@@ -15,21 +16,26 @@ internal static class CollectionOptionsReader
     /// </summary>
     /// <param name="tokens">The tokens, at the <c>(</c>.</param>
     /// <param name="element">The entity whose members the values name, if the collection has one.</param>
-    public static IReadOnlyList<WrittenOption>? Read(TokenStream tokens, string? element = null) =>
-        ReadParentheses(tokens, null, element);
+    /// <param name="kind">The kind of the collection, for a completion.</param>
+    public static IReadOnlyList<WrittenOption>? Read(
+        TokenStream tokens,
+        string? element = null,
+        ReferenceKind? kind = null
+    ) => ReadParentheses(tokens, shared: null, element, kind);
 
     /// <summary>
     /// As <see cref="Read"/>, for what a reference shares with its owner (040): each pair is a member of the target and
     /// one of the owner.
     /// </summary>
     public static IReadOnlyList<WrittenOption>? ReadShared(TokenStream tokens, SharedNames names) =>
-        ReadParentheses(tokens, names.Target, names.Owner);
+        ReadParentheses(tokens, names, names.Owner, kind: null);
 
-    // The name of a pair is a member of 'named', or the word of an option without it.
+    // The name of a pair is a member of the target of a shared reference, or the word of an option of a collection.
     private static List<WrittenOption>? ReadParentheses(
         TokenStream tokens,
-        string? named,
-        string? element
+        SharedNames? shared,
+        string? element,
+        ReferenceKind? kind
     )
     {
         tokens.Advance(); // '('
@@ -42,7 +48,7 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightParen,
                 "')' to close the options",
-                () => TryReadOption(tokens, options, named, element)
+                () => TryReadOption(tokens, options, shared, element, kind)
             )
         )
         {
@@ -81,10 +87,21 @@ internal static class CollectionOptionsReader
     private static bool TryReadOption(
         TokenStream tokens,
         List<WrittenOption> options,
-        string? named,
-        string? element
+        SharedNames? shared,
+        string? element,
+        ReferenceKind? kind
     )
     {
+        if (tokens.IsAtCursor && shared is not null)
+        {
+            tokens.Asked?.Takes(shared.Expected(options, part: null));
+        }
+
+        if (tokens.IsAtCursor && kind is { } collection)
+        {
+            tokens.Asked?.Takes(new ExpectedOption(collection));
+        }
+
         if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
             tokens.Error("expected the name of an option");
@@ -94,13 +111,13 @@ internal static class CollectionOptionsReader
 
         var name = tokens.Advance();
 
-        if (named is null)
+        if (shared is null)
         {
             tokens.Said?.Word(name, NameKind.CollectionOption);
         }
         else
         {
-            tokens.Said?.MemberOf(named, tokens.LocationOf(name), name.Text);
+            tokens.Said?.MemberOf(shared.Target, tokens.LocationOf(name), name.Text);
         }
 
         if (!tokens.Expect(TokenKind.Colon, $"':' after '{name.Text}'"))
@@ -116,20 +133,28 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightBracket,
                 "']' to close the list",
-                () => TryReadValue(tokens, values, name.Text, element)
+                () => TryReadValue(tokens, values, name.Text, element, ValueExpected())
             )
-            : TryReadValue(tokens, values, name.Text, element);
+            : TryReadValue(tokens, values, name.Text, element, ValueExpected());
 
         options.Add(new WrittenOption(name.Text, values, isBracketed, tokens.LocationOf(name)));
 
         return isRead;
+
+        // Made only at the cursor, which a build never reaches.
+        Expectation? ValueExpected() =>
+            !tokens.IsAtCursor ? null
+            : shared is not null ? shared.Expected(options, name.Text)
+            : element is not null ? new ExpectedMemberName(element)
+            : null;
     }
 
     private static bool TryReadValue(
         TokenStream tokens,
         List<WrittenValue> values,
         string option,
-        string? element
+        string? element,
+        Expectation? expected
     )
     {
         var isNegative = tokens.Current.Kind == TokenKind.Minus && tokens.Peek.IsNumber;
@@ -137,6 +162,11 @@ internal static class CollectionOptionsReader
         if (isNegative)
         {
             tokens.Advance();
+        }
+
+        if (expected is not null)
+        {
+            tokens.Asked?.Takes(expected);
         }
 
         if (
@@ -187,4 +217,21 @@ internal static class CollectionOptionsReader
 /// <summary>The entities whose members the shared parts of a reference name (040).</summary>
 /// <param name="Target">The one that the reference refers to, which has the first of each pair.</param>
 /// <param name="Owner">The one that has the reference, and the second.</param>
-internal sealed record SharedNames(string Target, string Owner);
+/// <param name="Reference">The name of the reference.</param>
+internal sealed record SharedNames(string Target, string Owner, string Reference)
+{
+    /// <summary>What a completion takes in the parentheses, after the pairs that are read.</summary>
+    public ExpectedSharedPart Expected(IReadOnlyList<WrittenOption> written, string? part) =>
+        new(
+            new WrittenMember(Owner, Reference),
+            Target,
+            [
+                .. written
+                    .Where(x => x.Values is [_])
+                    .Select(x => new SharedPart(x.Name, x.Values[0].Text, x.Location)),
+            ]
+        )
+        {
+            Part = part,
+        };
+}

@@ -1,0 +1,293 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Completions;
+
+// Feature 039, fifth slice: each place of the table of the specification, with nothing written and in the middle of a
+// word, beside a valid rest and beside an error elsewhere.
+public sealed class CompletionPlaceTests
+{
+    // What only the file that declares them may use, ahead of what is asked about.
+    private const string Local = """
+        scalar Code extending String @max_length(3);
+        trait Named { name: String; }
+        abstract entity Stamped { stamp: DateTime @default(std::now()); }
+        entity Local { id: Uuid @primary; }
+
+        """;
+
+    private const string Store = """
+        module shop;
+
+        entity Customer {
+            id: Uuid @primary;
+            name: String;
+        }
+
+        entity Line {
+            id: Uuid @primary;
+            quantity: Int;
+            order: Order;
+        }
+
+        entity Order {
+            id: Int @primary @generated;
+            buyer: Customer;
+            note: String?;
+            total: Int;
+            lines: Set<Line>(owner: order);
+        }
+
+        @primary(row, column)
+        entity Seat {
+            row: Int;
+            column: Int;
+        }
+
+        function folded(value: String): String = "lower";
+
+        """;
+
+    // An error before the place, which gives up its own declaration and nothing else.
+    private const string Broken = "query broken() { from z in Customer where select z }\n";
+
+    // ~ stands where the word is written: nothing of it, or its first letters.
+    public static IEnumerable<(string Text, string Word, string Offered, string Left)> Places()
+    {
+        yield return ("~", "entity", "entity,query,mutation,scalar,trait,alias", "from");
+        yield return ("entity A { id: Uuid @primary; }\n~", "scalar", "scalar,entity", "where");
+        yield return ("entity A { m: ~; }", "String", "String,Code,Local,Set", "Named,Customer");
+        yield return ("entity A { m: Set<~>; }", "Local", "Local,String", "Set,Customer");
+        yield return ("entity A { m: Map<String, ~>; }", "Local", "Local,Int", "Set,Customer");
+        yield return (
+            "query q(p: ~) { from c in Customer select c }",
+            "Uuid",
+            "Uuid,Seat",
+            "Named,Code,Customer"
+        );
+        yield return ("function f(v: ~): String = \"x\";", "String", "String", "Customer");
+        yield return ("function f(v: String): ~ = \"x\";", "Bool", "Bool", "Customer");
+        yield return ("entity A extending ~ { }", "Named", "Named,Stamped", "Customer,String");
+        yield return ("scalar S extending ~;", "String", "String,Int", "Named,Customer");
+        yield return (
+            "entity A { m: String @~; }",
+            "unique",
+            "unique,max_length",
+            "table,max,concurrency"
+        );
+        yield return ("entity A { m: Int @~; }", "max", "max,concurrency", "max_length,regex");
+        yield return ("@~\nentity A { id: Uuid @primary; }", "table", "table", "max_length");
+        yield return ("entity A { m: String @unique @~; }", "max_length", "max_length", "unique");
+        yield return (
+            "query q() { from c in ~ select c }",
+            "Order",
+            "Order,Line,Customer",
+            "Named,String"
+        );
+        yield return (
+            "query q() { from o in Order join l in ~ on l.order == o select o }",
+            "Line",
+            "Line",
+            "String"
+        );
+        yield return ("mutation m() { insert ~ x { } }", "Order", "Order", "Named");
+        yield return ("mutation m() { update ~ x set { } }", "Order", "Order", "Named");
+        yield return ("mutation m() { delete ~ x }", "Order", "Order", "Named");
+        yield return (
+            "query q() { from o in Order where o.~ select o }",
+            "total",
+            "total,buyer",
+            "name"
+        );
+        yield return (
+            "query q() { from o in Order where o.buyer.~ select o }",
+            "name",
+            "name,id",
+            "total"
+        );
+        yield return (
+            "query q() { from o in Order let r = o.buyer where r?.~ select o }",
+            "name",
+            "name",
+            "total"
+        );
+        yield return (
+            "query q() { from o in Order where o.note.~ select o }",
+            "Length",
+            "Length,Contains",
+            "total"
+        );
+        yield return (
+            "query q() { from o in Order where o.lines.~ select o }",
+            "Count",
+            "Count,Any,Sum",
+            "total"
+        );
+        yield return (
+            "query q(wanted: Int) { from o in Order let t = o.total where ~ select o }",
+            "wanted",
+            "wanted,o,t,folded",
+            "l"
+        );
+        yield return (
+            "mutation m() { with made = (insert Customer c { c.name = \"a\" })\n insert Order o { o.buyer = ~ } }",
+            "made",
+            "made",
+            "c"
+        );
+        yield return (
+            "query q() { from o in Order ~ select o }",
+            "where",
+            "where,order by,join,let",
+            "set"
+        );
+        yield return (
+            "query q() { from o in Order order by o.total ~ select o }",
+            "skip",
+            "skip,take",
+            "set"
+        );
+        yield return (
+            "query q() { from o in Order select o { total, ~ } }",
+            "note",
+            "note,buyer",
+            "total"
+        );
+        yield return (
+            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id, o.~ } }",
+            "note",
+            "note",
+            "id"
+        );
+        yield return (
+            "mutation m() { insert Order o { o.total = 1, o.~ } }",
+            "buyer",
+            "buyer,note",
+            "total,id"
+        );
+        yield return (
+            "mutation m() { update Order o where o.id == 1 set { o.total = 1, o.~ } }",
+            "note",
+            "note,buyer",
+            "total"
+        );
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Places))]
+    public async Task What_may_stand_there_is_offered(
+        string text,
+        string word,
+        string offered,
+        string left
+    )
+    {
+        // The half of the word, which is written over what would be there.
+        var half = word[..((word.Length + 1) / 2)];
+
+        foreach (var written in new[] { "|", half + "|" })
+        {
+            foreach (var before in new[] { string.Empty, Broken })
+            {
+                var labels = Asked.Labels(Placed(text, before, written), Store);
+
+                await Assert.That(labels).Contains(word);
+
+                foreach (var one in offered.Split(','))
+                {
+                    await Assert.That(labels).Contains(one);
+                }
+
+                foreach (var one in left.Split(','))
+                {
+                    await Assert.That(labels).DoesNotContain(one);
+                }
+            }
+        }
+    }
+
+    // A reference is taken with what of it is taken.
+    [Test]
+    public async Task A_reference_in_a_shape_comes_with_its_key_unless_that_is_written()
+    {
+        var bare = Asked.At("module shop;\nquery q() { from o in Order select o { | } }", Store);
+        var opened = Asked.At(
+            "module shop;\nquery q() { from o in Order select o { buy|: { name } } }",
+            Store
+        );
+
+        await Assert
+            .That(bare.Items.Single(x => x.Label == "buyer").Text)
+            .IsEqualTo("buyer: { id }");
+        await Assert.That(opened.Items.Single(x => x.Label == "buyer").Text).IsEqualTo("buyer");
+    }
+
+    // After 'from', the result is a row, a value that 'let' names, or a projection.
+    [Test]
+    public async Task No_function_is_offered_where_the_result_of_a_query_is_named()
+    {
+        var labels = Asked.Labels("module shop;\nquery q() { from o in Order select | }", Store);
+
+        await Assert.That(labels).Contains("o");
+        await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("std::now");
+    }
+
+    [Test]
+    public async Task Only_what_refers_leads_to_a_collection_that_is_read()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nquery q() { from o in Order select { lines = (from l in o.| select l) } }",
+            Store
+        );
+
+        await Assert.That(labels).Contains("lines").And.Contains("buyer");
+        await Assert.That(labels).DoesNotContain("total").And.DoesNotContain("note");
+    }
+
+    [Test]
+    [Arguments("mutation m(wanted: Int) { delete Order o where o.total == wanted returning | }")]
+    [Arguments("query q(wanted: Int) { from o in Order select { o.id, | } }")]
+    public async Task Where_only_a_name_is_taken_no_value_that_needs_one_is_offered(string text)
+    {
+        var labels = Asked.Labels("module shop;\n" + text, Store);
+
+        await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("wanted");
+    }
+
+    [Test]
+    [Arguments("// from u in |")]
+    [Arguments("/// entity |")]
+    [Arguments("query q() { from c in Customer where c.name == \"a|\" select c }")]
+    [Arguments("query q() { from c in Customer where c.name == \"a.|")]
+    public async Task In_a_comment_or_a_string_nothing_is_offered(string text) =>
+        await Assert.That(Asked.Labels("module shop;\n" + text, Store)).IsEmpty();
+
+    [Test]
+    [Arguments("mutation m() { insert Order o { o.total = 1, | } }")]
+    [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = 1, | } }")]
+    public async Task With_nothing_written_a_member_is_offered_with_its_row(string text)
+    {
+        var labels = Asked.Labels("module shop;\n" + text, Store);
+
+        await Assert.That(labels).Contains("o.note").And.Contains("o.buyer");
+        await Assert.That(labels).DoesNotContain("o.total").And.DoesNotContain("o.id");
+    }
+
+    [Test]
+    public async Task The_required_members_come_first_and_the_generated_never()
+    {
+        var labels = Asked.Labels("module shop;\nmutation m() { insert Order o { | } }", Store);
+
+        await Assert.That(labels[^1]).IsEqualTo("o.note");
+        await Assert.That(labels).DoesNotContain("o.id");
+    }
+
+    // A declaration comes before the units, where the place is one of them.
+    private static string Placed(string text, string before, string written)
+    {
+        var placed = text.Replace("~", written, StringComparison.Ordinal);
+
+        return "module shop;\n" + Local + before + placed;
+    }
+}

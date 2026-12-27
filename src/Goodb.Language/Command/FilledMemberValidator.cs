@@ -83,9 +83,7 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
             .Assignments.Where(x => x.Overwrite is not null)
             .Select(x => x.Column);
 
-        var chosen = conflict
-            .Key.Except(overwritten)
-            .FirstOrDefault(x => _entity.Properties.Any(p => p.Name == x && p.IsGenerated));
+        var chosen = ChosenByTheDatabase(_entity, conflict.Key, overwritten);
 
         if (chosen is not null)
         {
@@ -99,13 +97,20 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
 
     // Null for a member that a command may assign, a '@default' one included.
     private static string? Filler(PropertyModel member) =>
-        member.Fill switch
-        {
-            MemberFill.Database => "the database fills it at the insert",
-            MemberFill.Version =>
-                "Goodb writes 0 at the insert and adds 1 in every update; a condition may compare it",
-            _ => null,
-        };
+        !member.IsFilledByOthers ? null
+        : member.Fill == MemberFill.Database ? "the database fills it at the insert"
+        : "Goodb writes 0 at the insert and adds 1 in every update; a condition may compare it";
+
+    /// <summary>
+    /// The member of a conflict key whose value the database chooses at the insert, so that no row can conflict on it.
+    /// </summary>
+    public static string? ChosenByTheDatabase(
+        EntityModel entity,
+        IEnumerable<string> key,
+        IEnumerable<string> overwritten
+    ) =>
+        key.Except(overwritten)
+            .FirstOrDefault(x => entity.Properties.Any(p => p.Name == x && p.IsGenerated));
 
     private DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,

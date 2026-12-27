@@ -2,6 +2,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -22,12 +23,18 @@ internal sealed class TokenStream
         string filePath,
         string text,
         List<DiagnosticInfo> diagnostics,
-        bool readsSqlBodies = false
+        bool readsSqlBodies = false,
+        AskedCursor? cursor = null
     )
     {
         _filePath = filePath;
         _text = text;
-        _tokens = Lexer.Tokenize(text, out _unclosedComment, readsSqlBodies);
+        Asked = cursor;
+
+        _tokens = cursor is null
+            ? Lexer.Tokenize(text, out _unclosedComment, readsSqlBodies)
+            : AskedTokens.Of(text, out _unclosedComment, cursor);
+
         _diagnostics = diagnostics;
     }
 
@@ -53,6 +60,39 @@ internal sealed class TokenStream
 
     /// <summary>What is told of the names that are read, if anything is.</summary>
     public ParserNames? Said { get; init; }
+
+    /// <summary>Where a completion is asked for, if one is.</summary>
+    public AskedCursor? Asked { get; }
+
+    public bool IsAtCursor => Current.Kind == TokenKind.Cursor;
+
+    /// <summary>Whether the cursor stands between <paramref name="position"/> and the place reached.</summary>
+    public bool HasCursorSince(int position)
+    {
+        if (Asked is null)
+        {
+            return false;
+        }
+
+        // Where the parentheses were not closed, the cursor may be the token that stopped the reading.
+        var last = Previous.Kind
+            is TokenKind.LeftParen
+                or TokenKind.Comma
+                or TokenKind.Colon
+                or TokenKind.DoubleColon
+            ? _pos
+            : _pos - 1;
+
+        for (var i = position; i <= last; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.Cursor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public int Position => _pos;
 
@@ -195,7 +235,8 @@ internal sealed class TokenStream
             [],
             inCheck: true,
             said: Said,
-            checkedBy: checkedBy
+            checkedBy: checkedBy,
+            cursor: Asked
         );
 
         var expression = parser.Parse();

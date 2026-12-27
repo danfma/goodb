@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -217,6 +218,12 @@ internal sealed class FunctionSyntax
     {
         var first = _tokens.Current;
 
+        if (_tokens.IsAtCursor)
+        {
+            var place = takesCollection ? TypePlace.FunctionParameter : TypePlace.FunctionResult;
+            _tokens.Asked?.Takes(new ExpectedType(place, []));
+        }
+
         if (first.Kind != TokenKind.Identifier)
         {
             _tokens.Error($"expected the type of {what}");
@@ -225,7 +232,7 @@ internal sealed class FunctionSyntax
 
         var location = _tokens.LocationOf(first);
 
-        if (ReadWrittenType(first, what, location) is not { } written)
+        if (ReadWrittenType(first, what, location, takesCollection) is not { } written)
         {
             return null;
         }
@@ -238,11 +245,20 @@ internal sealed class FunctionSyntax
     }
 
     // The type as written, or what an 'alias' of the module stands for.
-    private TypeReference? ReadWrittenType(Token first, string what, LocationInfo location)
+    private TypeReference? ReadWrittenType(
+        Token first,
+        string what,
+        LocationInfo location,
+        bool takesCollection
+    )
     {
         if (CollectionSyntax.StartsAt(_tokens))
         {
-            var collection = CollectionSyntax.Read(_tokens, readsOptional: true);
+            var collection = CollectionSyntax.Read(
+                _tokens,
+                readsOptional: true,
+                takesCollection ? TypePlace.FunctionElement : TypePlace.FunctionResult
+            );
 
             if (collection is { IsOptional: true })
             {
@@ -305,11 +321,7 @@ internal sealed class FunctionSyntax
             return written.Name;
         }
 
-        var values = ValueCollectionType.Of(
-            written.KeyType is null
-                ? $"{written.Kind}<{written.Name}>"
-                : $"{written.Kind}<{written.KeyType}, {written.Name}>"
-        );
+        var values = ValueCollectionType.Of(written);
 
         var problem =
             !takesCollection ? $"{what} is one value, not a collection"
@@ -413,6 +425,13 @@ internal sealed class FunctionSyntax
     // The word of 'database::', if one is written.
     private Token? ReadPrefix()
     {
+        if (_tokens.IsAtCursor)
+        {
+            _tokens.Asked?.Takes(
+                new ExpectedWords([.. DatabaseName.All.Select(x => x.Value + "::")])
+            );
+        }
+
         if (
             _tokens.Current.Kind != TokenKind.Identifier
             || _tokens.Peek.Kind != TokenKind.DoubleColon

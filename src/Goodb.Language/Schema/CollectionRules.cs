@@ -330,7 +330,8 @@ internal static class CollectionRules
         }
     }
 
-    private static bool CanBeKey(string dslType) =>
+    /// <summary>Whether the member of a type can key the entities of a <c>Set</c> or a <c>Map</c>.</summary>
+    public static bool CanBeKey(string dslType) =>
         TypeMap.TryMap(dslType, out _) && GoodbType.From(dslType).CanIdentify;
 
     private static DiagnosticInfo UnusableType(ReferenceModel collection, string dslType) =>

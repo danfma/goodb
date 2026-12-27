@@ -18,6 +18,10 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
     /// <summary>Whether something of the file extends a refused trait, and so is left without its members.</summary>
     public bool ExtendsRefusedTrait { get; private set; }
 
+    /// <summary>The traits and abstract entities declared so far, which what follows may extend.</summary>
+    public IReadOnlyList<string> Extensible =>
+        [.. _declared.Values.Where(x => x.IsTemplate).Select(x => x.Name)];
+
     /// <summary>
     /// The members of an entity: what each base brings, then its own, in one table. A duplicate member name is ORM034.
     /// What a trait declares is taken once, however it is reached.

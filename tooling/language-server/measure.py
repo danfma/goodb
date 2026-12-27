@@ -7,6 +7,7 @@ It reads the schemas of the repository and writes only to a temporary folder.
 """
 
 import json
+import math
 import os
 import pathlib
 import re
@@ -26,6 +27,8 @@ STARTS = 20
 MOST_INITIALIZE_MS = 50
 MOST_EDIT_MS = 100
 MOST_ANSWER_MS = 20
+# Of the 95th percentile.
+MOST_COMPLETION_MS = 30
 MOST_BYTES = 10 * 1024 * 1024
 
 
@@ -163,6 +166,38 @@ def asks(executable, path, what, pattern):
     return max(statistics.median(x) for x in times.values())
 
 
+def completes(executable, path, pattern):
+    """Asks what may be written at what the pattern finds, right after each edit, and returns the times."""
+    text = path.read_text()
+    offset = re.search(pattern, text).start(1)
+    position = {"line": text.count("\n", 0, offset), "character": offset - text.rfind("\n", 0, offset) - 1}
+    uri = path.as_uri()
+    server, _ = start(executable)
+    server.notify("textDocument/didOpen",
+                  {"textDocument": {"uri": uri, "languageId": "goodbql", "version": 1, "text": text}})
+    server.diagnosed(uri, 1)
+    end = {"line": text.count("\n"), "character": len(text) - text.rfind("\n") - 1}
+    times = []
+
+    for version in range(2, ROUNDS + 2):
+        began = time.perf_counter()
+        server.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
+                      "contentChanges": [{"range": {"start": end, "end": end}, "text": " "}]})
+        answer = server.request("textDocument/completion", {"textDocument": {"uri": uri}, "position": position})
+        times.append((time.perf_counter() - began) * 1000)
+        end = {**end, "character": end["character"] + 1}
+        assert answer["items"], f"nothing is offered at {pattern} in {path.name}"
+
+    server.leave()
+    print(f"completion at {pattern} in {path.name}: median {statistics.median(times):.1f} ms, "
+          f"worst of {len(times)} {max(times):.1f} ms")
+    return times
+
+
+def percentile(times, share):
+    return sorted(times)[max(0, math.ceil(share * len(times)) - 1)]
+
+
 def saves(executable, path):
     """Says that the open file was saved, and waits until what follows from reading it is answered."""
     text = path.read_text()
@@ -242,6 +277,16 @@ def main():
             asks(executable, unit, "a unit", r"\b(?:query|mutation) (\w+)"),
             asks(executable, largest, "a member", r"\b[a-z]\.(\w+)"),
         )
+        completions = [
+            *completes(executable, unit, r"\bin ([A-Z]\w*)"),
+            *completes(executable, unit, r"\bwhere (\w)"),
+            *completes(executable, largest, r"\b[a-z]\.(\w+)"),
+            *completes(executable, largest, r"\bselect (\w)"),
+            *completes(executable, entity, r"\bid: (\w+)"),
+            *completes(executable, entity, r"@(\w+)"),
+        ]
+        completion = percentile(completions, 0.95)
+        print(f"completion right after an edit: 95th percentile of {len(completions)} {completion:.1f} ms")
         things = many_entities(folder / "things", 1_000)
         report("one file with 1,000 entities, the unit", *edits(executable, things, "t.id == "))
         report("one file with 1,000 entities, an entity", *edits(executable, things, "name: "))
@@ -251,6 +296,7 @@ def main():
         ("initialize", statistics.median(starts) > MOST_INITIALIZE_MS),
         ("an edit of the conformance tests", max(of_unit, of_entity) > MOST_EDIT_MS),
         ("a definition or a hover", answers > MOST_ANSWER_MS),
+        ("a completion", completion > MOST_COMPLETION_MS),
         ("the size", size > MOST_BYTES),
     ) if is_over]
 

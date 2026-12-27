@@ -143,7 +143,17 @@ internal sealed class LanguageServerSession(
 
             if (_documents!.Find(question.Document) is { } document)
             {
-                _documents.Ask(new PendingRequest(id, question, document, client));
+                var documents = _documents;
+
+                documents.Ask(
+                    PendingRequest.Of(
+                        id,
+                        question,
+                        document,
+                        () => documents.Find(question.Document),
+                        client
+                    )
+                );
             }
             else
             {
@@ -158,11 +168,7 @@ internal sealed class LanguageServerSession(
 
     private void Cancel(Func<PendingRequest, bool> isCancelled)
     {
-        var withdrawn = _documents?.Withdraw(x =>
-            x is PendingRequest pending && isCancelled(pending)
-        );
-
-        foreach (var request in withdrawn?.Cast<PendingRequest>() ?? [])
+        foreach (var request in _documents?.Withdraw(isCancelled) ?? [])
         {
             request.Cancel();
         }

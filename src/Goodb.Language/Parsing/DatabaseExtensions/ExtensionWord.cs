@@ -18,6 +18,14 @@ internal static class ExtensionWord
     public static bool StartsAt(TokenStream tokens) =>
         Starts(tokens.Current, tokens.Peek, tokens.PeekAt(2));
 
+    /// <summary>
+    /// Whether the database that has extensions is named here, and the cursor stands where <see cref="Keyword"/> goes.
+    /// </summary>
+    public static bool AwaitsItsWord(TokenStream tokens) =>
+        tokens.Peek.Kind == TokenKind.DoubleColon
+        && tokens.PeekAt(2).Kind == TokenKind.Cursor
+        && tokens.IsKeyword(DatabaseName.PostgreSql.Value);
+
     /// <summary>The same, of a word and the two that follow it.</summary>
     public static bool Starts(Token first, Token second, Token third) =>
         first.Kind == TokenKind.Identifier

@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -49,7 +50,15 @@ internal sealed class CollectionMemberReader(
     /// <summary>The member whose collection type is written out, or none when it says nothing to keep.</summary>
     public CollectionMember? Read(Token nameToken)
     {
-        if (CollectionSyntax.Read(tokens, readsOptional: true) is not { } collection)
+        if (
+            CollectionSyntax.Read(
+                tokens,
+                readsOptional: true,
+                TypePlace.MemberElement,
+                scalars.Values
+            )
+            is not { } collection
+        )
         {
             return null;
         }

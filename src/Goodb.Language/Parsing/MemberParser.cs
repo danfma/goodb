@@ -131,7 +131,7 @@ internal sealed class MemberParser
             _tokens.Current.Kind == TokenKind.LeftParen && MemberSignature.Refers(resolved, scalar);
 
         var shared = sharesParts
-            ? ReadSharedParts(name, type, isNullable, new SharedNames(resolved, owner))
+            ? ReadSharedParts(name, type, isNullable, new SharedNames(resolved, owner, name.Text))
             : default;
 
         // The '?' of a reference that shares parts follows its parentheses.

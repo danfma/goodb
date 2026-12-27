@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Annotations;
+
+namespace Goodb.SourceGeneration.Parsing.Expectations;
+
+/// <summary>Something that a parser would take where the cursor stands.</summary>
+internal abstract record Expectation;
+
+/// <summary>Words of the language.</summary>
+internal sealed record ExpectedWords(IReadOnlyList<string> Words) : Expectation;
+
+/// <summary>Where the name of a type stands.</summary>
+internal enum TypePlace
+{
+    Member,
+    MemberElement,
+    MemberKey,
+    EntityMapKey,
+    Parameter,
+    ListElement,
+    ParameterElement,
+    ParameterKey,
+    FunctionParameter,
+    FunctionElement,
+    FunctionKey,
+    FunctionResult,
+    ScalarBase,
+    AliasType,
+    AliasElement,
+    AliasKey,
+}
+
+/// <summary>The name of a type.</summary>
+/// <param name="Place">Where it stands, which says what may stand there.</param>
+/// <param name="Scalars">The scalars that the file has declared until there.</param>
+internal sealed record ExpectedType(TypePlace Place, IReadOnlyList<ScalarTypeModel> Scalars)
+    : Expectation
+{
+    /// <summary>For the key of a <c>Map</c>, the type of its elements where one is already written.</summary>
+    public string? Element { get; init; }
+
+    /// <summary>The member whose type it is, at <see cref="TypePlace.Member"/>.</summary>
+    public WrittenMember? Member { get; init; }
+}
+
+/// <summary>A member of an entity, by the names that are written.</summary>
+internal sealed record WrittenMember(string Entity, string Name);
+
+/// <summary>What <c>extending</c> takes.</summary>
+/// <param name="Bases">The traits and abstract entities declared before.</param>
+/// <param name="Written">Those already extended.</param>
+internal sealed record ExpectedBase(IReadOnlyList<string> Bases, IReadOnlyList<string> Written)
+    : Expectation;
+
+/// <summary>The name of an annotation.</summary>
+/// <param name="Target">What it annotates; null where no declaration follows yet.</param>
+/// <param name="Written">The annotations that the declaration already has.</param>
+/// <param name="Database">The word before the <c>::</c> that it follows, if it follows one.</param>
+internal sealed record ExpectedAnnotation(
+    AnnotationTarget? Target,
+    IReadOnlyList<string> Written,
+    string? Database
+) : Expectation;
+
+/// <summary>A member of an entity named by what is written about it: an argument of an annotation or an option.</summary>
+/// <param name="Entity">The entity, as it is written.</param>
+internal sealed record ExpectedMemberName(string Entity) : Expectation
+{
+    /// <summary>The name that the argument of the annotation may be given, if any may.</summary>
+    public string? ArgumentName { get; init; }
+
+    /// <summary>Whether it is what <c>@default</c> takes, which may be a call of the library.</summary>
+    public bool IsDefaultValue { get; init; }
+}
+
+/// <summary>
+/// One side of a pair that a reference shares with its owner (040): the member of the target, or once that is written
+/// the member of the owner that holds it.
+/// </summary>
+/// <param name="Reference">The reference, and the entity that declares it.</param>
+/// <param name="Target">The entity that it refers to, as it is written.</param>
+/// <param name="Written">The pairs written before.</param>
+internal sealed record ExpectedSharedPart(
+    WrittenMember Reference,
+    string Target,
+    IReadOnlyList<SharedPart> Written
+) : Expectation
+{
+    /// <summary>The member of the target that is to be held; null where its own name is expected.</summary>
+    public string? Part { get; init; }
+}
+
+/// <summary>The name of an option of a collection.</summary>
+internal sealed record ExpectedOption(ReferenceKind Kind) : Expectation;
+
+/// <summary>What a query or a command reads or writes.</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="IsNested">Whether it may also be a collection of a row, as in a query in parentheses.</param>
+internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expectation;
+
+/// <summary>A member or a method after <c>value.</c></summary>
+internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : Expectation
+{
+    /// <summary>Whether it is on the way to the collection that a query reads.</summary>
+    public bool IsOfSource { get; init; }
+}
+
+/// <summary>A value.</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="OpensQuery">Whether a query in parentheses may start here.</param>
+internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expectation
+{
+    /// <summary>Whether only a name may be written, as the result of a query after <c>from</c>.</summary>
+    public bool IsNameOnly { get; init; }
+}
+
+/// <summary>The name of a function after <c>module::</c>.</summary>
+internal sealed record ExpectedFunction(string Module) : Expectation;
+
+/// <summary>A member of the shape of a selection.</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Path">
+/// The row, then the members whose shapes hold this one; in the shape of an item, the members alone.
+/// </param>
+/// <param name="Written">The members that the shape already has, those after the cursor included.</param>
+internal sealed record ExpectedShapeMember(
+    CursorScope Scope,
+    IReadOnlyList<string> Path,
+    ICollection<string> Written
+) : Expectation
+{
+    /// <summary>Whether one member is named after <c>:</c>, which takes a value of each element and no shape.</summary>
+    public bool IsAlone { get; init; }
+
+    /// <summary>Whether the shape is that of the elements of a collection, as that of a query in parentheses is.</summary>
+    public bool IsOfElements { get; init; }
+
+    /// <summary>The value that names the item that the outermost shape is of (047); null in the shape of a row.</summary>
+    public Expression? Item { get; init; }
+
+    /// <summary>Whether what follows the word opens what is taken of a reference already.</summary>
+    public bool IsOpened { get; init; }
+}
+
+/// <summary>What the members of the row of a list are written for.</summary>
+internal enum RowMemberUse
+{
+    Selection,
+    Insert,
+    Update,
+    ConflictKey,
+
+    /// <summary>The <c>update</c> of a conflict, which is not written its key.</summary>
+    ConflictUpdate,
+
+    /// <summary>After an <c>overwrite</c> that stands where none may, which no member follows.</summary>
+    MisplacedOverwrite,
+
+    /// <summary>After <c>overwrite</c>, which stands before what the database or Goodb fills.</summary>
+    Overwrite,
+}
+
+/// <summary>A member of the row of a command, in one of its lists.</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Alias">The alias of the row.</param>
+/// <param name="Use">What the list is.</param>
+/// <param name="IsQualified">Whether <c>alias.</c> is already written.</param>
+/// <param name="Written">The members that the list already has, those after the cursor included.</param>
+internal sealed record ExpectedRowMember(
+    CursorScope Scope,
+    string Alias,
+    RowMemberUse Use,
+    bool IsQualified,
+    ICollection<string> Written
+) : Expectation
+{
+    /// <summary>The members that the insert writes after <c>overwrite</c>, for a conflict key.</summary>
+    public IReadOnlyList<string> Overwritten { get; init; } = [];
+}
+
+/// <summary>The block of an <c>insert</c>, where its <c>{</c> is not written yet.</summary>
+internal sealed record ExpectedInsertBody(CursorScope Scope, string Alias) : Expectation;

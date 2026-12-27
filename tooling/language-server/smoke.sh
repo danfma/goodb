@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves that a language server starts, answers `initialize`, publishes the problem of a broken file, answers a definition
-# and a hover, and ends when it is told to (specs/039). What a test of the sources cannot say: that the native executable, or the installed tool, runs.
+# a hover and a completion, and ends when it is told to (specs/039). What a test of the sources cannot say: that the native executable, or the installed tool, runs.
 #
 # Usage: smoke.sh <command that starts the server>...
 #   smoke.sh ./publish/goodb-language-server
@@ -82,8 +82,13 @@ expect '"id":2'
 send "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/hover\",\"params\":$at}"
 expect '"id":3'
 [[ $body == *'id: Int @primary;'* && $body == *'app.user'* ]] || fail "the hover says nothing: $body"
-send '{"jsonrpc":"2.0","id":4,"method":"shutdown"}'
+# Where the type of 'boss' is written.
+at="{\"textDocument\":{\"uri\":\"$uri\"},\"position\":{\"line\":4,\"character\":10}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/completion\",\"params\":$at}"
 expect '"id":4'
+[[ $body == *'"label":"User"'* && $body == *'"label":"String"'* ]] || fail "the completion offers nothing: $body"
+send '{"jsonrpc":"2.0","id":5,"method":"shutdown"}'
+expect '"id":5'
 send '{"jsonrpc":"2.0","method":"exit"}'
 exec 3>&-
 

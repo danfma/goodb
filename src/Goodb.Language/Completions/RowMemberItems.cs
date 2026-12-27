@@ -1,0 +1,154 @@
+using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>The members of a row that a body, a key or a list of them may name.</summary>
+internal static class RowMemberItems
+{
+    public static IEnumerable<Completion> RowMembers(
+        ExpectedRowMember expected,
+        CompletionSubject subject
+    )
+    {
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        if (types.RowOf(expected.Alias) is not { } entity)
+        {
+            return [];
+        }
+
+        var members = expected.Use switch
+        {
+            RowMemberUse.Selection => MemberItems.Properties(entity, subject),
+            RowMemberUse.ConflictKey => MemberItems
+                .Properties(entity, subject)
+                .Concat(MemberItems.References(entity, subject))
+                .Where(x => MayConflict(entity.Model, x.Label, expected)),
+            RowMemberUse.Overwrite => MemberItems
+                .Properties(entity, subject)
+                .Where(x => entity.Model.Properties.First(p => p.Name == x.Label).IsFilledByOthers),
+            RowMemberUse.MisplacedOverwrite => [],
+            _ => Assignable(entity, expected.Use, subject),
+        };
+
+        var written = members
+            .Where(x => !expected.Written.Contains(x.Label))
+            .Select(x =>
+                expected.IsQualified ? x : x with { Label = expected.Alias + "." + x.Label }
+            );
+
+        // What looks like a list of members of the row may go on to be a result of named values.
+        return expected.Use == RowMemberUse.Selection && !expected.IsQualified
+            ? written.Concat(OtherNames(expected))
+            : written;
+    }
+
+    private static IEnumerable<Completion> OtherNames(ExpectedRowMember expected) =>
+        expected
+            .Scope.Names.Where(x =>
+                x.Text != expected.Alias && x.Origin is NameOrigin.Row or NameOrigin.Let
+            )
+            .Select(x => new Completion(x.Text, UnitItems.KindOf(x.Origin))
+            {
+                Detail = x.Entity ?? UnitItems.DetailOf(x.Origin),
+            });
+
+    public static IEnumerable<Completion> InsertBody(
+        ExpectedInsertBody expected,
+        CompletionSubject subject
+    )
+    {
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        if (types.RowOf(expected.Alias) is not { } entity)
+        {
+            return [];
+        }
+
+        var required = RequiredBy(entity, subject);
+
+        var lines = required.Select(x => $"    {expected.Alias}.{x} = ").ToList();
+        var stops = lines.Select((x, i) => x + "${" + (i + 1) + "}");
+
+        return
+        [
+            new Completion("{ … }", CompletionKind.Body)
+            {
+                Detail = "the body, with every required member",
+                Rank = CompletionRank.Likely,
+                Written = Block(lines),
+                Snippet = Block(stops),
+            },
+        ];
+    }
+
+    private static string Block(IEnumerable<string> lines) =>
+        "{\n" + string.Join(string.Empty, lines.Select(x => x + "\n")) + "}";
+
+    private static IReadOnlyList<string> RequiredBy(CatalogEntity entity, CompletionSubject subject)
+    {
+        var insert = new CommandModel(
+            string.Empty,
+            CommandKind.Insert,
+            entity.Model.Name,
+            string.Empty,
+            new EquatableArray<QueryParameter>([]),
+            new EquatableArray<Assignment>([]),
+            new EquatableArray<WhereClause>([]),
+            Returning: null
+        );
+
+        return InsertOmissions
+            .Of(insert, entity.Model, subject.Catalog.PositionsOf(entity))
+            .ByNobody;
+    }
+
+    // What an assignment may write: neither what the database or Goodb fills nor a collection of entities.
+    private static IEnumerable<Completion> Assignable(
+        CatalogEntity entity,
+        RowMemberUse use,
+        CompletionSubject subject
+    )
+    {
+        var required = use == RowMemberUse.Insert ? RequiredBy(entity, subject) : [];
+
+        var properties = MemberItems
+            .Properties(entity, subject)
+            .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsFilledByOthers);
+
+        var references = MemberItems
+            .References(entity, subject)
+            .Where(x =>
+                entity.Model.References.Any(r =>
+                    r.Name == x.Label && AssignmentTargetValidator.IsSingle(r)
+                )
+            );
+
+        return properties
+            .Concat(references)
+            .Select(x =>
+                x with
+                {
+                    Rank =
+                        use != RowMemberUse.Insert || required.Contains(x.Label)
+                            ? CompletionRank.Likely
+                            : CompletionRank.Possible,
+                }
+            );
+    }
+
+    // A key of the conflict is one of the entity: a member goes with those that are written.
+    private static bool MayConflict(
+        EntityModel entity,
+        string member,
+        ExpectedRowMember expected
+    ) =>
+        UniqueKeys.Of(entity).Any(x => x.Contains(member) && expected.Written.All(x.Contains))
+        && FilledMemberValidator.ChosenByTheDatabase(entity, [member], expected.Overwritten)
+            is null;
+}

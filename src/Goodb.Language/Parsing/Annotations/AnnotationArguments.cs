@@ -22,6 +22,13 @@ internal static class AnnotationArguments
         ?? NamedFault(definition, annotation)
         ?? PositionalFault(definition, annotation, target);
 
+    /// <summary>The name that an argument of the annotation may have, if any may.</summary>
+    public static string? NamedArgumentOf(AnnotationDefinition definition) =>
+        definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? Name
+        : definition.Name == AnnotationCatalog.Table ? AnnotationCatalog.Schema
+        : definition.Name == AnnotationCatalog.CSharp ? Converter
+        : null;
+
     private static string? CommaFault(Annotation annotation) =>
         annotation.EndsInComma ? "a ',' has an argument after it" : null;
 
@@ -34,11 +41,7 @@ internal static class AnnotationArguments
 
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
-        var accepted =
-            definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? Name
-            : definition.Name == AnnotationCatalog.Table ? AnnotationCatalog.Schema
-            : definition.Name == AnnotationCatalog.CSharp ? Converter
-            : null;
+        var accepted = NamedArgumentOf(definition);
 
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 

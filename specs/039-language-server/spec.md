@@ -5,7 +5,8 @@
 `goodb-language-server` (`src/Goodb.LanguageServer`) speaks LSP over its standard streams and shows, while a file is
 written, the diagnostics that the build would report: of the schema and the units of each project with an open file, of
 its migrations and of their lock. It also answers, for `.goql` files, the semantic tokens, which color each name by what
-it is, where a name is declared, and what there is to show of it. It does nothing else yet.
+it is, where a name is declared, and what there is to show of it, and it completes what is being written. It does
+nothing else yet.
 
 It is a native AOT executable, and the .NET tool `Goodb.LanguageServer` (one package for each platform, and `any` for
 the rest). It uses `Goodb.Language` and neither Roslyn nor MSBuild: `ProjectCheck.Run` for schema and units,
@@ -99,6 +100,52 @@ index of names as the tokens: the name at the position, or else the one that end
   file wrote is never read as markdown.
 - Over a file with a syntax error, both answer for what was read.
 
+## Completion
+
+`textDocument/completion`, for `.goql` files; migrations have none yet. Trigger characters: `.`, `@` and `:`.
+
+| Where the cursor stands | What is offered |
+|---|---|
+| start of a file or between declarations | the declarations that may stand there, `postgres::extension` among them |
+| the type of a member, a parameter, a function; inside `Set<…>`, `Map<…>` | value types, scalars, aliases, entities and collections, those alone that are allowed there |
+| after `postgres::` in a schema | `extension` |
+| in the parentheses of a reference that shares members of its owner | before the `:`, the members of the target that may be shared; after it, the members of the owner that may hold them |
+| after `extending` | traits and abstract entities, or the types that a `scalar` may extend |
+| after `@`, `postgres::`, `sqlite::` | the annotations that are allowed on what they annotate, without those it already has |
+| after `in`, `join a in`, `insert`, `update`, `delete` | entities, and in a query in parentheses the collections of the rows in scope |
+| after `u.`, `u.owner.`, `r?.` | the members of that type; on a value or a collection, its methods and aggregates |
+| where an expression begins | the rows, parameters, `let` and `with` names in scope, and the functions |
+| where a clause may begin | the clauses that may follow those that are written |
+| in the shape of a `select` or a `returning` | the members not yet chosen |
+| after a shape or a composition that is selected, and after a nested object of a shape | `into`; in a query in parentheses only where a member holds it (`name = (…)`) |
+| in the body of an `insert` or a `set` | the members not yet assigned, the required ones first; none that the database or Goodb fills |
+| in a comment or a string | nothing |
+
+- **The parser says what it expects.** The word being written (or the empty place) becomes one token of its own, and the
+  parser that reaches it records what it would have taken there and what the unit has declared until then. No text is
+  read by hand, and there is no second grammar. A build never has such a token, so nothing of what it does or says
+  changes. What a list holds (annotations, value types, clauses, methods) is read from the table that the parser and the
+  validator read.
+- **What is read.** The text of the document as it is now is parsed; the rest of the project is taken from the last
+  analysis, and so is a declaration of the same file that the half-written text loses. A request is answered without
+  waiting for the diagnosis of the last edit, on a thread of its own; only a document that has not been analyzed yet waits
+  for its first analysis. An answer is dropped (`ContentModified`) when its document changes before it is sent.
+- **An item** has its kind, its type or signature in `detail`, the comment above its declaration as plain text
+  documentation, a `sortText` that puts what is likely first, and a `textEdit` over the whole word that is written, so
+  that the end of a word is replaced and never doubled. After `insert Entity x`, a body with every required member is
+  offered: with stops to a client that takes snippets, as plain text to another. `isIncomplete` is false, and nothing is
+  cut.
+- **What no file declares is not offered.** The type after `into` is of C#, and the name of an extension is the
+  database's.
+- **The rules of the language hold.** A member of a key is not typed by an entity that leads back to it through keys, and
+  a shared part is one that the rules of the tables take. A member is typed by an entity of its own file alone, one that has a key; a
+  parameter by an entity with a composite key alone. A constraint is offered on the types that it applies to. A reference
+  in a shape comes with its key (`buyer: { id }`) unless what is taken of it is written. After `from`, the result of a
+  query is a name or a projection, so no function is offered there. Scalars, traits and abstract entities are those of the
+  file, and functions of other modules are written `module::name`.
+- **What is offered is accepted**: put in the place of the cursor, an item brings no error about its own name. What is
+  still to be written may: the arguments of a function or an annotation, the types of a collection.
+
 ## Transport
 
 The server keeps its own reading and writing of messages. `StreamJsonRpc` 2.26.154 was measured on `linux-arm64`: it
@@ -112,8 +159,11 @@ took the executable from 7.6 MB to 10.6 MB, over the limit below, raised the med
 | Messages | Reads the input and fills the queue; it touches nothing else. |
 | Main (session) | The protocol: lifecycle, the open documents and their texts, what changed on the disk. It hands immutable states to the diagnosis. |
 | Diagnosis | The projects, what is kept between two states, the disk, and what was told to the client. 16 MB of stack, for the parsers go down with the nesting of a text. |
+| Typed text | What a completion keeps between two answers. It answers while a diagnosis runs; 16 MB of stack, for it reads the same texts. |
 
-The writer of messages is shared, and locks.
+The writer of messages is shared, and locks. The typed text thread reads two things that another thread writes, each an
+immutable value behind a volatile field: the last analysis that ended, of the diagnosis, and the open documents as they
+are now, of the session.
 
 ## Invariants
 
@@ -141,6 +191,7 @@ run by hand, on a machine at rest.
 | `initialize`, the executable started directly | 50 ms |
 | An edit until its problem, project of the conformance tests | 100 ms |
 | A definition or a hover, after the edit before it is diagnosed, same project | 20 ms |
+| A completion right after an edit, project of the conformance tests, 95th percentile | 30 ms |
 | The executable | 10 MB |
 
 ## Slices that follow, in this order
@@ -149,9 +200,9 @@ run by hand, on a machine at rest.
 2. The symbols of the project.
 3. Go to definition and hover (done, for `.goql` files).
 4. Semantic tokens (done, for `.goql` files).
-5. Migrations.
-6. Find references.
-7. Completion.
+5. Completion (done, for `.goql` files).
+6. Migrations.
+7. Find references.
 8. Rename.
 9. Format.
 10. Code actions.

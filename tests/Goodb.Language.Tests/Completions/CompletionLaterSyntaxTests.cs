@@ -1,0 +1,231 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Completions;
+
+// Feature 039: completion over extensions (043), 'into' on nested objects (046), shared parts and circular keys (040).
+public sealed class CompletionLaterSyntaxTests
+{
+    private const string School = """
+        module shop;
+
+        @unique(tenant_id, id)
+        entity Student {
+            id: Uuid @primary;
+            tenant_id: Uuid;
+            name: String;
+        }
+
+        @primary(row, seat)
+        entity Desk {
+            row: Int;
+            seat: Int;
+        }
+
+        """;
+
+    private const string Library = """
+        module shop;
+
+        entity Writer {
+            id: Int @primary;
+            name: String;
+        }
+
+        entity Book {
+            id: Int @primary;
+            title: String;
+            writer: Writer;
+            chapters: Set<Chapter>;
+        }
+
+        entity Chapter {
+            id: Int @primary;
+            book: Book;
+            heading: String;
+        }
+
+        """;
+
+    [Test]
+    public async Task An_extension_is_offered_where_a_declaration_stands()
+    {
+        var start = Asked.Labels("module shop;\n|");
+        var afterDatabase = Asked.Labels("module shop;\npostgres::|");
+        var inWord = Asked.Labels("module shop;\npostgres::ext| unaccent;");
+
+        await Assert.That(start).Contains("postgres::extension");
+        await Assert.That(afterDatabase).IsEquivalentTo(["extension"]);
+        await Assert.That(inWord).IsEquivalentTo(["extension"]);
+    }
+
+    [Test]
+    public async Task An_extension_takes_the_schema_annotation_alone()
+    {
+        var labels = Asked.Labels("module shop;\npostgres::extension unaccent @|;");
+
+        await Assert.That(labels).IsEquivalentTo(["schema"]);
+    }
+
+    [Test]
+    public async Task Into_is_offered_after_a_nested_object()
+    {
+        var ofReference = InQuery("from b in Book select b { writer: { name } | }");
+        var ofCollection = InQuery("from b in Book select b { chapters: { heading } |, title }");
+        var deeper = InQuery("from c in Chapter select c { book: { writer: { name } | } }");
+
+        await Assert.That(ofReference).Contains("into").And.Contains("title");
+        await Assert.That(ofCollection).Contains("into");
+        await Assert.That(deeper).Contains("into");
+    }
+
+    // The type of 'into' is of C#, which no file declares.
+    [Test]
+    public async Task Nothing_is_offered_for_the_type_after_a_nested_into()
+    {
+        var labels = InQuery("from b in Book select b { writer: { name } into | }");
+
+        await Assert.That(labels).IsEmpty();
+    }
+
+    [Test]
+    public async Task Into_is_offered_in_a_query_in_parentheses_that_a_member_holds()
+    {
+        var held = InQuery(
+            "from b in Book select { all = (from c in b.chapters select c { heading } |) }"
+        );
+        var counted = InQuery(
+            "from b in Book let n = (from c in b.chapters select c { heading } |) select b"
+        );
+
+        await Assert.That(held).Contains("into");
+        await Assert.That(counted).DoesNotContain("into");
+    }
+
+    [Test]
+    public async Task Into_is_not_offered_after_a_nested_object_of_rows_that_no_member_holds()
+    {
+        var labels = InQuery(
+            "from b in Book let n = (from c in b.chapters select c { book: { title } | }) select b"
+        );
+
+        await Assert.That(labels).DoesNotContain("into");
+    }
+
+    [Test]
+    public async Task Into_is_not_offered_where_nothing_is_built()
+    {
+        var ofRow = InQuery("from b in Book select b |");
+        var ofList = InQuery("from b in Book select { b.id, b.title } |");
+        var ofMember = InQuery("from b in Book select b { headings: chapters.heading | }");
+        var ofShape = InQuery("from b in Book select b { title } |");
+
+        await Assert.That(ofRow).DoesNotContain("into");
+        await Assert.That(ofList).DoesNotContain("into");
+        await Assert.That(ofMember).DoesNotContain("into");
+        await Assert.That(ofShape).Contains("into");
+    }
+
+    // Sharing the whole key of the target would leave the reference without a column of its own (ORM353).
+    [Test]
+    public async Task A_shared_part_is_a_member_of_the_target_that_may_be_shared()
+    {
+        var unique = Asked.Labels(School + Enrollment("Student(|)"));
+        var composite = Asked.Labels(School + Enrollment("Desk(|)"));
+        var second = Asked.Labels(School + Enrollment("Desk(row: tenant_row, |)"));
+
+        await Assert.That(unique).IsEquivalentTo(["tenant_id"]);
+        await Assert.That(composite).IsEquivalentTo(["row", "seat"]);
+        await Assert.That(second).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_shared_part_is_held_by_a_member_of_the_owner_that_may_hold_it()
+    {
+        var labels = Asked.Labels(School + Enrollment("Student(tenant_id: |)"));
+
+        await Assert.That(labels).IsEquivalentTo(["id", "tenant_id"]);
+    }
+
+    [Test]
+    public async Task A_member_of_a_key_is_not_offered_an_entity_that_leads_back_to_it()
+    {
+        const string Booking = """
+
+            @primary(seat, day)
+            entity Booking {
+                seat: Seat;
+                day: Int;
+            }
+            """;
+
+        var inKey = Asked.Labels(
+            "module shop;\n@primary(row, column)\nentity Seat {\n    row: Int;\n    column: |;\n}"
+                + Booking
+        );
+        var beside = Asked.Labels(
+            "module shop;\n@primary(row, column)\nentity Seat {\n    row: Int;\n    column: Int;\n    last: |;\n}"
+                + Booking
+        );
+
+        await Assert.That(inKey).DoesNotContain("Booking").And.DoesNotContain("Seat");
+        await Assert.That(beside).Contains("Booking").And.Contains("Seat");
+    }
+
+    [Test]
+    public async Task A_collection_of_a_row_that_may_be_missing_is_offered_with_its_question_mark()
+    {
+        var labels = InQuery(
+            "from b in Book left join other in Book on other.id == b.id select { x = (from c in |) }"
+        );
+
+        await Assert.That(labels).Contains("b.chapters").And.Contains("other?.chapters");
+        await Assert.That(labels).DoesNotContain("other.chapters");
+    }
+
+    // A collection inside the elements of a collection is refused (ORM037).
+    [Test]
+    public async Task No_collection_is_offered_in_the_elements_of_a_collection()
+    {
+        var outside = InQuery("from c in Chapter select c { book: { | } }");
+        var inside = InQuery("from b in Book select b { chapters: { book: { | } } }");
+
+        await Assert.That(outside).Contains("chapters");
+        await Assert.That(inside).Contains("title").And.DoesNotContain("chapters");
+    }
+
+    [Test]
+    public async Task An_alias_of_an_entity_that_leads_back_is_not_offered_either()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nalias Held = Booking;\n@primary(row, column)\nentity Seat {\n    row: Int;\n    column: |;\n}\n"
+                + "@primary(seat, day)\nentity Booking {\n    seat: Seat;\n    day: Int;\n}"
+        );
+
+        await Assert.That(labels).DoesNotContain("Held");
+    }
+
+    [Test]
+    public async Task No_collection_is_offered_in_the_shape_of_a_query_in_parentheses()
+    {
+        var labels = InQuery("from w in Writer select { all = (from b in Book select b { | }) }");
+
+        await Assert.That(labels).Contains("title").And.DoesNotContain("chapters");
+    }
+
+    private static IReadOnlyList<string> InQuery(string body) =>
+        Asked.Labels(Library + "query q() { " + body + " }");
+
+    private static string Enrollment(string reference) =>
+        $$"""
+            entity Enrollment {
+                id: Uuid @primary;
+                tenant_id: Uuid;
+                tenant_row: Int;
+                note: Uuid?;
+                label: String;
+                held: {{reference}};
+            }
+            """;
+}

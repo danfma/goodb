@@ -4,9 +4,20 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
+
+/// <summary>Why a collection of values cannot hold what a word names.</summary>
+internal enum ValueRefusal
+{
+    CSharpScalar,
+    ConstrainedScalar,
+    ColumnTypeScalar,
+    UnknownType,
+    UnusableType,
+}
 
 /// <summary>
 /// Turns a collection member whose element is a value, not an entity, into the property that is its column (037) or
@@ -313,6 +324,35 @@ internal sealed class ValueCollectionDeclaration(
         };
     }
 
+    /// <summary>
+    /// Why the collection cannot hold what <paramref name="scalar"/>, or without one <paramref name="type"/>, names; null
+    /// where it can.
+    /// </summary>
+    public static ValueRefusal? RefusalOf(ScalarTypeModel? scalar, string type, TypePlace place)
+    {
+        if (scalar is { CSharp: not null })
+        {
+            return ValueRefusal.CSharpScalar;
+        }
+
+        if (scalar is { Constraints.Count: > 0 })
+        {
+            return ValueRefusal.ConstrainedScalar;
+        }
+
+        if (scalar?.ColumnType is not null)
+        {
+            return ValueRefusal.ColumnTypeScalar;
+        }
+
+        if (!TypeMap.TryMap(type, out _) && type.Length > 0 && char.IsLower(type[0]))
+        {
+            return ValueRefusal.UnknownType;
+        }
+
+        return AcceptedTypes.At(place).Values.Contains(type) ? null : ValueRefusal.UnusableType;
+    }
+
     // The value type that 'written' names, or null after reporting why the collection cannot hold it.
     private string? TypeOf(
         string collection,
@@ -322,67 +362,62 @@ internal sealed class ValueCollectionDeclaration(
     )
     {
         var type = scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
+        var place = part == CollectionPart.Key ? TypePlace.MemberKey : TypePlace.MemberElement;
 
-        if (scalar is { CSharp: not null })
+        switch (RefusalOf(scalar, type, place))
         {
-            tokens.Report(DiagnosticDescriptors.CSharpTypeInCollection, location, written, type);
+            case ValueRefusal.CSharpScalar:
+                tokens.Report(
+                    DiagnosticDescriptors.CSharpTypeInCollection,
+                    location,
+                    written,
+                    type
+                );
 
-            return null;
+                return null;
+            case ValueRefusal.ColumnTypeScalar:
+                tokens.Report(
+                    DiagnosticDescriptors.UnusableColumnType,
+                    location,
+                    $"Collection '{collection}' of '{written}'",
+                    scalar!.ColumnType!.Value.Sql,
+                    "a column that holds several values is an array, which is not supported"
+                );
+
+                return null;
+            case ValueRefusal.ConstrainedScalar:
+                tokens.Report(
+                    DiagnosticDescriptors.ConstrainedScalarInCollection,
+                    location,
+                    written,
+                    collection
+                );
+
+                return null;
+            case ValueRefusal.UnknownType:
+                tokens.Report(
+                    DiagnosticDescriptors.UnknownPropertyType,
+                    location,
+                    collection,
+                    type
+                );
+
+                return null;
+            case ValueRefusal.UnusableType:
+                tokens.Report(
+                    DiagnosticDescriptors.UnusableCollectionValueType,
+                    location,
+                    written,
+                    Named(part),
+                    collection,
+                    written == type ? string.Empty : $" (a '{type}')",
+                    string.Join(", ", AcceptedTypes.At(place).Values)
+                );
+
+                return null;
+            default:
+                return type;
         }
-
-        if (scalar is { Constraints.Count: > 0 })
-        {
-            tokens.Report(
-                DiagnosticDescriptors.ConstrainedScalarInCollection,
-                location,
-                written,
-                collection
-            );
-
-            return null;
-        }
-
-        if (scalar?.ColumnType is { } columnType)
-        {
-            tokens.Report(
-                DiagnosticDescriptors.UnusableColumnType,
-                location,
-                $"Collection '{collection}' of '{written}'",
-                columnType.Sql,
-                "a column that holds several values is an array, which is not supported"
-            );
-
-            return null;
-        }
-
-        if (!TypeMap.TryMap(type, out _) && type.Length > 0 && char.IsLower(type[0]))
-        {
-            tokens.Report(DiagnosticDescriptors.UnknownPropertyType, location, collection, type);
-
-            return null;
-        }
-
-        var accepted =
-            part == CollectionPart.Key
-                ? ValueCollectionType.KeyTypes
-                : ValueCollectionType.ElementTypes;
-
-        if (accepted.Contains(type))
-        {
-            return type;
-        }
-
-        tokens.Report(
-            DiagnosticDescriptors.UnusableCollectionValueType,
-            location,
-            written,
-            Named(part),
-            collection,
-            written == type ? string.Empty : $" (a '{type}')",
-            string.Join(", ", accepted)
-        );
-
-        return null;
     }
 
     private static string Named(CollectionPart part) =>

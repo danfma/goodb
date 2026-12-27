@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -10,21 +11,22 @@ internal sealed partial class UnitParser
 
     // conflict := 'on' 'conflict' '(' member (',' member)* ')' ('update' block | 'ignore')
     // Returns null after reporting why the clause cannot be read.
-    private ConflictClause? ParseConflict(string alias)
+    private ConflictClause? ParseConflict(string alias, IReadOnlyList<string> overwritten)
     {
         var location = LocationOf(Current);
         _pos += 2; // 'on' 'conflict'
 
-        if (ParseConflictKey(alias) is not { } key || RefuseCondition())
+        if (ParseConflictKey(alias, overwritten) is not { } key || RefuseCondition())
         {
             return null;
         }
 
         var assignments = new List<Assignment>();
+        ExpectAtCursor("update", "ignore");
         var isIgnore = ConsumeKeyword("ignore");
         var isWhole = true;
 
-        if (!isIgnore && !ParseConflictUpdate(alias, assignments, out isWhole))
+        if (!isIgnore && !ParseConflictUpdate(alias, key, assignments, out isWhole))
         {
             return null;
         }
@@ -42,7 +44,7 @@ internal sealed partial class UnitParser
             };
     }
 
-    private List<string>? ParseConflictKey(string alias)
+    private List<string>? ParseConflictKey(string alias, IReadOnlyList<string> overwritten)
     {
         if (!Expect(TokenKind.LeftParen, "'(' to open the conflict key"))
         {
@@ -50,14 +52,21 @@ internal sealed partial class UnitParser
         }
 
         var key = new List<string>();
+        var written = WrittenSoFar();
 
         while (Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
+            if (ExpectsRowMember(alias, RowMemberUse.ConflictKey, written, overwritten))
+            {
+                continue;
+            }
+
             if (ParseMemberRef(alias) is not { } member)
             {
                 return null;
             }
 
+            written?.Add(member);
             key.Add(member);
             ConsumeToken(TokenKind.Comma);
         }
@@ -65,7 +74,12 @@ internal sealed partial class UnitParser
         return Expect(TokenKind.RightParen, "')' to close the conflict key") ? key : null;
     }
 
-    private bool ParseConflictUpdate(string alias, List<Assignment> assignments, out bool isWhole)
+    private bool ParseConflictUpdate(
+        string alias,
+        IReadOnlyList<string> key,
+        List<Assignment> assignments,
+        out bool isWhole
+    )
     {
         isWhole = true;
 
@@ -81,7 +95,7 @@ internal sealed partial class UnitParser
         }
 
         var start = _pos;
-        isWhole = ParseAssignmentBlock(alias, assignments);
+        isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.ConflictUpdate, key);
 
         return !RefusePreviousRow(alias, start, _pos);
     }

@@ -52,7 +52,8 @@ internal sealed class EditorSession : IAsyncDisposable
         string? root = null,
         bool relativePatterns = false,
         int? processId = null,
-        string[]? contentFormats = null
+        string[]? contentFormats = null,
+        bool takesSnippets = false
     )
     {
         var session = new EditorSession(project, requests);
@@ -98,6 +99,18 @@ internal sealed class EditorSession : IAsyncDisposable
                     ]),
                 },
             };
+        }
+
+        if (takesSnippets)
+        {
+            var document = capabilities["textDocument"] as JsonObject ?? [];
+
+            document["completion"] = new JsonObject
+            {
+                ["completionItem"] = new JsonObject { ["snippetSupport"] = true },
+            };
+
+            capabilities["textDocument"] = document;
         }
 
         // As an editor, which says the folder that it has open.

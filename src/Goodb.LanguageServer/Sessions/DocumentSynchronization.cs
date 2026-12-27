@@ -6,16 +6,20 @@ namespace Goodb.LanguageServer.Sessions;
 
 /// <summary>Keeps the documents as the client has them, by its notifications.</summary>
 /// <param name="diagnosis">Diagnoses what changes.</param>
+/// <param name="typing">Answers what is asked while one types.</param>
 /// <param name="encoding">What the client counts characters in.</param>
 /// <param name="isDiskWatched">Whether the client tells when a file changes on the disk.</param>
 internal sealed class DocumentSynchronization(
     DiagnosisThread diagnosis,
+    TypedTextThread typing,
     PositionEncoding encoding,
     bool isDiskWatched
 )
 {
     private bool _isDiskWatched = isDiskWatched;
-    private WorkspaceState _state = WorkspaceState.Empty;
+
+    // Read by the thread that answers while one types, to see whether its document is still the one.
+    private volatile WorkspaceState _state = WorkspaceState.Empty;
     private WorkspaceState _diagnosed = WorkspaceState.Empty;
 
     /// <summary>Takes a notification; one that is not about documents changes nothing.</summary>
@@ -57,16 +61,31 @@ internal sealed class DocumentSynchronization(
     /// <summary>The open document of that name.</summary>
     public Document? Find(DocumentUri uri) => _state.Find(uri);
 
-    /// <summary>Has a question answered from the analysis of the documents as they are now.</summary>
-    public void Ask(ISnapshotQuestion question)
+    /// <summary>
+    /// Has a question answered: from the analysis of the documents as they are now; or, one that is asked while one
+    /// types, from the last analysis of its document, when there is one.
+    /// </summary>
+    public void Ask(PendingRequest request)
     {
         Diagnose();
-        diagnosis.Ask(question);
+
+        request.WaitFor(diagnosis, typing);
     }
 
-    /// <summary>Takes back the questions that are still waiting and that <paramref name="isWithdrawn"/>.</summary>
-    public IReadOnlyList<ISnapshotQuestion> Withdraw(Predicate<ISnapshotQuestion> isWithdrawn) =>
-        diagnosis.Withdraw(isWithdrawn);
+    /// <summary>Takes back the requests that are still waiting and that <paramref name="isWithdrawn"/>.</summary>
+    public IReadOnlyList<PendingRequest> Withdraw(Func<PendingRequest, bool> isWithdrawn)
+    {
+        bool IsTaken(ISnapshotQuestion question) =>
+            RequestOf(question) is { } request && isWithdrawn(request);
+
+        return
+        [
+            .. diagnosis
+                .Withdraw(IsTaken)
+                .Concat(typing.Withdraw(IsTaken))
+                .Select(x => RequestOf(x)!),
+        ];
+    }
 
     /// <summary>Has what changed diagnosed.</summary>
     public void Diagnose()
@@ -109,4 +128,12 @@ internal sealed class DocumentSynchronization(
     // A client that does not tell of the disk is about to look at a file, or just left one: a good time to look too.
     private WorkspaceState Unwatched(WorkspaceState state) =>
         _isDiskWatched ? state : state.WithChangedDisk();
+
+    private static PendingRequest? RequestOf(ISnapshotQuestion question) =>
+        question switch
+        {
+            PendingRequest request => request,
+            AfterAnalysis waiting => waiting.Request,
+            _ => null,
+        };
 }

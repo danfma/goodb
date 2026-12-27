@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
@@ -51,6 +52,34 @@ internal readonly record struct ParseResult(
 /// </summary>
 internal sealed class SchemaParser
 {
+    private enum DeclaredWord
+    {
+        Unknown,
+        Entity,
+        AbstractEntity,
+        Trait,
+        Scalar,
+        Alias,
+        Function,
+    }
+
+    // What each declaration begins with, which the parser reads by and a completion offers.
+    private static readonly (string First, string Words, DeclaredWord Kind)[] Declarations =
+    [
+        ("entity", "entity", DeclaredWord.Entity),
+        ("abstract", "abstract entity", DeclaredWord.AbstractEntity),
+        ("trait", "trait", DeclaredWord.Trait),
+        ("scalar", "scalar", DeclaredWord.Scalar),
+        ("alias", "alias", DeclaredWord.Alias),
+        ("function", "function", DeclaredWord.Function),
+        // Told apart by the words that follow (043), and so of no kind here.
+        (
+            ExtensionWord.Keyword,
+            $"{DatabaseName.PostgreSql.Value}::{ExtensionWord.Keyword}",
+            DeclaredWord.Unknown
+        ),
+    ];
+
     private readonly TokenStream _tokens;
     private readonly MemberParser _members;
 
@@ -94,10 +123,11 @@ internal sealed class SchemaParser
         ModuleNames names,
         ConstraintAcceptance takes,
         EntityConstraintAcceptance takesOverEntity,
-        ParserNames? said
+        ParserNames? said,
+        AskedCursor? cursor
     )
     {
-        _tokens = new TokenStream(filePath, text, _diagnostics) { Said = said };
+        _tokens = new TokenStream(filePath, text, _diagnostics, cursor: cursor) { Said = said };
         _names = names;
         _members = new MemberParser(_tokens, _scalars, names);
         _composition = new EntityComposition(_tokens, names);
@@ -208,19 +238,73 @@ internal sealed class SchemaParser
         return (written, written.Text);
     }
 
+    private void ExpectAtCursor(string word)
+    {
+        if (_tokens.IsAtCursor)
+        {
+            _tokens.Asked?.Expects(new ExpectedWords([word]));
+        }
+    }
+
+    // 'postgres::' opens a declaration of an extension and nothing else (043).
+    private void ExpectExtensionWordAfterItsDatabase()
+    {
+        if (_tokens.Asked is not null && ExtensionWord.AwaitsItsWord(_tokens))
+        {
+            _tokens.Asked.Expects(new ExpectedWords([ExtensionWord.Keyword]));
+
+            // Read past, so that no other declaration is expected where the word stands.
+            _tokens.Advance(); // 'postgres'
+            _tokens.Advance(); // '::'
+            _tokens.Advance(); // the cursor
+        }
+    }
+
+    // What is expected is made only at the cursor, which a build never reaches.
+    private void TakeTypeAtCursor(TypePlace place, WrittenMember? member = null)
+    {
+        if (_tokens.IsAtCursor)
+        {
+            _tokens.Asked?.Takes(new ExpectedType(place, [.. _scalars.Values]) { Member = member });
+        }
+    }
+
+    private DeclaredWord DeclaredHere()
+    {
+        foreach (var (first, _, kind) in Declarations)
+        {
+            if (_tokens.IsKeyword(first))
+            {
+                return kind;
+            }
+        }
+
+        return DeclaredWord.Unknown;
+    }
+
     // Returns the annotations that were read after the declaration and are of the next one.
     private List<Annotation> ParseDeclaration(
         List<Annotation> annotations,
         List<EntityModel> entities
     )
     {
-        if (_tokens.IsKeyword("entity"))
+        if (_tokens.IsAtCursor)
+        {
+            _tokens.Asked?.Expects(new ExpectedWords([.. Declarations.Select(x => x.Words)]));
+        }
+
+        ExpectExtensionWordAfterItsDatabase();
+
+        var declared = DeclaredHere();
+
+        if (declared == DeclaredWord.Entity)
         {
             AddEntity(ParseEntity(annotations, EntityKind.Concrete), entities);
         }
-        else if (_tokens.IsKeyword("abstract"))
+        else if (declared == DeclaredWord.AbstractEntity)
         {
             _tokens.Advance();
+            ExpectAtCursor("entity");
 
             if (_tokens.IsKeyword("entity"))
             {
@@ -232,19 +316,19 @@ internal sealed class SchemaParser
                 _tokens.Error("expected 'entity' after 'abstract'");
             }
         }
-        else if (_tokens.IsKeyword("trait"))
+        else if (declared == DeclaredWord.Trait)
         {
             AddEntity(ParseEntity(annotations, EntityKind.Trait), entities);
         }
-        else if (_tokens.IsKeyword("scalar"))
+        else if (declared == DeclaredWord.Scalar)
         {
             return ParseScalar(annotations);
         }
-        else if (_tokens.IsKeyword("alias"))
+        else if (declared == DeclaredWord.Alias)
         {
             return ParseAlias(annotations);
         }
-        else if (_tokens.IsKeyword("function"))
+        else if (declared == DeclaredWord.Function)
         {
             return ParseFunction(annotations);
         }
@@ -445,6 +529,7 @@ internal sealed class SchemaParser
         var brokenBefore = _brokenTypes.Count;
         var written = $"{kind.Noun()} {name}";
         var afterName = AnnotationReader.ReadAfterName(_tokens, written);
+        ExpectAtCursor("extending");
         var extends = ParseExtends();
         afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
         MemberNamesInAnnotations.Say(_tokens.Said, afterName, name, isOfEntity: true);
@@ -524,6 +609,11 @@ internal sealed class SchemaParser
 
         do
         {
+            if (_tokens.IsAtCursor)
+            {
+                _tokens.Asked?.Takes(new ExpectedBase(_composition.Extensible, [.. extends]));
+            }
+
             if (_tokens.Current.Kind != TokenKind.Identifier)
             {
                 _tokens.Error("expected a base entity name after 'extending'");
@@ -662,6 +752,7 @@ internal sealed class SchemaParser
         var name = nameToken.Text;
         _tokens.Said?.Declare(nameToken, NameKind.Scalar);
         var beforeBase = AnnotationReader.Read(_tokens);
+        ExpectAtCursor("extending");
 
         if (!_tokens.IsKeyword("extending"))
         {
@@ -671,6 +762,7 @@ internal sealed class SchemaParser
         }
 
         _tokens.Advance();
+        TakeTypeAtCursor(TypePlace.ScalarBase);
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
@@ -705,7 +797,7 @@ internal sealed class SchemaParser
 
         var (after, next) = LineAnnotations.ReadFollowing(_tokens);
         var declared = new LineAnnotations(annotations, [.. beforeBase, .. after]);
-        var target = new AnnotationTarget(DeclarationKind.Scalar, name);
+        var target = new AnnotationTarget(DeclarationKind.Scalar, name) { ValueType = baseType };
 
         var onScalar = DeclarationAnnotations.Read(_tokens, declared.All, target);
         var constraints = onScalar.Constraints.ToList();
@@ -804,6 +896,11 @@ internal sealed class SchemaParser
 
         _tokens.Said?.Declare(nameToken, NameKind.Member);
 
+        TakeTypeAtCursor(
+            TypePlace.Member,
+            _tokens.IsAtCursor ? new WrittenMember(entity, nameToken.Text) : null
+        );
+
         if (_members.StartsCollection(out _))
         {
             if (_collections.Read(nameToken) is { } collection)
@@ -876,7 +973,10 @@ internal sealed class SchemaParser
         // A key of several members, written in the block of one, is of the entity.
         members.Constraints.AddRange(new RemovedBlock(block.OfTheEntity()).Constraints());
 
-        var target = new AnnotationTarget(DeclarationKind.Member, name, entity);
+        var target = new AnnotationTarget(DeclarationKind.Member, name, entity)
+        {
+            ValueType = signature.IsReference ? null : signature.ValueType,
+        };
 
         switch (_members.Declare(signature, declared.All, block, target))
         {
@@ -1208,6 +1308,26 @@ internal sealed class SchemaParser
 
     private void RefuseDangling(IReadOnlyList<Annotation> annotations)
     {
+        var inArguments = annotations.FirstOrDefault(x => x.Cursor == AnnotationCursor.Argument);
+
+        // With nothing to annotate, there is no member to name; the name of an argument there is all the same.
+        if (inArguments is not null)
+        {
+            _tokens.Asked?.Takes(DeclarationAnnotations.ArgumentOf(inArguments, string.Empty));
+        }
+        else if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+        {
+            _tokens.Asked?.Takes(
+                new ExpectedAnnotation(
+                    Target: null,
+                    [.. annotations.Select(x => x.Name)],
+                    annotations
+                        .FirstOrDefault(x => x.Cursor != AnnotationCursor.None)!
+                        .DatabaseWritten
+                )
+            );
+        }
+
         if (_isLost)
         {
             return;
@@ -1229,14 +1349,17 @@ internal sealed class SchemaParser
     /// <param name="takes">Whether a value takes a constraint.</param>
     /// <param name="takesOverEntity">Whether an entity takes a constraint over its members.</param>
     /// <param name="said">What is told of the names that are read, if anything is.</param>
+    /// <param name="cursor">Where a completion is asked for, if one is.</param>
     public static ParseResult Parse(
         string filePath,
         string text,
         ModuleNames names,
         ConstraintAcceptance takes,
         EntityConstraintAcceptance takesOverEntity,
-        ParserNames? said = null
-    ) => new SchemaParser(filePath, text, names, takes, takesOverEntity, said).ParseSchema();
+        ParserNames? said = null,
+        AskedCursor? cursor = null
+    ) =>
+        new SchemaParser(filePath, text, names, takes, takesOverEntity, said, cursor).ParseSchema();
 
     // From the first of the annotations, which may stand in front, to what was read last.
     private TextSpan DeclarationSpan(Token name, IReadOnlyList<Annotation> annotations) =>

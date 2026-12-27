@@ -101,7 +101,7 @@ internal sealed class ProjectDiagnosis
                 project,
                 names,
                 files,
-                _settings.Naming
+                _settings
             )),
         ];
     }

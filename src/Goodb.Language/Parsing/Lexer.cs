@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -61,6 +62,9 @@ internal enum TokenKind
     MinusEquals,
     EndOfFile,
     Unknown,
+
+    /// <summary>Where a completion is asked for; the lexer reads none.</summary>
+    Cursor,
 }
 
 /// <summary>A lexical token with its source position (zero-based line/column).</summary>
@@ -98,7 +102,7 @@ internal static class Lexer
 {
     public const string UnclosedComment = "this comment is not closed; end it with '*/'";
 
-    /// <inheritdoc cref="Tokenize(string, out Token?, bool)"/>
+    /// <inheritdoc cref="Tokenize(string, out Token?, bool, List{SilentSpan}?)"/>
     public static List<Token> Tokenize(string text, bool readsSqlBodies = false) =>
         Tokenize(text, out _, readsSqlBodies);
 
@@ -109,10 +113,12 @@ internal static class Lexer
     /// <param name="readsSqlBodies">
     /// Whether it is a migration, where the body of a <c>sql</c> block is not GoodbQL and becomes one token.
     /// </param>
+    /// <param name="silent">Where the comments and the string that never ends are added, for what needs to know.</param>
     public static List<Token> Tokenize(
         string text,
         out Token? unclosedComment,
-        bool readsSqlBodies = false
+        bool readsSqlBodies = false,
+        List<SilentSpan>? silent = null
     )
     {
         unclosedComment = null;
@@ -155,10 +161,14 @@ internal static class Lexer
             // A comment ends with its line. A text is read as a whole, so neither mark begins one inside it.
             if (c == '#' || (c == '/' && i + 1 < text.Length && text[i + 1] == '/'))
             {
+                var comment = i;
+
                 while (i < text.Length && !CSharpLexicalRules.IsNewLine(text[i]))
                 {
                     Advance();
                 }
+
+                silent?.Add(new SilentSpan(comment, i, IsOpen: true));
 
                 continue;
             }
@@ -185,6 +195,7 @@ internal static class Lexer
                 }
 
                 Advance((close < 0 ? text.Length : close + 2) - i);
+                silent?.Add(new SilentSpan(start, i, IsOpen: close < 0));
 
                 continue;
             }
@@ -428,6 +439,10 @@ internal static class Lexer
                 if (i < text.Length)
                 {
                     Advance(); // closing quote
+                }
+                else
+                {
+                    silent?.Add(new SilentSpan(start, i, IsOpen: true));
                 }
 
                 tokens.Add(

@@ -217,6 +217,9 @@ internal sealed record PropertyModel(
     /// </summary>
     public bool StandsForReference { get; init; }
 
+    /// <summary>Whether something fills it that an assignment would write in place of.</summary>
+    public bool IsFilledByOthers => Fill is MemberFill.Database or MemberFill.Version;
+
     /// <summary>Who writes the member when a command does not.</summary>
     public MemberFill Fill =>
         IsGenerated ? MemberFill.Database

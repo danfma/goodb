@@ -480,7 +480,7 @@ internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Lo
 internal static class CollectionMethods
 {
     public static bool Contains(string method) =>
-        method is "Any" or "All" or "Count" or "Sum" or "Average" or "Min" or "Max";
+        MethodCatalog.OfCollection.Any(x => x.Name == method);
 }
 
 /// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>

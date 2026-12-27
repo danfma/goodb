@@ -38,6 +38,9 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// </summary>
     public bool RepeatsConstraints { get; init; }
 
+    /// <summary>The value type of a member or a scalar that has one.</summary>
+    public string? ValueType { get; init; }
+
     public bool IsEntity =>
         Kind is DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait;
 }

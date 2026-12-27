@@ -147,6 +147,10 @@ internal sealed class ProjectEntities
         : byModule.Count == 1 ? byModule.Values.First()
         : null;
 
+    /// <summary>The entities with a table that the module can name: those that each name means to it.</summary>
+    public IEnumerable<ProjectEntity> VisibleFrom(string module) =>
+        _tables.Keys.Select(x => Meant(x, module)).OfType<ProjectEntity>();
+
     /// <summary>The abstract entity or trait that the module declares by the name, if any.</summary>
     public ProjectEntity? Template(string module, string name) =>
         _templates.TryGetValue((module, name), out var template) ? template : null;

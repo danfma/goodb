@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -71,6 +72,14 @@ internal sealed record ValueCollectionType(ReferenceKind Kind, string Element, s
     /// </summary>
     public static ValueCollectionType? Of(string dslType) =>
         Read(dslType) is { } type && type.HoldsWhatItCan() ? type : null;
+
+    /// <summary>The collection of values that a type as written is, or null when it is none.</summary>
+    public static ValueCollectionType? Of(TypeReference written) =>
+        Of(
+            written.KeyType is null
+                ? $"{written.Kind}<{written.Name}>"
+                : $"{written.Kind}<{written.KeyType}, {written.Name}>"
+        );
 
     private bool HoldsWhatItCan() =>
         ElementTypes.Contains(Element) && (Key is null || KeyTypes.Contains(Key));

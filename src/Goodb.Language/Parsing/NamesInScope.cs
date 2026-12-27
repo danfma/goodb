@@ -21,7 +21,17 @@ internal readonly record struct ScopedName(
     NameOrigin Origin,
     LocationInfo? Location = null,
     string? Entity = null
-);
+)
+{
+    /// <summary>For the parameter of a lambda, what the method that takes the lambda is called on.</summary>
+    public Expressions.Expression? Over { get; init; }
+
+    /// <summary>Whether it is the row of a <c>left join</c>, which is read with <c>?.</c>.</summary>
+    public bool MayHaveNoRow { get; init; }
+
+    /// <summary>For a <c>let</c>, what it names.</summary>
+    public Expressions.Expression? Value { get; init; }
+}
 
 /// <summary>
 /// The names a query writes bare where the parser stands: the aliases of its rows, its <c>let</c> values and the
@@ -46,6 +56,9 @@ internal sealed class NamesInScope
     public void ForgetSince(int mark) => _names.RemoveRange(mark, _names.Count - mark);
 
     public void Clear() => _names.Clear();
+
+    /// <summary>The names in scope now.</summary>
+    public IReadOnlyList<ScopedName> Snapshot() => [.. _names];
 
     public bool IsRow(string name) =>
         _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Row);

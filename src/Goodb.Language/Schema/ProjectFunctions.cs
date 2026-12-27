@@ -31,6 +31,14 @@ internal sealed class ProjectFunctions
     public static IEnumerable<SchemaModel> InOrder(IEnumerable<SchemaModel> schemas) =>
         schemas.OrderBy(x => x.FilePath, System.StringComparer.Ordinal);
 
+    /// <summary>The functions that the other modules declare, each with its module.</summary>
+    public IEnumerable<(string Module, DatabaseFunction Function)> OutsideOf(string module) =>
+        _declared.Where(x => x.Key.Module != module).Select(x => (x.Key.Module, x.Value));
+
+    /// <summary>The functions that the module declares.</summary>
+    public IEnumerable<DatabaseFunction> OfModule(string module) =>
+        _declared.Where(x => x.Key.Module == module).Select(x => x.Value);
+
     /// <summary>The function that the module declares by the name, if any.</summary>
     public DatabaseFunction? Find(string module, string name) =>
         _declared.TryGetValue((module, name), out var function) ? function : null;

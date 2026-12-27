@@ -16,7 +16,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return null;
         }
 
-        if (property.Name != "Length")
+        if (property.Name != MethodCatalog.Length)
         {
             scope.Invalid(
                 property.Location,
@@ -56,16 +56,9 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return LengthCall(call);
         }
 
-        var function = call.Method switch
-        {
-            "Contains" => TextFunction.Contains,
-            "StartsWith" => TextFunction.StartsWith,
-            "EndsWith" => TextFunction.EndsWith,
-            "ToLower" => TextFunction.ToLower,
-            "ToUpper" => TextFunction.ToUpper,
-            "Trim" => TextFunction.Trim,
-            _ => (TextFunction?)null,
-        };
+        var function = MethodCatalog.TextFunctions.TryGetValue(call.Method, out var named)
+            ? named
+            : (TextFunction?)null;
 
         if (function is not { } known)
         {

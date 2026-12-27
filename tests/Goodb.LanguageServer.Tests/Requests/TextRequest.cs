@@ -8,9 +8,9 @@ namespace Goodb.LanguageServer.Tests.Requests;
 
 /// <summary>
 /// A request of the tests: it answers with the text of the document it is asked about. An answer to <c>"hold"</c> waits
-/// to be let go, and one to <c>"fail"</c> fails, as <c>mode</c> says.
+/// to be let go, one to <c>"fail"</c> fails, and one to <c>"thread"</c> says the thread that answers, as <c>mode</c> says.
 /// </summary>
-internal sealed class TextRequest : ILanguageRequest, IDisposable
+internal sealed class TextRequest(bool isOfTypedText = false) : ILanguageRequest, IDisposable
 {
     public const string Name = "test/text";
 
@@ -26,12 +26,14 @@ internal sealed class TextRequest : ILanguageRequest, IDisposable
         DocumentUri document,
         JsonValue parameters,
         PositionEncoding encoding
-    ) =>
-        new Question(
-            this,
-            document,
-            parameters.Property("mode"u8) is { IsText: true } mode ? mode.Text() : null
-        );
+    )
+    {
+        var mode = parameters.Property("mode"u8) is { IsText: true } asked ? asked.Text() : null;
+
+        return isOfTypedText
+            ? new TypedQuestion(this, document, mode)
+            : new Question(this, document, mode);
+    }
 
     /// <summary>Waits until an answer is held.</summary>
     public Task<bool> IsHeld() => _isHeld.WaitAsync(TimeSpan.FromSeconds(30));
@@ -44,7 +46,11 @@ internal sealed class TextRequest : ILanguageRequest, IDisposable
         _isHeld.Dispose();
     }
 
-    private sealed class Question(TextRequest request, DocumentUri document, string? mode)
+    private sealed class TypedQuestion(TextRequest request, DocumentUri document, string? mode)
+        : Question(request, document, mode),
+            ITypedTextQuestion;
+
+    private class Question(TextRequest request, DocumentUri document, string? mode)
         : IDocumentQuestion
     {
         public DocumentUri Document => document;
@@ -62,7 +68,9 @@ internal sealed class TextRequest : ILanguageRequest, IDisposable
                 throw new InvalidOperationException("asked to fail");
             }
 
-            return result => result.WriteStringValue(source.Document.Text.Content);
+            var told = mode == "thread" ? Thread.CurrentThread.Name : source.Document.Text.Content;
+
+            return result => result.WriteStringValue(told);
         }
     }
 }

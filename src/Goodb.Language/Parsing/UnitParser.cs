@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -42,8 +43,47 @@ internal readonly record struct UnitParseResult(
 /// </summary>
 internal sealed partial class UnitParser
 {
+    private enum ClauseKind
+    {
+        Where,
+        Let,
+        Join,
+        OrderBy,
+        Skip,
+        Take,
+        Select,
+    }
+
     // Each level of a shape is a few frames of the stack, and a type and a join of the generated code.
     private const int MaxNesting = 32;
+
+    // The words that begin each clause of a query, which the parser reads by and a completion offers.
+    private static readonly (string First, string? Second, ClauseKind Kind)[] Clauses =
+    [
+        ("where", null, ClauseKind.Where),
+        ("let", null, ClauseKind.Let),
+        ("join", null, ClauseKind.Join),
+        ("left", "join", ClauseKind.Join),
+        ("order", "by", ClauseKind.OrderBy),
+        ("skip", null, ClauseKind.Skip),
+        ("take", null, ClauseKind.Take),
+        ("select", null, ClauseKind.Select),
+    ];
+
+    // The words that begin each command, which the parser reads by and a completion offers.
+    private static readonly (string Word, CommandKind Kind)[] Commands =
+    [
+        ("insert", CommandKind.Insert),
+        ("update", CommandKind.Update),
+        ("delete", CommandKind.Delete),
+    ];
+
+    // The words that begin a unit or a group of them; a group holds only units.
+    private static readonly string[] Units = ["query", "mutation"];
+
+    private const string Group = "group";
+
+    private static readonly string[] UnitsAndGroup = [.. Units, Group];
 
     private readonly string _filePath;
     private readonly string _source;
@@ -76,6 +116,13 @@ internal sealed partial class UnitParser
     // Whether what is read is a data statement of a migration (031).
     private readonly bool _isOfAMigration;
 
+    // Where a completion is asked for; none in a build.
+    private readonly AskedCursor? _cursor;
+
+    // What a completion sees of the unit being read, beside the names of its query.
+    private IReadOnlyList<QueryParameter> _parameters = [];
+    private ScopedName? _commandRow;
+
     private string? _declaringBinding;
     private int _pos;
 
@@ -90,6 +137,12 @@ internal sealed partial class UnitParser
     private bool _inQuery;
     private int _parentheses;
 
+    // Whether the query in parentheses being read is written as the value of a member, whose rows 'into' builds (046).
+    private bool _isMemberQuery;
+
+    // The value that the shape being read is that of an item of (047); kept only for a completion.
+    private Expression? _shapeItem;
+
     // The levels of expressions around the query in parentheses being read.
     private int _nesting;
 
@@ -99,9 +152,11 @@ internal sealed partial class UnitParser
         List<Token> tokens,
         ModuleNames names,
         ParserNames? said,
+        AskedCursor? cursor = null,
         bool isOfAMigration = false
     )
     {
+        _cursor = cursor;
         _isOfAMigration = isOfAMigration;
         _said = said;
         _moduleNames = names;
@@ -111,21 +166,28 @@ internal sealed partial class UnitParser
         _tokens = tokens;
         _written = [.. tokens];
         ReadPrefixedNames();
+
+        if (cursor is not null)
+        {
+            cursor.Scope = ScopeHere;
+        }
     }
 
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
     /// <param name="names">The names of its module, from every file of it.</param>
     /// <param name="said">What is told of the names that are read, if anything is.</param>
+    /// <param name="cursor">Where a completion is asked for, if one is.</param>
     public static UnitParseResult Parse(
         string filePath,
         string text,
         ModuleNames names,
-        ParserNames? said = null
+        ParserNames? said = null,
+        AskedCursor? cursor = null
     )
     {
-        var tokens = Lexer.Tokenize(text, out var unclosedComment);
-        var parser = new UnitParser(filePath, text, tokens, names, said);
+        var tokens = AskedTokens.Of(text, out var unclosedComment, cursor);
+        var parser = new UnitParser(filePath, text, tokens, names, said, cursor);
 
         // Said here for the whole file, whatever declares what is wrong: the schema side reads the same text.
         parser._diagnostics.AddRange(LexicalProblems.Of(filePath, parser._tokens, unclosedComment));
@@ -146,6 +208,30 @@ internal sealed partial class UnitParser
     private bool IsKeyword(string keyword) =>
         Current.Kind == TokenKind.Identifier && Current.Text == keyword;
 
+    private bool IsAtCursor => Current.Kind == TokenKind.Cursor;
+
+    // The cursor where the parser stands on it, and none elsewhere: what is said to it is made only there, so that a build
+    // allocates nothing for it.
+    private AskedCursor? CursorHere => IsAtCursor ? _cursor : null;
+
+    private static bool IsCursor(Token token) => token.Kind == TokenKind.Cursor;
+
+    private CursorScope ScopeHere() =>
+        new(
+            _commandRow is { } row ? [.. _names.Snapshot(), row] : _names.Snapshot(),
+            _parameters,
+            [.. _bindingNames]
+        );
+
+    // Something that may be written at the cursor, if it stands here.
+    // Overloads, so that no list of words is made away from the cursor.
+    private void ExpectAtCursor(string word) => CursorHere?.Expects(new ExpectedWords([word]));
+
+    private void ExpectAtCursor(string first, string second) =>
+        CursorHere?.Expects(new ExpectedWords([first, second]));
+
+    private void ExpectAtCursor(string[] words) => CursorHere?.Expects(new ExpectedWords(words));
+
     private UnitParseResult ParseFile()
     {
         var moduleName = ModuleNames.UnnamedModule;
@@ -155,6 +241,11 @@ internal sealed partial class UnitParser
         var start = _pos;
         SkipAnnotations();
         var afterAnnotations = _pos;
+
+        if (IsAtCursor && afterAnnotations == 0)
+        {
+            ExpectAtCursor("module");
+        }
 
         if (IsKeyword("module"))
         {
@@ -199,11 +290,15 @@ internal sealed partial class UnitParser
             _pos = start;
         }
 
-        while (Current.Kind != TokenKind.EndOfFile)
+        // Of what one who asks at a cursor wants to know, nothing is said after the unit that has it.
+        var cursorAt = _cursor is null ? int.MaxValue : _written.FindIndex(IsCursor);
+
+        while (Current.Kind != TokenKind.EndOfFile && _pos <= cursorAt)
         {
             var annotations = SkipAnnotations();
+            ExpectAtCursor(UnitsAndGroup);
 
-            if (IsKeyword("group"))
+            if (IsKeyword(Group))
             {
                 RefuseAnnotations(annotations);
                 ParseGroup(queries, commands);
@@ -463,9 +558,10 @@ internal sealed partial class UnitParser
     private void ParseGroupedUnit(List<QueryModel> queries, List<CommandModel> commands)
     {
         var annotations = SkipAnnotations(_diagnostics);
+        ExpectAtCursor(Units);
 
         // The SchemaParser does not look inside a group.
-        if (IsKeyword("query") || IsKeyword("mutation") || IsKeyword("group"))
+        if (IsUnit() || IsKeyword(Group))
         {
             RefuseAnnotations(annotations);
         }
@@ -525,6 +621,8 @@ internal sealed partial class UnitParser
     private void BeginUnit()
     {
         _isAbandoned = false;
+        _parameters = [];
+        _commandRow = null;
         _leavesParametersOut = false;
     }
 
@@ -760,6 +858,8 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        ExpectAtCursor("select");
+
         if (IsKeyword("select"))
         {
             return ParseCallSelection(name, nameLocation, parameters);
@@ -921,6 +1021,16 @@ internal sealed partial class UnitParser
                 location,
                 source.Count == 1 ? source[0].Text : null
             )
+            {
+                // The element of the collection that the source reads.
+                Over =
+                    _cursor is null || source.Count == 1
+                        ? null
+                        : new NameExpression(
+                            new EquatableArray<NameSegment>([.. source]),
+                            location
+                        ),
+            }
         );
 
         while (
@@ -928,6 +1038,11 @@ internal sealed partial class UnitParser
             && !(isNested && Current.Kind == TokenKind.RightParen)
         )
         {
+            if (IsAtCursor)
+            {
+                _cursor?.Expects(new ExpectedWords(ClausesAfter(body, isNested)));
+            }
+
             if (!ParseQueryClause(alias, body, isNested))
             {
                 return null;
@@ -966,10 +1081,13 @@ internal sealed partial class UnitParser
         }
 
         var around = _nesting;
+        var wasMemberQuery = _isMemberQuery;
         _nesting = nesting;
+        _isMemberQuery = IsValueOfAMember(position - 1);
         _parentheses++;
         var block = ParseBlock(isNested: true);
         _parentheses--;
+        _isMemberQuery = wasMemberQuery;
         _nesting = around;
 
         if (block is { HasSelect: false })
@@ -996,76 +1114,26 @@ internal sealed partial class UnitParser
             return ParseRowLock(body, isNested);
         }
 
-        if (IsKeyword("where"))
+        switch (ClauseHere())
         {
-            StartClause("where", body);
-            _pos++;
-            var filters = new List<WhereClause>();
-
-            if (!ParseWherePredicate(filters))
-            {
-                return false;
-            }
-
-            body.Clauses.AddRange(filters);
-            return true;
-        }
-
-        if (IsKeyword("let"))
-        {
-            CheckClauseOrder("let", body.Select is not null);
-            return ParseLet(body);
-        }
-
-        if (IsKeyword("join") || (IsKeyword("left") && Peek().Text == "join"))
-        {
-            StartClause("join", body);
-            return ParseJoin(body);
-        }
-
-        if (IsOrderBy())
-        {
-            StartClause("order by", body);
-            _pos++;
-            var terms = new List<OrderTerm>();
-            ParseOrderBy(terms);
-            body.Clauses.Add(new OrderClause(new EquatableArray<OrderTerm>([.. terms])));
-            return true;
-        }
-
-        if (IsKeyword("skip"))
-        {
-            CheckClauseOrder("skip", body.Select is not null || body.HasSkip || body.HasTake);
-            body.HasSkip = true;
-
-            if (ParsePageBound() is not { } skip)
-            {
-                return false;
-            }
-
-            body.Clauses.Add(new SkipClause(skip));
-            return true;
-        }
-
-        if (IsKeyword("take"))
-        {
-            CheckClauseOrder("take", body.Select is not null || body.HasTake);
-            body.HasTake = true;
-
-            if (ParsePageBound() is not { } take)
-            {
-                return false;
-            }
-
-            body.Clauses.Add(new TakeClause(take));
-            return true;
-        }
-
-        if (IsKeyword("select"))
-        {
-            CheckClauseOrder("select", body.Select is not null);
-            body.Select = ParseSelectClause(alias, isNested);
-            return body.Select is not null;
+            case ClauseKind.Where:
+                return ParseWhere(body);
+            case ClauseKind.Let:
+                CheckClauseOrder("let", IsLate("let", body));
+                return ParseLet(body);
+            case ClauseKind.Join:
+                StartClause("join", body);
+                return ParseJoin(body);
+            case ClauseKind.OrderBy:
+                return ParseOrder(body);
+            case ClauseKind.Skip:
+                return ParseSkip(body);
+            case ClauseKind.Take:
+                return ParseTake(body);
+            case ClauseKind.Select:
+                CheckClauseOrder("select", IsLate("select", body));
+                body.Select = ParseSelectClause(alias, isNested);
+                return body.Select is not null;
         }
 
         if (Current.Kind == TokenKind.Semicolon)
@@ -1090,6 +1158,132 @@ internal sealed partial class UnitParser
         return false;
     }
 
+    private CommandKind? CommandHere()
+    {
+        foreach (var (word, kind) in Commands)
+        {
+            if (IsKeyword(word))
+            {
+                return kind;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsUnit()
+    {
+        foreach (var unit in Units)
+        {
+            if (IsKeyword(unit))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The clause whose words stand here.
+    private ClauseKind? ClauseHere()
+    {
+        foreach (var (first, second, kind) in Clauses)
+        {
+            if (IsKeyword(first) && (second is null || Peek().Text == second))
+            {
+                return kind;
+            }
+        }
+
+        return null;
+    }
+
+    private bool ParseWhere(BlockBody body)
+    {
+        StartClause("where", body);
+        _pos++;
+        var filters = new List<WhereClause>();
+
+        if (!ParseWherePredicate(filters))
+        {
+            return false;
+        }
+
+        body.Clauses.AddRange(filters);
+
+        return true;
+    }
+
+    private bool ParseOrder(BlockBody body)
+    {
+        StartClause("order by", body);
+        _pos++;
+        var terms = new List<OrderTerm>();
+        ParseOrderBy(terms);
+        body.Clauses.Add(new OrderClause(new EquatableArray<OrderTerm>([.. terms])));
+
+        return true;
+    }
+
+    private bool ParseSkip(BlockBody body)
+    {
+        CheckClauseOrder("skip", IsLate("skip", body));
+        body.HasSkip = true;
+
+        if (ParsePageBound() is not { } skip)
+        {
+            return false;
+        }
+
+        body.Clauses.Add(new SkipClause(skip));
+
+        return true;
+    }
+
+    private bool ParseTake(BlockBody body)
+    {
+        CheckClauseOrder("take", IsLate("take", body));
+        body.HasTake = true;
+
+        if (ParsePageBound() is not { } take)
+        {
+            return false;
+        }
+
+        body.Clauses.Add(new TakeClause(take));
+
+        return true;
+    }
+
+    // The clauses that may follow those that are read.
+    private string[] ClausesAfter(BlockBody body, bool isNested)
+    {
+        if (body.Select is { } select)
+        {
+            return select.Into is null && TakesInto(select, isNested) ? ["into"] : [];
+        }
+
+        return
+        [
+            .. Clauses
+                .Select(x => x.Second is null ? x.First : x.First + " " + x.Second)
+                .Where(x => !IsLate(x, body)),
+        ];
+    }
+
+    // 'into' builds an object out of named members (ORM059), which the result or a member holds (ORM401).
+    private bool TakesInto(SelectModel select, bool isNested) =>
+        (select.Shape is not null || select.Composition is not null)
+        && (!isNested || IsHeldByResultOrMember);
+
+    private static bool IsLate(string clause, BlockBody body) =>
+        clause switch
+        {
+            "skip" => body.Select is not null || body.HasSkip || body.HasTake,
+            "take" => body.Select is not null || body.HasTake,
+            _ => body.Select is not null,
+        };
+
     private string? UnsupportedClause() =>
         Current.Text switch
         {
@@ -1103,7 +1297,7 @@ internal sealed partial class UnitParser
     // A clause that filters or orders the rows of a page starts another one.
     private void StartClause(string clause, BlockBody body)
     {
-        CheckClauseOrder(clause, body.Select is not null);
+        CheckClauseOrder(clause, IsLate(clause, body));
         body.HasSkip = false;
         body.HasTake = false;
     }
@@ -1146,7 +1340,10 @@ internal sealed partial class UnitParser
 
         _said?.Covers(name, _tokens[start], _tokens[_pos - 1]);
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
-        _names.Introduce(new ScopedName(name.Text, NameOrigin.Let, LocationOf(name)));
+
+        _names.Introduce(
+            new ScopedName(name.Text, NameOrigin.Let, LocationOf(name)) { Value = value }
+        );
 
         return true;
     }
@@ -1157,6 +1354,11 @@ internal sealed partial class UnitParser
         var start = _pos;
         var isLeft = IsKeyword("left");
         _pos += isLeft ? 2 : 1;
+
+        if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Cursor)
+        {
+            _cursor?.Takes(new ExpectedWords(["in"]));
+        }
 
         if (
             Current.Kind != TokenKind.Identifier
@@ -1171,6 +1373,7 @@ internal sealed partial class UnitParser
         RefuseReservedName(alias);
         CheckNewName(alias);
         _pos += 2;
+        CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, IsNested: false));
 
         if (Current.Kind != TokenKind.Identifier || Peek().Kind == TokenKind.Dot)
         {
@@ -1198,6 +1401,9 @@ internal sealed partial class UnitParser
 
         _names.Introduce(
             new ScopedName(alias.Text, NameOrigin.Row, LocationOf(alias), entity.Text)
+            {
+                MayHaveNoRow = isLeft,
+            }
         );
 
         if (ParseExpression() is not { } condition)
@@ -1242,11 +1448,12 @@ internal sealed partial class UnitParser
     private SelectModel? ParseSelectClause(string alias, bool isNested)
     {
         _pos++;
+        ExpectAtCursor("distinct");
 
         var isDistinct =
             IsKeyword("distinct")
             && alias != "distinct"
-            && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace;
+            && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace or TokenKind.Cursor;
 
         if (isDistinct)
         {
@@ -1261,6 +1468,11 @@ internal sealed partial class UnitParser
         select = select with { Distinct = isDistinct };
 
         // 009 US3: optional `into <Type>` binds what is selected to a user-owned type; 046: also in parentheses.
+        if (TakesInto(select, isNested))
+        {
+            ExpectAtCursor("into");
+        }
+
         if (!IsKeyword("into"))
         {
             return select;
@@ -1289,6 +1501,11 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (Peek().Kind == TokenKind.Cursor)
+        {
+            _cursor?.Takes(new ExpectedWords(["in"]));
+        }
+
         if (Peek().Kind != TokenKind.Identifier || Peek().Text != "in")
         {
             ReportSourceWithoutIn();
@@ -1298,6 +1515,7 @@ internal sealed partial class UnitParser
         var aliasToken = Current;
         var alias = aliasToken.Text;
         _pos += 2; // alias 'in'
+        CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, isNested));
 
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -1350,6 +1568,22 @@ internal sealed partial class UnitParser
             _pos++;
             source.Add(new NameSegment(Current.Text, LocationOf(Current), isConditional));
             _pos++;
+        }
+
+        if (
+            isNested
+            && Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
+            && Peek().Kind == TokenKind.Cursor
+        )
+        {
+            _pos++;
+
+            var row = new NameExpression(
+                new EquatableArray<NameSegment>([.. source]),
+                first.Location
+            );
+
+            _cursor?.Takes(new ExpectedMember(_cursor.CurrentScope, row) { IsOfSource = true });
         }
 
         if (source.Count - 1 > ExpressionParser.MaxPathMembers)
@@ -1548,6 +1782,7 @@ internal sealed partial class UnitParser
             _bindingNames.Add(bindingName);
         }
 
+        ExpectAtCursor("with");
         var terminal = ParseCommandCore(name, parameters);
         if (terminal is null)
         {
@@ -1617,20 +1852,14 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (IsKeyword("insert"))
+        if (CommandHere() is { } command)
         {
-            kind = CommandKind.Insert;
-        }
-        else if (IsKeyword("update"))
-        {
-            kind = CommandKind.Update;
-        }
-        else if (IsKeyword("delete"))
-        {
-            kind = CommandKind.Delete;
+            kind = command;
         }
         else
         {
+            CursorHere?.Expects(new ExpectedWords([.. Commands.Select(x => x.Word)]));
+
             ErrorWhereClauseMayStart(
                 $"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'"
             );
@@ -1639,6 +1868,8 @@ internal sealed partial class UnitParser
         }
 
         _pos++; // kind keyword
+        CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, IsNested: false));
+
         if (Current.Kind != TokenKind.Identifier)
         {
             Error("expected an entity name");
@@ -1659,6 +1890,15 @@ internal sealed partial class UnitParser
 
         _said?.Introduce(aliasToken, NameKind.RowAlias, entity);
         _said?.Covers(aliasToken, _tokens[_pos - 3], aliasToken);
+
+        _commandRow = _cursor is null
+            ? null
+            : new ScopedName(alias, NameOrigin.Row, LocationOf(aliasToken), entity);
+
+        if (kind == CommandKind.Insert)
+        {
+            CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
+        }
 
         var written = $"{kind.ToString().ToLowerInvariant()} {entity} {alias}";
         CheckAlias(aliasToken, written);
@@ -1692,6 +1932,17 @@ internal sealed partial class UnitParser
         {
             Unsupported("'on conflict' follows only an 'insert'");
             return null;
+        }
+
+        if (IsAtCursor)
+        {
+            _cursor?.Expects(
+                new ExpectedWords(
+                    kind == CommandKind.Insert && conflict is null
+                        ? ["on conflict", "returning"]
+                        : ["returning"]
+                )
+            );
         }
 
         // Optional `returning` clause shapes the result (FR-017).
@@ -1762,7 +2013,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        isWhole = ParseAssignmentBlock(alias, assignments);
+        isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.Insert);
 
         if (RefuseManyRows())
         {
@@ -1774,7 +2025,13 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        conflict = ParseConflict(alias);
+        // Only a completion reads what is written after 'overwrite'.
+        conflict = ParseConflict(
+            alias,
+            _cursor is null
+                ? []
+                : [.. assignments.Where(x => x.Overwrite is not null).Select(x => x.Column)]
+        );
 
         return conflict is not null;
     }
@@ -1804,6 +2061,8 @@ internal sealed partial class UnitParser
             }
         } while (ConsumeKeyword("where"));
 
+        ExpectAtCursor("where");
+
         if (kind != CommandKind.Update)
         {
             return true;
@@ -1814,7 +2073,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        isWhole = ParseAssignmentBlock(alias, assignments);
+        isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.Update);
 
         return true;
     }
@@ -1987,6 +2246,7 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightParen, "')' to close the parameter list");
+        _parameters = parameters;
         CheckDeclarations(declarations);
 
         return parameters;
@@ -2046,6 +2306,12 @@ internal sealed partial class UnitParser
         {
             _pos++;
         }
+        else
+        {
+            ExpectAtCursor("optional");
+        }
+
+        TakeTypeAtCursor(TypePlace.Parameter);
 
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -2090,6 +2356,7 @@ internal sealed partial class UnitParser
         {
             _said?.Word(Current, NameKind.CollectionType);
             _pos += 2;
+            TakeTypeAtCursor(TypePlace.ListElement);
         }
 
         if (Current.Kind != TokenKind.Identifier)
@@ -2114,17 +2381,16 @@ internal sealed partial class UnitParser
         return parameter;
     }
 
+    private void TakeTypeAtCursor(TypePlace place) =>
+        CursorHere?.Takes(new ExpectedType(place, []));
+
     // 'Set<', 'Bag<' or 'Map<'; a 'List<' is read with the lists of 'in'.
     private ReferenceKind? CollectionKindHere() =>
-        Peek().Kind != TokenKind.LeftAngle
-            ? null
-            : Current.Text switch
-            {
-                "Set" => ReferenceKind.Set,
-                "Bag" => ReferenceKind.Bag,
-                "Map" => ReferenceKind.Map,
-                _ => null,
-            };
+        Peek().Kind == TokenKind.LeftAngle
+        && CollectionSyntax.KindOf(Current.Text) is { } kind
+        && kind != ReferenceKind.List
+            ? kind
+            : null;
 
     private QueryParameter? ParseCollectionParameter(
         string name,
@@ -2135,7 +2401,14 @@ internal sealed partial class UnitParser
         var location = LocationOf(Current);
         _said?.Word(Current, NameKind.CollectionType);
         _pos += 2;
+
+        if (kind == ReferenceKind.Map)
+        {
+            TakeTypeAtCursor(TypePlace.ParameterKey);
+        }
+
         var key = kind == ReferenceKind.Map ? ParseKeyType() : null;
+        TakeTypeAtCursor(TypePlace.ParameterElement);
         var element = Current;
 
         if (element.Kind != TokenKind.Identifier || (kind == ReferenceKind.Map && key is null))
@@ -2207,14 +2480,30 @@ internal sealed partial class UnitParser
             RefuseInCollection(key, places.Key);
             RefuseInCollection(element, places.Element);
         }
-        else if (type.Key is { } keyType && !ValueCollectionType.KeyTypes.Contains(keyType))
+        else if (
+            type.Key is { } keyType
+            && !AcceptedTypes.At(TypePlace.ParameterKey).Values.Contains(keyType)
+        )
         {
-            Unusable(keyType, "a key", name, ValueCollectionType.KeyTypes, places.Key);
+            Unusable(
+                keyType,
+                "a key",
+                name,
+                AcceptedTypes.At(TypePlace.ParameterKey).Values,
+                places.Key
+            );
         }
-        else if (!ValueCollectionType.ElementTypes.Contains(type.Element))
+        else if (!AcceptedTypes.At(TypePlace.ParameterElement).Values.Contains(type.Element))
         {
             var role = type.IsMap ? "a value" : "an element";
-            Unusable(type.Element, role, name, ValueCollectionType.ElementTypes, places.Element);
+
+            Unusable(
+                type.Element,
+                role,
+                name,
+                AcceptedTypes.At(TypePlace.ParameterElement).Values,
+                places.Element
+            );
         }
         else if (isOptional)
         {
@@ -2250,7 +2539,7 @@ internal sealed partial class UnitParser
         string written,
         string role,
         string parameter,
-        IReadOnlyList<string> accepted,
+        IEnumerable<string> accepted,
         LocationInfo location
     ) =>
         Report(
@@ -2373,6 +2662,7 @@ internal sealed partial class UnitParser
 
         var text = TextBetween(first, _tokens[_pos - 1]);
         var guards = new List<ParameterExpression>();
+        ExpectAtCursor("when");
 
         if (ConsumeKeyword("when") && !ParseGuards(guards))
         {
@@ -2399,6 +2689,21 @@ internal sealed partial class UnitParser
         var keyword = Current.Text;
         var location = LocationOf(Current);
         _pos++;
+
+        CursorHere?.Takes(
+            new ExpectedValue(
+                new CursorScope(
+                    [],
+                    [
+                        .. _cursor!.CurrentScope.Parameters.Where(p =>
+                            GoodbType.From(p.DslType).IsInteger
+                        ),
+                    ],
+                    []
+                ),
+                OpensQuery: false
+            )
+        );
 
         if (ParsePageValue(keyword) is not var (parameter, literal))
         {
@@ -2477,6 +2782,12 @@ internal sealed partial class UnitParser
         );
     }
 
+    // Whether the '(' at 'position' follows the 'name =' of a member, and not that of a 'let'.
+    private bool IsValueOfAMember(int position) =>
+        position > 2
+        && _tokens[position - 1].Kind == TokenKind.Equals
+        && _tokens[position - 3].Text != "let";
+
     // Whether the word where a value is expected names one; it may be no parameter, which the scope then reports.
     private bool StartsName() =>
         Current.Kind == TokenKind.Identifier
@@ -2494,6 +2805,17 @@ internal sealed partial class UnitParser
 
         do
         {
+            CursorHere?.Takes(
+                new ExpectedValue(
+                    new CursorScope(
+                        [],
+                        [.. _cursor!.CurrentScope.Parameters.Where(p => p.IsOptional)],
+                        []
+                    ),
+                    OpensQuery: false
+                )
+            );
+
             if (!StartsName())
             {
                 Error(
@@ -2634,6 +2956,23 @@ internal sealed partial class UnitParser
 
         var first = Current.Text;
 
+        if (
+            first == subjectAlias
+            && Peek().Kind == TokenKind.Dot
+            && _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)].Kind == TokenKind.Cursor
+        )
+        {
+            _cursor?.Takes(
+                new ExpectedRowMember(
+                    _cursor.CurrentScope,
+                    subjectAlias,
+                    RowMemberUse.Selection,
+                    IsQualified: true,
+                    []
+                )
+            );
+        }
+
         // Unqualified member: `email` without `.column` after it.
         if (Peek().Kind != TokenKind.Dot)
         {
@@ -2678,6 +3017,87 @@ internal sealed partial class UnitParser
         return member;
     }
 
+    // The cursor in a list of members of the row: what is asked of it is recorded, and the list is read on past the item
+    // that it is part of, so that the members written after it are known too.
+    private bool ExpectsRowMember(
+        string alias,
+        RowMemberUse use,
+        ICollection<string>? written,
+        IReadOnlyList<string>? overwritten = null
+    )
+    {
+        if (_cursor is not { IsClosed: false })
+        {
+            return false;
+        }
+
+        var isQualified =
+            Current.Kind == TokenKind.Identifier
+            && Current.Text == alias
+            && Peek().Kind == TokenKind.Dot
+            && _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)].Kind == TokenKind.Cursor;
+
+        if (!IsAtCursor && !isQualified)
+        {
+            return false;
+        }
+
+        _cursor.Takes(
+            new ExpectedRowMember(_cursor.CurrentScope, alias, use, isQualified, written!)
+            {
+                Overwritten = overwritten ?? [],
+            }
+        );
+
+        _pos += isQualified ? 3 : 1;
+        SkipRestOfItem(alias);
+
+        return true;
+    }
+
+    // The names that a list has, which only a completion asks for.
+    private HashSet<string>? WrittenSoFar() =>
+        _cursor is null ? null : new HashSet<string>(System.StringComparer.Ordinal);
+
+    // What is left of an item of a list: up to the next one, which the alias of the row begins, or to the end of the list.
+    private void SkipRestOfItem(string alias)
+    {
+        var depth = 0;
+
+        while (Current.Kind != TokenKind.EndOfFile)
+        {
+            if (Current.Kind is TokenKind.LeftBrace or TokenKind.LeftParen)
+            {
+                depth++;
+            }
+            else if (Current.Kind is TokenKind.RightBrace or TokenKind.RightParen)
+            {
+                if (depth == 0)
+                {
+                    return;
+                }
+
+                depth--;
+            }
+            else if (depth == 0 && Current.Kind == TokenKind.Comma)
+            {
+                _pos++;
+
+                return;
+            }
+            else if (
+                depth == 0
+                && (IsKeyword(alias) || IsKeyword("overwrite"))
+                && Peek().Kind is TokenKind.Dot or TokenKind.Identifier
+            )
+            {
+                return;
+            }
+
+            _pos++;
+        }
+    }
+
     // order by := 'order' 'by' term (',' term)* ; term := member ('asc'|'desc')?
     private void ParseOrderBy(List<OrderTerm> terms)
     {
@@ -2695,6 +3115,7 @@ internal sealed partial class UnitParser
                 break;
             }
 
+            ExpectAtCursor("ascending", "descending");
             var descending = IsKeyword("descending");
 
             if (descending || IsKeyword("ascending"))
@@ -2725,6 +3146,23 @@ internal sealed partial class UnitParser
     {
         var whole = new SelectModel(new EquatableArray<SelectedMember>([]));
 
+        // The result of the query is a row or what 'let' names; a query in parentheses selects any value.
+        CursorHere?.Takes(
+            new ExpectedValue(
+                isNested
+                    ? _cursor!.CurrentScope
+                    : _cursor!.CurrentScope with
+                    {
+                        Parameters = [],
+                        Bindings = [],
+                    },
+                OpensQuery: false
+            )
+            {
+                IsNameOnly = !isNested,
+            }
+        );
+
         // 009 US1: root-object shape — `select alias { … }` (alias immediately before a brace).
         if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.LeftBrace)
         {
@@ -2746,7 +3184,7 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            return ParseShapeBlock(depth: 1) is { } nodes
+            return ParseShapeBlock(depth: 1, _cursor is null ? [] : [alias]) is { } nodes
                 ? whole with
                 {
                     Shape = new SelectShape(new EquatableArray<ShapeNode>([.. nodes])),
@@ -2859,6 +3297,21 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
+            // A member without a name is a path, which starts with the name of a row or of a value that 'let' names.
+            CursorHere?.Takes(
+                new ExpectedValue(
+                    _cursor!.CurrentScope with
+                    {
+                        Parameters = [],
+                        Bindings = [],
+                    },
+                    OpensQuery: false
+                )
+                {
+                    IsNameOnly = true,
+                }
+            );
+
             if (Current.Kind != TokenKind.Identifier)
             {
                 Error($"expected a composition member name but found '{Describe(Current)}'");
@@ -2938,13 +3391,21 @@ internal sealed partial class UnitParser
         _pos++; // '{'
         var projection = new List<SelectedMember>();
 
+        var written = WrittenSoFar();
+
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
+            if (ExpectsRowMember(alias, RowMemberUse.Selection, written))
+            {
+                continue;
+            }
+
             if (ParseSelectedMember(alias) is not { } member)
             {
                 return null;
             }
 
+            written?.Add(member.Name);
             projection.Add(member);
 
             if (Current.Kind == TokenKind.Comma)
@@ -2971,7 +3432,10 @@ internal sealed partial class UnitParser
 
     // shape-block := '{' shape-node (','? shape-node)* '}' ; shape-node := IDENT | IDENT ':' shape-block
     // (009 US1; bare field/reference names — resolved against the node's entity by the validator/emitter).
-    private List<ShapeNode>? ParseShapeBlock(int depth)
+    // Whether what the query being read builds is in the result: in parentheses, only where a member holds it (ORM401).
+    private bool IsHeldByResultOrMember => _parentheses == 0 || _isMemberQuery;
+
+    private List<ShapeNode>? ParseShapeBlock(int depth, IReadOnlyList<string> path)
     {
         if (depth > MaxNesting)
         {
@@ -2986,8 +3450,25 @@ internal sealed partial class UnitParser
         }
 
         var nodes = new List<ShapeNode>();
+        var written = WrittenSoFar();
+
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
+            if (IsAtCursor && _cursor is { IsClosed: false })
+            {
+                _cursor.Takes(
+                    ShapeMemberExpected(path, written!) with
+                    {
+                        IsOpened = Peek().Kind is TokenKind.Colon or TokenKind.LeftBrace,
+                    }
+                );
+
+                _pos++;
+                SkipComma();
+
+                continue;
+            }
+
             if (Current.Kind != TokenKind.Identifier)
             {
                 Error(
@@ -2999,6 +3480,7 @@ internal sealed partial class UnitParser
             var name = Current.Text;
             var location = LocationOf(Current);
             var nameToken = Current;
+            written?.Add(name);
             _pos++;
 
             if (_inQuery && Current.Kind == TokenKind.Equals)
@@ -3032,7 +3514,7 @@ internal sealed partial class UnitParser
 
                 if (Current.Kind == TokenKind.Identifier)
                 {
-                    if (ParseShapeMember(name, location) is not { } alone)
+                    if (ParseShapeMember(name, location, path) is not { } alone)
                     {
                         return null;
                     }
@@ -3048,13 +3530,20 @@ internal sealed partial class UnitParser
                     continue;
                 }
 
-                var children = ParseShapeBlock(depth + 1);
+                CursorHere?.Takes(ShapeMemberExpected([.. path, name], []) with { IsAlone = true });
+
+                var children = ParseShapeBlock(depth + 1, PathInto(path, name));
                 if (children is null)
                 {
                     return null;
                 }
 
                 var nested = new EquatableArray<ShapeNode>([.. children]);
+
+                if (IsHeldByResultOrMember)
+                {
+                    ExpectAtCursor("into");
+                }
 
                 if (ParseShapeTarget(new ShapeNode(name, true, nested, location)) is not { } node)
                 {
@@ -3090,7 +3579,13 @@ internal sealed partial class UnitParser
 
     private ShapeNode? ParseItemShape(ShapeNode item, int depth)
     {
-        if (ParseShapeBlock(depth + 1) is not { } children)
+        // What a completion expects in the block is read from the value that the shape is of.
+        var outer = _shapeItem;
+        _shapeItem = _cursor is null ? null : item.Value;
+        var children = ParseShapeBlock(depth + 1, []);
+        _shapeItem = outer;
+
+        if (children is null)
         {
             return null;
         }
@@ -3101,7 +3596,11 @@ internal sealed partial class UnitParser
     }
 
     // shape-node := IDENT ':' IDENT ('.' IDENT)* ; one member of the elements of a collection (034).
-    private ShapeNode? ParseShapeMember(string collection, LocationInfo location)
+    private ShapeNode? ParseShapeMember(
+        string collection,
+        LocationInfo location,
+        IReadOnlyList<string> holders
+    )
     {
         var path = new List<string>();
         // Only what is asked for names looks at them: a build keeps none.
@@ -3109,6 +3608,13 @@ internal sealed partial class UnitParser
 
         do
         {
+            CursorHere?.Takes(
+                ShapeMemberExpected([.. holders, collection, .. path], []) with
+                {
+                    IsAlone = true,
+                }
+            );
+
             if (Current.Kind != TokenKind.Identifier)
             {
                 Error($"expected a member name but found '{Describe(Current)}'");
@@ -3128,10 +3634,26 @@ internal sealed partial class UnitParser
         };
     }
 
+    // Asked at the cursor alone, with what the query around says of it.
+    private ExpectedShapeMember ShapeMemberExpected(
+        IReadOnlyList<string> path,
+        ICollection<string> written
+    ) =>
+        new(_cursor!.CurrentScope, path, written)
+        {
+            Item = _shapeItem,
+            IsOfElements = _parentheses > 0,
+        };
+
+    // Only a completion reads where a shape stands.
+    private IReadOnlyList<string> PathInto(IReadOnlyList<string> path, string member) =>
+        _cursor is null ? [] : [.. path, member];
+
     // The 'into Type' of a node (046). Without a name after it, 'into' is the next member, as it was before.
     private ShapeNode? ParseShapeTarget(ShapeNode node)
     {
-        if (!IsKeyword("into") || Peek().Kind != TokenKind.Identifier)
+        // The word being written after 'into' is the name of the type, and no member.
+        if (!IsKeyword("into") || Peek().Kind is not (TokenKind.Identifier or TokenKind.Cursor))
         {
             return node;
         }
@@ -3162,18 +3684,41 @@ internal sealed partial class UnitParser
     // returning := alias | '{' member (','? member)* '}' | alias '.' member  (mirrors select + a scalar form)
     private ReturningShape? ParseReturning(string alias)
     {
+        CursorHere?.Takes(
+            new ExpectedValue(
+                _cursor!.CurrentScope with
+                {
+                    Names = [.. _cursor!.CurrentScope.Names.Where(n => n.Text == alias)],
+                    Parameters = [],
+                    Bindings = [],
+                },
+                OpensQuery: false
+            )
+            {
+                IsNameOnly = true,
+            }
+        );
+
         if (Current.Kind == TokenKind.LeftBrace)
         {
             _pos++; // '{'
             var members = new List<SelectedMember>();
+            var written = WrittenSoFar();
+
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
+                if (ExpectsRowMember(alias, RowMemberUse.Selection, written))
+                {
+                    continue;
+                }
+
                 var member = ParseSelectedMember(alias);
                 if (member is null)
                 {
                     return null;
                 }
 
+                written?.Add(member.Name);
                 members.Add(member);
                 if (Current.Kind == TokenKind.Comma)
                 {
@@ -3231,7 +3776,12 @@ internal sealed partial class UnitParser
 
     // '{' (member '=' value)* '}' — assignments are alias-qualified; '=' is assignment.
     // Returns whether the list has every assignment of the block and the block was closed.
-    private bool ParseAssignmentBlock(string alias, List<Assignment> assignments)
+    private bool ParseAssignmentBlock(
+        string alias,
+        List<Assignment> assignments,
+        RowMemberUse use,
+        IReadOnlyList<string>? notAssigned = null
+    )
     {
         if (!Expect(TokenKind.LeftBrace, "'{' to open the assignment block"))
         {
@@ -3239,10 +3789,31 @@ internal sealed partial class UnitParser
         }
 
         var isWhole = true;
+        var written = WrittenSoFar();
+        written?.UnionWith(notAssigned ?? []);
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
+            if (ExpectsRowMember(alias, use, written))
+            {
+                isWhole = false;
+
+                continue;
+            }
+
             var overwrite = ParseOverwrite();
+
+            var overwriting =
+                use == RowMemberUse.Insert
+                    ? RowMemberUse.Overwrite
+                    : RowMemberUse.MisplacedOverwrite;
+
+            if (overwrite is not null && ExpectsRowMember(alias, overwriting, written))
+            {
+                isWhole = false;
+
+                continue;
+            }
 
             // Removed 002 form: `column := value` (no alias, ':=' assignment).
             if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Assign)
@@ -3257,6 +3828,7 @@ internal sealed partial class UnitParser
                 return false;
             }
 
+            written?.Add(column);
             var columnLocation = LocationOf(_tokens[_pos - 1]);
 
             if (Current.Kind == TokenKind.Assign)
@@ -3329,7 +3901,9 @@ internal sealed partial class UnitParser
     // have the name.
     private LocationInfo? ParseOverwrite()
     {
-        if (!IsKeyword("overwrite") || Peek().Kind != TokenKind.Identifier)
+        if (
+            !IsKeyword("overwrite") || Peek().Kind is not (TokenKind.Identifier or TokenKind.Cursor)
+        )
         {
             return null;
         }
@@ -3367,7 +3941,8 @@ internal sealed partial class UnitParser
             _inQuery ? ParseSubquery : null,
             _inQuery ? _names : null,
             _nesting,
-            _said
+            _said,
+            cursor: _cursor
         );
 
     private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
@@ -3529,6 +4104,7 @@ internal sealed partial class UnitParser
             return true;
         }
 
+        ExpectAtCursor(keyword);
         ErrorWhereClauseMayStart($"expected '{keyword}' but found '{Describe(Current)}'");
         return false;
     }

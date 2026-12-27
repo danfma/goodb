@@ -23,10 +23,10 @@ internal sealed class DiagnosisThread : IDisposable
     private readonly Thread _thread;
     private readonly object _gate = new();
 
-    private readonly List<ISnapshotQuestion> _questions = [];
+    private readonly PendingQuestions _questions = new();
 
     private WorkspaceState? _next;
-    private WorkspaceSnapshot _snapshot = WorkspaceSnapshot.Empty;
+    private volatile WorkspaceSnapshot _snapshot = WorkspaceSnapshot.Empty;
     private CancellationTokenSource? _running;
     private bool _wasCancelled;
     private bool _isStopped;
@@ -42,6 +42,9 @@ internal sealed class DiagnosisThread : IDisposable
         _analyzed = analyzed;
         _thread = new Thread(Run, StackSize) { IsBackground = true, Name = "Diagnosis" };
     }
+
+    /// <summary>What the last analysis that ended found. Any thread may read it.</summary>
+    public WorkspaceSnapshot Latest => _snapshot;
 
     /// <summary>Has a state diagnosed, instead of the one that still waits.</summary>
     public void Take(WorkspaceState state)
@@ -74,10 +77,7 @@ internal sealed class DiagnosisThread : IDisposable
     {
         lock (_gate)
         {
-            var withdrawn = _questions.FindAll(isWithdrawn);
-            _questions.RemoveAll(isWithdrawn);
-
-            return withdrawn;
+            return _questions.Withdraw(isWithdrawn);
         }
     }
 
@@ -100,7 +100,7 @@ internal sealed class DiagnosisThread : IDisposable
         {
             if (next.Question is { } question)
             {
-                Answer(question);
+                PendingQuestions.Answer(question, _snapshot, _log);
 
                 continue;
             }
@@ -112,19 +112,6 @@ internal sealed class DiagnosisThread : IDisposable
             {
                 _running = null;
             }
-        }
-    }
-
-    private void Answer(ISnapshotQuestion question)
-    {
-        try
-        {
-            question.Answer(_snapshot);
-        }
-        catch (Exception exception)
-        {
-            _log.Write($"A request failed: {exception}");
-            question.Fail(exception);
         }
     }
 
@@ -182,7 +169,7 @@ internal sealed class DiagnosisThread : IDisposable
     {
         lock (_gate)
         {
-            while (_next is null && _questions.Count == 0 && !_isStopped)
+            while (_next is null && _questions.IsEmpty && !_isStopped)
             {
                 Monitor.Wait(_gate);
             }
@@ -200,10 +187,7 @@ internal sealed class DiagnosisThread : IDisposable
                 return new Work(next, _running, Question: null);
             }
 
-            var question = _questions[0];
-            _questions.RemoveAt(0);
-
-            return new Work(State: null, Running: null, question);
+            return new Work(State: null, Running: null, _questions.TakeFirst());
         }
     }
 

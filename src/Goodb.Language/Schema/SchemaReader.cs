@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -87,12 +88,14 @@ internal static class SchemaReader
     /// <param name="convention">The naming convention of the project.</param>
     /// <param name="names">What the file takes from its module.</param>
     /// <param name="said">What is told of the names that are read, if anything is.</param>
+    /// <param name="cursor">Where a completion is asked for, if one is.</param>
     public static SchemaModel ReadBesideUnits(
         string filePath,
         string text,
         NamingConvention convention,
         FileNames names,
-        ParserNames? said = null
+        ParserNames? said = null,
+        AskedCursor? cursor = null
     )
     {
         var parse = SchemaParser.Parse(
@@ -101,7 +104,8 @@ internal static class SchemaReader
             names.Module,
             SchemaValidator.Takes,
             SchemaValidator.TakesOverEntity,
-            said
+            said,
+            cursor
         );
 
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);

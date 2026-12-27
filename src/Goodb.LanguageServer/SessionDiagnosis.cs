@@ -9,7 +9,7 @@ namespace Goodb.LanguageServer;
 
 /// <summary>
 /// The diagnosis of one session, which can only be put together once the client has said what it takes. It owns the
-/// thread that it starts then.
+/// threads that it starts then.
 /// </summary>
 internal sealed class SessionDiagnosis(
     MessageWriter client,
@@ -19,6 +19,7 @@ internal sealed class SessionDiagnosis(
 ) : IDisposable
 {
     private DiagnosisThread? _thread;
+    private TypedTextThread? _typing;
 
     public DocumentSynchronization Synchronize(ClientAgreement agreement)
     {
@@ -42,8 +43,20 @@ internal sealed class SessionDiagnosis(
             snapshot => followers.ForEach(x => x.Follow(snapshot, client))
         );
 
-        return new DocumentSynchronization(_thread, agreement.Encoding, agreement.WatchesDisk);
+        var diagnosing = _thread;
+        _typing = TypedTextThread.Start(() => diagnosing.Latest, log);
+
+        return new DocumentSynchronization(
+            diagnosing,
+            _typing,
+            agreement.Encoding,
+            agreement.WatchesDisk
+        );
     }
 
-    public void Dispose() => _thread?.Dispose();
+    public void Dispose()
+    {
+        _typing?.Dispose();
+        _thread?.Dispose();
+    }
 }

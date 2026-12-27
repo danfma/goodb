@@ -22,14 +22,18 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
 
         return call.Method switch
         {
-            "Contains" when !collection.IsMap => Contains(call, receiver, collection),
-            "ContainsKey" when collection.IsMap => ContainsKey(call, receiver, collection),
-            "Count" => Count(call, receiver),
-            "Contains" => Refuse(
+            MethodCatalog.Contains when !collection.IsMap => Contains(call, receiver, collection),
+            MethodCatalog.ContainsKey when collection.IsMap => ContainsKey(
+                call,
+                receiver,
+                collection
+            ),
+            MethodCatalog.Count => Count(call, receiver),
+            MethodCatalog.Contains => Refuse(
                 call.Location,
                 "a Map is searched by its keys, with 'ContainsKey'"
             ),
-            "ContainsKey" => Refuse(
+            MethodCatalog.ContainsKey => Refuse(
                 call.Location,
                 $"'ContainsKey' is a method of a Map, not of a {collection.Kind}"
             ),

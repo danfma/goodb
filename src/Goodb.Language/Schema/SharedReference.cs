@@ -115,17 +115,14 @@ internal sealed class SharedReference<TEntity>(
     {
         var key = EntityColumns.KeyMemberNames(referred);
 
-        if (parts.All(key.Contains))
+        if (SharedTargets.WantedUnique(key, parts) is not { } wanted)
         {
             return key;
         }
 
-        var wanted = new HashSet<string>(key.Concat(parts), StringComparer.Ordinal);
-
-        return referred
-            .Constraints.FirstOrDefault(x =>
-                x.Kind == ConstraintKind.Unique && wanted.SetEquals(x.Targets)
-            )
+        return SharedTargets
+            .Uniques(referred)
+            .FirstOrDefault(x => wanted.SetEquals(x.Targets))
             ?.Targets.ToList();
     }
 
@@ -448,4 +445,53 @@ internal sealed class SharedReference<TEntity>(
         : EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == member) is { } part
             ? resolution.ColumnsOf(entity, part, target(entity, part)).Columns.Select(x => x.Column)
         : [];
+}
+
+/// <summary>What shared parts that are not all written yet may still refer to.</summary>
+internal static class SharedTargets
+{
+    /// <summary>
+    /// The members that a 'unique' has to be over for a foreign key to refer to them; null when the key has every part.
+    /// </summary>
+    public static HashSet<string>? WantedUnique(
+        IReadOnlyList<string> key,
+        IReadOnlyCollection<string> parts
+    ) => parts.All(key.Contains) ? null : new(key.Concat(parts), StringComparer.Ordinal);
+
+    public static IEnumerable<ConstraintModel> Uniques(EntityModel referred) =>
+        referred.Constraints.Where(x => x.Kind == ConstraintKind.Unique);
+
+    /// <summary>
+    /// The target as the foreign key would refer to it: by its key, or by the 'unique' over the key and the parts. While
+    /// some parts of a wider 'unique' are not written yet, it stands with one over those that are. Null without either.
+    /// </summary>
+    public static EntityModel? WithUniqueOver(EntityModel referred, IReadOnlyList<string> parts)
+    {
+        var key = EntityColumns.KeyMemberNames(referred);
+
+        if (WantedUnique(key, parts) is not { } wanted)
+        {
+            return referred;
+        }
+
+        // Some of the parts that a wider one is over may still come.
+        if (!Uniques(referred).Any(x => wanted.All(x.Targets.Contains)))
+        {
+            return null;
+        }
+
+        var narrowed = new ConstraintModel(
+            ConstraintKind.Unique,
+            default,
+            new EquatableArray<string>([.. wanted]),
+            Check: null,
+            SqlName: null,
+            referred.NameLocation!
+        );
+
+        return referred with
+        {
+            Constraints = new EquatableArray<ConstraintModel>([narrowed, .. referred.Constraints]),
+        };
+    }
 }

@@ -35,6 +35,9 @@ internal static class TypeMap
         ["JsonText"] = "string",
     };
 
+    /// <summary>The value types of the language.</summary>
+    public static IEnumerable<string> Names => Map.Keys;
+
     /// <summary>Attempts to map a GoodbQL value type to a CLR type.</summary>
     public static bool TryMap(string dslType, out string clrType)
     {

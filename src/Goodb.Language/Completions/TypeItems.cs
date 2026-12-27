@@ -1,0 +1,200 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>The types that may be written where the name of one stands.</summary>
+internal static class TypeItems
+{
+    public static IEnumerable<Completion> At(ExpectedType expected, CompletionSubject subject)
+    {
+        // A map of entities is keyed by whatever the member that keys it is.
+        var isKeyOfEntities =
+            expected.Place is TypePlace.MemberKey or TypePlace.AliasKey
+            && expected.Element is { } element
+            && subject.Entities.Meant(element, subject.Module) is not null;
+
+        var place = isKeyOfEntities ? TypePlace.EntityMapKey : expected.Place;
+        var taken = AcceptedTypes.At(place);
+        var accepted = taken.Values;
+
+        var values = accepted.Select(x => new Completion(x, CompletionKind.ValueType)
+        {
+            Detail = "value type",
+        });
+
+        var declared = taken.TakesScalars ? ScalarsAt(expected, place, subject) : [];
+        var scalars = declared.Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
+
+        var aliases = subject
+            .Names.Aliases.Where(x =>
+                x.Type is not null && Takes(place, x, expected.Member, accepted, declared, subject)
+            )
+            .Select(x => Named(x.Name, CompletionKind.Alias, "alias", subject));
+
+        var entities = taken.TakesEntities
+            ? subject
+                .Entities.VisibleFrom(subject.Module)
+                .Where(x => MayType(place, x, expected.Member, subject))
+                .Select(x => Of(x, subject))
+            : [];
+
+        var collections = taken.TakesCollections ? CollectionSyntax.Words.Select(CollectionOf) : [];
+
+        return values.Concat(scalars).Concat(aliases).Concat(entities).Concat(collections);
+    }
+
+    public static Completion Of(ProjectEntity entity, CompletionSubject subject) =>
+        new(entity.Model.Name, CompletionKind.Entity)
+        {
+            Detail = $"entity {entity.Module}.{entity.Model.Name}",
+            Documentation = subject.CommentOf(entity.Model.NameLocation),
+            Rank =
+                entity.Module == subject.Module ? CompletionRank.Likely : CompletionRank.Possible,
+        };
+
+    private static Completion Named(
+        string name,
+        CompletionKind kind,
+        string detail,
+        CompletionSubject subject
+    ) =>
+        new(name, kind)
+        {
+            Detail = detail,
+            Documentation = subject.CommentOf(subject.DeclarationOf(name)),
+        };
+
+    // An alias may name a scalar of any file of its module. Elsewhere the file names its own, and only those that the
+    // place holds.
+    private static IReadOnlyList<string> ScalarsAt(
+        ExpectedType expected,
+        TypePlace held,
+        CompletionSubject subject
+    ) =>
+        expected.Place is TypePlace.AliasType or TypePlace.AliasElement or TypePlace.AliasKey
+            ? subject.ScalarsOfModule()
+            : [.. expected.Scalars.Where(x => Holds(held, x)).Select(x => x.Name)];
+
+    private static bool Holds(TypePlace place, ScalarTypeModel scalar) =>
+        place switch
+        {
+            TypePlace.MemberElement or TypePlace.MemberKey => ValueCollectionDeclaration.RefusalOf(
+                scalar,
+                scalar.BaseDslType,
+                place
+            )
+                is null,
+            TypePlace.EntityMapKey => CollectionRules.CanBeKey(scalar.BaseDslType),
+            _ => true,
+        };
+
+    // A member refers only to an entity of its own file. A parameter that an entity types holds its key, which has a
+    // type of its own only when it is composite (040).
+    private static bool MayType(
+        TypePlace place,
+        ProjectEntity entity,
+        WrittenMember? member,
+        CompletionSubject subject
+    ) =>
+        place switch
+        {
+            // What is held by one member refers to a key.
+            TypePlace.Member => IsOfFile(entity, subject)
+                && EntityColumns.KeyMemberNames(entity.Model).Count > 0
+                && !ClosesACircle(member, entity, subject),
+            TypePlace.MemberElement => IsOfFile(entity, subject),
+            TypePlace.Parameter => EntityColumns.HasCompositeKey(entity.Model),
+            _ => true,
+        };
+
+    // A member of a key whose entity leads back to it through keys is refused (040).
+    private static bool ClosesACircle(
+        WrittenMember? member,
+        ProjectEntity target,
+        CompletionSubject subject
+    )
+    {
+        if (
+            member is null
+            || subject.Entities.Referred(subject.Module, member.Entity) is not { } declared
+        )
+        {
+            return false;
+        }
+
+        var owner = declared.SeenFrom(string.Empty);
+
+        if (!EntityColumns.KeyMemberNames(owner.Model).Contains(member.Name))
+        {
+            return false;
+        }
+
+        var referring = HypotheticalReference.Added(
+            owner,
+            member.Name,
+            target.Model.Name,
+            shared: []
+        );
+
+        var key = KeyColumns.Of(
+            referring,
+            x => x.Model,
+            (from, reference) => referring.Reached(subject.Catalog, from, reference),
+            subject.Entities.Settings.Naming
+        );
+
+        return key.Problem == KeyProblem.Cycle;
+    }
+
+    private static bool IsOfFile(ProjectEntity entity, CompletionSubject subject) =>
+        entity.Model.NameLocation?.FilePath == subject.Path;
+
+    private static bool Takes(
+        TypePlace place,
+        ModuleAlias alias,
+        WrittenMember? member,
+        IEnumerable<string> accepted,
+        IReadOnlyList<string> scalars,
+        CompletionSubject subject
+    )
+    {
+        var taken = AcceptedTypes.At(place);
+
+        if (alias.Type!.IsCollection)
+        {
+            return taken.TakesCollections && IsCollectionOf(place, alias.Type);
+        }
+
+        if (alias.IsEntity)
+        {
+            return taken.TakesEntities
+                && subject.Entities.Meant(alias.Type.Name, subject.Module) is { } named
+                && MayType(place, named, member, subject);
+        }
+
+        return accepted.Contains(alias.Type.Name) || scalars.Contains(alias.Type.Name);
+    }
+
+    // A parameter is a collection of values only, but for a list of a query, which 'in' reads.
+    private static bool IsCollectionOf(TypePlace place, TypeReference written) =>
+        place switch
+        {
+            TypePlace.Parameter when written.Kind == ReferenceKind.List => AcceptedTypes
+                .At(TypePlace.ListElement)
+                .Values.Contains(written.Name),
+            TypePlace.Parameter or TypePlace.FunctionParameter => ValueCollectionType.Of(written)
+                is not null,
+            _ => true,
+        };
+
+    private static Completion CollectionOf(string name) =>
+        new(name, CompletionKind.Collection)
+        {
+            Detail = "collection",
+            Snippet = name == nameof(ReferenceKind.Map) ? "Map<$1, $2>" : name + "<$1>",
+        };
+}

@@ -22,6 +22,9 @@ internal sealed record AnnotationDefinition(
 )
 {
     public IReadOnlyList<DatabaseName> Databases { get; } = Databases ?? [];
+
+    /// <summary>Whether it is said of one database alone, and so is written with its prefix.</summary>
+    public bool RequiresDatabase { get; init; }
 }
 
 /// <summary>The error of an annotation that is written for a database which has no such thing.</summary>
@@ -77,9 +80,14 @@ internal static class AnnotationCatalog
             IsArgumentRequired: true,
             Databases: [DatabaseName.PostgreSql],
             Refusal: new(DiagnosticDescriptors.SqliteColumnType)
-        ),
+        )
+        {
+            RequiresDatabase = true,
+        },
         new(CSharp, null, IsArgumentRequired: true),
     ];
+
+    public static IReadOnlyList<AnnotationDefinition> Definitions => All;
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>
     public static string NameOf(ConstraintKind kind) => All.First(x => x.Constraint == kind).Name;

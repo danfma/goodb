@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -16,6 +19,17 @@ internal sealed record CollectionSyntax(
     bool IsOptional
 )
 {
+    // The word of each collection, which the parser reads by and a completion offers.
+    private static readonly (string Word, ReferenceKind Kind)[] Kinds =
+    [
+        ("Set", ReferenceKind.Set),
+        ("List", ReferenceKind.List),
+        ("Bag", ReferenceKind.Bag),
+        ("Map", ReferenceKind.Map),
+    ];
+
+    public static IEnumerable<string> Words => Kinds.Select(x => x.Word);
+
     /// <summary>The type as written: the one place where a collection in the text becomes a type.</summary>
     public TypeReference ToTypeReference() => new(Element.Text, Kind, Key?.Text);
 
@@ -24,15 +38,18 @@ internal sealed record CollectionSyntax(
         && KindOf(tokens.Current.Text) is not null
         && tokens.Peek.Kind == TokenKind.LeftAngle;
 
-    public static ReferenceKind? KindOf(string word) =>
-        word switch
+    public static ReferenceKind? KindOf(string word)
+    {
+        foreach (var (name, kind) in Kinds)
         {
-            "Set" => ReferenceKind.Set,
-            "List" => ReferenceKind.List,
-            "Bag" => ReferenceKind.Bag,
-            "Map" => ReferenceKind.Map,
-            _ => null,
-        };
+            if (name == word)
+            {
+                return kind;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Reads the collection that <see cref="StartsAt"/> found, or <see langword="null"/> after reporting why there is none,
@@ -42,7 +59,14 @@ internal sealed record CollectionSyntax(
     /// <param name="readsOptional">
     /// Whether a <c>?</c> after a type inside is read, for the caller to refuse in its own words.
     /// </param>
-    public static CollectionSyntax? Read(TokenStream tokens, bool readsOptional = false)
+    /// <param name="place">Where the types inside stand, for a completion.</param>
+    /// <param name="scalars">The scalars declared until there, for a completion.</param>
+    public static CollectionSyntax? Read(
+        TokenStream tokens,
+        bool readsOptional = false,
+        TypePlace place = TypePlace.AliasElement,
+        IEnumerable<ScalarTypeModel>? scalars = null
+    )
     {
         var first = tokens.Advance();
         tokens.Said?.Word(first, NameKind.CollectionType);
@@ -52,7 +76,7 @@ internal sealed record CollectionSyntax(
 
         var key =
             kind == ReferenceKind.Map
-                ? ReadName(tokens, "expected a map key type", readsOptional)
+                ? ReadName(tokens, "expected a map key type", readsOptional, KeyOf(place), scalars)
                 : null;
 
         if (kind == ReferenceKind.Map)
@@ -65,7 +89,10 @@ internal sealed record CollectionSyntax(
             tokens.Expect(TokenKind.Comma, "',' between the map key and value types");
         }
 
-        if (ReadName(tokens, "expected a target entity", readsOptional) is not { } element)
+        if (
+            ReadName(tokens, "expected a target entity", readsOptional, place, scalars)
+            is not { } element
+        )
         {
             return null;
         }
@@ -81,13 +108,37 @@ internal sealed record CollectionSyntax(
         );
     }
 
+    private static TypePlace KeyOf(TypePlace element) =>
+        element switch
+        {
+            TypePlace.MemberElement => TypePlace.MemberKey,
+            TypePlace.FunctionElement => TypePlace.FunctionKey,
+            TypePlace.AliasElement => TypePlace.AliasKey,
+            _ => element,
+        };
+
+    // The type of the elements, where it is written after the key that is asked for.
+    private static string? ElementAfter(TokenStream tokens) =>
+        tokens.Peek.Kind == TokenKind.Comma && tokens.PeekAt(2).Kind == TokenKind.Identifier
+            ? tokens.PeekAt(2).Text
+            : null;
+
     // A name inside of the angle brackets, or null after reporting that there is none.
     private static (Token Name, bool IsOptional)? ReadName(
         TokenStream tokens,
         string expected,
-        bool readsOptional
+        bool readsOptional,
+        TypePlace place,
+        IEnumerable<ScalarTypeModel>? scalars
     )
     {
+        if (tokens.IsAtCursor)
+        {
+            tokens.Asked?.Takes(
+                new ExpectedType(place, [.. scalars ?? []]) { Element = ElementAfter(tokens) }
+            );
+        }
+
         if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
             tokens.Error(expected);

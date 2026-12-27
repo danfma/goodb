@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -30,7 +31,8 @@ internal sealed class ExpressionParser(
     NamesInScope? names = null,
     int nesting = 0,
     ParserNames? said = null,
-    string checkedBy = "'@check'"
+    string checkedBy = "'@check'",
+    AskedCursor? cursor = null
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -281,6 +283,11 @@ internal sealed class ExpressionParser(
             Position++;
         }
 
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            cursor?.Takes(new ExpectedWords(negated ? ["null"] : ["null", "not"]));
+        }
+
         if (!IsWord("null"))
         {
             return Fail(Current, "'is' is followed by 'null' or 'not null'");
@@ -324,6 +331,11 @@ internal sealed class ExpressionParser(
         )
         {
             return ParseMembershipOfMember(operand, location, negated);
+        }
+
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            return ParsePrimary();
         }
 
         // A 'check' takes no parameter; in a unit, a name alone after 'in' can only be one.
@@ -528,7 +540,10 @@ internal sealed class ExpressionParser(
         Position++;
         var isParameter = parameterNames.Contains(Current.Text);
 
-        if (isParameter || Current.Kind is not (TokenKind.LeftParen or TokenKind.Identifier))
+        if (
+            isParameter
+            || Current.Kind is not (TokenKind.LeftParen or TokenKind.Identifier or TokenKind.Cursor)
+        )
         {
             var suggestion = isParameter
                 ? $"'{Current.Text} == false' inside a condition that reads a member"
@@ -566,7 +581,7 @@ internal sealed class ExpressionParser(
             || Current.Kind == TokenKind.LeftBracket
             || (
                 Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
-                && Next.Kind == TokenKind.Identifier
+                && Next.Kind is TokenKind.Identifier or TokenKind.Cursor
             )
         );
 
@@ -599,6 +614,12 @@ internal sealed class ExpressionParser(
 
         var isConditional = Current.Kind == TokenKind.QuestionDot;
         Position++; // '.' or '?.'
+
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            return ExpectMember(value);
+        }
+
         var member = new NameSegment(Current.Text, Take(), isConditional);
 
         if (Current.Kind == TokenKind.LeftParen)
@@ -668,7 +689,7 @@ internal sealed class ExpressionParser(
         said?.Word(method.Location, method.Text, NameKind.Method);
         Position++; // '('
 
-        return ParseArguments() is { } arguments
+        return ParseArguments(receiver) is { } arguments
             ? new CallExpression(
                 receiver,
                 method.Text,
@@ -684,7 +705,7 @@ internal sealed class ExpressionParser(
     private bool StartsLambda() =>
         Current.Kind == TokenKind.Identifier && Next.Kind == TokenKind.FatArrow;
 
-    private Expression? ParseLambda()
+    private Expression? ParseLambda(Expression? over)
     {
         var name = Current;
         var taken = parameterNames.Contains(name.Text)
@@ -708,7 +729,7 @@ internal sealed class ExpressionParser(
         }
 
         var mark = names?.Mark ?? 0;
-        names?.Introduce(new ScopedName(name.Text, NameOrigin.Lambda));
+        names?.Introduce(new ScopedName(name.Text, NameOrigin.Lambda) { Over = over });
         var body = ParseChoice();
         names?.ForgetSince(mark);
 
@@ -744,6 +765,8 @@ internal sealed class ExpressionParser(
                 );
             case TokenKind.Identifier:
                 return ParseWordOrName();
+            case TokenKind.Cursor:
+                return ExpectValue();
             case TokenKind.Dot:
                 return Removed(
                     "leading-dot members ('.field') were removed; use alias-qualified members like 'u.field'"
@@ -829,6 +852,11 @@ internal sealed class ExpressionParser(
         var library = Current;
         Position += 2; // the library and '::'
 
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            cursor?.Takes(new ExpectedFunction(library.Text));
+        }
+
         if (Current.Kind != TokenKind.Identifier)
         {
             return Fail(Current, "expected a function name after '::'");
@@ -886,7 +914,7 @@ internal sealed class ExpressionParser(
         said?.Function(library, name);
         Position++;
 
-        if (ParseArguments() is not { } arguments)
+        if (ParseArguments(over: null) is not { } arguments)
         {
             return null;
         }
@@ -902,13 +930,13 @@ internal sealed class ExpressionParser(
     }
 
     // What stands between '(' and ')', past the latter; null after reporting why it cannot be read.
-    private List<Expression>? ParseArguments()
+    private List<Expression>? ParseArguments(Expression? over)
     {
         var arguments = new List<Expression>();
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            var argument = Nested(StartsLambda() ? ParseLambda : ParseChoice);
+            var argument = StartsLambda() ? NestedLambda(over) : Nested(ParseChoice);
 
             if (argument is null)
             {
@@ -1053,6 +1081,16 @@ internal sealed class ExpressionParser(
             var isConditional = Current.Kind == TokenKind.QuestionDot;
             Position++;
 
+            if (Current.Kind == TokenKind.Cursor)
+            {
+                return ExpectMember(
+                    new NameExpression(
+                        new EquatableArray<NameSegment>([.. segments]),
+                        TokenLocation.Between(filePath, first, last)
+                    )
+                );
+            }
+
             if (Current.Kind != TokenKind.Identifier)
             {
                 return Fail(Current, "expected a member name after '.'");
@@ -1078,6 +1116,42 @@ internal sealed class ExpressionParser(
             TokenLocation.Between(filePath, first, last)
         );
     }
+
+    private Expression? ExpectValue()
+    {
+        // What a check names is asked of the annotation that holds it.
+        if (inCheck)
+        {
+            return Fail(Current, "expected a member, a parameter or a literal");
+        }
+
+        var opensQuery = Position > 0 && tokens[Position - 1].Kind == TokenKind.LeftParen;
+
+        cursor?.Takes(
+            new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
+        );
+
+        return Fail(Current, "expected a member, a parameter or a literal");
+    }
+
+    private Expression? ExpectMember(Expression receiver)
+    {
+        if (!inCheck)
+        {
+            cursor?.Takes(new ExpectedMember(cursor.CurrentScope, receiver));
+        }
+
+        return Fail(Current, "expected a member name after '.'");
+    }
+
+    // Only a completion reads what the method of a lambda is called on, and a build makes no closure for it.
+    private Expression? NestedLambda(Expression? over) =>
+        cursor is null ? Nested(ParseLambdaAlone) : NestedLambdaOver(over);
+
+    private Expression? ParseLambdaAlone() => ParseLambda(over: null);
+
+    // Apart, so that only a lambda allocates what captures the receiver.
+    private Expression? NestedLambdaOver(Expression? over) => Nested(() => ParseLambda(over));
 
     // What is nested too deeply is left unread.
     private Expression? Nested(System.Func<Expression?> parse)

@@ -39,4 +39,19 @@ internal sealed record Annotation(
 
     /// <summary>The text of a <c>@check</c> with <c>language: "sql"</c> (061), with its escapes read.</summary>
     public string? Sql { get; init; }
+
+    /// <summary>What of it a completion is asked for.</summary>
+    public AnnotationCursor Cursor { get; init; }
+
+    /// <summary>The word before the <c>::</c> of the one whose name is asked for.</summary>
+    public string? DatabaseWritten { get; init; }
+}
+
+/// <summary>Where in an annotation a completion is asked for.</summary>
+internal enum AnnotationCursor
+{
+    None,
+    Name,
+    DatabaseName,
+    Argument,
 }

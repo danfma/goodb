@@ -91,7 +91,7 @@ internal static class CollectionOptions
     {
         var location = tokens.LocationOf(tokens.Current);
         var hasParentheses = tokens.Current.Kind == TokenKind.LeftParen;
-        var written = hasParentheses ? CollectionOptionsReader.Read(tokens, element) : [];
+        var written = hasParentheses ? CollectionOptionsReader.Read(tokens, element, kind) : [];
 
         if (written is null)
         {
@@ -156,6 +156,10 @@ internal static class CollectionOptions
             }
         }
     }
+
+    /// <summary>The options that <paramref name="kind"/> takes.</summary>
+    public static IEnumerable<string> NamesOf(ReferenceKind kind) =>
+        All.Where(x => x.IsOf(kind)).Select(x => x.Name);
 
     /// <summary>Whether <paramref name="kind"/> takes the option <paramref name="name"/>.</summary>
     public static bool Takes(ReferenceKind kind, string name) =>

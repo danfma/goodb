@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
@@ -20,8 +21,19 @@ internal static class DeclarationAnnotations
         var declared = new DeclaredAnnotations(constraints) { Policies = policies };
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
+        if (tokens.Asked is not null)
+        {
+            ExpectAt(tokens, annotations, target);
+        }
+
         foreach (var annotation in annotations)
         {
+            // One whose name is still being asked for declares nothing.
+            if (annotation.Cursor is AnnotationCursor.Name or AnnotationCursor.DatabaseName)
+            {
+                continue;
+            }
+
             if (Admit(tokens, annotation, target, seen) is not { } definition)
             {
                 continue;
@@ -135,6 +147,88 @@ internal static class DeclarationAnnotations
         }
 
         return new DeclaredCSharpType(type, converter);
+    }
+
+    /// <summary>
+    /// Whether an annotation may be written over <paramref name="target"/> beside those that it has.
+    /// </summary>
+    public static bool Offers(
+        AnnotationDefinition definition,
+        AnnotationTarget target,
+        IReadOnlyCollection<string> written
+    ) =>
+        !(IsOfOneValue(definition) && target.Kind == DeclarationKind.ValueCollection)
+        && AnnotationPlacement.Refusal(definition, Unwritten(definition, target), target) is null
+        && (MayRepeat(definition, target) || !written.Contains(definition.Name));
+
+    /// <summary>Whether the annotation says nothing without arguments where it stands.</summary>
+    public static bool NeedsArguments(AnnotationDefinition definition, AnnotationTarget target) =>
+        (target.IsEntity && definition.Constraint is not null)
+        // Its expression is what it says.
+        || definition.Constraint == ConstraintKind.Check
+        || AnnotationArguments.Fault(definition, Unwritten(definition, target, []), target)
+            is not null;
+
+    // The annotation as it would be written there: over an entity, a key names its members.
+    private static Annotation Unwritten(AnnotationDefinition definition, AnnotationTarget target) =>
+        Unwritten(
+            definition,
+            target,
+            target.IsEntity ? [new AnnotationArgument(null, "member", TokenKind.Identifier)] : []
+        );
+
+    private static Annotation Unwritten(
+        AnnotationDefinition definition,
+        AnnotationTarget target,
+        AnnotationArgument[] arguments
+    ) =>
+        new(
+            definition.Name,
+            new EquatableArray<AnnotationArgument>(arguments),
+            Check: null,
+            "@" + definition.Name,
+            default!,
+            EndsInComma: false,
+            IsMalformed: false
+        );
+
+    /// <summary>What is expected between the parentheses of <paramref name="annotation"/>.</summary>
+    public static ExpectedMemberName ArgumentOf(Annotation annotation, string entity)
+    {
+        var definition = AnnotationCatalog.Find(annotation.Name);
+
+        return new ExpectedMemberName(entity)
+        {
+            ArgumentName = definition is null
+                ? null
+                : AnnotationArguments.NamedArgumentOf(definition),
+            IsDefaultValue = definition?.Name == AnnotationCatalog.Default,
+        };
+    }
+
+    // What is asked of the annotations is answered by what they annotate.
+    private static void ExpectAt(
+        TokenStream tokens,
+        IReadOnlyList<Annotation> annotations,
+        AnnotationTarget target
+    )
+    {
+        var asked = annotations.FirstOrDefault(x => x.Cursor != AnnotationCursor.None);
+
+        if (asked is null)
+        {
+            return;
+        }
+
+        tokens.Asked?.Takes(
+            asked.Cursor == AnnotationCursor.Argument
+                ? ArgumentOf(asked, target.Entity ?? target.Name)
+                : new ExpectedAnnotation(
+                    target,
+                    [.. annotations.Where(x => x != asked).Select(x => x.Name)],
+                    asked.DatabaseWritten
+                )
+        );
     }
 
     // Said here for a module; the names of an entity and its members are judged with its table.

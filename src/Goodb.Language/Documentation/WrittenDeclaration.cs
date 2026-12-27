@@ -7,7 +7,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Hovers;
+namespace Goodb.SourceGeneration.Documentation;
 
 /// <summary>A declaration as its file writes it.</summary>
 /// <param name="Text">The text, without the indentation of its first line.</param>
@@ -22,9 +22,15 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         LocationInfo name,
         string text,
         NamingConvention convention
+    ) => In(name.FilePath, text, convention)(name);
+
+    /// <summary>The declarations of one file, which is read once however many of them are asked for.</summary>
+    public static System.Func<LocationInfo, WrittenDeclaration?> In(
+        string path,
+        string text,
+        NamingConvention convention
     )
     {
-        var path = name.FilePath;
         var index = new NameIndex(keepsDeclarations: true);
         index.Read(path, text);
 
@@ -32,18 +38,25 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         var names = ProjectNames.Resolve([file]).Of(path);
         var said = new ParserNames(index, path, file.ModuleName);
         SchemaReader.ReadBesideUnits(path, text, convention, names, said);
+        var readsUnits = false;
 
-        // The units, which cost the most to read, only for what the schema side does not declare.
-        if (index.DeclarationOf(name) is null)
+        return name =>
         {
-            UnitParser.Parse(path, text, names.Module, said);
-        }
+            // The units, which cost the most to read, only for what the schema side does not declare.
+            if (!readsUnits && index.DeclarationOf(name) is null)
+            {
+                UnitParser.Parse(path, text, names.Module, said);
+                readsUnits = true;
+            }
 
-        if (index.DeclarationOf(name) is not { } span || span.End > text.Length)
-        {
-            return null;
-        }
+            return index.DeclarationOf(name) is { } span && span.End <= text.Length
+                ? At(text, span)
+                : null;
+        };
+    }
 
+    private static WrittenDeclaration At(string text, TextSpan span)
+    {
         var lineStart = LineStartBefore(text, span.Start);
         var indentation = text.Substring(lineStart, span.Start - lineStart);
         var isAlone = string.IsNullOrWhiteSpace(indentation);

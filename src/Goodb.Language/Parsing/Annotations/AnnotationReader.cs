@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -14,6 +15,13 @@ internal static class AnnotationReader
         while (StartsAnnotation(tokens.Current))
         {
             var at = tokens.Advance();
+
+            if (at.Kind == TokenKind.Cursor)
+            {
+                annotations.Add(ReadAsked(tokens, at, AnnotationCursor.Name));
+
+                continue;
+            }
 
             // '@name' is one token; '@' alone has no name, whatever comes after it.
             if (at.Kind == TokenKind.Parameter)
@@ -75,6 +83,16 @@ internal static class AnnotationReader
         if (!tokens.Accept(TokenKind.DoubleColon))
         {
             return ReadOne(tokens, at, first);
+        }
+
+        if (tokens.IsAtCursor)
+        {
+            var asked = ReadAsked(tokens, tokens.Advance(), AnnotationCursor.DatabaseName);
+
+            return asked with
+            {
+                DatabaseWritten = first.Text,
+            };
         }
 
         // What stands on the next line is another declaration: the name is still being written.
@@ -195,7 +213,30 @@ internal static class AnnotationReader
     }
 
     public static bool StartsAnnotation(Token token) =>
-        token.Kind == TokenKind.Parameter || token is { Kind: TokenKind.Unknown, Text: "@" };
+        token.Kind == TokenKind.Parameter
+        || token is { Kind: TokenKind.Unknown or TokenKind.Cursor, Text: "@" };
+
+    // The annotation whose name is asked for: what is written after that name is read past.
+    private static Annotation ReadAsked(TokenStream tokens, Token at, AnnotationCursor cursor)
+    {
+        if (tokens.Accept(TokenKind.LeftParen))
+        {
+            tokens.SkipPastClosingParenthesis(tokens.Position);
+        }
+
+        return new Annotation(
+            string.Empty,
+            new EquatableArray<AnnotationArgument>([]),
+            Check: null,
+            "@",
+            tokens.LocationOf(at),
+            EndsInComma: false,
+            IsMalformed: true
+        )
+        {
+            Cursor = cursor,
+        };
+    }
 
     private static bool NamesAnnotation(TokenStream tokens) =>
         tokens.Current.Kind == TokenKind.Identifier
@@ -269,7 +310,13 @@ internal static class AnnotationReader
             tokens.LocationOf(name),
             endsInComma,
             isMalformed
-        );
+        )
+        {
+            Cursor =
+                hasParentheses && tokens.HasCursorSince(opened)
+                    ? AnnotationCursor.Argument
+                    : AnnotationCursor.None,
+        };
 
         return condition.Text is { } text && !isMalformed
             ? CheckConditionReader.WithText(tokens, annotation, text, condition)

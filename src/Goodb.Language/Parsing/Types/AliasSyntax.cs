@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -76,6 +77,11 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
             var type = collection.ToTypeReference();
 
             return (type, collection.IsOptional | tokens.Accept(TokenKind.Question));
+        }
+
+        if (tokens.IsAtCursor)
+        {
+            tokens.Asked?.Takes(new ExpectedType(TypePlace.AliasType, []));
         }
 
         if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())

@@ -1,4 +1,5 @@
 using Goodb.LanguageServer.Documents;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Projects;
@@ -11,16 +12,19 @@ namespace Goodb.LanguageServer.Workspaces;
 /// <param name="Project">What is known of the project; <see langword="null"/> when the library failed over it.</param>
 /// <param name="Names">What the names of the files of the project name; empty when the library failed over it.</param>
 /// <param name="Files">The files of the project as they were read, by the path that the library was given them by.</param>
-/// <param name="Naming">The naming convention of the project.</param>
+/// <param name="Settings">What the build says of the project.</param>
 internal sealed record AnalyzedSource(
     Document Document,
     string Path,
     CheckedProject? Project,
     NameIndex Names,
     IReadOnlyDictionary<string, Document> Files,
-    NamingConvention Naming
+    ProjectSettings Settings
 )
 {
+    /// <summary>The naming convention of the project.</summary>
+    public NamingConvention Naming => Settings.Naming;
+
     /// <summary>The name written at a place of the document.</summary>
     public Name? NameAt(TextPosition position, PositionEncoding encoding) =>
         Names.At(Path, Document.Text.OffsetOf(position, encoding));

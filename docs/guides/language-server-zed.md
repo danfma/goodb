@@ -3,7 +3,7 @@
 It shows the diagnostics of the build in `.goql` files and migrations while they are written. In `.goql` files it also
 colors the names by what they are, goes to the declaration of a name (**editor: go to definition**) and shows what
 there is to know of it under the cursor (**editor: hover**): the declaration, the column of a member, the type of a
-`let`, the C# signature of a query or mutation.
+`let`, the C# signature of a query or mutation. It also [completes](#completion) what you write there.
 
 Nothing of it is published yet, so both the server and the extension come from a clone of the repository.
 
@@ -60,6 +60,19 @@ entity User {
 
 `Nobody` is underlined with the message of the build. When nothing happens, **zed: open language server logs** shows
 what the server wrote, and the status bar why it did not start.
+
+## Completion
+
+While a `.goql` file is written, also while it does not parse, Zed offers what may stand at the cursor: declarations,
+types, annotations, entities, the members of a row, the names in scope, the clauses that may follow, the members that a
+shape, a `set` or an `insert` does not have yet. In a comment or a string there is nothing to offer, and migrations have
+no completion yet.
+
+The list opens as you type, and after `.`, `@` and `:`. **ctrl-space** asks for it (**editor: show completions**). On
+macOS that shortcut may be held by the system, which changes the input source with it: turn it off in **System Settings →
+Keyboard → Keyboard Shortcuts → Input Sources**, or bind **editor: show completions** to another key in Zed.
+
+After `insert Order o`, the first item is a body with every member that the entity requires, with a stop at each value.
 
 ## What it does not read
 

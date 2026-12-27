@@ -511,7 +511,7 @@ internal static class SchemaValidator
         );
 
     // Type applicability of a constraint kind to a member's GoodbQL value type.
-    private static bool AppliesTo(ConstraintKind kind, GoodbType type) =>
+    internal static bool AppliesTo(ConstraintKind kind, GoodbType type) =>
         kind switch
         {
             ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length =>

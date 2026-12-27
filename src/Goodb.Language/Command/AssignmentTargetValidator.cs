@@ -30,6 +30,9 @@ internal sealed class AssignmentTargetValidator(
             && AssignedValueValidator.TypeOf(x.Column, root, entities) is null
         );
 
+    /// <summary>Whether an assignment may write the key of <paramref name="reference"/>.</summary>
+    public static bool IsSingle(ReferenceModel reference) => reference.Kind == ReferenceKind.Ref;
+
     // FR-020/021: the target may be a value member or a single reference ('alias.ref = expr' writes its key).
     private IEnumerable<DiagnosticInfo> OfAssignment(Assignment assignment)
     {
@@ -79,7 +82,7 @@ internal sealed class AssignmentTargetValidator(
     }
 
     private bool IsSingleReference(string name) =>
-        _entity.References.Any(x => x.Kind == ReferenceKind.Ref && x.Name == name);
+        _entity.References.Any(x => x.Name == name && IsSingle(x));
 
     private bool IsValueCollection(string name) =>
         _entity.Properties.Any(x => x.Name == name && x.IsValueCollection);
