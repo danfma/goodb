@@ -14,8 +14,8 @@ library-originated warnings — the repository's AOT smoke publish is the gate).
 - An explicit `SQLitePCL.Batteries_V2.Init()` at provider initialization (mirrors the Npgsql-slim
   discipline), so nothing relies on runtime reflection.
 
-> A non-AOT provider (e.g. a future NMemory adapter) would ship as a separate opt-in package; its cost
-> never leaks into the core or this provider.
+> A non-AOT provider would ship as a separate opt-in package; its cost never leaks into the core or this provider.
+> An NMemory adapter was considered and is not planned: NMemory has no SQL, and what imitates PostgreSQL is not PostgreSQL.
 
 ## Usage
 

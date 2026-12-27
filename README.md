@@ -26,7 +26,9 @@ Status highlights:
 - Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers.
 - Implemented: `.goml` migrations (create, apply, status, script, rebase, baseline) on PostgreSQL and SQLite.
 - Planned: grouping, spatial types, publishing the NuGet packages.
-- Deferred: NMemory provider support as a future, opt-in, non-AOT provider.
+- Not planned: an NMemory provider. It was considered: NMemory has no SQL, so Goodb's SQL would not run on it, and what
+  imitates PostgreSQL is not PostgreSQL. PostgreSQL is the focus and SQLite stays first class; to test, see
+  [testing](docs/guides/testing.md).
 
 See [docs/status.md](docs/status.md) for the detailed capability matrix.
 
@@ -164,6 +166,9 @@ Then correct the links of the other pages of `docs/pt/` to it; the build names t
 - [Queries and mutations guide](docs/guides/queries-and-mutations.md)
 - [Sessions and transactions](docs/guides/sessions-and-transactions.md)
 - [Multi-tenancy](docs/guides/multi-tenancy.md)
+- [Testing against a real PostgreSQL](docs/guides/testing.md): one database for each test, from a template. Run the
+  application under test as a role that is no superuser, has no `BYPASSRLS` and owns no table: the others pass over
+  every policy.
 - [Migrations](docs/guides/migrations.md)
 - [Naming and generated code](docs/guides/naming-and-generated-code.md)
 - [Architecture](docs/architecture.md)

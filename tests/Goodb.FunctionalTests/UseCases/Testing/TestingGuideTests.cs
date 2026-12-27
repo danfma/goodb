@@ -1,0 +1,39 @@
+using System.Runtime.CompilerServices;
+
+namespace Goodb.FunctionalTests.UseCases.Testing;
+
+/// <summary>A reader copies these from the guide: what it shows is what the tests here run.</summary>
+public class TestingGuideTests
+{
+    [Test]
+    [Arguments("cs", "Infra/TestDatabases.cs")]
+    [Arguments("goql", "Domain/notebook.goql")]
+    public async Task The_guide_shows_the_file_that_the_tests_run(string language, string file)
+    {
+        var guide = Read("../../docs/guides/testing.md");
+
+        // The namespace is the reader's own.
+        var shown = WithoutNamespace(Read(file));
+
+        await Assert.That(BlocksOf(guide, language).Select(WithoutNamespace)).Contains(shown);
+    }
+
+    private static IEnumerable<string> BlocksOf(string guide, string language) =>
+        guide
+            .Split($"```{language}\n")
+            .Skip(1)
+            .Select(x => x[..x.IndexOf("```", StringComparison.Ordinal)]);
+
+    private static string WithoutNamespace(string code) =>
+        string.Join(
+            '\n',
+            code.Split('\n').Where(x => !x.StartsWith("namespace ", StringComparison.Ordinal))
+        );
+
+    private static string Read(string file, [CallerFilePath] string thisFile = "")
+    {
+        var project = Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..");
+
+        return File.ReadAllText(Path.Combine(project, file)).ReplaceLineEndings("\n");
+    }
+}

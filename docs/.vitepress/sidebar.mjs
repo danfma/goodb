@@ -24,6 +24,7 @@ const GROUPS = [
       { page: 'guides/multi-tenancy', title: 'Multi-tenancy', pt: 'Multi-tenancy' },
       { page: 'guides/migrations', pt: 'Migrations' },
       { page: 'guides/existing-databases', pt: 'Bancos de dados existentes' },
+      { page: 'guides/testing', pt: 'Testes' },
       { page: 'guides/language-server-zed', pt: 'Language server no Zed' },
     ],
   },

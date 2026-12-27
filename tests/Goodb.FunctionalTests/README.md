@@ -30,7 +30,8 @@ dotnet test tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj --treenode-
 ```text
 Domain/      GoodbQL (.goql)      for the modules + user-owned records
              → generated namespaces Goodb.FunctionalTests.Domain.Todo / .Scheduling
-Infra/       one shared PostgreSQL Testcontainers fixture → namespace ...Infra
+Infra/       one shared PostgreSQL Testcontainers fixture, and the class of the testing guide that gives a database to
+             each test → namespace ...Infra
 UseCases/
   Todo/        the [Test] demonstrations for the Todo domain        → ...UseCases.Todo
   Scheduling/  the [Test] demonstrations for the Scheduling domain  → ...UseCases.Scheduling
@@ -40,7 +41,8 @@ UseCases/
 scheduling module fills through `into`.
 
 Each domain is a separate GoodbQL **module** (its own DB schema), so both apply to one database
-without table collisions. `Infra/PostgresFixture` starts the container once for the whole assembly.
+without table collisions. `Infra/PostgresFixture` starts the container once for the whole assembly. The `notebook` module,
+with its policy, is used by `UseCases/Testing`, each test of which takes a database of its own.
 
 ## What it demonstrates
 
@@ -56,6 +58,7 @@ without table collisions. `Infra/PostgresFixture` starts the container once for 
 | Multi-member unique + entity-level check (enforced) | `UseCases/Scheduling/ConstraintUseCases` |
 | To-one shape + to-many shapes (backlink) | `UseCases/Scheduling/ShapedReadUseCases` |
 | Projection into a user record (`into`) + mutation-level `with` value flow | `UseCases/Scheduling/ProjectionUseCases` |
+| A database for each test from a template, a policy with the role of the application, a transaction for each test ([guide](../../docs/guides/testing.md)) | `Infra/TestDatabases`, `UseCases/Testing` |
 
 > Note: query-level `with`/CTEs and nested-in-nested collection shapes are not in the current
 > generator grammar; `with` is demonstrated in the mutation form and to-many shapes are single-level.

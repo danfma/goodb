@@ -55,6 +55,8 @@ public static class PostgresFixture
             await _factory.DisposeAsync();
         }
 
+        // Before the server that they are in goes.
+        await TestServer.StopAsync();
         await PostgresServer.StopAsync();
     }
 

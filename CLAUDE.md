@@ -237,7 +237,8 @@ rendered at build time) and adds the **SQLite** provider (`Goodb.Provider.Sqlite
 AOT-clean via `Microsoft.Data.Sqlite.Core` + `bundle_e_sqlite3` + explicit
 `Batteries_V2.Init()`). Generated code selects the SQL variant by `session.Dialect`
 (`enum DialectId { PostgreSql, Sqlite }`) — a branch over const strings, no runtime
-SQL compilation; PG output stays byte-identical. NMemory is deferred. Cross-provider
+SQL compilation; PG output stays byte-identical. NMemory was considered and is not planned (it has no SQL, and what
+imitates PostgreSQL is not PostgreSQL). Cross-provider
 parity proven by one parameterized conformance suite (PG via Testcontainers + SQLite
 in-memory). The predecessor plans below remain the completed-feature background:
 `specs/003-linq-dql-grammar/plan.md` — done + green: the cutover (LINQ grammar) and

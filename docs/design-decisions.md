@@ -54,9 +54,9 @@ Rationale: Generated code is a surface developers may inspect. Raw string litera
 ## PostgreSQL First, One SQL Text Per Dialect
 
 PostgreSQL is the primary reference provider. SQLite runs the same units, through a dialect of its own whose SQL is also
-rendered at build time. NMemory is deferred as future non-AOT work.
+rendered at build time. An NMemory provider was considered and is not planned.
 
-Rationale: PostgreSQL gives a strong real-provider reference. SQLite exercises provider abstraction without Docker and stays AOT-friendly. NMemory has a different execution model and should not leak non-AOT tradeoffs into the core.
+Rationale: PostgreSQL gives a strong real-provider reference. SQLite exercises provider abstraction without Docker and stays AOT-friendly. NMemory has no SQL, so none of what Goodb renders would run on it, and what imitates PostgreSQL is not PostgreSQL: a test that passes on an imitation says little about production, and [a real server is cheap enough to test on](guides/testing.md).
 
 ## Constitution Principles
 

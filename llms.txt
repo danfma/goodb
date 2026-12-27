@@ -9,6 +9,7 @@
 - **Flat entities, static result shapes**: a generated entity holds only its value columns and foreign-key IDs (`<Ref>Id`), never navigation objects or collections. A query returns full entities or distinct immutable projection/shape types — never partially-populated entities.
 - **Stateless `ISession`**: caches no entities, holds no identity map, and begins no transaction on open. Every read (including `GetAsync`) hits the database; outside a transaction, each unit commits on its own.
 - **Pre-release**: NuGet packages are not published yet; projects consume packages packed from source into a local feed.
+- **Tests**: run them on a real PostgreSQL, one database for each test copied from a template ([testing guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/testing.md)). **Run the application under test as a role that is no superuser, has no `BYPASSRLS` and owns no table**: the others pass over every policy, silently in SQL that is not Goodb's, and SQLite has no policies at all.
 
 ## Project Setup
 
@@ -406,7 +407,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 
 - **Planned**: `group by` (`ORM140`), spatial types (`Goodb.Spatial.PostgreSql` is empty).
 - **Partial**: NuGet packages are built and verified, but not published.
-- **Deferred**: non-SQL in-memory provider.
+- **Not planned**: a non-SQL in-memory provider (NMemory was considered: it has no SQL, and what imitates PostgreSQL is not PostgreSQL).
 - **Current limits**: no `enum` type in GoodbQL; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row or condition in `on conflict ... update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no `on delete` choice on FKs (`NO ACTION`); no operator classes, expression indexes, `nulls first`/`last`, or `CREATE INDEX CONCURRENTLY` in indexes; no optional value collections, no many-to-many through `table:`, no `Set` of a `record`, no `map[key]` read of a collection with `table:`; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover, and completion in `.goql` files; no completion in `.goml` migrations).
 
 ## Guides
@@ -414,6 +415,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 - [Getting started](https://raw.githubusercontent.com/danfma/goodb/main/docs/getting-started.md): local package packing, `nuget.config`, project setup, first schema/query/mutation, and initial migration.
 - [GoodbQL schema guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/goodbql-schema.md): value types, JSON, `DateTime`/`LocalDateTime`, `Decimal`, annotations, `alias`/`scalar`/`trait`/`abstract entity`, composite and shared-member references, collections, DB functions, and PostgreSQL extensions.
 - [Queries and mutations guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/queries-and-mutations.md): full grammar, expressions, SQLite vs PostgreSQL differences, `when`, shapes, `into`, `let`, `join`, aggregates, value collections, `on conflict`, `with`, `returning`, `group`, and diagnostics.
+- [Testing](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/testing.md): the role that policies hold, a tuned PostgreSQL in Docker, a database for each test from a template, a transaction for each test, CI, Testcontainers and SQLite.
 - [Sessions and transactions](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/sessions-and-transactions.md): Npgsql data sources, explicit and joined transactions, concurrency/single-call rules, disposal, error recovery, and SQLite locking.
 - [Migrations](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/migrations.md): `.goml` workflow, all `goodb migration` commands, `sql` blocks, data statements, extensions, rebasing branches, and CI checks.
 - [Existing databases](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/existing-databases.md): `@table`, `@column`, `@schema`, `baseline`, and SQLite storage formats.

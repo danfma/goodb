@@ -71,7 +71,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written and, in `.goql` files, the colors of the names, go to definition and hover; nothing else yet. Started by the Zed extension. See [the guide](guides/language-server-zed.md). |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
 | NuGet packages | **Partial** | `dotnet pack Goodb.slnx` makes them and CI proves them (`tooling/packaging/verify.sh`). Not published. |
-| NMemory provider | **Deferred** | |
+| NMemory provider | **Not planned** | Considered: it has no SQL, and what imitates PostgreSQL is not PostgreSQL. To test, see [testing](guides/testing.md). |
 
 ## Verification
 

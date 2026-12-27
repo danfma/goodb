@@ -122,7 +122,9 @@ PostgreSQL is the reference provider, and SQLite runs the same units without Doc
 
 - A SQL engine plugs in through a dialect: the generator renders one SQL text per dialect at build time, and the session
   says which of them it takes.
-- A future non-SQL provider such as NMemory would need a separate non-SQL execution strategy and is deferred.
+- A provider without SQL, such as one over NMemory, was considered and is not planned: it would need an execution strategy
+  of its own, and what imitates PostgreSQL is not PostgreSQL. PostgreSQL is the focus, SQLite stays first class, and tests
+  run on [a real PostgreSQL](guides/testing.md).
 
 The goal is that authored GoodbQL remains stable while provider-specific SQL details stay behind provider/dialect boundaries.
 

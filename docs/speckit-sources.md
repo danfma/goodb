@@ -13,7 +13,7 @@ This page maps documentation claims to source artifacts. It is meant to make doc
 | `specs/002-immutable-command-dml/` | Immutable command-driven write direction, reduced mutable change-tracking model, authored write units. |
 | `specs/003-linq-dql-grammar/` | Query/mutation grammar (amended by `016`: `from alias in Entity`, parameters by name), generated method naming, removed forms, `returning`, operator status, `with` design history. |
 | `specs/004-raw-string-sql/` | Generated SQL raw string literal decision and constraints. |
-| `specs/005-sqlite-nmemory-providers/spec.md` | SQLite/dialect direction, NMemory deferral, provider status caveats. |
+| `specs/005-sqlite-nmemory-providers/spec.md` | SQLite/dialect direction, provider status caveats; its NMemory deferral is superseded: NMemory is no longer planned (no SQL, and what imitates PostgreSQL is not PostgreSQL). |
 | `samples/Goodb.Sample.Quickstart/schema/app.goql` | Schema examples. |
 | `samples/Goodb.Sample.Quickstart/schema/app.goql` | Query/mutation examples. |
 | `samples/Goodb.Sample.Quickstart/Program.cs` | Generated C# surface usage and database-optional sample flow. |
