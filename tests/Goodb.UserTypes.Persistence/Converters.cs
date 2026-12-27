@@ -71,3 +71,24 @@ public sealed class UserIdConverter : IDatabaseConverter<UserId, long>
 
     public static long ToDatabase(UserId value) => value.Number;
 }
+
+public sealed class HandleConverter : IDatabaseConverter<Handle, string>
+{
+    public static Handle FromDatabase(string value) => Handle.From(value);
+
+    public static string ToDatabase(Handle value) => value.Value;
+}
+
+public sealed class TokenIdConverter : IDatabaseConverter<TokenId, Guid>
+{
+    public static TokenId FromDatabase(Guid value) => TokenId.From(value);
+
+    public static Guid ToDatabase(TokenId value) => value.Value;
+}
+
+public sealed class DeadlineConverter : IDatabaseConverter<Deadline, DateTime>
+{
+    public static Deadline FromDatabase(DateTime value) => Deadline.From(value);
+
+    public static DateTime ToDatabase(Deadline value) => value.At;
+}

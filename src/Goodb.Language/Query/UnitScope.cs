@@ -1756,11 +1756,16 @@ internal sealed record UnitContext(
         string name,
         bool readsValue,
         ReferenceKeyPart? part = null
-    ) =>
-        new(name, readsValue, part is null ? ConvertedParameter(name) : part.Converted, part)
+    )
+    {
+        var mayBeMissing = Parameters.Any(x => x.Name == name && x.MayBeMissing);
+        var converted = part is null ? ConvertedParameter(name) : part.ConvertedWhere(mayBeMissing);
+
+        return new ParameterInput(name, readsValue, converted, part)
         {
-            MayBeMissing = Parameters.Any(x => x.Name == name && x.MayBeMissing),
+            MayBeMissing = mayBeMissing,
         };
+    }
 
     /// <summary>What a statement binds of a <c>with</c> binding, or of one part of the key that it holds.</summary>
     /// <param name="name">The binding.</param>

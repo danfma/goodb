@@ -53,6 +53,36 @@ public readonly record struct Visit
     public static Visit From(DateTime at) => new(at);
 }
 
+/// <summary>A value type over a text.</summary>
+public readonly record struct Handle
+{
+    private Handle(string value) => Value = value;
+
+    public string Value { get; }
+
+    public static Handle From(string value) => new(value);
+}
+
+/// <summary>A class type over a <c>Uuid</c>.</summary>
+public sealed record TokenId
+{
+    private TokenId(Guid value) => Value = value;
+
+    public Guid Value { get; }
+
+    public static TokenId From(Guid value) => new(value);
+}
+
+/// <summary>A class type over an instant.</summary>
+public sealed record Deadline
+{
+    private Deadline(DateTime at) => At = at;
+
+    public DateTime At { get; }
+
+    public static Deadline From(DateTime at) => new(at);
+}
+
 public enum TicketState
 {
     Open,

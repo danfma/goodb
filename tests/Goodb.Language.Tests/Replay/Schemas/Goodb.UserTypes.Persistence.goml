@@ -75,3 +75,39 @@ entity Folder {
 
 create @unique(folder, title)
 entity Document { id: Long @primary @generated; title: String; folder: Folder; }
+
+create module absence;
+
+create entity Sheet {
+  id: Int @primary;
+  email: String?;
+  handle: String?;
+  member: Uuid?;
+  token: Uuid?;
+  visit: DateTime?;
+  deadline: DateTime?;
+  raw: Bytes?;
+  digest: Bytes?;
+}
+
+create entity Person { id: Uuid @primary; }
+
+create entity Visitor { id: Int @primary; person: Person?; }
+
+create @primary(owner, at, number)
+entity Slot { owner: Uuid; at: DateTime; number: Int; }
+
+create @primary(holder, due, code)
+entity Seat { holder: Uuid; due: DateTime; code: String; }
+
+create entity Booking {
+  id: Int @primary;
+  owner: Uuid;
+  at: DateTime;
+  holder: Uuid;
+  due: DateTime;
+  slot: Slot(owner: owner, at: at)?;
+  seat: Seat(holder: holder, due: due)?;
+  spare: Slot?;
+  spare_seat: Seat?;
+}

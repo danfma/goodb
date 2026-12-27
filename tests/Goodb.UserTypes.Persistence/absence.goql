@@ -1,0 +1,212 @@
+# Features 052, 045 and 054: a missing value written and read where the members have types of the user and Bytes. A
+# struct and a class of each of String, Uuid and DateTime: the converter is never given a missing value.
+module absence;
+
+scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
+scalar Handle extending String @csharp("Goodb.UserTypes.Domain.Handle", converter: "Goodb.UserTypes.Persistence.HandleConverter");
+scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
+scalar TokenId extending Uuid @csharp("Goodb.UserTypes.Domain.TokenId", converter: "Goodb.UserTypes.Persistence.TokenIdConverter");
+scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter");
+scalar Deadline extending DateTime @csharp("Goodb.UserTypes.Domain.Deadline", converter: "Goodb.UserTypes.Persistence.DeadlineConverter");
+scalar Digest extending Bytes @csharp("Goodb.UserTypes.Domain.Digest", converter: "Goodb.UserTypes.Persistence.DigestConverter");
+
+entity Sheet {
+  id: Int @primary;
+  email: Email?;
+  handle: Handle?;
+  member: MemberId?;
+  token: TokenId?;
+  visit: Visit?;
+  deadline: Deadline?;
+  raw: Bytes?;
+  digest: Digest?;
+}
+
+entity Person { id: TokenId @primary; }
+
+entity Visitor {
+  id: Int @primary;
+  person: Person?;
+}
+
+# The parts that a booking shares are in these keys, so the generated method compares them.
+@primary(owner, at, number)
+entity Slot {
+  owner: MemberId;
+  at: Visit;
+  number: Int;
+}
+
+@primary(holder, due, code)
+entity Seat {
+  holder: TokenId;
+  due: Deadline;
+  code: Email;
+}
+
+entity Booking {
+  id: Int @primary;
+  owner: MemberId;
+  at: Visit;
+  holder: TokenId;
+  due: Deadline;
+  slot: Slot(owner: owner, at: at)?;
+  seat: Seat(holder: holder, due: due)?;
+  spare: Slot?;
+  spare_seat: Seat?;
+}
+
+mutation add_sheet(
+  id: Int, email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?, deadline: Deadline?,
+  raw: Bytes?, digest: Digest?
+) {
+  insert Sheet s {
+    s.id = id s.email = email s.handle = handle s.member = member s.token = token s.visit = visit
+    s.deadline = deadline s.raw = raw s.digest = digest
+  } returning s
+}
+
+mutation set_sheet(
+  id: Int, email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?, deadline: Deadline?,
+  raw: Bytes?, digest: Digest?
+) {
+  update Sheet s where s.id == id
+  set {
+    s.email = email s.handle = handle s.member = member s.token = token s.visit = visit s.deadline = deadline
+    s.raw = raw s.digest = digest
+  }
+  returning s
+}
+
+mutation clear_sheet(id: Int) {
+  update Sheet s where s.id == id
+  set {
+    s.email = null s.handle = null s.member = null s.token = null s.visit = null s.deadline = null s.raw = null
+    s.digest = null
+  }
+  returning s
+}
+
+mutation add_empty_sheet(id: Int) {
+  insert Sheet s {
+    s.id = id s.email = null s.handle = null s.member = null s.token = null s.visit = null s.deadline = null
+    s.raw = null s.digest = null
+  } returning s
+}
+
+mutation upsert_sheet(
+  id: Int, email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?, deadline: Deadline?,
+  raw: Bytes?, digest: Digest?
+) {
+  insert Sheet s { s.id = id }
+  on conflict (s.id) update {
+    s.email = email s.handle = handle s.member = member s.token = token s.visit = visit s.deadline = deadline
+    s.raw = raw s.digest = digest
+  }
+}
+
+mutation upsert_empty_sheet(id: Int) {
+  insert Sheet s { s.id = id }
+  on conflict (s.id) update {
+    s.email = null s.handle = null s.member = null s.token = null s.visit = null s.deadline = null s.raw = null
+    s.digest = null
+  }
+}
+
+# What stands for a missing value is the stored one.
+mutation fill_sheet(
+  id: Int, email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?, deadline: Deadline?,
+  raw: Bytes?, digest: Digest?
+) {
+  update Sheet s where s.id == id
+  set {
+    s.email = email ?? s.email s.handle = handle ?? s.handle s.member = member ?? s.member
+    s.token = token ?? s.token s.visit = visit ?? s.visit s.deadline = deadline ?? s.deadline
+    s.raw = raw ?? s.raw s.digest = digest ?? s.digest
+  }
+  returning s
+}
+
+# A literal stands for a missing value as one of the type of the user, and so does another parameter.
+mutation default_sheet(id: Int, mail: Email?, owner: MemberId?, seen: Visit?, nick: Handle?, other: Handle) {
+  insert Sheet s {
+    s.id = id
+    s.email = mail ?? "none@example.org"
+    s.member = owner ?? "33333333-3333-3333-3333-333333333333"
+    s.visit = seen ?? "2026-01-01T00:00:00Z"
+    s.handle = nick ?? other
+  } returning s
+}
+
+query sheets() { from s in Sheet order by s.id select s }
+
+query sheets_or(
+  email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?, deadline: Deadline?,
+  raw: Bytes?, digest: Digest?
+) {
+  from s in Sheet
+  order by s.id
+  select {
+    email = s.email ?? email, handle = s.handle ?? handle, member = s.member ?? member, token = s.token ?? token,
+    visit = s.visit ?? visit, deadline = s.deadline ?? deadline, raw = s.raw ?? raw, digest = s.digest ?? digest
+  }
+}
+
+# '??' gives a value that may be missing back its use in a comparison.
+query sheets_of(email: Email?, visit: Visit?, raw: Bytes?) {
+  from s in Sheet
+  where s.email == (email ?? s.email) && s.visit == (visit ?? s.visit) && s.raw == (raw ?? s.raw)
+  order by s.id
+  select s
+}
+
+mutation add_person(id: TokenId) { insert Person p { p.id = id } }
+
+mutation add_visitor(id: Int, person: TokenId?) { insert Visitor v { v.id = id v.person = person } returning v }
+
+mutation set_visitor(id: Int, person: TokenId?) {
+  update Visitor v where v.id == id set { v.person = person } returning v
+}
+
+mutation upsert_visitor(id: Int, person: TokenId?) {
+  insert Visitor v { v.id = id }
+  on conflict (v.id) update { v.person = person }
+}
+
+mutation add_slot(owner: MemberId, at: Visit, number: Int) {
+  insert Slot s { s.owner = owner s.at = at s.number = number }
+}
+
+mutation add_seat(holder: TokenId, due: Deadline, code: Email) {
+  insert Seat s { s.holder = holder s.due = due s.code = code }
+}
+
+mutation add_booking(
+  id: Int, owner: MemberId, at: Visit, holder: TokenId, due: Deadline, slot: Slot?, seat: Seat?, spare: Slot?,
+  spare_seat: Seat?
+) {
+  insert Booking b {
+    b.id = id b.owner = owner b.at = at b.holder = holder b.due = due b.slot = slot b.seat = seat
+    b.spare = spare b.spare_seat = spare_seat
+  } returning b
+}
+
+mutation set_booking(id: Int, slot: Slot?, seat: Seat?, spare: Slot?, spare_seat: Seat?) {
+  update Booking b where b.id == id
+  set { b.slot = slot b.seat = seat b.spare = spare b.spare_seat = spare_seat }
+  returning b
+}
+
+mutation clear_booking(id: Int) {
+  update Booking b where b.id == id set { b.slot = null b.seat = null b.spare = null b.spare_seat = null }
+  returning b
+}
+
+mutation upsert_booking(
+  id: Int, owner: MemberId, at: Visit, holder: TokenId, due: Deadline, slot: Slot?, seat: Seat?
+) {
+  insert Booking b { b.id = id b.owner = owner b.at = at b.holder = holder b.due = due }
+  on conflict (b.id) update { b.slot = slot b.seat = seat }
+}
+
+query bookings() { from b in Booking order by b.id select b }

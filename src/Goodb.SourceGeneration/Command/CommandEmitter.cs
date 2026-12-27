@@ -501,28 +501,56 @@ internal static class CommandEmitter
     // The values of a key are bound one by one, each with the type of its column.
     private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)
     {
-        var guards = mutation
+        var parts = mutation
             .Bindings.Select(x => x.Step)
             .Append(mutation.Terminal)
             .SelectMany(x => x.Binds)
-            .Select(x =>
-                x.Input is ParameterInput { Part: not null } parameter
-                    ? ValueConversion.Guard(x.Type.Name, KeyPartValue(parameter))
-                    : null
-            )
-            .OfType<string>()
+            .Where(x => x.Input is ParameterInput { Part: not null })
+            .Select(x => (Type: x.Type.Name, Parameter: (ParameterInput)x.Input))
             .Distinct();
 
-        foreach (var guard in guards)
+        foreach (var part in parts)
         {
-            w.Line($"{guard};");
+            EmitKeyPartGuard(w, part.Type, part.Parameter);
         }
     }
 
-    private static string KeyPartValue(ParameterInput parameter) =>
-        parameter.Converted is { } converted
-            ? ValueConversion.ToDatabase(converted.Type, BoundExpression.Parameter(parameter))
-            : BoundExpression.Parameter(parameter);
+    private static void EmitKeyPartGuard(SourceWriter w, string dslType, ParameterInput parameter)
+    {
+        var value = BoundExpression.Parameter(parameter);
+
+        if (parameter.Converted is not { } converted)
+        {
+            if (ValueConversion.Guard(dslType, value) is { } guard)
+            {
+                w.Line($"{guard};");
+            }
+
+            return;
+        }
+
+        // The converter is not given the part of a key that is missing (052).
+        var present = converted.MayBeNull ? w.Local("__part") : value;
+
+        if (
+            ValueConversion.Guard(dslType, ValueConversion.ToDatabase(converted.Type, present))
+            is not { } convertedGuard
+        )
+        {
+            return;
+        }
+
+        if (!converted.MayBeNull)
+        {
+            w.Line($"{convertedGuard};");
+
+            return;
+        }
+
+        w.Open($"if ({value} is {{ }} {present})");
+        w.Line($"{convertedGuard};");
+        w.Close();
+    }
 
     private static SourceWriter OpenMethod(PlannedMutation mutation) =>
         new SourceWriter().Open(UnitSignature.Of(mutation));

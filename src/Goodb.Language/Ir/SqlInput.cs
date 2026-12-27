@@ -185,5 +185,9 @@ internal sealed record ReferenceKeyPart(string Property)
     public CSharpType? CSharp { get; init; }
 
     /// <summary>What it is as a bound value. A key that is there has all its parts.</summary>
-    public ConvertedValue? Converted => ConvertedValue.Of(CSharp, mayBeNull: false);
+    public ConvertedValue? Converted => ConvertedWhere(keyMayBeMissing: false);
+
+    /// <summary>What it is as a bound value, where the key that holds it may be missing (052).</summary>
+    public ConvertedValue? ConvertedWhere(bool keyMayBeMissing) =>
+        ConvertedValue.Of(CSharp, keyMayBeMissing);
 }
