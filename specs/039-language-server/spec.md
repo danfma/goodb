@@ -115,6 +115,7 @@ index of names as the tokens: the name at the position, or else the one that end
 | after `in`, `join a in`, `insert`, `update`, `delete` | entities, and in a query in parentheses the collections of the rows in scope |
 | after `u.`, `u.owner.`, `r?.` | the members of that type; on a value or a collection, its methods and aggregates |
 | where an expression begins | the rows, parameters, `let` and `with` names in scope, and the functions |
+| in `tags.Contains(…)` and `scores.ContainsKey(…)` of a collection of values (037) | the same, without the parameters, functions and session values of a type that it cannot hold |
 | where a clause may begin | the clauses that may follow those that are written |
 | in the shape of a `select` or a `returning` | the members not yet chosen |
 | after a shape or a composition that is selected, and after a nested object of a shape | `into`; in a query in parentheses only where a member holds it (`name = (…)`) |

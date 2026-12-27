@@ -16,6 +16,7 @@ internal static class SessionItems
         )
         {
             Detail = "session " + x.Type,
+            ValueType = x.Type,
             Documentation = subject.CommentOf(x.Location),
         });
 }

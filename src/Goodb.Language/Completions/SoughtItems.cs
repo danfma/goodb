@@ -1,0 +1,38 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>
+/// What may be looked for in a collection of values (037): what is known to be of a type that it cannot hold is not
+/// offered. A row, a <c>let</c> and a <c>with</c> name are, as what is meant may be a member of them.
+/// </summary>
+internal static class SoughtItems
+{
+    public static IEnumerable<Completion> In(
+        SearchedCollection searched,
+        CursorScope scope,
+        IEnumerable<Completion> values,
+        CompletionSubject subject
+    )
+    {
+        var receiver = new ScopeTypes(scope, subject.Catalog, subject.Module).Of(searched.Receiver);
+
+        var held =
+            receiver is ReceiverType.OfValue { Type: var type }
+            && ValueCollectionType.Of(type) is { } collection
+                ? searched.IsForKey
+                    ? collection.Key
+                    : collection.Element
+                : null;
+
+        return held is null
+            ? values
+            : values.Where(x => x.ValueType is not { } given || MayBe(given, GoodbType.From(held)));
+    }
+
+    // A name that is no value type, as that of a scalar, is left to the build.
+    private static bool MayBe(string given, GoodbType held) =>
+        !TypeMap.TryMap(given, out _) || GoodbType.From(given).ConvertsTo(held);
+}

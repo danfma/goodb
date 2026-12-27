@@ -24,6 +24,7 @@ internal static class UnitItems
         )
         {
             Detail = x.IsList ? $"List<{x.DslType}>" : x.DslType,
+            ValueType = x.IsList ? null : x.DslType,
             Rank = CompletionRank.Likely,
         });
 
@@ -49,7 +50,11 @@ internal static class UnitItems
             ? new[] { new Completion("from", CompletionKind.Keyword) }
             : [];
 
-        return names.Concat(parameters).Concat(bindings).Concat(functions).Concat(words);
+        var values = names.Concat(parameters).Concat(bindings).Concat(functions).Concat(words);
+
+        return expected.SoughtIn is { } searched
+            ? SoughtItems.In(searched, scope, values, subject)
+            : values;
     }
 
     public static IEnumerable<Completion> Sources(

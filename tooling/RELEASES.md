@@ -100,6 +100,12 @@
 - Every statement of a batch is held as it is alone before the first one runs: by its policies, by the question of the role
   (065), and by the values that the application applies (067), which are compared once for the whole batch.
 
+### Language server — completion (039)
+
+- `tags.Contains(…)` and `scores.ContainsKey(…)` of a collection of values are no longer offered a parameter, a function or a
+  session value of a type that the collection cannot hold.
+- After `module.`, an alias of that module is offered also in a file whose own module has none.
+
 ### Language — column types of a function (062)
 
 - The parameters and the result of a `function` take `@postgres::column_type("…")`: a column of that type is passed as it

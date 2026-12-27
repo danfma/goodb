@@ -17,6 +17,7 @@ internal static class FunctionItems
                 new Completion(NativeFunction.Now.Name, CompletionKind.Function)
                 {
                     Written = NativeFunction.Now.Name + "()",
+                    ValueType = GoodbType.DateTime,
                 },
             ]
             : subject
@@ -26,6 +27,7 @@ internal static class FunctionItems
                     Detail = SignatureOf(x),
                     Documentation = subject.CommentOf(x.Location),
                     Snippet = x.Name + "($0)",
+                    ValueType = x.ResultType,
                 });
 
     // What another module declares is called with its name before it.
@@ -37,6 +39,7 @@ internal static class FunctionItems
                 Detail = SignatureOf(x.Function),
                 Documentation = subject.CommentOf(x.Function.Location),
                 Snippet = x.Module + "." + x.Function.Name + "($0)",
+                ValueType = x.Function.ResultType,
             });
 
     // The function of the library of the language, which a value may call wherever it stands in a unit.
@@ -44,6 +47,7 @@ internal static class FunctionItems
         new(NativeFunction.Now.Library + "::" + NativeFunction.Now.Name, CompletionKind.Function)
         {
             Written = NativeFunction.Now.Call,
+            ValueType = GoodbType.DateTime,
         };
 
     private static string SignatureOf(DatabaseFunction function)

@@ -202,6 +202,38 @@ public sealed class CompletionRuleTests
         await Assert.That(types).DoesNotContain("Items");
     }
 
+    // What the collection cannot hold is refused; a number that widens to what it holds is not.
+    [Test]
+    [Arguments("b.hours.Contains(|)", "hour, b", "moment, small, text, std::now, stamp, who")]
+    [Arguments("b.totals.Contains(|)", "small, b", "moment, hour, text, std::now, stamp, who")]
+    [Arguments("b.scores.ContainsKey(|)", "text, who, b", "moment, hour, small, std::now, stamp")]
+    [Arguments("b.scores.Contains(|)", "small, b", "moment, hour, text, std::now, stamp, who")]
+    [Arguments("b.id == |", "small, moment, hour, text, std::now, stamp, who, b", "")]
+    public async Task A_value_that_a_collection_cannot_hold_is_not_looked_for(
+        string condition,
+        string offered,
+        string refused
+    )
+    {
+        var labels = Asked
+            .Labels(
+                "module shop;\nsession who: String;\nfunction stamp(): DateTime = postgres::\"now\";\n"
+                    + "entity Box { id: Int @primary; hours: Set<Time>; totals: List<Long>; scores: Map<String, Int>; }\n"
+                    + "query q(moment: DateTime, hour: Time, small: Int, text: String) "
+                    + $"{{ from b in Box where {condition} select b }}"
+            )
+            .Select(x => x.Replace("session::", string.Empty))
+            .ToList();
+
+        await Assert.That(Among(offered)).IsEquivalentTo(Listed(offered));
+        await Assert.That(Among(refused)).IsEmpty();
+
+        IEnumerable<string> Among(string names) => Listed(names).Where(labels.Contains);
+    }
+
+    private static string[] Listed(string names) =>
+        names.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+
     private static IReadOnlyList<string> Declared(string declaration) =>
         Asked.Labels(
             """

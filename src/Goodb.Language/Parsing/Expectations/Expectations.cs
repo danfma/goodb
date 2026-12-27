@@ -142,7 +142,15 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>Whether only the name of a parameter may be written, as after <c>skip</c> and <c>when</c>.</summary>
     public bool IsParameterOnly { get; init; }
+
+    /// <summary>What the value is looked for in, where it is the argument of <c>Contains</c> or <c>ContainsKey</c>.</summary>
+    public SearchedCollection? SoughtIn { get; init; }
 }
+
+/// <summary>A collection that a value or a key is looked for in.</summary>
+/// <param name="Receiver">The collection.</param>
+/// <param name="IsForKey">Whether a key of it is looked for.</param>
+internal sealed record SearchedCollection(Expression Receiver, bool IsForKey);
 
 /// <summary>The word <c>null</c>, assigned to a member of the row of a command (052).</summary>
 /// <param name="Scope">The names in scope.</param>

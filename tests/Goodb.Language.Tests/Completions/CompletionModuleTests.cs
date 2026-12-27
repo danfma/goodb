@@ -42,6 +42,37 @@ public sealed class CompletionModuleTests
         await Assert.That(labels).IsEquivalentTo(["Code", "Operator"]);
     }
 
+    // The file that is asked about has no alias, so nothing of it says that one may stand there.
+    [Test]
+    [Arguments("entity Line { id: Int @primary; at: platform.| }", "Day, Days, Mark, Boss", "")]
+    [Arguments("query q(at: platform.|) { from l in Line select l }", "Day, Days", "Boss")]
+    [Arguments("query q() { from o in platform.| }", "Boss", "Day, Days, Mark")]
+    public async Task After_a_module_an_alias_is_offered_where_what_it_names_may_stand(
+        string declaration,
+        string offered,
+        string refused
+    )
+    {
+        var labels = Asked.Labels(
+            "module shop;\n" + declaration,
+            Platform
+                + "\nalias Day = Date;\nalias Days = Set<Date>;\nalias Mark = Code;\nalias Boss = Operator;"
+        );
+
+        foreach (var name in Listed(offered))
+        {
+            await Assert.That(labels).Contains(name);
+        }
+
+        foreach (var name in Listed(refused))
+        {
+            await Assert.That(labels).DoesNotContain(name);
+        }
+
+        static string[] Listed(string names) =>
+            names.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+    }
+
     [Test]
     public async Task After_a_module_a_source_is_offered_its_entities()
     {

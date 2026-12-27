@@ -47,6 +47,9 @@ internal sealed record Completion(string Label, CompletionKind Kind)
     /// <summary>The comment above its declaration.</summary>
     public string? Documentation { get; init; }
 
+    /// <summary>The value type that it gives, where that is known.</summary>
+    public string? ValueType { get; init; }
+
     public CompletionRank Rank { get; init; } = CompletionRank.Possible;
 
     /// <summary>What is written in place of the word; the label where it is null.</summary>

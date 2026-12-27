@@ -51,6 +51,9 @@ internal sealed class ExpressionParser(
     // from the parser around it.
     private int _nesting = nesting;
 
+    // What the argument that starts at the cursor is looked for in, for the one who asks there.
+    private SearchedCollection? _searched;
+
     /// <summary>The index of the first token after what was parsed.</summary>
     public int Position { get; private set; } = position;
 
@@ -691,6 +694,17 @@ internal sealed class ExpressionParser(
         said?.Word(method.Location, method.Text, NameKind.Method);
         Position++; // '('
 
+        if (
+            Current.Kind == TokenKind.Cursor
+            && method.Text is MethodCatalog.Contains or MethodCatalog.ContainsKey
+        )
+        {
+            _searched = new SearchedCollection(
+                receiver,
+                IsForKey: method.Text == MethodCatalog.ContainsKey
+            );
+        }
+
         return ParseArguments(receiver) is { } arguments
             ? new CallExpression(
                 receiver,
@@ -1189,6 +1203,9 @@ internal sealed class ExpressionParser(
 
         cursor?.Takes(
             new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
+            {
+                SoughtIn = _searched,
+            }
         );
 
         return Fail(Current, "expected a member, a parameter or a literal");
