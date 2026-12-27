@@ -122,6 +122,10 @@ internal sealed class ReplayedDatabase
     public void SetModuleSchema(ReplayedModule module, string? schema, Touch touch) =>
         MovingTables(module, touch, () => module.Become(module.Name, schema, module.KeptSince));
 
+    /// <summary>The functions that the defaults of the module may call, as they are now.</summary>
+    public DeclaredFunctions FunctionsSeenBy(ReplayedModule module) =>
+        new(module.Name, (owner, name) => Module(owner)?.Function(name));
+
     public void RenameModule(ReplayedModule module, string name, Touch touch)
     {
         var old = module.Name;
@@ -139,9 +143,11 @@ internal sealed class ReplayedDatabase
 
         WriteAnew(module);
 
-        // Without anything kept there is nothing that follows.
+        // Without anything kept there is nothing more that follows.
         if (!HasKept)
         {
+            FollowCalls(old, module);
+
             return;
         }
 
@@ -158,7 +164,45 @@ internal sealed class ReplayedDatabase
         }
 
         _kept.Retarget(moved);
+        FollowCalls(old, module);
     }
+
+    // The defaults that call a function of the module name it anew (072); those of its own entities name none.
+    private void FollowCalls(string old, ReplayedModule module)
+    {
+        foreach (var entity in _modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id))
+        {
+            var written = entity.Module == module ? null : module.Name;
+
+            if (!entity.Model.Properties.Any(x => Calls(x.Default, old)))
+            {
+                continue;
+            }
+
+            entity.Model = entity.Model with
+            {
+                Properties = new EquatableArray<PropertyModel>([
+                    .. entity.Model.Properties.Select(x =>
+                        Calls(x.Default, old) ? x with { Default = x.Default!.Naming(written) } : x
+                    ),
+                ]),
+            };
+            Place(entity);
+            _changed.Add(entity);
+        }
+
+        _kept.ChangeColumns(x =>
+            Calls(x.Default, old)
+                ? x with
+                {
+                    Default = x.Default!.Naming(x.Module == module.Name ? null : module.Name),
+                }
+                : null
+        );
+    }
+
+    private static bool Calls(MemberDefault? value, string module) =>
+        value?.Call?.Library == module;
 
     // References may write the name of the module, which is now another.
     private void WriteAnew(ReplayedModule module)

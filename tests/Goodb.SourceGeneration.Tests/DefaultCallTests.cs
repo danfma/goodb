@@ -71,7 +71,6 @@ public sealed class DefaultCallTests
     [Arguments("a: String @default(maybe());", "ORM156")]
     [Arguments("a: String @default(other::maybe());", "ORM156")]
     [Arguments("a: String @default(other.maybe());", "ORM156")]
-    [Arguments("a: String? @default(app.maybe());", "ORM156")]
     [Arguments("a: String? @default(app::maybe());", "ORM156")]
     [Arguments("a: String @default(next_code(a, 6));", "ORM525")]
     [Arguments("a: String @default(next_code(session::tenant, 6));", "ORM525")]
@@ -90,6 +89,16 @@ public sealed class DefaultCallTests
     {
         var reported = Filled.Diagnostics(
             $"{Functions}\nentity T {{ id: Int @primary; a: String? @default(maybe()); }}"
+        );
+
+        await Assert.That(reported).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_default_may_name_its_own_module()
+    {
+        var reported = Filled.Diagnostics(
+            $"{Functions}\nentity T {{ id: Int @primary; a: String? @default(app.maybe()); }}"
         );
 
         await Assert.That(reported).IsEmpty();

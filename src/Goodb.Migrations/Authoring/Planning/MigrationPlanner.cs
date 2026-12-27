@@ -139,7 +139,14 @@ internal sealed class MigrationPlanner
 
     private void WriteModules()
     {
-        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        var called = _project.CalledFunctions;
+
+        // A module that declares nothing but functions that others call has its statements too (072).
+        foreach (
+            var module in _project.Modules.Where(x =>
+                x.Entities.Count > 0 || called.Any(y => y.Module == x.Name)
+            )
+        )
         {
             if (_replayed.Live.Module(module.Name) is null)
             {
@@ -148,7 +155,7 @@ internal sealed class MigrationPlanner
         }
 
         WriteSessions();
-        WriteFunctions();
+        WriteFunctions(called);
 
         var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
 
@@ -176,23 +183,22 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // Before the entities, whose defaults call them.
-    private void WriteFunctions()
+    // Before the entities of every module, whose defaults call them.
+    private void WriteFunctions(IReadOnlyCollection<(string Module, string Name)> called)
     {
-        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        foreach (var module in _project.Modules)
         {
             var lines = new FunctionLines(
                 _replayed.FunctionsOf(module.Name),
                 x => _replayed.Calls(module.Name, x)
             );
 
-            var called = module
-                .Entities.SelectMany(x => x.Model.Properties)
-                .Select(x => x.Default?.Function)
-                .OfType<string>()
+            var calledHere = called
+                .Where(x => x.Module == module.Name)
+                .Select(x => x.Name)
                 .ToHashSet();
 
-            foreach (var line in lines.To(module.Functions, called))
+            foreach (var line in lines.To(module.Functions, calledHere))
             {
                 _migration.Add(module.Name, line);
             }

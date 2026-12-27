@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -44,7 +45,7 @@ internal static class EntityShapes
         var members = table
             .Columns.Where(x => x.Member is not null)
             .GroupBy(x => x.Member!)
-            .Select(x => MemberOf(entity, [.. x], targets, convention))
+            .Select(x => MemberOf(entity, module, [.. x], targets, convention))
             .ToList();
 
         var byColumn = table
@@ -67,6 +68,7 @@ internal static class EntityShapes
     // A reference to a key of several is one member over all of its columns.
     private static MemberShape MemberOf(
         EntityModel entity,
+        string module,
         IReadOnlyList<ColumnDef> columns,
         ReferenceTargets targets,
         NamingConvention convention
@@ -95,7 +97,9 @@ internal static class EntityShapes
         )
         {
             SessionDefault = property?.Default?.Session,
-            CallDefault = property?.Default is { Call: not null } called ? called.Text : null,
+            CallDefault = property?.Default is { Call: not null }
+                ? DefaultCallModules.SeenFrom(property, module).Default!.Text
+                : null,
             ColumnType = property?.ColumnType,
             Parts = isOfSeveral
                 ? new EquatableArray<KeptPart>([

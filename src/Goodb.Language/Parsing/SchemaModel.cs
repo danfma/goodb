@@ -32,6 +32,15 @@ internal sealed record SchemaModel(
     /// </summary>
     public EquatableArray<DatabaseFunction> ModuleFunctions { get; init; } = new([]);
 
+    /// <summary>
+    /// The functions of other modules that a <c>@default</c> of an entity of the file, or of one that it reaches, calls
+    /// (072), each with its module; given as <see cref="ModuleFunctions"/> is.
+    /// </summary>
+    public EquatableArray<(
+        string Module,
+        DatabaseFunction Function
+    )> CalledFunctions { get; init; } = new([]);
+
     /// <summary>The extensions of the database that the file declares (043).</summary>
     public EquatableArray<DatabaseExtension> Extensions { get; init; } = new([]);
 
@@ -281,6 +290,23 @@ internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, Loc
 
     /// <summary>The name of the function that <see cref="Call"/> calls, or null.</summary>
     public string? Function => Call?.Name;
+
+    /// <summary>This call with the module of its function written before it, or with none; any other value as it is.</summary>
+    public MemberDefault Naming(string? module)
+    {
+        if (Call is not { } call)
+        {
+            return this;
+        }
+
+        var prefix = module is null ? string.Empty : module + ".";
+
+        return this with
+        {
+            Call = call with { Library = module },
+            Text = prefix + call.Name + Text.Substring(Text.IndexOf('(')),
+        };
+    }
 }
 
 /// <summary>One <c>@policy(condition)</c> (041).</summary>

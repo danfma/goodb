@@ -96,7 +96,7 @@ internal static class PhysicalLowering
                 )
                 {
                     Sessions = module.Sessions,
-                    Functions = new(module.ModuleName, module.ModuleFunctions),
+                    Functions = new(module.ModuleName, state.Function),
                 };
             }
         }
@@ -119,12 +119,7 @@ internal static class PhysicalLowering
                     state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.Sessions
                     ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Sessions
                     ?? new([]),
-                Functions = new(
-                    kept.Module,
-                    state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.ModuleFunctions
-                        ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Functions
-                        ?? new([])
-                ),
+                Functions = new(kept.Module, state.Function),
             };
         }
     }
@@ -589,8 +584,8 @@ internal static class PhysicalLowering
         /// <summary>The session values of its module (041), which its policy and defaults read.</summary>
         public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
-        /// <summary>The functions of its module (066), which its defaults call.</summary>
-        public DeclaredFunctions Functions { get; init; } = new(Module, []);
+        /// <summary>The functions that its defaults call (066, 072).</summary>
+        public required DeclaredFunctions Functions { get; init; }
     }
 
     // What a reference means: the entity that the state says, or else the one of its name in its module, as it is now

@@ -50,13 +50,22 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         ?? state.KeptModules.FirstOrDefault(x => x.Name == module)?.Functions
         ?? (IReadOnlyList<DatabaseFunction>)[];
 
-    /// <summary>Whether a default of the module, live or kept, calls the function (066).</summary>
+    /// <summary>Whether a default of any module, live or kept, calls the function of that one (066, 072).</summary>
     public bool Calls(string module, string function) =>
-        OwnOf(module)
-            .SelectMany(x => x.Properties)
-            .Select(x => x.Default)
-            .Concat(state.Columns.Where(x => x.Module == module).Select(x => x.Default))
-            .Any(x => x?.Function == function);
+        state
+            .Modules.SelectMany(x =>
+                x.Entities.SelectMany(e => e.Properties)
+                    .Select(p => (Owner: x.ModuleName, p.Default))
+            )
+            .Concat(
+                state.Entities.SelectMany(x =>
+                    x.Entity.Properties.Select(p => (Owner: x.Module, p.Default))
+                )
+            )
+            .Concat(state.Columns.Select(x => (Owner: x.Module, x.Default)))
+            .Any(x =>
+                x.Default?.Function == function && (x.Default.Call!.Library ?? x.Owner) == module
+            );
 
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
     public bool Reads(string module, string session) => OwnOf(module).Any(x => x.Reads(session));
@@ -80,7 +89,7 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             ReferenceTargets.Of(declared),
             convention,
             SessionsOf(kept.Module),
-            new DeclaredFunctions(kept.Module, FunctionsOf(kept.Module))
+            new DeclaredFunctions(kept.Module, state.Function)
         );
     }
 

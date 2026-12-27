@@ -351,7 +351,7 @@ internal sealed class ReplayedSchemaRules
     {
         foreach (var member in _database.FilledMembersOf(entity))
         {
-            var call = DefaultCall.Of(member, entity.Module.Name, entity.Module.Functions);
+            var call = DefaultCall.Of(member, _database.FunctionsSeenBy(entity.Module));
 
             if (call.Problem is { } problem)
             {
@@ -373,7 +373,7 @@ internal sealed class ReplayedSchemaRules
             _database.Convention,
             targets,
             entity.Module.SessionValues,
-            new DeclaredFunctions(entity.Module.Name, entity.Module.Functions)
+            _database.FunctionsSeenBy(entity.Module)
         );
     }
 

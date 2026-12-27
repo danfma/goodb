@@ -29,9 +29,11 @@ internal static class DatabaseLowering
     )
     {
         // What a replay gives is not yet linked: a reference of it may be written with the module of its target (049).
-        var linked = modules.Any(x => x.Entities.Any(e => e.Module is null))
-            ? SchemaLinker.Link(modules, convention)
-            : modules;
+        var linked = ModuleFunctions.Called(
+            modules.Any(x => x.Entities.Any(e => e.Module is null))
+                ? SchemaLinker.Link(modules, convention)
+                : modules
+        );
 
         var tables = linked.SelectMany(x => TablesOf(x, convention).Select(t => t.Table)).ToList();
 
@@ -76,7 +78,7 @@ internal static class DatabaseLowering
                     convention,
                     targets,
                     module.Sessions,
-                    new DeclaredFunctions(module.ModuleName, module.ModuleFunctions)
+                    DeclaredFunctions.Of(module)
                 ) with
                 {
                     Entity = $"{module.ModuleName}.{entity.Name}",

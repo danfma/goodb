@@ -132,7 +132,9 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
                 continue;
             }
 
-            Add(EntityMembers.Of(baseEntity), isInherited: true);
+            var inherited = EntityMembers.Of(baseEntity);
+            DefaultCallModules.Name(inherited, baseEntity.Module!);
+            Add(inherited, isInherited: true);
         }
 
         Add(own, isInherited: false);

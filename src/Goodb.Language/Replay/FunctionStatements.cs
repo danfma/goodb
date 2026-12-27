@@ -50,8 +50,8 @@ internal static class FunctionStatements
         }
 
         // What calls it is held to the new declaration.
-        var problem = Readers(migration, module, declared.Name)
-            .Select(x => (x.Owner, DefaultCall.Of(x.Member, module.Name, [declared]).Problem))
+        var problem = Readers(migration.Database, module, declared.Name)
+            .Select(x => (x.Owner, DefaultCall.Of(x.Member, Declaring(x.Module, declared)).Problem))
             .FirstOrDefault(x => x.Problem is not null);
 
         if (problem.Problem is not null)
@@ -79,7 +79,10 @@ internal static class FunctionStatements
             return false;
         }
 
-        if (Readers(migration, module, statement.Name).FirstOrDefault() is { Owner: { } reader })
+        if (
+            Readers(migration.Database, module, statement.Name).FirstOrDefault() is
+            { Owner: { } reader }
+        )
         {
             migration.Refuse(
                 statement.Location,
@@ -94,23 +97,40 @@ internal static class FunctionStatements
         return true;
     }
 
-    // The members, and the columns that stay of members that left, whose default calls the function.
-    private static IEnumerable<(string Owner, PropertyModel Member)> Readers(
-        ReplayedMigration migration,
+    /// <summary>
+    /// The members of every module, and the columns that stay of members that left, whose default calls the function of
+    /// <paramref name="module"/> (072).
+    /// </summary>
+    public static IEnumerable<(string Owner, ReplayedModule Module, PropertyModel Member)> Readers(
+        ReplayedDatabase database,
         ReplayedModule module,
         string function
     )
     {
-        foreach (var entity in module.Entities.Values.OrderBy(x => x.Id))
+        foreach (
+            var entity in database.Modules.SelectMany(x => x.Entities.Values).OrderBy(x => x.Id)
+        )
         {
-            var members = migration.Database.FilledMembersOf(entity);
+            var members = database
+                .FilledMembersOf(entity)
+                .Where(x =>
+                    x.Default?.Function == function
+                    && (x.Default.Call!.Library ?? entity.Module.Name) == module.Name
+                );
 
-            foreach (var member in members.Where(x => x.Default?.Function == function))
+            // An entity of another module is named with it.
+            var owner = entity.Module == module ? entity.Name : entity.QualifiedName.ToString();
+
+            foreach (var member in members)
             {
-                yield return (entity.Name, member);
+                yield return (owner, entity.Module, member);
             }
         }
     }
+
+    // What the defaults of a module would call if the function were declared so.
+    private static DeclaredFunctions Declaring(ReplayedModule module, DatabaseFunction declared) =>
+        new(module.Name, (_, _) => declared);
 
     // A function is of the module of the scope, as a session value is.
     private static ReplayedModule? ModuleOf(ReplayedMigration migration, LocationInfo location) =>

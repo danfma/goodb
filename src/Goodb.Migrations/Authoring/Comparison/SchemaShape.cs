@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
@@ -16,6 +17,18 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
+    /// <summary>The functions that a default of an entity calls, each with its module (072).</summary>
+    public IReadOnlyCollection<(string Module, string Name)> CalledFunctions =>
+        Modules
+            .SelectMany(module =>
+                module
+                    .Entities.SelectMany(x => x.Model.Properties)
+                    .Select(x => x.Default?.Call)
+                    .OfType<FunctionExpression>()
+                    .Select(x => (x.Library ?? module.Name, x.Name))
+            )
+            .ToHashSet();
+
     /// <summary>The entity of a name as it is written in <paramref name="module"/>.</summary>
     public EntityShape? Entity(string module, string written)
     {
@@ -27,8 +40,8 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
     /// <summary>The shape of models that passed the rules of a schema: those of a project, or a replayed schema.</summary>
     public static SchemaShape Of(IEnumerable<SchemaModel> modules, NamingConvention convention) =>
         new([
-            .. SchemaLinker
-                .Link([.. modules], convention)
+            .. ModuleFunctions
+                .Called(SchemaLinker.Link([.. modules], convention))
                 .Select(x => ModuleShape.Of(x, convention)),
         ]);
 }
@@ -76,7 +89,7 @@ internal sealed record ModuleShape(
                             targets,
                             convention,
                             module.Sessions,
-                            new DeclaredFunctions(module.ModuleName, module.ModuleFunctions)
+                            DeclaredFunctions.Of(module)
                         )
                     ),
             ]

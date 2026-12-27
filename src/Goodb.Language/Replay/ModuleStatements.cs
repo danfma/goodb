@@ -141,6 +141,24 @@ internal static class ModuleStatements
             return false;
         }
 
+        var called = module
+            .Functions.SelectMany(x =>
+                FunctionStatements
+                    .Readers(migration.Database, module, x.Name)
+                    .Select(r => (r.Owner, Function: x.Name))
+            )
+            .FirstOrDefault();
+
+        if (called.Owner is not null)
+        {
+            migration.Refuse(
+                statement.Name.Location,
+                $"'{called.Owner}' still calls '{name}.{called.Function}' in a default."
+            );
+
+            return false;
+        }
+
         migration.Database.DropModule(module);
 
         return true;

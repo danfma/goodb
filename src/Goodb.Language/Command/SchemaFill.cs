@@ -76,10 +76,9 @@ internal static class SchemaFill
     {
         var written = member.Default!.Call!;
 
-        if (
-            entities.Functions.Find(root.Module, written.Name) is not { } function
-            || new DeclaredFunctions(root.Module, [function]).CallOf(member) is not { } call
-        )
+        var declared = new DeclaredFunctions(root.Module, entities.Functions.Find);
+
+        if (declared.CallOf(member) is not { } call)
         {
             scope.Unit.Called.AddRefused();
 

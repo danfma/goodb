@@ -305,31 +305,91 @@ public sealed class ModuleReferenceFeatureTests
         await Assert.That((start.Line, start.Character)).IsEqualTo((2, 11));
     }
 
-    // 066: a default calls a function of the module of its entity, so an inherited one has to be declared there too.
+    // 072: the function of a default is the one of the module where the default is written.
     [Test]
     [Arguments("trait Dated { at: Date @default(today()); }")]
     [Arguments("abstract entity Dated { at: Date @default(today()); }")]
-    public async Task An_inherited_default_calls_the_function_of_the_module_that_extends(
+    [Arguments("trait Stamped { at: Date @default(today()); }\ntrait Dated extending Stamped { }")]
+    public async Task An_inherited_default_calls_the_function_of_the_module_that_writes_it(
         string declaration
     )
     {
-        const string function = "function today(): Date = \"public.today\";\n";
         const string entity =
             "entity Seat extending platform.Dated { id: Int @primary; }\n"
             + "mutation m() { insert Seat s { s.id = 1 } }";
 
-        var platform = "module platform;\n" + function + declaration;
-        var declared = new[] { platform, "module app;\n" + function + entity };
+        var platform =
+            "module platform;\nfunction today(): Date = \"public.today\";\n" + declaration;
 
-        await Assert.That(Problems(declared)).IsEmpty();
-        await Assert.That(Generated(declared)).Contains("\"public\".\"today\"()");
+        await Assert.That(Problems(platform, "module app;\n" + entity)).IsEmpty();
+        await Assert
+            .That(Generated(platform, "module app;\n" + entity))
+            .Contains("\"public\".\"today\"()");
 
-        var refused = Problems(platform, "module app;\n" + entity).Single();
+        // One of the same name in the module that extends changes nothing.
+        var other = "module app;\nfunction today(): Date = \"public.other\";\n" + entity;
+        var generated = Generated(platform, other);
+
+        await Assert.That(generated).Contains("\"public\".\"today\"()");
+        await Assert.That(generated).DoesNotContain("\"public\".\"other\"");
+    }
+
+    [Test]
+    public async Task A_default_through_two_modules_calls_the_function_of_the_first()
+    {
+        var files = new[]
+        {
+            "module platform;\nfunction today(): Date = \"public.today\";\n"
+                + "trait Dated { at: Date @default(today()); }",
+            "module shared;\nabstract entity Kept extending platform.Dated { }",
+            "module app;\nentity Seat extending shared.Kept { id: Int @primary; }\n"
+                + "mutation m() { insert Seat s { s.id = 1 } }",
+        };
+
+        await Assert.That(Problems(files)).IsEmpty();
+        await Assert.That(Generated(files)).Contains("\"public\".\"today\"()");
+    }
+
+    [Test]
+    public async Task A_default_names_a_function_of_another_module()
+    {
+        var files = new[]
+        {
+            "module platform;\nfunction today(): Date = \"public.today\";",
+            "module app;\nentity Seat { id: Int @primary; at: Date @default(platform.today()); }\n"
+                + "mutation m() { insert Seat s { s.id = 1 } }",
+        };
+
+        await Assert.That(Problems(files)).IsEmpty();
+        await Assert.That(Generated(files)).Contains("\"public\".\"today\"()");
+        await Assert.That(Generated(files)).Contains("DEFAULT \"public\".\"today\"()");
+    }
+
+    [Test]
+    [Arguments(
+        "platform.tomorrow()",
+        "'tomorrow' is not declared as a function of module 'platform'"
+    )]
+    [Arguments("platform.number()", "'number' gives a 'Int', and this is a 'Date'")]
+    [Arguments(
+        "platform::today()",
+        "write 'platform.today(…)'; '::' is not written before the module of a function"
+    )]
+    [Arguments("today()", "'today' is not declared as a function of module 'app'")]
+    public async Task What_a_default_cannot_call_of_another_module_is_refused(
+        string call,
+        string expected
+    )
+    {
+        var refused = Problems(
+                "module platform;\nfunction today(): Date = \"public.today\";\n"
+                    + "function number(): Int = \"public.number\";",
+                $"module app;\nentity Seat {{ id: Int @primary; at: Date @default({call}); }}"
+            )
+            .Single();
 
         await Assert.That(refused.Id).IsEqualTo("ORM156");
-        await Assert
-            .That(refused.GetMessage(CultureInfo.InvariantCulture))
-            .EndsWith("'today' is not declared as a function of module 'app'");
+        await Assert.That(refused.GetMessage(CultureInfo.InvariantCulture)).EndsWith(expected);
     }
 
     [Test]

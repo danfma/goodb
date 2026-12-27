@@ -8,7 +8,7 @@ using Goodb.SourceGeneration.Parsing.Functions;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// The call that a <c>@default</c> writes (066), held to the declaration that the module of its entity has (042).
+/// The call that a <c>@default</c> writes (066), held to the declaration that the module of its function has (042, 072).
 /// </summary>
 /// <param name="Sql">The call, or null when the member has none or the rules refuse it.</param>
 /// <param name="Problem">
@@ -20,20 +20,16 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
     private static readonly DefaultCall None = new(null, null);
 
     /// <param name="member">The member.</param>
-    /// <param name="module">The name of the module of its entity.</param>
-    /// <param name="functions">The functions of that module.</param>
-    public static DefaultCall Of(
-        PropertyModel member,
-        string module,
-        IReadOnlyList<DatabaseFunction> functions
-    )
+    /// <param name="functions">The functions that the module of its entity may call.</param>
+    public static DefaultCall Of(PropertyModel member, DeclaredFunctions functions)
     {
         if (member.Default?.Call is not { } call)
         {
             return None;
         }
 
-        var declared = functions.FirstOrDefault(x => x.Name == call.Name);
+        var module = call.Library ?? functions.Module;
+        var declared = functions.Find(module, call.Name);
 
         // The clock is asked for as a function of a database would be.
         if (declared is null && call.Name == NativeFunction.Now.Name)
@@ -43,11 +39,10 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
             );
         }
 
-        // Without a module in front, so that renaming the module changes nothing of the default.
-        if (call.Library is not null)
+        if (call.UsesColons)
         {
             return Refused(
-                $"write '{call.Name}(…)' without a module in front; a default calls a function of the module of its entity"
+                $"write '{call.Library}.{call.Name}(…)'; '::' is not written before the module of a function"
             );
         }
 

@@ -541,6 +541,9 @@ internal sealed record FunctionExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    /// <summary>Whether <c>::</c> was written where a module takes a <c>.</c> (049), which a <c>@default</c> refuses.</summary>
+    public bool UsesColons { get; init; }
+
     /// <summary>The name as it is written.</summary>
     public string Written =>
         Library is null ? Name

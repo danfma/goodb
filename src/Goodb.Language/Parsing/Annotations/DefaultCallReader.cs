@@ -7,8 +7,9 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>
-/// Reads the call of <c>@default(name(…))</c> (066): a function of the database with literals as arguments. A module in
-/// front, <c>module.</c> or the former <c>module::</c>, is read only to be refused.
+/// Reads the call of <c>@default(name(…))</c> (066): a function of the database with literals as arguments. A
+/// <c>module.</c> in front names the module of the function (072); the former <c>module::</c> is read only to be
+/// refused.
 /// </summary>
 internal static class DefaultCallReader
 {
@@ -16,6 +17,7 @@ internal static class DefaultCallReader
     public static AnnotationArgument? Read(TokenStream tokens, string? name)
     {
         var first = tokens.Current;
+        var usesColons = tokens.Peek.Kind == TokenKind.DoubleColon;
         var module = ReadModulePrefix(tokens);
 
         if (tokens.Current.Kind != TokenKind.Identifier)
@@ -46,7 +48,10 @@ internal static class DefaultCallReader
             called.Text,
             new EquatableArray<Expression>([.. arguments]),
             tokens.LocationOf(first)
-        );
+        )
+        {
+            UsesColons = usesColons,
+        };
 
         var text = written + "(" + string.Join(", ", arguments.Select(AsWritten)) + ")";
 

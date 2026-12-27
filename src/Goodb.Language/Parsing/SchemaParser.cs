@@ -666,11 +666,17 @@ internal sealed class SchemaParser
             members.DeclaredByTrait(name);
         }
 
+        DefaultCallModules.Name(members, _moduleName);
         var composed = _composition.Compose(name, kind, nameToken, extends, members);
+
+        var properties =
+            kind != EntityKind.Concrete
+                ? composed.Properties
+                : composed.Properties.Select(x => DefaultCallModules.SeenFrom(x, _moduleName));
 
         var model = new EntityModel(
             name,
-            new EquatableArray<PropertyModel>([.. composed.Properties]),
+            new EquatableArray<PropertyModel>([.. properties]),
             new EquatableArray<ReferenceModel>([.. composed.References]),
             declared.Table ?? table,
             Kind: kind,

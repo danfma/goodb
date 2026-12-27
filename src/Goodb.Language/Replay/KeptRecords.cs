@@ -143,7 +143,7 @@ internal sealed class KeptRecords
     // What kept columns referred to follows its target; once it is dropped they remember only its name. All that
     // move at once are given together, by their old qualified names, for one walk over what is kept.
     public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved) =>
-        ChangeReferences(x => Followed(x, moved) is { } target ? x with { Target = target } : null);
+        ChangeColumns(x => Followed(x, moved) is { } target ? x with { Target = target } : null);
 
     /// <summary>The entities, by their qualified names, whose key of several parts something kept holds.</summary>
     public IReadOnlyList<QualifiedEntityName> CompositeTargets() =>
@@ -168,7 +168,7 @@ internal sealed class KeptRecords
     {
         if (_hasKeptKeys)
         {
-            ChangeReferences(x => x.IsOfAKey ? x.With(part => part.WithMember(from, to)) : null);
+            ChangeColumns(x => x.IsOfAKey ? x.With(part => part.WithMember(from, to)) : null);
         }
     }
 
@@ -179,20 +179,20 @@ internal sealed class KeptRecords
             IReadOnlyDictionary<EquatableArray<KeyMember>, KeyPartName>
         > names
     ) =>
-        ChangeReferences(x =>
+        ChangeColumns(x =>
             x.IsOfAKey && Followed(x, names) is { } parts ? x.With(part => part.Named(parts)) : null
         );
 
-    // Changes the kept columns for which 'change' gives others than they are.
-    private void ChangeReferences(Func<KeptColumn, KeptColumn?> change)
+    /// <summary>Changes the kept columns for which <paramref name="change"/> gives others than they are.</summary>
+    public void ChangeColumns(Func<KeptColumn, KeptColumn?> change)
     {
         foreach (var entity in _keepers.OrderBy(x => x.Id))
         {
-            ChangeReferencesOf(entity, change);
+            ChangeColumnsOf(entity, change);
         }
     }
 
-    private void ChangeReferencesOf(ReplayedEntity entity, Func<KeptColumn, KeptColumn?> change)
+    private void ChangeColumnsOf(ReplayedEntity entity, Func<KeptColumn, KeptColumn?> change)
     {
         foreach (var order in entity.KeptMembers.Values.ToList())
         {

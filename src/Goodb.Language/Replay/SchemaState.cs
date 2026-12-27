@@ -38,6 +38,13 @@ internal sealed record SchemaState(
 
     /// <summary>The extensions of the database (043), live and kept, in the order of their names.</summary>
     public IReadOnlyList<ReplayedExtension> Extensions { get; init; } = [];
+
+    /// <summary>The function that a module, live or kept, has by that name at this state, if any.</summary>
+    public DatabaseFunction? Function(string module, string name) =>
+        (
+            Modules.FirstOrDefault(x => x.ModuleName == module)?.ModuleFunctions
+            ?? KeptModules.FirstOrDefault(x => x.Name == module)?.Functions
+        )?.FirstOrDefault(x => x.Name == name);
 }
 
 /// <summary>An extension of PostgreSQL that the migrations activated.</summary>
