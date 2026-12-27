@@ -654,16 +654,22 @@ static async Task<string> Absolutes(ISession session)
 static async Task<string> Files(ISession session)
 {
     byte[] content = [0x00, 0xFF, 0x00];
-    await session.CreateFolder(1);
-    await session.CreateFile(1, content, 1);
-    await session.CreateFile(2, [], 1);
+    var owner = Random.Shared.Next();
+    var file = Random.Shared.Next(int.MaxValue - 1);
 
-    var stored = await session.GetAsync<Goodb.Aot.SmokeTests.Schema.Smoke.File>(1);
-    var found = await session.FilesOfContent([content]).ToListAsync();
-    var folder = (await session.FolderFiles(1).ToListAsync()).Single();
+    await session.CreateFolder(owner);
+    await session.CreateFile(file, content, owner);
+    await session.CreateFile(file + 1, [], owner);
+
+    var stored = await session.GetAsync<Goodb.Aot.SmokeTests.Schema.Smoke.File>(file);
+    var sameContent = await session.FilesOfContent([content]).ToListAsync();
+    var folder = (await session.FolderFiles(owner).ToListAsync()).Single();
+
+    // The PostgreSQL database of a second run holds the files of the first.
+    var found = sameContent.Count(x => x.Id == file || x.Id == file + 1);
     var files = folder.Files.OrderBy(x => x.Id).Select(x => $"{Hex(x.Content)}/{Hex(x.Preview)}");
 
-    return $"{string.Join(' ', files)} found:{found.Count} {Hex(stored!.Content)}";
+    return $"{string.Join(' ', files)} found:{found} {Hex(stored!.Content)}";
 
     static string Hex(byte[]? value) => value is null ? "-" : Convert.ToHexString(value);
 }
