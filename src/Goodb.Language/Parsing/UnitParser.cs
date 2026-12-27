@@ -1454,7 +1454,7 @@ internal sealed partial class UnitParser
     }
 
     // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
-    private SelectModel? ParseSelectClause(string alias, bool isNested, bool isLocked = false)
+    private SelectModel? ParseSelectClause(string alias, bool isNested, bool isLocked)
     {
         _pos++;
 

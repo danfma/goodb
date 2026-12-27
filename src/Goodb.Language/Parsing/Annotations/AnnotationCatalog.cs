@@ -26,6 +26,10 @@ internal sealed record AnnotationDefinition(
     /// <summary>Whether it is said of one database alone, and so is written with its prefix.</summary>
     public bool RequiresDatabase { get; init; }
 
+    /// <summary>Whether a condition stands first in its parentheses.</summary>
+    public bool HasCondition =>
+        Constraint == ConstraintKind.Check || Name == AnnotationCatalog.Policy;
+
     /// <summary>Whether what it says may read a value of the session (041).</summary>
     public bool ReadsSession { get; init; }
 }

@@ -212,9 +212,7 @@ internal static class DeclarationAnnotations
                             .Where(x => written.All(a => a.Name != x)),
                     ],
             // None without a name comes after one that has it, or after a condition.
-            IsNamed =
-                !isInCondition
-                && (written.Count > 0 || AnnotationReader.TakesCondition(annotation.Name)),
+            IsNamed = !isInCondition && (written.Count > 0 || definition?.HasCondition == true),
             IsDefaultValue = definition?.Name == AnnotationCatalog.Default,
         };
     }

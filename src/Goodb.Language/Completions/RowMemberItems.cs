@@ -91,7 +91,10 @@ internal static class RowMemberItems
     {
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
 
-        return types.RowOf(expected.Alias) is { } entity && !entity.Model.Requires(expected.Member)
+        return
+            types.RowOf(expected.Alias) is { } entity
+            && !entity.Model.Requires(expected.Member)
+            && Assignable(entity, RowMemberUse.Update, subject).Any(x => x.Label == expected.Member)
             ? UnitItems.Words(["null"])
             : [];
     }

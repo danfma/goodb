@@ -21,12 +21,18 @@ public sealed class CompletionNewerSyntaxTests
             books: Set<Book>;
         }
 
+        entity Chapter {
+            id: Int @primary;
+            book: Book;
+        }
+
         entity Book {
             id: Int @primary;
             sku: Sku;
             title: String?;
             writer: Writer;
             tags: Set<String>;
+            chapters: Set<Chapter>;
             pages: Map<String, Int>;
         }
 
@@ -60,6 +66,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book let w = (from x in Writer |) select b")]
     [Arguments("from b in Book take 1 let t = b.title | select b")]
     [Arguments("from b in Book | where b.id == 1 select b")]
+    [Arguments("from b in Book | select distinct b")]
     [Arguments("from w in Writer where w.books.Any() | select w")]
     public async Task A_row_lock_is_not_offered_where_it_is_refused(string body)
     {
@@ -171,6 +178,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("b.title += |")]
     [Arguments("b.pages[\"a\"] = |")]
     [Arguments("b.id = |")]
+    [Arguments("b.chapters = |")]
     [Arguments("b.writer = |")]
     public async Task Null_is_not_offered_where_it_is_refused(string assignment)
     {

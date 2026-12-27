@@ -12,7 +12,7 @@ internal static class AnnotationArguments
     public const string Converter = "converter";
 
     // Made once: a build asks for them too.
-    private static readonly string[] OfConstraint = [Name];
+    private static readonly string[] NameOnly = [Name];
     private static readonly string[] OfCheck = [Name, CheckLanguage.Argument];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
@@ -32,7 +32,7 @@ internal static class AnnotationArguments
     public static IReadOnlyList<string> NamedArgumentsOf(AnnotationDefinition definition) =>
         definition.Constraint == ConstraintKind.Check ? OfCheck
         : definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy
-            ? OfConstraint
+            ? NameOnly
         : definition.Name == AnnotationCatalog.Table ? OfTable
         : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
         : [];

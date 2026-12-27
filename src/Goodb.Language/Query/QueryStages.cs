@@ -62,7 +62,7 @@ internal sealed class QueryStages
     /// </summary>
     public IReadOnlyList<SqlOrderExpr> SourceOrder { get; set; } = [];
 
-    public IEnumerable<Stage> All => _closed.Append(Current);
+    private IEnumerable<Stage> All => _closed.Append(Current);
 
     /// <summary>Makes what was read so far the source of what follows.</summary>
     public void Close()

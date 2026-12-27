@@ -46,7 +46,7 @@ internal sealed partial class UnitParser
 
         _pos++; // 'for'
         var asked = _cursor is not null && TakesRowLock(body, isNested) ? body : null;
-        ExpectOfLock(asked, LockStrengths);
+        ExpectRestOfLock(asked, LockStrengths);
 
         if (ParseRowLockStrength() is not var (strength, written))
         {
@@ -140,7 +140,7 @@ internal sealed partial class UnitParser
 
     private RowLockWait? ParseRowLockWait(BlockBody? asked)
     {
-        ExpectOfLock(asked, LockWaits);
+        ExpectRestOfLock(asked, LockWaits);
 
         foreach (var phrase in LockWaits)
         {
@@ -164,7 +164,8 @@ internal sealed partial class UnitParser
     private void ExpectRowLock(BlockBody body, bool isNested)
     {
         var isLast =
-            Peek().Kind is TokenKind.RightBrace or TokenKind.EndOfFile || Peek().Text == "select";
+            Peek().Kind is TokenKind.RightBrace or TokenKind.EndOfFile
+            || (Peek().Text == "select" && PeekAt(2).Text != "distinct");
 
         if (isLast && body.Select is null && body.Lock is null && TakesRowLock(body, isNested))
         {
@@ -176,7 +177,7 @@ internal sealed partial class UnitParser
         !isNested && !RowLockRefusals.Of(body.Clauses).Any();
 
     // What is left to write of each phrase whose first words stand here with the cursor after them.
-    private void ExpectOfLock<T>(BlockBody? asked, LockPhrase<T>[] phrases)
+    private void ExpectRestOfLock<T>(BlockBody? asked, LockPhrase<T>[] phrases)
     {
         if (asked is null)
         {
