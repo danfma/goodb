@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -51,6 +52,20 @@ public sealed class LengthBoundsTests
     public async Task What_is_no_length_of_two_bounds_is_refused(string member)
     {
         await Assert.That(Reported(member)).IsEquivalentTo(["ORM118"]);
+    }
+
+    [Test]
+    [Arguments("a: String @length(5, 3);", "'length'", "5 is over 3")]
+    [Arguments("a: Bytes @length(10, 9);", "'length'", "10 is over 9")]
+    [Arguments("a: Int @range(5, 3);", "'range'", "5 is over 3")]
+    [Arguments("a: Decimal @range(\"10.5\", 9);", "'range'", "10.5 is over 9")]
+    public async Task A_least_over_the_most_is_said(string member, string constraint, string order)
+    {
+        var said = Run(member, "").Diagnostics.Single(x => x.Id == "ORM118");
+
+        await Assert
+            .That(said.GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo($"Constraint {constraint} takes the least and then the most, and {order}");
     }
 
     [Test]

@@ -35,7 +35,7 @@ internal static class ConstraintArguments
                 constraint.Location,
                 new EquatableArray<string>([
                     SchemaValidator.KindName(constraint.Kind),
-                    "takes the least and then the most, such as @range(0, 10)",
+                    ConstraintShape.OutOfOrder(constraint),
                 ])
             )
             : null;

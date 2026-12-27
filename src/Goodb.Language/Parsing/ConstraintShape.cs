@@ -31,14 +31,20 @@ internal static class ConstraintShape
             && IsCount(constraint.Args[0])
                 ? null
                 : "takes a whole number of characters, such as @max_length(30)",
-            ConstraintKind.Length => IsLength(constraint)
+            ConstraintKind.Length when IsLength(constraint) => IsInOrder(constraint)
                 ? null
-                : "takes a whole number of characters, such as @length(8), or the least and the most, such as @length(1, 30)",
+                : OutOfOrder(constraint),
+            ConstraintKind.Length =>
+                "takes a whole number of characters, such as @length(8), or the least and the most, such as @length(1, 30)",
             ConstraintKind.Regex => IsOne(constraint) && constraint.Args[0].IsString
                 ? null
                 : "takes one regular expression in quotes",
             _ => null,
         };
+
+    /// <summary>What a constraint of two bounds takes, when its least is over its most and no row could be held.</summary>
+    public static string OutOfOrder(ConstraintModel constraint) =>
+        $"takes the least and then the most, and {constraint.Args[0].Value} is over {constraint.Args[1].Value}";
 
     private static bool IsCount(ConstraintArg argument) =>
         !argument.IsString
@@ -48,9 +54,10 @@ internal static class ConstraintShape
 
     // One count, or the least and then the most of two.
     private static bool IsLength(ConstraintModel constraint) =>
-        constraint.Args.Count is 1 or 2
-        && constraint.Args.All(IsCount)
-        && CountOf(constraint.Args[0]) <= CountOf(constraint.Args[constraint.Args.Count - 1]);
+        constraint.Args.Count is 1 or 2 && constraint.Args.All(IsCount);
+
+    private static bool IsInOrder(ConstraintModel constraint) =>
+        CountOf(constraint.Args[0]) <= CountOf(constraint.Args[constraint.Args.Count - 1]);
 
     private static int CountOf(ConstraintArg argument) =>
         int.Parse(argument.Value, CultureInfo.InvariantCulture);

@@ -28,6 +28,7 @@
   an error, in a member, a `scalar` that a member uses, and a migration. Fix the schema. A migration that declares one no
   longer replays: a database that applied it refuses the edited file (`ORM240`), so it also has to be told, with
   `goodb migration mark`, and its constraint changed there.
+- `@length(5, 3)` was `ORM118` already, with the syntax alone. Both now say which bound is over which.
 
 ### Language — a carriage return in a text (`ORM530`)
 

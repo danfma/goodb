@@ -63,6 +63,20 @@ public sealed class MissingBranchTests
             .Contains($"'{member}' is required, and 'null' is a missing value");
     }
 
+    // The other branch is held to the list of the member (ORM425), as any value written to it is.
+    [Test]
+    [Arguments("keep ? \"lost\" : null")]
+    [Arguments("keep ? null : (keep ? \"lost\" : null)")]
+    public async Task A_value_beside_a_null_branch_has_to_be_listed(string value)
+    {
+        var diagnostics = UnitRun.DiagnosticIds(
+            "entity Parcel { id: Int @primary; state: String? @one_of(\"sent\", \"held\"); }\n"
+                + $"mutation m(id: Int, keep: Bool) {{ update Parcel p where p.id == id set {{ p.state = {value} }} }}"
+        );
+
+        await Assert.That(diagnostics).IsEquivalentTo(["ORM425"]);
+    }
+
     [Test]
     [Arguments("a.nick = keep ? null : null", "both values")]
     [Arguments("a.nick = keep ? null : (keep ? null : null)", "both values")]

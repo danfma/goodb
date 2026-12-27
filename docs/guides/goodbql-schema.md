@@ -252,7 +252,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included; a `range` whose least is over its most is `ORM118` |
 | `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
 | `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length: characters of a `String`, bytes of a `Bytes` |
-| `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint |
+| `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint; a least over the most is `ORM118` |
 | `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
 | `@column("…")` | a member or a to-one reference | The name of its column |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
