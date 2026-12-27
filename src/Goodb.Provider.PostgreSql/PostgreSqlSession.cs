@@ -39,6 +39,9 @@ internal sealed class PostgreSqlSession(
 
     private bool ConnectionFell => connection.State != ConnectionState.Open;
 
+    // Sent with each statement, or applied by the application and compared.
+    private bool HoldsValues => settings.Count > 0 || callers?.Values is not null;
+
     // Npgsql runs every command in the transaction that the connection has; the property only has to agree.
     private NpgsqlTransaction? Transaction => callers?.Transaction ?? _unit?.Transaction;
 
@@ -158,7 +161,7 @@ internal sealed class PostgreSqlSession(
         try
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
-            var gate = await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+            var gate = await CheckSessionAsync(statement, cancellationToken).ConfigureAwait(false);
 
             if (settings.Count == 0 && gate is null)
             {
@@ -194,7 +197,7 @@ internal sealed class PostgreSqlSession(
         try
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
-            var gate = await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+            var gate = await CheckSessionAsync(statement, cancellationToken).ConfigureAwait(false);
 
             var isAlone = settings.Count == 0 && gate is null;
 
@@ -463,6 +466,28 @@ internal sealed class PostgreSqlSession(
     private bool WaitsWithoutLimit(PreparedStatement statement) =>
         statement.MayTakeLong && !namesTimeLimit;
 
+    // What has to hold in the database before a statement that depends on the session, and what has to be asked with it.
+    private async ValueTask<RoleGate?> CheckSessionAsync(
+        PreparedStatement statement,
+        CancellationToken cancellationToken
+    )
+    {
+        var gate = await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+
+        // Last, with nothing between it and the statement.
+        if (callers is { Values: { } values } && DependsOnValues(statement))
+        {
+            await values
+                .EnsureAppliedAsync(connection, Transaction, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return gate;
+    }
+
+    private static bool DependsOnValues(PreparedStatement statement) =>
+        statement.ReadsSessionValues || statement.PolicedTables.Count > 0;
+
     // What the database is asked before a statement over a table with a policy, and what has to be asked with it.
     private async ValueTask<RoleGate?> CheckPoliciesAsync(
         PreparedStatement statement,
@@ -488,7 +513,7 @@ internal sealed class PostgreSqlSession(
     // directly, every one of them.
     private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
     {
-        if (statement.TablesLeftToRole.Count > 0 || settings.Count > 0)
+        if (statement.TablesLeftToRole.Count > 0 || HoldsValues)
         {
             return statement.TablesLeftToRole;
         }

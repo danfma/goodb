@@ -15,6 +15,15 @@ mutation add_badge(label: String) {
   insert Badge b { b.label = label }
 }
 
+# A value of the session that the application sets itself over its own connection (067).
+session probe: String;
+
+query probed_badges() {
+  from b in Badge
+  where b.label == session::probe
+  select b
+}
+
 query absolutes(value: Int) {
   select { own = absolute(value), shifted = absolute(value - 10) }
 }

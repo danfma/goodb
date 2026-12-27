@@ -61,6 +61,17 @@ public sealed class PolicyEmitTests
             }
         }
 
+        mutation note_then_enroll(id: Uuid, name: String) {
+            with note = (insert Note n {
+                n.id = id,
+                n.text = name
+            })
+            insert Student s {
+                s.id = id,
+                s.name = name
+            }
+        }
+
         mutation rename(id: Uuid, name: String) {
             update Student s
             where s.id == id
@@ -141,6 +152,27 @@ public sealed class PolicyEmitTests
 
         await Assert.That(method).Contains("__schoolSessionValues.TenantId");
         await Assert.That(method).Contains("__schoolSessionValues.Actor");
+    }
+
+    // 067: the mark is of the unit, so that its first statement is refused and not only the one that binds the value.
+    [Test]
+    public async Task Every_statement_of_a_unit_that_reads_a_session_value_says_so()
+    {
+        var method = Method(Generated("Commands"), "NoteThenEnroll");
+
+        await Assert.That(method.Split("ReadsSessionValues = true").Length - 1).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_unit_that_reads_no_session_value_does_not_say_so()
+    {
+        await Assert
+            .That(Method(Generated("Queries"), "Students"))
+            .DoesNotContain("ReadsSessionValues");
+
+        await Assert
+            .That(Method(Generated("Queries"), "OfTenant"))
+            .Contains("ReadsSessionValues = true");
     }
 
     [Test]

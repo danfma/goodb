@@ -25,13 +25,6 @@ internal sealed class HeldValues
 
     public static HeldValues None { get; } = new([], []);
 
-    /// <summary>
-    /// Those of a session over a connection of the application (051), which takes none: a setting sent in the
-    /// transaction of the application would stay there for what the application sends after it.
-    /// </summary>
-    public static HeldValues NoneOverCallersConnection { get; } =
-        new([], [], overCallersConnection: true);
-
     /// <summary>Each value as a setting of the database.</summary>
     public IReadOnlyList<SessionSetting> Settings { get; }
 
@@ -85,6 +78,18 @@ internal sealed class HeldValues
         );
     }
 
+    /// <summary>
+    /// Those of a session over a connection of the application (051). Its settings are never sent: one sent in the
+    /// transaction of the application would stay there for what the application sends after it. The application applies
+    /// them, and the provider compares (067).
+    /// </summary>
+    public static HeldValues OverCallersConnection(IReadOnlyList<ISessionValues> records)
+    {
+        var held = Of(records);
+
+        return new HeldValues(held._records, held.Settings, overCallersConnection: true);
+    }
+
     public TValues RecordOf<TValues>()
         where TValues : class, ISessionValues =>
         _records.OfType<TValues>().FirstOrDefault()
@@ -135,11 +140,17 @@ internal sealed class HeldValues
 
     private string HowToGive(Type values)
     {
-        var opening = $"OpenSessionAsync(new {values.Name} {{ … }}).";
+        var record = $"new {values.Name} {{ … }}";
+        var opening = $"OpenSessionAsync({record}).";
 
-        return _overCallersConnection
-            ? "a session over your own connection holds no session values. Use one of the factory, opened with "
-                + opening
-            : "open it with " + opening;
+        if (!_overCallersConnection)
+        {
+            return "open it with " + opening;
+        }
+
+        var held = _records.Count == 0 ? "holds no session values" : "was not given those";
+
+        return $"a session over your own connection {held}. Give them to "
+            + $"CreateSession(connection, transaction, {record}), or use one of the factory, opened with {opening}";
     }
 }

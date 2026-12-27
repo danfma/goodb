@@ -171,7 +171,8 @@ internal static class QueryEmitter
             plan.Binds,
             UnitWriter.SessionName,
             policed,
-            locksRows: plan.RowLock is not null
+            locksRows: plan.RowLock is not null,
+            readsValues: SessionRequirements.ReadsValues([plan.Binds])
         );
 
         writer

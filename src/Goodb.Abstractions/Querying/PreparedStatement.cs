@@ -48,6 +48,12 @@ public sealed class PreparedStatement
     /// </summary>
     public bool LocksRows { get; init; }
 
+    /// <summary>
+    /// Whether the statement belongs to a unit that reads <c>session::x</c>. A session over a connection of the
+    /// application compares its values before it, as before a statement over a table with a policy (067).
+    /// </summary>
+    public bool ReadsSessionValues { get; init; }
+
     /// <summary>The statement with what the role of the connection has to be asked for (065).</summary>
     /// <param name="tables">The tables of <see cref="TablesLeftToRole"/>.</param>
     public PreparedStatement LeavingToRole(IReadOnlyList<TableLeftToRole> tables) =>
@@ -69,5 +75,6 @@ public sealed class PreparedStatement
             PolicedTables = PolicedTables,
             TablesLeftToRole = left,
             LocksRows = LocksRows,
+            ReadsSessionValues = ReadsSessionValues,
         };
 }

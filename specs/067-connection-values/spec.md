@@ -89,7 +89,9 @@ database.
 
 - **FR-012** The check that the role is one that policies hold is that of any session, with
   `DangerouslyAllowRoleThatBypassesPolicies`. It is asked once for each table of the **session**, as a session over a
-  connection has no data source: a `SET ROLE` after that is not seen by it.
+  connection has no data source: a `SET ROLE` after that is not seen by it. It asks for the policy of the schema by name and
+  comment, so a database whose policies were written by hand has to be given those of Goodb; this feature changes nothing
+  of that.
 - **FR-013** The roles of 065 and `session::` work as on any session: a module of which the session holds no values is left to
   the role, or refused. The values that the session does hold are compared before every statement that depends on them.
 - **FR-014** Savepoints, `with` blocks, row locks and every refusal of 051 are unchanged. A refusal of a comparison inside a

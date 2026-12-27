@@ -21,7 +21,37 @@ public static class ConfiguredSession
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentNullException.ThrowIfNull(options);
 
-        return new Session(Logged(session, dialect, options), HeldValues.NoneOverCallersConnection);
+        var held = HeldValues.OverCallersConnection([]);
+
+        return new Session(Logged(session, dialect, options), held);
+    }
+
+    /// <summary>
+    /// A session over a driver session of a connection of the application that was given session values (067). The values
+    /// are refused as by <see cref="ISessionFactory.OpenSessionAsync(IReadOnlyList{ISessionValues}, CancellationToken)"/>,
+    /// before <paramref name="open"/> is called.
+    /// </summary>
+    /// <param name="open">
+    /// Makes the session of the provider from the settings of the values, none for an empty list. It writes none of them.
+    /// </param>
+    /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>
+    /// <param name="options">The options of the application.</param>
+    /// <param name="values">The records of session values that the application says it applied.</param>
+    /// <returns>A session.</returns>
+    public static ISession Over(
+        Func<IReadOnlyList<SessionSetting>, IDbSession> open,
+        ISqlDialect dialect,
+        GoodbOptions options,
+        IReadOnlyList<ISessionValues> values
+    )
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(dialect);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var held = HeldValues.OverCallersConnection(values);
+
+        return new Session(Logged(open(held.Settings), dialect, options), held);
     }
 
     private static IDbSession Logged(

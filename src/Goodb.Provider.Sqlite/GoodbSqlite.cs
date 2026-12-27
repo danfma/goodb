@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Providers;
@@ -55,18 +56,110 @@ public static class GoodbSqlite
     /// run on this one.
     /// </param>
     /// <returns>A session.</returns>
+    [OverloadResolutionPriority(1)]
     public static ISession CreateSession(
         SqliteConnection connection,
         SqliteTransaction? transaction,
+        SqliteOptions options
+    ) => CreateSession(connection, transaction, Array.Empty<ISessionValues>(), options);
+
+    /// <summary>
+    /// A session over a connection of the application that was given session values (067). SQLite has no settings and
+    /// isolates nothing: a unit binds the value that it reads, as on a session of
+    /// <see cref="ISessionFactory.OpenSessionAsync(ISessionValues, CancellationToken)"/>. A transaction is asked for as on
+    /// PostgreSQL, so that a program means the same on both.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction.</param>
+    /// <param name="values">The values.</param>
+    /// <returns>A session.</returns>
+    /// <exception cref="ArgumentException">
+    /// There is no transaction, or the transaction is one of another connection.
+    /// </exception>
+    public static ISession CreateSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        ISessionValues values
+    ) => CreateSession(connection, transaction, values, new SqliteOptions());
+
+    /// <summary>
+    /// A session over a connection of the application with session values, as
+    /// <see cref="CreateSession(SqliteConnection, SqliteTransaction?, ISessionValues)"/>, with options.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction.</param>
+    /// <param name="values">The values.</param>
+    /// <param name="options">What is logged.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        ISessionValues values,
+        SqliteOptions options
+    )
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        return CreateSession(connection, transaction, [values], options);
+    }
+
+    /// <summary>
+    /// A session over a connection of the application with the values of several modules, as
+    /// <see cref="CreateSession(SqliteConnection, SqliteTransaction?, ISessionValues)"/>.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction.</param>
+    /// <param name="values">One record for each module.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        IReadOnlyList<ISessionValues> values
+    ) => CreateSession(connection, transaction, values, new SqliteOptions());
+
+    /// <summary>
+    /// A session over a connection of the application with the values of several modules, with options.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction.</param>
+    /// <param name="values">One record for each module.</param>
+    /// <param name="options">What is logged.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        IReadOnlyList<ISessionValues> values,
         SqliteOptions options
     )
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(options);
 
+        return ConfiguredSession.Over(
+            settings => AdoptedSession(connection, transaction, settings),
+            Dialect,
+            options,
+            values
+        );
+    }
+
+    private static SqliteSession AdoptedSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        IReadOnlyList<SessionSetting> settings
+    )
+    {
+        if (settings.Count > 0 && transaction is null)
+        {
+            throw new ArgumentException(
+                "A session with values needs a transaction, as on PostgreSQL, where the application sets them in it.",
+                nameof(transaction)
+            );
+        }
+
         var callers = CallersConnection.Adopt(connection, transaction);
-        var session = new SqliteSession(connection, callers);
-        return ConfiguredSession.Over(session, Dialect, options);
+
+        return new SqliteSession(connection, callers);
     }
 
     /// <summary>Creates a session factory over a SQLite data source.</summary>

@@ -314,7 +314,11 @@ internal static class EntityBindingEmitter
                 .Line();
         }
 
-        var initializer = SessionRequirements.Initializer(policed, locksRows: false);
+        var initializer = SessionRequirements.Initializer(
+            policed,
+            locksRows: false,
+            readsValues: false
+        );
 
         writer.Line($"return new {Stmt}(");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");

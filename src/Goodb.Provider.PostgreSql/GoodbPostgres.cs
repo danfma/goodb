@@ -1,5 +1,6 @@
 using System;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Providers;
@@ -41,30 +42,127 @@ public static class GoodbPostgres
     /// <param name="connection">The open connection.</param>
     /// <param name="transaction">Its transaction, or <see langword="null"/>.</param>
     /// <param name="options">
-    /// What is logged. What it says of roles and policies has no effect here: a table with a policy is refused.
+    /// What is logged. What it says of roles and policies has no effect here: without session values a table with a policy
+    /// is refused.
     /// </param>
+    /// <returns>A session.</returns>
+    [OverloadResolutionPriority(1)]
+    public static ISession CreateSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        PostgreSqlOptions options
+    ) => CreateSession(connection, transaction, Array.Empty<ISessionValues>(), options);
+
+    /// <summary>
+    /// A session over a connection of the application that was given session values (067), as those that
+    /// <see cref="ISessionFactory.OpenSessionAsync(ISessionValues, CancellationToken)"/> takes. Goodb writes none of them:
+    /// the application sets each in its transaction, and before every statement that depends on them Goodb reads the
+    /// settings and refuses one that is missing or different, with <see cref="InvalidOperationException"/>. That costs a
+    /// round trip for each such statement.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in which the application sets the values.</param>
+    /// <param name="values">The values that the application sets.</param>
+    /// <returns>A session.</returns>
+    /// <exception cref="ArgumentException">
+    /// There is no transaction, or the transaction is one of another connection.
+    /// </exception>
+    public static ISession CreateSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        ISessionValues values
+    ) => CreateSession(connection, transaction, values, new PostgreSqlOptions());
+
+    /// <summary>
+    /// A session over a connection of the application with session values, as
+    /// <see cref="CreateSession(NpgsqlConnection, NpgsqlTransaction?, ISessionValues)"/>, with options.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in which the application sets the values.</param>
+    /// <param name="values">The values that the application sets.</param>
+    /// <param name="options">What is logged, and whether a role that no policy holds is let through.</param>
     /// <returns>A session.</returns>
     public static ISession CreateSession(
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,
+        ISessionValues values,
+        PostgreSqlOptions options
+    )
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        return CreateSession(connection, transaction, [values], options);
+    }
+
+    /// <summary>
+    /// A session over a connection of the application with the values of several modules, as
+    /// <see cref="CreateSession(NpgsqlConnection, NpgsqlTransaction?, ISessionValues)"/>.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in which the application sets the values.</param>
+    /// <param name="values">One record for each module.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        IReadOnlyList<ISessionValues> values
+    ) => CreateSession(connection, transaction, values, new PostgreSqlOptions());
+
+    /// <summary>
+    /// A session over a connection of the application with the values of several modules, with options.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in which the application sets the values.</param>
+    /// <param name="values">One record for each module.</param>
+    /// <param name="options">What is logged, and whether a role that no policy holds is let through.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        IReadOnlyList<ISessionValues> values,
         PostgreSqlOptions options
     )
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(options);
 
-        var callers = CallersConnection.Adopt(connection, transaction);
-        var namesTimeLimit = NamesTimeLimit(connection.ConnectionString);
+        return ConfiguredSession.Over(
+            settings => AdoptedSession(connection, transaction, settings, options),
+            Dialect,
+            options,
+            values
+        );
+    }
 
-        var session = new PostgreSqlSession(
+    private static PostgreSqlSession AdoptedSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        IReadOnlyList<SessionSetting> settings,
+        PostgreSqlOptions options
+    )
+    {
+        // Out of a transaction, what the application set would be gone before the statement that reads it.
+        if (settings.Count > 0 && transaction is null)
+        {
+            throw new ArgumentException(
+                "A session with values needs the transaction in which the application sets them.",
+                nameof(transaction)
+            );
+        }
+
+        var callers = CallersConnection.Adopt(
             connection,
-            namesTimeLimit,
+            transaction,
+            AppliedSettings.Of(settings)
+        );
+
+        return new PostgreSqlSession(
+            connection,
+            NamesTimeLimit(connection.ConnectionString),
             settings: [],
             new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies),
             callers
         );
-
-        return ConfiguredSession.Over(session, Dialect, options);
     }
 
     /// <summary>Creates a session factory over an AOT-safe PostgreSQL data source.</summary>

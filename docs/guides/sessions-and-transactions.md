@@ -284,8 +284,11 @@ await transaction.CommitAsync(); // both, or neither
   back (error `25P02`), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
 - Settings of the transaction, as `set_config('app.tenant', 'acme', true)`, apply to the queries of Goodb, row level security
   included.
-- A session over a connection holds no **session values**, so tables with a [policy](multi-tenancy.md) and units that read
-  `session::x` are refused before anything is sent. Use a session of the factory for them.
+- A session over a connection sends no **session values**. Without them, tables with a [policy](multi-tenancy.md) and units that
+  read `session::x` are refused before anything is sent. If you set the values in your transaction yourself, give them to the
+  session, `CreateSession(connection, transaction, new SchoolSessionValues { … })`: Goodb compares the settings before each
+  statement that depends on them, at one round trip each, and writes none. See [the forms and the
+  rules](multi-tenancy.md#over-a-connection-that-sets-the-values-itself).
 - Use one session after another, not two at once, and dispose a session before its transaction ends. Npgsql reuses its
   transaction object, so a session kept longer is refused only until the connection begins the next one. For the same
   reason, do not commit your transaction with a unit still open: if you begin another before leaving the unit, PostgreSQL

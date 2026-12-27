@@ -21,9 +21,9 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 
 - **FR-001** `GoodbPostgres.CreateSession(NpgsqlConnection, NpgsqlTransaction? = null)` and
   `GoodbSqlite.CreateSession(SqliteConnection, SqliteTransaction? = null)`, each also with the options of its
-  provider, `PostgreSqlOptions` and `SqliteOptions` (050). `SqliteOptions.ConfigureConnection` is of the connections that
-  Goodb opens, and is not run on this one. `DangerouslyAllowRoleThatBypassesPolicies` says nothing here either: a table with
-  a policy is refused by FR-015, whatever the role.
+  provider, `PostgreSqlOptions` and `SqliteOptions` (050), and with session values ([067](../067-connection-values/spec.md)). `SqliteOptions.ConfigureConnection` is of the connections that
+  Goodb opens, and is not run on this one. `DangerouslyAllowRoleThatBypassesPolicies` says nothing here without values: a
+  table with a policy is refused by FR-015, whatever the role.
 - **FR-002** The connection is open and stays the caller's: disposing the session neither closes nor disposes it. A given
   transaction stays the caller's: Goodb neither commits, rolls back nor disposes it. Disposing the session ends what the
   session began, and only that. FR-006a is the one exception to both.
@@ -97,10 +97,11 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 
 ### With the features that came after it
 
-- **FR-015** A session over a connection holds no session values (041), so a table with a policy, and a unit that reads
-  `session::x`, are refused with `InvalidOperationException` before anything is sent, on both databases. Sending the values
-  would leave them set in the transaction of the application, for what it sends afterwards; a session that takes them is
-  another feature.
+- **FR-015** A session over a connection that is **given no session values** (041) holds none, so a table with a policy, and
+  a unit that reads `session::x`, are refused with `InvalidOperationException` before anything is sent, on both databases,
+  but for the roles of [065](../065-role-policies/spec.md). Goodb sends no value on a connection of the application, where it
+  would stay set in the transaction, for what the application sends afterwards. A session that is given the values that the
+  application sets itself, and compares them, is [067](../067-connection-values/spec.md).
 
 ### Logging
 

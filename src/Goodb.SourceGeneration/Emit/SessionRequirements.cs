@@ -48,11 +48,19 @@ internal static class SessionRequirements
         return "__" + char.ToLowerInvariant(name[0]) + name.Substring(1);
     }
 
+    /// <summary>Whether a unit binds a value of the session in any of its statements (067).</summary>
+    public static bool ReadsValues(IEnumerable<IReadOnlyList<SqlBind>> statements) =>
+        statements.SelectMany(x => x).Any(x => x.Input is SessionInput);
+
     /// <summary>
-    /// The initializer of what a session holds a statement to: its policed tables and its row lock (059). Empty
-    /// without either.
+    /// The initializer of what a session holds a statement to: its policed tables, its row lock (059) and that its unit
+    /// reads session values (067). Empty without any.
     /// </summary>
-    public static string Initializer(IReadOnlyList<string> bindings, bool locksRows)
+    public static string Initializer(
+        IReadOnlyList<string> bindings,
+        bool locksRows,
+        bool readsValues
+    )
     {
         var members = new List<string>();
 
@@ -64,6 +72,11 @@ internal static class SessionRequirements
         if (locksRows)
         {
             members.Add("LocksRows = true");
+        }
+
+        if (readsValues)
+        {
+            members.Add("ReadsSessionValues = true");
         }
 
         return members.Count == 0 ? string.Empty : $" {{ {string.Join(", ", members)} }}";

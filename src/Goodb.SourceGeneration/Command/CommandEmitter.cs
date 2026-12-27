@@ -185,6 +185,7 @@ internal static class CommandEmitter
         bool isCount,
         string local,
         IReadOnlyList<PolicedEntity> policed,
+        bool readsValues,
         bool mayReturnNoRow = false
     )
     {
@@ -197,7 +198,8 @@ internal static class CommandEmitter
             binds,
             UnitWriter.SessionName,
             policed,
-            locksRows: false
+            locksRows: false,
+            readsValues
         );
 
         if (mayReturnNoRow)
@@ -253,7 +255,11 @@ internal static class CommandEmitter
         var w = OpenMethod(mutation);
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
-        EmitRequirements(w, [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal], policed);
+        PlannedCommand[] steps = [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal];
+        EmitRequirements(w, steps, policed);
+
+        // Of the unit and not of each statement, so that a refusal comes before the first write (067).
+        var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Binds));
 
         EmitParameterGuards(w, mutation);
 
@@ -294,7 +300,8 @@ internal static class CommandEmitter
                 bound.Materializer,
                 step.Result is null,
                 MethodScope.Identifier(name),
-                policed
+                policed,
+                readsValues
             );
         }
 
@@ -311,6 +318,7 @@ internal static class CommandEmitter
             mutation.Terminal.Result is null,
             MethodScope.Result,
             policed,
+            readsValues,
             terminal.MayReturnNoRow
         );
 
@@ -568,7 +576,8 @@ internal static class CommandEmitter
             binds,
             UnitWriter.SessionName,
             policed,
-            locksRows: false
+            locksRows: false,
+            readsValues: SessionRequirements.ReadsValues([binds])
         );
 
     private static void EmitRequirements(

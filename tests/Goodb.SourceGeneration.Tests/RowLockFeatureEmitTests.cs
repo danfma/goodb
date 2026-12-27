@@ -28,7 +28,7 @@ public sealed class RowLockFeatureEmitTests
         var generated = Generated(source);
 
         await Assert.That(generated).Contains("PolicedTables = [");
-        await Assert.That(generated).Contains(", LocksRows = true }");
+        await Assert.That(generated).Contains(", LocksRows = true, ReadsSessionValues = true }");
         await Assert.That(generated).Contains("FOR UPDATE OF \"j\" SKIP LOCKED\n");
         await Assert.That(Errors(source)).IsEmpty();
     }

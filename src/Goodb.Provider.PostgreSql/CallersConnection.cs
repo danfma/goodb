@@ -14,13 +14,21 @@ internal sealed class CallersConnection
 
     private InvalidOperationException? _closedOverUnit;
 
-    private CallersConnection(NpgsqlConnection connection, NpgsqlTransaction? transaction)
+    private CallersConnection(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        AppliedSettings? values
+    )
     {
         _connection = connection;
         Transaction = transaction;
+        Values = values;
     }
 
     public NpgsqlTransaction? Transaction { get; }
+
+    /// <summary>The session values that the application applies (067), or null when the session was given none.</summary>
+    public AppliedSettings? Values { get; }
 
     public bool IsOpen => _connection.State == ConnectionState.Open;
 
@@ -83,10 +91,11 @@ internal sealed class CallersConnection
 
     public static CallersConnection Adopt(
         NpgsqlConnection connection,
-        NpgsqlTransaction? transaction
+        NpgsqlTransaction? transaction,
+        AppliedSettings? values
     )
     {
-        var callers = new CallersConnection(connection, transaction);
+        var callers = new CallersConnection(connection, transaction, values);
         callers.ThrowIfUnusable(isReading: false);
 
         if (transaction is not null && transaction.Connection != connection)

@@ -58,6 +58,26 @@ try
     {
         return 1;
     }
+
+    // 067: the application sets the value, and Goodb only reads and compares it.
+    await using var setting = new NpgsqlCommand(
+        "SELECT set_config('smoke.probe', 'absent', true)",
+        connection,
+        transaction
+    );
+
+    await setting.ExecuteNonQueryAsync();
+
+    await using var probing = GoodbPostgres.CreateSession(
+        connection,
+        transaction,
+        new SmokeSessionValues { Probe = "absent" }
+    );
+
+    if (!Matches("PostgreSQL", "probed", await Probed(probing), "0"))
+    {
+        return 1;
+    }
 }
 catch (Exception ex) when (requiredDatabase is null)
 {
@@ -109,6 +129,17 @@ await using (
     );
 
     if (!Matches("SQLite", "shared", await Shared(session), "kept/-"))
+    {
+        return 1;
+    }
+
+    await using var probing = GoodbSqlite.CreateSession(
+        connection,
+        transaction,
+        new SmokeSessionValues { Probe = "absent" }
+    );
+
+    if (!Matches("SQLite", "probed", await Probed(probing), "0"))
     {
         return 1;
     }
@@ -212,6 +243,18 @@ static bool Matches(string provider, string reading, string read, string expecte
 
 // A unit kept and one left without commit, both savepoints of a transaction of the application (051), which is rolled back
 // when this returns.
+static async Task<string> Probed(ISession session)
+{
+    var count = 0;
+
+    await foreach (var _ in session.ProbedBadges())
+    {
+        count++;
+    }
+
+    return count.ToString(CultureInfo.InvariantCulture);
+}
+
 static async Task<string> Shared(ISession session)
 {
     var (kept, dropped) = (Guid.NewGuid(), Guid.NewGuid());

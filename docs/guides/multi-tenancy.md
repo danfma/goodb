@@ -67,6 +67,9 @@ A session without values **throws**, before anything is sent, on a unit that tou
 The values are sent as `set_config(name, value, true)` in front of every statement, in the same batch. They last for that
 transaction only, so nothing stays on a pooled connection, behind PgBouncer in transaction mode as well.
 
+An application that keeps its own connection, and already sets these values itself, gives them to
+[the session over that connection](#over-a-connection-that-sets-the-values-itself).
+
 A tenant may be kept in a column of [another type](goodbql-schema.md#column-types), such as
 `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);`: the session value stays a `Uuid`,
 and Goodb casts it where it meets the column.
@@ -96,6 +99,59 @@ mutation returns, and a `with` binding of it, hold the whole key. `on conflict (
 tenant, and a reference that shares the part (`operation: Operation(tenant_id: tenant_id)`) compares its key with the
 session. `GetAsync` takes the whole key from the caller: `new OperationKey(tenant, id)`. A key of one member takes no
 session value (`ORM156`), since every row of a session would have it.
+
+## Over A Connection That Sets The Values Itself
+
+A database that already keeps its tenants apart by row level security, used by a program that sets the settings in its own
+transactions, can use Goodb beside its present data access. Give [the session over your
+connection](sessions-and-transactions.md#in-a-transaction-that-is-already-open) the values that you set:
+
+```csharp
+await using var transaction = await connection.BeginTransactionAsync();
+await SetTenantAsync(connection, transaction, tenant); // yours: set_config('school.tenant_id', …, true)
+
+await using var session = GoodbPostgres.CreateSession(
+    connection, transaction, new SchoolSessionValues { TenantId = tenant });
+```
+
+Goodb **writes none of them**. Before each statement that depends on them, one over a policed table or of a unit that reads
+`session::`, it reads `current_setting(name, true)` of **every** value of the session and compares it with the one that you
+gave. One that is missing, empty or different throws `InvalidOperationException` before the statement is sent. The message
+names the setting and shows no value, and your transaction goes on.
+
+- **Each such statement costs one round trip more.** Nothing is remembered between calls: you may change a setting, or roll
+  back a savepoint that restores the former one, at any moment.
+- A transaction is required (`ArgumentException` without one), since a value set for it is gone outside it. A value set for
+  the whole connection (`set_config(…, false)`) is accepted when it is equal, as your policy reads it.
+- The role is checked as on any session. A session over a connection asks it once for each table, so a `SET ROLE` afterwards
+  is not seen by that session: open another.
+- SQL of your own that you send through the session is not compared, nor is a statement that touches no policed table in a
+  unit that reads no session value.
+- **The policy of the schema has to be on the table.** The check of the role asks for it by its name and by the comment that
+  Goodb writes, so a policy that you wrote by hand is not it. Run for the table the statements of the policy that
+  `goodb migration script` gives. A permissive policy of yours left beside it is refused too, as PostgreSQL would join the
+  two with `OR`: drop it, or make it restrictive.
+
+The texts are compared as they are. Set each value in the form that Goodb writes; another form of the same value, as a
+`Uuid` in upper case, is refused.
+
+| Type | Form | Example |
+| --- | --- | --- |
+| `String` | as it is | `acme` |
+| `Char` | the character | `a` |
+| `Bool` | `true` or `false` | `true` |
+| `Byte` `Short` `Int` `Long` | invariant, no separators | `-42` |
+| `Float` `Double` | .NET round-trip (`R`), invariant | `1.5`, `1E+20` |
+| `Decimal` | invariant, with the scale of the value given | `1.50` |
+| `Uuid` | lower case, with hyphens | `0199c1a0-1111-7000-8000-000000000abc` |
+| `Date` | `yyyy-MM-dd` | `2026-12-27` |
+| `Time` | `HH:mm:ss.ffffff` | `08:05:00.000000` |
+| `DateTime` | UTC, `yyyy-MM-ddTHH:mm:ss.ffffffZ` | `2026-12-27T08:05:00.000000Z` |
+| `LocalDateTime` | `yyyy-MM-ddTHH:mm:ss.ffffff` | `2026-12-27T08:05:00.000000` |
+
+A `scalar` or `alias` has the form of its type, and a scalar with `@csharp` that of what its converter gives the database.
+
+On SQLite nothing is compared and nothing is isolated: a unit binds the value that it reads.
 
 ## The Roles
 

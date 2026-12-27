@@ -28,12 +28,14 @@ internal static class PreparedStatementWriter
         IReadOnlyList<SqlBind> binds,
         string session,
         IReadOnlyList<PolicedEntity> policed,
-        bool locksRows
+        bool locksRows,
+        bool readsValues
     )
     {
         var initializer = SessionRequirements.Initializer(
             SessionRequirements.PolicedBy(statement, policed),
-            locksRows
+            locksRows,
+            readsValues
         );
 
         if (IsConditional(statement))
