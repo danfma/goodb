@@ -39,9 +39,8 @@ insert Product p { … } on conflict ignore
   place for NULL.
 - A reference stands for its columns, in the order of the key of its target; its `desc` applies to each of them.
 - A collection of values is a column, and may be a member of an index. A collection of entities has no column, and a
-  `JsonText` has no order in PostgreSQL: both are `ORM508`, as are a collection with a table of its own (048), a member named
-  twice and a column that two members
-  of the list both hold (a shared part of a composite reference).
+  `JsonText` has no order in PostgreSQL: both are `ORM508`, as are a collection with a table of its own (048), a member
+  named twice and a column that two members of the list both hold (a shared part of a composite reference).
 
 ### `where:`
 
