@@ -30,6 +30,12 @@ internal sealed record EntityShape(
     ReferenceTargets Targets
 )
 {
+    /// <summary>The tables of its collections that have one (048).</summary>
+    public IReadOnlyList<TableRef> CollectionTables { get; init; } = [];
+
+    /// <summary>Its table and those of its collections.</summary>
+    public IEnumerable<TableRef> Tables => CollectionTables.Prepend(Table);
+
     public string Name => Model.Name;
 
     public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
@@ -71,6 +77,19 @@ internal sealed record EntityShape(
     /// <summary>Whether either database has one name for the two, which is enough to refuse the second.</summary>
     public bool CollidesOnTableWith(EntityShape other) =>
         TableKeys.Of(Table).Intersect(TableKeys.Of(other.Table)).Any();
+
+    /// <summary>Whether either database has one name for a table of a collection of each (048).</summary>
+    public bool CollidesOnCollectionTableWith(EntityShape other) =>
+        Keys(CollectionTables).Intersect(Keys(other.CollectionTables)).Any();
+
+    /// <summary>
+    /// Whether either database has one name for a table of the two, be it that of an entity or that of a collection.
+    /// </summary>
+    public bool SharesATableNameWith(EntityShape other) =>
+        Keys(Tables).Intersect(Keys(other.Tables)).Any();
+
+    private static IEnumerable<string> Keys(IEnumerable<TableRef> tables) =>
+        tables.SelectMany(TableKeys.Of);
 }
 
 /// <summary>A member as the column that it is.</summary>

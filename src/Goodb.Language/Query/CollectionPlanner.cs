@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
@@ -77,6 +78,18 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (entity is null || IsQueryOfReadValues(query, owned))
         {
             scope.Leave(outer);
+            return null;
+        }
+
+        if (query is not null && owned?.Reference.Place == CollectionStorage.Table)
+        {
+            Refuse(
+                collection,
+                $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'Any', 'All', 'Count', 'Contains' or 'ContainsKey'"
+            );
+
+            scope.Leave(outer);
+
             return null;
         }
 
@@ -397,7 +410,9 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     // names of the collection, and the body of the lambda among those around the call.
     private void Bind(LambdaExpression lambda, CollectionRows rows)
     {
-        var value = SelectedValue(lambda, rows.Query?.Select);
+        var value = rows.Entity.Model is { CollectionOwner: null } or { Struct: not null }
+            ? SelectedValue(lambda, rows.Query?.Select)
+            : ValueOfItem(rows);
 
         scope.Use(rows.Site);
 
@@ -422,6 +437,152 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 }
             );
         }
+    }
+
+    // The one value of a row of the table of a collection of values.
+    private LetSymbol ValueOfItem(CollectionRows rows)
+    {
+        var property = rows.Entity.Model.Properties.First(x => x.Name == CollectionTables.Value);
+
+        return new LetSymbol(
+            new Operand(ColumnOf(rows, property), GoodbType.From(property.DslType)),
+            null,
+            ReadsRow: true
+        );
+    }
+
+    private ColumnExpr ColumnOf(CollectionRows rows, PropertyModel property) =>
+        new(rows.Alias, EntityColumns.ValueColumn(property, context.Convention), property.Stored);
+
+    /// <summary>
+    /// Whether a collection with a table holds a value, or a <c>Map</c> a key: whether there is a row of it for this
+    /// owner with that value or key.
+    /// </summary>
+    public Operand? Holds(CallExpression call, string member, ValueCollectionSearch search)
+    {
+        var column = member == CollectionTables.Key ? CollectionTables.Key : CollectionTables.Value;
+        var errorsBefore = context.Errors;
+
+        if (Open(call.Receiver, rowName: null) is not { } rows)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (rows.Entity.Model.Struct is { } item && column == CollectionTables.Value)
+            {
+                return HoldsItem(call, rows, item);
+            }
+
+            var property = rows.Entity.Model.Properties.First(x => x.Name == column);
+            var type = GoodbType.From(property.DslType);
+
+            // The value that is sought is read among the names around the call, not among those of the rows.
+            var names = scope.Capture();
+            scope.Use(rows.Site);
+            var sought = search.Sought(call, type);
+            scope.Use(names);
+
+            if (sought is null || context.Errors > errorsBefore)
+            {
+                return null;
+            }
+
+            rows.Stages.Current.Where.Add(
+                new ComparisonExpr(
+                    ColumnOf(rows, property),
+                    ComparisonOperator.Equal,
+                    sought.Sql,
+                    type
+                )
+            );
+
+            return HasRows(rows);
+        }
+        finally
+        {
+            scope.Leave(rows.Outer);
+        }
+    }
+
+    // Whether there is a row whose members are all those of the item that a parameter holds, NULL being equal to NULL.
+    // It is the record that says which struct the parameter is of, as in a write.
+    private Operand? HoldsItem(CallExpression call, CollectionRows rows, string item)
+    {
+        if (
+            call.Arguments.Count != 1
+            || call.Arguments[0] is not ParameterExpression written
+            || context.Query.DeclaredParameters.FirstOrDefault(x => x.Name == written.Name)
+                is not { IsList: false, IsOptional: false, MayBeMissing: false } parameter
+            || parameter.ClrType != $"global::{rows.Entity.Model.ItemRecord}"
+        )
+        {
+            scope.Invalid(
+                call.Location,
+                $"'{call.Written}' looks for a parameter of type '{item}'"
+            );
+
+            return null;
+        }
+
+        if (rows.Entity.Model.Properties.Any(x => !GoodbType.From(x.DslType).IsComparable))
+        {
+            scope.Invalid(
+                call.Location,
+                $"'{call.Written}' compares every member of an item, and a 'JsonText' member is not compared"
+            );
+
+            return null;
+        }
+
+        foreach (var property in CollectionTables.ItemMembers(rows.Entity.Model))
+        {
+            var type = GoodbType.From(property.DslType);
+            var column = ColumnOf(rows, property);
+
+            var member = new ParameterInput(
+                parameter.Name,
+                ReadsValue: false,
+                ConvertedValue.Of(property.CSharp, property.IsNullable),
+                new ReferenceKeyPart(Naming.ToPascalCase(property.Name))
+                {
+                    CSharp = property.CSharp,
+                }
+            );
+
+            var sought = new ParamExpr(scope.Add(member, type), type);
+            var equal = new ComparisonExpr(column, ComparisonOperator.Equal, sought, type);
+
+            rows.Stages.Current.Where.Add(
+                property.IsNullable
+                    ? new GroupExpr(
+                        new LogicalExpr(
+                            LogicalOperator.Or,
+                            new LogicalExpr(
+                                LogicalOperator.And,
+                                new IsNullExpr(column, Negated: false),
+                                new IsNullExpr(sought, Negated: false)
+                            ),
+                            equal
+                        )
+                    )
+                    : equal
+            );
+        }
+
+        return HasRows(rows);
+    }
+
+    private static Operand HasRows(CollectionRows rows)
+    {
+        var block = rows.Stages.Assemble(
+            rows.Table,
+            rows.Alias,
+            new Selection([new ExpressionItem(new OneExpr(GoodbType.Int))], [], [])
+        );
+
+        return new Operand(new ExistsBlockExpr(Unordered(block), Negated: false), GoodbType.Bool);
     }
 
     // What the lambda's parameter stands for, where the rows are one value each; null where it is a row.
@@ -709,8 +870,10 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     {
         var values = new List<Expression>();
 
-        foreach (var node in nodes)
+        foreach (var written in nodes)
         {
+            var node = TableCollectionNodes.Expanded(written, entity.Model);
+
             if (node.Value is { } computed)
             {
                 values.Add(computed);
@@ -886,8 +1049,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             context.Names?.Add(
                 segment.Location,
                 segment.Text,
-                NameKind.Member,
-                reference.NameLocation
+                reference.DeclaredAt is null ? NameKind.BuiltinMember : NameKind.Member,
+                reference.DeclaredAt
             );
 
             var isLast = i == segments.Count - 1;

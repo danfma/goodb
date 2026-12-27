@@ -634,6 +634,11 @@ internal sealed class ExpressionParser(
         {
             var open = Current;
 
+            if (Next.Kind == TokenKind.Cursor)
+            {
+                _searched = new SearchedCollection(value, IsForKey: true);
+            }
+
             return ReadItemKey() is { } key
                 ? new ItemExpression(
                     value,

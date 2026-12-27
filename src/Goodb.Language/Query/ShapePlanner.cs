@@ -570,9 +570,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             _records.Add(null); // an outer record is declared before the ones it nests
         }
 
-        foreach (var node in nodes)
+        foreach (var written in nodes)
         {
-            if (node.Value is { } written && RefuseItemWithoutRow(written, owner))
+            var node = TableCollectionNodes.Expanded(written, owner.Entity.Model);
+
+            if (node.Value is { } item && RefuseItemWithoutRow(item, owner))
             {
                 continue;
             }

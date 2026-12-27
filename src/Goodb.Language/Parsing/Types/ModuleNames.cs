@@ -68,6 +68,9 @@ internal sealed record ModuleNames(
     /// </summary>
     public EquatableArray<ImportedAmbiguity> AmbiguousTypes { get; init; } = new([]);
 
+    /// <summary>The names of the <c>struct</c> declarations of the module (048).</summary>
+    public EquatableArray<string> Structs { get; init; } = new([]);
+
     public static ModuleNames None { get; } =
         new(
             new EquatableArray<ModuleAlias>([]),

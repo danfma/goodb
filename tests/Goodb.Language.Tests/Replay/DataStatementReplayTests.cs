@@ -123,6 +123,25 @@ public sealed class DataStatementReplayTests
         await Assert.That(said).Contains(words);
     }
 
+    // 048: the statements of the items would be left out, and the migration applied in part.
+    [Test]
+    [Arguments("update Note n where n.id == 1 set { n.tags += \"a\" }")]
+    [Arguments("update Note n where n.id == 1 set { n.tags -= \"a\" }")]
+    public async Task A_write_to_a_collection_with_a_table_is_ORM239(string statement)
+    {
+        var said = Replayed.Said(
+            Shop,
+            """
+            module shop;
+            create entity Note { id: Int @primary; tags: Set<String>(table: "note_tags"); }
+
+            """ + statement
+        );
+
+        await Assert.That(said).StartsWith("ORM239 0002(3,");
+        await Assert.That(said).Contains("a table of its own ('tags')");
+    }
+
     [Test]
     public async Task What_an_entity_lacks_is_told_once_for_all_its_statements()
     {

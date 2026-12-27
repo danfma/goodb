@@ -1081,6 +1081,39 @@ query titled(locale: String) {
 - Only a `Map` has items by key. A `List`, a `Set` and a `Bag` refuse `[…]` (`ORM405`): the position of an element of a `List`
   would be ambiguous, since its index may have holes.
 
+## Collections With A Table Of Their Own
+
+[A collection with `table`](goodbql-schema.md#collections-with-a-table-of-their-own) is written with the spellings above: `=`,
+`+=`, `-=`, `p.titles[key] = value` and `p.titles -= key`. A `struct` and the collections of it are types of a parameter.
+
+```goql
+mutation move_in(id: Long, address: Address) {
+  update Customer c where c.id == id set { c.addresses += address }
+}
+
+query living_at(zip: String) {
+  from c in Customer
+  where c.addresses.Any(a => a.zip == zip)
+  select c { id, addresses: { street, zip } }
+}
+```
+
+- A command that changes such a table runs several statements in **one transaction**: its own, or that of the session. The
+  first locks the rows of the owner, so that two appends to one `List` both stay. On PostgreSQL the statements over the items
+  of all the owners are one round trip.
+- `=` deletes the items that are not in the new collection and inserts or updates the rest.
+- Two keys of a `Map` that are stored as one (a date and time or a time of day, to the microsecond) throw before anything is
+  written.
+- `+=` adds what a `Set` does not have and appends to a `List` after its highest position. `-=` removes every equal item, all
+  members of a `struct` compared; the positions keep their gap.
+- When the owner has `@concurrency`, the command adds 1 to its version, whether or not an item changed.
+- The result of an `update` is the number of rows of the owner that it matched.
+- The key of an owner that has items cannot change: the foreign key of the items refuses it, as that of a reference does.
+- An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `on conflict`
+  with such an assignment fail the build.
+- `Any`, `All`, `Count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. In the lambda, `a` is the value, or the
+  item of a `struct` with its members.
+
 ## Upsert
 
 An `insert` can say what to do when a row with its key already exists:

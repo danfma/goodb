@@ -51,6 +51,12 @@ internal sealed class CompletionSubject(
                 .Select(x => x.Name),
         ];
 
+    /// <summary>Whether the file declares a <c>struct</c> of the name (048), which its collections alone take.</summary>
+    public bool IsStruct(string name) =>
+        Files.Any(x =>
+            x.FilePath == Path && x.Named.Any(n => n.Kind == DeclaredName.Struct && n.Name == name)
+        );
+
     /// <summary>The scalars of the module that a unit may type a parameter by (045).</summary>
     public IReadOnlyList<string> ScalarsOfUnits() => [.. names.Scalars.Select(x => x.Name)];
 

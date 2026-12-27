@@ -21,7 +21,7 @@ internal static class KeepOrder
             .ToList();
 
         var keepable = match
-            .GoneEntities.Where(x => !waiting.Any(y => y.CollidesOnTableWith(x)))
+            .GoneEntities.Where(x => !waiting.Any(y => y.SharesATableNameWith(x)))
             .ToList();
 
         // A blocked entity is left as it is, and what it refers to has to stay live.

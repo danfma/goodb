@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
@@ -44,9 +45,10 @@ internal sealed class ShapeValidator(
 
         var isValid = clashes.Count == 0;
 
-        foreach (var node in nodes)
+        foreach (var written in nodes)
         {
-            Say(node, entity);
+            var node = TableCollectionNodes.Expanded(written, entity.Model);
+            Say(written, entity);
 
             if (node is { IsSingleMember: true, Into: { } into })
             {
@@ -60,6 +62,17 @@ internal sealed class ShapeValidator(
             // A computed member is checked where it is translated.
             if (node.Value is not null)
             {
+                continue;
+            }
+
+            if (TableCollectionNodes.IsSelectedOtherwise(written, entity.Model))
+            {
+                isValid = ReportNotAlone(
+                    node,
+                    entity.Model,
+                    $"'{node.Name}' has a table of its own, and is selected by its name alone"
+                );
+
                 continue;
             }
 
@@ -202,7 +215,9 @@ internal sealed class ShapeValidator(
                 target.Model.Name,
                 entity.Model.Name
             ),
-            1 when node.IsSingleMember => CanStandAlone(node, reference, target),
+            // The values of a collection with a table are told apart as values are.
+            1 when node.IsSingleMember => reference.Place == CollectionStorage.Table
+                || CanStandAlone(node, reference, target),
             1 => Validate(node.Children, target, nestedType, isElement: true)
                 && HasKey(node, reference, target),
             _ => Report(

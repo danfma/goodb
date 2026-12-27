@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.Migrations.Authoring.Writing;
 
@@ -65,6 +67,54 @@ internal static class DeclarationText
     /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>
     public static string OfEntity(ConstraintModel constraint) =>
         Annotation(constraint, ConditionOf(constraint) ?? [.. constraint.Targets]);
+
+    /// <summary>A collection with a table of its own, with the names that the schema gives it (048).</summary>
+    public static MemberText Collection(TableCollectionModel collection)
+    {
+        var key = collection.KeyType is { } type ? type + ", " : string.Empty;
+        var table = collection.Table;
+
+        (string Option, string? Name)[] options =
+        [
+            ("table", table.Name),
+            ("schema", table.Schema),
+            ("owner", table.Owner),
+            ("key", table.Key),
+            ("index", table.Index),
+            ("value", table.Value),
+        ];
+
+        var element = collection.Struct is { } item ? Fields(item) : collection.Element;
+
+        var written = options
+            .Where(x => x.Name is not null)
+            .Select(x => $"{x.Option}: {GoodbqlText.Quoted(x.Name!)}");
+
+        return new MemberText(
+            $"{collection.Name}: {collection.Kind}<{key}{element}>({string.Join(", ", written)})",
+            []
+        );
+    }
+
+    // The members of a struct where it stands, each with its annotations.
+    private static string Fields(StructModel item)
+    {
+        var entity = new EntityModel(
+            item.Name,
+            item.Members,
+            new EquatableArray<ReferenceModel>([]),
+            NameOverride: null
+        );
+
+        var fields = item.Members.Select(x =>
+        {
+            var member = Member(entity, x.Name);
+
+            return string.Join(" ", member.Annotations.Prepend(member.Signature)) + ";";
+        });
+
+        return $"struct {{ {string.Join(" ", fields)} }}";
+    }
 
     /// <summary>
     /// A member restated whole (specs/031), with the <c>unique</c> and the key that are over it alone however the schema

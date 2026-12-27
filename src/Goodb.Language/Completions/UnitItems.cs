@@ -183,7 +183,12 @@ internal static class UnitItems
     }
 
     private static bool IsCollection(CatalogEntity entity, string reference) =>
-        entity.Model.References.Any(x => x.Name == reference && x.Kind != ReferenceKind.Ref);
+        entity.Model.References.Any(x =>
+            // The table of a collection (048) is no source of a query.
+            x.Name == reference
+            && x.Kind != ReferenceKind.Ref
+            && x.CollectionTable is null
+        );
 
     // A name of the unit has no comment of its own, and finding that out would read every unit of the file.
     public static Completion NameOf(ScopedName name) =>

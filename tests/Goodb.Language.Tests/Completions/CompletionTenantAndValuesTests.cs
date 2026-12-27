@@ -196,7 +196,7 @@ public sealed class CompletionTenantAndValuesTests
         var list = Asked.Labels(Catalogue + "locales: List<String>(from: Label, |); }");
         var entities = Asked.Labels(Catalogue + "labels: Set<Label>(|); }");
 
-        await Assert.That(empty).IsEquivalentTo(["from", "value"]);
+        await Assert.That(empty).IsEquivalentTo(["from", "value", "table"]);
         await Assert.That(read).Contains("value").And.Contains("owner").And.DoesNotContain("key");
         await Assert.That(list).Contains("order").And.Contains("index");
         await Assert.That(entities).DoesNotContain("from").And.DoesNotContain("value");

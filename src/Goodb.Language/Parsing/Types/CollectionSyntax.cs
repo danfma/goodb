@@ -38,6 +38,9 @@ internal sealed record CollectionSyntax(
         && KindOf(tokens.Current.Text) is not null
         && tokens.Peek.Kind == TokenKind.LeftAngle;
 
+    /// <summary>The word that starts a <c>struct</c> written in the type of a collection (048).</summary>
+    public const string Struct = "struct";
+
     public static ReferenceKind? KindOf(string word)
     {
         foreach (var (name, kind) in Kinds)
@@ -61,11 +64,15 @@ internal sealed record CollectionSyntax(
     /// </param>
     /// <param name="place">Where the types inside stand, for a completion.</param>
     /// <param name="scalars">The scalars declared until there, for a completion.</param>
+    /// <param name="readsInlineStruct">
+    /// Where the element may be a <c>struct</c> written where it stands, as a migration writes it (048): reads its body.
+    /// </param>
     public static CollectionSyntax? Read(
         TokenStream tokens,
         bool readsOptional = false,
         TypePlace place = TypePlace.AliasElement,
-        IEnumerable<ScalarTypeModel>? scalars = null
+        IEnumerable<ScalarTypeModel>? scalars = null,
+        System.Action? readsInlineStruct = null
     )
     {
         var first = tokens.Advance();
@@ -89,10 +96,24 @@ internal sealed record CollectionSyntax(
             tokens.Expect(TokenKind.Comma, "',' between the map key and value types");
         }
 
+        (Token Name, bool IsOptional) element;
+
         if (
-            ReadName(tokens, "expected a target entity", readsOptional, place, scalars)
-            is not { } element
+            readsInlineStruct is not null
+            && tokens.IsKeyword(Struct)
+            && tokens.Peek.Kind == TokenKind.LeftBrace
         )
+        {
+            element = (tokens.Advance(), false);
+            readsInlineStruct();
+        }
+        else if (
+            ReadName(tokens, "expected a target entity", readsOptional, place, scalars) is { } named
+        )
+        {
+            element = named;
+        }
+        else
         {
             return null;
         }

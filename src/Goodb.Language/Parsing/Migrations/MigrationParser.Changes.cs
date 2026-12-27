@@ -1,5 +1,8 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Composition;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -207,11 +210,27 @@ internal sealed partial class MigrationParser
         IReadOnlyList<Annotation> annotations
     )
     {
-        if (_collections.Read(name) is not { } member)
+        var fields = new List<MigrationMember>();
+
+        if (_collections.Read(name, () => ReadStructFields(entity, fields)) is not { } member)
         {
             SkipRestOfBlock();
 
             return null;
+        }
+
+        if (_tables.IsOfTable(member.Reference))
+        {
+            var collection = WithItems(
+                entity,
+                _tables.Declare(member, annotations, entity),
+                fields
+            );
+            ExpectEnd();
+
+            return collection is null
+                ? null
+                : new MigrationMember(new TableCollectionMember(collection), null);
         }
 
         if (!_values.IsOfValues(member.Reference))
@@ -230,6 +249,65 @@ internal sealed partial class MigrationParser
         ExpectEnd();
 
         return property is null ? null : new MigrationMember(new ValueMember(property), null);
+    }
+
+    // struct := 'struct' '{' member* '}', written where the element of a collection stands (048)
+    private void ReadStructFields(string entity, List<MigrationMember> fields)
+    {
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the struct"))
+        {
+            return;
+        }
+
+        while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        {
+            if (ReadAnnotatedMember(entity) is not { } field)
+            {
+                return;
+            }
+
+            fields.Add(field);
+        }
+
+        _tokens.Expect(TokenKind.RightBrace, "'}' to close the struct");
+    }
+
+    private TableCollectionModel? WithItems(
+        string entity,
+        TableCollectionModel? collection,
+        List<MigrationMember> fields
+    )
+    {
+        if (collection is null || collection.Element != CollectionSyntax.Struct)
+        {
+            return collection;
+        }
+
+        var members = new EntityMembers();
+
+        foreach (var field in fields)
+        {
+            switch (field.Parsed)
+            {
+                case ValueMember value:
+                    members.Properties.Add(value.Property);
+                    break;
+                case ReferenceMember reference:
+                    members.References.Add(reference.Reference);
+                    break;
+                case TableCollectionMember nested:
+                    members.Collections.Add(nested.Collection);
+                    break;
+            }
+        }
+
+        var rules = new StructDeclaration(_tokens);
+
+        return rules.Holding(
+            entity,
+            collection,
+            rules.Declare(CollectionSyntax.Struct, collection.ElementLocation, members)
+        );
     }
 
     // The value is of the statement and not of the member, so it comes last (038).

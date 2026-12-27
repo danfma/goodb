@@ -51,6 +51,7 @@ internal sealed partial class MigrationParser
     private readonly MemberParser _members;
     private readonly CollectionMemberReader _collections;
     private readonly ValueCollectionDeclaration _values;
+    private readonly TableCollectionDeclaration _tables;
     private bool _isWithoutTransaction;
 
     // Reads the data statements over a copy of the tokens, made once when the first one is met.
@@ -72,6 +73,7 @@ internal sealed partial class MigrationParser
         );
 
         _values = new ValueCollectionDeclaration(_tokens, scalars, FileImports.None);
+        _tables = new TableCollectionDeclaration(_tokens, scalars, FileImports.None);
     }
 
     public static MigrationFile Parse(string path, string text)

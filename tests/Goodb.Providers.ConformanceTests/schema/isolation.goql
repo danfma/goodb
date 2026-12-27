@@ -31,6 +31,13 @@ entity Mark extending TenantOwned {
   grade: Int;
 }
 
+# The items of its collections are rows of other tables (048), which only the rows of the tenant may reach.
+entity Folder extending TenantOwned {
+  id: Int @primary;
+  tags: Set<String>(table: "folder_tags");
+  steps: List<String>(table: "folder_steps");
+}
+
 # A second policy narrows the one of the trait.
 @postgres::policy(level <= session::clearance)
 entity Secret extending TenantOwned {
@@ -57,6 +64,43 @@ query isolated_ledgers() {
 mutation isolated_add_ledger(id: Int, note: String) {
   insert Ledger l { l.id = id, l.note = note }
 }
+
+query isolated_folders() {
+  from f in Folder
+  order by f.id
+  select f { id, tags, steps }
+}
+
+query isolated_folders_tagged(tag: String) {
+  from f in Folder
+  where f.tags.Contains(tag)
+  order by f.id
+  select f { id }
+}
+
+mutation isolated_add_folder(id: Int, tags: Set<String>, steps: List<String>) {
+  insert Folder f { f.id = id, f.tags = tags, f.steps = steps }
+}
+
+mutation isolated_tag_folder(id: Int, tag: String) {
+  update Folder f
+  where f.id == id
+  set { f.tags += tag, f.steps += tag }
+}
+
+mutation isolated_retag_folder(id: Int, tags: Set<String>) {
+  update Folder f
+  where f.id == id
+  set { f.tags = tags }
+}
+
+mutation isolated_untag_folders(tag: String) {
+  update Folder f
+  where f.id > 0
+  set { f.tags -= tag }
+}
+
+mutation isolated_drop_folder(id: Int) { delete Folder f where f.id == id }
 
 query isolated_pupils() {
   from p in Pupil
@@ -539,4 +583,28 @@ query tenant_key_steps() {
   from s in Step
   order by s.id
   select s { id, tenant_id, operation: { id, name } }
+}
+
+# Features 040 and 048: the key holds a reference that shares the tenant, so the table of the items holds it too.
+@primary(operation, code)
+entity Shift extending TenantOwned {
+  operation: Operation(tenant_id: tenant_id);
+  code: Int;
+  tags: Set<String>(table: "shift_tags");
+}
+
+mutation tenant_key_add_shift(operation: Operation, code: Int, tags: Set<String>) {
+  insert Shift s { s.operation = operation, s.code = code, s.tags = tags }
+}
+
+mutation tenant_key_tag_shift(operation: Operation, code: Int, tag: String) {
+  update Shift s
+  where s.operation == operation && s.code == code
+  set { s.tags += tag }
+}
+
+query tenant_key_shifts() {
+  from s in Shift
+  order by s.code
+  select s { code, tags }
 }

@@ -85,19 +85,36 @@ internal static class PhysicalLowering
         {
             var schema = EntityTables.SchemaOf(module, convention);
 
+            var functions = new DeclaredFunctions(module.ModuleName, state.Function);
+
             foreach (var entity in module.Entities.Where(x => !x.IsTemplate))
             {
+                var placed = Placed(entity, module.ModuleName, module.ModuleSchema);
+
                 yield return new StateEntity(
                     ids[(module.ModuleName, entity.Name)],
                     module.ModuleName,
                     schema,
-                    Placed(entity, module.ModuleName, module.ModuleSchema),
+                    placed,
                     KeptReferences: null
                 )
                 {
                     Sessions = module.Sessions,
-                    Functions = new(module.ModuleName, state.Function),
+                    Functions = functions,
                 };
+
+                foreach (
+                    var table in CollectionTablesOf(
+                        ids[(module.ModuleName, entity.Name)],
+                        module.ModuleName,
+                        schema,
+                        placed,
+                        functions
+                    )
+                )
+                {
+                    yield return table;
+                }
             }
         }
 
@@ -107,20 +124,26 @@ internal static class PhysicalLowering
                 state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.ModuleSchema
                 ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Schema;
 
-            yield return new StateEntity(
-                kept.Id,
-                kept.Module,
-                EntityTables.SchemaOf(kept.Module, written, convention),
-                Placed(kept.Entity, kept.Module, written),
-                kept.References
-            )
+            var schema = EntityTables.SchemaOf(kept.Module, written, convention);
+            var placed = Placed(kept.Entity, kept.Module, written);
+            var functions = new DeclaredFunctions(kept.Module, state.Function);
+
+            yield return new StateEntity(kept.Id, kept.Module, schema, placed, kept.References)
             {
                 Sessions =
                     state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.Sessions
                     ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Sessions
                     ?? new([]),
-                Functions = new(kept.Module, state.Function),
+                Functions = functions,
             };
+
+            // What a kept entity has in tables of its own stays as it is.
+            foreach (
+                var table in CollectionTablesOf(kept.Id, kept.Module, schema, placed, functions)
+            )
+            {
+                yield return table;
+            }
         }
     }
 
@@ -143,6 +166,25 @@ internal static class PhysicalLowering
                 }),
             ]),
         };
+
+    private static IEnumerable<StateEntity> CollectionTablesOf(
+        int ownerId,
+        string module,
+        string schema,
+        EntityModel owner,
+        DeclaredFunctions functions
+    ) =>
+        owner.Collections.Select(x => new StateEntity(
+            x.Serial,
+            module,
+            schema,
+            CollectionTables.Of(owner, x),
+            KeptReferences: null
+        )
+        {
+            OwnerId = ownerId,
+            Functions = functions,
+        });
 
     private static PhysicalTable TableOf(
         StateEntity entity,
@@ -187,7 +229,7 @@ internal static class PhysicalLowering
 
         var kept = keptColumns.ToList();
 
-        return new PhysicalTable(
+        var table = new PhysicalTable(
             entity.Id,
             entity.Module,
             declared,
@@ -210,8 +252,15 @@ internal static class PhysicalLowering
             foreignKeys
         )
         {
+            EntityId = entity.OwnerId ?? entity.Id,
             AwaitedForeignKeys = entity.IsKept ? [] : awaited,
         };
+
+        // The reference of an item to its owner is named after the owner, which a rename of the owner is not to
+        // make another member (048).
+        return model.CollectionOwner is { } owner
+            ? table.WithMember(CollectionTables.BackReferenceName(owner), "$owner")
+            : table;
     }
 
     // The part of the key that each column of a reference to a key of several holds, by the column.
@@ -452,7 +501,10 @@ internal static class PhysicalLowering
                 .. parts.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
             ]),
             TableRefOf(target, convention)
-        );
+        )
+        {
+            Cascades = model.CollectionOwner is not null,
+        };
 
         return new PhysicalForeignKey(
             member.Name,
@@ -545,6 +597,7 @@ internal static class PhysicalLowering
             )
             {
                 Default = kept.Default,
+                Place = ValueCollectionType.StorageOfColumnType(part.Type),
             };
 
             var definition = new ColumnDef(
@@ -577,6 +630,9 @@ internal static class PhysicalLowering
         IReadOnlyList<KeptColumn>? KeptReferences
     )
     {
+        /// <summary>For the table of a collection, the entity that has it (048).</summary>
+        public int? OwnerId { get; init; }
+
         public bool IsKept => KeptReferences is not null;
 
         public QualifiedEntityName Name => QualifiedEntityName.From(Module, Model.Name);

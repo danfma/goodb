@@ -18,8 +18,17 @@ internal static class Filled
             )
         );
 
+    public static string[] DiagnosticsOfSchemas(params (string Path, string Text)[] files) =>
+        Errors(Run([.. files.Select(x => new TestAdditionalText(x.Path, x.Text))]));
+
     public static string Generated(string schema, string units) =>
         string.Join('\n', Run(schema, units).GeneratedTrees.Select(x => x.GetText().ToString()));
+
+    public static string[] GeneratedOf(params (string Path, string Text)[] files) =>
+        [
+            .. Run([.. files.Select(x => new TestAdditionalText(x.Path, x.Text))])
+                .GeneratedTrees.Select(x => x.ToString()),
+        ];
 
     public static IReadOnlyList<Diagnostic> CompileErrors(string schema, string units) =>
         GeneratedCodeCompilation.Errors(Source(schema, units), string.Empty);

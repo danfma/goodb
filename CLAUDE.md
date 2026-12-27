@@ -54,6 +54,13 @@ What has to hold before a statement (policies, `RoleGate`, `AppliedSettings`) ho
 `ORM495`) is the accessibility of every generated type, not of their members (`TypeAccessibility`, in `ProjectSettings`).
 A new declaration of a type takes it, and the records of the results are written by `UnitWriter.WriteRecords`.
 
+**Feature 048 – Collection Tables** (`specs/048-collection-tables/spec.md`): `table:` gives a collection of values a table of
+its own, which the model holds as an `EntityModel` that no file declares (`CollectionTables`); `struct` says the members of an
+item. `CollectionStorage` is where a collection is (`Place`), beside `ValueStorage` of 047. Under an owner with a policy the
+table has a policy that asks for the row of the owner (`OwnerRowExpr`). `position`, `key` and the reference to
+the owner are implicit members of an item, read and never written; `ORM548` is two generated names that are one (`GeneratedNameRules`).
+The statements over the items are one batch in a run of its own (`StatementRuns`); an owner with a `for:` policy takes none (`ORM552`).
+
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
 

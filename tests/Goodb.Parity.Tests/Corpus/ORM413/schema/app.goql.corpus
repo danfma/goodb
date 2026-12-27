@@ -1,0 +1,10 @@
+module app;
+
+struct Address {
+  street: String @unique;
+}
+
+entity Product {
+  id: Long @primary;
+  addresses: List<Address>(table: "product_addresses");
+}

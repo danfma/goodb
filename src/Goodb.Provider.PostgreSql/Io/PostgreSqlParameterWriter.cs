@@ -61,6 +61,25 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
             case IReadOnlyCollection<DateTime> instants:
                 Write(index, instants.Select(x => UtcInstant.From(x).Value).ToArray());
                 break;
+            case IReadOnlyCollection<DateTime?> instants:
+                Write(
+                    index,
+                    instants
+                        .Select(x => x is { } y ? UtcInstant.From(y).Value : (DateTime?)null)
+                        .ToArray()
+                );
+
+                break;
+            case IReadOnlyCollection<WallClockDateTime?> wallClocks:
+                parameters.Add(
+                    new NpgsqlParameter<DateTime?[]>
+                    {
+                        NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Timestamp,
+                        TypedValue = [.. wallClocks.Select(x => x?.Value)],
+                    }
+                );
+
+                break;
             case IReadOnlyCollection<WallClockDateTime> wallClocks:
                 parameters.Add(
                     new NpgsqlParameter<DateTime[]>

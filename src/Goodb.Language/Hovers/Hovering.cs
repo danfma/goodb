@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Documentation;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
 
@@ -79,6 +80,12 @@ internal static class Hovering
                     );
                 }
 
+                places.AddRange(
+                    entity
+                        .Collections.Where(x => x.NameLocation == declaration)
+                        .Select(x => PlaceOfTable(file.Schema, entity, x, schema, convention))
+                );
+
                 foreach (
                     var reference in entity.References.Where(x => x.NameLocation == declaration)
                 )
@@ -105,6 +112,29 @@ internal static class Hovering
         }
 
         return places;
+    }
+
+    // A collection with a table of its own has every column of that table.
+    private static MemberPlace PlaceOfTable(
+        SchemaModel file,
+        EntityModel owner,
+        TableCollectionModel collection,
+        string schema,
+        NamingConvention convention
+    )
+    {
+        var element = CollectionTables.Of(owner, collection);
+        var table = EntityTables.Of(element, schema, convention);
+
+        return new MemberPlace(
+            owner.Name,
+            table.Schema!,
+            table.Name,
+            [
+                .. element.References.SelectMany(x => ColumnsOf(file, element, x, convention)),
+                .. element.Properties.Select(x => EntityColumns.ValueColumn(x, convention)),
+            ]
+        );
     }
 
     // A collection of entities has no column: its elements point back. A name that its module means no entity by, as

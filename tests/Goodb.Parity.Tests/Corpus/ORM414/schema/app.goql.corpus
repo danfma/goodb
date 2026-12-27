@@ -1,0 +1,10 @@
+module app;
+
+struct Address {
+  street: String;
+}
+
+entity Product {
+  id: Long @primary;
+  address: Address;
+}

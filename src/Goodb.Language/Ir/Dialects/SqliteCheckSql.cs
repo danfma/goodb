@@ -95,4 +95,7 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
             return base.ComparedWhole(sql, whole);
         }
     }
+
+    public override string OwnerRow(OwnerRowExpr owner) =>
+        throw new NotSupportedException("SQLite has no policies.");
 }

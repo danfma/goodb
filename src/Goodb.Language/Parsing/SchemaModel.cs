@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
@@ -23,6 +25,9 @@ internal sealed record SchemaModel(
     string? ModuleSchema = null
 )
 {
+    /// <summary>The <c>struct</c> declarations of the file (048).</summary>
+    public EquatableArray<StructModel> Structs { get; init; } = new([]);
+
     /// <summary>The functions of the database that the file declares (042).</summary>
     public EquatableArray<DatabaseFunction> Functions { get; init; } = new([]);
 
@@ -190,6 +195,24 @@ internal sealed record EntityModel(
     /// <summary>Whether its table is of another project, so that nothing creates, alters or drops it (049).</summary>
     public bool IsExternal { get; init; }
 
+    /// <summary>For the table of a collection, the policies of its owner, which its rows are held by (048).</summary>
+    public EquatableArray<PolicyModel> OwnerPolicies { get; init; } = new([]);
+
+    /// <summary>The collections that have a table of their own, which are no member of its type (048).</summary>
+    public EquatableArray<TableCollectionModel> Collections { get; init; } = new([]);
+
+    /// <summary>
+    /// For the table of a collection, the name of the entity that has the collection; null for every entity that is
+    /// declared (048).
+    /// </summary>
+    public string? CollectionOwner { get; init; }
+
+    /// <summary>The name of the <c>struct</c> of the items of the table of a collection (048).</summary>
+    public string? Struct { get; init; }
+
+    /// <summary>The C# record of an item of that <c>struct</c>, with its namespace; known to the units only.</summary>
+    public string? ItemRecord { get; init; }
+
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
     public bool IsTemplate => Kind != EntityKind.Concrete;
 
@@ -198,6 +221,15 @@ internal sealed record EntityModel(
         Properties.FirstOrDefault(x => x.Name == member) is { } property
             ? !property.IsNullable
             : References.Any(x => x.Name == member && x.IsRequired);
+
+    /// <summary>
+    /// Where the collection that the member is is stored: the one question about the three kinds of collection (048).
+    /// Null for a member that is no collection, and for no member at all.
+    /// </summary>
+    public CollectionStorage? PlaceOf(string member) =>
+        Properties.FirstOrDefault(x => x.Name == member)?.Place
+        ?? References.FirstOrDefault(x => x.Name == member)?.Place
+        ?? (Collections.Any(x => x.Name == member) ? CollectionStorage.Table : null);
 }
 
 /// <summary>A declared value property.</summary>
@@ -222,6 +254,12 @@ internal sealed record PropertyModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Whether no file declares it: a column that the table of a collection has for itself (048).</summary>
+    public bool IsOfTheTable { get; init; }
+
+    /// <summary>Where a file declares it by its name, or null.</summary>
+    public LocationInfo? DeclaredAt => IsOfTheTable ? null : NameLocation;
+
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
 
@@ -234,8 +272,14 @@ internal sealed record PropertyModel(
     /// <summary>The type as a message names it.</summary>
     public string TypeName => Alias ?? CSharp?.Scalar ?? DslType;
 
+    /// <summary>
+    /// Where the collection that the member is is stored, which whoever declares the member says; null for a member of
+    /// one value.
+    /// </summary>
+    public CollectionStorage? Place { get; init; }
+
     /// <summary>Whether the member is a collection of values, which is one column (037).</summary>
-    public bool IsValueCollection => GoodbType.From(DslType).IsCollection;
+    public bool IsValueCollection => Place == CollectionStorage.Column;
 
     /// <summary>Whether the database fills the column at the insert (<c>@generated</c>).</summary>
     public bool IsGenerated { get; init; }
@@ -383,6 +427,12 @@ internal sealed record ReferenceModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Whether no file declares it: that of an item to the owner of its collection (048).</summary>
+    public bool IsOfTheTable { get; init; }
+
+    /// <summary>Where a file declares it by its name, or null.</summary>
+    public LocationInfo? DeclaredAt => IsOfTheTable ? null : NameLocation;
+
     /// <summary>Whether what it leads to are rows; the values that an entity holds (047) are none.</summary>
     public bool LeadsToRows => Storage is not EntityMemberStorage;
 
@@ -463,6 +513,17 @@ internal sealed record ReferenceModel(
     /// <see cref="TargetEntity"/> is the entity that holds them (047); null for every collection of entities.
     /// </summary>
     public ValueStorage? Storage { get; init; }
+
+    /// <summary>
+    /// The table of a collection with a table of its own, as the units see it: an entity that no file declares (048).
+    /// </summary>
+    public EntityModel? CollectionTable { get; init; }
+
+    /// <summary>Which place keeps the collection; null for a reference to one entity.</summary>
+    public CollectionStorage? Place =>
+        Kind == ReferenceKind.Ref ? null
+        : CollectionTable is null ? CollectionStorage.Entity
+        : CollectionStorage.Table;
 }
 
 /// <summary>A member of the target of a reference that a member of its owner holds (040).</summary>

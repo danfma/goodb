@@ -1,0 +1,11 @@
+module app;
+
+session tenant: Int;
+
+@postgres::policy(tenant == session::tenant)
+@postgres::policy(true, to: "janitor", for: "select")
+entity Product {
+  id: Long @primary;
+  tenant: Int;
+  tags: Set<String>(table: "product_tags");
+}

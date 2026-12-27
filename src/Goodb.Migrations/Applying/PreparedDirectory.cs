@@ -97,7 +97,7 @@ internal sealed class PreparedDirectory : IMigrationSource
         [
             .. PhysicalLowering
                 .TablesOf(state, [], Directory.Convention)
-                .Where(x => live.Contains(x.Id) && x.Declared.Policies.Count > 0),
+                .Where(x => live.Contains(x.EntityId) && x.Declared.Policies.Count > 0),
         ];
     }
 

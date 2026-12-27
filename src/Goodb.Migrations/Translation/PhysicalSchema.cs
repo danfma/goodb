@@ -61,6 +61,11 @@ internal sealed record PhysicalTable(
     /// </summary>
     public IReadOnlyList<PhysicalForeignKey> AwaitedForeignKeys { get; init; } = [];
 
+    /// <summary>
+    /// The entity that the table is part of: itself, or the owner of the collection whose table it is (048).
+    /// </summary>
+    public required int EntityId { get; init; }
+
     public TableRef Table => Declared.Table;
 
     /// <summary>The members of the primary key, in its order.</summary>
@@ -73,6 +78,22 @@ internal sealed record PhysicalTable(
                 .Distinct(),
         ];
 
+    /// <summary>The table with a member of it under another name.</summary>
+    public PhysicalTable WithMember(string member, string name) =>
+        this with
+        {
+            Columns = [.. Columns.Select(x => x.Member == member ? x with { Member = name } : x)],
+            References = References.Select(x => x == member ? name : x).ToHashSet(),
+            ForeignKeys = Renamed(ForeignKeys, member, name),
+            AwaitedForeignKeys = Renamed(AwaitedForeignKeys, member, name),
+        };
+
     /// <summary>The first column of the member, or null.</summary>
     public PhysicalColumn? Column(string member) => Columns.FirstOrDefault(x => x.Member == member);
+
+    private static IReadOnlyList<PhysicalForeignKey> Renamed(
+        IReadOnlyList<PhysicalForeignKey> keys,
+        string member,
+        string name
+    ) => [.. keys.Select(x => x.Member == member ? x with { Member = name } : x)];
 }

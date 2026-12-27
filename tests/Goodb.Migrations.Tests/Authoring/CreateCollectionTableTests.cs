@@ -1,0 +1,245 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning;
+using Goodb.SourceGeneration.Emit;
+using static Goodb.Migrations.Tests.Authoring.Schemas;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+// What `create` writes for a collection with a table of its own (048). `Created` replays what it gives.
+public class CreateCollectionTableTests
+{
+    private const string Head = "module m; entity Item { id: Int @primary; ";
+
+    private const string Created1 = "create module m; create entity Item { id: Int @primary; ";
+
+    private const string Titles = "titles: Map<String, String>(table: \"titles\"); ";
+
+    private static string[] From(string members) => [Created1 + members + " }"];
+
+    [Test]
+    public async Task An_added_collection_is_added_to_the_entity()
+    {
+        await Assert
+            .That(Created(From(""), Head + Titles + "}"))
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  add titles: Map<String, String>(table: "titles");
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task A_collection_that_does_not_change_writes_nothing()
+    {
+        const string Members =
+            Titles
+            + "addresses: List<struct { street: String @max_length(3); }>(table: \"addresses\"); ";
+
+        var project =
+            "module m; struct Address { street: String @max_length(3); } entity Item { id: Int @primary; "
+            + Titles
+            + "addresses: List<Address>(table: \"addresses\"); }";
+
+        await Assert.That(Created(From(Members), project)).IsEqualTo("");
+    }
+
+    [Test]
+    [Arguments("titles: Map<String, String>(table: \"names\");")]
+    [Arguments("titles: Map<String, String>(table: \"titles\", value: \"text\");")]
+    public async Task A_changed_option_restates_the_collection(string after)
+    {
+        await Assert.That(Created(From(Titles), Head + after + " }")).Contains("alter " + after);
+    }
+
+    [Test]
+    public async Task A_collection_that_leaves_is_left_to_a_person()
+    {
+        var text = Created(From(Titles), Head + "}");
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("`alter entity Item { drop titles; }`");
+        await Assert
+            .That(
+                text.Split('\n')
+                    .Where(x => !x.TrimStart().StartsWith("//", System.StringComparison.Ordinal))
+            )
+            .DoesNotContain("drop");
+    }
+
+    [Test]
+    [Arguments("titles: Set<String>(table: \"titles\");", "is a Map")]
+    [Arguments("titles: Map<String, Int>(table: \"titles\");", "does not widen")]
+    public async Task A_change_that_moves_data_is_left_to_a_person(string after, string problem)
+    {
+        var text = Created(From(Titles), Head + after + " }");
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains(problem);
+    }
+
+    [Test]
+    public async Task A_required_member_of_a_struct_is_left_to_a_person()
+    {
+        var text = Created(
+            From("a: List<struct { street: String; }>(table: \"a\"); "),
+            "module m; struct A { street: String; number: Int; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
+        );
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("takes 'number'");
+    }
+
+    [Test]
+    public async Task A_member_that_takes_the_table_of_another_is_left_as_a_rename()
+    {
+        var text = Created(From(Titles), Head + "names: Map<String, String>(table: \"titles\"); }");
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("`alter entity Item { rename titles to names; }`");
+        await Assert.That(text).DoesNotContain("add names");
+    }
+
+    [Test]
+    public async Task An_owner_that_takes_the_collection_table_of_another_is_left_as_a_rename()
+    {
+        var project = "module m; entity Thing { id: Int @primary; " + Titles + "}";
+
+        var text = Created(From(Titles), project);
+
+        await Assert.That(text).Contains("// rename entity Item to Thing;");
+        await Assert.That(text).DoesNotContain("create entity Thing");
+        await Assert.That(text).DoesNotContain("keep entity Item");
+    }
+
+    // The column of the key of the owner is named after it, so the rename goes to the table of the collection too.
+    [Test]
+    public async Task An_owner_renamed_by_hand_leaves_nothing_to_write()
+    {
+        var project = "module m; entity Thing { id: Int @primary; " + Titles + "}";
+
+        var text = Created([.. From(Titles), "module m; rename entity Item to Thing;"], project);
+
+        await Assert.That(text).IsEqualTo("");
+    }
+
+    // A table that is left holds its name, whether it is that of an entity or of a collection.
+    [Test]
+    [Arguments(
+        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); }",
+        "module m; entity Titles { id: Int @primary; }",
+        "create entity Titles"
+    )]
+    [Arguments(
+        "create module m; create entity Titles { id: Int @primary; } create entity Item { id: Int @primary; }",
+        "module m; entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); }",
+        "add titles"
+    )]
+    [Arguments(
+        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); }",
+        "module m; entity Item { id: Int @primary; } entity Titles { id: Int @primary; }",
+        "create entity Titles"
+    )]
+    [Arguments(
+        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); } create entity Other { id: Int @primary; }",
+        "module m; entity Item { id: Int @primary; } entity Other { id: Int @primary; names: Set<String>(table: \"titles\"); }",
+        "add names"
+    )]
+    public async Task A_table_that_is_left_is_not_taken_by_another(
+        string before,
+        string project,
+        string refused
+    )
+    {
+        var text = Created([before], project);
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).DoesNotContain(refused);
+    }
+
+    [Test]
+    public async Task A_module_does_not_move_a_collection_table_onto_a_kept_table()
+    {
+        var text = Created(
+            [
+                "create module a @schema(\"x\"); create entity Item { id: Int @primary; titles: Set<String>(table: \"t\"); } "
+                    + "create module b @schema(\"y\"); create entity T { id: Int @primary; }",
+            ],
+            "module a @schema(\"y\"); entity Item { id: Int @primary; titles: Set<String>(table: \"t\"); }"
+        );
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).DoesNotContain("\nalter module a @schema(\"y\");");
+    }
+
+    [Test]
+    public async Task A_member_that_leaves_a_struct_is_left_to_a_person()
+    {
+        var text = Created(
+            From("a: List<struct { street: String; old: String?; }>(table: \"a\"); "),
+            "module m; struct A { street: String; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
+        );
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("'old'");
+        await Assert
+            .That(
+                text.Split('\n')
+                    .Where(x =>
+                        x.TrimStart().StartsWith("alter a:", System.StringComparison.Ordinal)
+                    )
+            )
+            .IsEmpty();
+    }
+
+    // An `alter` would drop the column and add it again, empty.
+    [Test]
+    [Arguments("lo: Int?;", "low: Int? @column(\"lo\");")]
+    [Arguments("lo: Int;", "low: Int @column(\"lo\");")]
+    [Arguments("lo: Int @column(\"l\");", "low: Int @column(\"l\");")]
+    public async Task A_member_of_a_struct_that_is_renamed_over_its_column_is_left_as_a_declare(
+        string before,
+        string after
+    )
+    {
+        string[] history = From($"a: List<struct {{ {before} }}>(table: \"a\"); ");
+
+        var project =
+            $"module m; struct A {{ {after} }} entity Item {{ id: Int @primary; a: List<A>(table: \"a\"); }}";
+
+        var text = Created(history, project);
+
+        var suggested =
+            $"declare {{ alter entity Item {{ alter a: List<struct {{ {after} }}>(table: \"a\"); }} }} run {{ sql {{ SELECT 1 }} }}";
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains($"`{suggested}`");
+        await Assert.That(text).DoesNotContain("--allow-destructive");
+        await Assert.That(Created([.. history, "module m; " + suggested], project)).IsEqualTo("");
+    }
+
+    [Test]
+    [Arguments("tags: Set<String>;", "tags: Set<String>(table: \"tags\");")]
+    [Arguments("tags: Set<String>(table: \"tags\");", "tags: Set<String>;")]
+    [Arguments("tags: String;", "tags: Set<String>(table: \"tags\");")]
+    public async Task Between_a_column_and_a_table_nothing_is_written(string before, string after)
+    {
+        var project = Project(Head + after + " }");
+
+        var plan = MigrationPlanner.Plan(
+            Replayed(From(before)),
+            SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
+            NamingConvention.SnakeCase,
+            project.Extensions
+        );
+
+        await Assert.That(plan.Refused.Select(x => x.Descriptor.Id)).IsEquivalentTo(["ORM418"]);
+        await Assert.That(plan.Refused[0].Message).Contains("m.Item.tags");
+    }
+}

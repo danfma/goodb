@@ -17,6 +17,22 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 {
+    protected override (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
+        int first,
+        int count
+    )
+    {
+        var lists = Enumerable.Range(first, count).Select(Placeholder);
+        var values = Enumerable.Range(0, count).Select(x => $"__items.c{x}").ToList();
+        var names = string.Join(", ", Enumerable.Range(0, count).Select(x => $"c{x}"));
+
+        return (
+            $"unnest({string.Join(", ", lists)}) WITH ORDINALITY AS __items({names}, n)",
+            values,
+            "__items.n - 1"
+        );
+    }
+
     // The places a quotient of two Decimal values is rounded to (025 FR-007).
     private const string QuotientScale = "12";
 

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Language — collections with a table of their own (048)
+
+- `titles: Map<Locale, String>(table: "product_titles")`, and the same for a `Set` and a `List`, keeps the items in a table
+  of their own: written with the spellings of a collection of values, read in shapes, searched with `Any`, `All`, `Count`,
+  `Contains` and `ContainsKey`. `struct Address { … }` says the members of an item of a `List` or a `Map`.
+- Migrations create, alter and drop the table; turning a column into a table is `ORM418` and written by hand. New
+  diagnostics: `ORM410` to `ORM416`, `ORM418`, `ORM548` (two generated names that are one) and `ORM552`.
+- The table of a collection of an entity with a policy (041) has a policy of its own, which holds its rows to those of the
+  owners that the session sees. An entity with a policy for one command (`for:`, 069) takes no such collection (`ORM552`).
+- A command that changes such a table runs in a transaction. On PostgreSQL the statements over the items of all its owners
+  are one round trip.
+- An element or a key of such a table takes no scalar with `@csharp` (`ORM396`) or `column_type` (`ORM393`), which the
+  members of a `struct` do, and `map[key]` does not read it (`ORM405`).
+
+### Language server — completion of a key (048, 047)
+
+- `scores[…]` is no longer offered a parameter, a function or a session value of a type that the map cannot have as a key.
+
+### Grammar — collections with a table (048)
+
+- Tree-sitter: `struct`, and names in quotes in the parentheses of a collection, in schemas and migrations. TextMate
+  highlights the same words. The Zed extension pins them, as version 0.15.0.
+
 ### Build — generated types as `internal` (060)
 
 - `<GoodbAccessibility>internal</GoodbAccessibility>` declares every generated type `internal`; `public` is the default.

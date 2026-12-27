@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -14,12 +15,14 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="defaultSchema">The database schema of the module.</param>
 /// <param name="namespace">The namespace of its type.</param>
 /// <param name="hasHomonym">Whether another module declares an entity of the same name.</param>
+/// <param name="recordOf">The C# record of a <c>struct</c>, for the items of the collections.</param>
 internal sealed class ProjectEntity(
     EntityModel model,
     string module,
     string defaultSchema,
     string @namespace,
-    bool hasHomonym
+    bool hasHomonym,
+    System.Func<StructModel, string?> recordOf
 )
 {
     public EntityModel Model => model;
@@ -29,7 +32,7 @@ internal sealed class ProjectEntity(
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
     public CatalogEntity SeenFrom(string unitNamespace) =>
         new(
-            model,
+            CollectionTables.Readable(model, recordOf),
             module,
             defaultSchema,
             @namespace == unitNamespace && !hasHomonym
@@ -50,6 +53,8 @@ internal sealed class ProjectEntities
 
     private readonly Dictionary<(string Module, string Name), ProjectEntity> _templates = new();
 
+    private readonly Dictionary<(string Module, string Name), string> _records;
+
     // Those declared before (ORM013, ORM131), which only a reference of their own module may still reach.
     private readonly Dictionary<(string Module, string Name), ProjectEntity> _repeated = new();
 
@@ -69,6 +74,18 @@ internal sealed class ProjectEntities
         Functions = new ProjectFunctions(files);
         var homonyms = HomonymsOf(files);
 
+        _records = files
+            .SelectMany(x =>
+                x.Structs.Select(item =>
+                    (
+                        Key: (x.ModuleName, item.Name),
+                        Record: $"{settings.NamespaceOf(x.FilePath, x.ModuleName)}.{item.Name}"
+                    )
+                )
+            )
+            .GroupBy(x => x.Key)
+            .ToDictionary(x => x.Key, x => x.First().Record);
+
         // File by file, so that nothing is looked up by a schema, whose hash is that of all it declares.
         foreach (var schema in files)
         {
@@ -81,7 +98,8 @@ internal sealed class ProjectEntities
                     schema.ModuleName,
                     defaultSchema,
                     @namespace,
-                    homonyms.Contains(entity.Name)
+                    homonyms.Contains(entity.Name),
+                    item => RecordName(item.Module, item.Name)
                 );
 
             foreach (var value in schema.Sessions)
@@ -108,6 +126,20 @@ internal sealed class ProjectEntities
                             entity.Policies.Any(x => x.Command is not null)
                         )
                     );
+
+                    // The tables of its collections are held by the policy too (048).
+                    _policed.AddRange(
+                        CollectionTables
+                            .Of(entity)
+                            .Select(x => new PolicedEntity(
+                                PostgreSqlRenderer.Instance.QualifyTable(
+                                    EntityTables.Of(x, defaultSchema, settings.Naming)
+                                ),
+                                $"global::{@namespace}.{CollectionTables.BindingOf(x)}",
+                                // Its owner has no policy of one command (ORM552).
+                                TellsCommands: false
+                            ))
+                    );
                 }
             }
 
@@ -122,6 +154,31 @@ internal sealed class ProjectEntities
                 Keep(kept.Key.Module ?? schema.ModuleName, kept.Key.Name, kept.Value);
             }
         }
+    }
+
+    /// <summary>The C# record of the <c>struct</c> that a module means by the name (048), or null.</summary>
+    public string? ItemRecord(string module, string name) =>
+        RecordName(module, name) is { } record ? $"global::{record}" : null;
+
+    // With its namespace: of the module's own struct, of one that is written with its module, or of the only one of
+    // the name (049).
+    private string? RecordName(string module, string name)
+    {
+        var written = QualifiedTypeName.Parse(name);
+
+        if (_records.TryGetValue((written.Module ?? module, written.Name), out var record))
+        {
+            return record;
+        }
+
+        if (written.Module is not null)
+        {
+            return null;
+        }
+
+        var others = _records.Where(x => x.Key.Name == written.Name).Take(2).ToList();
+
+        return others.Count == 1 ? others[0].Value : null;
     }
 
     public ProjectSettings Settings { get; }

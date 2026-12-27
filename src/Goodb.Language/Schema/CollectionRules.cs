@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -43,7 +44,9 @@ internal static class CollectionRules
         EntityModel element,
         System.Func<ReferenceModel, bool> hasTarget
     ) =>
-        collection.Kind switch
+        // The table of a collection has the order, the key and the reference to the owner that it needs.
+        collection.Place == CollectionStorage.Table
+        || collection.Kind switch
         {
             _ when ValueMemberProblem(collection, element) is not null => false,
             // A set of values tells itself apart, and needs no key of the element.

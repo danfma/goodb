@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -22,6 +23,8 @@ internal sealed class BlockChanges
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _declared = [];
     private readonly List<ChangeLine> _completions = [];
     private readonly List<ChangeLine> _unlinked = [];
+    private readonly List<IReadOnlyList<string>> _undecided = [];
+    private readonly List<DiagnosticInfo> _refused = [];
 
     public IReadOnlyList<ChangeLine> Written => InOrder(_written);
 
@@ -35,6 +38,16 @@ internal sealed class BlockChanges
 
     /// <summary>What finishes a change once a person has filled the rows that exist.</summary>
     public IReadOnlyList<ChangeLine> Completions => _completions;
+
+    /// <summary>What only a person decides, each as the comments over a <c>todo</c>.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Undecided => _undecided;
+
+    /// <summary>What keeps the migration from being written at all.</summary>
+    public IReadOnlyList<DiagnosticInfo> Refused => _refused;
+
+    public void LeaveUndecided(IReadOnlyList<string> comments) => _undecided.Add(comments);
+
+    public void Refuse(DiagnosticInfo refusal) => _refused.Add(refusal);
 
     /// <summary>Whether a statement of a person has to stand before the completions.</summary>
     public bool NeedsFill { get; private set; }

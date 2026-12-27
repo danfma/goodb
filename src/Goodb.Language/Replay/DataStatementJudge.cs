@@ -73,7 +73,11 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             );
         }
 
-        return IsWritable(migration, statement, mutation.Terminal) ? mutation.Terminal : null;
+        return
+            !WritesCollectionTables(migration, statement, mutation.Terminal)
+            && IsWritable(migration, statement, mutation.Terminal)
+            ? mutation.Terminal
+            : null;
     }
 
     private ProjectEntities EntitiesOf(SchemaState state) =>
@@ -183,7 +187,7 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             );
 
         return members
-            .Where(x => !HasMember(root.Model, x) && root.Traces.ContainsKey(x))
+            .Where(x => !root.Model.Has(x) && root.Traces.ContainsKey(x))
             .Select(x => $"'{x}': {root.Traces[x]}")
             .FirstOrDefault();
     }
@@ -215,6 +219,29 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
     private static bool HasMember(EntityModel entity, string name) =>
         entity.Properties.Any(x => x.Name == name) || entity.References.Any(x => x.Name == name);
+
+    // A collection with a table (048) takes statements of its own for each row, which a migration does not run.
+    private static bool WritesCollectionTables(
+        ReplayedMigration migration,
+        DataStatement statement,
+        PlannedCommand planned
+    )
+    {
+        if (planned.Collections.Count == 0)
+        {
+            return false;
+        }
+
+        var written = string.Join(", ", planned.Collections.Select(x => $"'{x.Member}'"));
+
+        Report(
+            migration,
+            statement.Location,
+            $"a data statement does not write a collection with a table of its own ({written}); write it with 'sql'"
+        );
+
+        return true;
+    }
 
     // A statement is text, which cannot hold the character that ends one, nor half of a character.
     private static bool IsWritable(

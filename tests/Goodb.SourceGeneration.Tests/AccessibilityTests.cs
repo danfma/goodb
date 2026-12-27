@@ -22,6 +22,11 @@ public sealed class AccessibilityTests
         entity Writer {
           id: Int @primary;
           name: String;
+          places: List<Place>(table: "writer_places");
+        }
+
+        struct Place {
+          town: String;
         }
 
         @postgres::policy(tenant_id == session::tenant)
@@ -83,6 +88,8 @@ public sealed class AccessibilityTests
             internal partial class Writer;
 
             partial class Book;
+
+            partial record Place;
         }
         """;
 

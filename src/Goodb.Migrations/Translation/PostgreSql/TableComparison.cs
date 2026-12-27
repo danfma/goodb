@@ -36,6 +36,16 @@ internal static class TableComparison
 
         foreach (var table in before.Where(x => !will.ContainsKey(x.Id)))
         {
+            // The policy of the table of a collection reads the table of its owner, which could not be dropped
+            // under it (048).
+            foreach (var policy in table.Declared.Policies.Where(x => x.Condition is OwnerRowExpr))
+            {
+                changes.Add(
+                    ChangePhase.DroppedPolicies,
+                    new DropPolicy(table.Table, policy.Name, isReplaced: false)
+                );
+            }
+
             changes.Add(ChangePhase.DroppedTables, new DropTable(table.Table));
         }
 

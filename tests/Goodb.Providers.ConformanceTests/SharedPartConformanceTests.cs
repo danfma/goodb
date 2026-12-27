@@ -357,6 +357,34 @@ public sealed class SharedPartConformanceTests
         await Assert.That(sqlite).IsEquivalentTo(expected);
     }
 
+    // 048: two visits of one code, of the students of the same id of two tenants.
+    [Test]
+    public async Task The_table_of_a_collection_holds_the_shared_part_of_the_key_of_its_owner()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.AddVisit(1, Ana, 5);
+                await session.AddVisit(2, Carl, 5);
+                await session.MarkVisit(Ana, 5, "a");
+                await session.MarkVisit(Ana, 5, "b");
+                await session.MarkVisit(Carl, 5, "c");
+
+                var before = await session.MarkedVisits().ToListAsync();
+                await session.EndVisit(Ana, 5);
+                var after = await session.MarkedVisits().ToListAsync();
+
+                return
+                [
+                    Listed(before.Select(x => $"{x.Tenant}:{x.Student}:{x.Code}:{x.Marks}")),
+                    Listed(after.Select(x => $"{x.Tenant}:{x.Student}:{x.Code}:{x.Marks}")),
+                ];
+            },
+            "1:1:5:2,2:1:5:1",
+            "2:1:5:1"
+        );
+    }
+
     private static async Task Expect(Func<ISession, Task<string[]>> read, params string[] expected)
     {
         var (postgres, sqlite) = await BothProviders.Observe(async harness =>

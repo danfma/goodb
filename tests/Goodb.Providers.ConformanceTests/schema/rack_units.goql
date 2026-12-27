@@ -1,0 +1,321 @@
+module rack;
+
+mutation add_product(id: Int, name: String) {
+  insert Product p {
+    p.id = id,
+    p.name = name
+  }
+}
+
+query product_values(id: Int) {
+  from p in Product
+  where p.id == id
+  select p { id, version, titles, tags, steps, prices, seen }
+}
+
+query products_tagged(tag: String) {
+  from p in Product
+  where p.tags.Contains(tag)
+  order by p.id
+  select { id = p.id, tags = p.tags.Count(), steps = p.steps.Count(x => x == tag) }
+}
+
+query products_titled(locale: String) {
+  from p in Product
+  where p.titles.ContainsKey(locale)
+  order by p.id
+  select { id = p.id }
+}
+
+query products_priced_above(limit: Decimal) {
+  from p in Product
+  where p.prices.Any(x => x > limit)
+  order by p.id
+  select { id = p.id }
+}
+
+query products_stepped(step: String) {
+  from p in Product
+  where step in p.steps
+  order by p.id
+  select { id = p.id }
+}
+
+mutation add_filled_product(id: Int, name: String, titles: Map<String, String>, tags: Set<String>, steps: List<String>) {
+  insert Product p {
+    p.id = id, p.name = name, p.titles = titles, p.tags = tags, p.steps = steps
+  }
+}
+
+mutation set_titles(id: Int, titles: Map<String, String>) {
+  update Product p where p.id == id set { p.titles = titles }
+}
+
+mutation set_title(id: Int, locale: String, title: String) {
+  update Product p where p.id == id set { p.titles[locale] = title }
+}
+
+mutation remove_title(id: Int, locale: String) {
+  update Product p where p.id == id set { p.titles -= locale }
+}
+
+mutation set_tags(id: Int, tags: Set<String>) {
+  update Product p where p.id == id set { p.tags = tags }
+}
+
+mutation set_tags_at(id: Int, version: Int, tags: Set<String>) {
+  update Product p where p.id == id && p.version == version set { p.tags = tags }
+}
+
+mutation tag_product(id: Int, tag: String) {
+  update Product p where p.id == id set { p.tags += tag }
+}
+
+mutation untag_product(id: Int, tags: Set<String>) {
+  update Product p where p.id == id set { p.tags -= tags }
+}
+
+mutation set_steps(id: Int, steps: List<String>) {
+  update Product p where p.id == id set { p.steps = steps }
+}
+
+mutation add_step(id: Int, step: String) {
+  update Product p where p.id == id set { p.steps += step }
+  returning p.version
+}
+
+mutation add_steps(id: Int, steps: List<String>) {
+  update Product p where p.id == id set { p.steps += steps }
+}
+
+mutation remove_step(id: Int, step: String) {
+  update Product p where p.id == id set { p.steps -= step }
+}
+
+mutation see_product(id: Int, at: DateTime) {
+  update Product p where p.id == id set { p.seen += at, p.prices[id] = 2 }
+}
+
+mutation add_bay(shop: Int, code: String, labels: Set<String>) {
+  insert Bay b { b.shop = shop, b.code = code, b.labels = labels }
+}
+
+mutation log_bay(shop: Int, code: String, entry: Int) {
+  update Bay b where b.shop == shop && b.code == code set { b.log += entry }
+}
+
+mutation stock_product(id: Int, name: String, tag: String) {
+  with added = (insert Product p { p.id = id, p.name = name })
+  update Product p where p.id == id set { p.tags += tag }
+}
+
+# Feature 053: what a binding gives beside its collections, and the items of several owners.
+mutation copy_product(id: Int, name: String, tags: Set<String>, other: Int) {
+  with given = (insert Product p { p.id = id, p.name = name, p.tags = tags } returning p.name)
+  with second = (insert Product p { p.id = other, p.name = given, p.tags = tags })
+  update Product p where p.id == other set { p.tags += given, p.steps += given }
+}
+
+mutation restock_products(name: String, tags: Set<String>, step: String) {
+  update Product p where p.name == name set { p.tags = tags, p.steps += step }
+}
+
+mutation add_customer(id: Long) {
+  insert Customer c { c.id = id }
+}
+
+query customer_addresses(id: Long) {
+  from c in Customer
+  where c.id == id
+  select c { id, version, addresses, places }
+}
+
+query customer_streets(id: Long) {
+  from c in Customer
+  where c.id == id
+  select c { id, addresses: { street } }
+}
+
+query customers_on(street: String) {
+  from c in Customer
+  where c.addresses.Any(x => x.street == street)
+  order by c.id
+  select { id = c.id, count = c.addresses.Count(), numbered = c.places.All(x => x.number > 0) }
+}
+
+mutation add_full_customer(id: Long, addresses: List<Address>, places: Map<String, Address>) {
+  insert Customer c { c.id = id, c.addresses = addresses, c.places = places }
+}
+
+mutation set_addresses(id: Long, addresses: List<Address>) {
+  update Customer c where c.id == id set { c.addresses = addresses }
+}
+
+mutation add_address(id: Long, address: Address) {
+  update Customer c where c.id == id set { c.addresses += address }
+}
+
+mutation add_addresses(id: Long, addresses: List<Address>) {
+  update Customer c where c.id == id set { c.addresses += addresses }
+}
+
+query product_version(id: Int) {
+  from p in Product
+  where p.id == id
+  select { version = p.version }
+}
+
+query customer_version(id: Long) {
+  from c in Customer
+  where c.id == id
+  select { version = c.version }
+}
+
+mutation remove_address(id: Long, address: Address) {
+  update Customer c where c.id == id set { c.addresses -= address }
+}
+
+mutation remove_addresses(id: Long, addresses: List<Address>) {
+  update Customer c where c.id == id set { c.addresses -= addresses }
+}
+
+mutation set_place(id: Long, label: String, address: Address) {
+  update Customer c where c.id == id set { c.places[label] = address }
+}
+
+mutation remove_place(id: Long, label: String) {
+  update Customer c where c.id == id set { c.places -= label }
+}
+
+query customers_at(address: Address) {
+  from c in Customer
+  where c.addresses.Contains(address)
+  order by c.id
+  select { id = c.id }
+}
+
+mutation add_meter(id: Int) {
+  insert Meter m { m.id = id }
+}
+
+mutation set_readings(id: Int, readings: List<Reading>) {
+  update Meter m where m.id == id set { m.readings = readings }
+}
+
+mutation add_reading(id: Int, reading: Reading) {
+  update Meter m where m.id == id set { m.readings += reading }
+}
+
+mutation remove_reading(id: Int, reading: Reading) {
+  update Meter m where m.id == id set { m.readings -= reading }
+}
+
+mutation set_notes(id: Int, notes: List<Note>) {
+  update Meter m where m.id == id set { m.notes = notes }
+}
+
+mutation add_note(id: Int, note: Note) {
+  update Meter m where m.id == id set { m.notes += note }
+}
+
+query meter_values(id: Int) {
+  from m in Meter
+  where m.id == id
+  select m { id, readings, notes }
+}
+
+query meters_with(reading: Reading) {
+  from m in Meter
+  where m.readings.Contains(reading)
+  select m { id }
+}
+
+mutation set_wides(id: Int, wides: List<Wide>) {
+  update Meter m where m.id == id set { m.wides = wides }
+}
+
+mutation remove_wides(id: Int, wides: List<Wide>) {
+  update Meter m where m.id == id set { m.wides -= wides }
+}
+
+query meter_wides(id: Int) {
+  from m in Meter
+  where m.id == id
+  select m { id, wides }
+}
+
+# Feature 052 beside the items of a struct: an optional member of one is missing, and asked for so.
+query customers_without_zip() {
+  from c in Customer
+  where c.addresses.Any(x => x.zip is null)
+  order by c.id
+  select { id = c.id }
+}
+
+query customers_with_another_zip(zip: String) {
+  from c in Customer
+  where c.addresses.Any(x => x.zip != zip)
+  order by c.id
+  select { id = c.id }
+}
+
+# Feature 059: the rows that are locked are those of the owners, which their collections are read beside.
+query product_values_locked(id: Int) {
+  from p in Product
+  where p.id == id
+  for update
+  select p { id, version, titles, tags, steps }
+}
+
+query products_tagged_locked(tag: String) {
+  from p in Product
+  where p.tags.Contains(tag)
+  order by p.id
+  for update nowait
+  select p { id, tags }
+}
+
+# The position of a List and the reference back to the owner are columns that the table of a collection has for itself,
+# and are read where a member of an item is (048, FR-032).
+query customers_first_street(street: String) {
+  from c in Customer
+  where c.addresses.Any(x => x.position == 0 && x.street == street)
+  order by c.id
+  select c { id }
+}
+
+query customers_addressed_by_self() {
+  from c in Customer
+  where c.addresses.All(x => x.customer.id == c.id)
+  order by c.id
+  select c { id }
+}
+
+query customer_positions(id: Long) {
+  from c in Customer
+  where c.id == id
+  select c { id, addresses: { street, position, customer: { id } } }
+}
+
+query customers_with_a_later_street(street: String) {
+  from c in Customer
+  where c.addresses.Any(x => x.position > 0 && x.street == street)
+  order by c.id
+  select c { id, count = c.addresses.Count() }
+}
+
+query customers_with_a_place(label: String) {
+  from c in Customer
+  where c.places.Any(x => x.key == label && x.customer.id == c.id)
+  order by c.id
+  select c { id }
+}
+
+mutation add_diary(id: Int, instants: Map<DateTime, String>, clocks: Map<LocalDateTime, String>, times: Map<Time, String>) {
+  insert Diary d { d.id = id, d.instants = instants, d.clocks = clocks, d.times = times }
+}
+
+query diaries() {
+  from d in Diary
+  select d { id, instants, clocks, times }
+}

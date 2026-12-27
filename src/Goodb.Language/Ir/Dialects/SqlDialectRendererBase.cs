@@ -179,6 +179,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         statement switch
         {
             InsertStatement insert => RenderInsert(insert),
+            InsertItemsStatement items => RenderInsertItems(items),
+            DeleteItemsStatement items => RenderDeleteItems(items),
             SelectBlock block => RenderFixedSelect(block),
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
@@ -249,14 +251,22 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
         AppendAlias(sql, insert.OnConflict?.Update?.RowAlias);
-        sql.Append(" (").Append(columns).Append(')');
-
-        if (insert.OverridesGeneratedKey)
+        // A row whose assignments are all collections with a table (048) has no column of its own.
+        if (insert.Columns.Count == 0)
         {
-            sql.Append(Overriding);
+            sql.Append(" DEFAULT VALUES");
         }
+        else
+        {
+            sql.Append(" (").Append(columns).Append(')');
 
-        sql.Append(" VALUES (").Append(values).Append(')');
+            if (insert.OverridesGeneratedKey)
+            {
+                sql.Append(Overriding);
+            }
+
+            sql.Append(" VALUES (").Append(values).Append(')');
+        }
 
         if (insert.OnConflict is { } conflict)
         {
@@ -396,7 +406,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             foreignKey.Columns.Select(x => Quote(x.Column)),
             QualifyTable(foreignKey.References),
             foreignKey.Columns.Select(x => Quote(x.Referenced))
-        );
+        )
+        + (foreignKey.Cascades ? " ON DELETE CASCADE" : string.Empty);
 
     /// <summary>Empty for a constraint of another database (061), and for what this one does not hold.</summary>
     public string ConstraintDefinition(ConstraintDef constraint)
@@ -547,11 +558,134 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         composer.Append(OrderByClause(block.OrderBy, numbered, block.Distinct ? block.Items : []));
         ComposePage(composer, block.Take, block.Skip, numbered);
 
-        // Where the database locks no row, a unit that asks for a lock is refused before it sends anything.
+        // Where the database locks no row, a unit that asks for a lock is refused before it sends anything, and the
+        // one writer that it lets in needs none for what a mutation locks by itself (048).
         if (LocksRows && block.Lock is { } rowLock)
         {
             composer.Append(RenderRowLock(rowLock));
         }
+    }
+
+    /// <summary>
+    /// The rows of the lists that are bound from <paramref name="first"/> on, one for each item: the source of the rows,
+    /// the expression of each value and that of the place of the item, from zero.
+    /// </summary>
+    protected abstract (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
+        int first,
+        int count
+    );
+
+    private string RenderInsertItems(InsertItemsStatement insert)
+    {
+        var owner = OwnerValues(insert.OwnerTypes);
+        var (source, items, ordinal) = ItemRows(owner.Count + 1, insert.ItemColumns.Count);
+        var values = ItemValues(items, insert.ItemTypes);
+        var columns = insert.OwnerColumns.ToList();
+        var selected = new List<string>(owner);
+
+        if (insert.Position is { } position)
+        {
+            columns.Add(position.Column);
+            selected.Add(PositionOf(insert, position, ordinal));
+        }
+
+        columns.AddRange(insert.ItemColumns);
+        selected.AddRange(values);
+
+        return "INSERT INTO "
+            + QualifyTable(insert.Table)
+            + " ("
+            + string.Join(", ", columns.Select(Quote))
+            + ") SELECT "
+            + string.Join(", ", selected)
+            + " FROM "
+            + source
+            // SQLite takes the ON of an upsert for that of a join where no WHERE stands before it.
+            + " WHERE true"
+            + ItemConflictClause(insert);
+    }
+
+    // The columns are written with their table: a list of items has columns of its own.
+    private string RenderDeleteItems(DeleteItemsStatement delete)
+    {
+        var ownerValues = OwnerValues(delete.OwnerTypes);
+        var owner = delete.OwnerColumns.Select((x, i) => Quote(x) + " = " + ownerValues[i]);
+        var (source, items, _) = ItemRows(delete.OwnerColumns.Count + 1, delete.ItemColumns.Count);
+        var values = ItemValues(items, delete.ItemTypes);
+        var table = QualifyTable(delete.Table);
+
+        var same = delete.ItemColumns.Select(
+            (x, i) =>
+            {
+                var column = table + "." + Quote(x);
+
+                return $"({column} = {values[i]} OR ({column} IS NULL AND {values[i]} IS NULL))";
+            }
+        );
+
+        return "DELETE FROM "
+            + table
+            + " WHERE "
+            + string.Join(" AND ", owner)
+            + " AND EXISTS (SELECT 1 FROM "
+            + source
+            + " WHERE "
+            + string.Join(" AND ", same)
+            + ")";
+    }
+
+    private IReadOnlyList<string> ItemValues(
+        IReadOnlyList<string> values,
+        EquatableArray<StoredType> types
+    ) => [.. values.Select((x, i) => ItemValue(x, types[i]))];
+
+    /// <summary>A value of a list of items, as its column takes it.</summary>
+    // A list of JSON is bound as a list of text, as one JSON value is bound as text.
+    protected virtual string ItemValue(string value, StoredType type) =>
+        value + ParameterCast(type.Value.Name);
+
+    // The parts of the key of the owner, as its columns take them.
+    private IReadOnlyList<string> OwnerValues(EquatableArray<StoredType> types) =>
+        [.. types.Select((x, i) => OwnerValue(Placeholder(i + 1), x))];
+
+    /// <summary>A part of the key of the owner, as its column takes it.</summary>
+    protected virtual string OwnerValue(string placeholder, StoredType type) => placeholder;
+
+    private string PositionOf(InsertItemsStatement insert, ItemPosition position, string ordinal)
+    {
+        if (!position.Appends)
+        {
+            return ordinal;
+        }
+
+        var owner = OwnerValues(insert.OwnerTypes);
+        var ofOwner = insert.OwnerColumns.Select((x, i) => Quote(x) + " = " + owner[i]);
+
+        return "(SELECT COALESCE(max("
+            + Quote(position.Column)
+            + "), -1) + 1 FROM "
+            + QualifyTable(insert.Table)
+            + " WHERE "
+            + string.Join(" AND ", ofOwner)
+            + ") + "
+            + ordinal;
+    }
+
+    private string ItemConflictClause(InsertItemsStatement insert)
+    {
+        if (insert.OnConflict == ItemConflict.None)
+        {
+            return string.Empty;
+        }
+
+        var clause = " ON CONFLICT (" + string.Join(", ", insert.Key.Select(Quote)) + ")";
+        var replaced = insert.ItemColumns.Where(x => !insert.Key.Contains(x)).ToList();
+
+        return insert.OnConflict == ItemConflict.Skip || replaced.Count == 0
+            ? clause + " DO NOTHING"
+            : clause
+                + " DO UPDATE SET "
+                + string.Join(", ", replaced.Select(x => Quote(x) + " = excluded." + Quote(x)));
     }
 
     /// <summary>What locks the rows of a block (059), in a dialect that <see cref="LocksRows"/>.</summary>

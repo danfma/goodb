@@ -137,3 +137,54 @@ entity Product {
           (argument
             (expression
               (string_literal))))))))
+
+==================
+A struct and the collection with a table of it
+==================
+
+struct Address {
+  street: String @max_length(40);
+}
+
+entity Customer {
+  addresses: List<Address>(table: "customer_addresses", index: "seq");
+  struct: Int;
+}
+
+---
+
+(source_file
+  (struct_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (number_literal)))))))
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (type_identifier
+              (identifier)))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (string_literal))
+        (collection_option
+          (identifier)
+          (string_literal))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))

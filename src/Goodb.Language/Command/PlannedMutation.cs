@@ -32,6 +32,18 @@ internal sealed record PlannedCommand(
     /// value waits for a binding (040).
     /// </summary>
     public IReadOnlyList<SharedPartCheck> Checks { get; init; } = [];
+
+    /// <summary>What it does to the collections with a table of its entity (048), after its statement.</summary>
+    public IReadOnlyList<CollectionWrite> Collections { get; init; } = [];
+
+    /// <summary>
+    /// The columns of the key of the owner, which the statement returns after those of its result where it writes
+    /// collections: each is the one that <see cref="ReferenceColumn.Referenced"/> names.
+    /// </summary>
+    public IReadOnlyList<ReferenceColumn> OwnerKey { get; init; } = [];
+
+    /// <summary>How many columns of the statement are those of its result.</summary>
+    public int ResultColumns { get; init; }
 }
 
 /// <summary>The result of an earlier statement, under its name.</summary>

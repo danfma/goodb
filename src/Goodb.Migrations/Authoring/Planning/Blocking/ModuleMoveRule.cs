@@ -43,7 +43,7 @@ internal static class ModuleMoveRule
             var clash = arriving
                 .SelectMany(x => others, (entity, other) => (Entity: entity, Taken: other))
                 .FirstOrDefault(x =>
-                    x.Entity.CollidesOnTableWith(x.Taken)
+                    x.Entity.SharesATableNameWith(x.Taken)
                     && (
                         kept.Contains(x.Entity.QualifiedName)
                         || kept.Contains(x.Taken.QualifiedName)
@@ -84,7 +84,11 @@ internal static class ModuleMoveRule
 
         var reason =
             $"Module `{entity.Module}` cannot move to the schema \"{entity.Table.Schema}\": `{entity.Name}` would "
-            + $"take the table of {holder}`{taken.QualifiedName}`.";
+            + (
+                entity.CollidesOnTableWith(taken)
+                    ? $"take the table of {holder}`{taken.QualifiedName}`."
+                    : $"take the name of a table of {holder}`{taken.QualifiedName}`."
+            );
 
         var waiting = match
             .NewEntities.Concat(match.Pairs.Select(x => x.Target))

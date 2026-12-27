@@ -19,10 +19,12 @@ internal sealed record PlacedUnit(UnitDeclaration Unit, string FilePath);
 /// several reports where a build, which counts no broken file, does.
 /// </param>
 /// <param name="Entities">The entity types in the namespace, each with where it is named.</param>
+/// <param name="Structs">The struct types in the namespace, one for each declaration.</param>
 internal sealed record NamespaceUnits(
     string Namespace,
     IReadOnlyList<PlacedUnit> Units,
-    IReadOnlyDictionary<string, LocationInfo> Entities
+    IReadOnlyDictionary<string, LocationInfo> Entities,
+    IReadOnlyList<(string Name, LocationInfo Location)> Structs
 )
 {
     /// <summary>The class that declares the properties of the session: <c>{Module}Groups</c>.</summary>
@@ -65,6 +67,20 @@ internal sealed record NamespaceUnits(
             )
             .ToLookup(x => x.Namespace, System.StringComparer.Ordinal);
 
+        var structs = declaredEntities
+            .SelectMany(
+                x => x.Structs,
+                (file, item) =>
+                    (
+                        Namespace: settings.NamespaceOf(file.FilePath, file.ModuleName),
+                        item.Name,
+                        file.FilePath,
+                        Location: item.Location ?? new LocationInfo(file.FilePath, default, default)
+                    )
+            )
+            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+            .ToLookup(x => x.Namespace, System.StringComparer.Ordinal);
+
         return files
             .OrderBy(x => x.IsOfABrokenFile)
             .ThenBy(x => x.FilePath, System.StringComparer.Ordinal)
@@ -90,7 +106,8 @@ internal sealed record NamespaceUnits(
                                 .First()
                                 .Location,
                         System.StringComparer.Ordinal
-                    )
+                    ),
+                [.. structs[x.Key].Select(s => (s.Name, s.Location))]
             ));
     }
 }

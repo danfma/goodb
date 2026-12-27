@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Parsing.Composition;
 
@@ -16,6 +17,9 @@ internal sealed class EntityMembers
 
     public List<PolicyModel> Policies { get; } = [];
 
+    /// <summary>The collections with a table of their own (048).</summary>
+    public List<TableCollectionModel> Collections { get; } = [];
+
     /// <summary>The reports of its old forms, which wait for the entity to be whole.</summary>
     public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
 
@@ -27,6 +31,7 @@ internal sealed class EntityMembers
     {
         Mark(Properties, x => x with { Trait = trait });
         Mark(References, x => x with { Trait = trait });
+        Mark(Collections, x => x with { Trait = trait });
         Mark(Constraints, x => x with { Trait = trait });
         Mark(Policies, x => x with { Trait = trait });
     }
@@ -44,6 +49,7 @@ internal sealed class EntityMembers
         var members = new EntityMembers();
         members.Properties.AddRange(entity.Properties);
         members.References.AddRange(entity.References);
+        members.Collections.AddRange(entity.Collections);
         members.Constraints.AddRange(entity.Constraints);
         members.Policies.AddRange(entity.Policies);
 

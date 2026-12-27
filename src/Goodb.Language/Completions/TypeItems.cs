@@ -58,7 +58,36 @@ internal static class TypeItems
 
         var collections = taken.TakesCollections ? CollectionSyntax.Words.Select(CollectionOf) : [];
 
-        return values.Concat(scalars).Concat(aliases).Concat(entities).Concat(collections);
+        return values
+            .Concat(scalars)
+            .Concat(aliases)
+            .Concat(StructsAt(expected.Place, subject))
+            .Concat(entities)
+            .Concat(collections);
+    }
+
+    // A unit takes a 'struct' as a parameter (048): of its module, or of another where the name alone means it.
+    private static IEnumerable<Completion> StructsAt(TypePlace place, CompletionSubject subject)
+    {
+        if (
+            place
+            is not (TypePlace.Parameter or TypePlace.ListElement or TypePlace.ParameterElement)
+        )
+        {
+            return [];
+        }
+
+        var index = TypesOf(subject);
+
+        return subject
+            .Files.SelectMany(
+                x => x.Named.Where(n => n.Kind == DeclaredName.Struct),
+                (file, declared) => (file.ModuleName, declared.Name)
+            )
+            .Where(x =>
+                x.ModuleName == subject.Module || !index.Meant(x.Name, subject.Module).IsAmbiguous
+            )
+            .Select(x => Named(x.Name, CompletionKind.Struct, "struct", subject));
     }
 
     public static DeclarationIndex TypesOf(CompletionSubject subject) =>

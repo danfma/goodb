@@ -56,6 +56,14 @@ internal static class NamespaceTypeRules
                     TypeOrigin.Other
                 ))
             )
+            .Concat(
+                scope.Structs.Select(x => new NamespaceType(
+                    x.Name,
+                    $"the struct '{x.Name}'",
+                    x.Location,
+                    TypeOrigin.Other
+                ))
+            )
             .Concat(UnitClasses(scope))
             .Concat(GroupTypes(scope))
             .Concat(Records(scope));

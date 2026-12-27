@@ -329,6 +329,10 @@
         {
           "type": "option_number",
           "named": true
+        },
+        {
+          "type": "string_literal",
+          "named": true
         }
       ]
     }
@@ -1002,6 +1006,21 @@
     }
   },
   {
+    "type": "inline_struct",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "member_declaration",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "insert_statement",
     "named": true,
     "fields": {
@@ -1606,6 +1625,10 @@
           "named": true
         },
         {
+          "type": "inline_struct",
+          "named": true
+        },
+        {
           "type": "primitive_type",
           "named": true
         },
@@ -2062,6 +2085,10 @@
   {
     "type": "string_literal",
     "named": true
+  },
+  {
+    "type": "struct",
+    "named": false
   },
   {
     "type": "to",

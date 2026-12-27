@@ -10,6 +10,9 @@ internal enum NameKind
     Entity,
     Trait,
     Scalar,
+
+    /// <summary>A <c>struct</c>, which says the members of the items of a collection (048).</summary>
+    Struct,
     Alias,
     ValueType,
     CollectionType,

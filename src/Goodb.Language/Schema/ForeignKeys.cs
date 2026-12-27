@@ -55,6 +55,9 @@ internal static class ForeignKeys
                         convention
                     )
                 )
+                {
+                    Cascades = entity.CollectionOwner is not null,
+                }
             );
         }
 

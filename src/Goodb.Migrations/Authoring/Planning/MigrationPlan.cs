@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -11,4 +12,8 @@ internal sealed record MigrationPlan(
     string Text,
     IReadOnlySet<QualifiedEntityName> Unwritten,
     IReadOnlySet<string> UnmovedModules
-);
+)
+{
+    /// <summary>What keeps the migration from being written: with any, there is no file.</summary>
+    public IReadOnlyList<DiagnosticInfo> Refused { get; init; } = [];
+}

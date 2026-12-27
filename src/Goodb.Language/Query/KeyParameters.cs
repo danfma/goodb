@@ -10,6 +10,8 @@ namespace Goodb.SourceGeneration.Query;
 /// <summary>The parameters whose type is the name of an entity: they hold its composite key (040).</summary>
 internal static class KeyParameters
 {
+    private const string Collections = "global::System.Collections.Generic";
+
     /// <summary>
     /// The parameters with the C# type of those that hold a key, or <see langword="null"/> after reporting the names
     /// that are no entity with a composite key.
@@ -28,6 +30,12 @@ internal static class KeyParameters
             if (parameter.EntityTypeLocation is not { } location)
             {
                 typed.Add(parameter);
+                continue;
+            }
+
+            if (StructTyped(parameter, module, entities) is { } held)
+            {
+                typed.Add(held);
                 continue;
             }
 
@@ -89,4 +97,40 @@ internal static class KeyParameters
             new EquatableArray<string>([parameter.Name, parameter.DslType, remedy])
         );
     }
+
+    // A struct, or a collection of one, as the record of the struct.
+    private static QueryParameter? StructTyped(
+        QueryParameter parameter,
+        string module,
+        EntityCatalog entities
+    )
+    {
+        if (
+            parameter.Struct is not { } element
+            || entities.ItemRecord(element, module) is not { } record
+        )
+        {
+            return null;
+        }
+
+        var type = parameter.IsList
+            ? $"{Collections}.IReadOnlyList<{record}>"
+            : parameter.StructCollection switch
+            {
+                null => record,
+                ReferenceKind.Set => $"{Collections}.IReadOnlySet<{record}>",
+                _ =>
+                    $"{Collections}.IReadOnlyDictionary<{ClrTypeOf(parameter.StructKey!)}, {record}>",
+            };
+
+        return parameter with
+        {
+            ClrType = type,
+            EntityTypeLocation = null,
+        };
+    }
+
+    // A key type of a Map is a value type, which the parser checked.
+    private static string ClrTypeOf(string type) =>
+        TypeMap.TryMap(type, out var clrType) ? clrType : type;
 }

@@ -162,7 +162,7 @@ internal sealed class CollectionAssignmentTranslator(
     }
 
     // One value of the type, or null after reporting why it is none.
-    private SqlInput? Single(CommandValue value, string expected)
+    public SqlInput? Single(CommandValue value, string expected)
     {
         var type = GoodbType.From(expected);
 
@@ -244,17 +244,17 @@ internal sealed class CollectionAssignmentTranslator(
         return null;
     }
 
-    private QueryParameter? Declared(string name) =>
+    public QueryParameter? Declared(string name) =>
         scope.Unit.Parameters.FirstOrDefault(x => x.Name == name);
 
     // Collections do not convert into each other: the parameter is of the member's own kind and element.
-    private bool IsOfThisCollection(QueryParameter parameter) =>
+    public bool IsOfThisCollection(QueryParameter parameter) =>
         TypeOf(parameter) == collection.Name && !parameter.IsOptional;
 
     private static string TypeOf(QueryParameter parameter) =>
         parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;
 
-    private SqlAssignment? Mismatched(
+    public SqlAssignment? Mismatched(
         QueryParameter parameter,
         string? expected = null,
         LocationInfo? location = null

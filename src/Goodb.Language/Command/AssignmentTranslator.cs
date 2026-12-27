@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
@@ -35,6 +36,17 @@ internal sealed class AssignmentTranslator(
     /// </summary>
     public IReadOnlyList<SqlAssignment> Translate(Assignment assignment)
     {
+        // Only the update of a conflict asks this of a collection with a table.
+        if (root.Model.PlaceOf(assignment.Column) == CollectionStorage.Table)
+        {
+            scope.Invalid(
+                assignment.Location,
+                $"'{assignment.Column}' has a table of its own, and is not written by the update of a conflict"
+            );
+
+            return [];
+        }
+
         if (ReportsMissingWhereNoneIsTaken(assignment))
         {
             return [];

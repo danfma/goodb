@@ -42,6 +42,9 @@ internal readonly record struct ParseResult(
     /// <summary>The custom scalars that the file declares.</summary>
     public IReadOnlyList<ScalarTypeModel> Scalars { get; init; } = [];
 
+    /// <summary>The <c>struct</c> declarations of the file (048).</summary>
+    public IReadOnlyList<StructModel> Structs { get; init; } = [];
+
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
 }
@@ -117,6 +120,9 @@ internal sealed class SchemaParser
     private readonly CollectionMemberReader _collections;
     private readonly ValueCollectionDeclaration _values;
     private string _moduleName = ModuleNames.UnnamedModule;
+    private readonly TableCollectionDeclaration _tables;
+    private readonly StructDeclaration _structDeclaration;
+    private readonly List<StructModel> _structs = [];
     private string? _moduleSchema;
     private LocationInfo? _moduleLocation;
 
@@ -149,6 +155,8 @@ internal sealed class SchemaParser
         }
 
         _values = new ValueCollectionDeclaration(_tokens, _scalars, imports);
+        _tables = new TableCollectionDeclaration(_tokens, _scalars, imports);
+        _structDeclaration = new StructDeclaration(_tokens);
         _collections = new CollectionMemberReader(_tokens, names, _scalars, _brokenTypes);
         _takes = takes;
         _takesOverEntity = takesOverEntity;
@@ -166,6 +174,7 @@ internal sealed class SchemaParser
         }
 
         RefuseDangling(annotations);
+        _structDeclaration.Attach(entities, _structs);
         ReportWhatWaitsForTheEntities(entities);
         RefuseAmbiguousMembers(entities);
 
@@ -181,6 +190,7 @@ internal sealed class SchemaParser
             Functions = _functions,
             Extensions = _extensions,
             Scalars = _declaredScalars,
+            Structs = _structs,
             Suggestions = _tokens.Suggestions,
         };
     }
@@ -409,7 +419,7 @@ internal sealed class SchemaParser
         }
         else if (_tokens.IsKeyword("struct"))
         {
-            RefuseStruct();
+            ParseStruct(annotations);
         }
         else if (
             _tokens.IsKeyword("query")
@@ -464,16 +474,43 @@ internal sealed class SchemaParser
         SkipUnitDeclaration();
     }
 
-    // Said once, whatever the body holds (037).
-    private void RefuseStruct()
+    // struct := 'struct' name '{' member* '}'
+    private void ParseStruct(IReadOnlyList<Annotation> annotations)
     {
-        _tokens.Report(
-            DiagnosticDescriptors.UnsupportedForm,
-            _tokens.LocationOf(_tokens.Current),
-            "'struct' does not exist yet; a collection holds values or entities"
+        _tokens.Advance(); // 'struct'
+
+        if (_tokens.Current.Kind != TokenKind.Identifier)
+        {
+            _tokens.Error("expected a struct name after 'struct'");
+
+            return;
+        }
+
+        var nameToken = _tokens.Advance();
+        var name = nameToken.Text;
+        _tokens.Said?.Declare(nameToken, NameKind.Struct);
+
+        _structDeclaration.RefuseAnnotations(
+            name,
+            [.. annotations, .. AnnotationReader.ReadAfterName(_tokens, $"struct {name}")]
         );
 
-        SkipUnitDeclaration();
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the struct body"))
+        {
+            return;
+        }
+
+        var members = new EntityMembers { Declaration = $"struct {name}" };
+        ParseEntityBody(name, members);
+        _tokens.Expect(TokenKind.RightBrace, "'}' to close the struct body");
+        _tokens.Covered(nameToken, _declarationStart);
+
+        _structs.Add(
+            _structDeclaration.Declare(name, _tokens.LocationOf(nameToken), members) with
+            {
+                Module = _moduleName,
+            }
+        );
     }
 
     /// <summary>
@@ -690,6 +727,7 @@ internal sealed class SchemaParser
             Policies = new EquatableArray<PolicyModel>([.. composed.Policies]),
             Module = _moduleName,
             IsExternal = isExternal,
+            Collections = new EquatableArray<TableCollectionModel>([.. composed.Collections]),
         };
 
         var isDeclared = _composition.Declare(model);
@@ -1215,6 +1253,14 @@ internal sealed class SchemaParser
         var (reference, first) = member;
         var name = reference.Name;
 
+        // A table of its own comes first: 'value:' beside 'table:' names a column of it, and no member of an entity.
+        if (_tables.IsOfTable(reference))
+        {
+            EndTableCollection(entity, member, annotations, members);
+
+            return;
+        }
+
         if (_values.IsOfValues(reference) && _values.IsReadFromEntity())
         {
             EndReadValues(entity, member, annotations, members);
@@ -1326,6 +1372,27 @@ internal sealed class SchemaParser
         }
 
         members.References.Add(reference);
+    }
+
+    // What ends a collection with a table of its own, which is no column and no member of the type (048).
+    private void EndTableCollection(
+        string entity,
+        CollectionMember member,
+        IReadOnlyList<Annotation> annotations,
+        EntityMembers members
+    )
+    {
+        var collection = _tables.Declare(member, annotations, entity);
+        _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+
+        if (collection is null)
+        {
+            _brokenTypes.RecordRefusedCollection();
+
+            return;
+        }
+
+        members.Collections.Add(collection);
     }
 
     private RemovedBlock ReadRemovedBlock()

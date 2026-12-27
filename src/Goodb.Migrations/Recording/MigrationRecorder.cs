@@ -376,7 +376,7 @@ internal sealed class MigrationRecorder(
             var findings = await catalog
                 .LookForAsync(
                     table,
-                    live.Contains(table.Id),
+                    live.Contains(table.EntityId),
                     kept[table.Declared.Entity!].ToHashSet(),
                     cancellationToken
                 )

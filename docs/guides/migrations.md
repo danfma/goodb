@@ -252,6 +252,31 @@ where it is, since it belongs to its own member.
   it, which has to be filled from the shared one, and one that starts to share leaves that column. `create` writes a
   `declare` block for you to complete.
 
+## Collections With A Table Of Their Own
+
+A migration writes [such a collection](goodbql-schema.md#collections-with-a-table-of-their-own) as the schema does, with the
+`struct` of its items written where it stands:
+
+```goml
+alter entity Customer {
+  add addresses: List<struct { street: String; zip: String?; }>(table: "customer_addresses");
+}
+```
+
+- `create` writes `add` for a new one and `alter` for one whose options or `struct` changed; the rows stay. A column that
+  `owner`, `key`, `index` or `value` names anew is renamed, and so is one that is named after a renamed owner.
+- **What destroys rows is left to you.** For a collection or a member of a `struct` that left the schema, `create` writes a
+  `todo;` with what to write. `drop titles;` drops the table, and `apply` runs it only with `--allow-destructive`. There is no
+  `keep` for a collection.
+- A change that the rows cannot follow (another kind, a narrower type, values to `struct`, a required member of a `struct`)
+  is a `todo;` too: write it with `declare`, or move the rows with `sql`.
+- **A renamed member of a `struct`** is one that leaves and one that is new. Where its column stays (`@column` names it),
+  `create` leaves a `todo;` with the `declare` that keeps the values. Where the column is renamed too, rename it in the
+  `run` of that `declare`: `sql { ALTER TABLE shop.box_sides RENAME COLUMN lo TO low }`.
+- Turning a column into a table, or back, moves data: `create` writes nothing (`ORM418`). Write a migration with
+  `create --empty`: add the member under another name, copy the values with `sql`, drop the old one and rename the new one.
+- `keep entity` of the owner leaves its tables where they are, and `drop entity` drops them with it.
+
 ## SQL Blocks
 
 A migration holds SQL where `create` cannot write a change, or where only the database can say it:

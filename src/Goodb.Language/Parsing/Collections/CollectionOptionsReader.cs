@@ -103,7 +103,14 @@ internal static class CollectionOptionsReader
 
         if (tokens.IsAtCursor && kind is { } collection)
         {
-            tokens.Asked?.Takes(new ExpectedOption(collection) { Values = read });
+            tokens.Asked?.Takes(
+                new ExpectedOption(collection)
+                {
+                    Values = read,
+                    Element = element,
+                    Written = [.. options.Select(x => x.Name)],
+                }
+            );
         }
 
         if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())

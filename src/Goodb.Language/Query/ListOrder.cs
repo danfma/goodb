@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
@@ -29,6 +30,12 @@ internal sealed class ListOrder(
         var members = list.ReadingOrder!;
 
         var declared = members.SelectMany(x => Terms(x.Name, x.Descending));
+
+        // The position is unique among the rows of one owner.
+        if (list.Place == CollectionStorage.Table)
+        {
+            return [.. declared];
+        }
 
         var keys = EntityColumns
             .KeyMemberNames(element.Model)

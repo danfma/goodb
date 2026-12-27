@@ -1835,7 +1835,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ConstrainedScalarInCollection = new(
         id: "ORM331",
         title: "Scalar with constraints in a collection of values",
-        messageFormat: "'{0}' of the collection '{1}' has constraints, and neither database checks the items of a column; use its base type, or keep the values as entities of their own, with the constraints on their member",
+        messageFormat: "'{0}' of the collection '{1}' has constraints, and the items of a collection take none; use its base type, or keep the values as entities of their own, with the constraints on their member",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1856,6 +1856,111 @@ internal static class DiagnosticDescriptors
         id: "ORM333",
         title: "Optional collection of values",
         messageFormat: "'{0}' is a collection of values, and neither it nor its items are optional yet; an empty collection is how it holds none",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>What the options of a collection with a table say wrongly (048).</summary>
+    public static readonly DiagnosticDescriptor InvalidCollectionTableOption = new(
+        id: "ORM410",
+        title: "Invalid option of a collection with a table",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>Bag</c> with <c>table:</c> (048).</summary>
+    public static readonly DiagnosticDescriptor BagWithTable = new(
+        id: "ORM411",
+        title: "Bag with a table",
+        messageFormat: "'{0}' is a Bag, which holds equal values, so nothing tells the rows of its table apart; use a List, which has positions, or a Set",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An entity as the element or the key of a collection with a table (048).</summary>
+    public static readonly DiagnosticDescriptor EntityInCollectionTable = new(
+        id: "ORM412",
+        title: "Entity in a collection with a table",
+        messageFormat: "'{0}' is an entity, and a collection with a table of its own holds values or a struct; many-to-many is not there yet",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>What a <c>struct</c> cannot declare (048).</summary>
+    public static readonly DiagnosticDescriptor InvalidStruct = new(
+        id: "ORM413",
+        title: "Invalid struct",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two things of a schema that would be generated under one name (048).</summary>
+    public static readonly DiagnosticDescriptor OneGeneratedName = new(
+        id: "ORM548",
+        title: "Two generated names that are one",
+        messageFormat: "{0} and {1} are both generated as '{2}'; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// A collection with a table (048) of an owner with a policy of one command (069): its items would be reached for
+    /// every command by a role that has one alone.
+    /// </summary>
+    public static readonly DiagnosticDescriptor CollectionTableUnderPolicyOfCommand = new(
+        id: "ORM552",
+        title: "Collection with a table under a policy of one command",
+        messageFormat: "'{0}' has a table of its own, and '{1}' has a policy of one command (for: \"{2}\"), which cannot be held on its items; write that policy without 'for:', or declare the items as an entity with policies of its own",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>struct</c> where none can be used (048).</summary>
+    public static readonly DiagnosticDescriptor MisusedStruct = new(
+        id: "ORM414",
+        title: "Struct outside a collection with a table",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An owner of a collection with a table without a primary key (048).</summary>
+    public static readonly DiagnosticDescriptor CollectionTableOwnerWithoutKey = new(
+        id: "ORM415",
+        title: "Collection with a table in an entity without a key",
+        messageFormat: "'{0}' has a table of its own, whose rows are of one '{1}', which has no primary key",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two members of the table of a collection with one name (048).</summary>
+    public static readonly DiagnosticDescriptor RepeatedCollectionTableMember = new(
+        id: "ORM416",
+        title: "Two members of a collection's table with one name",
+        messageFormat: "The rows of '{0}', a collection of '{1}', would have two members named '{2}': the reference to the owner is named after it, beside the key, the position, the value or the members of the struct. Rename the entity or the member of the struct",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member that goes between a column and a table of its own, which <c>create</c> does not write (048).</summary>
+    public static readonly DiagnosticDescriptor CollectionMovesData = new(
+        id: "ORM418",
+        title: "Collection between a column and a table",
+        messageFormat: "'{0}' goes between a column and a table of its own, which moves its values. Write it by hand, in a "
+            + "migration of 'create --empty': add the member under another name, copy the values with 'sql', drop the "
+            + "old member and rename the new one.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -26,6 +26,7 @@ module.exports = grammar({
       $.alias_definition,
       $.scalar_definition,
       $.trait_definition,
+      $.struct_definition,
       $.entity_definition,
       $.query_definition,
       $.mutation_definition,
@@ -127,6 +128,16 @@ module.exports = grammar({
       '}',
     ),
 
+    // The members of the items of a collection with a table of its own (048).
+    struct_definition: $ => seq(
+      optional($._annotations),
+      'struct',
+      field('name', $.identifier),
+      '{',
+      repeat($.member_declaration),
+      '}',
+    ),
+
     // Custom scalar type (012 US4): `scalar Name extending Base @annotation;`.
     scalar_definition: $ => seq(
       'scalar',
@@ -181,6 +192,8 @@ module.exports = grammar({
       choice(
         $.option_member,
         $.option_number,
+        // The name of a table or of a column of a collection with a table of its own (048).
+        $.string_literal,
         seq('[', $.option_member, repeat(seq(',', $.option_member)), ']'),
       ),
     ),

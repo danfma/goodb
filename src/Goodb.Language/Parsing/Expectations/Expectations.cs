@@ -107,6 +107,12 @@ internal sealed record ExpectedOption(ReferenceKind Kind) : Expectation
 {
     /// <summary>What the collection says of its values (047); null for a collection of entities.</summary>
     public ReadValues? Values { get; init; }
+
+    /// <summary>The type of the elements, where the collection has one that names members (048).</summary>
+    public string? Element { get; init; }
+
+    /// <summary>The options that stand before the cursor.</summary>
+    public IReadOnlyList<string> Written { get; init; } = [];
 }
 
 /// <summary>A collection of values, which <c>from:</c> may read from an entity (047).</summary>

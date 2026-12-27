@@ -345,6 +345,7 @@ internal sealed class ValueCollectionDeclaration(
         )
         {
             Alias = member.WholeAlias,
+            Place = CollectionStorage.Column,
         };
     }
 

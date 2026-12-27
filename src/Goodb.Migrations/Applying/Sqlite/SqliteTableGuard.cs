@@ -17,19 +17,18 @@ internal static class SqliteTableGuard
 
     /// <summary>Refuses a table that holds what <paramref name="expected"/> does not declare.</summary>
     /// <param name="table">The name of the table.</param>
-    /// <param name="real">Its statement in the database.</param>
+    /// <param name="read">Its statement in the database.</param>
     /// <param name="expected">The table as the migrations have it.</param>
     /// <param name="removed">The constraints that go by their names, which need not be declared.</param>
     public static void RefuseUnknown(
         string table,
-        SqliteTableDefinition real,
+        SqliteTableDefinition read,
         CreateTableStatement expected,
         IReadOnlyList<string> removed
     )
     {
-        var declared = SqliteTableDefinition.Of(
-            $"CREATE TABLE {Renderer.Quote(table)} ({Renderer.TableElements(expected)})"
-        );
+        var declared = Declared(table, expected);
+        var real = read.Against(declared);
 
         if (real.Unknown.Count > 0)
         {
@@ -71,6 +70,12 @@ internal static class SqliteTableGuard
             throw Lost(table, $"has a constraint that no migration declares: {other.Says}");
         }
     }
+
+    /// <summary>The table as the migrations have it, read as that of a database is.</summary>
+    public static SqliteTableDefinition Declared(string table, CreateTableStatement expected) =>
+        SqliteTableDefinition.Of(
+            $"CREATE TABLE {Renderer.Quote(table)} ({Renderer.TableElements(expected)})"
+        );
 
     /// <summary>Refuses a table that has a column which the migrations do not know.</summary>
     public static void RefuseUnknownColumns(

@@ -157,8 +157,8 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
                 "'Count' of a collection of values takes no condition yet"
             );
 
-    // The one argument, as a value of the type that the collection holds.
-    private Operand? Sought(CallExpression call, GoodbType type)
+    /// <summary>The one argument, as a value of the type that the collection holds.</summary>
+    public Operand? Sought(CallExpression call, GoodbType type)
     {
         if (call.Arguments.Count != 1)
         {

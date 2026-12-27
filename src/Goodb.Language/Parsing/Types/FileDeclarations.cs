@@ -14,6 +14,7 @@ internal enum DeclaredName
     Scalar,
     Trait,
     Function,
+    Struct,
 }
 
 /// <summary>A name that a file declares.</summary>
@@ -140,6 +141,9 @@ internal sealed record FileDeclarations(
                     break;
                 case "trait":
                     ReadName(tokens, DeclaredName.Trait, named);
+                    break;
+                case "struct":
+                    ReadName(tokens, DeclaredName.Struct, named);
                     break;
                 case "function":
                     ReadName(tokens, DeclaredName.Function, named);

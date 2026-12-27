@@ -55,6 +55,12 @@ internal sealed record ReferenceMember(ReferenceModel Reference) : ParsedMember
     public override string Name => Reference.Name;
 }
 
+/// <summary>A collection with a table of its own, which has no column in its entity (048).</summary>
+internal sealed record TableCollectionMember(TableCollectionModel Collection) : ParsedMember
+{
+    public override string Name => Collection.Name;
+}
+
 /// <summary>
 /// Reads a member of an entity, its type and its annotations, for a schema and for a migration (031). What ends a member,
 /// and what a collection is, is for each of them to say.

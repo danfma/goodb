@@ -32,6 +32,7 @@ internal sealed class CheckSqlWriter
             DateExpr x => _dialect.Date(x.Date),
             TimeExpr x => _dialect.Time(x.Ticks),
             SessionExpr x => _dialect.Session(x),
+            OwnerRowExpr x => _dialect.OwnerRow(x),
             GroupExpr x => "( " + Text(x.Inner) + " )",
             ComparedWholeExpr x => ComparedWhole(x),
             NotExpr x => "NOT " + Text(x.Operand),

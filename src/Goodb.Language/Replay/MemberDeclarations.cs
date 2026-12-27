@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -14,7 +15,11 @@ internal static class MemberDeclarations
 {
     public static bool Has(this EntityModel entity, string member) =>
         entity.Properties.Any(x => x.Name == member)
-        || entity.References.Any(x => x.Name == member);
+        || entity.References.Any(x => x.Name == member)
+        || entity.HasTableCollection(member);
+
+    public static bool HasTableCollection(this EntityModel entity, string member) =>
+        entity.Collections.Any(x => x.Name == member);
 
     /// <summary>The columns of a member that the entity has: several for a reference to a key of several.</summary>
     public static IReadOnlyList<string> ColumnsOf(
@@ -111,6 +116,10 @@ internal static class MemberDeclarations
                 References = Replaced(entity.References, reference.Reference, x => x.Name),
                 Properties = Without(entity.Properties, x => x.Name == member.Name),
             },
+            TableCollectionMember collection => entity with
+            {
+                Collections = Replaced(entity.Collections, collection.Collection, x => x.Name),
+            },
             _ => entity,
         };
 
@@ -119,6 +128,7 @@ internal static class MemberDeclarations
         {
             Properties = Without(entity.Properties, x => x.Name == member),
             References = Without(entity.References, x => x.Name == member),
+            Collections = Without(entity.Collections, x => x.Name == member),
         };
 
     public static EntityModel WithConstraint(this EntityModel entity, ConstraintModel added) =>

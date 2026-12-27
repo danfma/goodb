@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Units;
 
@@ -17,7 +18,14 @@ internal static class MutationMethods
     ) =>
         SessionRequirements.Write(
             w,
-            [.. steps.Select(x => (x.Statement, x.Binds))],
+            [
+                .. steps.Select(x => (x.Statement, x.Binds)),
+                // A table of a collection (048) has a policy of its own, and binds no value of the session.
+                .. steps
+                    .SelectMany(x => x.Collections)
+                    .SelectMany(x => x.Statements)
+                    .Select(x => (x.Statement, (IReadOnlyList<SqlBind>)[])),
+            ],
             policed,
             UnitWriter.SessionName
         );

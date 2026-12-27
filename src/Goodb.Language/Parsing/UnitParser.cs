@@ -2368,10 +2368,14 @@ internal sealed partial class UnitParser
         }
 
         // No collection of values is optional (037), and no function takes one that is missing.
-        if (parameter.IsList || ValueCollectionType.Of(parameter.DslType) is not null)
+        if (
+            parameter.IsList
+            || parameter.StructCollection is not null
+            || ValueCollectionType.Of(parameter.DslType) is not null
+        )
         {
-            // One without a C# type was refused where its type was read.
-            if (parameter.ClrType.Length > 0)
+            // One without a C# type was refused where its type was read, but for a collection of a 'struct' (048).
+            if (parameter.ClrType.Length > 0 || parameter.Struct is not null)
             {
                 Report(LocationOf(Current), DiagnosticDescriptors.OptionalValueCollection, name);
             }
@@ -2598,6 +2602,23 @@ internal sealed partial class UnitParser
 
         _isAbandoned |= _moduleNames.RefusedScalars.Any(x => x == type.Element || x == type.Key);
 
+        // A List of a struct is read with the lists of 'in'; a Bag of one has no table.
+        if (
+            _moduleNames.Structs.Contains(type.Element)
+            && !isOptional
+            && type.Kind != ReferenceKind.Bag
+            && (type.Key is null || ValueCollectionType.KeyTypes.Contains(type.Key))
+        )
+        {
+            return new QueryParameter(name, type.Name, string.Empty)
+            {
+                EntityTypeLocation = places.Element,
+                Struct = type.Element,
+                StructCollection = type.Kind,
+                StructKey = type.Key,
+            };
+        }
+
         var key = type.Key is { } keyName ? _moduleNames.CSharpOf(keyName) : null;
         var element = _moduleNames.CSharpOf(type.Element);
 
@@ -2701,12 +2722,16 @@ internal sealed partial class UnitParser
             return new QueryParameter(name, dslType, clrType, isOptional, isList);
         }
 
+        // The name of a struct, which the rules of the unit give its record (048).
+        var isStruct = clrType.Length == 0 && _moduleNames.Structs.Contains(dslType);
+
         // The name of an entity, which the rules of the unit look for.
-        if (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType))
+        if (isStruct || (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType)))
         {
-            return new QueryParameter(name, dslType, clrType, isOptional)
+            return new QueryParameter(name, dslType, clrType, isOptional, isList)
             {
                 EntityTypeLocation = LocationOf(Current),
+                Struct = isStruct ? dslType : null,
             };
         }
 

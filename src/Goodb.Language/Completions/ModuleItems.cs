@@ -72,6 +72,7 @@ internal static class ModuleItems
         {
             DeclaredName.Entity => CompletionKind.Entity,
             DeclaredName.Scalar => CompletionKind.Scalar,
+            DeclaredName.Struct => CompletionKind.Struct,
             DeclaredName.Trait => CompletionKind.Trait,
             _ => CompletionKind.Function,
         };

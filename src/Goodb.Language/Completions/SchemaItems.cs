@@ -113,18 +113,36 @@ internal static class SchemaItems
             .Select(x => x.Model.Name);
     }
 
-    public static IEnumerable<Completion> Options(ExpectedOption expected) =>
-        OptionNames(expected)
+    public static IEnumerable<Completion> Options(
+        ExpectedOption expected,
+        CompletionSubject subject
+    ) =>
+        OptionNames(expected, subject)
             .Select(x => new Completion(x, CompletionKind.Option) { Written = x + ": " });
 
-    // A collection of values takes none until 'from:' or 'value:' says that an entity holds them (047).
-    private static IEnumerable<string> OptionNames(ExpectedOption expected) =>
-        expected.Values switch
+    // A collection of values takes none until 'from:' or 'value:' says that an entity holds them (047), or 'table:' that
+    // it has a table of its own (048), which a collection of a struct takes too.
+    private static IEnumerable<string> OptionNames(
+        ExpectedOption expected,
+        CompletionSubject subject
+    )
+    {
+        if (expected.Written.Contains(CollectionTableOptions.Table))
         {
+            return CollectionTableOptions.NamesOf(expected.Kind).Except(expected.Written);
+        }
+
+        // A 'Bag' has no table.
+        string[] table = expected.Kind == ReferenceKind.Bag ? [] : [CollectionTableOptions.Table];
+
+        return expected.Values switch
+        {
+            null when expected.Element is { } element && subject.IsStruct(element) => table,
             null => CollectionOptions.NamesOf(expected.Kind),
-            { IsFromEntity: false } => [CollectionOptions.From, CollectionOptions.Value],
+            { IsFromEntity: false } => [CollectionOptions.From, CollectionOptions.Value, .. table],
             _ => CollectionOptions.NamesOfRead(expected.Kind),
         };
+    }
 
     // As the element of a collection of entities, which an entity of the file is.
     public static IEnumerable<Completion> ReadSources(CompletionSubject subject) =>

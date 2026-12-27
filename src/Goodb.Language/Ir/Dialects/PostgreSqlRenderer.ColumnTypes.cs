@@ -18,6 +18,13 @@ internal sealed partial class PostgreSqlRenderer
             ? PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.DslType, literal)
         : null;
 
+    // What a list of items holds is text for a text, which the column that has a type of its own takes by a cast.
+    protected override string ItemValue(string value, StoredType type) =>
+        ColumnCast.Of(type) is { } cast ? value + "::" + cast.Sql : base.ItemValue(value, type);
+
+    protected override string OwnerValue(string placeholder, StoredType type) =>
+        ColumnCast.Of(type) is { } cast ? placeholder + "::" + cast.Sql : placeholder;
+
     protected override (string Left, string Right) RenderSides(
         SqlExpr left,
         SqlExpr right,

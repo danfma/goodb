@@ -144,6 +144,61 @@ internal sealed record DeleteStatement(
     string? Alias = null
 ) : SqlStatement;
 
+/// <summary>What gives the position of each row that an <see cref="InsertItemsStatement"/> writes.</summary>
+/// <param name="Column">The column of the position.</param>
+/// <param name="Appends">
+/// Whether the rows go after the last one of the owner; otherwise the positions are those of the items, from zero.
+/// </param>
+internal sealed record ItemPosition(string Column, bool Appends);
+
+/// <summary>What an <see cref="InsertItemsStatement"/> does with a row whose key is taken.</summary>
+internal enum ItemConflict
+{
+    /// <summary>Nothing is expected to take it.</summary>
+    None,
+
+    /// <summary>The row that is there stays.</summary>
+    Skip,
+
+    /// <summary>The row that is there takes the values of the new one.</summary>
+    Replace,
+}
+
+/// <summary>
+/// Inserts into the table of a collection (048) one row for each item of the lists that are bound, all of one length.
+/// The columns of the owner are the first parameters, and the lists follow them, one for each column of the items.
+/// </summary>
+/// <param name="Table">The table.</param>
+/// <param name="OwnerColumns">The columns of the key of the owner.</param>
+/// <param name="OwnerTypes">The type of each of those columns.</param>
+/// <param name="ItemColumns">The columns that the lists give.</param>
+/// <param name="ItemTypes">The type of each of those columns, which says what its values are cast to.</param>
+/// <param name="Position">The position of a <c>List</c>, which no list gives; null for another collection.</param>
+/// <param name="Key">The columns of the primary key.</param>
+/// <param name="OnConflict">What is done with a row whose key is taken.</param>
+internal sealed record InsertItemsStatement(
+    TableRef Table,
+    EquatableArray<string> OwnerColumns,
+    EquatableArray<StoredType> OwnerTypes,
+    EquatableArray<string> ItemColumns,
+    EquatableArray<StoredType> ItemTypes,
+    ItemPosition? Position,
+    EquatableArray<string> Key,
+    ItemConflict OnConflict
+) : SqlStatement;
+
+/// <summary>
+/// Deletes the rows of one owner that are equal to one of the items that are given, column by column, NULL being equal
+/// to NULL (048). Its parameters are the parts of the key of the owner and then one list for each column of an item.
+/// </summary>
+internal sealed record DeleteItemsStatement(
+    TableRef Table,
+    EquatableArray<string> OwnerColumns,
+    EquatableArray<StoredType> OwnerTypes,
+    EquatableArray<string> ItemColumns,
+    EquatableArray<StoredType> ItemTypes
+) : SqlStatement;
+
 /// <summary>A SET assignment in an UPDATE: <c>"column" = &lt;value&gt;</c> (value rendered per dialect).</summary>
 internal sealed record SqlAssignment(string Column, SqlValue Value);
 
@@ -205,7 +260,14 @@ internal sealed record ForeignKeyDef(
     string Name,
     EquatableArray<ForeignKeyColumn> Columns,
     TableRef References
-);
+)
+{
+    /// <summary>
+    /// Whether deleting the row referred to deletes those that refer to it, which only the table of a collection does
+    /// (048).
+    /// </summary>
+    public bool Cascades { get; init; }
+}
 
 /// <summary>
 /// Adds the foreign keys of a table once every table exists (024). Renders to nothing for a dialect that declares
@@ -332,6 +394,16 @@ internal sealed record NowExpr : SqlExpr;
 /// database with settings writes it; a statement of a unit binds the value instead.
 /// </summary>
 internal sealed record SessionExpr(string Setting, GoodbType Type) : SqlExpr;
+
+/// <summary>
+/// That there is a row of the owner that this row of a table of a collection is of (048). Read inside a policy, it is
+/// asked under the policy of the owner, so that it holds for the rows that the session can see alone.
+/// </summary>
+internal sealed record OwnerRowExpr(
+    TableRef Owner,
+    TableRef Items,
+    EquatableArray<ForeignKeyColumn> Columns
+) : SqlExpr;
 
 /// <summary>
 /// The row level security of a table (041): one policy, which <paramref name="Condition"/> holds every read and write

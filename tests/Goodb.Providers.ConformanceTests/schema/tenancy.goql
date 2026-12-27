@@ -63,6 +63,7 @@ entity Visit {
   tenant_id: Int;
   student: Student(tenant_id: tenant_id);
   code: Int;
+  marks: Set<String>(table: "visit_marks");
 }
 
 # The part is a reference, which a reference of the owner holds, with the tenant that it shares.
@@ -328,6 +329,23 @@ mutation keep_visit(id: Int) {
   update Stamp p
   where p.id == id
   set { p.visit = p.visit }
+}
+
+# The key of the owner of the marks holds a part that a reference shares.
+mutation mark_visit(student: Student, code: Int, mark: String) {
+  update Visit v
+  where v.student == student && v.code == code
+  set { v.marks += mark }
+}
+
+mutation end_visit(student: Student, code: Int) {
+  delete Visit v where v.student == student && v.code == code
+}
+
+query marked_visits() {
+  from v in Visit
+  order by v.student, v.code
+  select { tenant = v.student.tenant_id, student = v.student.id, code = v.code, marks = v.marks.Count() }
 }
 
 query stamps_of_visit(visit: Visit) {

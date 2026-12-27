@@ -37,6 +37,9 @@ internal interface ICheckSqlDialect
     /// <summary>The session value of a policy; a database without settings has no policy to write.</summary>
     string Session(SessionExpr value);
 
+    /// <summary>The row of the owner of a row, which the policy of the table of a collection asks for (048).</summary>
+    string OwnerRow(OwnerRowExpr owner);
+
     /// <summary>The number of bytes of a column of <c>Bytes</c> (054).</summary>
     string ByteLength(string column);
 }

@@ -88,6 +88,16 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>Whether an expression names a collection of values (037), which has methods of its own.</summary>
     public virtual bool IsValueCollection(Expression receiver) => false;
 
+    /// <summary>The collection with a table that the path names (048), or null.</summary>
+    public virtual ReferenceModel? TableCollectionOf(Expression receiver) => null;
+
+    /// <summary>Whether a collection with a table holds the value or key that the call seeks.</summary>
+    public virtual Operand? Holds(
+        CallExpression call,
+        string member,
+        ValueCollectionSearch search
+    ) => null;
+
     /// <summary>
     /// The key sought in a <c>Map</c> whose keys are not the text of a value in SQL, bound as the text that names it; or
     /// null after reporting why it cannot be.

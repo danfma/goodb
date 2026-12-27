@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
@@ -359,7 +360,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             SayMembers(
                 segments,
-                [.. path.Hops.Select(x => x.Reference.NameLocation), path.Member.NameLocation]
+                [.. path.Hops.Select(x => x.Reference.DeclaredAt), path.Member.DeclaredAt]
             );
         }
     }
@@ -372,7 +373,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         for (var i = 0; i < declarations.Count; i++)
         {
             var member = segments[i + 1];
-            unit.Names?.Add(member.Location, member.Text, NameKind.Member, declarations[i]);
+            // What no file declares, as the position of an item (048), is named as what a value has of its own.
+            unit.Names?.Add(
+                member.Location,
+                member.Text,
+                declarations[i] is null ? NameKind.BuiltinMember : NameKind.Member,
+                declarations[i]
+            );
         }
     }
 
@@ -455,8 +462,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             columns,
             part.Member,
             [
-                .. hops.Select(x => x.Reference.NameLocation),
-                reference.NameLocation,
+                .. hops.Select(x => x.Reference.DeclaredAt),
+                reference.DeclaredAt,
                 .. part.Declarations,
             ],
             owner,
@@ -478,13 +485,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         if (entity.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
         {
-            return new KeyPart(entity, property, [.. declarations, property.NameLocation]);
+            return new KeyPart(entity, property, [.. declarations, property.DeclaredAt]);
         }
 
         return
             entity.Model.References.FirstOrDefault(x => x.Name == name) is { } reference
             && unit.Entities.Target(entity, reference) is { } target
-            ? PartAt(target, path.Skip(1), [.. declarations, reference.NameLocation])
+            ? PartAt(target, path.Skip(1), [.. declarations, reference.DeclaredAt])
             : null;
     }
 
@@ -678,21 +685,31 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return true;
     }
 
+    // The entity of the table is how the engine reads it: a unit does not read an item of it by key (048).
+    private Operand? RefuseItemOfATable(ItemExpression item)
+    {
+        Report(
+            DiagnosticDescriptors.InvalidItemRead,
+            item.Location,
+            "a map with a table of its own is not read by key; shape the whole map, or search it"
+        );
+
+        return null;
+    }
+
     public override Operand? ItemPresence(ItemExpression item) =>
-        Collections is null
-            ? RefuseCollection(item)
-            : Collections.Item(
-                item,
-                row =>
-                    RowPresence(
-                        new NameExpression(
-                            new EquatableArray<NameSegment>([
-                                new NameSegment(row.Name, item.Location),
-                            ]),
-                            item.Location
-                        )
+        Collections is null ? RefuseCollection(item)
+        : IsOfATable(item) ? RefuseItemOfATable(item)
+        : Collections.Item(
+            item,
+            row =>
+                RowPresence(
+                    new NameExpression(
+                        new EquatableArray<NameSegment>([new NameSegment(row.Name, item.Location)]),
+                        item.Location
                     )
-            );
+                )
+        );
 
     public override Operand? RowPresence(NameExpression name)
     {
@@ -849,8 +866,17 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         var member = name.Segments[name.Segments.Count - 1].Text;
 
-        return owner.Model.Properties.Any(x => x.Name == member && x.IsValueCollection);
+        return owner.Model.PlaceOf(member) == CollectionStorage.Column;
     }
+
+    public override ReferenceModel? TableCollectionOf(Expression receiver) =>
+        ReferenceOf(receiver) is { Place: CollectionStorage.Table } collection ? collection : null;
+
+    public override Operand? Holds(
+        CallExpression call,
+        string member,
+        ValueCollectionSearch search
+    ) => Collections is null ? RefuseCollection(call) : Collections.Holds(call, member, search);
 
     public override SqlExpr? MapKey(Expression key, GoodbType type)
     {
@@ -959,10 +985,14 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ? row
             : null;
 
+    /// <summary>Whether an item is of a map with a table of its own, which is not read by its key (048).</summary>
+    public bool IsOfATable(ItemExpression item) =>
+        ReferenceOf(item.Receiver)?.CollectionTable is not null;
+
     /// <summary>Whether an expression is an item of entities as a whole, which only a result takes.</summary>
     public bool IsWholeItem(Expression expression) =>
         ItemNamed(expression) is not null
-        || expression.Unwrapped is ItemExpression item && IsEntityItem(item);
+        || expression.Unwrapped is ItemExpression item && IsEntityItem(item) && !IsOfATable(item);
 
     public override bool IsReadValues(Expression collection) =>
         IsCollection(collection) && ReferenceOf(collection)?.Storage is { IsReadByRows: true };
@@ -982,6 +1012,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         if (Collections is null)
         {
             return RefuseCollection(item);
+        }
+
+        if (IsOfATable(item))
+        {
+            return RefuseItemOfATable(item);
         }
 
         if (!IsEntityItem(item))
@@ -1222,6 +1257,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             { IsList: true } => Refuse(
                 parameter,
                 $"'{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
+            ),
+            { Struct: not null } => Refuse(
+                parameter,
+                $"'{parameter.Name}' holds a struct; it is only written to a collection of it, or sought in one"
             ),
             var declared => Bound(declared),
         };

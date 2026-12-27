@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
@@ -272,6 +273,7 @@ internal sealed class ReplayedDatabase
 
     public ReplayedEntity Add(ReplayedModule module, EntityModel model, Touch touch)
     {
+        model = Numbered(model);
         var entity = new ReplayedEntity(++_order, module, model) { Touched = touch };
         module.Entities.Add(model.Name, entity);
         Place(entity);
@@ -284,7 +286,7 @@ internal sealed class ReplayedDatabase
 
     public void Replace(ReplayedEntity entity, EntityModel model, Touch touch)
     {
-        entity.Model = model;
+        entity.Model = Numbered(model);
         entity.Touched = touch;
         _references.Follow(entity);
         Place(entity);
@@ -608,6 +610,19 @@ internal sealed class ReplayedDatabase
             _changed.Add(entity);
         }
     }
+
+    // Each collection with a table takes a number of its own the first time, which its table keeps (048).
+    private EntityModel Numbered(EntityModel model) =>
+        model.Collections.All(x => x.Serial != 0)
+            ? model
+            : model with
+            {
+                Collections = new EquatableArray<TableCollectionModel>([
+                    .. model.Collections.Select(x =>
+                        x.Serial == 0 ? x with { Serial = ++_order } : x
+                    ),
+                ]),
+            };
 
     private void Retarget(QualifiedEntityName from, KeptTarget to) =>
         _kept.Retarget(new Dictionary<QualifiedEntityName, KeptTarget> { [from] = to });

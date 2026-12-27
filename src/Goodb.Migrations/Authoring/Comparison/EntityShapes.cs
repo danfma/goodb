@@ -61,7 +61,15 @@ internal static class EntityShapes
             members,
             constraints,
             targets
-        );
+        )
+        {
+            CollectionTables =
+            [
+                .. SourceGeneration
+                    .Schema.CollectionTables.Of(entity)
+                    .Select(x => EntityTables.Of(x, moduleSchema, convention)),
+            ],
+        };
     }
 
     // A reference to a key of several is one member over all of its columns.

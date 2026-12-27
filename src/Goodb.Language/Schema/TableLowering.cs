@@ -58,6 +58,8 @@ internal static class TableLowering
 
         var members = EntityColumns.ConstraintMembers(entity, targets, convention);
 
+        var foreignKeys = ForeignKeys.Of(entity, targets, schema, convention);
+
         var table = new CreateTableStatement(
             tableRef,
             ddlColumns,
@@ -67,10 +69,14 @@ internal static class TableLowering
                 references.ToDictionary(x => x.Reference.Name, x => x.Columns),
                 convention
             ),
-            ForeignKeys.Of(entity, targets, schema, convention)
+            foreignKeys
         )
         {
-            Policies = PolicyDefinition.Of(entity, tableRef.Name, members, convention, sessions),
+            // The one foreign key of the table of a collection is the one to its owner.
+            Policies =
+                entity.OwnerPolicies.Count > 0
+                    ? PolicyDefinition.OfItems(entity, tableRef, foreignKeys.Single())
+                    : PolicyDefinition.Of(entity, tableRef.Name, members, convention, sessions),
         };
 
         return TableConstraints.Declare(table);

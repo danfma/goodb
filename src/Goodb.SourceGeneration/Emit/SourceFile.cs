@@ -37,8 +37,21 @@ internal readonly record struct SourceFile
     public static SourceFile Entity(string @namespace, string entity, string schemaPath) =>
         new($"{@namespace}.{entity}", "entity:" + schemaPath);
 
+    /// <summary>
+    /// The record of a <c>struct</c> (048). Its name is in the origin, as two that differ in case alone, or one and an
+    /// entity, are two types of one file.
+    /// </summary>
+    public static SourceFile Struct(string @namespace, string name, string schemaPath) =>
+        new($"{@namespace}.{name}", $"struct:{name}:{schemaPath}");
+
     public static SourceFile Binding(string @namespace, string entity, string schemaPath) =>
         new($"{@namespace}.{entity}.Binding", "binding:" + schemaPath);
+
+    /// <summary>
+    /// The class that creates the table of a collection (048), which has no type: no name of an entity has a dot.
+    /// </summary>
+    public static SourceFile CollectionTable(string @namespace, string table, string schemaPath) =>
+        new($"{@namespace}.{table}.Table", "table:" + schemaPath);
 
     public static SourceFile Queries(string @namespace, string module, string filePath) =>
         new(

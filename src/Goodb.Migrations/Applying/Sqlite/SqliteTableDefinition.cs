@@ -16,20 +16,26 @@ internal enum SqliteRuleKind
 /// <param name="Columns">The columns it is over, folded; none for a check.</param>
 /// <param name="Target">The table and column a foreign key refers to, folded.</param>
 /// <param name="Expression">The condition of a check.</param>
+/// <param name="Cascades">Whether a foreign key is <c>ON DELETE CASCADE</c> (048).</param>
 internal sealed record SqliteRule(
     SqliteRuleKind Kind,
     string? Name,
     IReadOnlyList<string> Columns,
     string? Target = null,
-    string? Expression = null
+    string? Expression = null,
+    bool Cascades = false
 )
 {
+    /// <summary>The words of the statement for it, where it may turn out not to be understood.</summary>
+    public string Written { get; init; } = string.Empty;
+
     /// <summary>What it holds a row to; the name counts for a check alone (031, "SQLite").</summary>
     public string Says =>
         Kind switch
         {
             SqliteRuleKind.Check => $"check {Name} ({Expression})",
-            SqliteRuleKind.ForeignKey => $"foreign key ({string.Join(",", Columns)}) to {Target}",
+            SqliteRuleKind.ForeignKey => $"foreign key ({string.Join(",", Columns)}) to {Target}"
+                + (Cascades ? " on delete cascade" : string.Empty),
             _ => $"{Kind} ({string.Join(",", Columns)})",
         };
 }
@@ -77,6 +83,24 @@ internal sealed class SqliteTableDefinition
 
     /// <summary>What the statement holds that is none of the above.</summary>
     public IReadOnlyList<string> Unknown => _unknown;
+
+    /// <summary>
+    /// This table as compared with the one that the migrations declare: a key that deletes rows with its target is
+    /// understood only where the migrations have it, as that of the table of a collection (048).
+    /// </summary>
+    public SqliteTableDefinition Against(SqliteTableDefinition declared)
+    {
+        var cascading = declared.Rules.Where(x => x.Cascades).Select(x => x.Says).ToList();
+        var undeclared = _rules.Where(x => x.Cascades && !cascading.Remove(x.Says)).ToList();
+        var definition = new SqliteTableDefinition();
+
+        definition._columns.AddRange(_columns);
+        definition._rules.AddRange(_rules.Where(x => !undeclared.Any(y => ReferenceEquals(x, y))));
+        definition._unknown.AddRange(_unknown);
+        definition._unknown.AddRange(undeclared.Select(x => x.Written));
+
+        return definition;
+    }
 
     public static SqliteTableDefinition Of(string sql)
     {
@@ -148,7 +172,7 @@ internal sealed class SqliteTableDefinition
             return;
         }
 
-        _rules.Add(rule);
+        _rules.Add(rule with { Written = element.Text });
     }
 
     private static SqliteRule? Named(
@@ -168,16 +192,21 @@ internal sealed class SqliteTableDefinition
             return null;
         }
 
-        var referred = element.Names();
+        if (element.Names() is not { } referred)
+        {
+            return null;
+        }
 
-        return referred is null
-            ? null
-            : new SqliteRule(
-                SqliteRuleKind.ForeignKey,
-                name,
-                columns,
-                Target: $"{table} ({string.Join(",", referred)})"
-            );
+        // Any other action leaves words over, which makes the constraint one that is not understood.
+        var cascades = element.Take("on") && element.Take("delete") && element.Take("cascade");
+
+        return new SqliteRule(
+            SqliteRuleKind.ForeignKey,
+            name,
+            columns,
+            Target: $"{table} ({string.Join(",", referred)})",
+            Cascades: cascades
+        );
     }
 
     private void ReadColumn(Cursor element)
@@ -271,7 +300,7 @@ internal sealed class SqliteTableDefinition
             return null;
         }
 
-        _rules.Add(rule);
+        _rules.Add(rule with { Written = element.Text });
 
         return facts;
     }

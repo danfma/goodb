@@ -30,7 +30,17 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             throw SqliteTableGuard.Lost(_name, "is not there");
         }
 
-        var real = SqliteTableDefinition.Of(sql);
+        var real = SqliteTableDefinition
+            .Of(sql)
+            .Against(
+                SqliteTableGuard.Declared(
+                    _name,
+                    alteration.Change.Before with
+                    {
+                        ForeignKeys = alteration.Change.KeysInDatabase,
+                    }
+                )
+            );
 
         var steps = await MustRebuildAsync(real, cancellationToken).ConfigureAwait(false)
             ? null

@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
@@ -63,6 +64,7 @@ internal static class MutationPlanner
         PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? result)
         {
             var translated = statements[command];
+            var ownerKey = CommandStatements.OwnerKeyOf(root, entities, convention, translated);
 
             return new PlannedCommand(
                 command,
@@ -73,6 +75,11 @@ internal static class MutationPlanner
                 translated.Omitted
             )
             {
+                Collections = translated.Collections,
+                OwnerKey = ownerKey,
+                ResultColumns = result is null
+                    ? 0
+                    : CommandStatements.ReturningColumns(result, root, entities, convention).Count,
                 Key =
                     result?.Kind == ReturningKind.Key
                         ? EntityKeyProperties.Of(root.Model, entities.KeyOf(root, convention))
@@ -185,7 +192,12 @@ internal static class MutationPlanner
                 scope
             );
 
-            var assignments = command.Assignments.SelectMany(translator.Translate).ToList();
+            var assignments = command
+                .Assignments.Where(x => TableCollectionOf(root, x) is null)
+                .SelectMany(translator.Translate)
+                .ToList();
+
+            var collections = TranslateCollections(command, root, entities, convention, scope);
 
             var where = WriteFilter.Translate(
                 command.Filters,
@@ -259,7 +271,10 @@ internal static class MutationPlanner
                 omitted,
                 shared.Checks,
                 conflictKey
-            );
+            )
+            {
+                Collections = collections,
+            };
 
             statements.Add(command, translated);
 
@@ -275,6 +290,47 @@ internal static class MutationPlanner
         }
 
         return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    private static ReferenceModel? TableCollectionOf(CatalogEntity root, Assignment assignment) =>
+        root.Model.PlaceOf(assignment.Column) == CollectionStorage.Table
+            ? root.Model.References.First(x => x.Name == assignment.Column)
+            : null;
+
+    private static List<CollectionWrite> TranslateCollections(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        UnitScope scope
+    )
+    {
+        var translator = new TableCollectionTranslator(root, command, entities, convention, scope);
+
+        var writes = new List<CollectionWrite>();
+
+        foreach (var assignment in command.Assignments)
+        {
+            if (TableCollectionOf(root, assignment) is not { } collection)
+            {
+                continue;
+            }
+
+            // Which rows the items are of is not known before the conflict is met.
+            if (command.Conflict is not null)
+            {
+                scope.Invalid(
+                    assignment.Location,
+                    $"'{assignment.Column}' has a table of its own, and is not written by an insert with 'on conflict'"
+                );
+            }
+            else if (translator.Translate(collection, assignment) is { } write)
+            {
+                writes.Add(write);
+            }
+        }
+
+        return writes;
     }
 
     // What a binding holds, as GoodbQL names it.

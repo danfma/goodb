@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Expressions;
 
@@ -71,6 +72,19 @@ internal static class MethodCatalog
     /// </summary>
     public static IEnumerable<MethodShape> OfReadValues(bool isMap) =>
         OfValues(isMap).Where(x => x.Name != Count).Concat(OfCollection);
+
+    /// <summary>
+    /// The methods of a collection with a table (048): it is asked about its rows, and searched for a key or, where it
+    /// has none, for an item.
+    /// </summary>
+    public static IReadOnlyList<MethodShape> OfTable(ReferenceKind kind)
+    {
+        var isMap = kind == ReferenceKind.Map;
+        var searched = isMap ? ContainsKey : Contains;
+        var search = OfValues(isMap).Where(x => x.Name == searched);
+
+        return [.. search, .. OfCollection.Where(x => x.Name is "Any" or "All" or Count)];
+    }
 
     /// <summary>The methods of a collection of values (037).</summary>
     public static IReadOnlyList<MethodShape> OfValues(bool isMap) =>

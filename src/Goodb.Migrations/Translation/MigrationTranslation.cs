@@ -228,7 +228,9 @@ internal sealed class MigrationTranslation
             migration.Refuse(unit, $"'declare' has nothing to run on {_database.DialectName}");
         }
 
-        if (DeclaredGuards.ChangesGuards(_tables, after))
+        var origins = MemberOrigins.Of(unit);
+
+        if (DeclaredGuards.ChangesGuards(_tables, after, origins))
         {
             migration.Refuse(
                 unit,
@@ -236,7 +238,7 @@ internal sealed class MigrationTranslation
             );
         }
 
-        var drops = DropsOf(declare, _tables, after, MemberOrigins.Of(unit))
+        var drops = DropsOf(declare, _tables, after, origins)
             .Select(x => new DropStated(x))
             .ToList();
 

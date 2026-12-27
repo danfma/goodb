@@ -1,0 +1,10 @@
+module app;
+
+entity Product {
+  id: Long @primary;
+  tags: Set<String>(table: "a");
+}
+
+entity Product_tagsTable {
+  id: Long @primary;
+}

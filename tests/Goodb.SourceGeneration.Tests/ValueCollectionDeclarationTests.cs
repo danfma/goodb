@@ -124,7 +124,7 @@ public sealed class ValueCollectionDeclarationTests
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM331 ");
         await Assert.That(diagnostics[0]).Contains("Code");
-        await Assert.That(diagnostics[0]).Contains("neither database checks the items of a column");
+        await Assert.That(diagnostics[0]).Contains("the items of a collection take none");
     }
 
     [Test]
@@ -188,30 +188,6 @@ public sealed class ValueCollectionDeclarationTests
         await Assert.That(diagnostics[0]).StartsWith("ORM300 ");
         await Assert.That(diagnostics[0]).Contains(says);
         await Assert.That(diagnostics[0]).Contains("takes no option");
-    }
-
-    [Test]
-    [Arguments("values: Set<String>(table: \"x\");", "'table'")]
-    public async Task A_table_of_the_values_does_not_exist_yet(string member, string says)
-    {
-        var diagnostics = Of(member);
-
-        await Assert.That(diagnostics).Count().IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM140 ");
-        await Assert.That(diagnostics[0]).Contains(says);
-        await Assert.That(diagnostics[0]).Contains("does not exist yet");
-    }
-
-    [Test]
-    public async Task A_struct_does_not_exist_yet()
-    {
-        var diagnostics = Filled.Diagnostics(
-            "module app;\nstruct Address { street: String; }\nentity Product { id: Long @primary; }"
-        );
-
-        await Assert.That(diagnostics).Count().IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM140 ");
-        await Assert.That(diagnostics[0]).Contains("'struct' does not exist yet");
     }
 
     private static string[] Of(string member) => Filled.Diagnostics(Schema(member));

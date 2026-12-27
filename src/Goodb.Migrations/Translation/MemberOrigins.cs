@@ -46,6 +46,7 @@ internal sealed class MemberOrigins
                     new PropertyModel(member.Member, type, type, false, false, false)
                     {
                         Default = value,
+                        Place = ValueCollectionType.StorageOfColumnType(type),
                     }
                 )
             )

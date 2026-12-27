@@ -202,6 +202,14 @@ ORM406  | GoodbQL | Error    | Invalid 'from:' or 'value:' of a collection
 ORM407  | GoodbQL | Error    | Unusable value member of a collection
 ORM408  | GoodbQL | Error    | Write to values that are read from an entity
 ORM409  | GoodbQL | Error    | Shape of a collection of values
+ORM410  | GoodbQL | Error    | Invalid option of a collection with a table
+ORM411  | GoodbQL | Error    | Bag with a table
+ORM412  | GoodbQL | Error    | Entity in a collection with a table
+ORM413  | GoodbQL | Error    | Invalid struct
+ORM414  | GoodbQL | Error    | Struct outside a collection with a table
+ORM415  | GoodbQL | Error    | Collection with a table in an entity without a key
+ORM416  | GoodbQL | Error    | Two members of a collection's table with one name
+ORM418  | GoodbQL | Error    | Collection between a column and a table
 ORM425  | GoodbQL | Error    | Value that '@one_of' does not list
 ORM490  | GoodbQL | Error    | Invalid row lock
 ORM491  | GoodbQL | Error    | Query that cannot lock its rows
@@ -225,5 +233,7 @@ ORM525  | GoodbQL | Error    | Argument of a default that is no literal
 ORM526  | GoodbQL | Error    | Conflict over a key that a function fills
 ORM530  | GoodbQL | Warning  | Carriage return in a text
 ORM535  | GoodbQL | Error    | Invalid command of a policy
+ORM548  | GoodbQL | Error    | Two generated names that are one
+ORM552  | GoodbQL | Error    | Collection with a table under a policy of one command
 ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity

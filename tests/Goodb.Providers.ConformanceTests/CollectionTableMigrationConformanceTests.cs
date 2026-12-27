@@ -1,0 +1,341 @@
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Recording;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>048: the tables of collections through migrations, on PostgreSQL, over rows that stay.</summary>
+public sealed class CollectionTableMigrationConformanceTests
+{
+    private const string Shop = """
+        create module shop;
+        create entity Product {
+          id: Int @primary;
+          titles: Map<String, String>(table: "product_titles");
+          marks: List<Int>(table: "product_marks");
+          places: Set<String>(table: "product_places");
+        }
+        """;
+
+    private const string Rows = """
+        sql {
+          INSERT INTO shop.product (id) VALUES (1), (2);
+          INSERT INTO shop.product_titles (product_id, key, value) VALUES (1, 'en', 'a'), (2, 'pt', 'b');
+          INSERT INTO shop.product_marks (product_id, position, value) VALUES (1, 0, 7);
+          INSERT INTO shop.product_places (product_id, value) VALUES (1, 'x');
+        }
+        """;
+
+    [Test]
+    public async Task Names_of_a_table_and_of_its_columns_change_and_the_rows_stay()
+    {
+        await using var database = await AppliesAsync(
+            Shop,
+            Rows,
+            """
+            alter entity Product {
+              alter titles: Map<String, String>(table: "titles", owner: "prod", key: "locale", value: "text");
+              alter marks: List<Long>(table: "product_marks", index: "seq");
+              rename places to sites;
+            }
+            """
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT prod, locale, text FROM shop.titles ORDER BY 1"))
+            .IsEquivalentTo(["1|en|a", "2|pt|b"]);
+
+        await Assert
+            .That(await database.RowsAsync("SELECT product_id, seq, value FROM shop.product_marks"))
+            .IsEquivalentTo(["1|0|7"]);
+    }
+
+    [Test]
+    public async Task A_renamed_owner_keeps_the_rows_of_its_collections()
+    {
+        await using var database = await AppliesAsync(
+            Shop,
+            Rows,
+            "rename entity shop.Product to shop.Article;"
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT article_id, key FROM shop.product_titles ORDER BY 1"
+                )
+            )
+            .IsEquivalentTo(["1|en", "2|pt"]);
+    }
+
+    [Test]
+    public async Task A_dropped_collection_takes_its_table_and_only_as_asked()
+    {
+        var directory = Directory(Shop, Rows, "alter entity Product { drop titles; }");
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+
+        var refused = await applier.ApplyAsync(directory, allowDestructive: false);
+
+        await Assert.That(refused.Refusal?.Message).Contains("product_titles");
+
+        var report = await applier.ApplyAsync(directory, allowDestructive: true);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await ShouldHoldAsync(directory, database.ConnectionString);
+    }
+
+    [Test]
+    public async Task A_member_that_leaves_a_struct_goes_only_as_asked()
+    {
+        var directory = Directory(
+            "create module shop; create entity Customer { id: Int @primary; "
+                + "a: List<struct { street: String; old: String?; }>(table: \"a\"); }",
+            "alter entity Customer { alter a: List<struct { street: String; }>(table: \"a\"); }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var refused = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive: false
+        );
+
+        await Assert.That(refused.Refusal?.Message).Contains("old");
+    }
+
+    [Test]
+    public async Task The_tables_go_with_a_dropped_owner()
+    {
+        await using var database = await AppliesAsync(Shop, Rows, "drop entity shop.Product;");
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'shop'"
+                )
+            )
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task The_tables_of_a_kept_owner_stay_and_come_back_with_it()
+    {
+        await using var database = await AppliesAsync(
+            Shop,
+            Rows,
+            "keep entity shop.Product;",
+            "restore entity shop.Product;"
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT count(*) FROM shop.product_titles"))
+            .IsEquivalentTo(["2"]);
+    }
+
+    [Test]
+    public async Task The_members_of_a_struct_are_added_dropped_and_widened_over_rows()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module shop;
+            create entity Customer {
+              id: Int @primary;
+              addresses: List<struct { street: String @max_length(10); number: Int; old: String?; }>(table: "addresses");
+            }
+            """,
+            """
+            sql {
+              INSERT INTO shop.customer (id) VALUES (1);
+              INSERT INTO shop.addresses (customer_id, position, street, number, old) VALUES (1, 0, 's', 2, 'o');
+            }
+            """,
+            """
+            alter entity Customer {
+              alter addresses: List<struct { street: String @max_length(20); number: Long; zip: String?; }>(table: "addresses");
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT customer_id, street, number, zip FROM shop.addresses"
+                )
+            )
+            .IsEquivalentTo(["1|s|2|"]);
+    }
+
+    // What `create` suggests for it: the column is the same, so nothing runs over the rows.
+    [Test]
+    public async Task A_member_of_a_struct_is_renamed_over_its_column_and_keeps_its_values()
+    {
+        await using var database = await AppliesAsync(
+            """
+            create module shop;
+            create entity Box { id: Int @primary; sides: List<struct { lo: Int; tag: String @max_length(3); }>(table: "box_sides"); }
+            """,
+            """
+            sql {
+              INSERT INTO shop.box (id) VALUES (1);
+              INSERT INTO shop.box_sides (box_id, position, lo, tag) VALUES (1, 0, 7, 'abc');
+            }
+            """,
+            """
+            declare {
+              alter entity Box { alter sides: List<struct { low: Int @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides"); }
+            } run { sql { SELECT 1 } }
+            """,
+            """
+            alter entity Box {
+              alter sides: List<struct { low: Long @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides");
+            }
+            """
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT box_id, position, lo, tag FROM shop.box_sides"))
+            .IsEquivalentTo(["1|0|7|abc"]);
+    }
+
+    [Test]
+    [Arguments("alter titles: Set<String>(table: \"product_titles\");", "is a Map")]
+    [Arguments("alter titles: Map<Int, String>(table: \"product_titles\");", "widen")]
+    [Arguments("alter marks: List<String>(table: \"product_marks\");", "widen")]
+    [Arguments("alter titles: Map<String, String>;", "a column and a table")]
+    [Arguments("keep titles;", "drop titles;")]
+    public async Task A_change_that_would_move_data_is_refused(string change, string reason)
+    {
+        await Assert
+            .That(() => Directory(Shop, $"alter entity Product {{ {change} }}"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining(reason);
+    }
+
+    // What ORM418 says to do, over rows that have to arrive.
+    [Test]
+    public async Task A_column_moves_to_a_table_and_back_by_hand()
+    {
+        await using var database = await AppliesAsync(
+            "create module app; create entity Item { id: Int @primary; tags: Set<String>; }",
+            "sql { INSERT INTO app.item (id, tags) VALUES (1, ARRAY['a', 'b']) }",
+            """
+            alter entity Item { add moved: Set<String>(table: "item_tags"); }
+            postgres::sql { INSERT INTO app.item_tags (item_id, value) SELECT id, unnest(tags) FROM app.item }
+            alter entity Item { drop tags; }
+            alter entity Item { rename moved to tags; }
+            """,
+            """
+            alter entity Item { add back: Set<String>; }
+            postgres::sql {
+              UPDATE app.item i SET back = ARRAY(SELECT value FROM app.item_tags t WHERE t.item_id = i.id ORDER BY value)
+            }
+            alter entity Item { drop tags; }
+            alter entity Item { rename back to tags; }
+            """
+        );
+
+        await Assert
+            .That(await database.RowsAsync("SELECT id, tags::text FROM app.item"))
+            .IsEquivalentTo(["1|{a,b}"]);
+    }
+
+    [Test]
+    [Arguments("value text NOT NULL", null)]
+    [Arguments("label text NOT NULL", "column \"value\" of \"shop\".\"product_places\"")]
+    public async Task A_baseline_checks_the_tables_of_the_collections(string value, string? problem)
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            "CREATE SCHEMA shop; "
+                + "CREATE TABLE shop.product (id integer CONSTRAINT product_pkey PRIMARY KEY); "
+                + $"CREATE TABLE shop.product_places (product_id integer NOT NULL, {value}, "
+                + "CONSTRAINT product_places_pkey PRIMARY KEY (product_id), "
+                + "CONSTRAINT product_places_product_id_fkey FOREIGN KEY (product_id) "
+                + "REFERENCES shop.product (id) ON DELETE CASCADE)"
+        );
+
+        var directory = Directory(
+            """
+            create module shop;
+            create entity Product { id: Int @primary; places: Set<String>(table: "product_places"); }
+            """
+        );
+
+        var report = await new MigrationRecorder(
+            directory,
+            database.DataSource,
+            "1"
+        ).BaselineAsync();
+
+        if (problem is null)
+        {
+            await Assert.That(report.Refusal?.Message).IsNull();
+        }
+        else
+        {
+            await Assert.That(report.Refusal?.Message).Contains(problem);
+        }
+    }
+
+    [Test]
+    public async Task A_baseline_tells_of_a_foreign_key_that_does_not_cascade()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            "CREATE SCHEMA shop; "
+                + "CREATE TABLE shop.product (id integer CONSTRAINT product_pkey PRIMARY KEY); "
+                + "CREATE TABLE shop.product_places (product_id integer NOT NULL, value text NOT NULL, "
+                + "CONSTRAINT product_places_pkey PRIMARY KEY (product_id, value), "
+                + "CONSTRAINT product_places_product_id_fkey FOREIGN KEY (product_id) REFERENCES shop.product (id))"
+        );
+
+        var directory = Directory(
+            """
+            create module shop;
+            create entity Product { id: Int @primary; places: Set<String>(table: "product_places"); }
+            """
+        );
+
+        var report = await new MigrationRecorder(
+            directory,
+            database.DataSource,
+            "1"
+        ).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(string.Join('\n', report.Notes)).Contains("CASCADE");
+    }
+
+    private static async Task ShouldHoldAsync(PreparedDirectory directory, string connectionString)
+    {
+        var final = directory.InFileOrder.Replay.Final;
+        await using var created = await CreatedAsync(final);
+
+        await Assert
+            .That(await DifferenceAsync(created, final, connectionString))
+            .IsEqualTo(string.Empty);
+    }
+
+    private static async Task<AppliedDatabase> AppliesAsync(params string[] texts)
+    {
+        var directory = Directory(texts);
+        var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await ShouldHoldAsync(directory, database.ConnectionString);
+
+        return database;
+    }
+}

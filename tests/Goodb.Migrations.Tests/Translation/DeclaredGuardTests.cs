@@ -63,14 +63,50 @@ public sealed class DeclaredGuardTests
         }
     }
 
+    // Feature 048: the policy of the table of a collection reads the key of its owner, which the policy of the owner
+    // may not.
+    [Test]
+    [Arguments("alter id: Long @primary;", "another type")]
+    [Arguments(
+        "rename id to legacy_id; alter legacy_id: Int; add id: Int @primary;",
+        "another column of the same name"
+    )]
+    public async Task A_declare_that_changes_the_key_that_the_items_of_an_owner_are_held_by_is_refused(
+        string changes,
+        string what
+    )
+    {
+        const string Tagged = """
+            create module app;
+            create session tenant_id: Uuid;
+            create @postgres::policy(tenant_id == session::tenant_id)
+            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); }
+            """;
+
+        await Assert
+            .That(
+                ProblemOf(
+                    $"alter entity Note {{ {changes} }}",
+                    PostgreSqlTranslation.Instance,
+                    Tagged
+                )
+            )
+            .Contains("'declare' writes no policy")
+            .Because(what);
+    }
+
     private static IDatabaseTranslation[] Databases() =>
         [PostgreSqlTranslation.Instance, SqliteTranslation.Instance];
 
-    private static string? ProblemOf(string declared, IDatabaseTranslation database)
+    private static string? ProblemOf(
+        string declared,
+        IDatabaseTranslation database,
+        string created = Created
+    )
     {
         var migrations = new[]
         {
-            Parsed(1, Created),
+            Parsed(1, created),
             Parsed(2, $"module app;\ndeclare {{ {declared} }} run {{ sql {{ SELECT 1 }} }}\n"),
         };
 

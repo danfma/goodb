@@ -30,6 +30,10 @@
           },
           {
             "type": "SYMBOL",
+            "name": "struct_definition"
+          },
+          {
+            "type": "SYMBOL",
             "name": "entity_definition"
           },
           {
@@ -540,6 +544,50 @@
         }
       ]
     },
+    "struct_definition": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_annotations"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "STRING",
+          "value": "struct"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "{"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SYMBOL",
+            "name": "member_declaration"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "}"
+        }
+      ]
+    },
     "scalar_definition": {
       "type": "SEQ",
       "members": [
@@ -845,6 +893,10 @@
             {
               "type": "SYMBOL",
               "name": "option_number"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "string_literal"
             },
             {
               "type": "SEQ",

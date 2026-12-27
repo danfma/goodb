@@ -10,7 +10,8 @@ internal static class ParameterGuards
 {
     // A bound date and time of the wrong kind, or a null in a list, is refused when its statement is
     // bound; in a mutation with bindings the statements before it would already have run, so every one is checked first.
-    internal static void Emit(SourceWriter w, PlannedMutation mutation)
+    // The items of collections with a table (048) are read into their locals here for the same reason.
+    internal static CollectionItemLocals Emit(SourceWriter w, PlannedMutation mutation)
     {
         var bound = new HashSet<string>(
             mutation
@@ -24,6 +25,9 @@ internal static class ParameterGuards
         );
 
         EmitKeyPartGuards(w, mutation);
+
+        var items = new CollectionItemLocals(w);
+        items.DeclareOfParameters(mutation);
 
         foreach (
             var parameter in mutation.Terminal.Command.Parameters.Where(x => bound.Contains(x.Name))
@@ -61,6 +65,8 @@ internal static class ParameterGuards
             w.Line($"{ValueConversion.Guard(parameter.DslType, "__element")};");
             w.Close();
         }
+
+        return items;
     }
 
     // The parameter that is bound, by itself or as the one value that goes into a collection.

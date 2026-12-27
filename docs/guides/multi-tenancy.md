@@ -311,6 +311,11 @@ of Goodb holds for every command, so this differs only where the database has an
 A unit that reads [the key of a reference alone](queries-and-mutations.md#the-key-of-a-reference) does not join its target,
 so the policy of the target filters nothing there: the policy of the entity that refers is what holds its rows.
 
+A [collection with a table of its own](goodbql-schema.md#collections-with-a-table-of-their-own) of a policed entity has
+a policy too, which reaches an item only where the row of its owner is. The application's role needs the same rights on
+these tables as on that of the owner, and with `schema:` also `USAGE` on that schema. An entity with a `for:` policy takes no
+such collection (`ORM552`).
+
 PostgreSQL checks foreign keys **without** policies. A reference to a policed entity by its id alone lets one tenant
 point at a row of another. Put the tenant in the reference and in the key that it refers to:
 

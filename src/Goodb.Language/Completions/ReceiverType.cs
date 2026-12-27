@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -9,10 +10,24 @@ internal abstract record ReceiverType
     internal sealed record OfRow(CatalogEntity Entity) : ReceiverType;
 
     /// <summary>The rows of a collection, or of a query in parentheses.</summary>
-    internal sealed record OfRows(CatalogEntity? Entity) : ReceiverType;
+    internal sealed record OfRows(CatalogEntity? Entity) : ReceiverType
+    {
+        /// <summary>What is asked of them, where it is not all that is asked of rows: of the table of a collection (048).</summary>
+        public IReadOnlyList<MethodShape>? Methods { get; init; }
+
+        /// <summary>The value type of the keys of a map.</summary>
+        public string? Key { get; init; }
+
+        /// <summary>The value type of the items, where they are values in the table of a collection (048).</summary>
+        public string? Element { get; init; }
+    }
 
     /// <summary>The values that the rows of an entity hold (047), which are read as a query of them.</summary>
-    internal sealed record OfReadValues(string Element, bool IsMap) : ReceiverType;
+    internal sealed record OfReadValues(string Element, bool IsMap) : ReceiverType
+    {
+        /// <summary>The value type of the keys of a map.</summary>
+        public string? Key { get; init; }
+    }
 
     /// <summary>A value, or a collection of values.</summary>
     internal sealed record OfValue(string Type) : ReceiverType;

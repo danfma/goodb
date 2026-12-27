@@ -21,7 +21,9 @@ internal static class EntityDeclarations
     ) =>
         ClashesInTheDatabase(schemas, settings.Naming)
             .Concat(SharingAType(schemas, settings))
-            .Concat(NamedAsAKeyType(schemas, settings));
+            .Concat(StructsOfSeveralNamespaces(schemas, settings))
+            .Concat(NamedAsAKeyType(schemas, settings))
+            .Concat(GeneratedNameRules.Clashes(schemas, settings).Select(x => x.Diagnostic));
 
     /// <summary>
     /// What the declarations of every file say wrong together of the database alone, whatever types are generated for
@@ -176,6 +178,38 @@ internal static class EntityDeclarations
                 ])
             ));
 
+    /// <summary>
+    /// ORM131 for two structs of one module in two namespaces (048): a unit names a struct by its module, so it could
+    /// not tell which of them it means. Those of one namespace are two types of one name, which is reported there.
+    /// </summary>
+    private static IEnumerable<DiagnosticInfo> StructsOfSeveralNamespaces(
+        IReadOnlyList<SchemaModel> schemas,
+        ProjectSettings settings
+    ) =>
+        schemas
+            .SelectMany(x =>
+                x.Structs.Select(item =>
+                    (
+                        x.ModuleName,
+                        item.Name,
+                        item.Location,
+                        Namespace: settings.NamespaceOf(x.FilePath, x.ModuleName)
+                    )
+                )
+            )
+            .OrderBy(x => x.Namespace, System.StringComparer.Ordinal)
+            .GroupBy(x => (x.ModuleName, x.Name))
+            .Where(x => x.Select(d => d.Namespace).Distinct().Count() > 1)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.RepeatedTypeName,
+                x.Last().Location,
+                new EquatableArray<string>([
+                    x.Key.Name,
+                    $"the struct of module '{x.Key.ModuleName}' in {x.First().Namespace}",
+                    $"that in {x.Last().Namespace}",
+                ])
+            ));
+
     /// <summary>ORM343 for an entity whose type has the name of the key type that another one gets (040).</summary>
     private static IEnumerable<DiagnosticInfo> NamedAsAKeyType(
         IReadOnlyList<SchemaModel> schemas,
@@ -219,6 +253,9 @@ internal static class EntityDeclarations
         Concrete(schemas)
             .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
             .Select(x => x.First())
+            .SelectMany(x =>
+                CollectionTables.Of(x.Entity).Prepend(x.Entity).Select(e => (x.Schema, Entity: e))
+            )
             .Select(x =>
                 (
                     x.Schema,
@@ -296,7 +333,7 @@ internal static class EntityDeclarations
     ) => NameOf((declared.Schema, declared.Entity));
 
     // The module of a file, or its first entity where it names none.
-    private static LocationInfo FileOf(SchemaModel schema) =>
+    public static LocationInfo FileOf(SchemaModel schema) =>
         schema.ModuleLocation
         ?? schema.Entities.Select(x => x.NameLocation).FirstOrDefault(x => x is not null)
         ?? new LocationInfo(schema.FilePath, default, default);

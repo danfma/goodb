@@ -40,7 +40,8 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             await _catalog.ColumnsAsync(name, cancellationToken).ConfigureAwait(false)
         ).ToHashSet(SqliteNameComparer.Instance);
 
-        var real = SqliteTableDefinition.Of(sql);
+        var declared = SqliteTableGuard.Declared(name, SqliteShape.Of(table).Statement);
+        var real = SqliteTableDefinition.Of(sql).Against(declared);
         var missing = new List<string>();
         var notes = new List<string>();
 
@@ -71,7 +72,7 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
         }
         else if (isLive)
         {
-            notes.AddRange(ConstraintsLacking(real, table, quoted));
+            notes.AddRange(ConstraintsLacking(real, declared, quoted));
         }
 
         return new TableFindings(missing, notes);
@@ -174,16 +175,10 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
 
     private static List<string> ConstraintsLacking(
         SqliteTableDefinition real,
-        PhysicalTable expected,
+        SqliteTableDefinition declared,
         string table
     )
     {
-        var shape = SqliteShape.Of(expected).Statement;
-
-        var declared = SqliteTableDefinition.Of(
-            $"CREATE TABLE {table} ({Renderer.TableElements(shape)})"
-        );
-
         var there = real.Rules.Select(x => x.Says).ToList();
 
         return declared

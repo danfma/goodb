@@ -80,6 +80,9 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         return Seen(declared);
     }
 
+    /// <summary>The C# record of the <c>struct</c> that a module means by a name, or null (048).</summary>
+    public string? ItemRecord(string name, string module) => project.ItemRecord(module, name);
+
     /// <summary>The functions of every module (042).</summary>
     public ProjectFunctions Functions => project.Functions;
 
@@ -100,6 +103,11 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// </remarks>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference)
     {
+        if (reference.CollectionTable is { } table)
+        {
+            return new CatalogEntity(table, owner.Module, owner.DefaultSchema, string.Empty);
+        }
+
         // The module that the reference was linked to; the owner's where nothing linked it.
         var module = reference.TargetModule ?? owner.Module;
 

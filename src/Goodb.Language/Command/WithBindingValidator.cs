@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -67,16 +68,20 @@ internal sealed class WithBindingValidator(
 
     private bool ValidateAssignment(Assignment assignment, BoundValue value, CatalogEntity root)
     {
+        // The translator types what a collection that the entity stores itself takes, item by item.
+        if (
+            root.Model.PlaceOf(assignment.Column)
+            is CollectionStorage.Column
+                or CollectionStorage.Table
+        )
+        {
+            return true;
+        }
+
         var member = root.Model.Properties.FirstOrDefault(x => x.Name == assignment.Column);
 
         if (member is not null)
         {
-            // The translator types what a collection of values takes, item by item.
-            if (member.IsValueCollection)
-            {
-                return true;
-            }
-
             return value.Fits(member)
                 || Mismatch(
                     assignment,

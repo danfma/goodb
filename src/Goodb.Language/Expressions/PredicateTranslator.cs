@@ -78,6 +78,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 x.Method,
                 x.Location
             ),
+            CallExpression x
+                when scope.TableCollectionOf(x.Receiver) is { } collection
+                    && x.Method is "Contains" or "ContainsKey" => InTable(x, collection),
             CallExpression x when IsAggregate(x) => scope.Aggregate(x),
             CallExpression { Method: "Contains" or "ContainsKey" } x
                 when scope.IsReadValues(x.Receiver) => scope.SearchValues(x),
@@ -159,6 +162,27 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         );
 
         return null;
+    }
+
+    // A collection with a table is searched in its rows (048).
+    private Operand? InTable(CallExpression call, ReferenceModel collection)
+    {
+        var search = new ValueCollectionSearch(scope, this);
+        var isMap = collection.Kind == ReferenceKind.Map;
+
+        if (isMap != (call.Method == "ContainsKey"))
+        {
+            scope.Invalid(
+                call.Location,
+                isMap
+                    ? "a Map is searched by its keys, with 'ContainsKey'"
+                    : $"'ContainsKey' is a method of a Map, not of a {collection.Kind}"
+            );
+
+            return null;
+        }
+
+        return scope.Holds(call, isMap ? CollectionTables.Key : CollectionTables.Value, search);
     }
 
     private Operand? OneValue(Expression expression, string written)
@@ -716,7 +740,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             written.Location
         );
 
-        return scope.IsValueCollection(name) || scope.IsReadValues(name) ? name : null;
+        return
+            scope.IsValueCollection(name)
+            || scope.IsReadValues(name)
+            || scope.TableCollectionOf(name) is not null
+            ? name
+            : null;
     }
 
     private Operand? InList(Operand operand, ParameterExpression parameter, bool negated)

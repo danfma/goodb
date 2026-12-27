@@ -332,6 +332,15 @@ internal sealed record QueryParameter(
         (IsOptional ? "optional " : string.Empty)
         + (IsList ? $"List<{DslType}>" : DslType)
         + (MayBeMissing ? "?" : string.Empty);
+
+    /// <summary>The <c>struct</c> of the values, where it is of one (048).</summary>
+    public string? Struct { get; init; }
+
+    /// <summary>Which collection of a <c>struct</c> it holds, where that is no <c>List</c> (048).</summary>
+    public ReferenceKind? StructCollection { get; init; }
+
+    /// <summary>The type of the keys of a <c>Map</c> of a <c>struct</c> (048).</summary>
+    public string? StructKey { get; init; }
 }
 
 /// <summary>An order-by term.</summary>

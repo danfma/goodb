@@ -17,6 +17,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal sealed class SchemaLinker
 {
     private readonly DeclarationIndex _index;
+    private readonly HashSet<string> _structNames;
 
     private readonly ILookup<
         (string Module, string Name),
@@ -36,6 +37,14 @@ internal sealed class SchemaLinker
                 (file, entity) => (File: file.FilePath, Module: file.ModuleName, Entity: entity)
             )
             .ToList();
+
+        // As a file may write one: by its name, or with its module.
+        _structNames = new HashSet<string>(
+            ordered
+                .SelectMany(x => x.Structs)
+                .SelectMany(x => new[] { x.Name, $"{x.Module}.{x.Name}" }),
+            System.StringComparer.Ordinal
+        );
 
         _index = new DeclarationIndex(declarations.Select(x => (x.Module, x.Entity.Name)));
 
@@ -98,7 +107,14 @@ internal sealed class SchemaLinker
         };
 
         return file.Unvalidated is { } pending
-            ? Validated(linked, pending, ambiguities, convention)
+            ? Validated(
+                linked,
+                pending,
+                ambiguities,
+                convention,
+                x => IsDeclared(x, file.ModuleName),
+                _structNames.Contains
+            )
             : linked;
     }
 
@@ -106,7 +122,9 @@ internal sealed class SchemaLinker
         SchemaModel file,
         PendingValidation pending,
         IReadOnlyList<DiagnosticInfo> ambiguities,
-        NamingConvention convention
+        NamingConvention convention,
+        System.Func<string, bool> isEntity,
+        System.Func<string, bool> isStruct
     )
     {
         var diagnostics = new List<DiagnosticInfo>(file.Diagnostics);
@@ -121,9 +139,12 @@ internal sealed class SchemaLinker
                     file.Reached,
                     convention,
                     pending.Traits,
-                    [.. file.Sessions]
+                    [.. file.Sessions],
+                    isEntity,
+                    isStruct
                 )
             );
+            diagnostics.AddRange(EntityMemberNames.Problems(file.Structs, convention));
         }
 
         var namesCollide =
@@ -142,6 +163,14 @@ internal sealed class SchemaLinker
             Diagnostics = new EquatableArray<DiagnosticInfo>([.. pending.Lexical, .. written]),
             Unvalidated = null,
         };
+    }
+
+    // Whether the name, as a file of the module writes it, is that of an entity of the project.
+    private bool IsDeclared(string written, string module)
+    {
+        var meant = _index.Meant(written, module);
+
+        return meant.Module is not null || meant.IsAmbiguous;
     }
 
     private EntityModel Resolved(
@@ -241,6 +270,8 @@ internal sealed class SchemaLinker
 
         return entity with
         {
+            // The table of a collection is of its owner's file alone.
+            Collections = new([]),
             NameLocation = null,
             Properties = new EquatableArray<PropertyModel>([
                 .. entity.Properties.Select(x =>

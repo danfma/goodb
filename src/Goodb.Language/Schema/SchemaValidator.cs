@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -21,12 +22,20 @@ internal static class SchemaValidator
     /// <param name="convention">The naming convention of the project.</param>
     /// <param name="traits">The traits of the module.</param>
     /// <param name="sessions">The session values of the module (041).</param>
+    /// <param name="isEntity">
+    /// Whether a name, as the file writes it, is that of an entity of the project; without it, of one that is at hand.
+    /// </param>
+    /// <param name="isStruct">
+    /// Whether a name, as the file writes it, is that of a <c>struct</c> of the project; without it, none is known.
+    /// </param>
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<EntityModel> reached,
         NamingConvention convention,
         IReadOnlyList<string> traits,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        System.Func<string, bool>? isEntity = null,
+        System.Func<string, bool>? isStruct = null
     )
     {
         List<EntityModel> reachable = [.. entities, .. reached];
@@ -61,6 +70,32 @@ internal static class SchemaValidator
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
             EntityMemberNames.Problems(entities.Where(x => !x.IsTemplate), referred, convention)
+        );
+
+        diagnostics.AddRange(
+            CollectionTableRules.Problems(
+                entities,
+                isEntity ?? (name => reachable.Any(x => x.Name == name)),
+                isStruct ?? (_ => false)
+            )
+        );
+
+        var collectionTables = entities
+            .Where(x => !x.IsTemplate)
+            // One whose members share a name is refused whole, and nothing else is said of its table.
+            .SelectMany(
+                owner =>
+                    owner.Collections.Where(x => CollectionTables.RepeatedMember(owner, x) is null),
+                CollectionTables.Of
+            )
+            .ToList();
+
+        diagnostics.AddRange(
+            collectionTables
+                .SelectMany(x =>
+                    ConstraintProblems(x, referred).Concat(TableShapeRules.Problems(x))
+                )
+                .Distinct()
         );
 
         diagnostics.AddRange(ReferencesToTemplates(entities, reachable));
@@ -474,7 +509,7 @@ internal static class SchemaValidator
                     .Select(x => x.Segments[0].Text)
                     ?? []
             )
-            .FirstOrDefault(x => entity.Properties.Any(p => p.Name == x && p.IsValueCollection));
+            .FirstOrDefault(x => entity.PlaceOf(x) == CollectionStorage.Column);
 
         return named is null
             ? null

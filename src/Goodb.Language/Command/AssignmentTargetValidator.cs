@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -54,7 +55,8 @@ internal sealed class AssignmentTargetValidator(
 
         var isMember =
             _entity.Properties.Any(x => x.Name == assignment.Column)
-            || IsSingleReference(assignment.Column);
+            || IsSingleReference(assignment.Column)
+            || _entity.PlaceOf(assignment.Column) == CollectionStorage.Table;
 
         if (!isMember)
         {
@@ -70,7 +72,9 @@ internal sealed class AssignmentTargetValidator(
         if (
             assignment.Value.Kind == CommandValueKind.Parameter
             && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
-            && !IsValueCollection(assignment.Column)
+            // A collection takes a list, wherever it is stored.
+            && _entity.PlaceOf(assignment.Column)
+                is not (CollectionStorage.Column or CollectionStorage.Table)
         )
         {
             yield return Report(
@@ -83,9 +87,6 @@ internal sealed class AssignmentTargetValidator(
 
     private bool IsSingleReference(string name) =>
         _entity.References.Any(x => x.Name == name && IsSingle(x));
-
-    private bool IsValueCollection(string name) =>
-        _entity.Properties.Any(x => x.Name == name && x.IsValueCollection);
 
     private static DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,

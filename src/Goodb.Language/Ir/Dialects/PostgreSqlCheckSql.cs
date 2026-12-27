@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -31,6 +32,34 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
     // In a subquery PostgreSQL reads the setting once for a statement, and not once for every row.
     public virtual string Session(SessionExpr value) =>
         "(SELECT " + PostgreSqlSetting.Read(value) + ")";
+
+    public virtual string OwnerRow(OwnerRowExpr owner)
+    {
+        // A table of items with the name of the alias would be hidden by it, and every row would match itself.
+        var alias = PostgreSqlRenderer.Instance.Quote(
+            owner.Items.Name == "goodb_owner" ? "goodb_owner_row" : "goodb_owner"
+        );
+        var items = PostgreSqlRenderer.Instance.Quote(owner.Items.Name);
+
+        return "EXISTS (SELECT 1 FROM "
+            + PostgreSqlRenderer.Instance.QualifyTable(owner.Owner)
+            + " AS "
+            + alias
+            + " WHERE "
+            + string.Join(
+                " AND ",
+                owner.Columns.Select(x =>
+                    alias
+                    + "."
+                    + PostgreSqlRenderer.Instance.Quote(x.Referenced)
+                    + " = "
+                    + items
+                    + "."
+                    + PostgreSqlRenderer.Instance.Quote(x.Column)
+                )
+            )
+            + ")";
+    }
 
     public virtual string AsText(ColumnExpr column, string sql) =>
         PostgreSqlColumnCasts.ReadAsText(sql, column.ColumnType);

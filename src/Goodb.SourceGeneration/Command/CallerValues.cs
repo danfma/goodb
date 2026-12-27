@@ -19,7 +19,8 @@ internal sealed class CallerValues
     /// <param name="step">Its statement, with the values it binds already replaced.</param>
     public void Learn(string binding, PlannedCommand step)
     {
-        var returned = ReturnedBy(step.Statement);
+        // After those of the result comes the key of the owner of the collections it writes (048), which no binding holds.
+        var returned = ReturnedBy(step.Statement).Take(step.ResultColumns).ToList();
 
         for (var i = 0; i < returned.Count; i++)
         {

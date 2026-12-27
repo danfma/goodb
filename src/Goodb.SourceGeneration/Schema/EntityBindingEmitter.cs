@@ -124,7 +124,10 @@ internal static class EntityBindingEmitter
         }
     }
 
-    private static void EmitCreateSchemaSql(SourceWriter writer, CreateSchemaStatement createSchema)
+    internal static void EmitCreateSchemaSql(
+        SourceWriter writer,
+        CreateSchemaStatement createSchema
+    )
     {
         writer.Line($"public string CreateSchemaSql({DialectId} dialect) =>");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", createSchema, ";");
@@ -132,7 +135,7 @@ internal static class EntityBindingEmitter
     }
 
     // The initializer of the table as statements find it, and the DDL of its policies.
-    private static void EmitPoliced(
+    internal static void EmitPoliced(
         SourceWriter writer,
         CreateTableStatement createTable,
         string values
@@ -195,7 +198,7 @@ internal static class EntityBindingEmitter
             + commands;
     }
 
-    private static void EmitCreateTableSql(SourceWriter writer, CreateTableStatement createTable)
+    internal static void EmitCreateTableSql(SourceWriter writer, CreateTableStatement createTable)
     {
         if (createTable.Policies.Any(x => x.HoldsEverywhere))
         {
@@ -232,7 +235,7 @@ internal static class EntityBindingEmitter
         writer.Line();
     }
 
-    private static void EmitForeignKeySql(SourceWriter writer, CreateTableStatement createTable)
+    internal static void EmitForeignKeySql(SourceWriter writer, CreateTableStatement createTable)
     {
         var tableExists = new TableExistsStatement(createTable.Table);
 
@@ -365,6 +368,6 @@ internal static class EntityBindingEmitter
             ? ValueConversion.Bind(part.DslType, value, new ConvertedValue(type, MayBeNull: false))
             : ValueConversion.Bind(part.DslType, value);
 
-    private static string Quote(string text) =>
+    internal static string Quote(string text) =>
         "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 }

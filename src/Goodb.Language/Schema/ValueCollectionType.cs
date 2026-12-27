@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -80,6 +81,13 @@ internal sealed record ValueCollectionType(ReferenceKind Kind, string Element, s
                 ? $"{written.Kind}<{written.Name}>"
                 : $"{written.Kind}<{written.KeyType}, {written.Name}>"
         );
+
+    /// <summary>
+    /// The storage of a member that is known by the name of its type alone, as one that a migration froze or names is:
+    /// only a column has a type that says it is a collection.
+    /// </summary>
+    public static CollectionStorage? StorageOfColumnType(string dslType) =>
+        Of(dslType) is null ? null : CollectionStorage.Column;
 
     private bool HoldsWhatItCan() =>
         ElementTypes.Contains(Element) && (Key is null || KeyTypes.Contains(Key));

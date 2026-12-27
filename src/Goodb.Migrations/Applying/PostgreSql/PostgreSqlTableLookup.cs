@@ -55,6 +55,13 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND k.conname = $3::name";
 
+    private const string CascadingKeyOver =
+        "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
+        + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
+        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (k.conkey) "
+        + OfTable
+        + "AND k.contype = 'f' AND k.confdeltype = 'c' AND a.attname = $3::name";
+
     private const string ForeignKeyOver =
         "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
         + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
@@ -290,6 +297,26 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             if (found.Count == 0)
             {
                 notes.Add($"No constraint of {table} has the name \"{constraint}\".");
+            }
+        }
+
+        foreach (var key in expected.ForeignKeys.Where(x => x.Definition.Cascades))
+        {
+            var column = key.Definition.Columns[0].Column;
+
+            var found = await FoundAsync(
+                    CascadingKeyOver,
+                    [table.Schema, table.Name, column],
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (found.Count == 0)
+            {
+                notes.Add(
+                    $"No foreign key of {table} over \"{column}\" is ON DELETE CASCADE: deleting an owner would not "
+                        + "delete its items."
+                );
             }
         }
 

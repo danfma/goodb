@@ -213,7 +213,7 @@ internal static class GoodbCompletions
             ExpectedType type => TypeItems.At(type, subject),
             ExpectedBase bases => SchemaItems.Bases(bases, subject),
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),
-            ExpectedOption option => SchemaItems.Options(option),
+            ExpectedOption option => SchemaItems.Options(option, subject),
             ExpectedPolicyCommand => SchemaItems.PolicyCommands(),
             ExpectedReadSource => SchemaItems.ReadSources(subject),
             ExpectedReadValue value => SchemaItems.ReadValueMembers(value, subject),

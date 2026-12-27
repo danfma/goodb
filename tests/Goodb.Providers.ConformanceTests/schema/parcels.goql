@@ -1,0 +1,40 @@
+# Features 048 and 065: the items of the collections of an owner that has a policy for a role beside the general one. The
+# roles are those of outbox.goql, which every server of the tests has; 'outbox_relay' has no policy here.
+module parcels;
+
+session tenant_id: Uuid;
+session audit_tenant: Uuid;
+
+struct Stop {
+  place: String;
+}
+
+@postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
+@postgres::policy(tenant_id == session::audit_tenant, to: "outbox_auditor")
+entity Parcel {
+  id: Int @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+  labels: Set<String>(table: "parcel_labels");
+  stops: List<Stop>(table: "parcel_stops");
+}
+
+query parcels_all() {
+  from p in Parcel
+  order by p.id
+  select p { id, labels, stops: { place } }
+}
+
+mutation parcels_add(id: Int, labels: Set<String>, stops: List<Stop>) {
+  insert Parcel p { p.id = id, p.labels = labels, p.stops = stops }
+}
+
+mutation parcels_add_of(id: Int, tenant: Uuid, labels: Set<String>) {
+  insert Parcel p { p.id = id, p.tenant_id = tenant, p.labels = labels }
+}
+
+mutation parcels_label(id: Int, label: String) {
+  update Parcel p
+  where p.id == id
+  set { p.labels += label }
+}

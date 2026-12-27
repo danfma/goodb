@@ -778,6 +778,9 @@
           "include": "#comment"
         },
         {
+          "include": "#string"
+        },
+        {
           "include": "#number"
         },
         {
@@ -801,6 +804,9 @@
       "begin": ":(?!:)",
       "end": ";|(?=[}@])|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
       "patterns": [
+        {
+          "include": "#struct"
+        },
         {
           "include": "#collection-options"
         },
@@ -829,6 +835,21 @@
         },
         {
           "include": "#operator"
+        }
+      ]
+    },
+    "struct": {
+      "comment": "A 'struct' written where it is the item of a collection, with its members (048).",
+      "begin": "\\b(struct)\\s*\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#changes"
         }
       ]
     },

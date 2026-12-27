@@ -76,7 +76,8 @@ internal static class CommandEmitter
     {
         // 003 (FR-021/FR-022): a `with`-block mutation runs each binding as its own statement (locals) then
         // the terminal command, all in one transaction.
-        if (mutation.Bindings.Count > 0)
+        // 048: a collection with a table takes statements of its own, in the same transaction.
+        if (mutation.Bindings.Count > 0 || mutation.Terminal.Collections.Count > 0)
         {
             return WithBlockEmitter.Emit(mutation, policed, out projection);
         }

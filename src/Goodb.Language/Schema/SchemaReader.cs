@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -151,6 +152,7 @@ internal static class SchemaReader
                 new EquatableArray<RemovedFormSuggestion>([.. parse.Suggestions])
             ),
             LeavesMembersOut = parse.LeavesMembersOut,
+            Structs = new EquatableArray<StructModel>([.. parse.Structs]),
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),
             // Only a file that says something of the schema is told that it disagrees, or has a function whose call may

@@ -11,7 +11,8 @@ internal sealed record RunStep(string? Binding, PlannedCommand Step);
 /// <summary>
 /// Cuts the statements of a mutation into runs, each of which can travel in one batch (053): no statement of a run
 /// needs a value that the database produces in it, none follows one that may give no row, and one that compares a key
-/// of a binding comes first in its run.
+/// of a binding comes first in its run. One that writes collections with a table (048) is a run by itself: the rows it
+/// gives are what the statements over the items are run for.
 /// </summary>
 internal static class StatementRuns
 {
@@ -34,7 +35,15 @@ internal static class StatementRuns
             // A comparison that waits for a binding comes after every statement before its own, as when each went alone.
             var compares = step.Checks.Any(x => x.WaitsForABinding);
 
-            if (runs.Count == 0 || mayStop || compares || Needed(step).Any(produced.Contains))
+            var isByItself = step.Collections.Count > 0;
+
+            if (
+                runs.Count == 0
+                || mayStop
+                || compares
+                || isByItself
+                || Needed(step).Any(produced.Contains)
+            )
             {
                 runs.Add([]);
                 produced.Clear();
@@ -43,7 +52,7 @@ internal static class StatementRuns
             runs[runs.Count - 1].Add(new RunStep(binding, step));
 
             // What follows a binding that may give no row must not run without it.
-            mayStop = binding is not null && step.Command.MayReturnNoRow;
+            mayStop = isByItself || binding is not null && step.Command.MayReturnNoRow;
 
             if (binding is not null)
             {
@@ -59,7 +68,14 @@ internal static class StatementRuns
     public static IEnumerable<string> Needed(PlannedCommand step) =>
         step
             .Binds.Concat(step.Checks.SelectMany(x => new[] { x.Claimed, x.Held }))
-            .SelectMany(x => BindingsOf(x.Input));
+            .Select(x => x.Input)
+            .Concat(
+                step.Collections.SelectMany(x => x.Statements)
+                    .SelectMany(x => x.Binds)
+                    .OfType<ItemsBind>()
+                    .Select(x => x.Source)
+            )
+            .SelectMany(BindingsOf);
 
     private static IEnumerable<string> BindingsOf(SqlInput input) =>
         input switch

@@ -10,12 +10,20 @@ namespace Goodb.Abstractions.Entities;
 public static class EntityBindings
 {
     private static readonly Dictionary<System.Type, object> Bindings = [];
+    private static readonly List<IEntityBinding> CollectionTables = [];
 
     /// <summary>Registers the binding for <typeparamref name="TEntity"/> (called from generated code).</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="binding">The generated binding.</param>
     public static void Register<TEntity>(IEntityBinding<TEntity> binding)
         where TEntity : class => Bindings[typeof(TEntity)] = binding;
+
+    /// <summary>
+    /// Registers the table of a collection that has one of its own, which is the table of no entity type (called from
+    /// generated code).
+    /// </summary>
+    /// <param name="table">What creates the table.</param>
+    public static void RegisterTable(IEntityBinding table) => CollectionTables.Add(table);
 
     /// <summary>Resolves the binding for <typeparamref name="TEntity"/>.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
@@ -30,14 +38,16 @@ public static class EntityBindings
             );
 
     /// <summary>All registered bindings (used to apply the generated schema, FR-020).</summary>
-    /// <returns>Every registered entity binding, in registration order.</returns>
+    /// <returns>Every registered entity binding, followed by those of the tables of collections.</returns>
     public static IReadOnlyCollection<IEntityBinding> All()
     {
-        var all = new List<IEntityBinding>(Bindings.Count);
+        var all = new List<IEntityBinding>(Bindings.Count + CollectionTables.Count);
         foreach (var binding in Bindings.Values)
         {
             all.Add((IEntityBinding)binding);
         }
+
+        all.AddRange(CollectionTables);
 
         return all;
     }

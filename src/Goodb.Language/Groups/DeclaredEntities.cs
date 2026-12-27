@@ -20,20 +20,25 @@ internal sealed record DeclaredEntities(
     EquatableArray<DeclaredEntity> Entities
 )
 {
+    /// <summary>The structs (048), each of which emits a type as an entity does.</summary>
+    public EquatableArray<DeclaredEntity> Structs { get; init; } = new([]);
+
     public IEnumerable<string> Names => Entities.Select(x => x.Name);
 
     /// <summary>
     /// The entities by name, so that an edit that only moves declarations changes nothing of them: what code is
     /// written from.
     /// </summary>
-    public static DeclaredEntities Of(SchemaModel schema) => Of(schema, x => null);
+    public static DeclaredEntities Of(SchemaModel schema) => Of(schema, x => null, isPlaced: false);
 
     /// <summary>The entities with where each is named: what a diagnostic about one is reported with.</summary>
-    public static DeclaredEntities Placed(SchemaModel schema) => Of(schema, x => x.NameLocation);
+    public static DeclaredEntities Placed(SchemaModel schema) =>
+        Of(schema, x => x.NameLocation, isPlaced: true);
 
     private static DeclaredEntities Of(
         SchemaModel schema,
-        System.Func<EntityModel, LocationInfo?> location
+        System.Func<EntityModel, LocationInfo?> location,
+        bool isPlaced
     ) =>
         new(
             schema.ModuleName,
@@ -44,5 +49,12 @@ internal sealed record DeclaredEntities(
                     .Select(x => new DeclaredEntity(x.Name, location(x)))
                     .ToArray()
             )
-        );
+        )
+        {
+            Structs = new EquatableArray<DeclaredEntity>(
+                schema
+                    .Structs.Select(x => new DeclaredEntity(x.Name, isPlaced ? x.Location : null))
+                    .ToArray()
+            ),
+        };
 }

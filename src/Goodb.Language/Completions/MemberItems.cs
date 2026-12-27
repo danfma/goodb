@@ -12,7 +12,7 @@ internal static class MemberItems
         {
             ReceiverType.OfRow row => Properties(row.Entity, subject)
                 .Concat(References(row.Entity, subject)),
-            ReceiverType.OfRows => MethodCatalog.OfCollection.Select(Method),
+            ReceiverType.OfRows rows => (rows.Methods ?? MethodCatalog.OfCollection).Select(Method),
             ReceiverType.OfReadValues values => MethodCatalog
                 .OfReadValues(values.IsMap)
                 .Select(Method),

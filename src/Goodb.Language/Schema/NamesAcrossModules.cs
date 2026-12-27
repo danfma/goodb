@@ -130,6 +130,7 @@ internal sealed class NamesAcrossModules
         var from = file.ModuleName;
         var scalars = names.Module.Scalars.ToList();
         var refused = names.Module.RefusedScalars.ToList();
+        var structs = names.Module.Structs.ToList();
 
         // An alias names a type that the file does not write.
         var written = file.Mentions.Concat(
@@ -152,7 +153,21 @@ internal sealed class NamesAcrossModules
             if (
                 TypeWrittenAs(name, from) is not { } meant
                 || !_kinds.TryGetValue((meant.Module!, meant.Name), out var kind)
-                || kind != DeclaredName.Scalar
+            )
+            {
+                continue;
+            }
+
+            // A struct is a parameter of a unit that writes what an entity inherited from another module (048).
+            if (kind == DeclaredName.Struct)
+            {
+                structs.Add(name);
+
+                continue;
+            }
+
+            if (
+                kind != DeclaredName.Scalar
                 || !modules.TryGetValue(meant.Module!, out var declaring)
             )
             {
@@ -175,6 +190,7 @@ internal sealed class NamesAcrossModules
             {
                 Scalars = new EquatableArray<ModuleScalar>([.. scalars]),
                 RefusedScalars = new EquatableArray<string>([.. refused]),
+                Structs = new EquatableArray<string>([.. structs]),
                 AmbiguousTypes = new EquatableArray<ImportedAmbiguity>([.. ambiguous]),
             },
         };
@@ -188,7 +204,8 @@ internal sealed class NamesAcrossModules
             : null;
 
     private bool IsValueType(string module, string name) =>
-        _kinds.TryGetValue((module, name), out var kind) && kind == DeclaredName.Scalar
+        _kinds.TryGetValue((module, name), out var kind)
+            && kind is DeclaredName.Scalar or DeclaredName.Struct
         || _aliases.TryGetValue(module, out var declared) && declared.ContainsKey(name);
 
     public static NamesAcrossModules Of(IReadOnlyList<FileDeclarations> files)

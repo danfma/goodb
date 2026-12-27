@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -24,6 +25,18 @@ internal static class EntityMemberNames
             entities,
             x => Problems(x, targets, convention, $"a member of entity '{x.Name}'"),
             x => Problems(x, targets, convention, "a member")
+        );
+
+    /// <summary>What is wrong with the members of the records that the structs become (048).</summary>
+    public static IEnumerable<DiagnosticInfo> Problems(
+        IEnumerable<StructModel> structs,
+        NamingConvention convention
+    ) =>
+        structs.SelectMany(x =>
+            GeneratedName.Check(
+                new GeneratedType(x.Name, $"a member of struct '{x.Name}'"),
+                x.Members.Select(member => Declared(member, convention))
+            )
         );
 
     private static IEnumerable<DiagnosticInfo> Problems(

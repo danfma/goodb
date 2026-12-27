@@ -19,6 +19,31 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
     public const string DecimalCollation = "goodb_decimal";
 
+    // JSON holds no bytes, which travel as their hexadecimal text (054).
+    protected override string ItemValue(string value, StoredType type) =>
+        type.Value.IsBinary ? "unhex(" + value + ")" : base.ItemValue(value, type);
+
+    // A list is bound as a JSON array, so the lists are joined by the place of the item in each. 'CROSS JOIN' keeps
+    // the first list outside, and the 'LIMIT' keeps each other one a table of its own, which SQLite indexes by place:
+    // left to choose, it may join them in an order that reads every combination of the items.
+    protected override (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
+        int first,
+        int count
+    )
+    {
+        var others = Enumerable
+            .Range(1, count - 1)
+            .Select(x =>
+                $" CROSS JOIN (SELECT key, value FROM json_each({Placeholder(first + x)}) LIMIT -1) AS __items{x}"
+                + $" ON __items{x}.key = __items0.key"
+            );
+
+        var source = $"json_each({Placeholder(first)}) AS __items0" + string.Concat(others);
+        var values = Enumerable.Range(0, count).Select(x => $"__items{x}.value").ToList();
+
+        return (source, values, "__items0.key");
+    }
+
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|-?infinity)(?:\+00)?'";

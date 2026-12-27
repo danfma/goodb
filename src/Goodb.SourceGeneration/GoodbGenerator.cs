@@ -262,6 +262,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
+        // ORM548: what is not generated, or is generated under another name of a file, so that the generator goes on.
+        var clashingNames = declaredSchemas
+            .Combine(config)
+            .Select(
+                static (pair, _) =>
+                    new EquatableArray<ClashingName>([
+                        .. GeneratedNameRules.Clashes(pair.Left, pair.Right).Select(x => x.Later),
+                    ])
+            )
+            .WithTrackingName(TrackingNames.ClashingNames);
+
         var declaredEntities = schemas
             .Select(static (schema, _) => DeclaredEntities.Of(schema))
             .WithTrackingName(TrackingNames.DeclareEntities);
@@ -275,10 +286,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.SharedFileNames);
 
         context.RegisterSourceOutput(
-            schemas.Combine(config).Combine(sharedNames),
+            schemas.Combine(config).Combine(sharedNames).Combine(clashingNames),
             static (productionContext, pair) =>
             {
-                var ((schema, generatorConfig), shared) = pair;
+                var (((schema, generatorConfig), shared), clashing) = pair;
 
                 foreach (var diagnostic in SchemaReader.ProblemsOf(schema, generatorConfig.Naming))
                 {
@@ -295,6 +306,24 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // What its references reach, in its own file and in others (049).
                 var targets = ReferenceTargets.Of(schema.Reachable);
 
+                bool IsClashing(ClashKind kind, string declared, bool isSameType) =>
+                    clashing.Contains(
+                        new ClashingName(kind, declared, schema.FilePath, isSameType)
+                    );
+
+                foreach (var item in schema.Structs)
+                {
+                    if (IsClashing(ClashKind.Struct, item.Name, isSameType: true))
+                    {
+                        continue;
+                    }
+
+                    productionContext.AddSource(
+                        SourceFile.Struct(@namespace, item.Name, schema.FilePath).HintName(shared),
+                        StructRecordEmitter.Emit(@namespace, item, generatorConfig.Accessibility)
+                    );
+                }
+
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
                 // no type and no table.
                 foreach (
@@ -305,6 +334,44 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
                 )
                 {
+                    var policed =
+                        createTable.Policies.Count == 0
+                            ? null
+                            : SessionValueAccess
+                                .Of(generatorConfig, schema.ModuleName, schema.Sessions[0])
+                                .RecordType;
+
+                    // The table of a collection has no type, only what creates it (048).
+                    if (entity.CollectionOwner is not null)
+                    {
+                        if (IsClashing(ClashKind.Table, entity.Name, isSameType: true))
+                        {
+                            continue;
+                        }
+
+                        var table = CollectionTables.NameOf(entity);
+
+                        // One that differs from another in case alone is given another file than that one.
+                        if (IsClashing(ClashKind.Table, entity.Name, isSameType: false))
+                        {
+                            table += "." + StableHash.Of(table);
+                        }
+
+                        productionContext.AddSource(
+                            SourceFile
+                                .CollectionTable(@namespace, table, schema.FilePath)
+                                .HintName(shared),
+                            CollectionTableBindingEmitter.Emit(
+                                @namespace,
+                                entity,
+                                createTable,
+                                policed
+                            )
+                        );
+
+                        continue;
+                    }
+
                     productionContext.AddSource(
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)
@@ -318,6 +385,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         )
                     );
 
+                    if (IsClashing(ClashKind.Binding, entity.Name, isSameType: true))
+                    {
+                        continue;
+                    }
+
                     productionContext.AddSource(
                         SourceFile
                             .Binding(@namespace, entity.Name, schema.FilePath)
@@ -328,11 +400,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             createTable,
                             targets,
                             generatorConfig.Naming,
-                            createTable.Policies.Count == 0
-                                ? null
-                                : SessionValueAccess
-                                    .Of(generatorConfig, schema.ModuleName, schema.Sessions[0])
-                                    .RecordType
+                            policed
                         )
                     );
                 }
@@ -641,13 +709,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         {
             var @namespace = config.NamespaceOf(file.FilePath, file.ModuleName);
 
-            return file.Names.SelectMany(name =>
-                new[]
-                {
-                    SourceFile.Entity(@namespace, name, file.FilePath),
-                    SourceFile.Binding(@namespace, name, file.FilePath),
-                }
-            );
+            return file
+                .Names.SelectMany(name =>
+                    new[]
+                    {
+                        SourceFile.Entity(@namespace, name, file.FilePath),
+                        SourceFile.Binding(@namespace, name, file.FilePath),
+                    }
+                )
+                .Concat(
+                    file.Structs.Select(x => SourceFile.Struct(@namespace, x.Name, file.FilePath))
+                );
         });
 
         return SourceFile.SharedStems(units.Concat(types));
@@ -722,6 +794,9 @@ internal static class TrackingNames
 
     /// <summary>The step that lists the entities a file declares.</summary>
     public const string DeclareEntities = "DeclareEntities";
+
+    /// <summary>The step that finds what would be generated under a name that is taken (048).</summary>
+    public const string ClashingNames = "ClashingNames";
 
     /// <summary>The step that gathers what the declarations and name rules of groups depend on.</summary>
     public const string GroupInputs = "GroupInputs";

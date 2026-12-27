@@ -93,6 +93,7 @@ internal sealed class EntityChanges
         }
 
         Constrain(constraints, staged, [.. added, .. restored, .. altered]);
+        CollectionTableChanges.Write(_pair, _convention, _changes);
 
         foreach (var line in _policies.Lines())
         {

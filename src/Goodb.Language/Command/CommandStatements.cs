@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -25,7 +26,11 @@ internal sealed record TranslatedCommand(
     InsertOmissions Omitted,
     IReadOnlyList<SharedPartCheck> Checks,
     IReadOnlyList<string> ConflictKey
-);
+)
+{
+    /// <summary>What it does to the collections with a table (048).</summary>
+    public IReadOnlyList<CollectionWrite> Collections { get; init; } = [];
+}
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
 internal static class CommandStatements
@@ -48,19 +53,25 @@ internal static class CommandStatements
         {
             var written = translated.Assignments.Concat(translated.Filled).ToList();
 
+            var returned = ReturningColumns(
+                shape
+                    ?? throw new System.InvalidOperationException(
+                        "An insert returns a row, so its plan has a shape."
+                    ),
+                root,
+                entities,
+                convention
+            );
+
             return new InsertStatement(
                 table,
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
-                ReturningColumns(
-                    shape
-                        ?? throw new System.InvalidOperationException(
-                            "An insert returns a row, so its plan has a shape."
-                        ),
-                    root,
-                    entities,
-                    convention
-                ),
+                [
+                    .. returned,
+                    .. OwnerKeyOf(root, entities, convention, translated)
+                        .Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
+                ],
                 Resolution(cmd, root, convention, translated)
             )
             {
@@ -75,18 +86,84 @@ internal static class CommandStatements
         var rowAlias = translated.Where.Any(x => x is ExistsExpr) ? cmd.Alias : null;
         var returning = shape is null ? null : ReturningColumns(shape, root, entities, convention);
 
-        return cmd.Kind == CommandKind.Update
-            ? new UpdateStatement(
-                table,
-                [
-                    .. translated.Assignments,
-                    .. SchemaFill.OfUpdate(entity, convention, rowAlias: null),
-                ],
-                translated.Where,
-                returning,
-                rowAlias
-            )
-            : new DeleteStatement(table, translated.Where, returning, rowAlias);
+        if (cmd.Kind != CommandKind.Update)
+        {
+            return new DeleteStatement(table, translated.Where, returning, rowAlias);
+        }
+
+        List<SqlAssignment> assignments =
+        [
+            .. translated.Assignments,
+            .. SchemaFill.OfUpdate(entity, convention, rowAlias: null),
+        ];
+
+        var key = OwnerKeyOf(root, entities, convention, translated);
+
+        if (key.Count == 0)
+        {
+            return new UpdateStatement(table, assignments, translated.Where, returning, rowAlias);
+        }
+
+        List<ColumnExpr> columns =
+        [
+            .. returning ?? [],
+            .. key.Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
+        ];
+
+        // Where nothing of the row itself changes, the rows are locked for what follows, as the update would do.
+        return assignments.Count > 0
+            ? new UpdateStatement(table, assignments, translated.Where, columns, rowAlias)
+            : LockedRows(table, returning ?? [], key, translated.Where, cmd.Alias);
+    }
+
+    /// <summary>
+    /// The columns of the key of the row that the statements over its collections are run for; none where the command
+    /// writes no collection with a table.
+    /// </summary>
+    public static IReadOnlyList<ReferenceColumn> OwnerKeyOf(
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        TranslatedCommand translated
+    )
+    {
+        if (translated.Collections.Count == 0)
+        {
+            return [];
+        }
+
+        // The reference of an item to its owner holds the key of the owner.
+        var collection = root.Model.References.First(x => x.Place == CollectionStorage.Table);
+        var table = entities.Target(root, collection)!;
+
+        return entities.ColumnsOf(table, table.Model.References[0], convention);
+    }
+
+    // What an update would return without setting anything: the columns of the result, then those of the key.
+    private static SelectBlock LockedRows(
+        TableRef table,
+        IReadOnlyList<ColumnExpr> returning,
+        IReadOnlyList<ReferenceColumn> key,
+        IReadOnlyList<SqlExpr> where,
+        string alias
+    )
+    {
+        List<SqlSelectItem> items =
+        [
+            .. returning.Select(x => new ExpressionItem(x with { Alias = alias })),
+            .. key.Select(x => new ExpressionItem(new ColumnExpr(alias, x.Referenced, x.Stored))),
+        ];
+
+        // Not FOR UPDATE: the items that refer to the owner are inserted under this lock.
+        return new SelectBlock(new TableSource(table, alias), [.. items])
+        {
+            Where = [.. where],
+            Lock = new SqlRowLock(
+                RowLockStrength.NoKeyUpdate,
+                new EquatableArray<string>([alias]),
+                RowLockWait.Waits
+            ),
+        };
     }
 
     private static ConflictResolution? Resolution(
@@ -148,7 +225,7 @@ internal static class CommandStatements
 
     // The RETURNING column list (database names) for a result shape: Entity → all columns; Projection → the
     // projected members; Scalar → the single member; Key → the columns of the key.
-    private static List<ColumnExpr> ReturningColumns(
+    public static List<ColumnExpr> ReturningColumns(
         ReturningShape shape,
         CatalogEntity root,
         EntityCatalog entities,

@@ -8,6 +8,7 @@ internal enum CompletionKind
     Keyword,
     ValueType,
     Scalar,
+    Struct,
     Alias,
     Entity,
     Trait,

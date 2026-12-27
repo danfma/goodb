@@ -19,6 +19,9 @@ internal static class BoundExpression
             : One(input, bind.Type),
         };
 
+    /// <summary>One value of the type, as it is bound.</summary>
+    public static string Single(SqlInput input, GoodbType type) => One(input, type);
+
     // The key or the value of one entry. The writer stores by the type it infers, which has to be that of the map
     // whatever the type of what is bound.
     private static string OfEntry(SqlInput input, GoodbType type) =>
@@ -112,7 +115,7 @@ internal static class BoundExpression
             : keyed;
     }
 
-    private static string ClrTypeOf(GoodbType type) =>
+    public static string ClrTypeOf(GoodbType type) =>
         type.Name == "LocalDateTime" ? ValueConversion.WallClock
         : TypeMap.TryMap(type.Name, out var clrType) ? clrType
         : throw new NotSupportedException($"No C# type for {type.Name}.");

@@ -152,13 +152,20 @@ internal sealed class NameIndex(
     /// <summary>Says that a member of <paramref name="entity"/> is named; nothing when it has none of the name.</summary>
     public void Member(LocationInfo? location, string written, EntityModel entity)
     {
+        var property = entity.Properties.FirstOrDefault(x => x.Name == written);
+        var reference = entity.References.FirstOrDefault(x => x.Name == written);
         var declaration =
-            entity.Properties.FirstOrDefault(x => x.Name == written)?.NameLocation
-            ?? entity.References.FirstOrDefault(x => x.Name == written)?.NameLocation;
+            property?.DeclaredAt
+            ?? reference?.DeclaredAt
+            ?? entity.Collections.FirstOrDefault(x => x.Name == written)?.NameLocation;
 
         if (declaration is not null)
         {
             Add(location, written, NameKind.Member, declaration);
+        }
+        else if (property is { IsOfTheTable: true } || reference is { IsOfTheTable: true })
+        {
+            Add(location, written, NameKind.BuiltinMember);
         }
     }
 

@@ -94,6 +94,11 @@ internal sealed record MigrationProposal(
 
         var plan = PlanOf(request, project, replayed, convention);
 
+        if (plan is { Refused.Count: > 0 })
+        {
+            return new MigrationProposal([.. problems, .. plan.Refused], null);
+        }
+
         var unwritten = (plan?.Unwritten.Select(x => x.ToString()) ?? [])
             .Order(StringComparer.Ordinal)
             .ToList();

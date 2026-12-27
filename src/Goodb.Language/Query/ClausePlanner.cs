@@ -121,7 +121,11 @@ internal sealed class ClausePlanner(
 
         RefuseOptional(clause.Value, "let");
 
-        if (clause.Value.Unwrapped is ItemExpression item && scope.IsEntityItem(item))
+        if (
+            clause.Value.Unwrapped is ItemExpression item
+            && scope.IsEntityItem(item)
+            && !scope.IsOfATable(item)
+        )
         {
             LetItem(clause, item, count, readsRow);
 

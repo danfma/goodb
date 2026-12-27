@@ -46,7 +46,7 @@ internal static class WithBlockEmitter
         // Of the unit and not of each statement, so that a refusal comes before the first write (067).
         var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
 
-        ParameterGuards.Emit(w, mutation);
+        var items = ParameterGuards.Emit(w, mutation);
 
         // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
         SharedPartCheckWriter.Write(
@@ -54,7 +54,10 @@ internal static class WithBlockEmitter
             [.. steps.SelectMany(x => x.Step.Checks).Where(x => !x.WaitsForABinding)]
         );
 
-        if (runs.Count > 1)
+        // The statements over the items of a collection (048) come after the one that gives their owners.
+        var isTransaction = runs.Count > 1 || steps.Any(x => x.Step.Collections.Count > 0);
+
+        if (isTransaction)
         {
             w.Line(
                 $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
@@ -87,7 +90,11 @@ internal static class WithBlockEmitter
                 EmitChecksOfBindings(w, step.Run.Step);
             }
 
-            if (batched.Count == 1)
+            if (batched[0].Run.Step.Collections.Count > 0)
+            {
+                EmitWithCollections(w, cancellationToken, batched[0], policed, readsValues, items);
+            }
+            else if (batched.Count == 1)
             {
                 EmitAlone(w, cancellationToken, batched[0], policed, readsValues);
             }
@@ -97,7 +104,7 @@ internal static class WithBlockEmitter
             }
         }
 
-        if (runs.Count > 1)
+        if (isTransaction)
         {
             w.Line(
                 $"await {MethodScope.Transaction}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
@@ -108,6 +115,33 @@ internal static class WithBlockEmitter
 
         w.Close();
         return w.ToString().TrimEnd('\n');
+    }
+
+    // The statement of an owner, and those over the items of its collections (048).
+    private static void EmitWithCollections(
+        SourceWriter w,
+        string cancellationToken,
+        StepToWrite step,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues,
+        CollectionItemLocals items
+    )
+    {
+        var (binding, planned) = step.Run;
+
+        new CollectionWriteEmitter(
+            w,
+            cancellationToken,
+            step.Suffix,
+            policed,
+            readsValues,
+            items
+        ).Write(
+            planned,
+            step.Result,
+            binding is null ? MethodScope.Result : MethodScope.Identifier(binding),
+            mayReturnNoRow: binding is null && planned.Command.MayReturnNoRow
+        );
     }
 
     // The statements of a run in one batch, and then the locals that the rest of the method reads.

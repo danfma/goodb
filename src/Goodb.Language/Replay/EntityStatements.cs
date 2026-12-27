@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
 
@@ -431,6 +432,7 @@ internal static class EntityStatements
         var names = new HashSet<string>(System.StringComparer.Ordinal);
         var properties = new List<PropertyModel>();
         var references = new List<ReferenceModel>();
+        var collections = new List<TableCollectionModel>();
 
         foreach (var member in statement.Members)
         {
@@ -449,12 +451,17 @@ internal static class EntityStatements
             {
                 references.Add(reference.Reference);
             }
+            else if (member.Parsed is TableCollectionMember collection)
+            {
+                collections.Add(collection.Collection);
+            }
         }
 
         return model with
         {
             Properties = new EquatableArray<PropertyModel>([.. properties]),
             References = new EquatableArray<ReferenceModel>([.. references]),
+            Collections = new EquatableArray<TableCollectionModel>([.. collections]),
         };
     }
 
@@ -463,6 +470,7 @@ internal static class EntityStatements
         {
             ValueMember value => value.Property.NameLocation!,
             ReferenceMember reference => reference.Reference.NameLocation!,
+            TableCollectionMember collection => collection.Collection.NameLocation,
             _ => throw new System.NotSupportedException(member.GetType().Name),
         };
 

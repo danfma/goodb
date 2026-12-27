@@ -47,9 +47,9 @@ internal static class DatabaseLowering
     }
 
     /// <summary>
-    /// The table of each entity of a module that has one, in the order of the model. An abstract entity is a template: its
-    /// members are in the entities that extend it. A reference reaches the entities of the module and those that it holds
-    /// as reached.
+    /// The table of each entity of a module that has one, in the order of the model, followed by those of its
+    /// collections. An abstract entity is a template: its members are in the entities that extend it. A reference reaches
+    /// the entities of the module and those that it holds as reached.
     /// </summary>
     public static IEnumerable<EntityTable> TablesOf(
         SchemaModel module,
@@ -68,8 +68,8 @@ internal static class DatabaseLowering
     {
         var schema = EntityTables.SchemaOf(module, convention);
 
-        return module
-            .Entities.Where(x => !x.IsTemplate)
+        return CollectionTables
+            .Beside(module.Entities.Where(x => !x.IsTemplate))
             .Select(entity => new EntityTable(
                 entity,
                 TableLowering.BuildCreateTable(

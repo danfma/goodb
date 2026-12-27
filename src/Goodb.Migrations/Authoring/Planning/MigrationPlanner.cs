@@ -73,7 +73,10 @@ internal sealed class MigrationPlanner
             planner._migration.ToString(),
             planner.Unwritten(),
             planner._blockage.UnmovedModules
-        );
+        )
+        {
+            Refused = [.. planner._changed.SelectMany(x => x.Changes.Refused)],
+        };
     }
 
     private HashSet<QualifiedEntityName> Unwritten() =>
@@ -132,6 +135,7 @@ internal sealed class MigrationPlanner
         }
 
         WriteBlocks();
+        WriteUndecided();
         WriteBlocked();
         WriteCompletions();
         WriteKept();
@@ -351,6 +355,9 @@ internal sealed class MigrationPlanner
             .. entity.Members.Select(x =>
                 ChangeLine.Writing(null, DeclarationText.Member(entity.Model, x.Name))
             ),
+            .. entity.Model.Collections.Select(x =>
+                ChangeLine.Writing(null, DeclarationText.Collection(x))
+            ),
         ];
 
     private static bool IsWrittenOnMember(EntityModel model, ConstraintModel constraint) =>
@@ -459,6 +466,17 @@ internal sealed class MigrationPlanner
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Written.Count > 0))
         {
             _migration.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Written);
+        }
+    }
+
+    private void WriteUndecided()
+    {
+        foreach (var (pair, changes) in _changed)
+        {
+            foreach (var comments in changes.Undecided)
+            {
+                _migration.Add(pair.Module, new ChangeLine("todo;", comments));
+            }
         }
     }
 

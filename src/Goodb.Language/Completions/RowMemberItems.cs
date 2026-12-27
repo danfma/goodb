@@ -94,6 +94,9 @@ internal static class RowMemberItems
         return
             types.RowOf(expected.Alias) is { } entity
             && !entity.Model.Requires(expected.Member)
+            && !entity.Model.References.Any(x =>
+                x.Name == expected.Member && x.CollectionTable is not null
+            )
             && Assignable(entity, RowMemberUse.Update, subject).Any(x => x.Label == expected.Member)
             ? UnitItems.Words(["null"])
             : [];
@@ -137,7 +140,12 @@ internal static class RowMemberItems
             .References(entity, subject)
             .Where(x =>
                 entity.Model.References.Any(r =>
-                    r.Name == x.Label && AssignmentTargetValidator.IsSingle(r)
+                    r.Name == x.Label
+                    && (
+                        AssignmentTargetValidator.IsSingle(r)
+                        // A command writes a collection that has a table (048), and no conflict does.
+                        || r.CollectionTable is not null && use != RowMemberUse.ConflictUpdate
+                    )
                 )
             );
 

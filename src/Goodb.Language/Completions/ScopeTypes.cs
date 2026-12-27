@@ -63,15 +63,31 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             return new ReceiverType.OfReadValues(
                 values.ElementType,
                 reference.Kind == ReferenceKind.Map
-            );
+            )
+            {
+                Key = reference.KeyType,
+            };
         }
 
         var target = entities.Target(entity, reference);
 
-        return reference.Kind != ReferenceKind.Ref ? new ReceiverType.OfRows(target)
+        return reference.CollectionTable is not null
+                ? new ReceiverType.OfRows(target)
+                {
+                    Methods = MethodCatalog.OfTable(reference.Kind),
+                    Key = reference.KeyType,
+                    Element = reference.CollectionTable.Struct is null
+                        ? TypeOfMember(target, CollectionTables.Value)
+                        : null,
+                }
+            : reference.Kind != ReferenceKind.Ref
+                ? new ReceiverType.OfRows(target) { Key = reference.KeyType }
             : target is null ? null
             : new ReceiverType.OfRow(target);
     }
+
+    private static string? TypeOfMember(CatalogEntity? entity, string? member) =>
+        entity?.Model.Properties.FirstOrDefault(x => x.Name == member)?.DslType;
 
     private ReceiverType? OfExpression(Expression expression) =>
         expression switch

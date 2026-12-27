@@ -1,0 +1,6 @@
+module app;
+
+entity Position {
+  id: Long @primary;
+  tags: List<String>(table: "position_tags");
+}

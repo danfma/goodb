@@ -31,6 +31,8 @@ internal sealed class EntityAlteration
 
     private ConstraintRemoval Removal => new(_migration, _entity);
 
+    private TableCollectionAlteration Collections => new(_migration, _entity);
+
     /// <summary>Applies the changes, telling <paramref name="log"/> of each one that fits.</summary>
     public static bool Apply(ReplayedMigration migration, AlterEntity statement, StepLog? log)
     {
@@ -94,9 +96,20 @@ internal sealed class EntityAlteration
     private bool Change(MemberChange change) =>
         change switch
         {
+            AlterMember alter when IsOfACollectionTable(alter) => !RefuseKept(change.Location)
+                && Collections.Alter(alter),
+            RenameMember rename when Model.HasTableCollection(rename.From.Name) => !RefuseKept(
+                change.Location
+            ) && Collections.Rename(rename),
+            KeepMember keep when Model.HasTableCollection(keep.Member.Name) => Refuse(
+                change.Location,
+                $"{_entity.Name}.{keep.Member.Name} has a table of its own, which is not kept; write "
+                    + $"'drop {keep.Member.Name};' for the table and its rows to go."
+            ),
             DropMember drop => Drop(drop),
             RemoveConstraintByName removal => Removal.Apply(removal),
             _ when RefuseKept(change.Location) => false,
+            AddMember { Member.Parsed: TableCollectionMember } add => AddCollection(add),
             AddMember add => Add(add),
             AlterMember alter => Alter(alter),
             RestoreMember restore => Restore(restore),
@@ -107,6 +120,14 @@ internal sealed class EntityAlteration
             RemovePolicy removed => Unguard(removed),
             _ => Removal.Apply(change),
         };
+
+    // Whether the member has a table of its own, or is written to have one.
+    private bool IsOfACollectionTable(AlterMember change) =>
+        Model.Has(change.Member.Name)
+        && (
+            change.Member.Parsed is TableCollectionMember
+            || Model.HasTableCollection(change.Member.Name)
+        );
 
     private bool RefuseKept(LocationInfo location)
     {
@@ -120,6 +141,22 @@ internal sealed class EntityAlteration
             $"Entity '{_entity.Name}' is kept since {_entity.KeptSince}: it takes 'drop x;' and "
                 + "'remove constraint \"…\";' alone."
         );
+
+        return true;
+    }
+
+    // A collection with a table of its own brings no column to the table of its owner (048).
+    private bool AddCollection(AddMember change)
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (Model.Has(name) || Database.Column(_entity, name) is not null)
+        {
+            return Refuse(location, $"{_entity.Name} already has '{name}'{History(name)}.");
+        }
+
+        Replace(Model.With(change.Member.Parsed), location);
+        _entity.Traces[name] = _migration.Trace(location, "added");
 
         return true;
     }

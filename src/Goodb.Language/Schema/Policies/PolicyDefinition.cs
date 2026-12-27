@@ -91,6 +91,58 @@ internal static class PolicyDefinition
     }
 
     /// <summary>
+    /// The policies of the table of a collection of a policed entity (048): a row of it is reached where the row of its
+    /// owner is. PostgreSQL asks that under the policies of the owner, so the one of every role says it all. A role
+    /// that the owner has a policy of its own for has one here too (065), by which a session without its values is let
+    /// through, and only where the owner lets it.
+    /// </summary>
+    public static EquatableArray<PolicyDef> OfItems(
+        EntityModel items,
+        TableRef table,
+        ForeignKeyDef owner
+    )
+    {
+        var condition = new OwnerRowExpr(owner.References, table, owner.Columns);
+
+        var general = new PolicyDef(
+            ConstraintNames.Of(table.Name, Suffix),
+            condition,
+            items.OwnerPolicies.Any(x => x.HoldsEverywhere)
+        )
+        {
+            ReadsValues = true,
+        };
+
+        // One for each set of roles, whatever the number of the policies of the owner that are for it.
+        var ofRoles = items
+            .OwnerPolicies.Where(x => x.IsOfRoles)
+            .GroupBy(x => x.Roles)
+            // Sets of other roles may be written the same way, as 'a_b' and 'a, b', and are numbered then.
+            .GroupBy(x => string.Join("_", x.Key), System.StringComparer.Ordinal)
+            .SelectMany(
+                x => x,
+                (written, roles) =>
+                    (
+                        Name: written.Count() == 1
+                            ? written.Key
+                            : $"{written.Key}_{written.ToList().IndexOf(roles) + 1}",
+                        Policies: roles
+                    )
+            )
+            .Select(x => new PolicyDef(
+                ConstraintNames.Of($"{table.Name}_{x.Name}", Suffix),
+                condition,
+                HoldsEverywhere: false
+            )
+            {
+                Roles = x.Policies.Key,
+                ReadsValues = x.Policies.All(Reads),
+            });
+
+        return new EquatableArray<PolicyDef>([general, .. ofRoles]);
+    }
+
+    /// <summary>
     /// The typed condition of one <c>@policy</c>, or <see langword="null"/> after adding to
     /// <paramref name="diagnostics"/> why there is none.
     /// </summary>
