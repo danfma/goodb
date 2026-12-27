@@ -120,6 +120,7 @@
 
 - A request that waits while its document is edited is always answered with `ContentModified`. It could be answered from the
   text of before.
+
 ### Language — indexes, and `on conflict ignore` without a target (063)
 
 - `@index(members…, where:, name:)` on entities, abstract entities, traits and members; `@unique(…, where:)` is a partial
@@ -137,7 +138,7 @@
 ### Grammar — indexes (063)
 
 - Tree-sitter and TextMate highlight `asc`, `desc`, `where:` and `include:` in an annotation, and the `where` of a conflict
-  target. The pins of the Zed extension are not moved yet.
+  target. The Zed extension pins them, as version 0.16.0.
 
 ### Grammar — a list of roles (065)
 
