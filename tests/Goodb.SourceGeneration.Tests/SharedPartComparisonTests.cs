@@ -187,8 +187,8 @@ public sealed class SharedPartComparisonTests
     public async Task A_shared_part_in_the_conflict_key_is_compared_before_the_statement()
     {
         var generated = Generated(
-            "@unique(tenant_id, id) entity A { id: Int @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); }\n"
-                + "mutation m(t: Int, p: Pair, other: Pair) { insert A a { a.id = 1, a.tenant_id = t, a.p = p } "
+            "@unique(tenant_id, id) entity A { id: String @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); }\n"
+                + "mutation m(t: Int, p: Pair, other: Pair) { insert A a { a.id = \"1\", a.tenant_id = t, a.p = p } "
                 + "on conflict (a.tenant_id, a.id) update { a.p = other } }"
         );
 

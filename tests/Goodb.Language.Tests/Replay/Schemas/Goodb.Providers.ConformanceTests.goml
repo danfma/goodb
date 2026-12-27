@@ -1264,3 +1264,44 @@ create @postgres::policy(tenant_id == session::tenant_id)
 @postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"))
 entity Event { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); kind: Int; }
 create entity Journal { id: Int @primary; note: String; }
+
+create module completed_keys;
+create @primary(buffet, id) entity Venue {
+  buffet: Uuid;
+  id: Int;
+}
+create @unique(buffet, venue, name) @unique(buffet, venue, id) entity Shift {
+  id: Int @primary;
+  buffet: Uuid;
+  venue: Venue(buffet: buffet);
+  name: String;
+  note: String;
+}
+create entity Booking {
+  id: Int @primary;
+  buffet: Uuid;
+  venue: Venue(buffet: buffet);
+  shift: Shift(venue: venue);
+}
+create module shared_parts;
+create @unique(tenant, id) entity Student {
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  id: Int @primary;
+  name: String;
+}
+create entity Enrolment {
+  id: Int @primary;
+  tenant: Uuid @postgres::column_type("varchar(36)");
+  student: Student(tenant: tenant)?;
+}
+create module whole_keys;
+create @unique(tenant_id, id) entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  note: String;
+}
+create @unique(tenant_id, code, id) entity Voucher {
+  id: Long @primary;
+  tenant_id: Int?;
+  code: String;
+}
