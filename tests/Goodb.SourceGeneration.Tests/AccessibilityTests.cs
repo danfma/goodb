@@ -135,6 +135,73 @@ public sealed class AccessibilityTests
         await Assert.That(errors.Select(x => x.Id)).Contains("CS0262");
     }
 
+    /// <summary>
+    /// A type of the user that 'into' or '@csharp' names is seen at least as far as what is generated of it. Only an
+    /// 'internal' one in a project of public types is not, which C# says where the generated type shows it.
+    /// </summary>
+    [Test]
+    [Arguments("public", "public", "public", "")]
+    [Arguments("internal", "public", "public", "")]
+    [Arguments("internal", "internal", "internal", "")]
+    [Arguments("public", "internal", "public", "CS0050")]
+    [Arguments("public", "public", "internal", "CS0051,CS0053")]
+    public async Task A_type_of_the_user_is_seen_as_far_as_the_generated_ones(
+        string generated,
+        string record,
+        string value,
+        string expected
+    )
+    {
+        const string schema = """
+            module shop;
+
+            scalar Label extending String @csharp("Domain.Label", converter: "Domain.LabelConverter");
+
+            entity Shelf {
+              id: Int @primary;
+              label: Label;
+            }
+
+            query cards() {
+              from x in Shelf
+              select x { id } into Domain.ShelfCard
+            }
+
+            query labelled(label: Label) {
+              from x in Shelf
+              where x.label == label
+              select x
+            }
+            """;
+
+        var application = $$"""
+            namespace Domain
+            {
+                {{record}} sealed record ShelfCard(int Id);
+
+                {{value}} readonly record struct Label(string Text);
+
+                {{value}} sealed class LabelConverter
+                    : Goodb.Abstractions.Mapping.IDatabaseConverter<Label, string>
+                {
+                    public static string ToDatabase(Label value) => value.Text;
+
+                    public static Label FromDatabase(string value) => new(value);
+                }
+            }
+            """;
+
+        var errors = GeneratedCodeCompilation.Errors(
+            [new TestAdditionalText("schema/app.goql", schema)],
+            application,
+            Properties(generated)
+        );
+
+        var said = string.Join(',', errors.Select(x => x.Id).Distinct().Order());
+
+        await Assert.That(said).IsEqualTo(expected).Because(string.Join('\n', errors));
+    }
+
     [Test]
     public async Task Another_value_is_refused_with_the_two_there_are()
     {

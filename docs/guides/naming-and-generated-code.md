@@ -106,7 +106,12 @@ queries, mutations and groups. Their members stay `public`, which in an `interna
 Another value is the error `ORM495`.
 
 The part of a `partial` type that you write says `internal` or no accessibility; `public partial class User` is then the C#
-error `CS0262`. A type of yours that `into` or `@csharp` names may be `internal`. `goodb migration` works as before.
+error `CS0262`. `goodb migration` works as before.
+
+A type of yours that `into` or `@csharp` names may be `public` or `internal` when the generated types are `internal`. With
+`public` ones it has to be `public`: C# refuses an `internal` one where a generated member shows it (`CS0050`, `CS0051`,
+`CS0053`). A `public` record of yours cannot have a generated type that is `internal` in a member, for the same reason.
+
 Another assembly that used the types needs them `public`, or an `InternalsVisibleTo`.
 
 The property is of each project: a library with a schema and the application that uses it say it for themselves. The Goodb
