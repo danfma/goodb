@@ -490,7 +490,10 @@ internal sealed class EntityAlteration
     private bool IsOfLaterEntity(EntityModel model, string name) =>
         model.References.FirstOrDefault(x => x.Name == name) is { TargetEntity: var written }
         && Database.References.Named(_entity, written) is null
-        && written != Database.References.TargetOf(_entity, name)?.Name
+        && !(
+            Database.References.TargetOf(_entity, name) is { } target
+            && Database.References.Means(_entity, written, target)
+        )
         && Model.References.All(x => x.Name != name || x.TargetEntity != written);
 
     private static bool HasCompositeKey(ReplayedEntity? target) =>

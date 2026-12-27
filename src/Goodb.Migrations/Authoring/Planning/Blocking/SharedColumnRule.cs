@@ -10,7 +10,7 @@ internal static class SharedColumnRule
 {
     public static void Apply(SchemaMatch match, Blockage blockage)
     {
-        foreach (var pair in match.Pairs)
+        foreach (var pair in match.Pairs.Where(x => !x.IsDeclaredWhole))
         {
             foreach (var member in pair.Target.Members)
             {

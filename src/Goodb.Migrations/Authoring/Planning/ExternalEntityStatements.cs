@@ -11,15 +11,12 @@ internal sealed record DeclaredWhole(string Verb, EntityShape Entity);
 
 /// <summary>
 /// What <c>create</c> writes of the entities that are external on either side (049). None of it touches the database,
-/// so nothing of it is held to the rules of a change to a table.
+/// so that only what says which entity is which, and in what order, keeps one from being written.
 /// </summary>
 internal static class ExternalEntityStatements
 {
     private const string External = "external";
     private const string Adopt = "adopt";
-
-    public static bool Concerns(EntityPair pair) =>
-        pair.Source.Model.IsExternal || pair.Target.Model.IsExternal;
 
     /// <summary>
     /// The entities that are declared anew: external ones that are new or changed, and those adopted. One that is blocked
@@ -32,7 +29,7 @@ internal static class ExternalEntityStatements
                 .Select(x => new DeclaredWhole(External, x)),
             .. match
                 .Pairs.Where(x =>
-                    Concerns(x)
+                    x.IsDeclaredWhole
                     && !blockage.Holds(x.QualifiedName)
                     && (x.IsRestored || IsAnotherDeclaration(x))
                 )

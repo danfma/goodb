@@ -46,17 +46,13 @@ internal static class DeclarationRules
         ReplayedEntity entity
     )
     {
-        // Two targets of one name may be in two modules by now, and a schema has one of a name.
-        var targets = database
-            .References.Reached(entity)
-            .Where(x => x != entity && x.Name != entity.Name)
-            .GroupBy(x => x.Name)
-            .Select(x => KeyOnly(x.First().Model, Referring(database, entity)))
-            .ToList();
+        // The entity comes first. Each says its module, as two of them may have one name (049).
+        var placed = database.References.TargetsOf(entity, entity.Model).Entities;
+        var targets = placed.Skip(1).Select(x => KeyOnly(x, placed)).ToList();
 
         return
         [
-            .. ProblemsOf(entity.Model, targets, database.Convention, entity.Module.SessionValues)
+            .. ProblemsOf(placed[0], targets, database.Convention, entity.Module.SessionValues)
                 .Where(x => !IsOfSharedParts(x.Descriptor)),
         ];
     }
@@ -66,9 +62,6 @@ internal static class DeclarationRules
         || rule == DiagnosticDescriptors.UnfitSharedMember
         || rule == DiagnosticDescriptors.SharedPartWithoutUnique
         || rule == DiagnosticDescriptors.NoColumnOfItsOwn;
-
-    private static List<EntityModel> Referring(ReplayedDatabase database, ReplayedEntity entity) =>
-        [entity.Model, .. database.References.Reached(entity).Select(x => x.Model)];
 
     /// <summary>
     /// What is wrong with a value member that is about to be kept, whose column stays with the 'unique' over it and

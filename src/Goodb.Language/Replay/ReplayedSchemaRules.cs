@@ -222,19 +222,15 @@ internal sealed class ReplayedSchemaRules
     // the last statement that touched the entity, or a target that the rule is about, when that one came later.
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
-        var targets = Targets(entity).Where(x => x != entity).ToList();
-        var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
-        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
+        // The entity comes first. Each says its module, as two of them may have one name (049).
+        var placed = _database.References.TargetsOf(entity, entity.Model).Entities;
+        var model = placed[0];
+        var stubs = placed.Skip(1).Select(x => DeclarationRules.KeyOnly(x, placed)).ToList();
         RefuseCalls(migration, entity);
 
         var sessions = entity.Module.SessionValues;
 
-        var problems = DeclarationRules.ProblemsOf(
-            entity.Model,
-            stubs,
-            _database.Convention,
-            sessions
-        );
+        var problems = DeclarationRules.ProblemsOf(model, stubs, _database.Convention, sessions);
 
         if (problems.Count == 0)
         {
@@ -243,25 +239,26 @@ internal sealed class ReplayedSchemaRules
 
         // With a target of which nothing can be said: what stays is about the entity alone.
         var sound = stubs.Select(DeclarationRules.WithAPlainKey).ToList();
-        var own = DeclarationRules.ProblemsOf(entity.Model, sound, _database.Convention, sessions);
+        var own = DeclarationRules.ProblemsOf(model, sound, _database.Convention, sessions);
 
         foreach (var problem in problems)
         {
             var about = IsAmong(problem, own)
                 ? []
-                : targets
+                : stubs
                     .Where(
                         (_, i) =>
                             IsAmong(
                                 problem,
                                 DeclarationRules.ProblemsOf(
-                                    entity.Model,
+                                    model,
                                     [.. sound.Select((x, j) => i == j ? stubs[i] : x)],
                                     _database.Convention,
                                     sessions
                                 )
                             )
                     )
+                    .Select(x => _database.References.Named(entity, $"{x.Module}.{x.Name}")!)
                     .ToList();
 
             migration.Report(problem with { Location = Latest([entity, .. about]) });
@@ -493,10 +490,6 @@ internal sealed class ReplayedSchemaRules
                 .SharingATable([Alone(other), Alone(entity)], _database.Convention)
                 .FirstOrDefault();
     }
-
-    // Those that the entity means, which CheckReferences has found to be in its module.
-    private List<ReplayedEntity> Targets(ReplayedEntity entity) =>
-        [.. _database.References.Reached(entity)];
 
     private static SchemaModel Alone(ReplayedEntity entity) =>
         new(

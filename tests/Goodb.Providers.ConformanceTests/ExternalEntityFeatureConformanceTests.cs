@@ -197,6 +197,7 @@ public sealed class ExternalEntityFeatureConformanceTests
     [Arguments("external")]
     [Arguments("adopt")]
     [Arguments("create")]
+    [Arguments("declare")]
     public async Task A_foreign_key_that_waits_for_an_entity_declared_below_is_made(string word)
     {
         const string module = "create module platform; ";
@@ -213,6 +214,20 @@ public sealed class ExternalEntityFeatureConformanceTests
                 ("base", module + "external " + declared),
                 ("adopted", job + "adopt " + declared),
             ],
+            "declare" =>
+            [
+                (
+                    "base",
+                    module
+                        + job
+                        + "create entity platform.Note { id: Int @primary; } "
+                        + "declare { alter entity platform.Note { add text: String; } } run { "
+                        + "postgres::sql { ALTER TABLE platform.note ADD text text NOT NULL; } "
+                        + "sqlite::sql { ALTER TABLE \"platform.note\" ADD \"text\" TEXT NOT NULL DEFAULT ''; } } "
+                        + "create "
+                        + declared
+                ),
+            ],
             // The key waits across the statement of an entity that has no part in it.
             _ =>
             [
@@ -226,7 +241,7 @@ public sealed class ExternalEntityFeatureConformanceTests
             ],
         };
 
-        var table = word == "create" ? "other" : "operator";
+        var table = word is "create" or "declare" ? "other" : "operator";
 
         await using var postgres = await AppliedDatabase.CreateAsync();
 

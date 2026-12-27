@@ -163,4 +163,65 @@ public sealed class CreateExternalEntityTests
         await Assert.That(Created([text], schema)).DoesNotContain("entity");
         await Assert.That(Created([text], schema)).DoesNotContain("function");
     }
+
+    // It runs nothing, so that what was dropped, or has no key, keeps nothing from being said of the table (049).
+    [Test]
+    [Arguments("keep entity Item; drop entity Person;", "")]
+    [Arguments("keep entity Item;", "entity Person { name: String; }")]
+    public async Task A_kept_entity_that_is_another_projects_now_loses_no_column(
+        string kept,
+        string person
+    )
+    {
+        var before = new[]
+        {
+            Platform
+                + "create module platform; create entity Person { id: Int @primary; name: String; } "
+                + "create entity Item { id: Int @primary; owner: Person?; }",
+            Platform + kept,
+        };
+
+        var text = Created(before, Platform + person + " external entity Item { " + Id + " }");
+
+        await Assert.That(text).Contains("external entity Item {");
+        await Assert.That(text).DoesNotContain("alter entity Item");
+        await Assert.That(text).DoesNotContain("// alter entity Item");
+    }
+
+    [Test]
+    [Arguments("external ")]
+    [Arguments("")]
+    public async Task A_column_of_an_external_entity_is_read_by_another_member(string word)
+    {
+        var first = Created([], Platform + "external entity Operator { " + Id + " name: String; }");
+
+        var second = Created(
+            [first],
+            Platform + word + "entity Operator { " + Id + " title: String @column(\"name\"); }"
+        );
+
+        await Assert.That(second).Contains("title: String @column(\"name\");");
+        await Assert.That(second).DoesNotContain("todo");
+    }
+
+    [Test]
+    public async Task A_constraint_of_an_external_entity_may_have_the_name_of_a_kept_one()
+    {
+        var text = Created(
+            [
+                Platform
+                    + "create module platform; create @unique(name, name: \"by_name\") entity Item { "
+                    + Id
+                    + " name: String; }",
+                Platform + "keep entity Item;",
+            ],
+            Platform
+                + "@unique(name, name: \"by_name\") external entity Operator { "
+                + Id
+                + " name: String; }"
+        );
+
+        await Assert.That(text).Contains("name: String @unique(name: \"by_name\");");
+        await Assert.That(text).DoesNotContain("todo");
+    }
 }

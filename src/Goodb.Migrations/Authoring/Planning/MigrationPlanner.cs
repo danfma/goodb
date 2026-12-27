@@ -24,6 +24,7 @@ internal sealed class MigrationPlanner
     private readonly ExtensionLines _extensions;
     private readonly SchemaMatch _match;
     private readonly Blockage _blockage;
+    private readonly IReadOnlyList<EntityShape> _leaving;
     private readonly KeyRedefinitions _keys;
     private readonly MigrationText _migration = new();
     private readonly DeclareBlock _declare = new();
@@ -42,13 +43,12 @@ internal sealed class MigrationPlanner
         _replayed = replayed;
         _project = project;
         (_match, _blockage) = BlockedEntities.Of(replayed, project);
+        _leaving = KeepOrder.Of(_match, _blockage);
         _keys = KeyRedefinitions.Of(Writable, project);
     }
 
     private IEnumerable<EntityPair> Writable =>
-        _match.Pairs.Where(x =>
-            !_blockage.Holds(x.QualifiedName) && !ExternalEntityStatements.Concerns(x)
-        );
+        _match.Pairs.Where(x => !_blockage.Holds(x.QualifiedName) && !x.IsDeclaredWhole);
 
     private IEnumerable<EntityShape> Created =>
         _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName) && !x.Model.IsExternal);
@@ -79,7 +79,7 @@ internal sealed class MigrationPlanner
     private HashSet<QualifiedEntityName> Unwritten() =>
         [
             .. _blockage.Entities.Keys,
-            .. _match.GoneEntities.Except(Leaving()).Select(x => x.QualifiedName),
+            .. _match.GoneEntities.Except(_leaving).Select(x => x.QualifiedName),
         ];
 
     private void WriteAll()
@@ -285,7 +285,7 @@ internal sealed class MigrationPlanner
     ) =>
         entity
             .Members.Where(x => x.IsReference && isAskedAbout(x.Name))
-            .Select(x => QualifiedEntityName.Meant(entity.Module, x.Type));
+            .Select(x => entity.TargetOf(x));
 
     private void Create(EntityShape entity) =>
         _migration.AddBlock(entity.Module, Head(entity, entity.Name), Members(entity));
@@ -409,9 +409,7 @@ internal sealed class MigrationPlanner
     }
 
     // An external entity is forgotten, and never kept: there is no table of the project to hold on to.
-    private IReadOnlyList<EntityShape> Kept() => [.. Leaving().Where(x => !x.Model.IsExternal)];
-
-    private IReadOnlyList<EntityShape> Leaving() => KeepOrder.Of(_match, _blockage);
+    private IReadOnlyList<EntityShape> Kept() => [.. _leaving.Where(x => !x.Model.IsExternal)];
 
     private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
 
@@ -465,9 +463,7 @@ internal sealed class MigrationPlanner
             _migration.Add(line);
         }
 
-        var leaving = Leaving();
-
-        foreach (var entity in leaving.Where(x => x.Model.IsExternal || !IsReferrerOfRedefined(x)))
+        foreach (var entity in _leaving.Where(x => x.Model.IsExternal || !IsReferrerOfRedefined(x)))
         {
             _migration.Add(
                 entity.Module,
@@ -477,7 +473,7 @@ internal sealed class MigrationPlanner
 
         foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
         {
-            if (module.Entities.All(leaving.Contains))
+            if (module.Entities.All(_leaving.Contains))
             {
                 _migration.Add(
                     new ChangeLine(

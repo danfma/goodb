@@ -26,11 +26,10 @@ internal sealed class KeyRedefinitions
         new(project, [.. writable.Where(x => x.HasAnotherKey).Select(x => x.QualifiedName)]);
 
     /// <summary>Whether what refers to the entity depends on a <c>declare</c>.</summary>
-    public bool Has(string module, string entity) =>
-        _entities.Contains(QualifiedEntityName.Meant(module, entity));
+    private bool Has(QualifiedEntityName entity) => _entities.Contains(entity);
 
     public bool IsReferredBy(EntityShape entity) =>
-        entity.Members.Any(x => x.IsReference && Has(entity.Module, x.Type));
+        entity.Members.Any(x => x.IsReference && Has(entity.TargetOf(x)));
 
     /// <summary>
     /// The new entities that wait for the <c>declare</c>: those that refer to an entity of it, and those that refer to one
@@ -50,11 +49,7 @@ internal sealed class KeyRedefinitions
         bool IsNextToWait(EntityShape entity) =>
             !waiting.Contains(entity.QualifiedName)
             && entity.Members.Any(x =>
-                x.IsReference
-                && (
-                    Has(entity.Module, x.Type)
-                    || waiting.Contains(QualifiedEntityName.Meant(entity.Module, x.Type))
-                )
+                x.IsReference && (Has(entity.TargetOf(x)) || waiting.Contains(entity.TargetOf(x)))
             );
     }
 
@@ -88,7 +83,7 @@ internal sealed class KeyRedefinitions
 
         // A reference takes the type of the key of its target, so it is restated beside the change of the key.
         declared.UnionWith(
-            pair.Source.Members.Where(x => x.IsReference && Has(pair.Module, x.Type))
+            pair.Source.Members.Where(x => x.IsReference && Has(pair.Source.TargetOf(x)))
                 .Select(x => x.Name)
         );
 

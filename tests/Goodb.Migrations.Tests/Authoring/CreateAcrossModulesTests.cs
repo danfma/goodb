@@ -67,6 +67,7 @@ public sealed class CreateAcrossModulesTests(string of)
             "module m; entity Item { id: Int @primary; other: String? @column(\"old\"); }"
         );
 
+        await Assert.That(text).Contains("rename old to other;");
         await Assert.That(text).DoesNotContain("\nkeep entity Person;");
     }
 
@@ -137,5 +138,65 @@ public sealed class CreateAcrossModulesTests(string of)
 
         await Assert.That(text).Contains("restore owner: Person?;");
         await Assert.That(text).Contains("todo;");
+    }
+
+    // A migration may write the module of the entity itself, and that is no other target.
+    [Test]
+    public async Task A_kept_entity_comes_back_whichever_way_its_reference_was_written()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Person { id: Int @primary; } "
+                    + "create entity Item { id: Int @primary; owner: m.Person?; }",
+                "module m; keep entity Item;",
+            ],
+            $"module {of}; entity Person {{ id: Uuid @primary; }}",
+            "module m; entity Person { id: Int @primary; } entity Item { id: Int @primary; owner: Person?; }"
+        );
+
+        await Assert.That(text).Contains("restore entity Item;");
+        await Assert.That(text).DoesNotContain("declare");
+        await Assert.That(text).DoesNotContain("todo");
+    }
+
+    // What an entity of another module reads is a value of that module.
+    [Test]
+    public async Task A_session_value_is_read_in_its_own_module_alone()
+    {
+        const string read =
+            "@postgres::policy(tenant == session::tenant) entity Item { id: Int @primary; tenant: Int; }";
+
+        var before = Created(
+            [],
+            $"module {of}; session tenant: Int; entity Person {{ id: Int @primary; }}",
+            $"module m; session tenant: Int; {read}"
+        );
+
+        var text = Created(
+            [before],
+            $"module {of}; session tenant: Long; entity Person {{ id: Int @primary; }}",
+            $"module m; session tenant: Int; {read}"
+        );
+
+        await Assert.That(text).Contains("\nalter session tenant: Long;");
+    }
+
+    [Test]
+    public async Task A_function_is_called_in_its_own_module_alone()
+    {
+        const string called = "entity Item { id: Int @primary; code: String @default(next()); }";
+
+        var text = Created(
+            [
+                $"create module {of}; create function next(): String = \"next\"; "
+                    + "create entity Person { id: Int @primary; } "
+                    + "create module m; create function next(): String = \"next\"; create "
+                    + called,
+            ],
+            $"module {of}; function next(): Int = \"next\"; entity Person {{ id: Int @primary; }}",
+            $"module m; function next(): String = \"next\"; {called}"
+        );
+
+        await Assert.That(text).Contains("\nalter function next(): Int = \"next\";");
     }
 }

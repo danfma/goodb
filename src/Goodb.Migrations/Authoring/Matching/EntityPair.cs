@@ -25,6 +25,12 @@ internal sealed record EntityPair(
 
     public bool IsRestored => Kept is not null;
 
+    /// <summary>
+    /// Whether the entity is external on either side (049): one statement declares it whole and touches no column, so
+    /// that the rules of a change to its members ask nothing of it.
+    /// </summary>
+    public bool IsDeclaredWhole => Source.Model.IsExternal || Target.Model.IsExternal;
+
     /// <summary>Whether what refers to the entity cannot stay as it is: other members, or a key that no
     /// <c>alter</c> gives.</summary>
     public bool HasAnotherKey =>

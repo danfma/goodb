@@ -9,7 +9,8 @@ namespace Goodb.Migrations.Authoring.Planning.Blocking;
 
 /// <summary>
 /// A kept table and a kept column hold the names of their keys and 'unique's in their database schema, which nothing
-/// else of the schema may then take. The names of the checks of a table matter in that table alone.
+/// else of the schema may then take. The names of the checks of a table matter in that table alone, and those of an
+/// external table are of another project (049).
 /// </summary>
 internal static class HeldNameRule
 {
@@ -19,7 +20,7 @@ internal static class HeldNameRule
 
         var free = match
             .NewEntities.Concat(match.Pairs.Select(x => x.Target))
-            .Where(x => !blockage.Holds(x.QualifiedName))
+            .Where(x => !x.Model.IsExternal && !blockage.Holds(x.QualifiedName))
             .ToList();
 
         foreach (var entity in free)
@@ -60,16 +61,17 @@ internal static class HeldNameRule
     }
 
     private static IEnumerable<HeldName> OfKeptTables(IEnumerable<EntityShape> left) =>
-        left.SelectMany(entity =>
-            entity
-                .Constraints.Where(IsIndex)
-                .Select(x => new HeldName(
-                    entity.Table.Schema!,
-                    entity.QualifiedName,
-                    Member: null,
-                    x.DatabaseName
-                ))
-        );
+        left.Where(x => !x.Model.IsExternal)
+            .SelectMany(entity =>
+                entity
+                    .Constraints.Where(IsIndex)
+                    .Select(x => new HeldName(
+                        entity.Table.Schema!,
+                        entity.QualifiedName,
+                        Member: null,
+                        x.DatabaseName
+                    ))
+            );
 
     // A column that comes back in this migration gives its name up.
     private static IEnumerable<HeldName> OfKeptColumns(
@@ -102,7 +104,7 @@ internal static class HeldNameRule
     // Those of a blocked entity are among all of its names, below.
     private static IEnumerable<HeldName> OfLeavingMembers(SchemaMatch match, Blockage blockage) =>
         match
-            .Pairs.Where(x => !blockage.Holds(x.QualifiedName))
+            .Pairs.Where(x => !x.Source.Model.IsExternal && !blockage.Holds(x.QualifiedName))
             .SelectMany(pair =>
                 pair.Difference.GoneMembers.SelectMany(member =>
                     pair.Source.ConstraintsOf(member.Name)
@@ -119,7 +121,7 @@ internal static class HeldNameRule
     // A blocked entity stays as it is, live or kept, with its names.
     private static IEnumerable<HeldName> OfBlockedEntities(SchemaMatch match, Blockage blockage) =>
         match
-            .Pairs.Where(x => blockage.Holds(x.QualifiedName))
+            .Pairs.Where(x => !x.Source.Model.IsExternal && blockage.Holds(x.QualifiedName))
             .SelectMany(pair =>
                 pair.Source.Constraints.Where(IsIndex)
                     .SelectMany(x =>

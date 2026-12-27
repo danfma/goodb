@@ -12,7 +12,7 @@ internal static class KeylessTargetRule
 {
     public static void Apply(SchemaMatch match, ReplayedSchema replayed, Blockage blockage)
     {
-        foreach (var pair in match.Pairs.Where(x => x.IsRestored))
+        foreach (var pair in match.Pairs.Where(x => x.IsRestored && !x.IsDeclaredWhole))
         {
             var keyless = pair.Kept!.References.Where(x =>
                 x.Target is { Entity: { } target }

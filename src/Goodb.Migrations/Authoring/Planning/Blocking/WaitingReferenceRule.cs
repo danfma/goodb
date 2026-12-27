@@ -69,8 +69,8 @@ internal static class WaitingReferenceRule
             .Members.FirstOrDefault(x =>
                 x.IsReference
                 && source?.Member(x.Name)?.Type != x.Type
-                && blockage.Holds(QualifiedEntityName.Meant(entity.Module, x.Type))
-                && waitedFor.Contains(QualifiedEntityName.Meant(entity.Module, x.Type))
+                && blockage.Holds(entity.TargetOf(x))
+                && waitedFor.Contains(entity.TargetOf(x))
             )
             ?.Type;
 }

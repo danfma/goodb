@@ -68,7 +68,7 @@ internal sealed class MigrationTranslation
             if (units[i].IsRun)
             {
                 PutOff(migration);
-                Run(migration, units[i]);
+                Run(migration, units[i], TablesAfter(units, i));
             }
             else if (units[i].Statement is ExtensionStatement extension)
             {
@@ -187,7 +187,7 @@ internal sealed class MigrationTranslation
         _tables = after;
     }
 
-    private void Run(Translating migration, ReplayUnit unit)
+    private void Run(Translating migration, ReplayUnit unit, IReadOnlyList<PhysicalTable> after)
     {
         switch (unit.Steps[0])
         {
@@ -203,7 +203,7 @@ internal sealed class MigrationTranslation
                 migration.Add(sql, _tables);
                 break;
             case { Statement: Declare declare }:
-                Declared(migration, unit, declare);
+                Declared(migration, unit, declare, after);
                 break;
             case { Statement: Todo }:
                 break;
@@ -212,7 +212,12 @@ internal sealed class MigrationTranslation
         }
     }
 
-    private void Declared(Translating migration, ReplayUnit unit, Declare declare)
+    private void Declared(
+        Translating migration,
+        ReplayUnit unit,
+        Declare declare,
+        IReadOnlyList<PhysicalTable> after
+    )
     {
         var blocks = declare.Run.OfType<SqlBlock>().ToList();
 
@@ -220,8 +225,6 @@ internal sealed class MigrationTranslation
         {
             migration.Refuse(unit, $"'declare' has nothing to run on {_database.DialectName}");
         }
-
-        var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
 
         if (DeclaredGuards.ChangesGuards(_tables, after))
         {

@@ -52,15 +52,14 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
 
     /// <summary>Whether a default of the module, live or kept, calls the function (066).</summary>
     public bool Calls(string module, string function) =>
-        DeclaredIn(module)
+        OwnOf(module)
             .SelectMany(x => x.Properties)
             .Select(x => x.Default)
             .Concat(state.Columns.Where(x => x.Module == module).Select(x => x.Default))
             .Any(x => x?.Function == function);
 
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
-    public bool Reads(string module, string session) =>
-        DeclaredIn(module).Any(x => x.Reads(session));
+    public bool Reads(string module, string session) => OwnOf(module).Any(x => x.Reads(session));
 
     /// <summary>The columns of members that were kept, one by one, in an entity.</summary>
     public IReadOnlyList<KeptColumn> KeptColumnsOf(string module, string entity) =>
@@ -72,10 +71,10 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     /// </summary>
     public EntityShape ShapeOf(KeptEntity kept, string moduleSchema)
     {
-        var declared = Keyed(DeclaredIn(kept.Module), kept);
+        var declared = Keyed(ReachedFrom(kept.Module), kept);
 
         return EntityShapes.Of(
-            WithoutGone(kept),
+            Placed(kept),
             kept.Module,
             moduleSchema,
             ReferenceTargets.Of(declared),
@@ -95,20 +94,20 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         [
             .. declared.Select(target =>
                 !CanBeHeld(target, targets)
-                && kept.References.FirstOrDefault(x => IsOf(x, target)) is { } column
+                && kept.References.FirstOrDefault(x =>
+                    x.Target?.Entity == QualifiedEntityName.From(target.Module!, target.Name)
+                )
+                    is { } column
                     ? KeptKeys.WithKeyOf(target, column)
                     : target
             ),
         ];
     }
 
-    private static bool IsOf(KeptColumn reference, EntityModel target) =>
-        reference.Target?.HasNameOf(QualifiedEntityName.From(target.Module!, target.Name)) == true;
-
     /// <summary>Whether an entity of the module has a key that a reference to it can hold.</summary>
     public bool HasKey(string module, string entity)
     {
-        var targets = ReferenceTargets.Of(DeclaredIn(module));
+        var targets = ReferenceTargets.Of(ReachedFrom(module));
 
         return targets.Entities.FirstOrDefault(x => x.Name == entity && x.Module == module)
                 is { } target
@@ -118,20 +117,50 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     private bool CanBeHeld(EntityModel target, ReferenceTargets targets) =>
         targets.KeyOf(target, convention).Problem == KeyProblem.None;
 
-    // The live entities of the module first: a kept one of a name stays behind a live one. Then those of the other
-    // modules, which a reference may reach.
-    private IReadOnlyList<EntityModel> DeclaredIn(string module) =>
+    // Those of the module first, and then those of the others, which a reference may reach (049).
+    private IReadOnlyList<EntityModel> ReachedFrom(string module) =>
         [
-            .. _linked.Where(x => x.ModuleName == module).SelectMany(x => x.Entities),
-            .. state.Entities.Where(x => x.Module == module).Select(x => Placed(x)),
-            .. _linked.Where(x => x.ModuleName != module).SelectMany(x => x.Entities),
-            .. state.Entities.Where(x => x.Module != module).Select(x => Placed(x)),
+            .. OwnOf(module),
+            .. _linked
+                .Select(x => x.ModuleName)
+                .Concat(state.Entities.Select(x => x.Module))
+                .Distinct()
+                .Where(x => x != module)
+                .SelectMany(OwnOf),
         ];
 
-    private static EntityModel Placed(KeptEntity kept) =>
-        WithoutGone(kept) with
+    // The live entities first: a kept one of a name stays behind a live one.
+    private IEnumerable<EntityModel> OwnOf(string module) =>
+        _linked
+            .Where(x => x.ModuleName == module)
+            .SelectMany(x => x.Entities)
+            .Concat(state.Entities.Where(x => x.Module == module).Select(Placed));
+
+    // A kept entity with where it is and where each of its targets is, as the linker has it for a live one. What a
+    // reference refers to is what its column says, by the name that the entity has now.
+    private static EntityModel Placed(KeptEntity kept)
+    {
+        var entity = WithoutGone(kept);
+        var targets = kept.References.ToDictionary(x => x.Member, x => x.Target!.Entity);
+
+        return entity with
         {
             Module = kept.Module,
+            References = new EquatableArray<ReferenceModel>([
+                .. entity.References.Select(x =>
+                    targets.TryGetValue(x.Name, out var written) && written is not null
+                        ? To(QualifiedEntityName.Parse(written), x)
+                        : x
+                ),
+            ]),
+        };
+    }
+
+    private static ReferenceModel To(QualifiedEntityName target, ReferenceModel reference) =>
+        reference with
+        {
+            TargetEntity = target.Entity,
+            TargetModule = target.Module,
         };
 
     /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>

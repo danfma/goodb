@@ -163,4 +163,23 @@ public sealed class NarrowingTests
     {
         await Assert.That(Replayed.Said(Hall, "module hall;" + migration)).IsEqualTo("");
     }
+
+    // 049: the entity that comes later has the name of the one referred to, and is another.
+    [Test]
+    public async Task A_member_is_not_held_by_the_key_of_a_later_entity_with_the_name_of_its_target()
+    {
+        const string before =
+            "create module other; create entity Late { id: Int @primary; } "
+            + "create module hall; create entity Ticket { id: Int @primary; seat: other.Late; }";
+
+        const string change =
+            "module hall; alter entity Ticket { alter seat: Late; } "
+            + "create @primary(a, b) entity Late { a: Int; b: Int; }";
+
+        await Assert
+            .That(Replayed.Said(before, change))
+            .Contains(
+                "Ticket.seat would be held by other columns than it is; write it with 'declare'."
+            );
+    }
 }

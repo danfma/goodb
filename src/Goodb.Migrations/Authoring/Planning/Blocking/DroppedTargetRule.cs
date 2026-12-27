@@ -8,7 +8,7 @@ internal static class DroppedTargetRule
 {
     public static void Apply(SchemaMatch match, Blockage blockage)
     {
-        foreach (var pair in match.Pairs)
+        foreach (var pair in match.Pairs.Where(x => !x.IsDeclaredWhole))
         {
             var dropped = (pair.Kept?.References ?? [])
                 .Concat(

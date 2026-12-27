@@ -536,4 +536,19 @@ public sealed class KeepRestoreDropTests
                 "ORM236 0003(1,31): 'Purchase' would have the table of the kept entity 'Order'."
             );
     }
+
+    // 049: a target with the name of the entity, in another module, is not the entity itself.
+    [Test]
+    [Arguments("entity Person { name: String; parent: b.Person; }")]
+    [Arguments("@primary(id, parent) entity Person { id: Int; parent: b.Person; }")]
+    public async Task An_entity_that_refers_to_another_of_its_name_is_kept(string person)
+    {
+        var said = Replayed.Said(
+            "create module b; create entity Person { id: Int @primary; } create module a; create "
+                + person,
+            "module a; keep entity Person;"
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
 }
