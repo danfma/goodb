@@ -2936,8 +2936,24 @@ internal sealed partial class UnitParser
         // The name of a record, which the rules of the unit give its C# record (048).
         var isRecord = clrType.Length == 0 && _moduleNames.Records.Contains(dslType);
 
+        var isEntity = !isRecord && clrType.Length == 0 && _moduleNames.Entities.Contains(dslType);
+
+        // A list parameter holds only values.
+        if (isEntity && isList)
+        {
+            Report(
+                typeLocation,
+                DiagnosticDescriptors.ListParameterOfEntity,
+                name,
+                dslType,
+                written is null || written == dslType ? string.Empty : $", written '{written}'"
+            );
+
+            return new QueryParameter(name, dslType, string.Empty, isOptional, isList);
+        }
+
         // The name of an entity, which the rules of the unit look for.
-        if (isRecord || (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType)))
+        if (isRecord || isEntity)
         {
             return new QueryParameter(name, dslType, clrType, isOptional, isList)
             {

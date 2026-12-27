@@ -99,6 +99,64 @@ public sealed class EntityParameterTests
         await Assert.That(told[0]).StartsWith("ORM001").And.Contains("unknown parameter type");
     }
 
+    [Test]
+    [Arguments("query q(xs: List<Visit>) { from v in Visit select v }", "'Visit';")]
+    [Arguments("query q(xs: List<Venue>) { from v in Venue select v }", "'Venue';")]
+    [Arguments("mutation m(xs: List<Visit>) { delete Visit v where v.id == 1 }", "'Visit';")]
+    [Arguments("query q(xs: List<Visit>?) { from v in Visit select v }", "'Visit';")]
+    [Arguments(
+        "alias V = Visit; query q(xs: List<V>) { from v in Visit select v }",
+        "'Visit', written 'V';"
+    )]
+    [Arguments(
+        "alias Vs = List<Visit>; query q(xs: Vs) { from v in Visit select v }",
+        "'Visit', written 'Vs';"
+    )]
+    public async Task A_list_parameter_of_an_entity_says_it_is_an_entity_and_what_may_stand_there(
+        string unit,
+        string named
+    )
+    {
+        var told = Told(A + "\n" + unit);
+
+        await Assert.That(told.Count).IsEqualTo(1);
+
+        await Assert
+            .That(told[0])
+            .StartsWith("ORM555 Parameter 'xs'")
+            .And.Contains($"list of the entity {named}")
+            .And.Contains("value types and scalars, or records in a mutation");
+    }
+
+    [Test]
+    [Arguments("query q(xs: List<a.Visit>) { from v in a.Visit select v }", "a.Visit")]
+    [Arguments("query q(xs: List<Venue>) { from v in a.Venue select v }", "Venue")]
+    public async Task A_list_parameter_of_an_entity_from_another_module_is_refused_as_an_entity(
+        string unit,
+        string entity
+    )
+    {
+        var told = Told(A, B, "module c; " + unit);
+
+        await Assert.That(told.Count).IsEqualTo(1);
+
+        await Assert
+            .That(told[0])
+            .StartsWith("ORM555 Parameter 'xs'")
+            .And.Contains($"list of the entity '{entity}'");
+    }
+
+    [Test]
+    [Arguments("Nope")]
+    [Arguments("nowhere.Venue")]
+    public async Task A_list_parameter_of_an_unknown_name_stays_unknown(string type)
+    {
+        var told = Told(A, $"module c; query q(xs: List<{type}>) {{ from v in a.Venue select v }}");
+
+        await Assert.That(told.Count).IsGreaterThanOrEqualTo(1);
+        await Assert.That(told[0]).StartsWith("ORM001").And.Contains("unknown parameter type");
+    }
+
     private static IReadOnlyList<string> Told(params string[] files) =>
         [
             .. GeneratorTestHarness

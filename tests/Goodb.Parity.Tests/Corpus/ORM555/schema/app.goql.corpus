@@ -1,0 +1,10 @@
+module app;
+
+entity Visit {
+  id: Long @primary;
+}
+
+query find(visits: List<Visit>) {
+  from v in Visit
+  select v
+}

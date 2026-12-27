@@ -2677,6 +2677,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A <c>List</c> parameter whose element is an entity: a list parameter holds only values.</summary>
+    public static readonly DiagnosticDescriptor ListParameterOfEntity = new(
+        id: "ORM555",
+        title: "List parameter of an entity",
+        messageFormat: "Parameter '{0}' is a list of the entity '{1}'{2}; a 'List' parameter holds only value types and scalars, or records in a mutation",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

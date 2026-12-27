@@ -184,6 +184,10 @@
 - Completion offers the functions of other modules in `@default(`, and the traits and abstract entities of other files after
   `extending` and `extending platform.`.
 
+### Language — a list of entities as a parameter
+
+- `List<Visit>`, where `Visit` is an entity, is `ORM555`, which says what a list takes; it was `ORM001`, an unknown type.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.
