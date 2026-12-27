@@ -50,7 +50,10 @@ public static class GoodbSqlite
     /// </summary>
     /// <param name="connection">The open connection.</param>
     /// <param name="transaction">Its transaction, or <see langword="null"/>.</param>
-    /// <param name="options">The options.</param>
+    /// <param name="options">
+    /// What is logged. <see cref="SqliteOptions.ConfigureConnection"/> is of the connections that Goodb opens, and is not
+    /// run on this one.
+    /// </param>
     /// <returns>A session.</returns>
     public static ISession CreateSession(
         SqliteConnection connection,
