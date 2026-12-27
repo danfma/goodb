@@ -669,7 +669,9 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return (
             new NamedResultType(property.ClrType, property.IsNullable),
             columns.Read(
-                ColumnOf(owner, property),
+                owner.Key is { } key
+                    ? HeldColumnOf(key, owner.Alias, property)
+                    : ColumnOf(owner, property),
                 property,
                 PresenceIn(owner, property.IsNullable)
             )
@@ -776,34 +778,55 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             );
         }
 
-        var isAbsent = readsRowAlone
-            ? IsAbsentInRow(held, child.Alias, columns)
-            : IsAbsentAsRow(target, child.Alias, columns);
+        var absences = readsRowAlone
+            ? AbsencesInRow(held, child.Alias, columns)
+            : [IsAbsentAsRow(target, child.Alias, columns)];
 
         var construct = Construct(type, node.Children, child, columns, joins, node.Into);
 
         return (
             new NamedResultType(typeName, IsNullable: true),
-            new PresentValue(isAbsent, construct)
+            absences
+                .Reverse()
+                .Aggregate(
+                    (ResultValue)construct,
+                    (value, isAbsent) => new PresentValue(isAbsent, value)
+                )
         );
     }
 
     // The columns of the key that a reference points at, in the row of its owner or in the one that holds the owner's.
     private RowHeldKey HeldBy(Owner owner, ReferenceModel reference) =>
-        owner.Key?.Under(reference.Name)
-        ?? new RowHeldKey(owner.Entity, Entities.ColumnsOf(owner.Entity, reference, Convention));
+        owner.Key?.Under(reference.Name) ?? HeldBy(owner.Entity, reference);
 
-    // A reference that is not there has no value in a column of its own.
-    private static ResultValue IsAbsentInRow(RowHeldKey held, string alias, IShapeColumns columns)
+    private RowHeldKey HeldBy(CatalogEntity row, ReferenceModel reference)
     {
-        var own = held.Columns.Own()[0];
+        var columns = Entities.ColumnsOf(row, reference, Convention);
 
-        return columns.IsAbsent(
-            new ColumnExpr(alias, own.Column, own.Stored),
-            own.Stored.Value,
-            EntityKeyProperties.ClrType(own.DslType)
-        );
+        return new RowHeldKey(row, columns)
+        {
+            Guard = reference.IsRequired ? null : columns.Own()[0],
+        };
     }
+
+    // A reference that is not there has no value in the columns of its own. One that has a value in some of them points
+    // at no row, which only a table without the check of the reference holds (027).
+    private static IReadOnlyList<ResultValue> AbsencesInRow(
+        RowHeldKey held,
+        string alias,
+        IShapeColumns columns
+    ) =>
+        [
+            .. held
+                .Columns.Own()
+                .Select(x =>
+                    columns.IsAbsent(
+                        new ColumnExpr(alias, x.Column, x.Stored),
+                        x.Stored.Value,
+                        EntityKeyProperties.ClrType(x.DslType)
+                    )
+                ),
+        ];
 
     // A row that is not there has no first column of its key.
     private ResultValue IsAbsentAsRow(CatalogEntity target, string alias, IShapeColumns columns)
@@ -999,16 +1022,19 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return collection.Storage is null ? member : member.OfItsBase();
     }
 
-    private ColumnExpr ColumnOf(Owner owner, PropertyModel property)
+    private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
+        Entities.ColumnOf(owner.Entity, property, owner.Alias, Convention);
+
+    // A shared column holds a value whether the reference is there or not. It is selected as NULL without it, so that two
+    // rows without the reference are one row of a distinct result.
+    private SqlExpr HeldColumnOf(RowHeldKey key, string alias, PropertyModel property)
     {
-        if (owner.Key is not { } key)
-        {
-            return Entities.ColumnOf(owner.Entity, property, owner.Alias, Convention);
-        }
-
         var held = key.Of(property);
+        var column = Entities.ColumnOf(key.Row, held.Column, held.Stored, alias, Convention);
 
-        return Entities.ColumnOf(key.Row, held.Column, held.Stored, owner.Alias, Convention);
+        return held.IsShared && key.Guard is { } guard
+            ? new GuardedExpr(new ColumnExpr(alias, guard.Column, guard.Stored), column)
+            : column;
     }
 
     /// <summary>What a node builds: the record named after its place, or the type of its <c>into</c>.</summary>

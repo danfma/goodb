@@ -36,6 +36,54 @@ entity Tin {
   shelf: Shelf(buffet: buffet)?;
 }
 
+# A part of its key is a reference that shares the buffet with it.
+@primary(buffet, shelf)
+entity Slot {
+  buffet: Buffet;
+  shelf: Shelf(buffet: buffet);
+  note: String;
+}
+
+entity Pin {
+  id: Int @primary;
+  slot: Slot;
+}
+
+mutation pantry_add_slot(buffet: Int, shelf: Shelf, note: String) {
+  insert Slot s { s.buffet = buffet, s.shelf = shelf, s.note = note }
+}
+
+mutation pantry_add_pin(id: Int, slot: Slot) {
+  insert Pin p { p.id = id, p.slot = slot }
+}
+
+query pantry_pins() {
+  from p in Pin
+  order by p.id
+  select { id = p.id, number = p.slot.shelf.number }
+}
+
+mutation pantry_remove_pins(number: Int) {
+  delete Pin p where p.slot.shelf.number == number
+}
+
+query pantry_buffets_of_lines() {
+  from l in Line
+  order by l.buffet.id descending
+  select distinct l { buffet: { id, name } }
+}
+
+query pantry_shelves_of_jars() {
+  from j in Jar
+  order by j.shelf.number descending, j.shelf.buffet.id
+  select distinct j { shelf: { number, label, buffet: { id } } }
+}
+
+query pantry_shelves_of_tins() {
+  from t in Tin
+  select distinct t { shelf: { number, buffet: { id } } }
+}
+
 mutation pantry_add_tin(id: Int, buffet: Int, shelf: Shelf?) {
   insert Tin t { t.id = id, t.buffet = buffet, t.shelf = shelf }
 }

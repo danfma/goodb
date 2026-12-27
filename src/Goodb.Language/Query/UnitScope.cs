@@ -489,7 +489,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     // Whether the columns under a path are all that it stands for: a part of a key that is a reference shares some of
-    // its columns with the members of that key, and is read through a join then.
+    // its columns with the members of that key, and is read through a join then. A value of that part is one column.
     private bool HoldsWhole(CatalogEntity target, List<string> path, List<ReferenceColumn> under)
     {
         var entity = target;
@@ -505,8 +505,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
             if (reference.Shared.Count > 0)
             {
-                return under.Count
-                    == unit.Entities.ColumnsOf(entity, reference, unit.Convention).Count;
+                return under.Any(x => x.Path.Count == path.Count)
+                    || under.Count
+                        == unit.Entities.ColumnsOf(entity, reference, unit.Convention).Count;
             }
 
             if (unit.Entities.Target(entity, reference) is not { } next)
@@ -1434,7 +1435,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 RequireListed(member, coalesce.Right);
                 break;
             case LiteralExpression literal
-                when ListedValues.Refusal(member, literal.Text) is { } refusal:
+                when ListedValues.Refusal(member, literal.Text) is { } refusal
+                    && !unit.Entities.IsOfAnExternalEntity(member):
                 var isText = literal.Kind == LiteralKind.Text;
 
                 Report(

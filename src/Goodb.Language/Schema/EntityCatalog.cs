@@ -83,6 +83,9 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>The functions of every module (042).</summary>
     public ProjectFunctions Functions => project.Functions;
 
+    /// <summary>Whether the table that holds the member may lack the constraints that the member declares (049).</summary>
+    public bool IsOfAnExternalEntity(PropertyModel member) => project.IsOfAnExternalEntity(member);
+
     public SessionValueAccess? SessionValue(string module, string name) =>
         project.SessionValue(module, name);
 

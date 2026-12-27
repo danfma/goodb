@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Goodb.SourceGeneration.Query;
+namespace Goodb.SourceGeneration.Names;
 
 /// <summary>Finds the name that a misspelled one most likely stands for.</summary>
 internal static class ClosestName

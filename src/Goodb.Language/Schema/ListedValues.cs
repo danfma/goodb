@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Query;
 
 namespace Goodb.SourceGeneration.Schema;
 

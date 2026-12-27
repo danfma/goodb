@@ -68,7 +68,7 @@ public sealed class RolePolicyConformanceTests
         await Assert.That(await held.GetAsync<Message>(101)).IsNull();
     }
 
-    // The key of a reference is in the row, so the policy of its target is not met (124).
+    // The key of a reference is in the row, so the policy of its target is not met (009 FR-013c).
     [Test]
     public async Task The_dispatcher_reads_the_key_of_a_tenant_whose_entity_it_may_not_read()
     {

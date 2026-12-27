@@ -159,6 +159,16 @@ internal sealed class ProjectEntities
         return written.Module is null && byModule.Count == 1 ? byModule.Values.First() : null;
     }
 
+    /// <summary>
+    /// Whether an external entity (049) declares the member, itself or through a template that others may extend too.
+    /// </summary>
+    public bool IsOfAnExternalEntity(PropertyModel member) =>
+        _tables
+            .Values.SelectMany(x => x.Values)
+            .Where(x => x.Model.IsExternal)
+            .SelectMany(x => x.Model.Properties)
+            .Any(x => x.Name == member.Name && x.NameLocation == member.NameLocation);
+
     /// <summary>The entities with a table that the module can name: those that each name means to it.</summary>
     public IEnumerable<ProjectEntity> VisibleFrom(string module) =>
         _tables.Keys.Select(x => Meant(x, module)).OfType<ProjectEntity>();

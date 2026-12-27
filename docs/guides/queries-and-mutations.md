@@ -162,6 +162,9 @@ a key of one member or of several. An optional reference that is not there reads
 The target is joined when something else is read from it: another member, a collection, or a shape that names either. The
 join is of the whole row, so a shape such as `owner: { id, name }` reads its `id` from the joined row too.
 
+One value is read through the join all the same: where a part of the key is itself a reference that shares a column with
+another part, the member that it shares (`p.slot.shelf.buffet.id`, for which `p.slot.buffet.id` joins nothing).
+
 What is read from the row is what the row holds, whether or not its target can be read. Where a join would leave a row out,
 reading the key alone keeps it:
 

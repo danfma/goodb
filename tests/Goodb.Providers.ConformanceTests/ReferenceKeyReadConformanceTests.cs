@@ -111,6 +111,93 @@ public sealed class ReferenceKeyReadConformanceTests
         );
     }
 
+    [Test]
+    public async Task A_distinct_result_is_ordered_by_the_key_that_it_selects()
+    {
+        await Expect(
+            async session =>
+                [
+                    .. (await session.PantryBuffetsOfLines().ToListAsync()).Select(x =>
+                        $"{x.Buffet.Id} {x.Buffet.Name}"
+                    ),
+                    .. (await session.PantryShelvesOfJars().ToListAsync()).Select(x =>
+                        $"{x.Shelf.Buffet.Id}.{x.Shelf.Number} {x.Shelf.Label}"
+                    ),
+                ],
+            "2 second",
+            "1 first",
+            "1.2 high",
+            "1.1 low"
+        );
+    }
+
+    // The column that a missing reference shares differs between the two rows, and neither of them has the reference.
+    [Test]
+    public async Task Missing_references_that_share_a_column_are_one_row_of_a_distinct_result()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.PantryAddTin(31, buffet: 1, shelf: null);
+                await session.PantryAddTin(32, buffet: 2, shelf: null);
+
+                return
+                [
+                    .. (await session.PantryShelvesOfTins().ToListAsync()).Select(x =>
+                        Written(x.Shelf?.Number)
+                    ),
+                ];
+            },
+            "-"
+        );
+    }
+
+    [Test]
+    public async Task A_part_of_the_key_that_shares_a_column_is_read_and_filtered_by()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.PantryAddSlot(1, new ShelfKey(1, 1), "front");
+                await session.PantryAddSlot(1, new ShelfKey(1, 2), "back");
+                await session.PantryAddPin(40, new SlotKey(1, 1));
+                await session.PantryAddPin(41, new SlotKey(1, 2));
+
+                var pins = await session.PantryPins().ToListAsync();
+                var removed = await session.PantryRemovePins(2);
+                var left = await session.PantryPins().ToListAsync();
+
+                return
+                [
+                    .. pins.Select(x => $"{x.Id} {x.Number}"),
+                    $"{removed}",
+                    Listed(left.Select(x => x.Id)),
+                ];
+            },
+            "40 1",
+            "41 2",
+            "1",
+            "40"
+        );
+    }
+
+    // A database that was taken over may also lack the check that a reference is whole or not there. A key with a part
+    // missing points at no row.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_reference_with_a_part_of_its_key_missing_is_not_there(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync(BuffetOne);
+        await SeedAsync(session);
+        await HalveSpareAsync(harness, provider);
+
+        var jars = await session.PantryJars(1).ToListAsync();
+
+        await Assert.That(Listed(jars.Select(x => Written(x.Spare?.Number)))).IsEqualTo("-,-");
+    }
+
     // A database that was taken over may lack the foreign key (027), and a row of it may point at none.
     [Test]
     [Arguments("postgres")]
@@ -217,6 +304,42 @@ public sealed class ReferenceKeyReadConformanceTests
         command.CommandText = """
             PRAGMA foreign_keys = OFF;
             INSERT INTO "pantry.line" (id, buffet_id, servings) VALUES (13, 99, 0);
+            """;
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    // The jar 21 keeps the buffet of its spare shelf and loses the number.
+    private static async Task HalveSpareAsync(ProviderHarness harness, string provider)
+    {
+        if (provider == "postgres")
+        {
+            await harness.ExecuteAsync(
+                """
+                DO $$
+                DECLARE name text;
+                BEGIN
+                  FOR name IN
+                    SELECT conname FROM pg_constraint WHERE conrelid = 'pantry.jar'::regclass AND contype = 'c'
+                  LOOP
+                    EXECUTE format('ALTER TABLE pantry.jar DROP CONSTRAINT %I', name);
+                  END LOOP;
+                END $$;
+                UPDATE pantry.jar SET spare_number = NULL WHERE id = 21;
+                """
+            );
+
+            return;
+        }
+
+        await using var connection = new SqliteConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            PRAGMA ignore_check_constraints = ON;
+            UPDATE "pantry.jar" SET spare_number = NULL WHERE id = 21;
+            PRAGMA ignore_check_constraints = OFF;
             """;
 
         await command.ExecuteNonQueryAsync();

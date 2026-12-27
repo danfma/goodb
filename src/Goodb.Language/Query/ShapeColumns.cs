@@ -26,7 +26,7 @@ internal enum ColumnPresence
 internal interface IShapeColumns
 {
     /// <summary>Selects a column and returns how it is read.</summary>
-    ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence);
+    ResultValue Read(SqlExpr column, PropertyModel member, ColumnPresence presence);
 
     /// <summary>Selects a value and returns how it is read.</summary>
     ResultValue ReadValue(
@@ -52,7 +52,7 @@ internal sealed class RowColumns : IShapeColumns
 
     public IReadOnlyList<SqlSelectItem> Items => _items;
 
-    public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
+    public ResultValue Read(SqlExpr column, PropertyModel member, ColumnPresence presence)
     {
         var type = GoodbType.From(member.DslType);
         var ordinal = Select(new ExpressionItem(column) { ValueType = type }, width: 1);
@@ -109,7 +109,7 @@ internal sealed class ElementColumns : IShapeColumns
     /// <summary>The type each column is read as, in the order they were selected.</summary>
     public IReadOnlyList<ColumnType> Types => _readAs;
 
-    public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
+    public ResultValue Read(SqlExpr column, PropertyModel member, ColumnPresence presence)
     {
         var clrType = RowColumns.ReadAs(member);
         var type = GoodbType.From(member.DslType);

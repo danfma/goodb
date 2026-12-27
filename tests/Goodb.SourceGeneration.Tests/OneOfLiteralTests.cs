@@ -31,6 +31,8 @@ public sealed class OneOfLiteralTests
         }
 
         entity Team { id: String @primary @one_of("red", "blue"); }
+
+        external entity Order { id: Int @primary; stage: String @one_of("New", "Paid"); }
         """;
 
     [Test]
@@ -95,6 +97,11 @@ public sealed class OneOfLiteralTests
         "query q() { from u in User let m = u.mood ?? \"none\" where m == \"none\" select u }"
     )]
     [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.level += 2 } }")]
+    // Nobody asks the table of an external entity for its constraints (049), so it may hold another value.
+    [Arguments("query q() { from o in Order where o.stage == \"Legacy\" select o }")]
+    [Arguments(
+        "mutation m(id: Int) { update Order o where o.id == id set { o.stage = \"Legacy\" } }"
+    )]
     // A column of another type may compare otherwise than the text does, as 'citext' without case.
     [Arguments("query q() { from u in User where u.code == \"ABC\" select u }")]
     public async Task A_value_that_may_be_one_of_them_is_accepted(string unit)

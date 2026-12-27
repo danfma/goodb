@@ -79,7 +79,7 @@
 
 - A unit that assigns a written value that `@one_of` does not list, or compares a member with one (`==`, `!=`, `in`), is
   `ORM425`, with the listed values. **A build that passed can fail now.** What a comparison falls back to, by `??` or
-  `? :`, may be any value.
+  `? :`, may be any value, and an `external entity` is left out. A value that an old row holds is passed as a parameter.
 
 ### Language — the key of a reference joins nothing
 

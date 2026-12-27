@@ -188,15 +188,19 @@ confirm the result is that user type and that a structural mismatch is reported 
 - **FR-013**: Relationships MUST remain declared in the schema and MUST drive (a) typed navigation in
   predicates and expressions (`a.writer.name`) and (b) nested shapes — both generating the appropriate
   join.
-- **FR-013c** *(added after first use)*: A path or a shape that reads members of the primary key of a to-one reference and
-  nothing else of its target MUST NOT join the target: the columns of the reference hold them, whether the key has one
-  member or several, shared parts included. That holds in `where`, `order by`, `select`, shapes, `let`, aggregates, `join
-  … on`, and the `where` of `update` and `delete`, which then has no `EXISTS` for it. The target MUST be joined when
-  another of its members, a collection, or a shape that names one is read. An optional reference reads as `null` where it
-  is absent, as before. The result differs from that of a join only where the columns name a row that the statement cannot
-  read: a database without the foreign key (027), or a target that a policy hides (041). The row is then kept, with the key
-  that it holds, as `select` of the entity itself has always given it: the language promises that a reference holds the key
-  of its target (027, 040), and a filter on it does not ask whether the target is there.
+- **FR-013c** *(added after first use)*: A path or a shape that reads members of the primary key of a to-one reference
+  and nothing else of its target MUST NOT join the target: the columns of the reference hold them, whether the key has
+  one member or several, shared parts included. (One member is still read through the join: that which a part of the
+  key, a reference itself, shares with another part, which is read without one by the name of the other.) That holds
+  in `where`, `order by`, `select`, shapes, `let`, aggregates, `join … on`, and the `where` of `update` and `delete`,
+  which then has no `EXISTS` for it. The target MUST be joined when another of its members, a collection, or a shape
+  that names one is read. An optional reference reads as `null` where it is absent, as before, and is absent where any
+  column of its own is `NULL`. The key is one value in a `distinct` result, whether the row that refers or a joined
+  one gives it, so either orders it. The result differs from that of a join only where the columns name a row that the
+  statement cannot read: a database without the foreign key (027), or a target that a policy hides (041). The row is
+  then kept, with the key that it holds, as `select` of the entity itself has always given it: the language promises
+  that a reference holds the key of its target (027, 040), and a filter on it does not ask whether the target is
+  there.
 - **FR-013a**: To-many relationships MUST be expressible by an explicit collection declaration in the
   schema (build-time metadata, e.g. `articles: Set<Article>`), with no runtime wrapper member on the
   entity.

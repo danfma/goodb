@@ -1408,3 +1408,6 @@ create @primary(buffet, number)
 entity Shelf { buffet: Buffet; number: Int; label: String; }
 create entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf?; }
 create entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf(buffet: buffet)?; }
+create @primary(buffet, shelf)
+entity Slot { buffet: Buffet; shelf: Shelf(buffet: buffet); note: String; }
+create entity Pin { id: Int @primary; slot: Slot; }

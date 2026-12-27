@@ -25,6 +25,10 @@ public sealed class ReferenceKeyReadTests
         entity Shelf { buffet: Buffet; number: Int; label: String; }
         entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf?; }
         entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf(buffet: buffet)?; }
+
+        @primary(buffet, shelf)
+        entity Slot { buffet: Buffet; shelf: Shelf(buffet: buffet); note: String; }
+        entity Pin { id: Int @primary; slot: Slot; }
         """;
 
     [Test]
@@ -40,6 +44,10 @@ public sealed class ReferenceKeyReadTests
         "query q(b: Int) { from t in Tin where t.shelf.buffet.id == b select { s = t.shelf.number } }"
     )]
     [Arguments("query q() { from b in Buffet select { m = b.lines.Sum(x => x.spare.id) } }")]
+    // A value of a part of the key that shares its other column.
+    [Arguments("query q() { from p in Pin select { n = p.slot.shelf.number } }")]
+    [Arguments("query q() { from p in Pin select p { slot: { shelf: { number } } } }")]
+    [Arguments("mutation m(n: Int) { delete Pin p where p.slot.shelf.number == n }")]
     [Arguments("mutation m(id: Int) { update Line l where l.buffet.id == id set { l.n = 1 } }")]
     [Arguments("mutation m(id: Int) { delete Line l where l.spare.id == id }")]
     [Arguments(
@@ -64,13 +72,52 @@ public sealed class ReferenceKeyReadTests
         await Assert.That(await SourceAsync(unit)).Contains("JOIN");
     }
 
+    // The key is one value, whether the row that refers or the one that is joined gives it.
+    [Test]
+    [Arguments(
+        "query q() { from l in Line order by l.buffet.id select distinct l { buffet: { id, name } } }"
+    )]
+    [Arguments(
+        "query q() { from l in Line order by l.spare.id select distinct l { spare: { id, name } } }"
+    )]
+    [Arguments(
+        "query q() { from l in Line let b = l.buffet.id order by b select distinct l { buffet: { id, name } } }"
+    )]
+    [Arguments(
+        "query q() { from j in Jar order by j.shelf.number, j.shelf.buffet.id select distinct j { shelf: { number, label, buffet: { id } } } }"
+    )]
+    [Arguments(
+        "query q() { from b in Buffet select { r = (from l in Line order by l.buffet.id select distinct l { buffet: { id, name } }) } }"
+    )]
+    public async Task A_distinct_result_is_ordered_by_the_key_that_it_selects(string unit)
+    {
+        await Assert.That(await SourceAsync(unit)).Contains("SELECT DISTINCT");
+    }
+
+    // The row holds a buffet where its shelf, which shares it, is not there: the two are not one value.
+    [Test]
+    [Arguments(
+        "query q() { from t in Tin order by t.buffet.id select distinct t { shelf: { label, buffet: { id } } } }"
+    )]
+    [Arguments(
+        "query q() { from t in Tin order by t.buffet.id select distinct t { shelf: { number, buffet: { id } } } }"
+    )]
+    [Arguments(
+        "query q() { from t in Tin order by t.shelf.buffet.id select distinct t { buffet: { id } } }"
+    )]
+    public async Task A_shared_column_is_not_the_key_of_a_reference_that_may_be_missing(string unit)
+    {
+        var diagnostics = Result(unit)
+            .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)
+            .Select(x => x.Id);
+
+        await Assert.That(diagnostics).IsEquivalentTo(["ORM144"]);
+    }
+
     // Without the snapshot of the schema, which holds the text of the unit.
     private static async Task<string> SourceAsync(string unit)
     {
-        var result = GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", Schema + "\n" + unit))
-            .RunGenerators(CSharpCompilation.Create("Tests"))
-            .GetRunResult();
+        var result = Result(unit);
 
         // A unit that does not build has no SQL, which would pass for one that joins nothing.
         await Assert
@@ -86,4 +133,10 @@ public sealed class ReferenceKeyReadTests
                 .Where(x => x.Contains("SELECT ") || x.Contains("UPDATE ") || x.Contains("DELETE "))
         );
     }
+
+    private static GeneratorDriverRunResult Result(string unit) =>
+        GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", Schema + "\n" + unit))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
 }

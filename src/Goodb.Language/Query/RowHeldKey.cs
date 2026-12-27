@@ -13,6 +13,12 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Columns">Its columns of the reference, each with its path from the entity that the shape is of.</param>
 internal sealed record RowHeldKey(CatalogEntity Row, IReadOnlyList<ReferenceColumn> Columns)
 {
+    /// <summary>
+    /// The column that says whether an optional reference is there, which one that it shares does not. Null for a
+    /// required one.
+    /// </summary>
+    public ReferenceColumn? Guard { get; init; }
+
     /// <summary>The column that holds a member of the key.</summary>
     public ReferenceColumn Of(PropertyModel member) => Columns.First(x => IsOf(x, member.Name));
 

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.SourceGeneration.Query;
@@ -134,31 +135,79 @@ internal sealed class QueryStages
             .OfType<ComputeJoin>()
             .ToDictionary(x => x.Alias, x => x.Value);
 
-        var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, computed));
+        var held = HeldKeys(selection.Joins);
+        var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, computed, held));
         var hasOwnKeys = Current.OrderBy.Count > 0;
 
         return
         [
             .. order
                 .Where(x => !SourceOrder.Any(source => ReferenceEquals(source, x)))
-                .Select(x => (Key: x, Value: selected[Meaning(x.Expr, computed)].FirstOrDefault()))
+                .Select(x =>
+                    (Key: x, Value: selected[Meaning(x.Expr, computed, held)].FirstOrDefault())
+                )
                 .Where(x => x.Value is not null || !hasOwnKeys || Current.OrderBy.Contains(x.Key))
                 .Select(x => x.Value is null ? x.Key : x.Key with { Expr = x.Value }),
         ];
     }
 
     // Two ways to write one value are the same: with parentheses, by the name of a 'let', or as a computed Decimal is
-    // selected, fitted to the type of C#. A name inside an expression stays a name: values made of one another would
-    // double with each 'let'.
-    private static SqlExpr Meaning(SqlExpr value, IReadOnlyDictionary<string, SqlExpr> computed) =>
+    // selected, fitted to the type of C#, or as the key of a joined row, which the row that refers holds too. A name
+    // inside an expression stays a name: values made of one another would double with each 'let'.
+    private static SqlExpr Meaning(
+        SqlExpr value,
+        IReadOnlyDictionary<string, SqlExpr> computed,
+        IReadOnlyDictionary<(string? Alias, string Column), ColumnExpr> held
+    ) =>
         WithoutGroups.Rewrite(value) switch
         {
-            FitExpr fitted => Meaning(fitted.Operand, computed),
+            FitExpr fitted => Meaning(fitted.Operand, computed, held),
             ColumnExpr x when computed.TryGetValue(x.Alias!, out var named) => Meaning(
                 named,
-                computed
+                computed,
+                held
             ),
+            ColumnExpr x when held.TryGetValue((x.Alias, x.Column), out var holder) => Meaning(
+                holder,
+                computed,
+                held
+            ),
+            // What the column is in a key says nothing of its value.
+            ColumnExpr x => x with { Key = KeyStanding.None },
             var bare => bare,
+        };
+
+    // The columns of the keys of the rows that the result joins, each with the one that refers to it. An optional
+    // reference of several columns may share one, which has a value where the joined row has none.
+    private static Dictionary<(string? Alias, string Column), ColumnExpr> HeldKeys(
+        IEnumerable<SqlJoinClause> joins
+    ) =>
+        joins
+            .OfType<SqlJoin>()
+            .Where(x => x.Kind == JoinKind.Inner || x.On is ComparisonExpr)
+            .SelectMany(x =>
+                Equalities(x.On)
+                    .Where(pair => pair.Referred.Alias == x.Target.Alias)
+                    .Select(pair => (pair.Referred, pair.Holder))
+            )
+            .GroupBy(x => (x.Referred.Alias, x.Referred.Column))
+            .ToDictionary(x => x.Key, x => x.First().Holder);
+
+    private static IEnumerable<(ColumnExpr Holder, ColumnExpr Referred)> Equalities(SqlExpr on) =>
+        on switch
+        {
+            LogicalExpr { Operator: LogicalOperator.And } both =>
+            [
+                .. Equalities(both.Left),
+                .. Equalities(both.Right),
+            ],
+            ComparisonExpr
+            {
+                Operator: ComparisonOperator.Equal,
+                Left: ColumnExpr holder,
+                Right: ColumnExpr referred
+            } => [(holder, referred)],
+            _ => [],
         };
 
     private static List<SqlExpr> SelectedValues(IReadOnlyList<SqlSelectItem> items) =>
