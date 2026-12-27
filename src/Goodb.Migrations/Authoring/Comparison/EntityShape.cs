@@ -51,6 +51,13 @@ internal sealed record EntityShape(
 
     public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
 
+    /// <summary>The entity that a reference of this one goes to, of this module or of another (049).</summary>
+    public QualifiedEntityName TargetOf(MemberShape reference) =>
+        QualifiedEntityName.Meant(Module, reference.Type);
+
+    public bool RefersTo(QualifiedEntityName entity) =>
+        Members.Any(x => x.IsReference && TargetOf(x) == entity);
+
     /// <summary>The constraints over that member and nothing else, which a member restates.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
         Constraints.Where(x => x.OwnerMember == member);

@@ -105,6 +105,43 @@ public sealed class CreateExternalEntityTests
         await Assert.That(Created([first], schema)).DoesNotContain("entity");
     }
 
+    // As of any other entity: only a person knows whether it is the same one.
+    [Test]
+    public async Task An_external_entity_with_another_name_over_the_same_table_is_asked_about()
+    {
+        const string table = "@table(\"operators\") external entity ";
+        var renamed = Platform + table + "Worker { " + Id + " }";
+        var first = Created([], Platform + table + "Operator { " + Id + " }");
+
+        var second = Created([first], renamed);
+        var answered = Platform + "rename entity Operator to Worker;";
+
+        await Assert.That(second).Contains("rename entity Operator to Worker;");
+        await Assert.That(second).Contains("todo;");
+        await Assert.That(second).DoesNotContain("drop entity Operator;");
+        await Assert.That(second).DoesNotContain("entity Worker {");
+        await Assert.That(Created([first, answered], renamed)).DoesNotContain("entity");
+    }
+
+    [Test]
+    public async Task An_external_entity_that_leaves_with_the_reference_to_it_is_forgotten()
+    {
+        var first = Created(
+            [],
+            Platform
+                + "external entity Operator { "
+                + Id
+                + " } entity Kept { id: Int @primary; operator: Operator?; }"
+        );
+
+        var left = Platform + "entity Kept { id: Int @primary; }";
+
+        var second = Created([first], left);
+
+        await Assert.That(second).Contains("drop entity Operator;");
+        await Assert.That(Created([first, second], left)).DoesNotContain("Operator");
+    }
+
     // 066: the call of a default is held to its function when the entity is read, so the function comes before.
     [Test]
     public async Task A_default_that_a_function_gives_is_declared_after_the_function()

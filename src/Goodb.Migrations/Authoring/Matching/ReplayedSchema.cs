@@ -95,12 +95,15 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         [
             .. declared.Select(target =>
                 !CanBeHeld(target, targets)
-                && kept.References.FirstOrDefault(x => x.Target?.Name == target.Name) is { } column
+                && kept.References.FirstOrDefault(x => IsOf(x, target)) is { } column
                     ? KeptKeys.WithKeyOf(target, column)
                     : target
             ),
         ];
     }
+
+    private static bool IsOf(KeptColumn reference, EntityModel target) =>
+        reference.Target?.HasNameOf(QualifiedEntityName.From(target.Module!, target.Name)) == true;
 
     /// <summary>Whether an entity of the module has a key that a reference to it can hold.</summary>
     public bool HasKey(string module, string entity)

@@ -84,7 +84,7 @@ internal sealed class MigrationTranslation
             else if (units[i].Statement is CreateEntity { Origin: not EntityOrigin.Created } stated)
             {
                 // 049: what a table is to the project changes, and the database keeps it as it is.
-                Stated(migration, units[i], stated.Entity);
+                Stated(migration, units[i], stated.Entity, TablesAfter(units, i));
             }
             else
             {
@@ -100,10 +100,15 @@ internal sealed class MigrationTranslation
 
     // Only the table of the entity changes hands: what the others wait for, such as a key to it, stays. The tables of
     // the project hold no external one, so that one that is handed over is forgotten, and never dropped.
-    private void Stated(Translating migration, ReplayUnit unit, DeclarationName entity)
+    private void Stated(
+        Translating migration,
+        ReplayUnit unit,
+        DeclarationName entity,
+        IReadOnlyList<PhysicalTable> after
+    )
     {
-        var after = PhysicalLowering.TablesOf(unit.After, [], _convention);
         migration.Add(unit.Statement, [], _tables, after);
+
         var name = $"{entity.Module}.{entity.Name}";
 
         if (after.FirstOrDefault(x => x.Declared.Entity == name) is { } adopted)

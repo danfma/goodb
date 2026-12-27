@@ -190,9 +190,13 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 return $"{name} is {found.Actual}, and the declared type is {found.Declared}";
             }
 
-            var isFilled = column.Default is null && !column.IsGenerated || found.IsFilled;
+            var isLeftToTheDatabase =
+                column.IsGenerated
+                || PostgreSqlRenderer.Instance.ColumnDefaultOf(column) is not null;
 
-            return isFilled ? null : $"{name} has no default, and the declaration says it has one";
+            return !isLeftToTheDatabase || found.IsFilled
+                ? null
+                : $"{name} has no default, and the declaration says it has one";
         }
 
         return name;

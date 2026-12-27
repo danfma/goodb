@@ -133,9 +133,12 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             return $"{name} is {found.Type}, and the declared type is {declared}";
         }
 
-        var isFilled = column.Default is null && !column.IsGenerated || found.IsFilled;
+        var isLeftToTheDatabase =
+            column.IsGenerated || Renderer.ColumnDefaultOf(column) is not null;
 
-        return isFilled ? null : $"{name} has no default, and the declaration says it has one";
+        return !isLeftToTheDatabase || found.IsFilled
+            ? null
+            : $"{name} has no default, and the declaration says it has one";
     }
 
     // Those that a kept column still has, which nothing removes by itself.

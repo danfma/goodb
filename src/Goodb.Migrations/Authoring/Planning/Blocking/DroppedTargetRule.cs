@@ -14,7 +14,7 @@ internal static class DroppedTargetRule
                 .Concat(
                     pair.KeptColumns.Where(x =>
                         pair.Target.Member(x.Member) is { IsReference: true } member
-                        && x.Target?.Name == member.Type
+                        && x.Target?.HasNameOf(pair.Target.TargetOf(member)) == true
                     )
                 )
                 .Where(x => x.Target is { Entity: null });

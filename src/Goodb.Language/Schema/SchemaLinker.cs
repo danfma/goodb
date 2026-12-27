@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Types;
@@ -247,7 +248,7 @@ internal sealed class SchemaLinker
                     {
                         NameLocation = null,
                         Constraints = Placeless(x.Constraints, nowhere),
-                        Default = x.Default is { } value ? value with { Location = nowhere } : null,
+                        Default = x.Default is { } value ? Placeless(value, nowhere) : null,
                     }
                 ),
             ]),
@@ -281,6 +282,22 @@ internal sealed class SchemaLinker
             ]),
         };
     }
+
+    // An insert of another file calls the function too (066), whose arguments are literals.
+    private static MemberDefault Placeless(MemberDefault value, LocationInfo nowhere) =>
+        value with
+        {
+            Location = nowhere,
+            Call = value.Call is { } call
+                ? call with
+                {
+                    Location = nowhere,
+                    Arguments = new EquatableArray<Expression>([
+                        .. call.Arguments.Select(x => x with { Location = nowhere }),
+                    ]),
+                }
+                : null,
+        };
 
     // A check is of the table of its entity alone, and its expression keeps places.
     private static EquatableArray<ConstraintModel> Placeless(

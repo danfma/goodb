@@ -15,8 +15,8 @@ internal static class KeylessTargetRule
         foreach (var pair in match.Pairs.Where(x => x.IsRestored))
         {
             var keyless = pair.Kept!.References.Where(x =>
-                x.Target is { Entity: not null }
-                && !HasKeyAfterwards(match, replayed, pair.Module, x.Target.Name)
+                x.Target is { Entity: { } target }
+                && !HasKeyAfterwards(match, replayed, QualifiedEntityName.Parse(target))
             );
 
             foreach (var column in keyless)
@@ -33,19 +33,13 @@ internal static class KeylessTargetRule
     private static bool HasKeyAfterwards(
         SchemaMatch match,
         ReplayedSchema replayed,
-        string module,
-        string entity
-    )
-    {
-        var meant = QualifiedEntityName.Meant(module, entity);
-
-        return
-            match
-                .Pairs.Select(x => x.Target)
-                .Concat(match.NewEntities)
-                .FirstOrDefault(x => x.QualifiedName == meant)
-                is { } target
+        QualifiedEntityName entity
+    ) =>
+        match
+            .Pairs.Select(x => x.Target)
+            .Concat(match.NewEntities)
+            .FirstOrDefault(x => x.QualifiedName == entity)
+            is { } target
             ? EntityColumns.HasIdentity(target.Model)
-            : replayed.HasKey(meant.Module, meant.Entity);
-    }
+            : replayed.HasKey(entity.Module, entity.Entity);
 }

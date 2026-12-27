@@ -191,6 +191,53 @@ public sealed class ExternalEntityConformanceTests
         await Assert.That(report.Applied).IsEmpty();
     }
 
+    // 041 and 066: a default of the session or of a function is one of the column too, where the database has it.
+    [Test]
+    [Arguments("@default(\"x\")", true)]
+    [Arguments("@default(make_code())", true)]
+    [Arguments("@default(postgres_code())", false)]
+    [Arguments("@default(session::code)", false)]
+    public async Task A_column_without_the_default_of_the_declaration_is_named(
+        string written,
+        bool isOneOfSqlite
+    )
+    {
+        var migration =
+            "module platform; create module platform; create session code: String; "
+            + "create function make_code(): String = \"make_code\"; "
+            + "create function postgres_code(): String = postgres::\"make_code\"; "
+            + $"external entity Operator {{ id: Int @primary; code: String {written}; }}";
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+
+        await postgres.ExecuteAsync(
+            "CREATE FUNCTION make_code() RETURNS text LANGUAGE sql AS 'SELECT ''x'''; CREATE SCHEMA platform; "
+                + "CREATE TABLE platform.operator (id integer PRIMARY KEY, code text NOT NULL)"
+        );
+
+        var applier = new MigrationApplier(postgres.DataSource, "1");
+        var refused = await applier.ApplyAsync(Directory(("base", migration)));
+
+        await postgres.ExecuteAsync(
+            "ALTER TABLE platform.operator ALTER code SET DEFAULT make_code()"
+        );
+
+        var accepted = await applier.ApplyAsync(Directory(("base", migration)));
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        await sqlite.ExecuteAsync(
+            "CREATE TABLE \"platform.operator\" (\"id\" INTEGER PRIMARY KEY, \"code\" TEXT NOT NULL)"
+        );
+
+        var onSqlite = await sqlite.ApplyAsync(SqliteDirectory(("base", migration)));
+
+        await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM436");
+        await Assert.That(refused.Refusal!.Message).Contains("\"code\"").And.Contains("no default");
+        await Assert.That(accepted.Refusal).IsNull();
+        await Assert.That(onSqlite.Refusal?.Code).IsEqualTo(isOneOfSqlite ? "ORM436" : null);
+    }
+
     [Test]
     public async Task A_generated_column_fills_a_member_with_a_default_on_sqlite()
     {

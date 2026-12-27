@@ -216,7 +216,15 @@ internal sealed record KeptPart(string Column, string Referenced, string Type, s
 /// <param name="Name">
 /// The name of the entity without its module, which stays when it is dropped: a new one of that name is not it.
 /// </param>
-internal sealed record KeptTarget(string? Entity, string Name);
+internal sealed record KeptTarget(string? Entity, string Name)
+{
+    /// <summary>
+    /// Whether that name is the one it is of. Of one that was dropped only the name without the module is left, which any
+    /// entity of that name has.
+    /// </summary>
+    public bool HasNameOf(QualifiedEntityName entity) =>
+        Entity is null ? Name == entity.Entity : Entity == entity.ToString();
+}
 
 /// <summary>An entity that was kept: its table stays, with no foreign key.</summary>
 /// <param name="Module">Its module.</param>

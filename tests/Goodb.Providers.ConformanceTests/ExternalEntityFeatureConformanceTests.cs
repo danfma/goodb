@@ -196,6 +196,7 @@ public sealed class ExternalEntityFeatureConformanceTests
     [Test]
     [Arguments("external")]
     [Arguments("adopt")]
+    [Arguments("create")]
     public async Task A_foreign_key_that_waits_for_an_entity_declared_below_is_made(string word)
     {
         const string module = "create module platform; ";
@@ -204,19 +205,33 @@ public sealed class ExternalEntityFeatureConformanceTests
         const string job =
             "create entity platform.Job { id: Int @primary; op: platform.Operator; } ";
 
-        (string, string)[] migrations =
-            word == "external"
-                ? [("base", module + job + "external " + declared)]
-                :
-                [
-                    ("base", module + "external " + declared),
-                    ("adopted", job + "adopt " + declared),
-                ];
+        (string, string)[] migrations = word switch
+        {
+            "external" => [("base", module + job + "external " + declared)],
+            "adopt" =>
+            [
+                ("base", module + "external " + declared),
+                ("adopted", job + "adopt " + declared),
+            ],
+            // The key waits across the statement of an entity that has no part in it.
+            _ =>
+            [
+                (
+                    "base",
+                    module
+                        + job
+                        + "external entity platform.Other { id: Int @primary; } create "
+                        + declared
+                ),
+            ],
+        };
+
+        var table = word == "create" ? "other" : "operator";
 
         await using var postgres = await AppliedDatabase.CreateAsync();
 
         await postgres.ExecuteAsync(
-            "CREATE SCHEMA platform; CREATE TABLE platform.operator (id integer PRIMARY KEY)"
+            $"CREATE SCHEMA platform; CREATE TABLE platform.{table} (id integer PRIMARY KEY)"
         );
 
         var report = await new MigrationApplier(postgres.DataSource, "1").ApplyAsync(
@@ -226,7 +241,7 @@ public sealed class ExternalEntityFeatureConformanceTests
         await using var sqlite = SqliteAppliedDatabase.Create();
 
         await sqlite.ExecuteAsync(
-            "CREATE TABLE \"platform.operator\" (\"id\" INTEGER NOT NULL PRIMARY KEY)"
+            $"CREATE TABLE \"platform.{table}\" (\"id\" INTEGER NOT NULL PRIMARY KEY)"
         );
 
         var sqliteReport = await sqlite.ApplyAsync(SqliteDirectory(migrations));

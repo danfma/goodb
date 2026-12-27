@@ -18,9 +18,7 @@ internal static class HeldKeyRule
 
         foreach (var pair in match.Pairs.Where(x => x.HasAnotherKey))
         {
-            var referrer = unchanged.FirstOrDefault(x =>
-                x.Module == pair.Module && x.Members.Any(y => y.IsReference && y.Type == pair.Name)
-            );
+            var referrer = unchanged.FirstOrDefault(x => x.RefersTo(pair.QualifiedName));
 
             if (referrer is not null && !blockage.Holds(pair.QualifiedName))
             {

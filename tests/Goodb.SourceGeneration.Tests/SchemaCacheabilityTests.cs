@@ -90,18 +90,23 @@ public sealed class SchemaCacheabilityTests
         await Assert.That(sources.Count(x => x == IncrementalStepRunReason.Modified)).IsEqualTo(0);
     }
 
-    // 049: what a file takes of an entity keeps no place of it, that of its policy included.
+    // 049: what a file takes of an entity keeps no place of it, nor of its policy or of the call of a default.
     [Test]
-    public async Task A_line_that_moves_above_a_policy_of_a_reached_entity_reads_no_other_file_again()
+    [Arguments("tenant: Int;")]
+    [Arguments("tenant: Int; code: String @default(next_code(\"P\"));")]
+    public async Task A_line_that_moves_above_a_reached_entity_reads_no_other_file_again(
+        string members
+    )
     {
         const string academic =
             "module academic;\nsession tenant: Int;\n"
             + "entity Menu { id: Int @primary; operator: platform.Operator; }";
 
-        const string platform =
+        var platform =
             "module platform;\nsession tenant: Int;\n"
+            + "function next_code(prefix: String): String = \"public.next_code\";\n"
             + "@postgres::policy(tenant == session::tenant)\n"
-            + "entity Operator { id: Int @primary; tenant: Int; }";
+            + $"entity Operator {{ id: Int @primary; {members} }}";
 
         var compilation = CSharpCompilation.Create("Tests");
         var second = new TestAdditionalText("schema/platform.goql", platform);

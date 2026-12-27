@@ -31,7 +31,9 @@ internal static class KeepOrder
             .Concat(match.GoneEntities.Except(keepable))
             .ToList();
 
-        while (keepable.FirstOrDefault(x => holders.Any(y => Refers(y, x))) is { } held)
+        while (
+            keepable.FirstOrDefault(x => holders.Any(y => y.RefersTo(x.QualifiedName))) is { } held
+        )
         {
             keepable.Remove(held);
             holders.Add(held);
@@ -47,8 +49,9 @@ internal static class KeepOrder
         while (waiting.Count > 0)
         {
             var next =
-                waiting.FirstOrDefault(x => !waiting.Any(y => y != x && Refers(y, x)))
-                ?? waiting[0];
+                waiting.FirstOrDefault(x =>
+                    !waiting.Any(y => y != x && y.RefersTo(x.QualifiedName))
+                ) ?? waiting[0];
 
             ordered.Add(next);
             waiting.Remove(next);
@@ -56,7 +59,4 @@ internal static class KeepOrder
 
         return ordered;
     }
-
-    private static bool Refers(EntityShape from, EntityShape to) =>
-        from.Module == to.Module && from.Members.Any(x => x.IsReference && x.Type == to.Name);
 }

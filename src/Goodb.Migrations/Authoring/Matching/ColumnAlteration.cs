@@ -23,18 +23,21 @@ internal static class ColumnAlteration
     /// <summary>Whether <c>restore</c> may bring a kept column back as that member.</summary>
     /// <param name="kept">The column.</param>
     /// <param name="member">The member of the project.</param>
+    /// <param name="entity">The entity of the project that has the member.</param>
     /// <param name="keyType">The type that the key of its target has, when it is a reference.</param>
     /// <param name="keyColumnType">The column type of that key, when it has one.</param>
     public static bool Allows(
         KeptColumn kept,
         MemberShape member,
+        EntityShape entity,
         string? keyType,
         DatabaseColumnType? keyColumnType
     ) =>
         (kept.Target is not null) == member.IsReference
         && (
             member.IsReference
-                ? kept.Target!.Name == member.Type && Holds(kept, member, keyType, keyColumnType)
+                ? kept.Target!.HasNameOf(entity.TargetOf(member))
+                    && Holds(kept, member, keyType, keyColumnType)
                 : TypeWidening.Allows(kept.Type, member.Type)
                     && ColumnTypeChange.Allows(member.Type, kept.ColumnType, member.ColumnType)
         );

@@ -79,10 +79,7 @@ internal sealed class MigrationPlanner
     private HashSet<QualifiedEntityName> Unwritten() =>
         [
             .. _blockage.Entities.Keys,
-            .. _match
-                .GoneEntities.Where(x => !x.Model.IsExternal)
-                .Except(Kept())
-                .Select(x => x.QualifiedName),
+            .. _match.GoneEntities.Except(Leaving()).Select(x => x.QualifiedName),
         ];
 
     private void WriteAll()
@@ -205,14 +202,9 @@ internal sealed class MigrationPlanner
     // Before what may refer to them.
     private void WriteExternals()
     {
-        foreach (var (verb, entity) in ExternalEntityStatements.Of(_match))
+        foreach (var (verb, entity) in ExternalEntityStatements.Of(_match, _blockage))
         {
             _migration.AddBlock(entity.Module, Head(entity, entity.Name, verb), Members(entity));
-        }
-
-        foreach (var entity in ExternalEntityStatements.Forgotten(_match))
-        {
-            _migration.Add(entity.Module, new ChangeLine($"drop entity {entity.Name};"));
         }
     }
 
@@ -381,6 +373,7 @@ internal sealed class MigrationPlanner
         return ColumnAlteration.Allows(
             kept,
             reference,
+            pair.Target,
             target.SingleKeyType,
             target.SingleKeyColumnType
         );
@@ -416,8 +409,9 @@ internal sealed class MigrationPlanner
     }
 
     // An external entity is forgotten, and never kept: there is no table of the project to hold on to.
-    private IReadOnlyList<EntityShape> Kept() =>
-        [.. KeepOrder.Of(_match, _blockage).Where(x => !x.Model.IsExternal)];
+    private IReadOnlyList<EntityShape> Kept() => [.. Leaving().Where(x => !x.Model.IsExternal)];
+
+    private IReadOnlyList<EntityShape> Leaving() => KeepOrder.Of(_match, _blockage);
 
     private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
 
@@ -471,27 +465,19 @@ internal sealed class MigrationPlanner
             _migration.Add(line);
         }
 
-        var kept = Kept();
+        var leaving = Leaving();
 
-        foreach (var entity in kept.Where(x => !IsReferrerOfRedefined(x)))
+        foreach (var entity in leaving.Where(x => x.Model.IsExternal || !IsReferrerOfRedefined(x)))
         {
-            var comments = entity.Members.Any(x => x.IsReference)
-                ? new[] { "Its foreign keys go; the table and its data stay." }
-                : null;
-
             _migration.Add(
                 entity.Module,
-                new ChangeLine(
-                    $"keep entity {entity.Name};",
-                    comments,
-                    $"drop entity {entity.Name};"
-                )
+                entity.Model.IsExternal ? Forgetting(entity) : Keeping(entity)
             );
         }
 
         foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
         {
-            if (module.Entities.All(x => x.Model.IsExternal || kept.Contains(x)))
+            if (module.Entities.All(leaving.Contains))
             {
                 _migration.Add(
                     new ChangeLine(
@@ -501,5 +487,20 @@ internal sealed class MigrationPlanner
                 );
             }
         }
+    }
+
+    private static ChangeLine Forgetting(EntityShape entity) => new($"drop entity {entity.Name};");
+
+    private static ChangeLine Keeping(EntityShape entity)
+    {
+        var comments = entity.Members.Any(x => x.IsReference)
+            ? new[] { "Its foreign keys go; the table and its data stay." }
+            : null;
+
+        return new ChangeLine(
+            $"keep entity {entity.Name};",
+            comments,
+            $"drop entity {entity.Name};"
+        );
     }
 }
