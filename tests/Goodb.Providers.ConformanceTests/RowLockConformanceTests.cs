@@ -14,7 +14,7 @@ public sealed class RowLockConformanceTests
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     // Four chores of one worker, the first two with two steps each.
-    private static async Task<ProviderHarness> SeededAsync(string provider = "postgres")
+    internal static async Task<ProviderHarness> SeededAsync(string provider = "postgres")
     {
         var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();

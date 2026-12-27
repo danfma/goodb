@@ -41,9 +41,8 @@ wait     := 'skip' 'locked' | 'nowait'
   `InvalidOperationException` before anything is sent, for every form of result. A stream that is created in a transaction
   and read after it ended throws when it is read, also before anything is sent. The transaction may be one that the unit
   joins.
-- **FR-008**: `PreparedStatement.LocksRows` marks the statement, and the session holds the rule. A way to open a session
-  inside a transaction that the caller already holds, should one be added, must count as an open transaction here, with
-  its own conformance test.
+- **FR-008**: `PreparedStatement.LocksRows` marks the statement, and the session holds the rule. The transaction that a
+  session over an existing connection was created with ([051](../051-existing-connection/spec.md)) counts as an open one.
 
 ## SQLite
 

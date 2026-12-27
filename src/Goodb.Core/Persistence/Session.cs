@@ -136,10 +136,10 @@ internal sealed class Session(
         return db.DisposeAsync();
     }
 
-    /// <summary>Refuses a lock that would end with its statement (059).</summary>
+    /// <summary>Refuses a lock that would end with its statement (059). A transaction of the caller holds it too (051).</summary>
     internal void RequireTransaction()
     {
-        if (_transaction is null)
+        if (_transaction is null && transactionOwner == TransactionOwner.Session)
         {
             throw new InvalidOperationException(
                 "The unit locks rows until its transaction ends, and the session has none. Begin one with "

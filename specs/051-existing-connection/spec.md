@@ -55,6 +55,9 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 - **FR-007** A single statement that fails does what it does to the driver: PostgreSQL fails the transaction (`25P02`
   until it is rolled back), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
 
+- **FR-007a** A row lock ([059](../059-row-locks/spec.md)) is taken in the caller's transaction and lasts as long as it. One
+  taken inside a unit that is rolled back goes with the savepoint. Without a transaction it is refused as on any session.
+
 ### What is refused, before anything is sent
 
 - **FR-008** `CreateSession` and every statement and savepoint refuse, with `InvalidOperationException`: a connection that

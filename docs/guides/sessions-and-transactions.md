@@ -270,6 +270,7 @@ await transaction.CommitAsync(); // both, or neither
   exception is a unit that cannot be rolled back alone, described below: Goodb then ends the transaction, with nothing saved.
 - `BeginTransactionAsync` throws `InvalidOperationException` on such a session. It could not keep its promise: nothing stops you
   from committing a part that was left without commit.
+- A query that [locks rows](queries-and-mutations.md) locks them in your transaction, until you end it.
 - `JoinOrBeginTransactionAsync`, and so every mutation with a `with` block, sets a **savepoint**. A `with` block that fails leaves
   nothing, and your transaction goes on, on PostgreSQL too. When you use it yourself, everything that runs on the connection
   until its commit, your own statements included, is undone if you leave it without one.

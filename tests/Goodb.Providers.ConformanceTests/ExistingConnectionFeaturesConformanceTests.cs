@@ -6,6 +6,7 @@ using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using Goodb.Providers.ConformanceTests.Schema.ColumnTypes;
 using Goodb.Providers.ConformanceTests.Schema.Isolation;
 using Goodb.Providers.ConformanceTests.Schema.Items;
+using Goodb.Providers.ConformanceTests.Schema.Queue;
 using Goodb.UserTypes.Domain;
 using Goodb.UserTypes.Persistence;
 using Goodb.UserTypes.Persistence.Helpdesk;
@@ -226,6 +227,79 @@ public sealed class ExistingConnectionFeaturesConformanceTests
 
         await Assert.That(configured).IsEqualTo(0);
     }
+
+    // The lock of a row (059) is of the transaction of the application, and one taken in a unit goes when that is undone.
+    [Test]
+    public async Task A_lock_is_held_by_the_transaction_of_the_application()
+    {
+        await using var harness = await RowLockConformanceTests.SeededAsync();
+        await using var caller = await Caller.ConnectAsync(harness, "postgres");
+        await caller.BeginAsync();
+        await using var session = caller.Session();
+
+        await session.ChoreForUpdate(1).ToListAsync();
+
+        await using (var kept = await session.JoinOrBeginTransactionAsync())
+        {
+            await session.ChoreForUpdate(2).ToListAsync();
+            await kept.CommitAsync();
+        }
+
+        await using (await session.JoinOrBeginTransactionAsync())
+        {
+            await session.ChoreForUpdate(3).ToListAsync();
+        }
+
+        await Assert
+            .That(await LockOf(harness, 1))
+            .IsEqualTo(RowLockConformanceTests.LockNotAvailable);
+        await Assert
+            .That(await LockOf(harness, 2))
+            .IsEqualTo(RowLockConformanceTests.LockNotAvailable);
+        await Assert.That(await LockOf(harness, 3)).IsNull();
+
+        await caller.CommitAsync();
+
+        await Assert.That(await LockOf(harness, 1)).IsNull();
+        await Assert.That(await LockOf(harness, 2)).IsNull();
+    }
+
+    [Test]
+    public async Task A_lock_is_refused_where_the_transaction_was_not_given_or_has_ended()
+    {
+        await using var harness = await RowLockConformanceTests.SeededAsync();
+        await using var caller = await Caller.ConnectAsync(harness, "postgres");
+        await using var alone = caller.Session();
+
+        await Assert
+            .That(await RefusalOf(async () => await alone.ChoreForUpdate(1).ToListAsync()))
+            .Contains("locks rows until its transaction ends");
+
+        await caller.BeginAsync();
+        await using var inside = caller.Session();
+        var rows = inside.TakeChores(1);
+        await caller.CommitAsync();
+
+        await Assert
+            .That(await RefusalOf(async () => await rows.ToListAsync()))
+            .Contains("has ended");
+    }
+
+    [Test]
+    public async Task SQLite_refuses_a_lock_in_the_transaction_of_the_application_too()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await using var caller = await Caller.ConnectAsync(harness, "sqlite");
+        await caller.BeginAsync();
+        await using var session = caller.Session();
+
+        await Assert
+            .That(async () => await session.ChoreForUpdate(1).ToListAsync())
+            .Throws<NotSupportedException>();
+    }
+
+    private static async Task<string?> LockOf(ProviderHarness harness, int chore) =>
+        await RowLockConformanceTests.RefusalAsync(harness, x => x.ChoreForUpdate(chore));
 
     private static async Task EndAsync(Caller caller, bool commits)
     {
