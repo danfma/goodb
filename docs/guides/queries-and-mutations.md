@@ -474,6 +474,70 @@ a warning).
 In a result with collections or queries in parentheses, the page counts root rows and is chosen before the children are read, so
 only the children of the page's rows are read.
 
+## Row Locks
+
+A query can lock the rows that it reads until its transaction ends. PostgreSQL only.
+
+```goql
+query take_jobs(count: Int) {
+  from j in Job
+  where j.taken_on is null
+  order by j.id
+  take count
+  for update skip locked
+  select j
+}
+```
+
+The clause stands after `take` and before `select`, once in a query. It is `for update`, `for no key update`, `for share` or
+`for key share`, followed by nothing, `skip locked` or `nowait`. Its words are not reserved: a member or a parameter may be
+called `share` or `of`.
+
+| Strength | For |
+| --- | --- |
+| `for update` | A row that will be deleted, or whose key will change. It also makes an insert of a row that refers to it wait. |
+| `for no key update` | A row that will be updated. Others can still insert rows that refer to it. |
+| `for share` | A row that must not change while it is read. Others can read it with `for share` too. |
+| `for key share` | A row that must stay and keep its key. Others can update its other columns. |
+
+**Which rows.** Only those of the entity of `from`. What navigations and joins read, and the collections read beside a row, are
+not locked. `for update of a` locks the row of a `join` instead, and `of c, w` those of both. The row of a `left join` cannot
+be locked (`ORM493`). With `take` and collections, the rows of the page are locked.
+
+**A transaction is needed.** Outside one the lock would end with the statement, so the method throws
+`InvalidOperationException` before anything is sent. So does a stream that is read after its transaction ended.
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync();
+
+await foreach (var job in session.TakeJobs(10))
+{
+    // … mark it as taken, in the same transaction
+}
+
+await transaction.CommitAsync();
+```
+
+**What PostgreSQL does.**
+
+- Without `skip locked` or `nowait`, the query waits for the transaction that holds a row.
+- `nowait` fails with the `PostgresException` of the driver, `SqlState` `55P03`, and the transaction can only be rolled back.
+- `skip locked` leaves out the rows that others hold, so it gives an incomplete view of the table **on purpose**: use it for a
+  queue, not for a report.
+- At `read committed`, a query with `order by` and a lock can return rows out of order: it sorts them, then waits for a lock
+  and reads the row as it is by then.
+- A collection read beside a locked row is read as of the start of the statement.
+- The role needs the `UPDATE` privilege, and with row level security the rows must also pass the policies of `update`; the
+  others are not returned. `for share` and `for key share` ask the same.
+
+**SQLite** has no row lock: the method throws `NotSupportedException` there. A project that references the SQLite provider and
+not the PostgreSQL one does not build (`ORM494`). The build reads only the references, so a project with both providers, or
+with neither, builds.
+
+**Not with** `select distinct`, an aggregate (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`), `skip` (PostgreSQL would
+also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation
+(`ORM492`).
+
 ## Shape Query
 
 A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:

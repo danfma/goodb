@@ -33,7 +33,8 @@ says why.
 
 Not read: MSBuild conditions (a property in a conditional group is left out), imports, a `DefaultItemExcludes` of the
 project, files listed as `AdditionalFiles` and `Link`s, and what changes the severity of a diagnostic or silences it
-(`NoWarn`, `TreatWarningsAsErrors`, `.editorconfig`). In such a project the server may say something else than the
+(`NoWarn`, `TreatWarningsAsErrors`, `.editorconfig`), and the references that another project or package brings
+(`ORM494`, 059). In such a project the server may say something else than the
 build. At most 20,000 folders of a project are read. The rules are those of the version of the server, which it does not
 compare with the version of `Goodb.SourceGeneration` in the project: keep both the same.
 

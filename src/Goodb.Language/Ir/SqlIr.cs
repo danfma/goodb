@@ -602,6 +602,9 @@ internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem>
 
     /// <summary>Whether equal rows are returned once.</summary>
     public bool Distinct { get; init; }
+
+    /// <summary>The lock on the rows that the block reads, until the transaction ends (059), or null.</summary>
+    public SqlRowLock? Lock { get; init; }
 }
 
 /// <summary>The one value of a block of one row and one column.</summary>

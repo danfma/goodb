@@ -48,9 +48,26 @@ internal static class SessionRequirements
         return "__" + char.ToLowerInvariant(name[0]) + name.Substring(1);
     }
 
-    /// <summary>The initializer of the policed tables of a statement; empty without any.</summary>
-    public static string Initializer(IReadOnlyList<string> bindings) =>
-        bindings.Count == 0 ? string.Empty : $" {{ PolicedTables = {List(bindings)} }}";
+    /// <summary>
+    /// The initializer of what a session holds a statement to: its policed tables and its row lock (059). Empty
+    /// without either.
+    /// </summary>
+    public static string Initializer(IReadOnlyList<string> bindings, bool locksRows)
+    {
+        var members = new List<string>();
+
+        if (bindings.Count > 0)
+        {
+            members.Add($"PolicedTables = {List(bindings)}");
+        }
+
+        if (locksRows)
+        {
+            members.Add("LocksRows = true");
+        }
+
+        return members.Count == 0 ? string.Empty : $" {{ {string.Join(", ", members)} }}";
+    }
 
     /// <summary>
     /// Writes the refusals that have to come before the first statement, and the values that the statements bind.

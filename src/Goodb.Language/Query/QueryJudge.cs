@@ -79,7 +79,7 @@ internal static class QueryJudge
                 IsWhole: true
             ),
             (query, root, diagnostics) =>
-                Plan(query, root, file, entities, settings.Naming, diagnostics, names),
+                Plan(query, root, file, entities, settings, diagnostics, names),
             cancellationToken
         );
 
@@ -174,7 +174,7 @@ internal static class QueryJudge
         CatalogEntity root,
         QueryFile file,
         EntityCatalog entities,
-        NamingConvention convention,
+        ProjectSettings settings,
         List<DiagnosticInfo> diagnostics,
         NameIndex? names
     )
@@ -190,10 +190,11 @@ internal static class QueryJudge
             file.FilePath,
             root,
             entities,
-            convention,
+            settings.Naming,
             diagnostics
         )
         {
+            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
             Names = names,
         };
 

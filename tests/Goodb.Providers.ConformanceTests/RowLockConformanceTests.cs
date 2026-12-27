@@ -1,0 +1,505 @@
+using Goodb.Abstractions.Sessions;
+using Goodb.Provider.PostgreSql;
+using Goodb.Providers.ConformanceTests.Schema.Isolation;
+using Goodb.Providers.ConformanceTests.Schema.Queue;
+using Npgsql;
+
+namespace Goodb.Providers.ConformanceTests;
+
+// Feature 059: what a query locks, as a second session of the same database finds it.
+public sealed class RowLockConformanceTests
+{
+    private const string LockNotAvailable = "55P03";
+
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    // Four chores of one worker, the first two with two steps each.
+    private static async Task<ProviderHarness> SeededAsync(string provider = "postgres")
+    {
+        var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddWorker(1, "Ada");
+
+        for (var id = 1; id <= 4; id++)
+        {
+            await session.AddChore(id, id * 10, 1);
+        }
+
+        await session.AddStep(1, 1, "wash");
+        await session.AddStep(2, 1, "dry");
+        await session.AddStep(3, 2, "fold");
+        await session.AddStep(4, 2, "store");
+
+        return harness;
+    }
+
+    private static async Task<List<T>> ListAsync<T>(IAsyncEnumerable<T> rows)
+    {
+        var list = new List<T>();
+
+        await foreach (var row in rows)
+        {
+            list.Add(row);
+        }
+
+        return list;
+    }
+
+    // The SqlState that a lock of another session gives, or null when it is had. A unit that fails ends its
+    // transaction, so each question is asked in one of its own.
+    private static async Task<string?> RefusalAsync<T>(
+        ProviderHarness harness,
+        Func<ISession, IAsyncEnumerable<T>> query
+    )
+    {
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+
+        try
+        {
+            await ListAsync(query(session));
+
+            return null;
+        }
+        catch (PostgresException exception)
+        {
+            return exception.SqlState;
+        }
+    }
+
+    // Returns when a backend of the database waits for a lock.
+    private static async Task WaitUntilBlockedAsync(ProviderHarness harness, Task waiting)
+    {
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_stat_activity "
+                + "WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            connection
+        );
+
+        using var deadline = new CancellationTokenSource(Patience);
+
+        while ((long)(await command.ExecuteScalarAsync(deadline.Token))! == 0)
+        {
+            if (waiting.IsCompleted)
+            {
+                await waiting;
+
+                throw new InvalidOperationException("The call ended without having waited.");
+            }
+
+            await Task.Delay(20, deadline.Token);
+        }
+    }
+
+    [Test]
+    public async Task A_second_session_skips_the_rows_that_are_locked()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        var mine = await ListAsync(first.TakeChores(2));
+        var theirs = await ListAsync(second.TakeChores(10));
+
+        await Assert.That(mine.Select(x => x.Id)).IsEquivalentTo(Ids(1, 2));
+        await Assert.That(theirs.Select(x => x.Id)).IsEquivalentTo(Ids(3, 4));
+    }
+
+    [Test]
+    public async Task Nowait_fails_on_a_locked_row_with_55P03_and_the_transaction_cannot_commit()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreForUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        var refused = await Assert
+            .That(async () => await ListAsync(second.ChoreForUpdate(1)))
+            .Throws<PostgresException>();
+
+        await Assert.That(refused!.SqlState).IsEqualTo(LockNotAvailable);
+
+        await Assert
+            .That(async () => await other.CommitAsync())
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task A_lock_waits_and_then_reads_the_row_as_it_was_committed()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreWaiting(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreWaiting(1));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.TakeChore(1, "first");
+        await held.CommitAsync();
+
+        var row = (await waiting.WaitAsync(Patience)).Single();
+
+        await Assert.That(row.TakenBy).IsEqualTo("first");
+    }
+
+    // A collection beside the locked row is read as of the start of the statement, which the guide says.
+    [Test]
+    public async Task A_shape_with_a_collection_waits_for_its_row()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreWaiting(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreWithStepsWaiting(1));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.TakeChore(1, "first");
+        await held.CommitAsync();
+
+        var row = (await waiting.WaitAsync(Patience)).Single();
+
+        await Assert.That(row.TakenBy).IsEqualTo("first");
+        await Assert.That(row.Steps.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task For_share_lets_another_read_with_a_share_and_keeps_writers_out()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreForShare(1));
+
+        await Assert.That(await RefusalAsync(harness, x => x.ChoreForShare(1))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForNoKeyUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task For_key_share_lets_a_plain_update_pass_and_keeps_a_delete_out()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreForKeyShare(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        var updated = await second.WeighChore(1, 99).AsTask().WaitAsync(Patience);
+
+        await Assert.That(updated).IsEqualTo(1);
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task For_no_key_update_lets_another_session_refer_to_the_row()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreForNoKeyUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+
+        await second.AddStep(10, 1, "iron").AsTask().WaitAsync(Patience);
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForNoKeyUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task For_update_makes_another_session_wait_that_refers_to_the_row()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreForUpdate(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        var referring = second.AddStep(10, 1, "iron").AsTask();
+
+        await WaitUntilBlockedAsync(harness, referring);
+        await held.CommitAsync();
+        await referring.WaitAsync(Patience);
+    }
+
+    [Test]
+    public async Task The_rows_that_joins_and_navigations_read_are_not_locked()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.WorkerOfChore(1));
+
+        await Assert.That(await RefusalAsync(harness, x => x.WorkerForUpdate(1))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task Of_locks_the_joined_row_instead()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.WorkerOfChoreLocked(1));
+
+        await Assert.That(await RefusalAsync(harness, x => x.ChoreForUpdate(1))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.WorkerForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task Of_locks_each_row_that_it_names()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreAndWorkerLocked(1));
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.WorkerForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task A_page_with_collections_locks_the_rows_of_the_page_and_no_collection()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+
+        var page = await ListAsync(first.ChorePageWithSteps(2));
+
+        await Assert.That(page.Select(x => x.Id)).IsEquivalentTo(Ids(1, 2));
+        await Assert.That(page[0].Steps.Count).IsEqualTo(2);
+
+        foreach (var locked in Ids(1, 2))
+        {
+            await Assert
+                .That(await RefusalAsync(harness, x => x.ChoreForUpdate(locked)))
+                .IsEqualTo(LockNotAvailable);
+        }
+
+        foreach (var free in Ids(3, 4))
+        {
+            await Assert.That(await RefusalAsync(harness, x => x.ChoreForUpdate(free))).IsNull();
+        }
+
+        await Assert.That(await RefusalAsync(harness, x => x.StepForUpdate(1))).IsNull();
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var next = await ListAsync(second.ChorePageWithSteps(2));
+
+        await Assert.That(next.Select(x => x.Id)).IsEquivalentTo(Ids(3, 4));
+    }
+
+    // Why a query with 'skip' takes no lock (ORM491): the database locks what OFFSET passes over.
+    [Test]
+    public async Task PostgreSQL_locks_the_rows_that_an_offset_passes_over()
+    {
+        await using var harness = await SeededAsync();
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        await using var command = new NpgsqlCommand(
+            "SELECT id FROM queue.chore ORDER BY id LIMIT 1 OFFSET 1 FOR UPDATE",
+            connection,
+            transaction
+        );
+
+        await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo((object)2);
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task A_clause_that_a_value_leaves_out_keeps_the_lock()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+
+        var heavy = await ListAsync(first.ChoresHeavier(25));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var rest = await ListAsync(second.ChoresHeavier(null));
+
+        await Assert.That(heavy.Select(x => x.Id)).IsEquivalentTo(Ids(3, 4));
+        await Assert.That(rest.Select(x => x.Id)).IsEquivalentTo(Ids(1, 2));
+    }
+
+    [Test]
+    public async Task Two_workers_of_a_queue_take_no_chore_twice()
+    {
+        const int Count = 60;
+
+        await using var harness = await SeededAsync();
+
+        await using (var session = await harness.Factory.OpenSessionAsync())
+        {
+            for (var id = 5; id <= Count; id++)
+            {
+                await session.AddChore(id, id, 1);
+            }
+        }
+
+        // Each waits for the other with its first chore still locked, so that the two do overlap.
+        using var bothHold = new Barrier(2);
+
+        async Task<List<int>> WorkAsync(string name)
+        {
+            var taken = new List<int>();
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            while (true)
+            {
+                await using var transaction = await session.BeginTransactionAsync();
+                var chores = await ListAsync(session.TakeChores(1));
+
+                if (taken.Count == 0)
+                {
+                    bothHold.SignalAndWait(Patience);
+                }
+
+                if (chores.Count == 0)
+                {
+                    return taken;
+                }
+
+                await session.TakeChore(chores[0].Id, name);
+                await transaction.CommitAsync();
+                taken.Add(chores[0].Id);
+            }
+        }
+
+        var workers = await Task.WhenAll(
+            Task.Run(() => WorkAsync("one")),
+            Task.Run(() => WorkAsync("two"))
+        );
+
+        var all = workers.SelectMany(x => x).ToList();
+
+        await Assert.That(all.Count).IsEqualTo(Count);
+        await Assert.That(all.Distinct().Count()).IsEqualTo(Count);
+        await Assert.That(workers[0]).IsNotEmpty();
+        await Assert.That(workers[1]).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task Outside_a_transaction_the_method_throws_and_sends_nothing()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        var log = new RecordedLog();
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            harness.ConnectionString,
+            log.ForPostgreSql()
+        );
+        await using var session = await factory.OpenSessionAsync();
+
+        // Each form of result: the entity, one value, a shape with a collection, named values.
+        await Assert.That(() => session.TakeChores(1)).Throws<InvalidOperationException>();
+        await Assert.That(() => session.ChoresHeavier(null)).Throws<InvalidOperationException>();
+        await Assert.That(() => session.ChorePageWithSteps(1)).Throws<InvalidOperationException>();
+        await Assert.That(() => session.WorkerOfChore(1)).Throws<InvalidOperationException>();
+
+        await Assert.That(log.Entries).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_stream_read_after_its_transaction_throws_and_locks_nothing()
+    {
+        await using var harness = await SeededAsync();
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var transaction = await session.BeginTransactionAsync();
+        var rows = session.TakeChores(1);
+        await transaction.CommitAsync();
+
+        await Assert.That(async () => await ListAsync(rows)).Throws<InvalidOperationException>();
+        await Assert.That(await RefusalAsync(harness, x => x.ChoreForUpdate(1))).IsNull();
+    }
+
+    [Test]
+    public async Task A_transaction_that_is_joined_holds_the_lock()
+    {
+        await using var harness = await SeededAsync();
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        await using var joined = await session.JoinOrBeginTransactionAsync();
+
+        await ListAsync(session.ChoreForUpdate(1));
+        await joined.CommitAsync();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task SQLite_refuses_every_strength()
+    {
+        await using var harness = await SeededAsync("sqlite");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+
+        await Assert.That(() => session.ChoreForUpdate(1)).Throws<NotSupportedException>();
+        await Assert.That(() => session.ChoreForNoKeyUpdate(1)).Throws<NotSupportedException>();
+        await Assert.That(() => session.ChoreForShare(1)).Throws<NotSupportedException>();
+        await Assert.That(() => session.ChoreForKeyShare(1)).Throws<NotSupportedException>();
+        await Assert.That(await ListAsync(session.Chores())).Count().IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task A_lock_gives_the_rows_that_also_pass_the_policies_of_update()
+    {
+        await using var school = await IsolatedSchool.CreateAsync();
+        await school.SeedAsync();
+
+        // Stands for a policy of the database that lets a row be read and not written.
+        await school.ExecuteAsOwnerAsync(
+            "CREATE POLICY frozen ON isolation.pupil AS RESTRICTIVE FOR UPDATE USING (id <> 1)"
+        );
+
+        await using var session = await school.OpenAsync(IsolatedSchool.North);
+        await using var transaction = await session.BeginTransactionAsync();
+
+        await Assert.That(await ListAsync(session.IsolatedPupils())).Count().IsEqualTo(1);
+        await Assert.That(await ListAsync(session.IsolatedPupilsLocked())).IsEmpty();
+        await Assert.That(await ListAsync(session.IsolatedPupilsShared())).IsEmpty();
+    }
+
+    private static int[] Ids(params int[] ids) => ids;
+}

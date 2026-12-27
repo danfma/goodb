@@ -78,6 +78,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     );
                 }
             )
+            .Combine(
+                context.CompilationProvider.Select(
+                    // A build cannot know where a unit will run; the providers that the project references say
+                    // where it can (059).
+                    static (x, _) =>
+                        ReferencedProviders.AreSqliteAlone(
+                            x.ReferencedAssemblyNames.Select(y => y.Name)
+                        )
+                )
+            )
+            .Select(static (pair, _) => pair.Left with { RunsOnSqliteAlone = pair.Right })
             .WithTrackingName(TrackingNames.Config);
 
         // A file is read once, however often it is listed and by however many paths: its sources would have the same

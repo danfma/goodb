@@ -23,6 +23,9 @@ internal sealed record PlannedQuery(
 {
     /// <summary>The databases that have no name for a function the query calls (042).</summary>
     public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
+
+    /// <summary>The words of the row lock of the query, as <c>for update</c>; null without one (059).</summary>
+    public string? RowLock { get; init; }
 }
 
 /// <summary>Checks a query against the schema and builds its SELECT in the same pass.</summary>
@@ -83,6 +86,10 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         planner.Read(clauses.Skip(last + 1));
 
+        var rowLock = query.Body.Lock is { } written
+            ? new RowLockPlanner(scope, context, stages).Plan(written)
+            : null;
+
         // What could not be planned says nothing of what it would have built.
         if (context.Errors == errorsBefore && !context.IsUnreadable)
         {
@@ -95,7 +102,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             return null;
         }
 
-        var statement = Select(shape, stages, readsChildren);
+        var statement = Select(shape, stages, readsChildren, rowLock);
         CheckKeysOfDistinct(statement);
 
         return context.Errors > errorsBefore || called.AnyWasRefused
@@ -103,6 +110,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             : new PlannedQuery(statement, scope.Binds, shape, context.NonNegative)
             {
                 Unavailable = called.Unavailable,
+                RowLock = query.Body.Lock?.Written,
             };
     }
 
@@ -217,7 +225,12 @@ internal sealed class QueryPlanner(PlanningContext context)
         );
     }
 
-    private SelectBlock Select(ShapePlan? shape, QueryStages stages, bool readsChildren)
+    private SelectBlock Select(
+        ShapePlan? shape,
+        QueryStages stages,
+        bool readsChildren,
+        SqlRowLock? rowLock
+    )
     {
         var entity = root.Model;
         var alias = IsRelational ? query.Alias : null;
@@ -234,6 +247,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         {
             Distinct = query.Body.Select.Distinct,
             ReadsChildren = readsChildren || items.OfType<CollectionItem>().Any(),
+            Lock = rowLock,
         };
 
         return stages.Assemble(table, alias, selection);

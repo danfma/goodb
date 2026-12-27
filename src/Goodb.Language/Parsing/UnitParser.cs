@@ -941,7 +941,10 @@ internal sealed partial class UnitParser
             new EquatableArray<QueryClause>([.. body.Clauses]),
             body.Select ?? new SelectModel(new EquatableArray<SelectedMember>([])),
             location
-        );
+        )
+        {
+            Lock = body.Lock,
+        };
 
         return (model, body.Select is not null);
     }
@@ -979,6 +982,18 @@ internal sealed partial class UnitParser
     // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
     private bool ParseQueryClause(string alias, BlockBody body, bool isNested)
     {
+        if (body.Lock is not null && body.Select is null && !MayFollowRowLock())
+        {
+            InvalidRowLock($"'{Describe(Current)}' cannot follow a row lock; only 'select' does");
+
+            return false;
+        }
+
+        if (IsKeyword("for"))
+        {
+            return ParseRowLock(body, isNested);
+        }
+
         if (IsKeyword("where"))
         {
             StartClause("where", body);
@@ -1545,6 +1560,11 @@ internal sealed partial class UnitParser
                 continue;
             }
 
+            if (RefuseRowLockOfCommand())
+            {
+                return null;
+            }
+
             ErrorWhereClauseMayStart(
                 $"unexpected '{Describe(Current)}' after the mutation's terminal command"
             );
@@ -1568,6 +1588,11 @@ internal sealed partial class UnitParser
         if (ConsumeToken(TokenKind.RightParen))
         {
             return true;
+        }
+
+        if (RefuseRowLockOfCommand())
+        {
+            return false;
         }
 
         ErrorWhereClauseMayStart(
@@ -3533,6 +3558,8 @@ internal sealed partial class UnitParser
         public List<QueryClause> Clauses { get; } = [];
 
         public SelectModel? Select { get; set; }
+
+        public LockClause? Lock { get; set; }
 
         // Whether the page that is open has its 'skip' or its 'take'.
         public bool HasSkip { get; set; }

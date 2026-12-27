@@ -738,6 +738,32 @@
           }
         },
         {
+          "comment": "A row lock (059), whose words are words only where they stand in it.",
+          "match": "\\b(for)\\s+(no\\s+key\\s+update|key\\s+share|update|share)\\b(?:\\s+(of)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?(?:\\s+(skip\\s+locked|nowait)\\b)?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            },
+            "3": {
+              "name": "keyword.control.goodbql"
+            },
+            "4": {
+              "patterns": [
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "variable.other.goodbql"
+                }
+              ]
+            },
+            "5": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
           "match": "\\b(on)\\s+(conflict)\\b",
           "captures": {
             "1": {

@@ -20,6 +20,12 @@ internal readonly record struct ProjectSettings(
     EquatableArray<FileLink> Links
 )
 {
+    /// <summary>
+    /// Whether the project references the provider of SQLite and not that of PostgreSQL, so that its units can run on
+    /// SQLite alone (059). A project that references neither may be run on either.
+    /// </summary>
+    public bool RunsOnSqliteAlone { get; init; }
+
     /// <summary>The namespace of what <paramref name="filePath"/> declares in <paramref name="moduleName"/>.</summary>
     public string NamespaceOf(string filePath, string moduleName) =>
         Emit.Naming.ComputeNamespace(RootNamespace, FoldersOf(filePath), moduleName);

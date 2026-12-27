@@ -126,6 +126,57 @@ public sealed class ProjectBuildTests : IDisposable
         await Assert.That(store.Lists(_project.PathOf("gone/sim.goql"))).IsFalse();
     }
 
+    [Test]
+    [Arguments("", "<PackageReference Include=\"Goodb.Provider.Sqlite\" />", true)]
+    [Arguments(
+        "",
+        "<ProjectReference Include=\"..\\Goodb.Provider.Sqlite\\Goodb.Provider.Sqlite.csproj\" />",
+        true
+    )]
+    [Arguments("<PackageReference Include=\"Goodb.Provider.Sqlite\" />", "", true)]
+    [Arguments(
+        "<PackageReference Include=\"Goodb.Provider.PostgreSql\" />",
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\" />",
+        false
+    )]
+    [Arguments("", "<PackageReference Include=\"Goodb.Provider.PostgreSql\" />", false)]
+    [Arguments("", "<!-- <PackageReference Include=\"Goodb.Provider.Sqlite\" /> -->", false)]
+    [Arguments("", "", false)]
+    [Arguments(
+        "",
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /><PackageReference Include=\"Goodb.Spatial.PostgreSql\" />",
+        false
+    )]
+    [Arguments(
+        "",
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /><ProjectReference Include=\"../Data/Data.csproj\" />",
+        false
+    )]
+    [Arguments(
+        "",
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\" Condition=\"'$(Lite)' == 'true'\" />",
+        false
+    )]
+    [Arguments(
+        "",
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /></ItemGroup><Import Project=\"more.props\" /><ItemGroup>",
+        false
+    )]
+    public async Task A_project_of_SQLite_alone_is_told_from_its_references(
+        string shared,
+        string own,
+        bool isSqliteAlone
+    )
+    {
+        _project.Save(
+            "Directory.Build.props",
+            $"<Project><ItemGroup>{shared}</ItemGroup></Project>"
+        );
+        _project.Save("Shop.csproj", $"<Project><ItemGroup>{own}</ItemGroup></Project>");
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);
+    }
+
     private static string PropertiesOf(string properties) =>
         $"<Project><PropertyGroup>{properties}</PropertyGroup></Project>";
 

@@ -1,0 +1,7 @@
+module app;
+
+entity Job {
+  id: Int @primary;
+}
+
+query take_jobs() { from j in Job for update select distinct { j.id } }

@@ -199,6 +199,24 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_row_that_a_lock_names_shows_its_entity()
+    {
+        const string units = """
+            module shop;
+            query q() {
+                from o in Order
+                join c in Customer on c.id == o.buyer.id
+                order by o.id
+                for update of c, o skip locked
+                select o
+            }
+            """;
+
+        await Assert.That(HoverOn(units, "c, o skip").Type).IsEqualTo("Customer");
+        await Assert.That(HoverOn(units, "o skip").Declaration).IsEqualTo("o in Order");
+    }
+
+    [Test]
     public async Task A_file_with_a_syntax_error_answers_for_what_was_read()
     {
         var broken = Units + "\nquery broken( {";

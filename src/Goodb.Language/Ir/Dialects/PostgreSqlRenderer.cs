@@ -49,6 +49,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override bool RendersCreateSchema => true;
 
+    public override bool LocksRows => true;
+
     // PostgreSQL asks for the right to create schemas before it looks whether the schema exists, which a role that
     // only uses `public` does not have.
     protected override string CreateSchema(string schema) =>
@@ -358,6 +360,24 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         CollectionItem collection,
         bool numbered
     ) => [.. collection.Columns.Select((_, i) => Quote(collection.Alias) + "." + ElementName(i))];
+
+    // 'OF' is always written, so that the rows that joins read beside are not locked (059).
+    protected override string RenderRowLock(SqlRowLock rowLock) =>
+        rowLock.Strength switch
+        {
+            RowLockStrength.Update => " FOR UPDATE",
+            RowLockStrength.NoKeyUpdate => " FOR NO KEY UPDATE",
+            RowLockStrength.Share => " FOR SHARE",
+            _ => " FOR KEY SHARE",
+        }
+        + " OF "
+        + string.Join(", ", rowLock.Aliases.Select(Quote))
+        + rowLock.Wait switch
+        {
+            RowLockWait.SkipLocked => " SKIP LOCKED",
+            RowLockWait.NoWait => " NOWAIT",
+            _ => string.Empty,
+        };
 
     // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
     // table first (016 FR-021).

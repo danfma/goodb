@@ -36,7 +36,12 @@ public sealed class ParityTests
     public async Task Both_say_the_same_of_a_project_that_breaks_a_rule(string rule)
     {
         var files = FilesUnder(Path.Combine(CorpusFolder, rule));
-        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
+
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
+        {
+            // Only a project of the SQLite provider alone is told that it cannot lock rows (059).
+            RunsOnSqliteAlone = rule == "ORM494",
+        };
 
         var library = Reports.OfTheLibrary(files, settings);
 

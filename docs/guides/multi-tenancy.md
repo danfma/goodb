@@ -112,6 +112,9 @@ var sessions = GoodbPostgres.CreateSessionFactory(
 
 `EnsureCreatedAsync` creates each table and its policy in one transaction. It leaves a table that exists as it is.
 
+A query that [locks rows](queries-and-mutations.md#row-locks) gets those that also pass the policies of `update`. The policy
+of Goodb holds for every command, so this differs only where the database has another one.
+
 PostgreSQL checks foreign keys **without** policies. A reference to a policed entity by its id alone lets one tenant
 point at a row of another. Put the tenant in the reference and in the key that it refers to:
 

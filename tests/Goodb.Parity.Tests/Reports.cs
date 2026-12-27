@@ -28,7 +28,7 @@ internal static class Reports
                 additionalTexts: [.. files.Select(x => new Given(x.Path, x.Text))],
                 optionsProvider: new Settings(settings)
             )
-            .RunGenerators(CSharpCompilation.Create("Parity"))
+            .RunGenerators(CompilationOf(settings))
             .GetRunResult()
             .Results[0];
 
@@ -53,6 +53,15 @@ internal static class Reports
             })
         );
     }
+
+    // The generator tells a project of SQLite alone by the providers that it references.
+    private static CSharpCompilation CompilationOf(ProjectSettings settings) =>
+        CSharpCompilation.Create(
+            "Parity",
+            references: settings.RunsOnSqliteAlone
+                ? [CSharpCompilation.Create("Goodb.Provider.Sqlite").ToMetadataReference()]
+                : []
+        );
 
     public static IReadOnlyList<string> OfTheLibrary(
         IReadOnlyList<(string Path, string Text)> files,

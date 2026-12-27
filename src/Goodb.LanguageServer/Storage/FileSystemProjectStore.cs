@@ -46,10 +46,8 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         var sharedText = sharedFile is null ? null : Read(sharedFile).Text;
         var projectName = Path.GetFileNameWithoutExtension(projectFile) ?? string.Empty;
 
-        var properties = BuildProperties.Of(
-            new[] { sharedText, projectText }.OfType<string>(),
-            projectName
-        );
+        var texts = new[] { sharedText, projectText }.OfType<string>().ToList();
+        var properties = BuildProperties.Of(texts, projectName);
 
         // As the targets have it: the one of GoodbQL follows that of the SDK when it is not set.
         var takesDefaultItems = !string.Equals(
@@ -69,7 +67,10 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             ProjectSdk.HasWebAssets(projectText ?? string.Empty),
             sharedFile,
             takesDefaultItems
-        );
+        )
+        {
+            RunsOnSqliteAlone = ProviderReferences.NameSqliteAlone(texts),
+        };
     }
 
     public bool IsFolder(string path) => Directory.Exists(path);

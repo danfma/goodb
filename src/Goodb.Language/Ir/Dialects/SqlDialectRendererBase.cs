@@ -29,6 +29,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract bool RendersCreateSchema { get; }
 
+    public abstract bool LocksRows { get; }
+
     /// <summary>What a dialect writes to take a value for a column that it numbers itself.</summary>
     protected virtual string Overriding => string.Empty;
 
@@ -518,7 +520,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         ComposeWhere(composer, block.Where, numbered);
         composer.Append(OrderByClause(block.OrderBy, numbered, block.Distinct ? block.Items : []));
         ComposePage(composer, block.Take, block.Skip, numbered);
+
+        // Where the database locks no row, a unit that asks for a lock is refused before it sends anything.
+        if (LocksRows && block.Lock is { } rowLock)
+        {
+            composer.Append(RenderRowLock(rowLock));
+        }
     }
+
+    /// <summary>What locks the rows of a block (059), in a dialect that <see cref="LocksRows"/>.</summary>
+    protected virtual string RenderRowLock(SqlRowLock rowLock) =>
+        throw new System.NotSupportedException($"{Database.Value} renders no row lock.");
 
     // A name of its own for each step of one chain.
     private static string StepName(SelectBlock block)

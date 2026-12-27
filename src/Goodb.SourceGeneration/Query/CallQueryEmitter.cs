@@ -41,7 +41,8 @@ internal static class CallQueryEmitter
             plan.Statement,
             plan.Binds,
             UnitWriter.SessionName,
-            policed
+            policed,
+            locksRows: false
         );
 
         writer

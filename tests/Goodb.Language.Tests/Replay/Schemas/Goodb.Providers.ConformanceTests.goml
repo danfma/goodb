@@ -1115,3 +1115,19 @@ entity Mail {
   catalog: Catalog;
   address: String @postgres::column_type("public.citext");
 }
+create module queue;
+create entity Worker {
+  id: Int @primary;
+  name: String;
+}
+create entity Chore {
+  id: Int @primary;
+  weight: Int;
+  taken_by: String?;
+  worker: Worker;
+}
+create entity Step {
+  id: Int @primary;
+  chore: Chore;
+  note: String;
+}

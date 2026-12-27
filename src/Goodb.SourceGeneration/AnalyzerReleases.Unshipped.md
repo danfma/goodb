@@ -198,3 +198,8 @@ ORM406  | GoodbQL | Error    | Invalid 'from:' or 'value:' of a collection
 ORM407  | GoodbQL | Error    | Unusable value member of a collection
 ORM408  | GoodbQL | Error    | Write to values that are read from an entity
 ORM409  | GoodbQL | Error    | Shape of a collection of values
+ORM490  | GoodbQL | Error    | Invalid row lock
+ORM491  | GoodbQL | Error    | Query that cannot lock its rows
+ORM492  | GoodbQL | Error    | Row lock where there is none
+ORM493  | GoodbQL | Error    | Row that cannot be locked
+ORM494  | GoodbQL | Error    | Row lock on SQLite

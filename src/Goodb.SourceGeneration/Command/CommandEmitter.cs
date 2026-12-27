@@ -196,7 +196,8 @@ internal static class CommandEmitter
             statement,
             binds,
             UnitWriter.SessionName,
-            policed
+            policed,
+            locksRows: false
         );
 
         if (mayReturnNoRow)
@@ -538,7 +539,8 @@ internal static class CommandEmitter
             statement,
             binds,
             UnitWriter.SessionName,
-            policed
+            policed,
+            locksRows: false
         );
 
     private static void EmitRequirements(

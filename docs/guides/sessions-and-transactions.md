@@ -201,6 +201,7 @@ await transaction.CommitAsync();
 - After the transaction ends, the session goes back to one commit per unit, and can begin another transaction.
 - The units of a [group](queries-and-mutations.md#groups) take part like any other: `session.Todos.Create(…)` and
   `transaction.Session.Todos.Create(…)` both run inside the transaction.
+- A query that [locks rows](queries-and-mutations.md#row-locks) runs only inside a transaction, and holds them until it ends.
 
 ## Two Transactions At Once
 

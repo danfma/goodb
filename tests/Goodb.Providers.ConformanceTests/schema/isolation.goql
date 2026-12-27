@@ -439,3 +439,18 @@ mutation reach_drop(tenant: Uuid, id: Int) {
   delete Parcel p
   where p.id == id
 }
+
+# Feature 059: a lock asks the policies of 'update' too.
+query isolated_pupils_locked() {
+  from p in Pupil
+  order by p.id
+  for update
+  select p
+}
+
+query isolated_pupils_shared() {
+  from p in Pupil
+  order by p.id
+  for share
+  select p
+}

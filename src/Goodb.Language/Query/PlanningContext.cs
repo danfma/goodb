@@ -27,6 +27,9 @@ internal sealed class PlanningContext(
 
     public QueryModel Query => query;
 
+    /// <summary>Whether the project references the provider of SQLite and not that of PostgreSQL (059).</summary>
+    public bool RunsOnSqliteAlone { get; init; }
+
     public string Module => module;
 
     public string FilePath => filePath;

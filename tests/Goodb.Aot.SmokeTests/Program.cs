@@ -135,6 +135,14 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             await Loans(session),
             "mine none smoke.Loan.locker.tenant smoke.Loan.locker.tenant"
         )
+        && Matches(
+            provider,
+            "locks",
+            await Locks(session),
+            provider == "PostgreSQL"
+                ? "InvalidOperationException 1 mine"
+                : "NotSupportedException NotSupportedException"
+        )
         && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
         && Matches(
             provider,
@@ -435,6 +443,45 @@ static async Task<string> Loans(ISession session)
         );
 
     return read.ToString();
+}
+
+// The locker of a tenant, locked outside a transaction and inside one.
+static async Task<string> Locks(ISession session)
+{
+    var tenant = Random.Shared.Next(1, int.MaxValue - 1);
+    await session.AddLocker(tenant, 1, "mine");
+
+    var read = new StringBuilder();
+    read.Append(await Locked(session, tenant));
+
+    await using var transaction = await session.BeginTransactionAsync();
+    read.Append(' ').Append(await Locked(session, tenant));
+    await transaction.CommitAsync();
+
+    return read.ToString();
+}
+
+// How many rows the lock gives and their labels, or the refusal.
+static async Task<string> Locked(ISession session, int tenant)
+{
+    var labels = new StringBuilder();
+    var count = 0;
+
+    try
+    {
+        await foreach (var locker in session.LockersLocked(tenant))
+        {
+            count++;
+            labels.Append(' ').Append(locker.Label);
+        }
+    }
+    catch (Exception exception)
+        when (exception is InvalidOperationException or NotSupportedException)
+    {
+        return exception.GetType().Name;
+    }
+
+    return $"{count.ToString(CultureInfo.InvariantCulture)}{labels}";
 }
 
 // Types of the user filled by a shape: a class, structs, a Set compared by its key, a list, a map and an optional object.

@@ -2076,6 +2076,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM490 — a row lock that is not well formed (059).</summary>
+    public static readonly DiagnosticDescriptor InvalidRowLock = new(
+        id: "ORM490",
+        title: "Invalid row lock",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM491 — a query whose rows are not those of its tables (059).</summary>
+    public static readonly DiagnosticDescriptor QueryCannotLock = new(
+        id: "ORM491",
+        title: "Query that cannot lock its rows",
+        messageFormat: "Query '{0}' cannot lock rows: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM492 — a row lock in parentheses or in a command (059).</summary>
+    public static readonly DiagnosticDescriptor MisplacedRowLock = new(
+        id: "ORM492",
+        title: "Row lock where there is none",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM493 — a name after 'of' that cannot be locked (059).</summary>
+    public static readonly DiagnosticDescriptor UnlockableName = new(
+        id: "ORM493",
+        title: "Row that cannot be locked",
+        messageFormat: "Query '{0}' cannot lock '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM494 — a row lock where the project runs on SQLite alone (059).</summary>
+    public static readonly DiagnosticDescriptor RowLockWithoutDatabase = new(
+        id: "ORM494",
+        title: "Row lock on SQLite",
+        messageFormat: "Query '{0}' locks rows, and this project runs on SQLite alone, which has no row lock",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

@@ -189,3 +189,30 @@ query sheet() {
   //                                 ^ type
   //                                     ^ type
 }
+
+query take_jobs(count: Int) {
+  from j in Job
+# ^ keyword
+  take count
+# ^ keyword
+  for no key update of j skip locked
+# ^ keyword
+#     ^ keyword
+#        ^ keyword
+#            ^ keyword
+#                   ^ keyword
+#                      ^ variable
+#                        ^ keyword
+#                             ^ keyword
+  select j
+}
+
+query shared_job() {
+  from j in Job
+  for key share nowait
+# ^ keyword
+#     ^ keyword
+#         ^ keyword
+#               ^ keyword
+  select j
+}

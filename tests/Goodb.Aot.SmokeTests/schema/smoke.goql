@@ -547,3 +547,13 @@ query folder_files(id: Int) {
   where f.id == id
   select f { files: { id, content, preview } }
 }
+
+# Row locks (059): PostgreSQL holds them until the transaction ends, and SQLite refuses the unit.
+query lockers_locked(tenant: Int) {
+  from l in Locker
+  where l.tenant == tenant
+  order by l.number
+  take 5
+  for no key update skip locked
+  select l
+}

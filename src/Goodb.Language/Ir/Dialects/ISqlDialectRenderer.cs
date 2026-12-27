@@ -24,6 +24,9 @@ internal interface ISqlDialectRenderer
     /// <summary>Whether this dialect emits a real <c>CREATE SCHEMA</c> (false ⇒ schemas are folded away).</summary>
     bool RendersCreateSchema { get; }
 
+    /// <summary>Whether a SELECT can lock the rows that it reads (059); a unit that does is refused where not.</summary>
+    bool LocksRows { get; }
+
     /// <summary>Quotes a single identifier (table/column) for this dialect.</summary>
     string Quote(string identifier);
 

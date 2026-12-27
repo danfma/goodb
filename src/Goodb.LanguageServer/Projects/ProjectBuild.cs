@@ -41,8 +41,15 @@ internal sealed record ProjectBuild(
 
     private const string MigrationsFolder = "migrations";
 
+    /// <summary>Whether the project references the provider of SQLite and not that of PostgreSQL (059).</summary>
+    public bool RunsOnSqliteAlone { get; init; }
+
     /// <summary>What the rules are told of the project.</summary>
-    public ProjectSettings Settings => new(RootNamespace, Folder.Path, Naming, Links: default);
+    public ProjectSettings Settings =>
+        new(RootNamespace, Folder.Path, Naming, Links: default)
+        {
+            RunsOnSqliteAlone = RunsOnSqliteAlone,
+        };
 
     /// <summary>
     /// What the file is to the build; <see langword="null"/> when it is not below the folder, or the build passes over it.

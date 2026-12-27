@@ -820,6 +820,21 @@
     }
   },
   {
+    "type": "lock_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "member_declaration",
     "named": true,
     "fields": {
@@ -1229,6 +1244,10 @@
         },
         {
           "type": "let_clause",
+          "named": true
+        },
+        {
+          "type": "lock_clause",
           "named": true
         },
         {
@@ -1938,6 +1957,10 @@
     "named": false
   },
   {
+    "type": "for",
+    "named": false
+  },
+  {
     "type": "from",
     "named": false
   },
@@ -1978,11 +2001,19 @@
     "named": false
   },
   {
+    "type": "key",
+    "named": false
+  },
+  {
     "type": "left",
     "named": false
   },
   {
     "type": "let",
+    "named": false
+  },
+  {
+    "type": "locked",
     "named": false
   },
   {
@@ -1994,7 +2025,15 @@
     "named": false
   },
   {
+    "type": "no",
+    "named": false
+  },
+  {
     "type": "not",
+    "named": false
+  },
+  {
+    "type": "nowait",
     "named": false
   },
   {
@@ -2004,6 +2043,10 @@
   {
     "type": "number_literal",
     "named": true
+  },
+  {
+    "type": "of",
+    "named": false
   },
   {
     "type": "on",
@@ -2043,6 +2086,10 @@
   },
   {
     "type": "set",
+    "named": false
+  },
+  {
+    "type": "share",
     "named": false
   },
   {

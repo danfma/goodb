@@ -40,6 +40,11 @@ and `Set<V>(from: Entity, value: member)` is a collection of values that only re
 **Feature 054 – Bytes** (`specs/054-bytes/spec.md`): `Bytes` is `byte[]` (`bytea`, `BLOB`), compared by content in the database
 only, so it identifies nothing (`GoodbType.CanIdentify`); in a collection of a shape SQLite sends it as `hex`, NULL kept apart.
 
+**Feature 059 – Row Locks** (`specs/059-row-locks/spec.md`): `for update` and the other strengths lock the rows of `from`
+(or of `of`) on PostgreSQL. The lock is in the block that chooses the page, the session refuses it outside a transaction
+(`PreparedStatement.LocksRows`), a SQLite session throws, and only a project of the SQLite provider alone is a build error
+(`ORM490`–`494`). `skip` is refused with it, as PostgreSQL locks what `OFFSET` passes over.
+
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 

@@ -61,7 +61,7 @@ internal sealed partial class BuildProperties
     }
 
     // What is in a <Choose> is of a <When Condition=…> or of the <Otherwise> of one: conditional all of it.
-    private static string Unconditional(string text)
+    public static string Unconditional(string text)
     {
         var kept = new StringBuilder();
         var depth = 0;

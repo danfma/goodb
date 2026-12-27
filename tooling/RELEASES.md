@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language — row locks in a query (059)
+
+- `for update`, `for no key update`, `for share` and `for key share`, with `of`, `skip locked` and `nowait`, after `take` and
+  before `select`. PostgreSQL only. New diagnostics: `ORM490` to `ORM494`.
+- The method of such a query throws `InvalidOperationException` outside a transaction and `NotSupportedException` on SQLite.
+  `PreparedStatement.LocksRows` is new.
+
+### Grammar — row locks (059)
+
+- Tree-sitter and TextMate highlight the clause.
+
 ### Language — session values and policies (041)
 
 - `session tenant_id: Uuid;` declares a value that a session holds, read as `session::tenant_id` in `@default`, policies and

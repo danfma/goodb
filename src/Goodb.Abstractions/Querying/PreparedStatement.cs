@@ -34,4 +34,10 @@ public sealed class PreparedStatement
     /// is sent when it cannot hold those policies.
     /// </summary>
     public IReadOnlyList<PolicedTable> PolicedTables { get; init; } = [];
+
+    /// <summary>
+    /// Whether the statement locks the rows that it reads until the transaction ends (059). A session refuses it
+    /// outside a transaction, where the lock would end with the statement.
+    /// </summary>
+    public bool LocksRows { get; init; }
 }

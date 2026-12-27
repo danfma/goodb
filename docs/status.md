@@ -32,6 +32,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
 | Upsert (`on conflict … update \| ignore`) | **Implemented** | |
+| Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
 | Grouping (`group by`) | **Planned** | |
 | Inserting many rows in one mutation | **Planned** | |

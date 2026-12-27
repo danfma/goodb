@@ -283,6 +283,7 @@ module.exports = grammar({
       $.order_by_clause,
       $.skip_clause,
       $.take_clause,
+      $.lock_clause,
       $.with_clause,
       $.let_clause,
       $.join_clause,
@@ -317,6 +318,14 @@ module.exports = grammar({
     skip_clause: $ => seq('skip', $.page_bound, optional($.when_clause)),
     take_clause: $ => seq('take', $.page_bound, optional($.when_clause)),
     page_bound: $ => choice($.number_literal, $.identifier),
+
+    // `for update [of a, b] [skip locked | nowait]` and the other strengths (059).
+    lock_clause: $ => prec.right(seq(
+      'for',
+      choice('update', seq('no', 'key', 'update'), 'share', seq('key', 'share')),
+      optional(seq('of', $.identifier, repeat(seq(',', $.identifier)))),
+      optional(choice(seq('skip', 'locked'), 'nowait')),
+    )),
 
     // `select w` (full entity), `select a { … }` (root-object shape, 009 US1),
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).

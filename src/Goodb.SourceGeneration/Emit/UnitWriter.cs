@@ -89,18 +89,40 @@ internal static class UnitWriter
         foreach (var (database, function) in unavailable)
         {
             var dialect = DialectRenderers.All.First(x => x.Database == database).EnumMember;
-            var message = $"Goodb: function '{function}' has no name for {database.Value}.";
 
-            writer
-                .Open(
-                    $"if ({SessionName}.Dialect == global::Goodb.Abstractions.Providers.DialectId.{dialect})"
-                )
-                .Line(
-                    $"throw new global::System.NotSupportedException({SymbolDisplay.FormatLiteral(message, quote: true)});"
-                )
-                .Close();
+            WriteRefusal(
+                writer,
+                dialect,
+                $"Goodb: function '{function}' has no name for {database.Value}."
+            );
         }
     }
+
+    /// <summary>
+    /// Refuses, before any statement runs, a session of a database that has no row lock for a unit that locks rows
+    /// (059).
+    /// </summary>
+    public static void WriteRowLockRefusal(SourceWriter writer, string unit, string rowLock)
+    {
+        foreach (var renderer in DialectRenderers.All.Where(x => !x.LocksRows))
+        {
+            WriteRefusal(
+                writer,
+                renderer.EnumMember,
+                $"Goodb: query '{unit}' locks rows ('{rowLock}'), which {renderer.Database.Value} does not do."
+            );
+        }
+    }
+
+    private static void WriteRefusal(SourceWriter writer, string dialect, string message) =>
+        writer
+            .Open(
+                $"if ({SessionName}.Dialect == global::Goodb.Abstractions.Providers.DialectId.{dialect})"
+            )
+            .Line(
+                $"throw new global::System.NotSupportedException({SymbolDisplay.FormatLiteral(message, quote: true)});"
+            )
+            .Close();
 
     private static void WriteBlocks(SourceWriter writer, IEnumerable<string?> blocks)
     {

@@ -42,11 +42,12 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        RequirePolicies(query.Statement.PolicedTables);
+        Require(query.Statement);
 
         return new SessionRows<TResult>(
             this,
-            db.QueryAsync(query.Statement, query.Materialize, cancellationToken)
+            db.QueryAsync(query.Statement, query.Materialize, cancellationToken),
+            query.Statement.LocksRows
         );
     }
 
@@ -55,7 +56,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        RequirePolicies(query.Statement.PolicedTables);
+        Require(query.Statement);
 
         return FirstOrDefaultAsync(query.Statement, query.Materialize, cancellationToken);
     }
@@ -66,7 +67,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        RequirePolicies(command.Statement.PolicedTables);
+        Require(command.Statement);
 
         await foreach (
             var row in ReadAsync(command.Statement, command.Materialize, cancellationToken)
@@ -85,7 +86,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        RequirePolicies(statement.PolicedTables);
+        Require(statement);
 
         var write = db.ExecuteAsync(statement, cancellationToken);
         return _transaction is null ? write : _transaction.ObserveAsync(write);
@@ -120,6 +121,29 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         _transaction?.Abandon();
         _transaction = null;
         return db.DisposeAsync();
+    }
+
+    /// <summary>Refuses a lock that would end with its statement (059).</summary>
+    internal void RequireTransaction()
+    {
+        if (_transaction is null)
+        {
+            throw new InvalidOperationException(
+                "The unit locks rows until its transaction ends, and the session has none. Begin one with "
+                    + "BeginTransactionAsync and read the rows inside it."
+            );
+        }
+    }
+
+    // What has to hold before a statement is sent.
+    private void Require(PreparedStatement statement)
+    {
+        RequirePolicies(statement.PolicedTables);
+
+        if (statement.LocksRows)
+        {
+            RequireTransaction();
+        }
     }
 
     /// <summary>Returns the session to one commit per unit after its transaction ended.</summary>

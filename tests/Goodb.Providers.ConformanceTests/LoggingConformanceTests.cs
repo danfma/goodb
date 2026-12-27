@@ -569,6 +569,7 @@ public sealed class LoggingConformanceTests
         var sent = new PreparedStatement("SELECT @p1", writer => writer.Write(1, 1))
         {
             MayTakeLong = mayTakeLong,
+            LocksRows = mayTakeLong,
             PolicedTables =
             [
                 new PolicedTable(

@@ -97,6 +97,7 @@ internal sealed record QueryModel(
         IsShaped
         || IsComposed
         || Body.Select.Distinct
+        || Body.Lock is not null
         || Body.Clauses.Any(x => x is LetClause or JoinClause)
         || IsFilteredAfterPage
         || Body.Written.Any(x => x.Navigates || x.ReadsCollection);
@@ -125,6 +126,9 @@ internal sealed record QueryBlockModel(
     LocationInfo Location
 )
 {
+    /// <summary>The row lock of the query (059), or null. It filters nothing, so it is apart from the clauses.</summary>
+    public LockClause? Lock { get; init; }
+
     /// <summary>The expressions of the clauses and of the result, as they are written.</summary>
     public IEnumerable<Expression> Written =>
         Clauses.SelectMany(x => x.Expressions).Concat(Select.Expressions);

@@ -42,6 +42,9 @@ internal sealed record Selection(
 
     /// <summary>Whether it reads collections or queries, which are read for the rows of the page only.</summary>
     public bool ReadsChildren { get; init; }
+
+    /// <summary>The lock on the rows (059), which goes to the block that chooses them.</summary>
+    public SqlRowLock? Lock { get; init; }
 }
 
 /// <summary>Puts the stages of a query together as blocks, each the source of the next one (026).</summary>
@@ -115,6 +118,7 @@ internal sealed class QueryStages
             Take = Current.Take,
             Skip = Current.Skip,
             Distinct = selection.Distinct,
+            Lock = selection.Lock,
             // A row that a join gives twice has one place in the order of the source and two among the rows.
             IsOrderTotal = SourceOrder.Count > 0 && !All.Any(x => x.MayRepeatRows),
         };
@@ -186,6 +190,8 @@ internal sealed class QueryStages
             OrderBy = [.. order],
             Take = Current.Take,
             Skip = Current.Skip,
+            // Here, so that the rows of the page are locked and no other.
+            Lock = selection.Lock,
         };
 
         var outer = new SelectBlock(from, [.. selection.Items])

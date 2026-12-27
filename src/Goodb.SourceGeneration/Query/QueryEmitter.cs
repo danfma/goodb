@@ -142,6 +142,11 @@ internal static class QueryEmitter
 
         UnitWriter.WriteUnavailable(writer, plan.Unavailable);
 
+        if (plan.RowLock is { } rowLock)
+        {
+            UnitWriter.WriteRowLockRefusal(writer, query.Name, rowLock);
+        }
+
         SessionRequirements.Write(
             writer,
             [(plan.Statement, plan.Binds)],
@@ -165,7 +170,8 @@ internal static class QueryEmitter
             plan.Statement,
             plan.Binds,
             UnitWriter.SessionName,
-            policed
+            policed,
+            locksRows: plan.RowLock is not null
         );
 
         writer

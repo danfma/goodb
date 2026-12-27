@@ -56,6 +56,13 @@ public sealed class NameIndexRepositoryTests
         "true",
         "false",
         "session",
+        "for",
+        "no",
+        "key",
+        "share",
+        "of",
+        "locked",
+        "nowait",
     ];
 
     [Test]
