@@ -40,8 +40,10 @@ mutation assign_post(id: Int, by: Int, desk: Int) {
 }
 
 mutation add_author_and_post(id: Int, name: String, post: Int, title: String) {
-  with a = (insert Author x { x.id = id x.name = name })
-  insert Post p { p.id = post p.title = title p.writer = a }
+  atomic {
+    with a = (insert Author x { x.id = id x.name = name })
+    insert Post p { p.id = post p.title = title p.writer = a }
+  }
 }
 
 mutation remove_post(id: Int) { delete Post p where p.id == id }

@@ -174,17 +174,21 @@ mutation purge_change_filed(id: Int) {
 
 # Two statements, of which the first is over a table without a policy.
 mutation purge_log_and_remove(id: Int, note: Int) {
-  with logged = (insert Log l { l.id = id })
-  delete Note n
-  where n.id == note
+  atomic {
+    with logged = (insert Log l { l.id = id })
+    delete Note n
+    where n.id == note
+  }
 }
 
 # Two statements that go in one batch, and run different commands on one table.
 mutation purge_remove_and_change(removed: Int, changed: Int) {
-  with gone = (delete Note n where n.id == removed)
-  update Note n
-  where n.id == changed
-  set { n.body = "changed" }
+  atomic {
+    with gone = (delete Note n where n.id == removed)
+    update Note n
+    where n.id == changed
+    set { n.body = "changed" }
+  }
 }
 
 entity Log {

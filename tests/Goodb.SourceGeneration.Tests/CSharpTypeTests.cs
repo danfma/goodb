@@ -1111,8 +1111,10 @@ public sealed class CSharpTypeTests
             }
 
             mutation note(id: Int, at: {{type}}) {
-              with old = (update Record r where r.id == id set { r.label = "a" } returning r.id)
-              update Record r where r.id == old set { {{change}} }
+              atomic {
+                with old = (update Record r where r.id == id set { r.label = "a" } returning r.id)
+                update Record r where r.id == old set { {{change}} }
+              }
             }
             """;
 
@@ -1138,8 +1140,10 @@ public sealed class CSharpTypeTests
             + $$"""
 
                 mutation relink(id: UserId, code: Code, {{parameter}}) {
-                  with old = (update User u where u.id == id set { u.code = code } returning u.id)
-                  update User u where {{condition}} set { u.boss = old }
+                  atomic {
+                    with old = (update User u where u.id == id set { u.code = code } returning u.id)
+                    update User u where {{condition}} set { u.boss = old }
+                  }
                 }
                 """;
 
@@ -1351,7 +1355,7 @@ public sealed class CSharpTypeTests
         await Assert.That(said[1]).StartsWith("ORM396").And.Contains("Email");
     }
 
-    // What a mutation with bindings does before its first statement.
+    // What a mutation does before the block that holds its statements.
     private static string ChecksOf(string method) =>
         method[..method.IndexOf("JoinOrBeginTransactionAsync", System.StringComparison.Ordinal)];
 

@@ -100,18 +100,18 @@ public interface ISession : IAsyncDisposable
     );
 
     /// <summary>
-    /// Runs the statements of a batch, in the active transaction if any, and otherwise as one of their own: when the
-    /// database fails or refuses one, none is kept (053). Generated units use it for the statements of a <c>with</c>
-    /// block that need nothing from the database between them.
+    /// Runs the statements of a batch, in the active transaction if any. It begins nothing (070): generated units use it
+    /// for the statements of a mutation that need nothing from the database between them (053), and open what a block
+    /// <c>atomic</c> says around it.
     /// </summary>
     /// <remarks>
-    /// Outside a transaction, where the database commits a batch by itself, as PostgreSQL, two things are no failure for
-    /// it, and are found only after the commit: a statement that lacks the row it has to give, as an <c>insert</c> that a
-    /// trigger or a rule suppresses, and a row that C# fails to read, as with a converter that throws. This call then
-    /// throws, and what every other statement of the batch wrote is kept, those after it included. To have it undone,
-    /// run the batch in a transaction, which cannot be committed after either. There, the statements after a missing row
-    /// may have run too: when one of them fails, its exception is thrown and not the one of the missing row. A statement
-    /// that has to stop those after it when it matches nothing has to be the last of its batch.
+    /// Without a transaction, and in one of the application (051), what the statements wrote before one of them failed may
+    /// stay: a provider without batches runs them one after the other, and one that sends them as one, as PostgreSQL,
+    /// promises nothing of it. A statement that lacks the row it has to give, as an <c>insert</c> that a trigger or a rule
+    /// suppresses, and a row that C# fails to read make this call throw. To have the statements all or nothing, run the
+    /// batch in a transaction, which cannot be committed after any of that. There, the statements after a missing row may
+    /// have run too: when one of them fails, its exception is thrown and not the one of the missing row. A statement that
+    /// has to stop those after it when it matches nothing has to be the last of its batch.
     /// <para>
     /// The policies of the tables hold each statement as if it were alone (041, 065), and session values that the
     /// application applies (067) are compared once: when one statement is refused so, none is run. A refusal of the
@@ -122,7 +122,7 @@ public interface ISession : IAsyncDisposable
     /// </remarks>
     /// <param name="batch">The statements. What <c>AddRow</c> and <c>AddCount</c> returned gives each result.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task that completes when every statement ran and its work is kept or awaits the transaction.</returns>
+    /// <returns>A task that completes when every statement ran.</returns>
     /// <exception cref="InvalidOperationException">
     /// A statement gave no row where it has to; a policy or the session values refuse a statement, and none was run; or
     /// the batch has already been sent, whatever its answer was.
@@ -144,7 +144,7 @@ public interface ISession : IAsyncDisposable
 
     /// <summary>
     /// Joins the active transaction, or begins one when there is none, so that several calls succeed or fail
-    /// together wherever they run. Generated multi-statement units use it.
+    /// together wherever they run. A generated block <c>atomic</c> uses it.
     /// </summary>
     /// <remarks>
     /// Committing a joined transaction only reports that this part is done; the outer transaction decides.
@@ -155,6 +155,30 @@ public interface ISession : IAsyncDisposable
     ValueTask<ISessionTransaction> JoinOrBeginTransactionAsync(
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Sets a savepoint in the active transaction, one of the application included (051), so that what follows can be
+    /// undone alone: a failure before its commit rolls back to it, and the transaction goes on and can still be
+    /// committed. A generated block <c>atomic(mode: "checkpoint")</c> uses it.
+    /// </summary>
+    /// <remarks>
+    /// Committing releases the savepoint, and disposing without a commit rolls back to it. A savepoint that cannot be
+    /// rolled back to leaves the transaction impossible to commit, and ends one of the application with nothing saved.
+    /// End the checkpoint before the transaction: a commit of the transaction keeps what an open one holds.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The savepoint, to commit once all the calls succeeded.</returns>
+    /// <exception cref="InvalidOperationException">The session has no transaction: none is opened here.</exception>
+    ValueTask<ISessionTransaction> BeginCheckpointAsync(
+        CancellationToken cancellationToken = default
+    );
+
+    /// <summary>
+    /// Refuses, before anything is sent, a unit with a block <c>atomic(mode: "checkpoint")</c> where the session has no
+    /// transaction. Generated units use it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The session has no transaction.</exception>
+    void RequireTransactionForCheckpoint();
 
     /// <summary>The values of one module that the session was opened with (041). Generated units use it.</summary>
     /// <typeparam name="TValues">The generated record of the module.</typeparam>

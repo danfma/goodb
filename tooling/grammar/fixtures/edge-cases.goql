@@ -107,16 +107,18 @@ group old_entries {
 
 # 023: insert or update, in a mutation and in a binding.
 mutation upsert_entry(id: Int, n: Int) {
-  with owner = (insert Owner o { o.id = id } on conflict (o.id) update { o.seen = n })
-  insert Entry e {
-    e.id = id
-    e.count = n
+  atomic {
+    with owner = (insert Owner o { o.id = id } on conflict (o.id) update { o.seen = n })
+    insert Entry e {
+      e.id = id
+      e.count = n
+    }
+    on conflict (e.id, e.owner) update {
+      e.count += n
+      e.total -= 1
+    }
+    returning e
   }
-  on conflict (e.id, e.owner) update {
-    e.count += n
-    e.total -= 1
-  }
-  returning e
 }
 
 mutation keep_entry(id: Int) {
@@ -136,11 +138,13 @@ query words_as_names(from: Int, order: optional Int, by: Int, skip: Int, take: I
 }
 
 mutation move_order(id: Int, customer: Int, order: Int, by: Decimal) {
-  with c = (insert Customer x { x.id = customer })
-  update Order o
-  where o.id == id
-  set { o.customer = c  o.position = order  o.total += by }
-  returning o.total
+  atomic {
+    with c = (insert Customer x { x.id = customer })
+    update Order o
+    where o.id == id
+    set { o.customer = c  o.position = order  o.total += by }
+    returning o.total
+  }
 }
 
 # Database names (027): a table, a schema with a table, and the column of a reference.

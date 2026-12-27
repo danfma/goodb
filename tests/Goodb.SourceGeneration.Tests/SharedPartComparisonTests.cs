@@ -211,10 +211,10 @@ public sealed class SharedPartComparisonTests
     public async Task A_key_of_a_binding_is_compared_after_it_and_what_the_caller_gives_before_it()
     {
         var generated = Generated(
-            "mutation m(t: Int, p: Pair) { "
+            "mutation m(t: Int, p: Pair) { atomic { "
                 + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
                 + "with first = (insert U u { u.id = 1, u.tenant_id = t, u.p = p }) "
-                + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } }"
+                + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } } }"
         );
 
         var transaction = generated.IndexOf(
@@ -236,9 +236,9 @@ public sealed class SharedPartComparisonTests
     public async Task A_key_of_a_binding_that_the_caller_gave_is_still_compared_after_it()
     {
         var generated = Generated(
-            "mutation m(s: Int, t: Int) { "
+            "mutation m(s: Int, t: Int) { atomic { "
                 + "with made = (insert Pair x { x.tenant_id = s, x.id = 1 }) "
-                + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } }"
+                + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } } }"
         );
 
         await Assert.That(generated).DoesNotContain("ExecuteBatchAsync(");

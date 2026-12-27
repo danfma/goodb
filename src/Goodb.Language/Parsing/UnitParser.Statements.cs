@@ -1,0 +1,375 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Expectations;
+
+namespace Goodb.SourceGeneration.Parsing;
+
+// The body of a mutation: its commands in the order they run, bound with 'with' or not, and its blocks 'atomic' (070).
+internal sealed partial class UnitParser
+{
+    private const string AtomicWord = "atomic";
+
+    // body := statement* (command | block) '}'. The last command is the mutation, with those before it. Null after
+    // reporting why the unit cannot be taken.
+    private CommandModel? ParseBody(string name, List<QueryParameter> parameters)
+    {
+        var body = new MutationBody(name, parameters);
+
+        while (true)
+        {
+            if (ParseStatement(body, block: null) is not { } isBound)
+            {
+                return null;
+            }
+
+            while (Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
+            }
+
+            // What a 'with' binds is for a command that follows it.
+            if (isBound)
+            {
+                continue;
+            }
+
+            if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+            {
+                break;
+            }
+
+            if (!RequireStatement())
+            {
+                return null;
+            }
+        }
+
+        Expect(TokenKind.RightBrace, "'}' to close the mutation");
+
+        return body.IsRefused
+            ? null
+            : body.Commands[^1].Command with
+            {
+                Preceding = new EquatableArray<PrecedingCommand>([
+                    .. body.Commands.Take(body.Commands.Count - 1),
+                ]),
+            };
+    }
+
+    // statement := 'with' name '=' ('(' command ')' | block) | block | command. Whether it was a 'with', or null.
+    private bool? ParseStatement(MutationBody body, AtomicBlock? block)
+    {
+        if (block is null)
+        {
+            ExpectAtCursor("with", AtomicWord);
+        }
+        else
+        {
+            ExpectAtCursor("with");
+        }
+
+        if (IsKeyword("with"))
+        {
+            return ParseBoundStatement(body, block) ? true : null;
+        }
+
+        if (IsAtomicBlock())
+        {
+            return ParseAtomicBlock(body, block) ? false : null;
+        }
+
+        if (ParseCommandCore(body.Name, body.Parameters) is not { } command)
+        {
+            return null;
+        }
+
+        body.Commands.Add(new PrecedingCommand(Binding: null, command with { Block = block }));
+
+        return false;
+    }
+
+    // Each binding runs as its own statement; its result is referable downstream by name (WithRef value).
+    private bool ParseBoundStatement(MutationBody body, AtomicBlock? block)
+    {
+        _pos++; // 'with'
+
+        if (Current.Kind != TokenKind.Identifier || IsReserved(Current.Text))
+        {
+            Error($"expected a binding name after 'with' but found '{Describe(Current)}'");
+            return false;
+        }
+
+        var bindingName = Current.Text;
+        var bindingLocation = LocationOf(Current);
+        RefuseReservedName(Current);
+
+        RefuseRepeatedName(
+            Current,
+            isParameter: _declared.Any(x => x.Name == bindingName),
+            isBinding: !_declaredBindingNames.Add(bindingName)
+        );
+
+        CheckBindingName(Current);
+        _said?.Introduce(Current, NameKind.Binding);
+        var bindingStart = _pos;
+        _pos++;
+
+        if (!Expect(TokenKind.Equals, "'=' after the with-binding name"))
+        {
+            return false;
+        }
+
+        if (block is null)
+        {
+            ExpectAtCursor(AtomicWord);
+        }
+
+        var isBlock = IsAtomicBlock();
+
+        var isRead = isBlock
+            ? ParseAtomicBlock(body, block)
+            : ParseBoundCommand(body, block, bindingName, bindingLocation);
+
+        if (!isRead)
+        {
+            return false;
+        }
+
+        if (isBlock)
+        {
+            NameLastCommand(body, bindingName, bindingLocation);
+        }
+
+        Cover(_tokens[bindingStart], bindingStart);
+        _bindingNames.Add(bindingName);
+
+        return true;
+    }
+
+    private bool ParseBoundCommand(
+        MutationBody body,
+        AtomicBlock? block,
+        string bindingName,
+        LocationInfo bindingLocation
+    )
+    {
+        if (!Expect(TokenKind.LeftParen, "'(' to open the bound command"))
+        {
+            return false;
+        }
+
+        _declaringBinding = bindingName;
+        var bound = ParseCommandCore(bindingName, body.Parameters);
+        _declaringBinding = null;
+
+        if (bound is null || !ExpectEndOfBinding())
+        {
+            return false;
+        }
+
+        body.Commands.Add(
+            new PrecedingCommand(bindingName, bound with { Block = block }, bindingLocation)
+        );
+
+        return true;
+    }
+
+    // 'with total = atomic { … }' binds what the last command of the block gives.
+    private static void NameLastCommand(MutationBody body, string binding, LocationInfo location)
+    {
+        // A refused block may have no command.
+        if (body.Commands.Count > 0)
+        {
+            body.Commands[^1] = body.Commands[^1] with
+            {
+                Binding = binding,
+                NameLocation = location,
+            };
+        }
+    }
+
+    // block := 'atomic' ('(' 'mode' ':' text ')')? '{' statement* command '}'
+    private bool ParseAtomicBlock(MutationBody body, AtomicBlock? around)
+    {
+        var keyword = Current;
+        _pos++; // 'atomic'
+
+        if (around is not null)
+        {
+            Refuse(body, DiagnosticDescriptors.NestedAtomicBlock, keyword);
+        }
+
+        if (
+            ParseAtomicMode(body) is not { } mode
+            || !Expect(TokenKind.LeftBrace, "'{' to open the block")
+        )
+        {
+            return false;
+        }
+
+        _said?.Declare(keyword, NameKind.AtomicBlock);
+        _said?.Describe(keyword, AtomicModeWords.WordOf(mode));
+
+        var block = new AtomicBlock(body.Blocks++, mode);
+        var seenAround = _bindingNames.ToList();
+
+        if (ParseBlockStatements(body, block) is not { } endsInCommand)
+        {
+            return false;
+        }
+
+        if (IsAtCursor || (Current.Kind == TokenKind.RightBrace && !endsInCommand))
+        {
+            Refuse(body, DiagnosticDescriptors.AtomicBlockWithoutCommand, keyword);
+        }
+
+        // A name bound inside of the block is not seen after it.
+        _bindingNames.Clear();
+        _bindingNames.UnionWith(seenAround);
+
+        return Expect(TokenKind.RightBrace, "'}' to close the block");
+    }
+
+    // The statements up to the '}' of a block. Whether the last is a command, or null after a syntax error.
+    private bool? ParseBlockStatements(MutationBody body, AtomicBlock block)
+    {
+        var first = body.Commands.Count;
+        var endsInCommand = false;
+
+        while (Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        {
+            if (Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
+                continue;
+            }
+
+            if (body.Commands.Count > first && !RequireStatement())
+            {
+                return null;
+            }
+
+            if (ParseStatement(body, block) is not { } isBound)
+            {
+                return null;
+            }
+
+            endsInCommand = !isBound;
+        }
+
+        return endsInCommand;
+    }
+
+    // The mode that is written, or the default. Null after a syntax error.
+    private AtomicMode? ParseAtomicMode(MutationBody body)
+    {
+        if (!ConsumeToken(TokenKind.LeftParen))
+        {
+            return AtomicMode.Transaction;
+        }
+
+        CursorHere?.Expects(new ExpectedArgumentLabel("mode"));
+
+        if (!IsKeyword("mode"))
+        {
+            Error($"expected 'mode:' but found '{Describe(Current)}'");
+            return null;
+        }
+
+        _said?.Word(Current, NameKind.ArgumentName);
+        _pos++;
+
+        if (!Expect(TokenKind.Colon, "':' after 'mode'"))
+        {
+            return null;
+        }
+
+        CursorHere?.Expects(new ExpectedAtomicMode());
+
+        var written = Current;
+        var mode = AtomicModeWords.Of(written);
+
+        if (mode is null)
+        {
+            Refuse(
+                body,
+                DiagnosticDescriptors.UnknownAtomicMode,
+                written,
+                written.Kind == TokenKind.String ? $"\"{written.Text}\"" : Describe(written)
+            );
+        }
+
+        if (
+            written.Kind is not (TokenKind.RightParen or TokenKind.LeftBrace or TokenKind.EndOfFile)
+        )
+        {
+            _pos++;
+        }
+
+        return Expect(TokenKind.RightParen, "')' to close the mode")
+            ? mode ?? AtomicMode.Transaction
+            : null;
+    }
+
+    // Whether another command, 'with' or block starts here, after reporting what stands there instead.
+    private bool RequireStatement()
+    {
+        if (CommandHere() is not null || IsKeyword("with") || IsAtomicBlock() || IsAtCursor)
+        {
+            return true;
+        }
+
+        if (!RefuseRowLockOfCommand())
+        {
+            ErrorWhereClauseMayStart(
+                $"unexpected '{Describe(Current)}' after a command of the mutation"
+            );
+        }
+
+        return false;
+    }
+
+    // A word of its own only where a command starts and '{' or '(' follows it.
+    private bool IsAtomicBlock() =>
+        IsKeyword(AtomicWord) && Peek().Kind is TokenKind.LeftBrace or TokenKind.LeftParen;
+
+    private bool RefuseAtomicBlockOfQuery()
+    {
+        if (!IsAtomicBlock())
+        {
+            return false;
+        }
+
+        _diagnostics.Add(Located(DiagnosticDescriptors.AtomicBlockInQuery, Current));
+
+        return true;
+    }
+
+    // Said, and read on, so that one refusal does not bring others: the unit is dropped at its end.
+    private void Refuse(
+        MutationBody body,
+        DiagnosticDescriptor descriptor,
+        Token token,
+        params string[] details
+    )
+    {
+        _diagnostics.Add(Located(descriptor, token, details));
+        body.IsRefused = true;
+    }
+
+    // The commands of a mutation as they are read.
+    private sealed class MutationBody(string name, List<QueryParameter> parameters)
+    {
+        public string Name => name;
+
+        public List<QueryParameter> Parameters => parameters;
+
+        public List<PrecedingCommand> Commands { get; } = [];
+
+        public int Blocks { get; set; }
+
+        public bool IsRefused { get; set; }
+    }
+}

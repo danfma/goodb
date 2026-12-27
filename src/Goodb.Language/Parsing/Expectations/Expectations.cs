@@ -10,6 +10,12 @@ internal abstract record Expectation;
 /// <summary>Words of the language.</summary>
 internal sealed record ExpectedWords(IReadOnlyList<string> Words) : Expectation;
 
+/// <summary>The label of an argument, before its ':'.</summary>
+internal sealed record ExpectedArgumentLabel(string Label) : Expectation;
+
+/// <summary>The value of 'mode:' of a block 'atomic' (070).</summary>
+internal sealed record ExpectedAtomicMode : Expectation;
+
 /// <summary>Where the name of a type stands.</summary>
 internal enum TypePlace
 {

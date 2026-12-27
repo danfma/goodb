@@ -93,8 +93,10 @@ query entries_printed(print: Print) { from e in Entry where e.print == print ord
 query entries_printed_in(prints: List<Print>) { from e in Entry where e.print in prints order by e.id select e }
 
 mutation close_account(id: AccountId, label: String) {
-  with account = (update Account a where a.id == id set { a.label = label } returning a.id)
-  delete Entry e where e.account == account
+  atomic {
+    with account = (update Account a where a.id == id set { a.label = label } returning a.id)
+    delete Entry e where e.account == account
+  }
 }
 
 mutation add_folder(name: String) { insert Folder f { f.name = name } returning f }
@@ -106,8 +108,10 @@ mutation assign_folder(id: FolderId, account: AccountId) {
 query folders_of(account: AccountId) { from f in Folder where f.account == account order by f.id select f }
 
 mutation open_folder(name: String, title: Title) {
-  with folder = (insert Folder f { f.name = name } returning f.id)
-  insert Document d { d.folder = folder d.title = title } returning d
+  atomic {
+    with folder = (insert Folder f { f.name = name } returning f.id)
+    insert Document d { d.folder = folder d.title = title } returning d
+  }
 }
 
 mutation add_document(folder: FolderId, title: Title) {
@@ -161,8 +165,10 @@ mutation put_rack(number: Int, label: String) {
 mutation add_crate(number: Int, rack: Rack?) { insert Crate c { c.number = number c.rack = rack } }
 
 mutation add_rack_with_crate(number: Int, label: String, crate: Int) {
-  with rack = (insert Rack r { r.number = number r.label = label })
-  insert Crate c { c.number = crate c.rack = rack }
+  atomic {
+    with rack = (insert Rack r { r.number = number r.label = label })
+    insert Crate c { c.number = crate c.rack = rack }
+  }
 }
 
 query crates_on(rack: Rack) { from c in Crate where c.rack == rack order by c.number select c }

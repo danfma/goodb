@@ -69,16 +69,18 @@ mutation add_reviews(book: Uuid, reviews: List<NewReview>) {
 
 # Two writes in one transaction: the second reads what the first returned.
 mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
-  with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)
-  insert Order o {
-    o.id = id
-    o.customer = customer
-    o.book = retired
-    o.quantity = 1
-    o.total = total
-    o.placed_at = placed
+  atomic {
+    with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)
+    insert Order o {
+      o.id = id
+      o.customer = customer
+      o.book = retired
+      o.quantity = 1
+      o.total = total
+      o.placed_at = placed
+    }
+    returning o
   }
-  returning o
 }
 
 # The position of the illustration is the next one of its book.

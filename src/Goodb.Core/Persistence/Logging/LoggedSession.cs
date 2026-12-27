@@ -33,6 +33,26 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             )
             : session.BeginAsync(cancellationToken);
 
+    public async ValueTask<IDbCheckpoint> SetCheckpointAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!log.IsListening)
+        {
+            return await session.SetCheckpointAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var checkpoint = await ObserveAsync(
+                session.SetCheckpointAsync,
+                "savepoint",
+                SqlLogMessages.SavepointSet,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return new LoggedCheckpoint(checkpoint, this);
+    }
+
     public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
         log.IsListening
             ? ObserveAsync(
@@ -165,8 +185,27 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
         }
     }
 
-    private async ValueTask ObserveAsync(
+    internal async ValueTask ObserveAsync(
         Func<CancellationToken, ValueTask> call,
+        string operation,
+        Action<ILogger, double> succeeded,
+        CancellationToken cancellationToken
+    ) =>
+        await ObserveAsync(
+                async token =>
+                {
+                    await call(token).ConfigureAwait(false);
+
+                    return true;
+                },
+                operation,
+                succeeded,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+    private async ValueTask<TResult> ObserveAsync<TResult>(
+        Func<CancellationToken, ValueTask<TResult>> call,
         string operation,
         Action<ILogger, double> succeeded,
         CancellationToken cancellationToken
@@ -174,9 +213,24 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
     {
         var started = Stopwatch.GetTimestamp();
 
+        var result = await ObserveFailureAsync(call, operation, started, cancellationToken)
+            .ConfigureAwait(false);
+
+        succeeded(log.Logger, SqlLog.Elapsed(started));
+
+        return result;
+    }
+
+    private async ValueTask<TResult> ObserveFailureAsync<TResult>(
+        Func<CancellationToken, ValueTask<TResult>> call,
+        string operation,
+        long started,
+        CancellationToken cancellationToken
+    )
+    {
         try
         {
-            await call(cancellationToken).ConfigureAwait(false);
+            return await call(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -192,7 +246,5 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
 
             throw;
         }
-
-        succeeded(log.Logger, SqlLog.Elapsed(started));
     }
 }

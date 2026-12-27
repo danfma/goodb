@@ -61,6 +61,9 @@ internal enum NameKind
     /// <summary>A word of the options of a collection, as <c>order</c> and <c>key</c>.</summary>
     CollectionOption,
 
+    /// <summary>The word <c>atomic</c> of a block, whose hover says what its mode sends (070).</summary>
+    AtomicBlock,
+
     /// <summary>A value that a session of a module holds, and its use as <c>session::name</c>.</summary>
     SessionValue,
 }

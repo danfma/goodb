@@ -105,7 +105,8 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
             batched.Admit(LeftToRole(batched.Statement.Prepared));
         }
 
-        if (_transaction is null && !db.InCallersTransaction && db.CommitsBatchAsOne)
+        // Nothing is begun (070): without a transaction, what the provider does with a batch is what is kept.
+        if (_transaction is null)
         {
             await db.ExecuteBatchAsync(claim.Send(), cancellationToken).ConfigureAwait(false);
             RequireRows(batch);
@@ -113,14 +114,19 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
             return;
         }
 
-        var transaction = await JoinOrBeginTransactionAsync(cancellationToken)
+        var transaction = _transaction;
+
+        await transaction
+            .ObserveAsync(db.ExecuteBatchAsync(claim.Send(), cancellationToken))
             .ConfigureAwait(false);
 
-        await using var disposal = transaction.ConfigureAwait(false);
+        // What follows a missing row may have run, so the transaction keeps no part of the batch.
+        if (batch.Statements.Any(x => x.LacksRow))
+        {
+            transaction.ForbidCommit();
+        }
 
-        await ExecuteObservedAsync(claim.Send(), cancellationToken).ConfigureAwait(false);
         RequireRows(batch);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<ISessionTransaction> BeginTransactionAsync(
@@ -155,6 +161,29 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         _transaction is null
             ? BeginAsync(cancellationToken)
             : new ValueTask<ISessionTransaction>(new JoinedTransaction(_transaction));
+
+    public ValueTask<ISessionTransaction> BeginCheckpointAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        RequireTransactionForCheckpoint();
+
+        // In a transaction of the application with nothing begun in it, what is begun is the savepoint itself (051).
+        return _transaction is null
+            ? BeginAsync(cancellationToken)
+            : _transaction.SetCheckpointAsync(cancellationToken);
+    }
+
+    public void RequireTransactionForCheckpoint()
+    {
+        if (_transaction is null && !db.InCallersTransaction)
+        {
+            throw new InvalidOperationException(
+                "The unit has a block 'atomic(mode: \"checkpoint\")', which is a savepoint of a transaction, and the "
+                    + "session has none. Begin one with BeginTransactionAsync, or write the block as 'atomic'."
+            );
+        }
+    }
 
     public ValueTask DisposeAsync()
     {
@@ -191,17 +220,6 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         }
 
         return left;
-    }
-
-    // As a statement of its own does, a batch that fails forbids the commit of the active transaction.
-    private ValueTask ExecuteObservedAsync(
-        IReadOnlyList<BatchedStatement> statements,
-        CancellationToken cancellationToken
-    )
-    {
-        var run = db.ExecuteBatchAsync(statements, cancellationToken);
-
-        return _transaction is null ? run : _transaction.ObserveAsync(run);
     }
 
     private static void RequireRows(StatementBatch batch)

@@ -10,8 +10,8 @@ namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
 /// Writes a step of a mutation that changes collections with a table (048): its statement, which gives the rows of the
-/// owner, and then the statements over the tables, of all those rows, in one batch (053). The method that holds it has a
-/// transaction open.
+/// owner, and then the statements over the tables, of all those rows, in one batch (053). It opens nothing: what makes
+/// both all or nothing is a block <c>atomic</c> (070).
 /// </summary>
 internal sealed class CollectionWriteEmitter(
     SourceWriter writer,
@@ -31,8 +31,8 @@ internal sealed class CollectionWriteEmitter(
 
     private string Owner => MethodScope.ReservedPrefix + "owner" + suffix;
 
-    /// <summary>Writes the step, leaving its result, or the number of rows without one, in <paramref name="local"/>.</summary>
-    public void Write(PlannedCommand step, StepResult result, string local, bool mayReturnNoRow)
+    /// <summary>Writes the step, assigning its result, or the number of rows without one, to <paramref name="target"/>.</summary>
+    public void Write(PlannedCommand step, StepResult result, string target, bool mayReturnNoRow)
     {
         WriteOwners(step, result);
 
@@ -45,7 +45,7 @@ internal sealed class CollectionWriteEmitter(
         }
 
         WriteStatements(step);
-        WriteResult(step, result.Clr, local, mayReturnNoRow);
+        WriteResult(step, result.Clr, target, mayReturnNoRow);
     }
 
     private void WriteOwners(PlannedCommand step, StepResult result)
@@ -161,11 +161,11 @@ internal sealed class CollectionWriteEmitter(
             _ => throw new System.NotSupportedException($"Unknown value: {bind}"),
         };
 
-    private void WriteResult(PlannedCommand step, string clr, string local, bool mayReturnNoRow)
+    private void WriteResult(PlannedCommand step, string clr, string target, bool mayReturnNoRow)
     {
         if (step.Result is null)
         {
-            writer.Line($"var {local} = {Owners}.Count;");
+            writer.Line($"{target} = {Owners}.Count;");
 
             return;
         }
@@ -176,7 +176,7 @@ internal sealed class CollectionWriteEmitter(
 
         var row = mayReturnNoRow ? $"({clr}?){Owners}[0].Row" : $"{Owners}[0].Row";
 
-        writer.Line($"var {local} = {Owners}.Count > 0 ? {row} : {otherwise};");
+        writer.Line($"{target} = {Owners}.Count > 0 ? {row} : {otherwise};");
     }
 
     private static string ClrTypeOf(string dslType) =>

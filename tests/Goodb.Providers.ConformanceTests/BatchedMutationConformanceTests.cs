@@ -41,7 +41,8 @@ public sealed class BatchedMutationConformanceTests
             "two"
         );
 
-        await Assert.That(relay.Trips).IsEqualTo(1);
+        // The statements of the block in one trip, and its COMMIT after their answers were read (070).
+        await Assert.That(relay.Trips).IsEqualTo(2);
     }
 
     [Test]
@@ -407,9 +408,10 @@ public sealed class BatchedMutationConformanceTests
             .Throws<NpgsqlOperationInProgressException>();
 
         await blocker.RollbackAsync();
-        await waiting;
 
-        await Assert.That((await session.ChildrenOf(parent).ToListAsync()).Count).IsEqualTo(2);
+        // The refused call was made inside the transaction of the block, so the block keeps nothing (070).
+        await Assert.That(async () => await waiting).Throws<InvalidOperationException>();
+        await Assert.That(await session.ChildrenOf(parent).ToListAsync()).IsEmpty();
     }
 
     // The commit of the batch is the server's own, so its refusal comes after every statement was answered.
@@ -604,13 +606,11 @@ public sealed class BatchedMutationConformanceTests
     }
 
     // Decided with the one round trip: what the database does not take for a failure is committed with the batch.
+    // A block is never half saved, with a transaction of the caller or without one (070).
     [Test]
-    [Arguments(false, "one")]
-    [Arguments(true, "")]
-    public async Task An_insert_that_a_trigger_suppresses_keeps_the_others_unless_in_a_transaction(
-        bool inTransaction,
-        string kept
-    )
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_block_whose_insert_a_trigger_suppresses_keeps_nothing(bool inTransaction)
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
         await using var session = await harness.Factory.OpenSessionAsync();
@@ -638,7 +638,7 @@ public sealed class BatchedMutationConformanceTests
 
         var children = await session.ChildrenOf(parent).ToListAsync();
 
-        await Assert.That(string.Join(",", children.Select(x => x.Label))).IsEqualTo(kept);
+        await Assert.That(children).IsEmpty();
     }
 
     [Test]

@@ -3,16 +3,19 @@ using Npgsql;
 
 namespace Goodb.Provider.PostgreSql;
 
-/// <summary>A savepoint in a transaction of the application, which the session neither commits nor rolls back.</summary>
+/// <summary>
+/// A savepoint: of a transaction of the application, which the session neither commits nor rolls back (051), or inside
+/// what the session began (070).
+/// </summary>
 internal sealed class Savepoint : IPostgreSqlUnit
 {
-    private readonly CallersConnection _callers;
+    private readonly CallersConnection? _callers;
     private readonly NpgsqlTransaction _transaction;
     private readonly SavepointName _name;
 
     private bool _ended;
 
-    private Savepoint(CallersConnection callers, NpgsqlTransaction transaction, SavepointName name)
+    private Savepoint(CallersConnection? callers, NpgsqlTransaction transaction, SavepointName name)
     {
         _callers = callers;
         _transaction = transaction;
@@ -23,7 +26,7 @@ internal sealed class Savepoint : IPostgreSqlUnit
 
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
-        _callers.ThrowIfUnusable(isReading: false);
+        _callers?.ThrowIfUnusable(isReading: false);
         await _transaction.ReleaseAsync(_name, cancellationToken).ConfigureAwait(false);
         _ended = true;
     }
@@ -31,7 +34,7 @@ internal sealed class Savepoint : IPostgreSqlUnit
     public async Task RollbackAsync(CancellationToken cancellationToken)
     {
         // The savepoint went with a transaction that the application ended.
-        if (!_callers.HasEnded)
+        if (_callers is not { HasEnded: true })
         {
             await _transaction.RollbackAsync(_name, cancellationToken).ConfigureAwait(false);
             await _transaction.ReleaseAsync(_name, cancellationToken).ConfigureAwait(false);
@@ -50,12 +53,13 @@ internal sealed class Savepoint : IPostgreSqlUnit
     }
 
     public static async ValueTask<Savepoint> SetAsync(
-        CallersConnection callers,
+        CallersConnection? callers,
+        NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken
     )
     {
-        var name = callers.NextSavepointName();
+        var name = SavepointName.NextOf(connection);
         await transaction.SaveAsync(name, cancellationToken).ConfigureAwait(false);
 
         return new Savepoint(callers, transaction, name);

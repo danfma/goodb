@@ -50,7 +50,9 @@ public sealed class SemanticTokensTests
         await Assert.That(provider["full"]!.GetValue<bool>()).IsTrue();
         await Assert
             .That(Names(provider["legend"]!["tokenTypes"]!))
-            .IsEqualTo("namespace,type,parameter,variable,property,function,method,decorator");
+            .IsEqualTo(
+                "namespace,type,parameter,variable,property,function,method,decorator,keyword"
+            );
         await Assert
             .That(Names(provider["legend"]!["tokenModifiers"]!))
             .IsEqualTo("defaultLibrary,readonly");
@@ -74,6 +76,24 @@ public sealed class SemanticTokensTests
                     + "b=variable title=property wanted=parameter "
                     + "next=variable.readonly b=variable title=property"
             );
+    }
+
+    // Feature 070: 'atomic' is a word only where a block follows it, so no grammar alone can tell it.
+    [Test]
+    public async Task The_word_of_a_block_is_a_keyword_and_its_mode_a_property()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+        session.Send(
+            "units.goql",
+            "module shop;\nmutation rename(atomic: String) {\n  atomic(mode: \"checkpoint\") {\n"
+                + "    update Book b where b.title == atomic set { b.title = atomic }\n  }\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert.That(tokens).Contains("atomic=keyword mode=property");
+        await Assert.That(tokens).EndsWith("title=property atomic=parameter");
     }
 
     [Test]

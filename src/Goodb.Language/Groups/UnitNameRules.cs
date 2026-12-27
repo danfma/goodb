@@ -24,6 +24,8 @@ internal static class UnitNameRules
         "ExecuteBatchAsync",
         "BeginTransactionAsync",
         "JoinOrBeginTransactionAsync",
+        "BeginCheckpointAsync",
+        "RequireTransactionForCheckpoint",
         "SessionValues",
         "RequirePolicies",
         "DisposeAsync",

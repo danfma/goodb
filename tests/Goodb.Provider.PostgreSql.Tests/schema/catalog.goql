@@ -46,16 +46,18 @@ mutation create_widget(id: Uuid, name: String, quantity: Int) {
 # 003 with-block (FR-021/FR-022): bind an inserted Author, then insert an Article whose `writer` FK flows
 # from the bound author id; each binding is its own statement in the transaction. Returns the article id.
 mutation create_author_with_article(aid: Uuid, aname: String, artid: Uuid, title: String) {
-  with a = (insert Author x {
-    x.id = aid
-    x.name = aname
-  })
-  insert Article r {
-    r.id = artid
-    r.title = title
-    r.writer = a
+  atomic {
+    with a = (insert Author x {
+      x.id = aid
+      x.name = aname
+    })
+    insert Article r {
+      r.id = artid
+      r.title = title
+      r.writer = a
+    }
+    returning r.id
   }
-  returning r.id
 }
 
 mutation create_account(id: Uuid, balance: Int) {

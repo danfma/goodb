@@ -16,16 +16,18 @@ entity Note extending upstream.Branched {
 }
 
 mutation add_page(id: Int, person: Int, email: upstream.Email, born: upstream.Day) {
-  with o = (insert upstream.Person x {
-    x.id = person
-    x.email = email
-    x.born = born
-  })
-  insert Page p {
-    p.id = id
-    p.owner = o
+  atomic {
+    with o = (insert upstream.Person x {
+      x.id = person
+      x.email = email
+      x.born = born
+    })
+    insert Page p {
+      p.id = id
+      p.owner = o
+    }
+    returning p.id
   }
-  returning p.id
 }
 
 mutation add_label(code: upstream.Code36, locale: String, content: Bytes, page: Int) {

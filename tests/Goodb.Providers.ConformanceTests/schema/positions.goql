@@ -75,10 +75,12 @@ mutation add_line_after(before: Int, text: String) {
 }
 
 mutation add_invoice_with_lines(id: Int) {
-  with owner = (insert Invoice x { x.id = id })
-  with first = (insert InvoiceLine a { a.invoice = owner a.text = "one" } returning a.position)
-  insert InvoiceLine b { b.invoice = owner b.text = "two" }
-  returning b.position
+  atomic {
+    with owner = (insert Invoice x { x.id = id })
+    with first = (insert InvoiceLine a { a.invoice = owner a.text = "one" } returning a.position)
+    insert InvoiceLine b { b.invoice = owner b.text = "two" }
+    returning b.position
+  }
 }
 
 mutation add_note(id: Int, invoice: Int, text: String) {
@@ -88,9 +90,11 @@ mutation add_note(id: Int, invoice: Int, text: String) {
 
 # The owner is the value of an optional member, which is NULL here.
 mutation add_note_of_draft(id: Int, text: String) {
-  with invoice = (insert Draft d { d.id = id } returning d.invoice_number)
-  insert Note n { n.id = id n.invoice = invoice n.text = text }
-  returning n.seq
+  atomic {
+    with invoice = (insert Draft d { d.id = id } returning d.invoice_number)
+    insert Note n { n.id = id n.invoice = invoice n.text = text }
+    returning n.seq
+  }
 }
 
 mutation add_loose_note(id: Int, text: String) {

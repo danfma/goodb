@@ -26,7 +26,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     public bool InCallersTransaction => _connection.InCallersTransaction;
 
-    // Each statement would commit on its own, so the caller puts a transaction around them.
+    // Each statement commits on its own, unless a transaction was begun around them.
     public bool CommitsBatchAsOne => false;
 
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
@@ -57,6 +57,51 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             LeaveExclusiveCall();
         }
     }
+
+    public ValueTask<IDbCheckpoint> SetCheckpointAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ThrowIfExclusiveCallRunning();
+        ThrowIfUnusable();
+
+        if (!_inTransaction)
+        {
+            throw new InvalidOperationException("The session has begun no transaction.");
+        }
+
+        ThrowIfRolledBackBySqlite();
+
+        IDbCheckpoint checkpoint = new SqliteCheckpoint(this, _connection.SetCheckpoint());
+
+        return ValueTask.FromResult(checkpoint);
+    }
+
+    // What is refused is told by the task, so that whoever observes the call sees it.
+    internal ValueTask ReleaseAsync(UnitSql checkpoint, CancellationToken cancellationToken)
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfExclusiveCallRunning();
+            ThrowIfUnusable();
+            ThrowIfRolledBackBySqlite();
+            _connection.ReleaseCheckpoint(checkpoint);
+
+            return ValueTask.CompletedTask;
+        }
+        catch (Exception exception)
+        {
+            return ValueTask.FromException(exception);
+        }
+    }
+
+    // Nothing to do without what the savepoint was set in: that was rolled back with it.
+    internal ValueTask RollbackToAsync(UnitSql checkpoint) =>
+        _inTransaction && _connection.RollBackTo(checkpoint) is { } lost
+            ? ValueTask.FromException(lost)
+            : ValueTask.CompletedTask;
 
     // BEGIN IMMEDIATE already lets one transaction write at a time.
     public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) => default;

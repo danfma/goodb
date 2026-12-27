@@ -8,18 +8,20 @@ entity Place {
 }
 
 mutation open_place(id: Uuid, name: String, item: Uuid) {
-  with i = (insert smoke.Item x {
-    x.id = item
-    x.name = name
-    x.quantity = 1
-    x.tags = "{}"
-  })
-  insert Place p {
-    p.id = id
-    p.name = name
-    p.kept = i
+  atomic {
+    with i = (insert smoke.Item x {
+      x.id = item
+      x.name = name
+      x.quantity = 1
+      x.tags = "{}"
+    })
+    insert Place p {
+      p.id = id
+      p.name = name
+      p.kept = i
+    }
+    returning p.id
   }
-  returning p.id
 }
 
 query place(id: Uuid) {

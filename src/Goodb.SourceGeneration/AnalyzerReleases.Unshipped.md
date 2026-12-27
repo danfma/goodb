@@ -251,3 +251,7 @@ ORM551  | GoodbQL | Error    | Index on an external entity
 ORM552  | GoodbQL | Error    | Collection with a table under a policy of one command
 ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
+ORM540  | GoodbQL | Error    | Unknown mode of an atomic block
+ORM541  | GoodbQL | Error    | Atomic block in an atomic block
+ORM542  | GoodbQL | Error    | Atomic block in a query
+ORM543  | GoodbQL | Error    | Atomic block without a command to end it

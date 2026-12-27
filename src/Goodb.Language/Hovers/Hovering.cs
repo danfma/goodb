@@ -36,6 +36,20 @@ internal static class Hovering
         var written = textOf(name.Location.FilePath)!
             .Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
 
+        // The word declares nothing to show: what its mode sends is what there is to say.
+        if (name.Kind == NameKind.AtomicBlock)
+        {
+            return new Hover(
+                name.Kind,
+                written,
+                Declaration: null,
+                AtomicModeTelling.Of(names.FactOf(declaration)),
+                Type: null,
+                Signature: null,
+                Places: []
+            );
+        }
+
         var declared = WrittenDeclaration.Of(declaration, text, convention);
         var fact = names.FactOf(declaration);
         var isUnit = name.Kind is NameKind.Query or NameKind.Mutation;

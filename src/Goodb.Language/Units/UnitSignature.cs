@@ -109,7 +109,9 @@ internal static class UnitSignature
 
     public static string CancellationToken(CommandModel command) =>
         CancellationToken(
-            command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
+            command
+                .Parameters.Select(x => x.Name)
+                .Concat(command.Preceding.Select(x => x.Binding).OfType<string>())
         );
 
     /// <summary>

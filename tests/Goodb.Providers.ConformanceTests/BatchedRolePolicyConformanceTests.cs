@@ -32,7 +32,8 @@ public sealed class BatchedRolePolicyConformanceTests
 
         await session.OutboxAddPair(6, 6, North);
 
-        await Assert.That(relay.Trips).IsEqualTo(1);
+        // The statements of the block in one trip, and its COMMIT after their answers were read (070).
+        await Assert.That(relay.Trips).IsEqualTo(2);
         await Assert.That(await PairsAsync(database)).IsEqualTo("messages:5,6 events:5,6");
     }
 

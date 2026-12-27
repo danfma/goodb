@@ -99,7 +99,10 @@ internal sealed partial class UnitParser
     private readonly ParserNames? _said;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
+
+    // The names of 'with' that are seen where the parser stands, and all of those of the unit.
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<string> _declaredBindingNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _recordNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _listParameterNames = new(System.StringComparer.Ordinal);
@@ -947,6 +950,11 @@ internal sealed partial class UnitParser
 
         ExpectAtCursor("let", "select");
 
+        if (RefuseAtomicBlockOfQuery())
+        {
+            return null;
+        }
+
         if (IsKeyword("let") || IsKeyword("select"))
         {
             return ParseRowlessQuery(name, nameLocation, parameters);
@@ -1114,6 +1122,11 @@ internal sealed partial class UnitParser
         {
             _pos++;
             return true;
+        }
+
+        if (RefuseAtomicBlockOfQuery())
+        {
+            return false;
         }
 
         if (IsKeyword("for") || ClauseHere() is not null)
@@ -1334,6 +1347,11 @@ internal sealed partial class UnitParser
         {
             InvalidRowLock($"'{Describe(Current)}' cannot follow a row lock; only 'select' does");
 
+            return false;
+        }
+
+        if (RefuseAtomicBlockOfQuery())
+        {
             return false;
         }
 
@@ -1976,87 +1994,13 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        // 003 (FR-021/FR-022): zero or more `with name = ( command )` bindings, then the terminal command.
-        // Each binding runs as its own statement; its result is referable downstream by name (WithRef value).
-        var bindings = new List<WithBinding>();
-
-        while (IsKeyword("with"))
-        {
-            _pos++; // 'with'
-            if (Current.Kind != TokenKind.Identifier || IsReserved(Current.Text))
-            {
-                Error($"expected a binding name after 'with' but found '{Describe(Current)}'");
-                return null;
-            }
-
-            var bindingName = Current.Text;
-            var bindingLocation = LocationOf(Current);
-            RefuseReservedName(Current);
-
-            RefuseRepeatedName(
-                Current,
-                isParameter: _declared.Any(x => x.Name == bindingName),
-                isBinding: _bindingNames.Contains(bindingName)
-            );
-
-            CheckBindingName(Current);
-            _said?.Introduce(Current, NameKind.Binding);
-            var bindingStart = _pos;
-            _pos++;
-            if (
-                !Expect(TokenKind.Equals, "'=' after the with-binding name")
-                || !Expect(TokenKind.LeftParen, "'(' to open the bound command")
-            )
-            {
-                return null;
-            }
-
-            _declaringBinding = bindingName;
-            var bound = ParseCommandCore(bindingName, parameters);
-            _declaringBinding = null;
-
-            if (bound is null || !ExpectEndOfBinding())
-            {
-                return null;
-            }
-
-            Cover(_tokens[bindingStart], bindingStart);
-            bindings.Add(new WithBinding(bindingName, bound, bindingLocation));
-            _bindingNames.Add(bindingName);
-        }
-
-        ExpectAtCursor("with");
-        var terminal = ParseCommandCore(name, parameters);
-        if (terminal is null)
+        if (ParseBody(name, parameters) is not { } terminal)
         {
             return null;
         }
-
-        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
-        {
-            if (Current.Kind == TokenKind.Semicolon)
-            {
-                _pos++;
-                continue;
-            }
-
-            if (RefuseRowLockOfCommand())
-            {
-                return null;
-            }
-
-            ErrorWhereClauseMayStart(
-                $"unexpected '{Describe(Current)}' after the mutation's terminal command"
-            );
-
-            return null;
-        }
-
-        Expect(TokenKind.RightBrace, "'}' to close the mutation");
 
         return terminal with
         {
-            Bindings = new EquatableArray<WithBinding>([.. bindings]),
             NameLocation = nameLocation,
             Unfinished = Unfinished(),
         };
@@ -2492,6 +2436,7 @@ internal sealed partial class UnitParser
     {
         _boundAliases.Clear();
         _bindingNames.Clear();
+        _declaredBindingNames.Clear();
         _parameterNames.Clear();
         _parameterNames.UnionWith(_declared.Select(x => x.Name));
         _recordNames.Clear();

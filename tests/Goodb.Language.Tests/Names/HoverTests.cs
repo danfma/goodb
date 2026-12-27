@@ -302,6 +302,30 @@ public sealed class HoverTests
         await Assert.That(Ask(Schema, "Uuid @primary", 0, null)).IsNull();
     }
 
+    // Feature 070: a block says what its mode sends.
+    [Test]
+    [Arguments("atomic {", "BEGIN goes with the statements")]
+    [Arguments("atomic(mode: \"checkpoint\")", "a SAVEPOINT goes with the statements")]
+    public async Task A_block_says_what_its_mode_sends(string block, string sent)
+    {
+        const string Blocks = """
+            module shop;
+
+            mutation place(who: Uuid) {
+                atomic {
+                    insert Order o { o.id = who, o.buyer = who }
+                }
+                atomic(mode: "checkpoint") {
+                    delete Order o where o.id == who
+                }
+            }
+            """;
+
+        var hover = HoverOn(Blocks, block);
+
+        await Assert.That(hover.Comment!).Contains(sent);
+    }
+
     // The units are of a valid project, so that each has its plan.
     [Test]
     public async Task The_project_of_these_tests_is_valid()

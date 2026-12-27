@@ -140,20 +140,22 @@ mutation stock_shelf(id: Int, warehouse: Int, code: String, quantity: Int) {
 
 # A binding holds the key of the row as stored, which the next statement refers to.
 mutation stock_new_shelf(warehouse: Int, city: String, id: Int, code: String, quantity: Int) {
-  with w = (insert Warehouse x {
-    x.id = warehouse
-    x.city = city
-  } on conflict (x.id) update {
-    x.city = city
-  })
-  insert Shelf s {
-    s.id = id
-    s.warehouse = w
-    s.code = code
-    s.quantity = quantity
+  atomic {
+    with w = (insert Warehouse x {
+      x.id = warehouse
+      x.city = city
+    } on conflict (x.id) update {
+      x.city = city
+    })
+    insert Shelf s {
+      s.id = id
+      s.warehouse = w
+      s.code = code
+      s.quantity = quantity
+    }
+    on conflict (s.warehouse, s.code) ignore
+    returning s.quantity
   }
-  on conflict (s.warehouse, s.code) ignore
-  returning s.quantity
 }
 
 mutation count_hit(name: String, amount: Decimal) {
@@ -254,20 +256,22 @@ mutation merge_with_reserved_names(name: String, excluded: Int, session: Int, st
 
 # And a binding's.
 mutation shelve_in_excluded_warehouse(warehouse: Int, id: Int, code: String, quantity: Int) {
-  with excluded = (insert Warehouse x {
-    x.id = warehouse
-    x.city = "first"
-  } on conflict (x.id) update {
-    x.city = "again"
-  })
-  insert Shelf s {
-    s.id = id
-    s.warehouse = excluded
-    s.code = code
-    s.quantity = quantity
+  atomic {
+    with excluded = (insert Warehouse x {
+      x.id = warehouse
+      x.city = "first"
+    } on conflict (x.id) update {
+      x.city = "again"
+    })
+    insert Shelf s {
+      s.id = id
+      s.warehouse = excluded
+      s.code = code
+      s.quantity = quantity
+    }
+    on conflict (s.warehouse, s.code) update {
+      s.quantity += excluded
+    }
+    returning s.quantity
   }
-  on conflict (s.warehouse, s.code) update {
-    s.quantity += excluded
-  }
-  returning s.quantity
 }

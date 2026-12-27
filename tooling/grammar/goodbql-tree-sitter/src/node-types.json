@@ -161,6 +161,36 @@
     }
   },
   {
+    "type": "atomic_block",
+    "named": true,
+    "fields": {
+      "option": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "mode",
+            "named": false
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "mutation_statement",
+          "named": true
+        },
+        {
+          "type": "string_literal",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "binary_expression",
     "named": true,
     "fields": {},
@@ -1031,6 +1061,10 @@
       "required": true,
       "types": [
         {
+          "type": "atomic_block",
+          "named": true
+        },
+        {
           "type": "delete_statement",
           "named": true
         },
@@ -1887,6 +1921,10 @@
       "required": true,
       "types": [
         {
+          "type": "atomic_block",
+          "named": true
+        },
+        {
           "type": "delete_statement",
           "named": true
         },
@@ -2090,6 +2128,10 @@
     "named": false
   },
   {
+    "type": "atomic",
+    "named": false
+  },
+  {
     "type": "binary_operator",
     "named": true
   },
@@ -2208,6 +2250,10 @@
   },
   {
     "type": "locked",
+    "named": false
+  },
+  {
+    "type": "mode",
     "named": false
   },
   {

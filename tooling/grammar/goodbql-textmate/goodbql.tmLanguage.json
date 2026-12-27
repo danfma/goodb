@@ -632,11 +632,45 @@
         }
       }
     },
+    "atomic": {
+      "comment": "Commands that are all or nothing (070). A word only where a block follows it.",
+      "begin": "(?<!\\bselect\\s)(?<!\\breturning\\s)\\b(atomic)(?=\\s*(?:\\(\\s*mode\\b|\\{))",
+      "end": "(?<=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "\\bmode(?=\\s*:)",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#clauses"
+            }
+          ]
+        }
+      ]
+    },
     "clauses": {
       "comment": "The body of a unit, and what stands in parentheses in it.",
       "patterns": [
         {
           "include": "#comment"
+        },
+        {
+          "include": "#atomic"
         },
         {
           "include": "#string"
@@ -977,7 +1011,7 @@
               "name": "variable.parameter.goodbql"
             },
             {
-              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[]|\\?(?![.?])|,|:(?!:))\\s*(?!(?:true|false|not|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[]|\\?(?![.?])|,|:(?!:))\\s*(?!atomic\\s*(?:\\{|\\(\\s*mode\\b))(?!(?:true|false|not|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
               "captures": {
                 "1": {
                   "name": "keyword.operator.goodbql"
@@ -1105,7 +1139,7 @@
               "name": "variable.parameter.goodbql"
             },
             {
-              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[])\\s*(?!(?:true|false|not|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[])\\s*(?!atomic\\s*(?:\\{|\\(\\s*mode\\b))(?!(?:true|false|not|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
               "captures": {
                 "1": {
                   "name": "keyword.operator.goodbql"

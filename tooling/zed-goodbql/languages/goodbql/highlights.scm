@@ -101,7 +101,11 @@
   ; 023: upsert
   "conflict"
   "ignore"
+  ; 070: commands that are all or nothing
+  "atomic"
 ] @keyword
+
+(atomic_block "mode" @property)
 
 ; 029: written over what the schema fills
 ((assignment modifier: (identifier) @keyword)

@@ -218,3 +218,21 @@ mutation reopen(id: Uuid, last_day: Date?) {
   set { m.valid_to = null }
 #                    ^ constant.language.null
 }
+
+mutation reserve(atomic: Uuid) {
+# ^ keyword.control
+#                ^ variable.parameter
+  with total = atomic(mode: "checkpoint") {
+# ^ keyword.control
+#      ^ variable.other.constant
+#              ^ keyword.control
+#                     ^ variable.other.property
+#                           ^ string.quoted.double
+    delete Seat atomic where atomic.id == atomic
+#   ^ keyword.control
+#          ^ entity.name.type
+#               ^ variable.other
+#                            ^ variable.other
+#                                         ^ variable.parameter
+  }
+}

@@ -93,22 +93,24 @@ mutation book_with_participant(
   updated_at: DateTime,
   pid: Uuid,
   pname: String) {
-  with b = (insert Booking x {
-    x.id = bid
-    x.resource = resource
-    x.day = day
-    x.slot = slot
-    x.start_at = start_at
-    x.end_at = end_at
-    x.created_at = created_at
-    x.updated_at = updated_at
-  })
-  insert Participant p {
-    p.id = pid
-    p.booking = b
-    p.name = pname
+  atomic {
+    with b = (insert Booking x {
+      x.id = bid
+      x.resource = resource
+      x.day = day
+      x.slot = slot
+      x.start_at = start_at
+      x.end_at = end_at
+      x.created_at = created_at
+      x.updated_at = updated_at
+    })
+    insert Participant p {
+      p.id = pid
+      p.booking = b
+      p.name = pname
+    }
+    returning p.id
   }
-  returning p.id
 }
 
 # Relationship navigation in a predicate: filter bookings by their resource's name (LEFT JOIN on FK).

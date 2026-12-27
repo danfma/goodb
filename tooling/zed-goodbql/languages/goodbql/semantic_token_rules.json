@@ -9,5 +9,6 @@
   { "token_type": "function", "token_modifiers": ["defaultLibrary"], "style": ["function.builtin", "function"] },
   { "token_type": "function", "style": ["function"] },
   { "token_type": "method", "style": ["function"] },
-  { "token_type": "decorator", "style": ["attribute"] }
+  { "token_type": "decorator", "style": ["attribute"] },
+  { "token_type": "keyword", "style": ["keyword"] }
 ]

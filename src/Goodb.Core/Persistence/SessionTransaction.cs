@@ -15,6 +15,9 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
 
     public ISession Session => session;
 
+    /// <summary>Whether part of the work done inside the transaction is missing.</summary>
+    public bool IsRollbackOnly => _rollbackOnly;
+
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfNotCommittable();
@@ -39,7 +42,7 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
 
     public async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {
-        ThrowIfCompleted();
+        ThrowIfEnded();
 
         // Asked before the call: the commit may end between the refusal of this rollback and the filter below.
         var commitIsWaiting = Volatile.Read(ref _commitBegun) != 0;
@@ -76,10 +79,19 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
     }
 
+    /// <summary>Refuses to go on when the transaction has ended.</summary>
+    public void ThrowIfEnded()
+    {
+        if (_completed)
+        {
+            throw new InvalidOperationException("The transaction has already completed.");
+        }
+    }
+
     /// <summary>Refuses to go on when the transaction ended or part of its work is missing.</summary>
     public void ThrowIfNotCommittable()
     {
-        ThrowIfCompleted();
+        ThrowIfEnded();
 
         if (_rollbackOnly)
         {
@@ -92,6 +104,38 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
 
     /// <summary>Forbids the commit: part of the work done inside the transaction is missing.</summary>
     public void ForbidCommit() => _rollbackOnly = true;
+
+    /// <summary>Sets a savepoint inside the transaction, whose failures it then undoes alone.</summary>
+    public async ValueTask<ISessionTransaction> SetCheckpointAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        ThrowIfEnded();
+
+        var wasRollbackOnly = _rollbackOnly;
+
+        // Not observed: nothing has run since, and a transaction that cannot take a savepoint refuses what follows.
+        var savepoint = await db.SetCheckpointAsync(cancellationToken).ConfigureAwait(false);
+
+        return new CheckpointTransaction(this, savepoint, wasRollbackOnly);
+    }
+
+    /// <summary>
+    /// Rolls back to the savepoint of a checkpoint, and gives the commit back what it was allowed before it.
+    /// </summary>
+    public async ValueTask UndoCheckpointAsync(IDbCheckpoint savepoint, bool wasRollbackOnly)
+    {
+        // The savepoint went with a transaction that has ended.
+        if (_completed)
+        {
+            return;
+        }
+
+        // Kept when the rollback fails: what was done since the savepoint may still be there.
+        ForbidCommit();
+        await savepoint.RollbackAsync().ConfigureAwait(false);
+        _rollbackOnly = wasRollbackOnly;
+    }
 
     /// <summary>Ends the transaction without driver I/O, when the session that owns it is disposed.</summary>
     public void Abandon() => _completed = true;
@@ -172,13 +216,5 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
 
         _completed = true;
         session.TransactionEnded();
-    }
-
-    private void ThrowIfCompleted()
-    {
-        if (_completed)
-        {
-            throw new InvalidOperationException("The transaction has already completed.");
-        }
     }
 }

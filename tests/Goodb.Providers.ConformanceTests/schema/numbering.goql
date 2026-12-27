@@ -43,12 +43,14 @@ mutation import_ticket(id: Long, title: String) {
 }
 
 mutation open_with_remark(title: String, body: String) {
-  with t = (insert Ticket x { x.title = title })
-  insert Remark r {
-    r.ticket = t
-    r.body = body
+  atomic {
+    with t = (insert Ticket x { x.title = title })
+    insert Remark r {
+      r.ticket = t
+      r.body = body
+    }
+    returning r
   }
-  returning r
 }
 
 mutation open_coded(code: String, title: String) {

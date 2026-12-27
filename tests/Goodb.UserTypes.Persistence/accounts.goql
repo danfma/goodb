@@ -34,18 +34,24 @@ mutation claim_handle(handle: Handle, name: String) {
 mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } }
 
 mutation join_with_badge(name: String) {
-  with user = (insert User u { u.name = name })
-  insert Badge b { b.owner = user } returning b
+  atomic {
+    with user = (insert User u { u.name = name })
+    insert Badge b { b.owner = user } returning b
+  }
 }
 
 mutation join_returning(name: String) {
-  with user = (insert User u { u.name = name } returning u.id)
-  insert Badge b { b.owner = user } returning b
+  atomic {
+    with user = (insert User u { u.name = name } returning u.id)
+    insert Badge b { b.owner = user } returning b
+  }
 }
 
 mutation leave(id: UserId) {
-  with user = (update User u where u.id == id set { u.name = "gone" } returning u.id)
-  delete Badge b where b.owner == user
+  atomic {
+    with user = (update User u where u.id == id set { u.name = "gone" } returning u.id)
+    delete Badge b where b.owner == user
+  }
 }
 
 query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }

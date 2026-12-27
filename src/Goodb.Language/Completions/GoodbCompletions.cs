@@ -207,6 +207,8 @@ internal static class GoodbCompletions
         expectation switch
         {
             ExpectedWords words => UnitItems.Words(words.Words),
+            ExpectedArgumentLabel argument => UnitItems.ArgumentLabel(argument),
+            ExpectedAtomicMode => UnitItems.AtomicModes(),
             ExpectedNull missing => RowMemberItems.Null(missing, subject),
             ExpectedRowLock words => RowLockItems.Words(words, subject),
             ExpectedLockedRow row => RowLockItems.Rows(row),

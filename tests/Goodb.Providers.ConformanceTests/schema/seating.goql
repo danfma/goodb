@@ -157,8 +157,10 @@ mutation remove_tickets_of(seat: Seat) { delete Ticket t where t.seat == seat }
 
 # The binding holds every part of the key of the new seat.
 mutation add_seat_with_ticket(id: Int, row: Int, column: Int, hall: Int, label: String) {
-  with seat = (insert Seat s { s.row = row, s.column = column, s.hall = hall, s.label = label })
-  insert Ticket t { t.id = id, t.seat = seat }
+  atomic {
+    with seat = (insert Seat s { s.row = row, s.column = column, s.hall = hall, s.label = label })
+    insert Ticket t { t.id = id, t.seat = seat }
+  }
 }
 
 mutation add_note(seat: Seat, text: String) {
@@ -172,8 +174,10 @@ mutation add_booking(seat: Seat, day: Int, note: String) {
 
 # The key of a booking is its seat and its day, three columns.
 mutation book_and_check_in(id: Int, seat: Seat, day: Int) {
-  with booking = (insert Booking b { b.seat = seat, b.day = day, b.note = "walk-in" })
-  insert CheckIn c { c.id = id, c.booking = booking }
+  atomic {
+    with booking = (insert Booking b { b.seat = seat, b.day = day, b.note = "walk-in" })
+    insert CheckIn c { c.id = id, c.booking = booking }
+  }
 }
 
 mutation add_check_in(id: Int, booking: Booking) { insert CheckIn c { c.id = id, c.booking = booking } }

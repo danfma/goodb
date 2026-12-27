@@ -114,8 +114,8 @@ internal static class MutationJudge
         command = command with
         {
             Parameters = parameters,
-            Bindings = new EquatableArray<WithBinding>([
-                .. command.Bindings.Select(x =>
+            Preceding = new EquatableArray<PrecedingCommand>([
+                .. command.Preceding.Select(x =>
                     x with
                     {
                         Command = x.Command with { Parameters = parameters },
@@ -165,15 +165,15 @@ internal static class MutationJudge
     {
         var bindingsOk = true;
 
-        foreach (var binding in command.Bindings)
+        foreach (var preceding in command.Preceding)
         {
-            if (entities.Find(binding.Command.RootEntity, module) is not { } boundRoot)
+            if (entities.Find(preceding.Command.RootEntity, module) is not { } boundRoot)
             {
                 diagnostics.Add(
                     entities.Unresolved(
                         command.Name,
-                        binding.Command.RootEntity,
-                        binding.Command.RootLocation!
+                        preceding.Command.RootEntity,
+                        preceding.Command.RootLocation!
                     )
                 );
 
@@ -181,21 +181,21 @@ internal static class MutationJudge
                 continue;
             }
 
-            if (binding.Command.Conflict is { IsIgnore: true } ignore)
+            if (preceding is { Binding: { } binding, Command.Conflict: { IsIgnore: true } ignore })
             {
                 diagnostics.Add(
                     new DiagnosticInfo(
                         DiagnosticDescriptors.IgnoreInBinding,
                         ignore.Location,
-                        new EquatableArray<string>([command.Name, binding.Name])
+                        new EquatableArray<string>([command.Name, binding])
                     )
                 );
 
                 bindingsOk = false;
             }
 
-            // The binding's name means nothing outside the mutation, so the diagnostics name the mutation.
-            var bound = binding.Command with
+            // The name of a binding means nothing outside the mutation, so the diagnostics name the mutation.
+            var bound = preceding.Command with
             {
                 Name = command.Name,
             };

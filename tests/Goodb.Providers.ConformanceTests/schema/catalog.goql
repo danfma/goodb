@@ -70,16 +70,18 @@ mutation create_document(id: Uuid, data: Json) {
 # with-block (FR-021/FR-022): bind an inserted Author, then insert an Article whose `writer` FK flows from
 # the bound author id. Each binding is its own statement in the transaction. Returns the article id.
 mutation create_author_with_article(aid: Uuid, aname: String, artid: Uuid, title: String) {
-  with a = (insert Author x {
-    x.id = aid
-    x.name = aname
-  })
-  insert Article r {
-    r.id = artid
-    r.title = title
-    r.writer = a
+  atomic {
+    with a = (insert Author x {
+      x.id = aid
+      x.name = aname
+    })
+    insert Article r {
+      r.id = artid
+      r.title = title
+      r.writer = a
+    }
+    returning r.id
   }
-  returning r.id
 }
 
 # Static full-entity query.
@@ -900,9 +902,11 @@ mutation escalate_reviews(names: List<String>, priority: Int) {
 }
 
 mutation restate_and_delete(name: String, status: String, title: String) {
-  with touched = (update Ticket t where t.owner.name == name set { t.status = status })
-  delete Ticket x
-  where x.owner.name == name && x.title == title
+  atomic {
+    with touched = (update Ticket t where t.owner.name == name set { t.status = status })
+    delete Ticket x
+    where x.owner.name == name && x.title == title
+  }
 }
 
 # The filter reads the table it writes.
@@ -1031,20 +1035,22 @@ query article_dto_reordered(id: Uuid) {
 
 # A binding holds one value: the key of a new row, or the member it returns.
 mutation create_article_named_after_its_writer(aid: Uuid, aname: String, artid: Uuid) {
-  with a = (insert Author x {
-    x.id = aid
-    x.name = aname
-  })
-  with n = (update Author y
-  where y.id == aid
-  set { y.name = aname }
-  returning y.name)
-  insert Article r {
-    r.id = artid
-    r.title = n
-    r.writer = a
+  atomic {
+    with a = (insert Author x {
+      x.id = aid
+      x.name = aname
+    })
+    with n = (update Author y
+    where y.id == aid
+    set { y.name = aname }
+    returning y.name)
+    insert Article r {
+      r.id = artid
+      r.title = n
+      r.writer = a
+    }
+    returning r.title
   }
-  returning r.title
 }
 
 # A write that returns a row: on SQLite it commits after the row was read.

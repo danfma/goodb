@@ -57,10 +57,82 @@ internal sealed class PostgreSqlSession(
         callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
 
         _unit = callers is { Transaction: { } theirs }
-            ? await Savepoint.SetAsync(callers, theirs, cancellationToken).ConfigureAwait(false)
+            ? await Savepoint
+                .SetAsync(callers, connection, theirs, cancellationToken)
+                .ConfigureAwait(false)
             : new OwnTransaction(
                 await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
             );
+    }
+
+    public async ValueTask<IDbCheckpoint> SetCheckpointAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        var owns = _running.Enter();
+
+        try
+        {
+            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
+
+            if (_unit is not { } unit)
+            {
+                throw new InvalidOperationException("The session has begun no transaction.");
+            }
+
+            // SAVEPOINT travels with the next statement, as BEGIN does, so the token is not looked at until then.
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var savepoint = await Savepoint
+                .SetAsync(callers, connection, unit.Transaction, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new PostgreSqlCheckpoint(this, savepoint);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
+    }
+
+    internal async ValueTask ReleaseAsync(Savepoint savepoint, CancellationToken cancellationToken)
+    {
+        var owns = _running.Enter();
+
+        try
+        {
+            ThrowIfConnectionFell();
+            await savepoint.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
+    }
+
+    // Nothing to do without what the savepoint was set in: that was rolled back with it.
+    internal async ValueTask RollbackToAsync(Savepoint savepoint)
+    {
+        if (_unit is null)
+        {
+            return;
+        }
+
+        var owns = _running.Enter();
+
+        try
+        {
+            await savepoint.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        // As for a unit (051): what cannot be undone alone, a commit of the application would keep.
+        catch (Exception exception) when (callers is not null)
+        {
+            await callers.CloseOverUnitAsync(exception).ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)

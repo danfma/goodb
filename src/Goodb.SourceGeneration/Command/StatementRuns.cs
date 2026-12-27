@@ -2,18 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Command;
 
-/// <summary>A statement of a mutation, and the name of its <c>with</c> binding, which the command of it has none of.</summary>
+/// <summary>A statement of a mutation, and the name of its <c>with</c> binding, if it has one.</summary>
 internal sealed record RunStep(string? Binding, PlannedCommand Step);
 
 /// <summary>
 /// Cuts the statements of a mutation into runs, each of which can travel in one batch (053): no statement of a run
-/// needs a value that the database produces in it, none follows one that may give no row, and one that compares a key
-/// of a binding comes first in its run. One that writes collections with a table (048) is a run by itself: the rows it
-/// gives are what the statements over the items are run for. So is an insert from a list (055) that returns its rows,
-/// since a batch reads one row of a statement; one that counts them travels with the others.
+/// needs a value that the database produces in it, none follows one that may give no row, one that compares a key
+/// of a binding comes first in its run, and none holds statements of a block 'atomic' (070) and others. One that writes
+/// collections with a table (048) is a run by itself: the rows it gives are what the statements over the items are run
+/// for. So is an insert from a list (055) that returns its rows, since a batch reads one row of a statement; one that
+/// counts them travels with the others.
 /// </summary>
 internal static class StatementRuns
 {
@@ -26,7 +28,7 @@ internal static class StatementRuns
         var mayStop = false;
 
         var steps = mutation
-            .Bindings.Select(x => new RunStep(x.Name, x.Step))
+            .Preceding.Select(x => new RunStep(x.Binding, x.Step))
             .Append(new RunStep(null, mutation.Terminal));
 
         foreach (var (binding, planned) in steps)
@@ -39,8 +41,12 @@ internal static class StatementRuns
             var isByItself =
                 step.Collections.Count > 0 || step is { Command.Rows: not null, Result: not null };
 
+            var crossesBlock =
+                runs.Count > 0 && step.Command.Block != BlockOf(runs[runs.Count - 1]);
+
             if (
                 runs.Count == 0
+                || crossesBlock
                 || mayStop
                 || compares
                 || isByItself
@@ -65,6 +71,9 @@ internal static class StatementRuns
 
         return runs;
     }
+
+    /// <summary>The block that holds the statements of a run, or null.</summary>
+    public static AtomicBlock? BlockOf(IReadOnlyList<RunStep> run) => run[0].Step.Command.Block;
 
     /// <summary>The bindings whose values a statement takes.</summary>
     public static IEnumerable<string> Needed(PlannedCommand step) =>

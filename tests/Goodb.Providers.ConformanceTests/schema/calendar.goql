@@ -52,16 +52,18 @@ mutation add_meeting_literal(id: Int, host: Int) {
 }
 
 mutation add_host_and_meeting(hostId: Int, since: DateTime, id: Int, at: DateTime) {
-  with h = (insert Host x {
-    x.id = hostId
-    x.since = since
-  })
-  insert Meeting m {
-    m.id = id
-    m.at = at
-    m.host = h
+  atomic {
+    with h = (insert Host x {
+      x.id = hostId
+      x.since = since
+    })
+    insert Meeting m {
+      m.id = id
+      m.at = at
+      m.host = h
+    }
+    returning m.at
   }
-  returning m.at
 }
 
 mutation add_booking(id: Int, starts: DateTime, ends: DateTime) {
@@ -153,10 +155,12 @@ entity Reminder {
 }
 
 mutation add_reminder_twice(id: Int, copyId: Int) {
-  with d = (insert Reminder x { x.id = id } returning x.due)
-  insert Reminder r {
-    r.id = copyId
-    r.copied = d
+  atomic {
+    with d = (insert Reminder x { x.id = id } returning x.due)
+    insert Reminder r {
+      r.id = copyId
+      r.copied = d
+    }
   }
 }
 
@@ -189,10 +193,12 @@ query meetings_of_hosts_since_any(times: List<DateTime>) {
 }
 
 mutation add_host_and_cancel(hostId: Int, since: DateTime, times: List<DateTime>) {
-  with h = (insert Host x {
-    x.id = hostId
-    x.since = since
-  })
-  delete Meeting m
-  where m.at in times
+  atomic {
+    with h = (insert Host x {
+      x.id = hostId
+      x.since = since
+    })
+    delete Meeting m
+    where m.at in times
+  }
 }

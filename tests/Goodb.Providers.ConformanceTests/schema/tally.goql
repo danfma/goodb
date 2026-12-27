@@ -33,43 +33,49 @@ mutation bump_from(min: Int) { update Tally t where t.n >= min set { t.n += 100 
 
 # A binding needs its value: without a row the mutation fails and nothing it wrote is kept.
 mutation copy_bumped(created: Int, source: Int, copy: Int) {
-  with first = (insert Tally t {
-    t.id = created
-    t.n = 0
-    t.label = "first"
-  })
-  with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
-  insert Tally t {
-    t.id = copy
-    t.n = bumped
-    t.label = "copy"
+  atomic {
+    with first = (insert Tally t {
+      t.id = created
+      t.n = 0
+      t.label = "first"
+    })
+    with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
+    insert Tally t {
+      t.id = copy
+      t.n = bumped
+      t.label = "copy"
+    }
+    returning t.n
   }
-  returning t.n
 }
 
 # The last statement may find no row: what the bindings wrote is kept.
 mutation add_and_bump(created: Int, target: Int) {
-  with first = (insert Tally t {
-    t.id = created
-    t.n = 0
-    t.label = "first"
-  })
-  update Tally t
-  where t.id == target
-  set { t.n += 1 }
-  returning t.n
+  atomic {
+    with first = (insert Tally t {
+      t.id = created
+      t.n = 0
+      t.label = "first"
+    })
+    update Tally t
+    where t.id == target
+    set { t.n += 1 }
+    returning t.n
+  }
 }
 
 # The kind of the date is checked before the first statement.
 mutation add_and_stamp(created: Int, at: LocalDateTime) {
-  with first = (insert Tally t {
-    t.id = created
-    t.n = 0
-    t.label = "first"
-  })
-  update Tally t
-  where t.id == first
-  set { t.seen = at }
+  atomic {
+    with first = (insert Tally t {
+      t.id = created
+      t.n = 0
+      t.label = "first"
+    })
+    update Tally t
+    where t.id == first
+    set { t.seen = at }
+  }
 }
 
 group tallies {

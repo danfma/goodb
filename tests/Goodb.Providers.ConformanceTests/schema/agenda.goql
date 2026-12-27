@@ -51,44 +51,50 @@ mutation add_visit_literal(id: Int, shop: Int) {
 }
 
 mutation add_shop_and_visit(shopId: Int, opens: LocalDateTime, id: Int, at: LocalDateTime) {
-  with s = (insert Shop x {
-    x.id = shopId
-    x.opens = opens
-  })
-  insert Visit v {
-    v.id = id
-    v.at = at
-    v.shop = s
+  atomic {
+    with s = (insert Shop x {
+      x.id = shopId
+      x.opens = opens
+    })
+    insert Visit v {
+      v.id = id
+      v.at = at
+      v.shop = s
+    }
+    returning v.at
   }
-  returning v.at
 }
 
 mutation copy_opening(shopId: Int, opens: LocalDateTime, id: Int) {
-  with o = (insert Shop x {
-    x.id = shopId
-    x.opens = opens
-  } returning x.opens)
-  insert Visit v {
-    v.id = id
-    v.at = o
-    v.shop = shopId
+  atomic {
+    with o = (insert Shop x {
+      x.id = shopId
+      x.opens = opens
+    } returning x.opens)
+    insert Visit v {
+      v.id = id
+      v.at = o
+      v.shop = shopId
+    }
+    returning v
   }
-  returning v
 }
 
 mutation copy_absent_end(id: Int, copyId: Int, at: LocalDateTime, shop: Int) {
-  with e = (insert Visit x {
-    x.id = id
-    x.at = at
-    x.shop = shop
-  } returning x.ends)
-  insert Visit v {
-    v.id = copyId
-    v.at = at
-    v.ends = e
-    v.shop = shop
+  atomic {
+    with e = (insert Visit x {
+      x.id = id
+      x.at = at
+      x.shop = shop
+    } returning x.ends)
+    insert Visit v {
+      v.id = copyId
+      v.at = at
+      v.ends = e
+      v.shop = shop
+    }
+    returning v.ends
   }
-  returning v.ends
 }
 
 mutation move_visit(at: LocalDateTime, to: LocalDateTime) {

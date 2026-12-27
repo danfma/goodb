@@ -39,7 +39,7 @@ internal static class CommandEmitter
             var command = mutation.Terminal.Command;
             var method = EmitMethod(mutation, policed, out var projection);
 
-            var steps = mutation.Bindings.Select(x => x.Step).Append(mutation.Terminal).ToList();
+            var steps = mutation.Statements.ToList();
 
             var documentation = FilledDocumentation.Of(steps);
 
@@ -74,12 +74,16 @@ internal static class CommandEmitter
         out RecordDeclaration? projection
     )
     {
-        // 003 (FR-021/FR-022): a `with`-block mutation runs each binding as its own statement (locals) then
-        // the terminal command, all in one transaction.
-        // 048: a collection with a table takes statements of its own, in the same transaction.
-        if (mutation.Bindings.Count > 0 || mutation.Terminal.Collections.Count > 0)
+        // 003 (FR-021/FR-022) and 070: a mutation of several commands, or with a block, runs each as its own
+        // statement, then the last one gives the result.
+        // 048: a collection with a table takes statements of its own.
+        if (
+            mutation.Preceding.Count > 0
+            || mutation.Terminal.Command.Block is not null
+            || mutation.Terminal.Collections.Count > 0
+        )
         {
-            return WithBlockEmitter.Emit(mutation, policed, out projection);
+            return StatementSequenceEmitter.Emit(mutation, policed, out projection);
         }
 
         var step = mutation.Terminal;

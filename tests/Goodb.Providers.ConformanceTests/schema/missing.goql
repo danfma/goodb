@@ -113,8 +113,10 @@ mutation put_holder(id: Int, tenant: Int, day: Date?, seat: Seat?, student: Int?
 
 # A binding before the statement, and what 'returning' reads back.
 mutation add_then_hold(owner: Int, id: Int, instant: DateTime?, wall: LocalDateTime?) {
-  with added = (insert Owner o { o.id = owner })
-  insert Holder h { h.id = id h.tenant = 1 h.owner = added h.instant = instant h.wall = wall h.text = null }
+  atomic {
+    with added = (insert Owner o { o.id = owner })
+    insert Holder h { h.id = id h.tenant = 1 h.owner = added h.instant = instant h.wall = wall h.text = null }
+  }
 }
 
 mutation reschedule(id: Int, day: Date?) {

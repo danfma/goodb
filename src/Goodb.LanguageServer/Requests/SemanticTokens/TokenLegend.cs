@@ -21,6 +21,7 @@ internal static class TokenLegend
         "function",
         "method",
         "decorator",
+        "keyword",
     ];
 
     public static readonly string[] Modifiers = ["defaultLibrary", "readonly"];
@@ -60,6 +61,7 @@ internal static class TokenLegend
             NameKind.Function => Of("function", DefaultLibrary),
             NameKind.Method => Of("method"),
             NameKind.Annotation => Of("decorator"),
+            NameKind.AtomicBlock => Of("keyword"),
             // The words 'Set', 'List', 'Bag' and 'Map' have no style of their own in the queries, and a database has two:
             // one before an annotation, and one before the name of a function.
             NameKind.CollectionType or NameKind.Database or NameKind.Extension => null,

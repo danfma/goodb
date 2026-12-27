@@ -26,16 +26,18 @@ group products {
   }
 
   mutation create_reviewed(id: Int, name: String, stock: Int, review: Int, stars: Int) {
-    with p = (insert Product x {
-      x.id = id
-      x.name = name
-      x.stock = stock
-    })
-    insert Review r {
-      r.id = review
-      r.product = p
-      r.stars = stars
+    atomic {
+      with p = (insert Product x {
+        x.id = id
+        x.name = name
+        x.stock = stock
+      })
+      insert Review r {
+        r.id = review
+        r.product = p
+        r.stars = stars
+      }
+      returning r.id
     }
-    returning r.id
   }
 }

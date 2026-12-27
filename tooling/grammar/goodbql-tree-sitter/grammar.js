@@ -334,8 +334,26 @@ module.exports = grammar({
       $.insert_statement,
       $.update_statement,
       $.delete_statement,
-      $.with_clause,
+      alias($.binding_of_commands, $.with_clause),
       $.returning_clause,
+      $.atomic_block,
+    ),
+
+    // `atomic { … }` and `atomic(mode: "…") { … }`: commands that are all or nothing (070). A word of its own only here.
+    atomic_block: $ => seq(
+      'atomic',
+      optional(seq('(', field('option', 'mode'), ':', $.string_literal, ')')),
+      '{',
+      repeat($.mutation_statement),
+      '}',
+    ),
+
+    // A `with` of a mutation, which may also bind what a block gives (070).
+    binding_of_commands: $ => seq(
+      'with',
+      $.identifier,
+      '=',
+      choice($._bound_command, $.atomic_block),
     ),
 
     // `from alias in Source` (016); in parentheses the source may be a collection, `c.orders` (026).
@@ -389,7 +407,7 @@ module.exports = grammar({
     insert_statement: $ => seq(
       'insert',
       $._type_name,
-      optional($.identifier),
+      $.identifier,
       optional($.row_source),
       '{',
       repeat(seq($.assignment, optional(','))),
@@ -419,7 +437,7 @@ module.exports = grammar({
     update_statement: $ => seq(
       'update',
       $._type_name,
-      optional($.identifier),
+      $.identifier,
       repeat($.where_clause),
       'set',
       '{',
@@ -430,7 +448,7 @@ module.exports = grammar({
     delete_statement: $ => seq(
       'delete',
       $._type_name,
-      optional($.identifier),
+      $.identifier,
       repeat($.where_clause),
     ),
 
@@ -438,6 +456,10 @@ module.exports = grammar({
       'with',
       $.identifier,
       '=',
+      $._bound_command,
+    ),
+
+    _bound_command: $ => seq(
       '(',
       choice($.insert_statement, $.update_statement, $.delete_statement, $.expression),
       optional($.returning_clause),

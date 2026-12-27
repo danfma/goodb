@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
@@ -46,15 +47,18 @@ internal sealed record PlannedCommand(
     public int ResultColumns { get; init; }
 }
 
-/// <summary>The result of an earlier statement, under its name.</summary>
-internal sealed record PlannedBinding(string Name, PlannedCommand Step);
+/// <summary>A statement that runs before the last one, and the name of <c>with</c> that holds its result, if any.</summary>
+internal sealed record PlannedStep(string? Binding, PlannedCommand Step);
 
-/// <summary>A mutation that passed its rules: its <c>with</c> bindings in the order they run, then its command.</summary>
+/// <summary>A mutation that passed its rules: the commands before its last one in the order they run, then that one.</summary>
 internal sealed record PlannedMutation(
-    IReadOnlyList<PlannedBinding> Bindings,
+    IReadOnlyList<PlannedStep> Preceding,
     PlannedCommand Terminal
 )
 {
     /// <summary>The databases that have no name for a function that one of its commands calls (042).</summary>
     public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
+
+    /// <summary>Every statement, in the order they run.</summary>
+    public IEnumerable<PlannedCommand> Statements => Preceding.Select(x => x.Step).Append(Terminal);
 }

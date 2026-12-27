@@ -25,22 +25,28 @@ internal sealed class WithBindingValidator(
     {
         var isValid = true;
 
-        foreach (var binding in mutation.Bindings)
+        foreach (var preceding in mutation.Preceding)
         {
-            var boundRoot = entities.Find(binding.Command.RootEntity, moduleName)!;
-            isValid &= ValidateAssignments(binding.Command, boundRoot);
+            var boundRoot = entities.Find(preceding.Command.RootEntity, moduleName)!;
+            isValid &= ValidateAssignments(preceding.Command, boundRoot);
 
-            if (BoundValue.Of(binding.Command, boundRoot) is { } value)
+            // What a command without a name returns is dropped, whatever it is.
+            if (preceding.Binding is not { } name)
             {
-                _values[binding.Name] = value;
+                continue;
+            }
+
+            if (BoundValue.Of(preceding.Command, boundRoot) is { } value)
+            {
+                _values[name] = value;
             }
             else
             {
                 isValid = Report(
                     DiagnosticDescriptors.WithBindingNotAValue,
-                    binding.NameLocation!,
-                    binding.Name,
-                    Returned(binding.Command)
+                    preceding.NameLocation!,
+                    name,
+                    Returned(preceding.Command)
                 );
             }
         }

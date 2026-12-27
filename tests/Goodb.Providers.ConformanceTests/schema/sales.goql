@@ -20,15 +20,17 @@ mutation add_sales_customer(id: Int, name: String) {
 }
 
 mutation add_sales_order(customerId: Int, name: String, orderId: Int) {
-  with c = (insert Customer x {
-    x.id = customerId
-    x.name = name
-  })
-  insert Order o {
-    o.id = orderId
-    o.customer = c
+  atomic {
+    with c = (insert Customer x {
+      x.id = customerId
+      x.name = name
+    })
+    insert Order o {
+      o.id = orderId
+      o.customer = c
+    }
+    returning o.id
   }
-  returning o.id
 }
 
 mutation delete_sales_customer(id: Int) {

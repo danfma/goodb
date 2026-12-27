@@ -51,6 +51,10 @@ internal sealed class FallingBeforeCommitDataSource(
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);
 
+        public ValueTask<IDbCheckpoint> SetCheckpointAsync(
+            CancellationToken cancellationToken = default
+        ) => session.SetCheckpointAsync(cancellationToken);
+
         public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
             session.LockSchemaAsync(cancellationToken);
 

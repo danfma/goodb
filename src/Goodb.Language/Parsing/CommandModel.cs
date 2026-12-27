@@ -55,8 +55,8 @@ internal enum CommandKind
 /// <param name="Assignments">Column assignments (<c>alias.col = expr</c>), in source order (insert/update).</param>
 /// <param name="Filters">WHERE conditions for <c>update</c>/<c>delete</c> (incl. concurrency-token match).</param>
 /// <param name="Returning">Optional explicit result shape (003 FR-017); <see langword="null"/> ⇒ default inference.</param>
-/// <param name="Bindings">Preceding <c>with name = (command)</c> bindings (003 FR-021/FR-022); this model is
-/// the terminal command. Empty for a plain single-command mutation.</param>
+/// <param name="Preceding">The commands that run before this one, bound with <c>with</c> (003 FR-021/FR-022) or not
+/// (070); this model is the last command. Empty for a plain single-command mutation.</param>
 /// <param name="Group">The 022 group that holds the mutation, or null.</param>
 /// <param name="Conflict">The <c>on conflict</c> of an insert, or null.</param>
 /// <param name="NameLocation">Where the mutation is named.</param>
@@ -69,7 +69,7 @@ internal sealed record CommandModel(
     EquatableArray<Assignment> Assignments,
     EquatableArray<WhereClause> Filters = default,
     ReturningShape? Returning = null,
-    EquatableArray<WithBinding> Bindings = default,
+    EquatableArray<PrecedingCommand> Preceding = default,
     GroupName? Group = null,
     ConflictClause? Conflict = null,
     LocationInfo? NameLocation = null
@@ -77,6 +77,9 @@ internal sealed record CommandModel(
 {
     /// <summary>The list whose items an insert writes a row for (055), or null for an insert of one row.</summary>
     public RowsFromList? Rows { get; init; }
+
+    /// <summary>The block <c>atomic</c> (070) that holds the command, or null.</summary>
+    public AtomicBlock? Block { get; init; }
 
     /// <summary>Where the entity it writes is named.</summary>
     public LocationInfo? RootLocation { get; init; }
@@ -111,7 +114,7 @@ internal sealed record CommandModel(
     public bool WritesLessThanWritten =>
         LeavesAssignmentsOut
         || Conflict is { LeavesAssignmentsOut: true }
-        || Bindings.Any(x => x.Command.WritesLessThanWritten);
+        || Preceding.Any(x => x.Command.WritesLessThanWritten);
 
     /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
     public IEnumerable<Assignment> WrittenValues =>
@@ -142,13 +145,15 @@ internal sealed record RowsFromList(
     LocationInfo ParameterLocation
 );
 
-/// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its
-/// result (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022).</summary>
-/// <param name="Name">The binding name (a C# local in the generated method).</param>
-/// <param name="Command">The bound write command (insert/update/delete).</param>
+/// <summary>A command that runs before the last one of its mutation, as its own SQL statement. With a name, its result
+/// (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022); without, what it returns is
+/// dropped (070).</summary>
+/// <param name="Binding">The name of <c>with</c>, a C# local in the generated method, or null. The last command of a
+/// block has the name that binds the block.</param>
+/// <param name="Command">The write command (insert/update/delete).</param>
 /// <param name="NameLocation">Where it is named.</param>
-internal sealed record WithBinding(
-    string Name,
+internal sealed record PrecedingCommand(
+    string? Binding,
     CommandModel Command,
     LocationInfo? NameLocation = null
 );

@@ -64,6 +64,7 @@ internal static class HoverText
             NameKind.Parameter => "parameter",
             NameKind.Let => "value of a let",
             NameKind.Binding => "result of a with",
+            NameKind.AtomicBlock => "block of commands that are all or nothing",
             NameKind.RowAlias => "alias of a row",
             NameKind.LambdaParameter => "row of a collection",
             NameKind.LambdaValue => "value of a collection",

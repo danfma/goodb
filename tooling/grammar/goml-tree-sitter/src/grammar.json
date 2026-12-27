@@ -1790,12 +1790,112 @@
           "name": "delete_statement"
         },
         {
-          "type": "SYMBOL",
-          "name": "with_clause"
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "binding_of_commands"
+          },
+          "named": true,
+          "value": "with_clause"
         },
         {
           "type": "SYMBOL",
           "name": "returning_clause"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "atomic_block"
+        }
+      ]
+    },
+    "atomic_block": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "atomic"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "FIELD",
+                  "name": "option",
+                  "content": {
+                    "type": "STRING",
+                    "value": "mode"
+                  }
+                },
+                {
+                  "type": "STRING",
+                  "value": ":"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "string_literal"
+                },
+                {
+                  "type": "STRING",
+                  "value": ")"
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "STRING",
+          "value": "{"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SYMBOL",
+            "name": "mutation_statement"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "}"
+        }
+      ]
+    },
+    "binding_of_commands": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "with"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "identifier"
+        },
+        {
+          "type": "STRING",
+          "value": "="
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_bound_command"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "atomic_block"
+            }
+          ]
         }
       ]
     },
@@ -2304,16 +2404,8 @@
           "name": "_type_name"
         },
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "identifier"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "identifier"
         },
         {
           "type": "CHOICE",
@@ -2545,16 +2637,8 @@
           "name": "_type_name"
         },
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "identifier"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "identifier"
         },
         {
           "type": "REPEAT",
@@ -2613,16 +2697,8 @@
           "name": "_type_name"
         },
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "identifier"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "identifier"
         },
         {
           "type": "REPEAT",
@@ -2648,6 +2724,15 @@
           "type": "STRING",
           "value": "="
         },
+        {
+          "type": "SYMBOL",
+          "name": "_bound_command"
+        }
+      ]
+    },
+    "_bound_command": {
+      "type": "SEQ",
+      "members": [
         {
           "type": "STRING",
           "value": "("

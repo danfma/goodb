@@ -460,28 +460,34 @@ mutation reach_put_parcel_once(id: Int, aisle: Int, crate: Crate, note: String) 
 
 # 'with' over an insert: the key of the new crate goes on to its parcel.
 mutation reach_add_both(tenant: Uuid, aisle: Int, level: Int, id: Int, tags: Set<String>, prices: Map<String, Decimal>) {
-  with c = (insert Crate x {
-    x.tenant_id = tenant, x.aisle = aisle, x.level = level, x.label = "both", x.stock = 1, x.tags = tags, x.prices = prices
-  })
-  insert Parcel p {
-    p.id = id, p.aisle = aisle, p.crate = c, p.note = "both"
+  atomic {
+    with c = (insert Crate x {
+      x.tenant_id = tenant, x.aisle = aisle, x.level = level, x.label = "both", x.stock = 1, x.tags = tags, x.prices = prices
+    })
+    insert Parcel p {
+      p.id = id, p.aisle = aisle, p.crate = c, p.note = "both"
+    }
   }
 }
 
 # 'with' over an update that returns what the next write takes.
 mutation reach_move_stock(tenant: Uuid, aisle: Int, from: Int, to: Int) {
-  with taken = (update Crate a where a.tenant_id == tenant && a.aisle == aisle && a.level == from set { a.stock -= 1 } returning a.stock)
-  update Crate b
-  where b.tenant_id == tenant && b.aisle == aisle && b.level == to
-  set { b.stock += taken }
-  returning b.stock
+  atomic {
+    with taken = (update Crate a where a.tenant_id == tenant && a.aisle == aisle && a.level == from set { a.stock -= 1 } returning a.stock)
+    update Crate b
+    where b.tenant_id == tenant && b.aisle == aisle && b.level == to
+    set { b.stock += taken }
+    returning b.stock
+  }
 }
 
 # 'with' over an update whose value nothing reads.
 mutation reach_drop(tenant: Uuid, id: Int) {
-  with emptied = (update Crate c where c.tenant_id == tenant set { c.stock = 0 })
-  delete Parcel p
-  where p.id == id
+  atomic {
+    with emptied = (update Crate c where c.tenant_id == tenant set { c.stock = 0 })
+    delete Parcel p
+    where p.id == id
+  }
 }
 
 # Feature 059: a lock asks the policies of 'update' too.
@@ -551,14 +557,16 @@ mutation tenant_key_add_operation_returning(id: Int, name: String) {
 
 # The binding holds the whole key, which the reference of the step takes, with its shared part.
 mutation tenant_key_add_operation_with_step(id: Int, step: Int, title: String) {
-  with op = (insert Operation o {
-    o.id = id
-    o.name = title
-  })
-  insert Step s {
-    s.id = step
-    s.operation = op
-    s.title = title
+  atomic {
+    with op = (insert Operation o {
+      o.id = id
+      o.name = title
+    })
+    insert Step s {
+      s.id = step
+      s.operation = op
+      s.title = title
+    }
   }
 }
 

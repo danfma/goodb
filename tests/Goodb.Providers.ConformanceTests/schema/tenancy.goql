@@ -154,14 +154,18 @@ mutation enroll_alone(id: Int, tenant: Int, student: Student) {
 
 # The binding holds the whole key of the student, of which the reference writes the id alone.
 mutation enroll_new_student(id: Int, tenant: Int, student: Int, name: String) {
-  with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
-  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+  atomic {
+    with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
+    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+  }
 }
 
 # Feature 053: the comparison is of the caller's own values, so it comes before the batch.
 mutation enroll_beside_a_new_student(id: Int, tenant: Int, student: Int, name: String, other: Student) {
-  with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
-  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = other }
+  atomic {
+    with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
+    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = other }
+  }
 }
 
 mutation move_enrollment(id: Int, student: Student) {
@@ -446,8 +450,10 @@ mutation attend_over(id: Int, tenant: Int, moved: Int, student: Student, day: In
 }
 
 mutation enroll_new_student_elsewhere(id: Int, tenant: Int, student_tenant: Int, student: Int) {
-  with created = (insert Student s { s.tenant_id = student_tenant, s.id = student, s.name = "new" })
-  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+  atomic {
+    with created = (insert Student s { s.tenant_id = student_tenant, s.id = student, s.name = "new" })
+    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+  }
 }
 
 mutation restamp(id: Int, visit: Visit) {
@@ -487,8 +493,10 @@ mutation take_spare(id: Int) {
 }
 
 mutation book_new_desk(id: Int, tenant: Int, desk_tenant: Int) {
-  with created = (insert Desk d { d.floor = 9, d.number = 9, d.tenant_id = desk_tenant })
-  insert Booking b { b.id = id, b.tenant_id = tenant, b.desk = created }
+  atomic {
+    with created = (insert Desk d { d.floor = 9, d.number = 9, d.tenant_id = desk_tenant })
+    insert Booking b { b.id = id, b.tenant_id = tenant, b.desk = created }
+  }
 }
 
 # The 'where' says what the tenant of the row is, so the key is compared with it before anything is sent.

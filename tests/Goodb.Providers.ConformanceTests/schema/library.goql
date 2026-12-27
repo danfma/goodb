@@ -293,11 +293,13 @@ query subtitles_without_length() {
 }
 
 mutation take_pages(id: Int, from: Int) {
-  with taken = (update Book a where a.id == from set { a.pages -= 1 } returning a.pages)
-  update Book b
-  where b.id == id
-  set { b.pages = b.pages + taken * 2 }
-  returning b.pages
+  atomic {
+    with taken = (update Book a where a.id == from set { a.pages -= 1 } returning a.pages)
+    update Book b
+    where b.id == id
+    set { b.pages = b.pages + taken * 2 }
+    returning b.pages
+  }
 }
 
 mutation shout_edited_by(name: String) {
@@ -309,28 +311,32 @@ mutation shout_edited_by(name: String) {
 # The values of an assignment list have no separator: each kind of value ends one here, before another assignment,
 # before the closing brace and before 'returning', on one line and on several.
 mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
-  with a = (insert Author x { x.name = title.Trim() x.id = writer })
-  insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" }
+  atomic {
+    with a = (insert Author x { x.name = title.Trim() x.id = writer })
+    insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" }
+  }
 }
 
 mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, writer: Int) {
-  with a = (insert Author x {
-    x.id = writer
-    x.name = fallback ?? title
+  atomic {
+    with a = (insert Author x {
+      x.id = writer
+      x.name = fallback ?? title
+    }
+    returning x.id)
+    insert Book b {
+      b.id = id
+      b.title = title
+      b.initial = "x"
+      b.author = a
+      b.editor = a
+      b.subtitle = fallback ?? title
+      b.extra = count
+      b.price = count + 0
+      b.pages = count + 1
+    }
+    returning b.pages
   }
-  returning x.id)
-  insert Book b {
-    b.id = id
-    b.title = title
-    b.initial = "x"
-    b.author = a
-    b.editor = a
-    b.subtitle = fallback ?? title
-    b.extra = count
-    b.price = count + 0
-    b.pages = count + 1
-  }
-  returning b.pages
 }
 
 mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
@@ -341,15 +347,17 @@ mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
 }
 
 mutation revise_on_lines(id: Int, title: String, count: Int, writer: Int) {
-  with a = (insert Author x { x.id = writer x.name = title + "!" })
-  update Book b
-  where b.id == id
-  set {
-    b.editor = a
-    b.extra = b.extra ?? count
-    b.price = b.price * count
-    b.subtitle = b.subtitle ?? title
-    b.pages = -count
+  atomic {
+    with a = (insert Author x { x.id = writer x.name = title + "!" })
+    update Book b
+    where b.id == id
+    set {
+      b.editor = a
+      b.extra = b.extra ?? count
+      b.price = b.price * count
+      b.subtitle = b.subtitle ?? title
+      b.pages = -count
+    }
   }
 }
 
@@ -401,8 +409,10 @@ mutation blank_book(id: Int) {
 }
 
 mutation blank_and_drop(id: Int, other: Int) {
-  with taken = (update Book b where b.id == id set { b.pages = 0 })
-  delete Book b where b.id == other && b.pages > taken - taken
+  atomic {
+    with taken = (update Book b where b.id == id set { b.pages = 0 })
+    delete Book b where b.id == other && b.pages > taken - taken
+  }
 }
 
 mutation drop_all_or_one(all: Bool, id: Int) {

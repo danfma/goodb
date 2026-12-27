@@ -31,6 +31,8 @@ internal static class MutationPlanner
         NameIndex? names = null
     )
     {
+        command = WithoutDroppedRows(command);
+
         var called = new CalledFunctions();
 
         var statements = Translate(
@@ -91,25 +93,45 @@ internal static class MutationPlanner
             };
         }
 
-        var bindings = terminal
-            .Bindings.Select(x =>
+        var preceding = terminal
+            .Preceding.Select(x =>
             {
                 var root = entities.Find(x.Command.RootEntity, module)!;
 
-                return new PlannedBinding(
-                    x.Name,
-                    Step(x.Command, root, BoundResult(x.Command, root))
-                );
+                var result = x.Binding is null
+                    ? DroppedResult(x.Command, root)
+                    : BoundResult(x.Command, root);
+
+                return new PlannedStep(x.Binding, Step(x.Command, root, result));
             })
             .ToList();
 
         var terminalRoot = entities.Find(terminal.RootEntity, module)!;
 
         return new PlannedMutation(
-            bindings,
+            preceding,
             Step(terminal, terminalRoot, TerminalResult(terminal))
         );
     }
+
+    // What a command returns that no name holds is dropped, so it asks for no row that it does not have to.
+    private static CommandModel WithoutDroppedRows(CommandModel terminal) =>
+        terminal with
+        {
+            Preceding = new EquatableArray<PrecedingCommand>([
+                .. terminal.Preceding.Select(x =>
+                    x.Binding is null ? x with { Command = x.Command with { Returning = null } } : x
+                ),
+            ]),
+        };
+
+    // An insert still returns its key: one that gives no row, as under a trigger, has to fail (070). An entity without a
+    // key returns its row, and an insert from a list (055) the count of its rows.
+    private static ReturningShape? DroppedResult(CommandModel command, CatalogEntity root) =>
+        command.Rows is not null
+        || command.Kind == CommandKind.Insert && root.Key is null && !root.HasCompositeKey
+            ? TerminalResult(command)
+            : BoundResult(command, root);
 
     // An insert returns a row, the whole one unless another shape is written; an update or a delete returns rows only
     // where one is, and else their count.
@@ -161,8 +183,11 @@ internal static class MutationPlanner
         var errorsBefore = ErrorCount(diagnostics);
         var bindingLocations = BindingLocationsOf(terminal, names);
 
-        foreach (var (name, command) in Steps(terminal))
+        var steps = Steps(terminal).ToList();
+
+        for (var i = 0; i < steps.Count; i++)
         {
+            var (name, command) = steps[i];
             var root = entities.Find(command.RootEntity, module)!;
 
             var scope = new UnitScope(
@@ -302,6 +327,8 @@ internal static class MutationPlanner
                     names?.Describe(bindingLocations[name], TypeOfResult(command, root));
                 }
             }
+
+            ForgetNamesOfEndedBlock(bindings, steps, i);
         }
 
         return ErrorCount(diagnostics) == errorsBefore ? statements : null;
@@ -394,6 +421,29 @@ internal static class MutationPlanner
         return writes;
     }
 
+    // A name bound inside of a block is not seen after it, save that of its last command, which names the block (070).
+    private static void ForgetNamesOfEndedBlock(
+        Dictionary<string, BindingValue?> bindings,
+        List<(string? Name, CommandModel Command)> steps,
+        int last
+    )
+    {
+        var block = steps[last].Command.Block;
+
+        if (block is null || (last + 1 < steps.Count && steps[last + 1].Command.Block == block))
+        {
+            return;
+        }
+
+        foreach (var (name, _) in steps.Take(last).Where(x => x.Command.Block == block))
+        {
+            if (name is not null)
+            {
+                bindings.Remove(name);
+            }
+        }
+    }
+
     // What a binding holds, as GoodbQL names it.
     private static string TypeOfResult(CommandModel command, CatalogEntity root)
     {
@@ -432,9 +482,12 @@ internal static class MutationPlanner
 
         var locations = new Dictionary<string, LocationInfo>(System.StringComparer.Ordinal);
 
-        foreach (var binding in terminal.Bindings)
+        foreach (var preceding in terminal.Preceding)
         {
-            locations[binding.Name] = binding.NameLocation!;
+            if (preceding.Binding is { } name)
+            {
+                locations[name] = preceding.NameLocation!;
+            }
         }
 
         return locations;
@@ -518,9 +571,7 @@ internal static class MutationPlanner
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
     private static IEnumerable<(string? Name, CommandModel Command)> Steps(CommandModel terminal) =>
-        terminal
-            .Bindings.Select(x => ((string?)x.Name, x.Command))
-            .Concat([((string?)null, terminal)]);
+        terminal.Preceding.Select(x => (x.Binding, x.Command)).Append((null, terminal));
 
     // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
     private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>

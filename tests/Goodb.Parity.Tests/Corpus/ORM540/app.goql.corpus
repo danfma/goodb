@@ -1,0 +1,9 @@
+module m;
+
+entity Item { id: Int @primary; }
+
+mutation add(id: Int) {
+  atomic(mode: "savepoint") {
+    insert Item i { i.id = id }
+  }
+}

@@ -5,19 +5,17 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
-/// <summary>The checks of the values of a <c>with</c> block, all made before its first statement runs.</summary>
+/// <summary>The checks of the values of a mutation of several statements, all made before the first one runs.</summary>
 internal static class ParameterGuards
 {
     // A bound date and time of the wrong kind, or a null in a list, is refused when its statement is
-    // bound; in a mutation with bindings the statements before it would already have run, so every one is checked first.
+    // bound; in a mutation of several statements those before it would already have run, so every one is checked first.
     // The items of collections with a table (048) are read into their locals here for the same reason.
     internal static CollectionItemLocals Emit(SourceWriter w, PlannedMutation mutation)
     {
         var bound = new HashSet<string>(
             mutation
-                .Bindings.Select(x => x.Step)
-                .Append(mutation.Terminal)
-                .SelectMany(x => x.Binds)
+                .Statements.SelectMany(x => x.Binds)
                 .Select(x => ParameterOf(x.Input))
                 .OfType<ParameterInput>()
                 .Select(x => x.Name),
@@ -148,9 +146,7 @@ internal static class ParameterGuards
         );
 
         var parts = mutation
-            .Bindings.Select(x => x.Step)
-            .Append(mutation.Terminal)
-            .SelectMany(x => x.Binds)
+            .Statements.SelectMany(x => x.Binds)
             .Where(x => x.Input is ParameterInput { Part: not null })
             .Select(x => (x.Type, Parameter: (ParameterInput)x.Input))
             .Distinct();

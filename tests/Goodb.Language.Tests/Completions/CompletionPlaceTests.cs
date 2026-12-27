@@ -91,6 +91,26 @@ public sealed class CompletionPlaceTests
             "Line",
             "String"
         );
+        // Feature 070: the commands of a mutation and the block 'atomic'.
+        yield return (
+            "mutation m() { ~ }",
+            "atomic",
+            "atomic,with,insert,update,delete",
+            "from,mode"
+        );
+        yield return (
+            "mutation m() { insert Order o { o.total = 1 }\n ~ }",
+            "atomic",
+            "atomic,with,insert",
+            "from,mode"
+        );
+        yield return (
+            "mutation m() { atomic { ~ } }",
+            "insert",
+            "insert,update,delete,with",
+            "from"
+        );
+        yield return ("mutation m() { atomic(~) { delete Order o } }", "mode", "mode", "insert");
         yield return ("mutation m() { insert ~ x { } }", "Order", "Order", "Named");
         yield return ("mutation m() { update ~ x set { } }", "Order", "Order", "Named");
         yield return ("mutation m() { delete ~ x }", "Order", "Order", "Named");
@@ -205,6 +225,20 @@ public sealed class CompletionPlaceTests
                 }
             }
         }
+    }
+
+    // Feature 070: a mode is written with its quotes.
+    [Test]
+    public async Task The_modes_of_a_block_are_offered_as_texts()
+    {
+        var asked = Asked.At(
+            "module shop;\nmutation m() { atomic(mode: |) { delete Order o } }",
+            Store
+        );
+
+        await Assert
+            .That(string.Join(",", asked.Items.Select(x => x.Label + "=" + x.Text).Order()))
+            .IsEqualTo("checkpoint=\"checkpoint\",transaction=\"transaction\"");
     }
 
     // A reference is taken with what of it is taken.

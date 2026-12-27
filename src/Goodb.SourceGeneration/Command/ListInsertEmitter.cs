@@ -58,7 +58,7 @@ internal static class ListInsertEmitter
         }
         else
         {
-            w.Line($"return {Write(cancellationToken)};");
+            w.Line($"return {Write(MethodScope.Statement, cancellationToken)};");
         }
 
         w.Close();
@@ -155,23 +155,27 @@ internal static class ListInsertEmitter
     }
 
     /// <summary>
-    /// The statement in a run of its own of a <c>with</c> block, whose rows are read before what holds the run commits.
+    /// The statement in a run of its own of a mutation of several, whose rows are read before what holds the run commits.
+    /// Only the last command of a mutation gives rows: the others give the count to <paramref name="target"/>.
     /// </summary>
     public static void WriteStep(
         SourceWriter w,
         RowsFromList rows,
         PlannedCommand step,
         StepResult result,
+        string suffix,
+        string target,
         string cancellationToken,
         IReadOnlyList<PolicedEntity> policed,
         bool readsValues
     )
     {
         var list = MethodScope.Identifier(rows.Parameter);
+        var statement = MethodScope.Statement + suffix;
 
         PreparedStatementWriter.Write(
             w,
-            MethodScope.Statement,
+            statement,
             step.Statement,
             step.Binds,
             UnitWriter.SessionName,
@@ -183,14 +187,14 @@ internal static class ListInsertEmitter
         if (result.Materializer is not { } materializer)
         {
             w.Line(
-                $"var {MethodScope.Result} = {list}.Count == 0 ? 0 : {Write(cancellationToken)};"
+                $"{target} = {list}.Count == 0 ? 0 : {Write(statement, cancellationToken)};"
             );
 
             return;
         }
 
         w.Line(
-            $"var {MethodScope.Result} = new global::System.Collections.Generic.List<{result.Clr}>();"
+            $"{target} = new global::System.Collections.Generic.List<{result.Clr}>();"
         );
 
         w.Open($"if ({list}.Count > 0)");
@@ -209,8 +213,8 @@ internal static class ListInsertEmitter
         w.Close();
     }
 
-    private static string Write(string cancellationToken) =>
-        $"await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {cancellationToken}).ConfigureAwait(false)";
+    private static string Write(string statement, string cancellationToken) =>
+        $"await {UnitWriter.SessionName}.ExecuteWriteAsync({statement}, {cancellationToken}).ConfigureAwait(false)";
 
     private static string Query(string clr, string materializer) =>
         $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}>({MethodScope.Statement}, {materializer});";

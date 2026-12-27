@@ -2637,6 +2637,46 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM540 — a mode of a block that there is not (070).</summary>
+    public static readonly DiagnosticDescriptor UnknownAtomicMode = new(
+        id: "ORM540",
+        title: "Unknown mode of an atomic block",
+        messageFormat: "'mode:' of 'atomic' takes \"transaction\" or \"checkpoint\", not {0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM541 — a block in a block (070).</summary>
+    public static readonly DiagnosticDescriptor NestedAtomicBlock = new(
+        id: "ORM541",
+        title: "Atomic block in an atomic block",
+        messageFormat: "A block 'atomic' holds no block: a failure leaves the mutation, so a block in a block would change nothing",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM542 — a block in a query (070).</summary>
+    public static readonly DiagnosticDescriptor AtomicBlockInQuery = new(
+        id: "ORM542",
+        title: "Atomic block in a query",
+        messageFormat: "A query holds no block 'atomic': only a mutation writes",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM543 — a block that ends in no command (070).</summary>
+    public static readonly DiagnosticDescriptor AtomicBlockWithoutCommand = new(
+        id: "ORM543",
+        title: "Atomic block without a command to end it",
+        messageFormat: "A block 'atomic' ends in a command, which gives what the block gives",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

@@ -1,0 +1,10 @@
+module m;
+
+entity Item { id: Int @primary; }
+
+query items() {
+  atomic {
+    from i in Item
+    select i
+  }
+}

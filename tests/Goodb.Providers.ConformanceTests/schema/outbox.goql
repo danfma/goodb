@@ -107,10 +107,12 @@ mutation outbox_mark_sent(id: Int) {
 
 # The first statement is over a table without a policy.
 mutation outbox_note_and_send(id: Int, note: String) {
-  with noted = (insert Journal j { j.id = id, j.note = note })
-  update Message m
-  where m.id == id
-  set { m.sent = true }
+  atomic {
+    with noted = (insert Journal j { j.id = id, j.note = note })
+    update Message m
+    where m.id == id
+    set { m.sent = true }
+  }
 }
 
 query outbox_events() {
@@ -136,19 +138,25 @@ mutation outbox_add_note(id: Int, note: String) {
 
 # Feature 053: statements over tables with a policy that go in one batch. The tenant is the caller's.
 mutation outbox_add_pair(message: Int, event: Int, tenant: Uuid) {
-  with sent = (insert Message m { m.id = message, m.tenant_id = tenant, m.body = "pair", m.sent = false })
-  insert Event e { e.id = event, e.tenant_id = tenant, e.kind = 1 }
+  atomic {
+    with sent = (insert Message m { m.id = message, m.tenant_id = tenant, m.body = "pair", m.sent = false })
+    insert Event e { e.id = event, e.tenant_id = tenant, e.kind = 1 }
+  }
 }
 
 # The tenant is that of the session.
 mutation outbox_add_own_pair(message: Int, event: Int) {
-  with sent = (insert Message m { m.id = message, m.body = "pair", m.sent = false })
-  insert Event e { e.id = event, e.kind = 1 }
+  atomic {
+    with sent = (insert Message m { m.id = message, m.body = "pair", m.sent = false })
+    insert Event e { e.id = event, e.kind = 1 }
+  }
 }
 
 mutation outbox_add_two_messages(first: Int, second: Int, tenant: Uuid) {
-  with one = (insert Message m { m.id = first, m.tenant_id = tenant, m.body = "one", m.sent = false })
-  insert Message m { m.id = second, m.tenant_id = tenant, m.body = "two", m.sent = false }
+  atomic {
+    with one = (insert Message m { m.id = first, m.tenant_id = tenant, m.body = "one", m.sent = false })
+    insert Message m { m.id = second, m.tenant_id = tenant, m.body = "two", m.sent = false }
+  }
 }
 
 # Feature 055 meets 065: a tenant that has no default is written by the item.

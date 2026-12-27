@@ -72,8 +72,10 @@ mutation name_country(code: Int, name: String) {
 }
 
 mutation add_country_with_city(code: Int, city: Int) {
-  with country = (insert Country c { c.code = code })
-  insert City t { t.id = city t.country = country }
+  atomic {
+    with country = (insert Country c { c.code = code })
+    insert City t { t.id = city t.country = country }
+  }
 }
 
 query cities_of_country(name: String) { from c in City where c.country.name == name select c }

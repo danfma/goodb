@@ -1,0 +1,58 @@
+==================
+Blocks of commands that are all or nothing (070)
+==================
+
+mutation m(id: Int) {
+  atomic {
+    with o = (insert A x { x.id = id })
+  }
+  with t = atomic(mode: "checkpoint") {
+    delete A atomic where atomic.id == id
+  }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (atomic_block
+        (mutation_statement
+          (with_clause
+            (identifier)
+            (insert_statement
+              (identifier)
+              (identifier)
+              (assignment
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier))
+                (expression
+                  (identifier))))))))
+    (mutation_statement
+      (with_clause
+        (identifier)
+        (atomic_block
+          (string_literal)
+          (mutation_statement
+            (delete_statement
+              (identifier)
+              (identifier)
+              (where_clause
+                (expression
+                  (binary_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (binary_operator)
+                    (expression
+                      (identifier))))))))))))

@@ -20,6 +20,14 @@ internal static class UnitItems
             Rank = CompletionRank.Likely,
         });
 
+    public static IEnumerable<Completion> ArgumentLabel(ExpectedArgumentLabel expected) =>
+        [new(expected.Label, CompletionKind.Option) { Written = expected.Label + ": " }];
+
+    public static IEnumerable<Completion> AtomicModes() =>
+        new[] { AtomicModeWords.Transaction, AtomicModeWords.Checkpoint }.Select(
+            x => new Completion(x, CompletionKind.Option) { Written = $"\"{x}\"" }
+        );
+
     public static IEnumerable<Completion> Values(ExpectedValue expected, CompletionSubject subject)
     {
         var scope = expected.Scope;

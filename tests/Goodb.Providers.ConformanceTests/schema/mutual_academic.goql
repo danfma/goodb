@@ -33,23 +33,25 @@ query stamp_codes() {
 }
 
 mutation open_menu(operator: Int, name: String, year: Int, code: Int, menu: Int, title: String) {
-  with o = (insert platform.Operator x {
-    x.id = operator
-    x.name = name
-  })
-  with g = (insert ClassGroup c {
-    c.year = year
-    c.code = code
-    c.title = title
-    c.lead = o
-  })
-  insert Menu m {
-    m.id = menu
-    m.title = title
-    m.class_group = g
-    m.operator = o
+  atomic {
+    with o = (insert platform.Operator x {
+      x.id = operator
+      x.name = name
+    })
+    with g = (insert ClassGroup c {
+      c.year = year
+      c.code = code
+      c.title = title
+      c.lead = o
+    })
+    insert Menu m {
+      m.id = menu
+      m.title = title
+      m.class_group = g
+      m.operator = o
+    }
+    returning m.id
   }
-  returning m.id
 }
 
 mutation settle(operator: Int, home: ClassGroup) {

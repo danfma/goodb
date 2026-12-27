@@ -55,10 +55,12 @@ mutation add_coded_product(id: Uuid, code: String, name: String) {
 }
 
 mutation add_noted_product(name: String, text: String) {
-  with product = (insert Product p { p.name = name })
-  insert Note n {
-    n.product = product
-    n.text = text
+  atomic {
+    with product = (insert Product p { p.name = name })
+    insert Note n {
+      n.product = product
+      n.text = text
+    }
   }
 }
 

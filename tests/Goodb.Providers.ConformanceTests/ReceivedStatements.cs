@@ -72,6 +72,10 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
             await session.BeginAsync(cancellationToken);
         }
 
+        public ValueTask<IDbCheckpoint> SetCheckpointAsync(
+            CancellationToken cancellationToken = default
+        ) => session.SetCheckpointAsync(cancellationToken);
+
         public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
             session.LockSchemaAsync(cancellationToken);
 

@@ -21,7 +21,6 @@ public sealed class StatementRunTests
         + "entity Entry { id: Uuid @primary; by: String @default(session::who); nick: String?; }\n";
 
     private const string Batch = "ExecuteBatchAsync(";
-    private const string Transaction = "JoinOrBeginTransactionAsync(";
 
     private const string Owner =
         "with o = (insert Owner x { x.id = id, x.name = name, x.at = at, x.code = code, x.raw = name }";
@@ -44,7 +43,6 @@ public sealed class StatementRunTests
         );
 
         await Assert.That(generated).Contains(Batch);
-        await Assert.That(generated).DoesNotContain(Transaction);
     }
 
     // The database may give back a date and time, or what a column of another type holds, changed; and with
@@ -66,7 +64,6 @@ public sealed class StatementRunTests
                 + $"insert Item i {{ i.id = item, {assignments} }} }}"
         );
 
-        await Assert.That(generated).Contains(Transaction);
         await Assert.That(generated).DoesNotContain(Batch);
     }
 
@@ -78,7 +75,6 @@ public sealed class StatementRunTests
                 + "insert Line l { l.id = id, l.number = n } }"
         );
 
-        await Assert.That(generated).Contains(Transaction);
         await Assert.That(generated).DoesNotContain(Batch);
     }
 
@@ -95,7 +91,6 @@ public sealed class StatementRunTests
 
         // [n, first] | [second, the last]
         await Assert.That(generated.Split(Batch).Length - 1).IsEqualTo(2);
-        await Assert.That(generated).Contains(Transaction);
     }
 
     [Test]
@@ -107,7 +102,6 @@ public sealed class StatementRunTests
         );
 
         await Assert.That(generated).Contains(Batch);
-        await Assert.That(generated).DoesNotContain(Transaction);
     }
 
     // A literal is the caller's as much as a parameter is.
@@ -120,7 +114,6 @@ public sealed class StatementRunTests
         );
 
         await Assert.That(generated).Contains(Batch);
-        await Assert.That(generated).DoesNotContain(Transaction);
     }
 
     // The value of the session is the caller's too, and is bound again.
@@ -133,7 +126,6 @@ public sealed class StatementRunTests
         );
 
         await Assert.That(generated).Contains(Batch);
-        await Assert.That(generated).DoesNotContain(Transaction);
     }
 
     // What the binding holds is read as the type of the column, which the value of the caller is not (052).
@@ -146,7 +138,6 @@ public sealed class StatementRunTests
                 + "insert Entry f { f.id = other, f.nick = n } }"
         );
 
-        await Assert.That(generated).Contains(Transaction);
         await Assert.That(generated).DoesNotContain(Batch);
     }
 

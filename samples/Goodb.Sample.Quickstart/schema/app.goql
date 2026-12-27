@@ -29,17 +29,19 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime) {
 # bound user id; each binding runs as its own statement in one transaction. Terminal returns the post id.
 mutation create_user_with_post(
   uid: Uuid, email: String, created_at: DateTime, pid: Uuid, title: String) {
-  with u = (insert User x {
-    x.id = uid
-    x.email = email
-    x.created_at = created_at
-  })
-  insert Post p {
-    p.id = pid
-    p.title = title
-    p.author = u
+  atomic {
+    with u = (insert User x {
+      x.id = uid
+      x.email = email
+      x.created_at = created_at
+    })
+    insert Post p {
+      p.id = pid
+      p.title = title
+      p.author = u
+    }
+    returning p.id
   }
-  returning p.id
 }
 
 # Full-entity query → IAsyncEnumerable<User> with build-time SQL.

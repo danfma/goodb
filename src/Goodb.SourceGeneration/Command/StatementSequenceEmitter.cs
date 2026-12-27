@@ -1,22 +1,23 @@
+using System.Globalization;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Units;
 
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
-/// Emits the method of a mutation with a <c>with</c> block: its statements, in the runs that
-/// <see cref="StatementRuns"/> cuts, and the transaction that holds them together.
+/// Emits the method of a mutation of several statements, or with a block <c>atomic</c> (070): its statements, in the
+/// runs that <see cref="StatementRuns"/> cuts, and what each block opens and commits around its own.
 /// </summary>
-internal static class WithBlockEmitter
+internal static class StatementSequenceEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
-    // 003 FR-021/FR-022: a `with`-block mutation — each binding is a statement of its own, then the terminal command
-    // produces the unit result, all or none. The statements of a run that need nothing from the database between them
-    // travel in one batch (053), and a mutation of one run needs no transaction of the generated method. `with`-bound
-    // names flow into later commands as locals (e.g. a parent id into a child FK).
+    // 003 FR-021/FR-022: each command is a statement of its own, and the last one produces the unit result. The
+    // statements of a run that need nothing from the database between them travel in one batch (053). Nothing is opened
+    // but for a block (070). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
     internal static string Emit(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
@@ -37,17 +38,23 @@ internal static class WithBlockEmitter
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
 
-        MutationMethods.Require(
-            w,
-            [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal],
-            policed
-        );
+        MutationMethods.Require(w, [.. mutation.Statements], policed);
+
+        // Before the first statement, also one outside of the block: nothing is sent of a mutation that is refused.
+        if (mutation.Statements.Any(x => x.Command.Block is { Mode: AtomicMode.Checkpoint }))
+        {
+            w.Line($"{UnitWriter.SessionName}.RequireTransactionForCheckpoint();");
+        }
 
         // Of the unit and not of each statement, so that a refusal comes before the first write (067).
         var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
 
         var items = ParameterGuards.Emit(w, mutation);
-        ListInsertEmitter.EmitItemGuards(w, mutation.Terminal);
+
+        foreach (var statement in mutation.Statements)
+        {
+            ListInsertEmitter.EmitItemGuards(w, statement);
+        }
 
         // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
         SharedPartCheckWriter.Write(
@@ -55,73 +62,33 @@ internal static class WithBlockEmitter
             [.. steps.SelectMany(x => x.Step.Checks).Where(x => !x.WaitsForABinding)]
         );
 
-        // The statements over the items of a collection (048) come after the one that gives their owners.
-        var isTransaction = runs.Count > 1 || steps.Any(x => x.Step.Collections.Count > 0);
-
-        if (isTransaction)
-        {
-            w.Line(
-                $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
-            );
-
-            // Called as a static method: the extension form needs a using that the consumer may not have.
-            w.Line(
-                $"await using var {MethodScope.Disposal} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({MethodScope.Transaction}, false);"
-            );
-        }
-
         // The values of bindings that a later statement still takes from the database.
         var taken = new HashSet<string>(
             steps.SelectMany(x => StatementRuns.Needed(x.Step)),
             System.StringComparer.Ordinal
         );
 
-        foreach (var run in runs)
+        var written = 0;
+
+        for (var i = 0; i < runs.Count; i++)
         {
-            var batched = run.Select(x => new StepToWrite(
-                    x,
-                    x.Binding is { } name
-                        ? StepResults.Of(x.Step, methodName + "_" + name + "Result")
-                        : result
-                ))
+            var block = StatementRuns.BlockOf(runs[i]);
+
+            if (block is not null && IsFirstOfItsBlock(runs, i))
+            {
+                OpenBlock(w, block, cancellationToken);
+            }
+
+            var batched = runs[i]
+                .Select(x => StepOf(x, ++written, steps.Count, methodName, result))
                 .ToList();
 
-            foreach (var step in batched)
-            {
-                EmitChecksOfBindings(w, step.Run.Step);
-            }
+            EmitRun(w, cancellationToken, batched, taken, policed, readsValues, items);
 
-            if (batched[0].Run.Step.Collections.Count > 0)
+            if (block is not null && IsLastOfItsBlock(runs, i))
             {
-                EmitWithCollections(w, cancellationToken, batched[0], policed, readsValues, items);
+                CommitBlock(w, block, cancellationToken);
             }
-            else if (batched is [{ Run: { Step: { Command.Rows: { } rows } list } }])
-            {
-                ListInsertEmitter.WriteStep(
-                    w,
-                    rows,
-                    list,
-                    result,
-                    cancellationToken,
-                    policed,
-                    readsValues
-                );
-            }
-            else if (batched.Count == 1)
-            {
-                EmitAlone(w, cancellationToken, batched[0], policed, readsValues);
-            }
-            else
-            {
-                EmitBatch(w, cancellationToken, batched, taken, policed, readsValues);
-            }
-        }
-
-        if (isTransaction)
-        {
-            w.Line(
-                $"await {MethodScope.Transaction}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
-            );
         }
 
         if (UnitSignature.StreamsRows(mutation))
@@ -159,8 +126,117 @@ internal static class WithBlockEmitter
         ).Write(
             planned,
             step.Result,
-            binding is null ? MethodScope.Result : MethodScope.Identifier(binding),
+            step.Target,
             mayReturnNoRow: binding is null && planned.Command.MayReturnNoRow
+        );
+    }
+
+    private static bool IsFirstOfItsBlock(IReadOnlyList<IReadOnlyList<RunStep>> runs, int index) =>
+        index == 0 || StatementRuns.BlockOf(runs[index - 1]) != StatementRuns.BlockOf(runs[index]);
+
+    private static bool IsLastOfItsBlock(IReadOnlyList<IReadOnlyList<RunStep>> runs, int index) =>
+        index == runs.Count - 1
+        || StatementRuns.BlockOf(runs[index + 1]) != StatementRuns.BlockOf(runs[index]);
+
+    private static void CommitBlock(SourceWriter w, AtomicBlock block, string cancellationToken) =>
+        w.Line(
+            $"await {TransactionOf(block)}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
+        );
+
+    private static void EmitRun(
+        SourceWriter w,
+        string cancellationToken,
+        IReadOnlyList<StepToWrite> steps,
+        HashSet<string> taken,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues,
+        CollectionItemLocals items
+    )
+    {
+        foreach (var step in steps)
+        {
+            EmitChecksOfBindings(w, step.Run.Step);
+        }
+
+        if (steps[0].Run.Step.Collections.Count > 0)
+        {
+            EmitWithCollections(w, cancellationToken, steps[0], policed, readsValues, items);
+        }
+        else if (steps is [{ Run.Step: { Command.Rows: { } rows } list }])
+        {
+            ListInsertEmitter.WriteStep(
+                w,
+                rows,
+                list,
+                steps[0].Result,
+                steps[0].Suffix,
+                steps[0].Target,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+        }
+        else if (steps.Count == 1)
+        {
+            EmitAlone(w, cancellationToken, steps[0], policed, readsValues);
+        }
+        else
+        {
+            EmitBatch(w, cancellationToken, steps, taken, policed, readsValues);
+        }
+    }
+
+    // What a block opens: disposing it without a commit, as on a failure, undoes the block.
+    private static void OpenBlock(SourceWriter w, AtomicBlock block, string cancellationToken)
+    {
+        var open =
+            block.Mode == AtomicMode.Checkpoint
+                ? "BeginCheckpointAsync"
+                : "JoinOrBeginTransactionAsync";
+
+        var transaction = TransactionOf(block);
+
+        w.Line(
+            $"var {transaction} = await {UnitWriter.SessionName}.{open}({cancellationToken}).ConfigureAwait(false);"
+        );
+
+        // Called as a static method: the extension form needs a using that the consumer may not have.
+        w.Line(
+            $"await using var {MethodScope.Disposal + SuffixOf(block)} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({transaction}, false);"
+        );
+    }
+
+    private static string TransactionOf(AtomicBlock block) =>
+        MethodScope.Transaction + SuffixOf(block);
+
+    private static string SuffixOf(AtomicBlock block) =>
+        block.Ordinal == 0
+            ? string.Empty
+            : (block.Ordinal + 1).ToString(CultureInfo.InvariantCulture);
+
+    private static StepToWrite StepOf(
+        RunStep run,
+        int position,
+        int count,
+        string methodName,
+        StepResult result
+    )
+    {
+        if (position == count)
+        {
+            return new StepToWrite(run, result, string.Empty, IsLast: true);
+        }
+
+        // The suffix of a binding starts with '_', so that of a command without a name is no binding's.
+        var suffix = run.Binding is { } name
+            ? "_" + name
+            : position.ToString(CultureInfo.InvariantCulture);
+
+        return new StepToWrite(
+            run,
+            StepResults.Of(run.Step, methodName + "_" + (run.Binding ?? suffix) + "Result"),
+            suffix,
+            IsLast: false
         );
     }
 
@@ -196,7 +272,7 @@ internal static class WithBlockEmitter
         {
             var statement = MethodScope.Statement + step.Suffix;
 
-            // A terminal command that may give no row is the only one that is let go without it.
+            // A command whose result no name holds is the only one that is let go without a row.
             var mayGiveNoRow = step.Run.Binding is null && step.Run.Step.Command.MayReturnNoRow;
 
             var added =
@@ -205,7 +281,7 @@ internal static class WithBlockEmitter
                     ? $"{batch}.AddRow<{step.Result.Clr}?>({statement}, {step.Result.Materializer}, mayGiveNoRow: true)"
                 : $"{batch}.AddRow<{step.Result.Clr}>({statement}, {step.Result.Materializer})";
 
-            w.Line($"var {step.Answer} = {added};");
+            w.Line(step.IsDropped ? $"{added};" : $"var {step.Answer} = {added};");
         }
 
         w.Line(
@@ -216,11 +292,11 @@ internal static class WithBlockEmitter
         {
             var value = step.Run.Step.Result is null ? ".RowsAffected" : ".Value";
 
-            if (step.Run.Binding is not { } binding)
+            if (step.IsLast)
             {
                 w.Line($"var {MethodScope.Result} = {step.Answer}{value};");
             }
-            else if (taken.Contains(binding))
+            else if (step.Run.Binding is { } binding && taken.Contains(binding))
             {
                 w.Line($"var {MethodScope.Identifier(binding)} = {step.Answer}{value};");
             }
@@ -238,7 +314,6 @@ internal static class WithBlockEmitter
     {
         var (binding, planned) = step.Run;
         var statement = MethodScope.Statement + step.Suffix;
-        var local = binding is null ? MethodScope.Result : MethodScope.Identifier(binding);
 
         PreparedStatementWriter.Write(
             w,
@@ -251,13 +326,13 @@ internal static class WithBlockEmitter
             readsValues
         );
 
-        // A terminal command that may give no row is read as a query, which gives null without one.
+        // A command that may give no row, and whose result no name holds, is read as a query, which gives null without one.
         var call =
             binding is null && planned.Command.MayReturnNoRow ? FirstRow(w, step, cancellationToken)
             : planned.Result is null ? Write(statement, cancellationToken)
             : Command(w, step, cancellationToken);
 
-        w.Line($"var {local} = {call};");
+        w.Line(step.IsDropped ? $"{call};" : $"{step.Target} = {call};");
     }
 
     private static string FirstRow(SourceWriter w, StepToWrite step, string cancellationToken)
@@ -286,14 +361,21 @@ internal static class WithBlockEmitter
         return $"await {UnitWriter.SessionName}.ExecuteCommandAsync({command}, {cancellationToken}).ConfigureAwait(false)";
     }
 
-    // A statement of a mutation with what it gives, and the names of its locals.
-    private sealed record StepToWrite(RunStep Run, StepResult Result)
-    {
-        public string Suffix => Run.Binding is { } name ? "_" + name : string.Empty;
-
-        public string Answer => MethodScope.Answer + Suffix;
-    }
-
     private static void EmitChecksOfBindings(SourceWriter w, PlannedCommand step) =>
         SharedPartCheckWriter.Write(w, [.. step.Checks.Where(x => x.WaitsForABinding)]);
+
+    // A statement of a mutation with what it gives, and the names of its locals.
+    private sealed record StepToWrite(RunStep Run, StepResult Result, string Suffix, bool IsLast)
+    {
+        /// <summary>Whether no name holds what it gives and it is not the result of the mutation.</summary>
+        public bool IsDropped => !IsLast && Run.Binding is null;
+
+        public string Answer => MethodScope.Answer + Suffix;
+
+        /// <summary>What the value is assigned to: a new local, or nothing when no one reads it.</summary>
+        public string Target =>
+            IsDropped ? "_"
+            : IsLast ? $"var {MethodScope.Result}"
+            : $"var {MethodScope.Identifier(Run.Binding!)}";
+    }
 }

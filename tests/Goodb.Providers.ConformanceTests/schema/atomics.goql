@@ -1,0 +1,87 @@
+# Feature 070: the block 'atomic'.
+module atomics;
+
+# Its converter fails, and does what a test asked for, when it reads a row.
+scalar Label extending String @csharp("Goodb.Providers.ConformanceTests.Label", converter: "Goodb.Providers.ConformanceTests.LabelConverter");
+
+entity Entry {
+  id: Int @primary @generated;
+  label: Label @unique;
+}
+
+entity Tally {
+  id: Uuid @primary;
+  total: Int;
+}
+
+# A statement before the block, three in it and one after it. Those in the block read their label back.
+mutation place(before: Label, first: Label, middle: Label, last: Label, after: Label) {
+  insert Entry b { b.label = before }
+
+  with placed = atomic {
+    with f = (insert Entry x { x.label = first } returning x.label)
+    with m = (insert Entry y { y.label = middle } returning y.label)
+    insert Entry l { l.label = last } returning l.label
+  }
+
+  insert Entry a { a.label = after }
+}
+
+mutation place_at_a_checkpoint(before: Label, first: Label, middle: Label, last: Label, after: Label) {
+  insert Entry b { b.label = before }
+
+  with placed = atomic(mode: "checkpoint") {
+    with f = (insert Entry x { x.label = first } returning x.label)
+    with m = (insert Entry y { y.label = middle } returning y.label)
+    insert Entry l { l.label = last } returning l.label
+  }
+
+  insert Entry a { a.label = after }
+}
+
+mutation place_without_a_block(first: Label, second: Label) {
+  insert Entry f { f.label = first }
+  insert Entry s { s.label = second }
+}
+
+mutation two_blocks(first: Label, second: Label, third: Label) {
+  atomic {
+    insert Entry f { f.label = first }
+  }
+
+  atomic {
+    insert Entry s { s.label = second }
+    insert Entry t { t.label = third }
+  }
+}
+
+mutation checkpoint_alone(first: Label, second: Label) {
+  atomic(mode: "checkpoint") {
+    insert Entry f { f.label = first }
+    insert Entry s { s.label = second }
+  }
+}
+
+mutation add_entry(label: Label) {
+  insert Entry e { e.label = label }
+}
+
+# The block binds the count of its last command.
+mutation tally_removed(id: Uuid, one: Label, other: Label) {
+  with total = atomic {
+    delete Entry a where a.label == one
+    delete Entry b where b.label == other
+  }
+
+  insert Tally t { t.id = id t.total = total }
+}
+
+mutation rename(from: Label, to: Label) {
+  atomic {
+    update Entry e where e.label == from set { e.label = to } returning e.label
+  }
+}
+
+query labels() { from e in Entry order by e.label select { e.label } }
+
+query tallies() { from t in Tally select { t.total } }

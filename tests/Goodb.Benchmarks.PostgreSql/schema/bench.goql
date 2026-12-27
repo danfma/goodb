@@ -75,40 +75,44 @@ query posts_with_comments(category: String) {
 
 # Two dependent inserts that must succeed or fail together.
 mutation create_post_with_comment(postId: Uuid, title: String, commentId: Uuid, body: String) {
-  with p = (insert Post x {
-    x.id = postId
-    x.title = title
-    x.category = "written"
-  })
-  insert Comment c {
-    c.id = commentId
-    c.body = body
-    c.score = 1
-    c.post = p
+  atomic {
+    with p = (insert Post x {
+      x.id = postId
+      x.title = title
+      x.category = "written"
+    })
+    insert Comment c {
+      c.id = commentId
+      c.body = body
+      c.score = 1
+      c.post = p
+    }
+    returning c.id
   }
-  returning c.id
 }
 
 # A parent with two children, both or neither: every key is the caller's (053).
 mutation create_post_with_comments(postId: Uuid, title: String, firstId: Uuid, secondId: Uuid, body: String) {
-  with p = (insert Post x {
-    x.id = postId
-    x.title = title
-    x.category = "written"
-  })
-  with first = (insert Comment a {
-    a.id = firstId
-    a.body = body
-    a.score = 1
-    a.post = p
-  })
-  insert Comment c {
-    c.id = secondId
-    c.body = body
-    c.score = 2
-    c.post = p
+  atomic {
+    with p = (insert Post x {
+      x.id = postId
+      x.title = title
+      x.category = "written"
+    })
+    with first = (insert Comment a {
+      a.id = firstId
+      a.body = body
+      a.score = 1
+      a.post = p
+    })
+    insert Comment c {
+      c.id = secondId
+      c.body = body
+      c.score = 2
+      c.post = p
+    }
+    returning c.id
   }
-  returning c.id
 }
 
 record NewProduct {

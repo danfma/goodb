@@ -68,14 +68,16 @@ mutation price_account(id: Int, rate: Decimal) {
 }
 
 mutation inherit_memo(opened: Int, existing: Int) {
-  with kept = (insert Account a {
-    a.id = opened
-    a.debit = 0
-    a.credit = 0
-  } returning a.memo)
-  update Account a
-  where a.id == existing
-  set { a.memo = kept ?? "none" }
+  atomic {
+    with kept = (insert Account a {
+      a.id = opened
+      a.debit = 0
+      a.credit = 0
+    } returning a.memo)
+    update Account a
+    where a.id == existing
+    set { a.memo = kept ?? "none" }
+  }
 }
 
 query accounts() {

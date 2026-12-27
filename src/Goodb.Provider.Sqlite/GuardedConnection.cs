@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Threading;
 using Goodb.Abstractions.Querying;
+using Goodb.Core.Persistence;
 using Goodb.Provider.Sqlite.Io;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -104,6 +105,59 @@ internal readonly struct GuardedConnection
         lock (_use)
         {
             _callers.ThrowIfUnusable();
+        }
+    }
+
+    /// <summary>Sets a savepoint inside what was begun.</summary>
+    public UnitSql SetCheckpoint()
+    {
+        using var held = Hold();
+        var checkpoint = UnitSql.Savepoint(SavepointName.NextOf(_connection));
+        Execute(checkpoint.Begin);
+
+        return checkpoint;
+    }
+
+    public void ReleaseCheckpoint(UnitSql checkpoint)
+    {
+        using var held = Hold();
+        Execute(checkpoint.Commit);
+    }
+
+    /// <summary>Undoes what was done since a savepoint.</summary>
+    /// <returns>
+    /// The error that says that it cannot be rolled back to, after which nothing of the transaction is to be kept: one of
+    /// the application is rolled back here, as <see cref="RollBack"/> does. Null when rolled back.
+    /// </returns>
+    public InvalidOperationException? RollBackTo(UnitSql checkpoint)
+    {
+        lock (_use)
+        {
+            // Closed, or its transaction ended: the savepoint went with it.
+            if (!IsOpen || _callers is { HasEnded: true })
+            {
+                return null;
+            }
+
+            if (raw.sqlite3_exec(_connection.Handle, checkpoint.Rollback) == raw.SQLITE_OK)
+            {
+                raw.sqlite3_exec(_connection.Handle, checkpoint.Release!);
+
+                return null;
+            }
+
+            if (_callers is null)
+            {
+                return new InvalidOperationException(
+                    "The savepoint of the block is gone, as when SQLite rolled the transaction back after an error. "
+                        + "Roll the transaction back and run the whole unit of work again."
+                );
+            }
+
+            var lost = RollBackWholeTransaction();
+            _callers.UnitEnded();
+
+            return lost;
         }
     }
 
@@ -261,6 +315,12 @@ internal readonly struct GuardedConnection
 
             return lost;
         }
+    }
+
+    private void Execute(string sql)
+    {
+        var code = raw.sqlite3_exec(_connection.Handle, sql);
+        SqliteException.ThrowExceptionForRC(code, _connection.Handle);
     }
 
     // Some errors end the transaction by themselves, and a closed connection has nothing left to roll back. The

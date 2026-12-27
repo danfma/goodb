@@ -46,6 +46,12 @@ public interface IDbSession : IAsyncDisposable
     /// <returns>A task that completes when the transaction has begun.</returns>
     ValueTask BeginAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Sets a savepoint inside the transaction, or the savepoint, that <see cref="BeginAsync"/> began.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>What releases it, or rolls back to it.</returns>
+    /// <exception cref="InvalidOperationException">Nothing was begun.</exception>
+    ValueTask<IDbCheckpoint> SetCheckpointAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Waits for any other schema change of this database and holds off the next until the active transaction
     /// ends. It is the first statement of a transaction that changes the schema. A database that lets one
@@ -119,8 +125,8 @@ public interface IDbSession : IAsyncDisposable
 
     /// <summary>
     /// Whether the statements given to <see cref="ExecuteBatchAsync"/> outside a transaction are one transaction by
-    /// themselves (053). Where they are not, the caller begins and commits one around them, and the statements are
-    /// taken to run one after the other, as <see cref="StatementsInTurn"/> does: what observes them may run them so.
+    /// themselves (053). Where they are not, each commits on its own, and they are taken to run one after the other, as
+    /// <see cref="StatementsInTurn"/> does: what observes them may run them so.
     /// </summary>
     bool CommitsBatchAsOne { get; }
 

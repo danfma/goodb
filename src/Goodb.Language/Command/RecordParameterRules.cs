@@ -12,16 +12,16 @@ internal static class RecordParameterRules
     public static IReadOnlyList<DiagnosticInfo> Problems(CommandModel command)
     {
         var bindings = command
-            .Bindings.Where(x => x.Command.Rows is not null)
+            .Preceding.Where(x => x is { Binding: not null, Command.Rows: not null })
             .Select(x =>
                 Problem(
                     DiagnosticDescriptors.UnsupportedListInsert,
                     x.Command.Rows!.VariableLocation,
-                    $"'{x.Name}' would hold many rows; an insert from a list is the last statement of its mutation"
+                    $"'{x.Binding}' would hold many rows; write an insert from a list without 'with'"
                 )
             );
 
-        var statements = command.Bindings.Select(x => x.Command).Concat([command]);
+        var statements = command.Preceding.Select(x => x.Command).Append(command);
 
         return [.. bindings, .. statements.SelectMany(x => OfList(x, command))];
     }
