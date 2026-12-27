@@ -169,6 +169,60 @@ public sealed class SqlCheckMigrationConformanceTests
         await Assert.That(sqlite.Refusal?.Message ?? string.Empty).Contains("item_code");
     }
 
+    // The two orders differ in whether the table has the check, of which SQLite has none either way.
+    [Test]
+    public async Task A_database_of_SQLite_in_another_order_takes_what_differs_by_a_check_of_PostgreSQL()
+    {
+        const string Created = "create module moved; create entity Item { id: Int @primary; n: Int; }";
+
+        const string Checked =
+            "module moved; alter entity Item { alter n: Int @postgres::check(n > 0, name: \"item_n\"); }";
+
+        const string Restated = "module moved; alter entity Item { alter n: Int; }";
+
+        var applied = new[] { ("base", Created), ("checked", Checked) };
+        var rebased = new[] { ("base", Created), ("restated", Restated), ("checked", Checked) };
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(applied), SqliteDirectory(applied));
+
+        var (postgres, sqlite) = await databases.TryApplyAsync(
+            Directory(rebased),
+            SqliteDirectory(rebased)
+        );
+
+        await Assert.That(postgres.Refusal?.Code).IsEqualTo("ORM242");
+        await Assert.That(sqlite.Refusal?.Message ?? string.Empty).IsEqualTo("");
+    }
+
+    // A new default has SQLite build the table again, and the rows are looked for by the condition that SQLite holds,
+    // though PostgreSQL has another of the same name.
+    [Test]
+    public async Task A_table_that_SQLite_builds_again_says_the_rows_that_its_own_check_refuses()
+    {
+        const string Created =
+            "create module moved; create entity Item { id: Int @primary; code: String; n: Int; }";
+
+        const string Checked = """
+            module moved;
+            alter entity Item {
+              alter n: Int @default(1);
+              add @postgres::check("code ~ '^x'", language: "sql", name: "item_code");
+              add @sqlite::check("code GLOB 'x*'", language: "sql", name: "item_code");
+            }
+            """;
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(Created), SqliteDirectory(Created));
+        await databases.TakesAsync("INSERT INTO ITEM VALUES (1, 'abc', 5)");
+
+        var (_, sqlite) = await databases.TryApplyAsync(
+            Directory(Created, Checked),
+            SqliteDirectory(Created, Checked)
+        );
+
+        await Assert.That(sqlite.Refusal?.Message ?? string.Empty).Contains("code GLOB 'x*'");
+    }
+
     [Test]
     public async Task SQL_that_the_database_refuses_is_found_when_the_migration_runs()
     {
