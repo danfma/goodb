@@ -10,11 +10,13 @@ namespace Goodb.LanguageServer.Sessions;
 /// <param name="id">What the response repeats.</param>
 /// <param name="question">What is asked.</param>
 /// <param name="asked">The document as it was when it was asked about.</param>
+/// <param name="current">The document as the client has it now, on any thread.</param>
 /// <param name="client">Who is answered.</param>
 internal abstract class PendingRequest(
     RequestId id,
     IDocumentQuestion question,
     Document asked,
+    Func<Document?> current,
     MessageWriter client
 ) : ISnapshotQuestion
 {
@@ -22,8 +24,8 @@ internal abstract class PendingRequest(
 
     public DocumentUri Uri => asked.Uri;
 
-    /// <summary>Whether the document is another since the answer was begun, which then is not sent.</summary>
-    protected virtual bool IsSuperseded => false;
+    // An edit is taken before it is diagnosed, and may come while the answer is made: it is asked before and after.
+    private bool IsSuperseded => current() != asked;
 
     /// <summary>Has the request wait for the thread that answers it.</summary>
     public virtual void WaitFor(DiagnosisThread diagnosis, TypedTextThread typing) =>
@@ -37,7 +39,7 @@ internal abstract class PendingRequest(
         {
             client.Respond(id, json => json.WriteNullValue());
         }
-        else if (Judged(source) is not { } judged)
+        else if (IsSuperseded || Judged(source) is not { } judged)
         {
             RefuseAsChanged();
         }
@@ -53,7 +55,7 @@ internal abstract class PendingRequest(
     public void Cancel() =>
         client.Refuse(id, ErrorCode.RequestCancelled, "the request is cancelled");
 
-    /// <summary>What the question is answered from: none when the document is not the one that was asked about.</summary>
+    /// <summary>What the question is answered from: none when the analysis is of another document.</summary>
     protected abstract AnalyzedSource? Judged(AnalyzedSource source);
 
     private void Send(Action<Utf8JsonWriter> answer)
@@ -87,5 +89,5 @@ internal abstract class PendingRequest(
     ) =>
         question is ITypedTextQuestion
             ? new TypedTextRequest(id, question, asked, current, client)
-            : new SettledRequest(id, question, asked, client);
+            : new SettledRequest(id, question, asked, current, client);
 }

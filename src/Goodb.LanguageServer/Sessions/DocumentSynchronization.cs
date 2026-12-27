@@ -18,7 +18,7 @@ internal sealed class DocumentSynchronization(
 {
     private bool _isDiskWatched = isDiskWatched;
 
-    // Read by the thread that answers while one types, to see whether its document is still the one.
+    // Read by the threads that answer, to see whether the document that was asked about is still the one.
     private volatile WorkspaceState _state = WorkspaceState.Empty;
     private WorkspaceState _diagnosed = WorkspaceState.Empty;
 

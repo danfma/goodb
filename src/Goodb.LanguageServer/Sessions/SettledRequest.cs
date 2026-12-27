@@ -10,8 +10,9 @@ internal sealed class SettledRequest(
     RequestId id,
     IDocumentQuestion question,
     Document asked,
+    Func<Document?> current,
     MessageWriter client
-) : PendingRequest(id, question, asked, client)
+) : PendingRequest(id, question, asked, current, client)
 {
     private readonly Document _asked = asked;
 

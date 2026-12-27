@@ -15,11 +15,9 @@ internal sealed class TypedTextRequest(
     Document asked,
     Func<Document?> current,
     MessageWriter client
-) : PendingRequest(id, question, asked, client)
+) : PendingRequest(id, question, asked, current, client)
 {
     private readonly Document _asked = asked;
-
-    protected override bool IsSuperseded => current() != _asked;
 
     public override void WaitFor(DiagnosisThread diagnosis, TypedTextThread typing)
     {
@@ -34,5 +32,8 @@ internal sealed class TypedTextRequest(
     }
 
     protected override AnalyzedSource? Judged(AnalyzedSource source) =>
-        IsSuperseded ? null : source with { Document = _asked };
+        source with
+        {
+            Document = _asked,
+        };
 }
