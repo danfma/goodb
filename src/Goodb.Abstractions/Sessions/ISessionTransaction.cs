@@ -20,6 +20,12 @@ namespace Goodb.Abstractions.Sessions;
 /// <see cref="InvalidOperationException"/>.
 /// </para>
 /// <para>
+/// One of <see cref="ISession.BeginCheckpointAsync"/> is a savepoint of the active transaction (070). Its rollback undoes
+/// that work alone, and the active transaction can still be committed. A commit of it that fails leaves it open, and
+/// disposing it rolls back to it. Once the active transaction has ended, nothing is left to roll back to, and
+/// <see cref="RollbackAsync"/> throws.
+/// </para>
+/// <para>
 /// The session runs one call at a time, the commit of its transaction included. A rollback gives up a commit that
 /// waits (see <see cref="RollbackAsync"/>).
 /// </para>

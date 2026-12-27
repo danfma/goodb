@@ -125,11 +125,8 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
     /// </summary>
     public async ValueTask UndoCheckpointAsync(IDbCheckpoint savepoint, bool wasRollbackOnly)
     {
-        // The savepoint went with a transaction that has ended.
-        if (_completed)
-        {
-            return;
-        }
+        // The savepoint went with the transaction, which may have kept what it held: no rollback is reported.
+        ThrowIfEnded();
 
         // Kept when the rollback fails: what was done since the savepoint may still be there.
         ForbidCommit();

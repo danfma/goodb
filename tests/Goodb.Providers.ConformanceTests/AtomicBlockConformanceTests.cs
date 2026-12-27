@@ -320,6 +320,61 @@ public sealed class AtomicBlockConformanceTests
         await Assert.That(await KeptAsync(harness)).IsEqualTo("more,unit");
     }
 
+    // The checkpoint finds the token as it ends, inside of what JoinOrBeginTransactionAsync began in a transaction of the
+    // application: a savepoint inside a savepoint.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_cancelled_checkpoint_inside_a_savepoint_of_the_application_undoes_itself_alone(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var work = await Work.StartAsync(harness, Caller.Application);
+        await using var unit = await work.Session.JoinOrBeginTransactionAsync();
+        await work.Session.AddEntry(new Label("unit"));
+        using var cancellation = new CancellationTokenSource();
+        var last = "cancel-" + Guid.NewGuid();
+        LabelConverter.OnRead[last] = cancellation.Cancel;
+
+        await Assert
+            .That(async () =>
+                await PlaceAsync(
+                    work.Session,
+                    Checkpoint,
+                    ["before", "first", "middle", last, "after"],
+                    cancellation.Token
+                )
+            )
+            .Throws<OperationCanceledException>();
+
+        await work.Session.AddEntry(new Label("more"));
+        await unit.CommitAsync();
+        await work.CommitAsync();
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("before,more,unit");
+    }
+
+    // The commit kept what the checkpoint held, so a rollback that said nothing would say that it was undone.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_checkpoint_is_not_rolled_back_after_its_transaction(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var transaction = await session.BeginTransactionAsync();
+        await using var checkpoint = await session.BeginCheckpointAsync();
+        await session.AddEntry(new Label("inside"));
+        await transaction.CommitAsync();
+
+        await Assert
+            .That(async () => await checkpoint.RollbackAsync())
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("inside");
+    }
+
     // As 051 has it: what cannot be undone alone ends the whole transaction of the application, with nothing saved.
     [Test]
     public async Task A_checkpoint_that_cannot_be_rolled_back_keeps_nothing()

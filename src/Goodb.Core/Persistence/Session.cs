@@ -18,6 +18,9 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     public DialectId Dialect => db.Dialect;
 
+    // One of the application counts (051).
+    private bool HasTransaction => _transaction is not null || db.InCallersTransaction;
+
     public ValueTask<TEntity?> GetAsync<TEntity>(
         object key,
         CancellationToken cancellationToken = default
@@ -166,7 +169,13 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        RequireTransactionForCheckpoint();
+        if (!HasTransaction)
+        {
+            throw new InvalidOperationException(
+                "A checkpoint is a savepoint of a transaction, and the session has none. Begin one with "
+                    + "BeginTransactionAsync."
+            );
+        }
 
         // In a transaction of the application with nothing begun in it, what is begun is the savepoint itself (051).
         return _transaction is null
@@ -176,7 +185,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     public void RequireTransactionForCheckpoint()
     {
-        if (_transaction is null && !db.InCallersTransaction)
+        if (!HasTransaction)
         {
             throw new InvalidOperationException(
                 "The unit has a block 'atomic(mode: \"checkpoint\")', which is a savepoint of a transaction, and the "
@@ -195,7 +204,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     /// <summary>Refuses a lock that would end with its statement (059). A transaction of the caller holds it too (051).</summary>
     internal void RequireTransaction()
     {
-        if (_transaction is null && !db.InCallersTransaction)
+        if (!HasTransaction)
         {
             throw new InvalidOperationException(
                 "The unit locks rows until its transaction ends, and the session has none. Begin one with "

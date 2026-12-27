@@ -272,7 +272,8 @@ is not how "no row was found" looks: that stays a count of 0 or a null result.
   fails as any statement does: **the transaction is over**, and
   [cannot be committed](sessions-and-transactions.md#after-an-error). PostgreSQL logs the failure as an invalid boolean
   (`22P02`), with a text that names the member.
-- After a `with` binding has run, a mismatch also forbids the commit of the transaction the mutation ran in.
+- After a `with` binding has run, a mismatch undoes the block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic)
+  that holds the two commands. Without a block, what the binding wrote stays, or stays in your transaction.
 
 ## Predicates
 

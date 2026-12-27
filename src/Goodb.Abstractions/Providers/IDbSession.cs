@@ -133,8 +133,8 @@ public interface IDbSession : IAsyncDisposable
     /// <summary>
     /// Runs statements in their order, in as few round trips as the provider can, and answers each. After the first
     /// that the database fails, none runs; after a row that C# fails to read, the others may have run. What has to hold
-    /// before a statement (065, 067) has to hold for each of them before the first is run. A statement that lacks the row it has to give does not fail here: its caller looks,
-    /// inside a transaction wherever a statement after it could have run. A provider without batches calls
+    /// before a statement (065, 067) has to hold for each of them before the first is run. A statement that lacks the row
+    /// it has to give does not fail here: its caller looks once all have run, and nothing is begun for it (070). A provider without batches calls
     /// <see cref="StatementsInTurn.ExecuteAsync"/>.
     /// </summary>
     /// <param name="statements">The statements, which need no value from one another.</param>
