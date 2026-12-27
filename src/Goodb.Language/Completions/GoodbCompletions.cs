@@ -129,10 +129,9 @@ internal static class GoodbCompletions
     ) =>
         expectation switch
         {
-            ExpectedWords words => words.Words.Select(x => new Completion(x, CompletionKind.Keyword)
-            {
-                Rank = CompletionRank.Word,
-            }),
+            ExpectedWords words => UnitItems.Words(words.Words),
+            ExpectedRowLock words => UnitItems.RowLock(words, subject),
+            ExpectedLockedRow row => UnitItems.LockedRows(row),
             ExpectedType type => TypeItems.At(type, subject),
             ExpectedBase bases => SchemaItems.Bases(bases),
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),

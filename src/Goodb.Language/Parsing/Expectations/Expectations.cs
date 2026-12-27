@@ -68,8 +68,8 @@ internal sealed record ExpectedAnnotation(
 /// <param name="Entity">The entity, as it is written.</param>
 internal sealed record ExpectedMemberName(string Entity) : Expectation
 {
-    /// <summary>The name that the argument of the annotation may be given, if any may.</summary>
-    public string? ArgumentName { get; init; }
+    /// <summary>The names that an argument of the annotation may be given.</summary>
+    public IReadOnlyList<string> ArgumentNames { get; init; } = [];
 
     /// <summary>Whether it is what <c>@default</c> takes, which may be a call of the library.</summary>
     public bool IsDefaultValue { get; init; }
@@ -140,6 +140,15 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
     /// <summary>Whether only the name of a parameter may be written, as after <c>skip</c> and <c>when</c>.</summary>
     public bool IsParameterOnly { get; init; }
 }
+
+/// <summary>What a row lock is written with (059), which a project of SQLite alone has none of.</summary>
+internal sealed record ExpectedRowLock(IReadOnlyList<string> Words) : Expectation;
+
+/// <summary>A row that a row lock names after <c>of</c>.</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Written">The rows that it already names.</param>
+internal sealed record ExpectedLockedRow(CursorScope Scope, IReadOnlyList<string> Written)
+    : Expectation;
 
 /// <summary>The name of a function after <c>module::</c>.</summary>
 internal sealed record ExpectedFunction(string Module) : Expectation;

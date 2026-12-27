@@ -82,6 +82,7 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             SubqueryExpression subquery => RowsOf(subquery),
             PropertyExpression { Name: MethodCatalog.Length } => new ReceiverType.OfValue("Int"),
             CallExpression call => OfCall(call),
+            FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
             ItemExpression item => OfItem(item),
             LiteralExpression { Kind: LiteralKind.Text } => new ReceiverType.OfValue("String"),
             ArithmeticExpression arithmetic => Of(arithmetic.Left) ?? Of(arithmetic.Right),
@@ -112,6 +113,11 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
         && Of(call.Receiver) is ReceiverType.OfValue { Type: "String" }
         && text.Result == "String"
             ? new ReceiverType.OfValue("String")
+            : null;
+
+    private ReceiverType.OfValue? OfFunction(FunctionExpression call) =>
+        entities.Functions.Find(call.Library ?? module, call.Name) is { } function
+            ? new ReceiverType.OfValue(function.ResultType)
             : null;
 
     private ReceiverType? OfPath(NameExpression path)

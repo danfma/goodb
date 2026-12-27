@@ -121,10 +121,14 @@ index of names as the tokens: the name at the position, or else the one that end
 | in the body of an `insert` or a `set` | the members not yet assigned, the required ones first; none that the database or Goodb fills |
 | the type of a session value (041) | the value types that it can hold, and the scalars and aliases of them |
 | where a unit, a policy or a `@default` takes a value, and after `session::` | the session values of the module; none in `@check` |
-| after `@` (041, 044) | `postgres::policy` beside `policy`, and `postgres::column_type`, which is only written with its database |
+| after `@` (041, 044) | `postgres::policy` beside `policy`, and `postgres::column_type`, `postgres::check` and `sqlite::check`, which are only written with their database |
 | the parentheses of a collection of values (047) | `from:` and `value:`, then the options that the read takes; after them the entity, and the members that may be the value or the key |
 | the shape of an item of a map, and after `?.` on it (047) | the members of the item |
-| the type of a parameter or of the values of a list (045) | also the scalars that name a C# type |
+| the type of a parameter or of the values of a list (045) | also the scalars of the module |
+| where a value is assigned (052) | also `null`; not in a comparison |
+| where a query takes a row lock, and inside of one (059) | `for update` and the other strengths, then `of` and the rows that surely exist, `skip locked` and `nowait`; none in a query in parentheses, with a `skip`, over a page, or in a project of SQLite alone |
+| the arguments of a `check` (061) | `name:` and `language:` |
+| after the type of a parameter or of the result of a `function` (062) | `postgres::column_type` |
 | in a comment or a string | nothing |
 
 - **The parser says what it expects.** The word being written (or the empty place) becomes one token of its own, and the

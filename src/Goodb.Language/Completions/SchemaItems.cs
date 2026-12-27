@@ -119,9 +119,13 @@ internal static class SchemaItems
         CompletionSubject subject
     )
     {
-        var argumentName = expected.ArgumentName is { } name
-            ? new[] { new Completion(name, CompletionKind.Option) { Written = name + ": " } }
-            : [];
+        var argumentNames = expected.ArgumentNames.Select(x => new Completion(
+            x,
+            CompletionKind.Option
+        )
+        {
+            Written = x + ": ",
+        });
 
         if (expected.IsDefaultValue)
         {
@@ -132,7 +136,7 @@ internal static class SchemaItems
 
         if (subject.Entities.Referred(subject.Module, expected.Entity) is not { } declared)
         {
-            return argumentName;
+            return argumentNames;
         }
 
         var entity = declared.SeenFrom(string.Empty);
@@ -140,6 +144,6 @@ internal static class SchemaItems
         return MemberItems
             .Properties(entity, subject)
             .Concat(MemberItems.References(entity, subject))
-            .Concat(argumentName);
+            .Concat(argumentNames);
     }
 }

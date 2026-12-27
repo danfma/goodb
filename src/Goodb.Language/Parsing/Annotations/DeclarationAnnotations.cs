@@ -199,9 +199,9 @@ internal static class DeclarationAnnotations
 
         return new ExpectedMemberName(entity)
         {
-            ArgumentName = definition is null
-                ? null
-                : AnnotationArguments.NamedArgumentOf(definition),
+            ArgumentNames = definition is null
+                ? []
+                : AnnotationArguments.NamedArgumentsOf(definition),
             IsDefaultValue = definition?.Name == AnnotationCatalog.Default,
         };
     }

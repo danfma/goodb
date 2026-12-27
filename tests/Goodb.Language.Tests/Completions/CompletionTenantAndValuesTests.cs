@@ -71,8 +71,8 @@ public sealed class CompletionTenantAndValuesTests
         var sqlite = Asked.Labels("module shop;\n@sqlite::|\nentity Product { id: Int @primary; }");
 
         await Assert.That(bare).Contains("policy").And.Contains("postgres::policy");
-        await Assert.That(prefixed).IsEquivalentTo(["policy"]);
-        await Assert.That(sqlite).IsEmpty();
+        await Assert.That(prefixed).IsEquivalentTo(["policy", "check"]);
+        await Assert.That(sqlite).IsEquivalentTo(["check"]);
     }
 
     [Test]
@@ -82,7 +82,7 @@ public sealed class CompletionTenantAndValuesTests
         var prefixed = Asked.Labels("module shop;\nentity Product { id: Int @postgres::|; }");
 
         await Assert.That(bare).Contains("postgres::column_type").And.DoesNotContain("column_type");
-        await Assert.That(prefixed).IsEquivalentTo(["column_type"]);
+        await Assert.That(prefixed).IsEquivalentTo(["column_type", "check"]);
     }
 
     [Test]
@@ -162,16 +162,16 @@ public sealed class CompletionTenantAndValuesTests
             .And.DoesNotContain("Doc");
     }
 
-    // A scalar that names a C# type types a parameter and the values of a list, but no other collection (045).
+    // A scalar, with a C# type or without one, types a parameter and the values of a list, but no other collection (045).
     [Test]
-    public async Task A_scalar_of_a_csharp_type_is_offered_for_a_parameter()
+    public async Task A_scalar_is_offered_for_a_parameter_and_for_no_collection_of_it()
     {
         var whole = Asked.Labels(Tenant + "scalar Plain extending String;\nquery q(sku: |) { }");
         var ofList = Asked.Labels(Tenant + "query q(skus: List<|>) { }");
         var ofSet = Asked.Labels(Tenant + "query q(skus: Set<|>) { }");
         var ofMember = Asked.Labels(Tenant + "entity Product { skus: Set<|>; }");
 
-        await Assert.That(whole).Contains("Sku").And.DoesNotContain("Plain");
+        await Assert.That(whole).Contains("Sku").And.Contains("Plain");
         await Assert.That(ofList).Contains("Sku");
         await Assert.That(ofSet).DoesNotContain("Sku");
         await Assert.That(ofMember).DoesNotContain("Sku");

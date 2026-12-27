@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -9,6 +11,19 @@ namespace Goodb.SourceGeneration.Parsing;
 /// </summary>
 internal sealed partial class UnitParser
 {
+    // What the completion offers of a lock, made once: a build asks for none of it.
+    private static readonly string[] LockStrengths =
+    [
+        "update",
+        "no key update",
+        "share",
+        "key share",
+    ];
+
+    private static readonly string[] LockedNamesStart = ["of"];
+    private static readonly string[] LockWaits = ["skip locked", "nowait"];
+    private static readonly string[] Locks = [.. LockStrengths.Select(x => "for " + x)];
+
     // lock := 'for' strength ('of' name (',' name)*)? ('skip' 'locked' | 'nowait')?
     private bool ParseRowLock(BlockBody body, bool isNested)
     {
@@ -29,6 +44,7 @@ internal sealed partial class UnitParser
         }
 
         _pos++; // 'for'
+        ExpectRestAtCursor(LockStrengths);
 
         if (ParseRowLockStrength() is not var (strength, written))
         {
@@ -95,6 +111,7 @@ internal sealed partial class UnitParser
     private List<NameSegment>? ParseLockedNames()
     {
         var names = new List<NameSegment>();
+        ExpectRestAtCursor(LockedNamesStart);
 
         if (!TakeWords("of"))
         {
@@ -103,6 +120,10 @@ internal sealed partial class UnitParser
 
         do
         {
+            CursorHere?.Takes(
+                new ExpectedLockedRow(_cursor!.CurrentScope, [.. names.Select(x => x.Text)])
+            );
+
             if (Current.Kind != TokenKind.Identifier)
             {
                 InvalidRowLock($"'of' takes the names of rows, but found '{Describe(Current)}'");
@@ -119,6 +140,8 @@ internal sealed partial class UnitParser
 
     private RowLockWait? ParseRowLockWait()
     {
+        ExpectRestAtCursor(LockWaits);
+
         if (TakeWords("nowait"))
         {
             return RowLockWait.NoWait;
@@ -139,14 +162,44 @@ internal sealed partial class UnitParser
         return null;
     }
 
+    // What the rules of a lock leave of the places where one may be written (ORM491 and 492).
+    private void ExpectRowLock(BlockBody body, bool isNested)
+    {
+        var isOverPage = body.Clauses.Exists(x => x is TakeClause) && !body.HasTake;
+        var isRefused = isNested || isOverPage || body.Clauses.Exists(x => x is SkipClause);
+
+        if (body.Select is null && body.Lock is null && !isRefused)
+        {
+            CursorHere?.Expects(new ExpectedRowLock(Locks));
+        }
+    }
+
+    // What is left to write of each phrase whose first words stand here with the cursor after them.
+    private void ExpectRestAtCursor(string[] phrases)
+    {
+        if (_cursor is null)
+        {
+            return;
+        }
+
+        foreach (var phrase in phrases)
+        {
+            var words = phrase.Split(' ');
+            var written = words.TakeWhile((x, i) => IsWordAt(i, x)).Count();
+
+            if (written < words.Length && IsCursor(PeekAt(written)))
+            {
+                _cursor.Expects(new ExpectedRowLock([string.Join(" ", words.Skip(written))]));
+            }
+        }
+    }
+
     // Passes over the words if all of them come next.
     private bool TakeWords(params string[] words)
     {
         for (var i = 0; i < words.Length; i++)
         {
-            var token = _tokens[System.Math.Min(_pos + i, _tokens.Count - 1)];
-
-            if (token.Kind != TokenKind.Identifier || token.Text != words[i])
+            if (!IsWordAt(i, words[i]))
             {
                 return false;
             }
@@ -156,6 +209,9 @@ internal sealed partial class UnitParser
 
         return true;
     }
+
+    private bool IsWordAt(int offset, string word) =>
+        PeekAt(offset) is { Kind: TokenKind.Identifier, Text: var text } && text == word;
 
     private bool MayFollowRowLock() =>
         IsKeyword("select") || IsKeyword("for") || Current.Kind == TokenKind.Semicolon;

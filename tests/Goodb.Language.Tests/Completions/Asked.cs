@@ -19,7 +19,10 @@ internal static class Asked
         }
         """;
 
-    public static CompletionList At(string marked, params string[] others)
+    public static CompletionList At(string marked, params string[] others) =>
+        At(marked, RepositoryProjects.Settings, others);
+
+    public static CompletionList At(string marked, ProjectSettings settings, params string[] others)
     {
         var offset = marked.IndexOf(Marker[0]);
         var text = marked.Remove(offset, 1);
@@ -30,13 +33,13 @@ internal static class Asked
             .. others.Select((x, i) => new ProjectFile($"/sample/b{i}.goql", x)),
         ];
 
-        var project = ProjectCheck.Run(files, RepositoryProjects.Settings);
+        var project = ProjectCheck.Run(files, settings);
 
         return GoodbCompletions.At(
             new CompletionQuestion(
                 "/sample/a.goql",
                 text,
-                RepositoryProjects.Settings,
+                settings,
                 project,
                 path => files.FirstOrDefault(x => x.Path == path)?.Text
             ),

@@ -28,7 +28,7 @@ internal static class TypeItems
 
         var declared =
             taken.TakesScalars ? ScalarsAt(expected, place, subject)
-            : taken.TakesCSharpScalars ? subject.CSharpScalarsOfModule()
+            : taken.TakesScalarsOfModule ? subject.ParameterScalars()
             : [];
         var scalars = declared.Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
 

@@ -50,14 +50,7 @@ internal sealed class CompletionSubject(
         ];
 
     /// <summary>The scalars of the module that a unit may type a parameter by (045).</summary>
-    public IReadOnlyList<string> CSharpScalarsOfModule() =>
-        [
-            .. files
-                .Where(x => x.ModuleName == module)
-                .SelectMany(x => x.Scalars)
-                .Where(x => x.CSharp is not null && !x.IsCSharpRefused)
-                .Select(x => x.Name),
-        ];
+    public IReadOnlyList<string> ParameterScalars() => [.. names.Scalars.Select(x => x.Name)];
 
     /// <summary>The session values of the module (041), as their files declare them.</summary>
     public IEnumerable<SessionDeclaration> SessionValues =>

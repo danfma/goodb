@@ -1041,6 +1041,7 @@ internal sealed partial class UnitParser
             if (IsAtCursor)
             {
                 _cursor?.Expects(new ExpectedWords(ClausesAfter(body, isNested)));
+                ExpectRowLock(body, isNested);
             }
 
             if (!ParseQueryClause(alias, body, isNested))
@@ -1264,6 +1265,11 @@ internal sealed partial class UnitParser
         if (body.Select is { } select)
         {
             return select.Into is null && TakesInto(select, isNested) ? ["into"] : [];
+        }
+
+        if (body.Lock is not null)
+        {
+            return ["select"];
         }
 
         return
@@ -3979,6 +3985,8 @@ internal sealed partial class UnitParser
     // value := expression
     private CommandValue? ParseValue()
     {
+        ExpectAtCursor("null");
+
         if (IsKeyword("null") && EndsAfterCurrent())
         {
             var written = LocationOf(Current);

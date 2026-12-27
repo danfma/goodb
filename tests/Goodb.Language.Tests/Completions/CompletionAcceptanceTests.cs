@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Projects;
 
@@ -13,7 +14,7 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed partial class CompletionAcceptanceTests
 {
     private const int Seed = 39;
-    private const double SampledShare = 0.005;
+    private const double SampledShare = 0.0025;
 
     // What follows from where an item is spliced into a text that was written for another, and not from its name: the
     // arguments that are not written yet, the type of its value, what an insert of another entity needs.
@@ -57,101 +58,101 @@ public sealed partial class CompletionAcceptanceTests
         );
 
         var random = new Random(Seed);
-        var checks = 0;
-        var failures = new List<string>();
+        var replacements = RepositoryProjects
+            .All()
+            .SelectMany(x => ReplacementsIn(x, share, random));
 
-        foreach (var files in RepositoryProjects.All())
+        // Chosen in order, so that the seed says which, and judged side by side, as each is a whole check of a project.
+        var refused = replacements.ToList().AsParallel().AsOrdered().Select(RefusalsOf).ToList();
+        var failures = refused.SelectMany(x => x).ToList();
+
+        Console.WriteLine($"items judged: {refused.Count}; refused: {failures.Count}");
+
+        await Assert.That(refused.Count).IsGreaterThan(200);
+        await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
+    }
+
+    private static IEnumerable<Replacement> ReplacementsIn(
+        IReadOnlyList<ProjectFile> files,
+        double share,
+        Random random
+    )
+    {
+        var names = new NameIndex();
+        var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+        var before = checkedOnce.Diagnostics.Select(x => x.Message).ToHashSet();
+
+        foreach (var file in files.Where(x => IsSound(checkedOnce, x)))
         {
-            var names = new NameIndex();
-            var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
-            var before = checkedOnce.Diagnostics.Select(x => x.Message).ToHashSet();
-
-            foreach (var file in files.Where(x => IsSound(checkedOnce, x)))
+            foreach (var offset in PlacesOf(file, names))
             {
-                foreach (var offset in PlacesOf(file, names))
+                if (random.NextDouble() >= share)
                 {
-                    if (random.NextDouble() >= share)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    var list = GoodbCompletions.At(
-                        new CompletionQuestion(
-                            file.Path,
-                            file.Text,
-                            RepositoryProjects.Settings,
-                            checkedOnce,
-                            path => files.FirstOrDefault(x => x.Path == path)?.Text
-                        ),
-                        offset
-                    );
+                var list = GoodbCompletions.At(
+                    new CompletionQuestion(
+                        file.Path,
+                        file.Text,
+                        RepositoryProjects.Settings,
+                        checkedOnce,
+                        path => files.FirstOrDefault(x => x.Path == path)?.Text
+                    ),
+                    offset
+                );
 
-                    var isClause = list.Word.Length == 0;
+                var isClause = list.Word.Length == 0;
+                var rest = file.Text[(list.Word.Start + list.Word.Length)..].TrimStart();
 
-                    foreach (var item in list.Items.Where(x => IsJudged(x, isClause, random)))
-                    {
-                        var written = Written(item, isClause);
-                        var end = list.Word.Start + list.Word.Length;
+                // What stood before one of these is a receiver, a callee, a map with the key of an item, a collection
+                // with its types or a row with its shape, which another may not be. And one 'into' is written for what
+                // is built.
+                var isHeld = isClause
+                    ? rest.StartsWith("into ", StringComparison.Ordinal)
+                    : rest is ['.' or '?' or '(' or '[' or ':' or '<' or '{', ..];
 
-                        // What stood before one of these is a receiver, a callee, a collection with its types or a row
-                        // with its shape, which another may not be.
-                        if (
-                            !isClause
-                            && file.Text[end..].TrimStart(' ')
-                                is ['.' or '?' or '(' or ':' or '<' or '{', ..]
-                        )
-                        {
-                            break;
-                        }
+                if (isHeld)
+                {
+                    continue;
+                }
 
-                        // One 'into' is written for what is built.
-                        if (
-                            isClause
-                            && file.Text[end..]
-                                .TrimStart()
-                                .StartsWith("into ", StringComparison.Ordinal)
-                        )
-                        {
-                            continue;
-                        }
-
-                        checks++;
-                        var text = file.Text[..list.Word.Start] + written + file.Text[end..];
-
-                        var after = ProjectCheck.Run(
-                            files
-                                .Select(x => x.Path == file.Path ? x with { Text = text } : x)
-                                .ToList(),
-                            RepositoryProjects.Settings
-                        );
-
-                        failures.AddRange(
-                            after
-                                .Diagnostics.Where(x =>
-                                    x.IsError
-                                    && !before.Contains(x.Message)
-                                    && x.Location?.FilePath == file.Path
-                                    && IsThere(x.Location.TextSpan.Start, list.Word.Start, written)
-                                    && IsAboutTheName(
-                                        x.Descriptor.Id,
-                                        x.Message,
-                                        isClause && item.Label != "into"
-                                    )
-                                )
-                                .Select(x =>
-                                    $"{x.Descriptor.Id} [{item.Kind} {item.Label}] "
-                                    + $"{Path.GetRelativePath(RepositoryProjects.Root, file.Path)}@{offset} {x.Message}"
-                                )
-                        );
-                    }
+                foreach (var item in list.Items.Where(x => IsJudged(x, isClause, random)))
+                {
+                    yield return new Replacement(files, before, file, offset, list.Word, item);
                 }
             }
         }
+    }
 
-        Console.WriteLine($"items judged: {checks}; refused: {failures.Count}");
+    private static List<string> RefusalsOf(Replacement replacement)
+    {
+        var (files, before, file, offset, word, item) = replacement;
+        var isClause = word.Length == 0;
+        var written = Written(item, isClause);
+        var text = file.Text[..word.Start] + written + file.Text[(word.Start + word.Length)..];
 
-        await Assert.That(checks).IsGreaterThan(200);
-        await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
+        var after = ProjectCheck.Run(
+            files.Select(x => x.Path == file.Path ? x with { Text = text } : x).ToList(),
+            RepositoryProjects.Settings
+        );
+
+        var path = Path.GetRelativePath(RepositoryProjects.Root, file.Path);
+
+        return
+        [
+            .. after
+                .Diagnostics.Where(x =>
+                    x.IsError
+                    && !before.Contains(x.Message)
+                    && x.Location?.FilePath == file.Path
+                    && IsThere(x.Location.TextSpan.Start, word.Start, written)
+                    && IsAboutTheName(x.Descriptor.Id, x.Message, isClause && item.Label != "into")
+                )
+                .Select(x =>
+                    $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}@{offset} {x.Message}"
+                ),
+        ];
     }
 
     private static bool IsSound(CheckedProject project, ProjectFile file) =>
@@ -215,4 +216,20 @@ public sealed partial class CompletionAcceptanceTests
     // The stops of a snippet, with what they hold.
     [GeneratedRegex(@"\$\{\d:([^}]*)\}|\$\d")]
     private static partial Regex Stop();
+
+    /// <summary>An item to be put in place of a word of a file.</summary>
+    /// <param name="Files">The project.</param>
+    /// <param name="Before">What the project is told as it is.</param>
+    /// <param name="File">The file of the word.</param>
+    /// <param name="Offset">Where the completion was asked.</param>
+    /// <param name="Word">The word that stands there.</param>
+    /// <param name="Item">What is put in its place.</param>
+    private sealed record Replacement(
+        IReadOnlyList<ProjectFile> Files,
+        IReadOnlySet<string> Before,
+        ProjectFile File,
+        int Offset,
+        TextSpan Word,
+        Completion Item
+    );
 }

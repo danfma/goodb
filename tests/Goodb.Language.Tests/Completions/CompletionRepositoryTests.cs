@@ -42,9 +42,11 @@ public sealed class CompletionRepositoryTests
                 foreach (var name in names.Of(file.Path).OrderBy(x => x.Location.TextSpan.Start))
                 {
                     // The type of 'into' is a record of C#, and an extension is the database's: no file declares either.
+                    // In a condition written in quotes the cursor stands in a text, where nothing is offered.
                     if (
                         name.Kind is NameKind.RecordType or NameKind.Extension
                         || IsDeclaration(name, file.Path)
+                        || IsInQuotes(file.Text, name.Location.TextSpan.Start)
                     )
                     {
                         continue;
@@ -100,6 +102,13 @@ public sealed class CompletionRepositoryTests
 
         await Assert.That(cuts).IsGreaterThan(1000);
         await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
+    }
+
+    private static bool IsInQuotes(string text, int offset)
+    {
+        var line = text.LastIndexOf('\n', offset) + 1;
+
+        return text[line..offset].Count(x => x == '"') % 2 == 1;
     }
 
     private static bool IsDeclaration(Name name, string path) =>

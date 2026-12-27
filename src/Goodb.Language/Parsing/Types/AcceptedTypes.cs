@@ -20,8 +20,8 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
     /// <summary>Whether a scalar may be named.</summary>
     public bool TakesScalars { get; init; }
 
-    /// <summary>Whether a scalar may be named that names a C# type (045), and no other.</summary>
-    public bool TakesCSharpScalars { get; init; }
+    /// <summary>Whether a scalar of any file of the module may be named, as a parameter of a unit is typed (045).</summary>
+    public bool TakesScalarsOfModule { get; init; }
 
     /// <summary>Whether an entity may be named.</summary>
     public bool TakesEntities { get; init; }
@@ -62,7 +62,7 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             },
             TypePlace.Parameter => new AcceptedTypes(TypeMap.Names)
             {
-                TakesCSharpScalars = true,
+                TakesScalarsOfModule = true,
                 TakesEntities = true,
                 TakesCollections = true,
             },
@@ -80,7 +80,10 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             {
                 TakesScalars = true,
             },
-            TypePlace.ListElement => new AcceptedTypes(TypeMap.Names) { TakesCSharpScalars = true },
+            TypePlace.ListElement => new AcceptedTypes(TypeMap.Names)
+            {
+                TakesScalarsOfModule = true,
+            },
             _ => new AcceptedTypes(TypeMap.Names),
         };
 }

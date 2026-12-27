@@ -63,8 +63,8 @@ public sealed class CompletionPlaceTests
         yield return (
             "query q(p: ~) { from c in Customer select c }",
             "Uuid",
-            "Uuid,Seat",
-            "Named,Code,Customer"
+            "Uuid,Seat,Code",
+            "Named,Customer"
         );
         yield return ("function f(v: ~): String = \"x\";", "String", "String", "Customer");
         yield return ("function f(v: String): ~ = \"x\";", "Bool", "Bool", "Customer");

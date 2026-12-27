@@ -10,16 +10,28 @@ namespace Goodb.SourceGeneration.Completions;
 /// <summary>What may be written in the body of a query or of a mutation.</summary>
 internal static class UnitItems
 {
+    public static IEnumerable<Completion> Words(IEnumerable<string> words) =>
+        words.Select(x => new Completion(x, CompletionKind.Keyword) { Rank = CompletionRank.Word });
+
+    // A project of SQLite alone is refused every row lock (ORM494).
+    public static IEnumerable<Completion> RowLock(
+        ExpectedRowLock expected,
+        CompletionSubject subject
+    ) => subject.Entities.Settings.RunsOnSqliteAlone ? [] : Words(expected.Words);
+
+    // The side of a 'left join' that may have no row is not locked (ORM493).
+    public static IEnumerable<Completion> LockedRows(ExpectedLockedRow expected) =>
+        expected
+            .Scope.Names.Where(x =>
+                x is { Origin: NameOrigin.Row, MayHaveNoRow: false }
+                && !expected.Written.Contains(x.Text)
+            )
+            .Select(NameOf);
+
     public static IEnumerable<Completion> Values(ExpectedValue expected, CompletionSubject subject)
     {
         var scope = expected.Scope;
-
-        // A name of the unit has no comment of its own, and finding that out would read every unit of the file.
-        var names = scope.Names.Select(x => new Completion(x.Text, KindOf(x.Origin))
-        {
-            Detail = x.Entity ?? DetailOf(x.Origin),
-            Rank = CompletionRank.Likely,
-        });
+        var names = scope.Names.Select(NameOf);
 
         var parameters = scope.Parameters.Select(x => new Completion(
             x.Name,
@@ -182,6 +194,14 @@ internal static class UnitItems
 
     private static bool IsCollection(CatalogEntity entity, string reference) =>
         entity.Model.References.Any(x => x.Name == reference && x.Kind != ReferenceKind.Ref);
+
+    // A name of the unit has no comment of its own, and finding that out would read every unit of the file.
+    private static Completion NameOf(ScopedName name) =>
+        new(name.Text, KindOf(name.Origin))
+        {
+            Detail = name.Entity ?? DetailOf(name.Origin),
+            Rank = CompletionRank.Likely,
+        };
 
     public static CompletionKind KindOf(NameOrigin origin) =>
         origin switch

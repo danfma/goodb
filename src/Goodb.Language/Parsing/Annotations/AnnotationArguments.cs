@@ -22,12 +22,13 @@ internal static class AnnotationArguments
         ?? NamedFault(definition, annotation)
         ?? PositionalFault(definition, annotation, target);
 
-    /// <summary>The name that an argument of the annotation may have, if any may.</summary>
-    public static string? NamedArgumentOf(AnnotationDefinition definition) =>
-        definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? Name
-        : definition.Name == AnnotationCatalog.Table ? AnnotationCatalog.Schema
-        : definition.Name == AnnotationCatalog.CSharp ? Converter
-        : null;
+    /// <summary>The names that the arguments of the annotation may have.</summary>
+    public static IReadOnlyList<string> NamedArgumentsOf(AnnotationDefinition definition) =>
+        definition.Constraint == ConstraintKind.Check ? [Name, CheckLanguage.Argument]
+        : definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? [Name]
+        : definition.Name == AnnotationCatalog.Table ? [AnnotationCatalog.Schema]
+        : definition.Name == AnnotationCatalog.CSharp ? [Converter]
+        : [];
 
     private static string? CommaFault(Annotation annotation) =>
         annotation.EndsInComma ? "a ',' has an argument after it" : null;
@@ -41,8 +42,7 @@ internal static class AnnotationArguments
 
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
-        var accepted = NamedArgumentOf(definition);
-
+        var accepted = NamedArgumentsOf(definition);
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
         foreach (var argument in annotation.Arguments)
@@ -57,7 +57,7 @@ internal static class AnnotationArguments
                 continue;
             }
 
-            if (argument.Name != accepted && !IsLanguageOfCheck(definition, argument.Name))
+            if (!accepted.Contains(argument.Name))
             {
                 return $"there is no argument '{argument.Name}:'";
             }
