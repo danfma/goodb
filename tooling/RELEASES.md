@@ -73,7 +73,8 @@
   that of the base, through `Goodb.Abstractions.Mapping.IDatabaseConverter<TValue, TDatabase>`. The database does not change.
   New errors: `ORM395` to `ORM398`.
 - The generated result records are `partial`, as the entities are.
-- A scalar without `@csharp` is a parameter type too, of the C# type of its base.
+- A scalar without `@csharp` is a parameter type too, of the C# type of its base. **Breaking:** a scalar with the name of a
+  type of the language, or of an entity of its module, is `ORM323`; rename it.
 - A reference to an entity with a key of one member is compared, by `==` and `!=`, with a parameter or a `with` binding of
   the key: `b.owner == owner`.
 
@@ -82,7 +83,7 @@
 - `Bytes` is a value type: `byte[]` in C#, `bytea` on PostgreSQL, `BLOB` on SQLite. `==`, `!=`, `in` with a list parameter,
   `Length` (bytes), `@unique`, `@max_length`, `@min_length` and `@length`.
 - A schema that already uses the name has to change: an `alias Bytes` is `ORM323`, and a member of type `Bytes` is now the
-  value type even where the module has an `entity Bytes`. A `scalar Bytes` keeps its meaning.
+  value type even where the module has an `entity Bytes`. A `scalar Bytes` has to be renamed.
 - A part that a reference shares (`Target(part: member)`) is no `Json`, `JsonText` or `Bytes` (`ORM351`).
 
 ### Language — the shape of an item inside a collection (047)
