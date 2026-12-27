@@ -1,0 +1,44 @@
+# A conflict key that holds a whole primary key, which SQLite keeps as the rowid (023).
+module whole_keys;
+
+@unique(tenant_id, id)
+entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  note: String;
+}
+
+@unique(tenant_id, code, id)
+entity Voucher {
+  id: Long @primary;
+  tenant_id: Int?;
+  code: String;
+}
+
+mutation put_booking(tenant: Int, id: Int, note: String) {
+  insert Booking b { b.tenant_id = tenant, b.id = id, b.note = note }
+  on conflict (b.tenant_id, b.id) update { b.note = note }
+  returning b.note
+}
+
+mutation keep_booking(tenant: Int, id: Int, note: String) {
+  insert Booking b { b.tenant_id = tenant, b.id = id, b.note = note }
+  on conflict (b.tenant_id, b.id) ignore
+}
+
+mutation keep_voucher(tenant: Int, id: Long, code: String) {
+  insert Voucher v { v.tenant_id = tenant, v.id = id, v.code = code }
+  on conflict (v.id, v.code, v.tenant_id) ignore
+}
+
+# The tenant is left out, and so is missing in the row and in the key that the insert gives.
+mutation keep_loose_voucher(id: Long, code: String) {
+  insert Voucher v { v.id = id, v.code = code }
+  on conflict (v.tenant_id, v.code, v.id) ignore
+}
+
+query bookings() {
+  from b in Booking
+  order by b.id
+  select b { id, tenant_id, note }
+}

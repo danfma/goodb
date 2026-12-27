@@ -79,4 +79,8 @@ compares the version. `ignore` never changes a row, so it needs no version.
 - A row cannot be called `excluded` in an upsert with `update`; the database uses that name. With `ignore` it may.
 - With a second `unique` constraint, two sessions that insert the same new row together can get a unique violation on PostgreSQL
   (FR-007 applies although the rows are equal), because `ON CONFLICT` watches the named key only. The caller runs the call again.
+- SQLite matches no conflict target that names an `INTEGER PRIMARY KEY` beside other columns (`@unique(tenant_id, id)`):
+  it reads the name as the rowid, while the index of the constraint holds the column. The statement there targets the
+  primary key alone and calls `goodb_unique_violation` when the row it meets differs in another column of the key, so it
+  fails as PostgreSQL does. The function is of the provider: a statement copied out of a migration script needs it.
 - Outside the scope: the previous row, a condition on the update, many rows in one statement, and telling an insert from an update.

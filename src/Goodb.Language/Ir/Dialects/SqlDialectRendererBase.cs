@@ -260,7 +260,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         if (insert.OnConflict is { } conflict)
         {
-            AppendConflict(sql, conflict);
+            AppendConflict(sql, insert.Table, conflict);
         }
 
         AppendReturning(sql, insert.Returning);
@@ -268,7 +268,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sql.ToString();
     }
 
-    private void AppendConflict(StringBuilder sb, ConflictResolution conflict)
+    protected virtual void AppendConflict(
+        StringBuilder sb,
+        TableRef table,
+        ConflictResolution conflict
+    )
     {
         sb.Append(" ON CONFLICT (")
             .Append(string.Join(", ", conflict.Key.Select(Quote)))
@@ -283,7 +287,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         sb.Append(" DO UPDATE SET ").Append(RenderAssignments(update.Assignments));
     }
 
-    private string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>
+    protected string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>
         string.Join(", ", assignments.Select(x => Quote(x.Column) + " = " + RenderValue(x.Value)));
 
     private string RenderCreateTable(CreateTableStatement createTable) =>

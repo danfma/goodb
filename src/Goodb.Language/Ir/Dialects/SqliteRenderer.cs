@@ -232,6 +232,61 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderMismatch(string failure, string value) =>
         "goodb_shared_part_mismatch('" + failure + "')";
 
+    // SQLite matches no conflict target that names the column of an 'INTEGER PRIMARY KEY' beside others: the name is
+    // read as the rowid, and the index of the constraint holds the column. The key alone is then the target, which the
+    // row of the conflict has in common, and the statement fails when it differs in another column of the target, as
+    // PostgreSQL fails it over the primary key.
+    protected override void AppendConflict(
+        StringBuilder sb,
+        TableRef table,
+        ConflictResolution conflict
+    )
+    {
+        if (
+            conflict.PrimaryKey is not { } key
+            || conflict.Key.Count < 2
+            || !conflict.Key.Contains(key.Column)
+            || TypeName(key.DslType) != "INTEGER"
+        )
+        {
+            base.AppendConflict(sb, table, conflict);
+
+            return;
+        }
+
+        var row = conflict.Update is { } named ? Quote(named.RowAlias) : QualifyTable(table);
+
+        var same = string.Join(
+            " AND ",
+            conflict
+                .Key.Where(x => x != key.Column)
+                .Select(x => row + "." + Quote(x) + " = excluded." + Quote(x))
+        );
+
+        var refusal = TextLiteral(
+            "UNIQUE constraint failed: " + TableName(table) + "." + key.Column
+        );
+
+        var assignments = conflict.Update is { } update
+            ? RenderAssignments(update.Assignments)
+            : Quote(key.Column) + " = " + Quote(key.Column);
+
+        // Without an assignment the row is left as it is: the condition is false for the row of the target.
+        var written = conflict.Update is null ? "0" : "1";
+
+        sb.Append(" ON CONFLICT (")
+            .Append(Quote(key.Column))
+            .Append(") DO UPDATE SET ")
+            .Append(assignments)
+            .Append(" WHERE CASE WHEN ")
+            .Append(same)
+            .Append(" THEN ")
+            .Append(written)
+            .Append(" ELSE goodb_unique_violation(")
+            .Append(refusal)
+            .Append(") END");
+    }
+
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")
         : literal == ColumnDefaults.EmptyArray ? "'[]'"

@@ -30,6 +30,7 @@ internal static class ConnectionFunctions
         SinglePrecision.Register(connection);
         IntRange.Register(connection);
         SharedPartMismatch.Register(connection);
+        UniqueViolation.Register(connection);
         ValueCollectionFunctions.Register(connection);
     }
 }

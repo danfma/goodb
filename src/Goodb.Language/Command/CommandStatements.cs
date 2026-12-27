@@ -113,7 +113,14 @@ internal static class CommandStatements
                 ]
             );
 
-        return new ConflictResolution(translated.ConflictKey, update);
+        var primaryKey = EntityColumns.SingleKey(entity) is { } single
+            ? new PrimaryKeyColumn(
+                EntityColumns.ValueColumn(single, convention),
+                single.DslType
+            )
+            : null;
+
+        return new ConflictResolution(translated.ConflictKey, update) { PrimaryKey = primaryKey };
     }
 
     /// <summary>The columns of the key of an <c>on conflict</c>.</summary>
