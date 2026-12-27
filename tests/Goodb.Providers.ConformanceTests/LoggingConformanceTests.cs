@@ -587,39 +587,42 @@ public sealed class LoggingConformanceTests
 
         await using var db = await dataSource.OpenAsync();
 
+        var table = new PolicedTable(
+            "a.b",
+            "A",
+            "p",
+            HoldsEverywhere: true,
+            typeof(object),
+            "goodb: c"
+        );
+
         var sent = new PreparedStatement("SELECT @p1", writer => writer.Write(1, 1))
         {
             MayTakeLong = mayTakeLong,
             LocksRows = mayTakeLong,
             UnitReadsSessionValues = mayTakeLong,
-            PolicedTables =
-            [
-                new PolicedTable(
-                    "a.b",
-                    "A",
-                    "p",
-                    HoldsEverywhere: true,
-                    typeof(object),
-                    "goodb: c"
-                ),
-            ],
+            PolicedTables = [table],
+            PolicedCommands = [new TableCommands(table, PolicyCommands.Select)],
         };
 
-        await db.ExecuteAsync(new AdmittedStatement(sent, []));
+        TableLeftToRole[] left = [new(table, "refused")];
+
+        await db.ExecuteAsync(new AdmittedStatement(sent, left));
+
+        // Without it the role would not be asked for (065).
+        await Assert.That(received.Admitted.Single().TablesLeftToRole).IsSameReferenceAs(left);
 
         // A new property left at its default would compare equal though the copy dropped it, so each one that can be set
         // has to be set above.
         if (mayTakeLong)
         {
+            var bare = new PreparedStatement("");
+
             foreach (
                 var property in typeof(PreparedStatement).GetProperties().Where(x => x.CanWrite)
             )
             {
-                var unset = property.PropertyType.IsValueType
-                    ? Activator.CreateInstance(property.PropertyType)
-                    : null;
-
-                await Assert.That(property.GetValue(sent)).IsNotEqualTo(unset);
+                await Assert.That(property.GetValue(sent)).IsNotEqualTo(property.GetValue(bare));
             }
         }
 

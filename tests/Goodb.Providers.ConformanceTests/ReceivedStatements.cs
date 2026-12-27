@@ -7,9 +7,12 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>A data source that hands everything to a real one and keeps the statements and the settings that it was given.</summary>
 internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
 {
-    private readonly List<PreparedStatement> _statements = [];
+    private readonly List<AdmittedStatement> _admitted = [];
 
-    public IReadOnlyList<PreparedStatement> Statements => _statements;
+    /// <summary>The statements as they were admitted.</summary>
+    public IReadOnlyList<AdmittedStatement> Admitted => _admitted;
+
+    public IReadOnlyList<PreparedStatement> Statements => [.. _admitted.Select(x => x.Prepared)];
 
     /// <summary>What the first transaction that is begun waits for.</summary>
     public Task? FirstBeginWaitsFor { get; set; }
@@ -58,9 +61,7 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
             CancellationToken cancellationToken = default
         )
         {
-            received._statements.AddRange(
-                batched.Where(x => !x.ReadsRow).Select(x => x.Statement.Prepared)
-            );
+            received._admitted.AddRange(batched.Where(x => !x.ReadsRow).Select(x => x.Statement));
 
             return session.ExecuteBatchAsync(batched, cancellationToken);
         }
@@ -91,7 +92,7 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
             CancellationToken cancellationToken = default
         )
         {
-            received._statements.Add(statement.Prepared);
+            received._admitted.Add(statement);
 
             return session.ExecuteAsync(statement, cancellationToken);
         }
