@@ -272,7 +272,10 @@ internal static class SqlPieces
 
         // Only a whole word 'E' starts a string with backslash escapes.
         var startsEscapes =
-            isPostgreSql && end == start + 1 && text[start] is 'e' or 'E' && CharAt(text, end) == '\'';
+            isPostgreSql
+            && end == start + 1
+            && text[start] is 'e' or 'E'
+            && CharAt(text, end) == '\'';
 
         return startsEscapes ? EscapeString(text, end) : new(SqlPieceKind.Word, end);
     }
