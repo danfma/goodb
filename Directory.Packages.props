@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <!-- The driver the PostgreSQL provider is built against, and the lowest one its package takes. To try another one:
-       -p:NpgsqlVersion=10.0.4 (see docs/providers/postgresql.md). -->
+       -p:NpgsqlVersion=10.0.4 (see docs/guides/sessions-and-transactions.md). -->
   <PropertyGroup>
     <NpgsqlVersion Condition="'$(NpgsqlVersion)' == ''">9.0.3</NpgsqlVersion>
   </PropertyGroup>

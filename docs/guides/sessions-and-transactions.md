@@ -22,6 +22,16 @@ await using var factory = GoodbPostgres.CreateSessionFactory(dataSource);
 - With a connection string, `SSL Mode` means what it means to Npgsql: without one, the connection is encrypted when the server
   offers it, and is not when it does not. Use `SSL Mode=VerifyFull` where it has to be.
 
+### The Version Of Npgsql
+
+The provider is built against Npgsql 9.0.3, the lowest version its package takes, and an application may run it on a later
+one, as a project on EF Core 10 does. It is tested on **9.0.3**, which CI runs, and by hand on **10.0.4**; no other version is.
+
+- What Npgsql 10 changes for your own queries over your own connection is in its release notes: `date` and `time` read
+  without a type give `DateOnly` and `TimeOnly`, and `PostgresException.BatchCommand` is `null` unless the connection string
+  says `Include Failed Batched Command=true`. Neither needs a setting for Goodb.
+- To build the repository against another version: `dotnet build Goodb.slnx -p:NpgsqlVersion=10.0.4`.
+
 ## Logging the SQL
 
 Give the factory an `ILoggerFactory` and every statement that Goodb sends is logged, the same way on PostgreSQL and SQLite:

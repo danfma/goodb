@@ -66,6 +66,11 @@
 - Tree-sitter: `record`, and names in quotes in the parentheses of a collection, in schemas and migrations. TextMate
   highlights the same words. The Zed extension pins them, as version 0.15.0.
 
+### Runtime — the PostgreSQL provider on Npgsql 10
+
+- A statement that failed with a text like the marker of a role policy, over a table with such a policy, was told as the
+  refusal of the role (`InvalidOperationException`) on Npgsql 10. It is told as the `PostgresException` that it is.
+
 ### Build — generated types as `internal` (060)
 
 - `<GoodbAccessibility>internal</GoodbAccessibility>` declares every generated type `internal`; `public` is the default.
