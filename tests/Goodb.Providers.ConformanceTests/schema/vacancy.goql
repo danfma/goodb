@@ -1,0 +1,220 @@
+# Feature 052 where it meets others: a missing value written to a column of another type (044), to members that a policy
+# compares (041), beside the shared part of a composite reference (040), and read back through the items and the shapes
+# of 047. The extension and the enum are those of 'column_types.goql'.
+module vacancy;
+
+session member: Int;
+session tenant: Uuid;
+
+scalar Email extending String @postgres::column_type("public.citext");
+scalar Address extending String @postgres::column_type("inet");
+scalar Feeling extending String @postgres::column_type("mood");
+
+entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); }
+
+@primary(tenant, account)
+entity Membership {
+  tenant: Uuid @postgres::column_type("text");
+  account: Account;
+}
+
+entity Typed {
+  id: Int @primary;
+  email: Email?;
+  address: Address?;
+  feeling: Feeling?;
+  legacy: Uuid? @postgres::column_type("char(36)");
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
+  nickname: String? @postgres::column_type("varchar(8)");
+  account: Account?;
+  membership: Membership?;
+}
+
+mutation add_account(id: Uuid) { insert Account a { a.id = id } }
+
+mutation add_membership(tenant: Uuid, account: Uuid) {
+  insert Membership m { m.tenant = tenant m.account = account }
+}
+
+mutation add_typed(
+  id: Int, email: String?, address: String?, feeling: String?, legacy: Uuid?, external: Uuid?, nickname: String?,
+  account: Uuid?, membership: Membership?
+) {
+  insert Typed t {
+    t.id = id t.email = email t.address = address t.feeling = feeling t.legacy = legacy t.external = external
+    t.nickname = nickname t.account = account t.membership = membership
+  } returning t
+}
+
+mutation set_typed(
+  id: Int, email: String?, address: String?, feeling: String?, legacy: Uuid?, external: Uuid?, nickname: String?,
+  account: Uuid?, membership: Membership?
+) {
+  update Typed t where t.id == id
+  set {
+    t.email = email t.address = address t.feeling = feeling t.legacy = legacy t.external = external
+    t.nickname = nickname t.account = account t.membership = membership
+  }
+  returning t
+}
+
+mutation clear_typed(id: Int) {
+  update Typed t where t.id == id
+  set {
+    t.email = null t.address = null t.feeling = null t.legacy = null t.external = null t.nickname = null
+    t.account = null t.membership = null
+  }
+  returning t
+}
+
+# What is computed of a missing value is cast to the column as any value written to it is.
+mutation fill_typed(id: Int, new_email: String?, new_legacy: Uuid?) {
+  update Typed t where t.id == id
+  set { t.email = new_email ?? t.email t.legacy = new_legacy ?? t.external }
+}
+
+query typed() { from t in Typed order by t.id select t }
+
+# A policy that compares a member which may hold nothing: the database refuses the row that it would not give.
+@postgres::policy(owner == session::member)
+entity Owned {
+  id: Int @primary;
+  owner: Int? @default(session::member);
+  note: String?;
+}
+
+entity Keeper { id: Int @primary; }
+
+# One that takes a missing value, as a member and as a reference.
+@postgres::policy(reviewer == session::member || reviewer is null)
+entity Reviewed {
+  id: Int @primary;
+  reviewer: Int? @default(session::member);
+}
+
+@postgres::policy(keeper == session::member || keeper is null)
+entity Kept {
+  id: Int @primary;
+  keeper: Keeper?;
+}
+
+mutation add_keeper(id: Int) { insert Keeper k { k.id = id } }
+
+mutation add_owned(id: Int, owner: Int?) { insert Owned o { o.id = id o.owner = owner } }
+
+mutation add_owned_by_default(id: Int) { insert Owned o { o.id = id } }
+
+mutation add_disowned(id: Int) { insert Owned o { o.id = id o.owner = null } }
+
+mutation set_owner(id: Int, owner: Int?) { update Owned o where o.id == id set { o.owner = owner } }
+
+mutation disown(id: Int) { update Owned o where o.id == id set { o.owner = null o.note = "gone" } }
+
+query owned() { from o in Owned order by o.id select o }
+
+mutation add_reviewed(id: Int, reviewer: Int?) { insert Reviewed r { r.id = id r.reviewer = reviewer } }
+
+mutation unreview(id: Int) { update Reviewed r where r.id == id set { r.reviewer = null } }
+
+query reviewed() { from r in Reviewed order by r.id select r }
+
+mutation add_kept(id: Int, keeper: Int?) { insert Kept k { k.id = id k.keeper = keeper } }
+
+mutation hand_over(id: Int, keeper: Int?) { update Kept k where k.id == id set { k.keeper = keeper } }
+
+query kept() { from k in Kept order by k.id select k }
+
+# A shared member (040) that a policy compares, beside a reference that may be missing.
+@postgres::policy(tenant_id == session::tenant)
+@unique(tenant_id, id)
+entity Student {
+  tenant_id: Uuid @default(session::tenant);
+  id: Int @primary;
+  name: String;
+}
+
+# The tenant is in the key, so the generated method compares it with the one the session gives the row.
+@postgres::policy(tenant_id == session::tenant)
+@primary(tenant_id, id)
+entity Cohort {
+  tenant_id: Uuid;
+  id: Int;
+}
+
+@postgres::policy(tenant_id == session::tenant)
+entity Enrolment {
+  id: Int @primary;
+  tenant_id: Uuid @default(session::tenant);
+  student: Student(tenant_id: tenant_id)?;
+  cohort: Cohort(tenant_id: tenant_id)?;
+}
+
+mutation add_cohort(tenant: Uuid, id: Int) { insert Cohort c { c.tenant_id = tenant c.id = id } }
+
+mutation add_in_cohort(id: Int, cohort: Cohort?) { insert Enrolment e { e.id = id e.cohort = cohort } }
+
+mutation add_student(id: Int) { insert Student s { s.id = id s.name = "s" } }
+
+mutation add_enrolment(id: Int, tenant: Uuid, student: Int?) {
+  insert Enrolment e { e.id = id e.tenant_id = tenant e.student = student }
+}
+
+mutation enrol(id: Int, student: Int?) { update Enrolment e where e.id == id set { e.student = student } }
+
+mutation withdraw(id: Int) { update Enrolment e where e.id == id set { e.student = null } }
+
+query enrolments() { from e in Enrolment order by e.id select e { id, tenant_id, student: { name } } }
+
+# The optional values of 047, over columns and rows that a mutation left without a value.
+@unique(box, locale)
+entity Label {
+  id: Int @primary;
+  box: Box;
+  locale: String;
+  text: String;
+}
+
+entity Box {
+  id: Int @primary;
+  words: Map<String, String>;
+  titles: Map<String, Label>(key: locale);
+  names: Map<String, String>(from: Label, key: locale, value: text);
+  chosen: Keeper?;
+  text: String?;
+}
+
+mutation add_box(id: Int, chosen: Int?) { insert Box b { b.id = id b.chosen = chosen } }
+
+mutation add_label(id: Int, box: Int, locale: String, text: String) {
+  insert Label l { l.id = id l.box = box l.locale = locale l.text = text }
+}
+
+mutation set_word(id: Int, key: String, word: String) { update Box b where b.id == id set { b.words[key] = word } }
+
+# An item that is not there gives no value, and the parameter gives none either.
+mutation copy_word(id: Int, key: String, fallback: String?) {
+  update Box b where b.id == id set { b.text = b.words[key] ?? fallback }
+}
+
+mutation empty_box(id: Int) { update Box b where b.id == id set { b.chosen = null b.text = null } }
+
+query boxes(key: String, or_key: String?) {
+  from b in Box
+  order by b.id
+  select b {
+    id,
+    text,
+    word = b.words[key],
+    title = b.titles[key] { text },
+    named = b.names[key],
+    chosen: { id },
+    other = b.words[or_key ?? "en"] ?? b.text
+  }
+}
+
+query untitled(key: String) {
+  from b in Box
+  where b.titles[key] is null && b.words[key] is null && b.chosen.id is null
+  order by b.id
+  select b
+}

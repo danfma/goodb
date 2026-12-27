@@ -948,6 +948,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
             NowExpr => NativeFunc("now"),
+            NullExpr => "NULL",
             ArithmeticExpr a => RenderArithmetic(
                 a,
                 RenderTerm(a.Left, a.Operator, isRight: false, numbered),

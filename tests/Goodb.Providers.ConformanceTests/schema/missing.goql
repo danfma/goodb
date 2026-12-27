@@ -1,0 +1,186 @@
+# Feature 052: a missing value written by a mutation, from a parameter that may be missing and from 'null'.
+module missing;
+
+scalar Code extending String @max_length(10);
+scalar Rank extending Int @min(0);
+scalar Seen extending DateTime;
+
+entity Owner {
+  id: Int @primary;
+}
+
+@primary(row, column)
+entity Seat {
+  row: Int;
+  column: Int;
+}
+
+@unique(tenant, id)
+entity Student {
+  id: Int @primary;
+  tenant: Int;
+}
+
+entity Holder {
+  id: Int @primary;
+  tenant: Int;
+  text: String?;
+  letter: Char?;
+  tiny: Byte?;
+  small: Short?;
+  whole: Int?;
+  large: Long?;
+  single: Float?;
+  real: Double?;
+  price: Decimal?;
+  flag: Bool?;
+  token: Uuid?;
+  instant: DateTime?;
+  wall: LocalDateTime?;
+  day: Date?;
+  hour: Time?;
+  document: Json?;
+  exact: JsonText?;
+  code: Code?;
+  rank: Rank?;
+  seen: Seen?;
+  status: String? @default("open");
+  owner: Owner?;
+  seat: Seat?;
+  student: Student(tenant: tenant)?;
+}
+
+mutation add_owner(id: Int) { insert Owner o { o.id = id } }
+
+mutation add_seat(row: Int, column: Int) { insert Seat s { s.row = row s.column = column } }
+
+mutation add_student(id: Int, tenant: Int) { insert Student s { s.id = id s.tenant = tenant } }
+
+mutation add_holder(
+  id: Int, tenant: Int, text: String?, letter: Char?, tiny: Byte?, small: Short?, whole: Int?, large: Long?,
+  single: Float?, real: Double?, price: Decimal?, flag: Bool?, token: Uuid?, instant: DateTime?,
+  wall: LocalDateTime?, day: Date?, hour: Time?, document: Json?, exact: JsonText?, code: String?, rank: Int?,
+  seen: DateTime?,
+  status: String?, owner: Int?, seat: Seat?, student: Int?
+) {
+  insert Holder h {
+    h.id = id h.tenant = tenant h.text = text h.letter = letter h.tiny = tiny h.small = small h.whole = whole
+    h.large = large h.single = single h.real = real h.price = price h.flag = flag h.token = token
+    h.instant = instant h.wall = wall h.day = day h.hour = hour h.document = document h.exact = exact
+    h.code = code h.rank = rank h.seen = seen
+    h.status = status h.owner = owner h.seat = seat h.student = student
+  }
+}
+
+mutation set_holder(
+  id: Int, text: String?, letter: Char?, tiny: Byte?, small: Short?, whole: Int?, large: Long?,
+  single: Float?, real: Double?, price: Decimal?, flag: Bool?, token: Uuid?, instant: DateTime?,
+  wall: LocalDateTime?, day: Date?, hour: Time?, document: Json?, exact: JsonText?, code: String?, rank: Int?,
+  seen: DateTime?,
+  status: String?, owner: Int?, seat: Seat?, student: Int?
+) {
+  update Holder h where h.id == id
+  set {
+    h.text = text h.letter = letter h.tiny = tiny h.small = small h.whole = whole h.large = large
+    h.single = single h.real = real h.price = price h.flag = flag h.token = token h.instant = instant
+    h.wall = wall h.day = day h.hour = hour h.document = document h.exact = exact h.code = code h.rank = rank
+    h.seen = seen h.status = status
+    h.owner = owner h.seat = seat h.student = student
+  }
+}
+
+mutation clear_holder(id: Int) {
+  update Holder h where h.id == id
+  set {
+    h.text = null h.letter = null h.tiny = null h.small = null h.whole = null h.large = null h.single = null
+    h.real = null h.price = null h.flag = null h.token = null h.instant = null h.wall = null h.day = null
+    h.hour = null h.document = null h.exact = null h.code = null h.rank = null h.seen = null h.status = null h.owner = null h.seat = null
+    h.student = null
+  }
+}
+
+mutation add_empty(id: Int, tenant: Int) {
+  insert Holder h { h.id = id h.tenant = tenant h.status = null h.owner = null h.seat = null }
+}
+
+mutation add_defaulted(id: Int, tenant: Int) { insert Holder h { h.id = id h.tenant = tenant } }
+
+# 'on conflict', with a parameter and with the word.
+mutation put_holder(id: Int, tenant: Int, day: Date?, seat: Seat?, student: Int?) {
+  insert Holder h { h.id = id h.tenant = tenant h.day = day h.seat = seat h.student = student }
+  on conflict (h.id) update { h.day = day h.seat = seat h.student = student h.text = null }
+}
+
+# A binding before the statement, and what 'returning' reads back.
+mutation add_then_hold(owner: Int, id: Int, instant: DateTime?, wall: LocalDateTime?) {
+  with added = (insert Owner o { o.id = owner })
+  insert Holder h { h.id = id h.tenant = 1 h.owner = added h.instant = instant h.wall = wall h.text = null }
+}
+
+mutation reschedule(id: Int, day: Date?) {
+  update Holder h where h.id == id
+  set { h.day = day }
+  returning { h.day }
+}
+
+mutation raise(id: Int, by: Int?) {
+  update Holder h where h.id == id
+  set { h.whole = (by ?? 0) + 1 h.large = by h.text = by is null ? "none" : "some" }
+}
+
+query holders() { from h in Holder order by h.id select h }
+
+# A key of several columns is missing as a whole.
+query held_when_missing(seat: Seat?) { from h in Holder where h.id < 0 || seat is null order by h.id select h }
+
+query held_when_given(seat: Seat?) { from h in Holder where h.id < 0 || seat is not null order by h.id select h }
+
+query echoes(word: String?, number: Int?, when_seen: DateTime?) {
+  from h in Holder
+  order by h.id
+  select { word = word, or_text = word ?? h.text, number = number, when_seen = when_seen, absent = number is null }
+}
+
+
+# The shared parts of a key that may be missing (040).
+@primary(tenant, id)
+entity Pupil {
+  tenant: Int;
+  id: Int;
+}
+
+@primary(at, id)
+entity Slot {
+  at: DateTime;
+  id: Int;
+}
+
+entity Booking {
+  id: Int @primary;
+  tenant: Int;
+  at: DateTime;
+  pupil: Pupil(tenant: tenant)?;
+  slot: Slot(at: at)?;
+}
+
+mutation add_pupil(tenant: Int, id: Int) { insert Pupil p { p.tenant = tenant p.id = id } }
+
+mutation add_slot(at: DateTime, id: Int) { insert Slot s { s.at = at s.id = id } }
+
+# Both the part and the member are given by the caller, so C# compares them.
+mutation add_booking(id: Int, tenant: Int, at: DateTime, pupil: Pupil?, slot: Slot?) {
+  insert Booking b { b.id = id b.tenant = tenant b.at = at b.pupil = pupil b.slot = slot }
+}
+
+# The member is the stored one, so the statement compares them.
+mutation move_booking(id: Int, pupil: Pupil?, slot: Slot?) {
+  update Booking b where b.id == id
+  set { b.pupil = pupil b.slot = slot }
+}
+
+mutation clear_booking(id: Int) {
+  update Booking b where b.id == id
+  set { b.pupil = null b.slot = null }
+}
+
+query bookings() { from b in Booking order by b.id select b }

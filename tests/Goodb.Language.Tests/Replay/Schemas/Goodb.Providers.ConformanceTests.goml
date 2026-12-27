@@ -452,6 +452,43 @@ entity OrganizationMembershipInvitationRevocationAuditTrailEntryRecord {
 create @table("organization_membership_invitation_revocation_longest_table_abc")
 entity LongestTable { id: Int @primary; }
 
+create module missing;
+
+create entity Owner { id: Int @primary; }
+create @primary(row, column) entity Seat { row: Int; column: Int; }
+create @unique(tenant, id) entity Student { id: Int @primary; tenant: Int; }
+create entity Holder {
+  id: Int @primary;
+  tenant: Int;
+  text: String?;
+  letter: Char?;
+  tiny: Byte?;
+  small: Short?;
+  whole: Int?;
+  large: Long?;
+  single: Float?;
+  real: Double?;
+  price: Decimal?;
+  flag: Bool?;
+  token: Uuid?;
+  instant: DateTime?;
+  wall: LocalDateTime?;
+  day: Date?;
+  hour: Time?;
+  document: Json?;
+  exact: JsonText?;
+  code: String? @max_length(10);
+  rank: Int? @min(0);
+  seen: DateTime?;
+  status: String? @default("open");
+  owner: Owner?;
+  seat: Seat?;
+  student: Student(tenant: tenant)?;
+}
+create @primary(tenant, id) entity Pupil { tenant: Int; id: Int; }
+create @primary(at, id) entity Slot { at: DateTime; id: Int; }
+create entity Booking { id: Int @primary; tenant: Int; at: DateTime; pupil: Pupil(tenant: tenant)?; slot: Slot(at: at)?; }
+
 create module moments;
 
 create entity Moment {
@@ -1169,3 +1206,39 @@ create @postgres::check("id ~ '^[0-9a-f-]{36}$'", language: "sql", name: "letter
     @postgres::check("octet_length(digest) <= 4", language: "sql", name: "letter_octets");
   box: Box;
 }
+
+create module vacancy;
+create session member: Int;
+create session tenant: Uuid;
+create entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); }
+create @primary(tenant, account)
+entity Membership { tenant: Uuid @postgres::column_type("text"); account: Account; }
+create entity Typed {
+  id: Int @primary;
+  email: String? @postgres::column_type("public.citext");
+  address: String? @postgres::column_type("inet");
+  feeling: String? @postgres::column_type("mood");
+  legacy: Uuid? @postgres::column_type("char(36)");
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
+  nickname: String? @postgres::column_type("varchar(8)");
+  account: Account?;
+  membership: Membership?;
+}
+create @postgres::policy(owner == session::member)
+entity Owned { id: Int @primary; owner: Int? @default(session::member); note: String?; }
+create entity Keeper { id: Int @primary; }
+create @postgres::policy(reviewer == session::member || reviewer is null)
+entity Reviewed { id: Int @primary; reviewer: Int? @default(session::member); }
+create @postgres::policy(keeper == session::member || keeper is null)
+entity Kept { id: Int @primary; keeper: Keeper?; }
+create @postgres::policy(tenant_id == session::tenant)
+@unique(tenant_id, id)
+entity Student { tenant_id: Uuid @default(session::tenant); id: Int @primary; name: String; }
+create @postgres::policy(tenant_id == session::tenant)
+@primary(tenant_id, id)
+entity Cohort { tenant_id: Uuid; id: Int; }
+create @postgres::policy(tenant_id == session::tenant)
+entity Enrolment { id: Int @primary; tenant_id: Uuid @default(session::tenant); student: Student(tenant_id: tenant_id)?; cohort: Cohort(tenant_id: tenant_id)?; }
+create @unique(box, locale)
+entity Label { id: Int @primary; box: Box; locale: String; text: String; }
+create entity Box { id: Int @primary; words: Map<String, String>; chosen: Keeper?; text: String?; }

@@ -40,7 +40,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        return operand;
+        return scope.RefusesMissing(operand, expression.Location) ? null : operand;
     }
 
     internal Operand? Translate(
@@ -179,7 +179,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var left = ReadWhole(comparison.Left);
         var right = ReadWhole(comparison.Right);
 
-        if (left is null || right is null)
+        if (
+            left is null
+            || right is null
+            || scope.RefusesMissing(left, comparison.Location)
+            || scope.RefusesMissing(right, comparison.Location)
+        )
         {
             return null;
         }
@@ -529,8 +534,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? NullTest(NullTestExpression test)
     {
+        var isParameter =
+            test.Operand is ParameterExpression parameter && scope.MayBeMissing(parameter);
+
         var isTested =
-            test.Operand is NameExpression or ItemExpression
+            isParameter
+            || test.Operand is NameExpression or ItemExpression
             || test.Operand is PropertyExpression property && ItemOf(property) is not null
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
             || (test.Operand is CallExpression call && IsAggregate(call));
@@ -547,7 +556,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 ?? (scope.IsKey(name) ? Whole(name) : Name(name)),
             // An item of entities is there or not, as a row is.
             ItemExpression item when scope.IsEntityItem(item) => scope.ItemPresence(item),
-            _ => Translate(test.Operand, expected: null),
+            var other => ReadWhole(other),
         };
 
         return operand is null
@@ -578,7 +587,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var operand = Translate(membership.Operand, expected: null);
 
-        if (operand is null)
+        if (operand is null || scope.RefusesMissing(operand, membership.Location))
         {
             return null;
         }
@@ -614,7 +623,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     {
         var list = scope.ListParameter(parameter);
 
-        if (list?.Sql is not ParamExpr bind)
+        if (list?.Sql is not ParamExpr bind || scope.RefusesMissing(list, parameter.Location))
         {
             return null;
         }
@@ -747,7 +756,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ? scope.ComparedReference(second)
             : Translate(second, expected, firstOperand?.Member);
 
-        if (firstOperand is null || secondOperand is null)
+        if (
+            firstOperand is null
+            || secondOperand is null
+            || scope.RefusesMissing(firstOperand, comparison.Location)
+            || scope.RefusesMissing(secondOperand, comparison.Location)
+        )
         {
             return null;
         }

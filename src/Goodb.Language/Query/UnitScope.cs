@@ -29,6 +29,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // The rows of the items read so far, each with how many values were bound when it was first read.
     private readonly List<(ItemRow Item, int Binds)> _items = [];
 
+    // What the values computed by the unit can be missing because of.
+    private readonly MissingValues _missing = new();
+
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
@@ -887,6 +890,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     public override SqlExpr? MapKey(Expression key, GoodbType type)
     {
+        if (key.Unwrapped is ParameterExpression parameter && MayBeMissing(parameter))
+        {
+            ReportMissing(parameter.Name, key.Location);
+
+            return null;
+        }
+
         if (KeyInput(key, type) is not { } input)
         {
             Invalid(key.Location, $"a {type.Name} key is sought by a parameter or a literal of it");
@@ -904,7 +914,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             ParameterExpression x
                 when unit.Parameters.FirstOrDefault(p => p.Name == x.Name)
-                    is { IsList: false, IsOptional: false } declared
+                    is { IsList: false, IsOptional: false, MayBeMissing: false } declared
                     && declared.DslType == type.Name => unit.InputOfParameter(
                 x.Name,
                 readsValue: false
@@ -1270,6 +1280,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ? held with
             {
                 Input = declared.Name,
+                CanBeNull = declared.MayBeMissing,
             }
             : null;
 
@@ -1403,8 +1414,54 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         ) with
         {
             Input = declared.Name,
+            CanBeNull = declared.MayBeMissing,
         };
     }
+
+    public override bool MayBeMissing(ParameterExpression parameter) =>
+        unit.Parameters.Any(x => x.Name == parameter.Name && x.MayBeMissing);
+
+    public override bool RefusesMissing(Operand operand, LocationInfo location)
+    {
+        // What always has a value, as a count of rows, is compared whatever it was counted over.
+        if (operand is { CanBeNull: false, Key: null })
+        {
+            return false;
+        }
+
+        var parameters = operand.Key is { } key ? key.Parts.Select(x => x.Sql) : [operand.Sql];
+
+        if (
+            parameters
+                .Select(x => _missing.In(x, MissingParameterAt))
+                .FirstOrDefault(x => x is not null)
+            is not { } name
+        )
+        {
+            return false;
+        }
+
+        ReportMissing(name, location);
+
+        return true;
+    }
+
+    private void ReportMissing(string name, LocationInfo location) =>
+        Invalid(
+            location,
+            $"'{name}' may be missing, and a missing value is neither compared nor searched for; give it one with "
+                + $"'??', or, for a filter of a query, declare it 'optional' and write 'when {name}'"
+        );
+
+    /// <summary>Keeps what a value computed once is made of, for what reads it as a column.</summary>
+    public void Computed(string alias, SqlExpr value) =>
+        _missing.Computed(alias, value, MissingParameterAt);
+
+    private string? MissingParameterAt(ParamExpr parameter) =>
+        Binds[parameter.Index - 1].Input is ParameterInput input
+        && unit.Parameters.Any(x => x.Name == input.Name && x.MayBeMissing)
+            ? input.Name
+            : null;
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(ConstantInput.Written(literal.Text, type), type) with
@@ -1699,7 +1756,11 @@ internal sealed record UnitContext(
         string name,
         bool readsValue,
         ReferenceKeyPart? part = null
-    ) => new(name, readsValue, part is null ? ConvertedParameter(name) : part.Converted, part);
+    ) =>
+        new(name, readsValue, part is null ? ConvertedParameter(name) : part.Converted, part)
+        {
+            MayBeMissing = Parameters.Any(x => x.Name == name && x.MayBeMissing),
+        };
 
     /// <summary>What a statement binds of a <c>with</c> binding, or of one part of the key that it holds.</summary>
     /// <param name="name">The binding.</param>
@@ -1710,7 +1771,10 @@ internal sealed record UnitContext(
     // One of a type that there is not, which has its own error, is not among the parameters.
     private ConvertedValue? ConvertedParameter(string name) =>
         Parameters.FirstOrDefault(x => x.Name == name) is { } declared
-            ? ConvertedValue.Of(declared.CSharp, declared.IsOptional && !declared.IsList)
+            ? ConvertedValue.Of(
+                declared.CSharp,
+                (declared.IsOptional || declared.MayBeMissing) && !declared.IsList
+            )
             : null;
 
     // The statement of a binding returns its row or fails, so what it holds is null only where the member may be.

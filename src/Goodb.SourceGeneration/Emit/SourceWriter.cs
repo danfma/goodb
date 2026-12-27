@@ -8,6 +8,11 @@ internal sealed class SourceWriter
 {
     private readonly StringBuilder _sb = new();
     private int _indent;
+    private int _locals;
+
+    /// <summary>A name for a local that nothing else written here has.</summary>
+    public string Local(string prefix) =>
+        prefix + (_locals++).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public SourceWriter Open(string line)
     {

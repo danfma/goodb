@@ -274,6 +274,8 @@ module.exports = grammar({
       ':',
       optional('optional'),
       $.type_expression,
+      // The value may be missing, as a member is written (052).
+      optional('?'),
     ),
 
     query_statement: $ => choice(
@@ -426,8 +428,11 @@ module.exports = grammar({
       // The key of one item of a map (037): `p.titles[language] = title`.
       optional(seq('[', field('key', $.expression), ']')),
       choice('=', '+=', '-='),
-      $.expression,
+      // 'null' is a value only where one is assigned (052).
+      choice($.expression, $.null_literal),
     ),
+
+    null_literal: $ => 'null',
 
     // --- Expressions ------------------------------------------------------
     // From the loosest: ?: , ??, ||, &&, comparison, & |, + -, * / %, unary, postfix (025).

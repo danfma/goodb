@@ -35,6 +35,16 @@ internal sealed class AssignmentTranslator(
     /// </summary>
     public IReadOnlyList<SqlAssignment> Translate(Assignment assignment)
     {
+        if (ReportsMissingWhereNoneIsTaken(assignment))
+        {
+            return [];
+        }
+
+        if (assignment.Value.Kind == CommandValueKind.Null)
+        {
+            return Missing(assignment);
+        }
+
         var composite = root.Model.References.FirstOrDefault(x =>
             x.Kind == ReferenceKind.Ref && x.Name == assignment.Column && TakesAKey(assignment, x)
         );
@@ -45,6 +55,79 @@ internal sealed class AssignmentTranslator(
         }
 
         return One(assignment) is { } written ? [written] : [];
+    }
+
+    // 'null' is assigned with '=' alone, and neither it nor a parameter that may be missing is taken by what a row
+    // cannot be without (052). A key of an item is refused where the collection is written.
+    private bool ReportsMissingWhereNoneIsTaken(Assignment assignment)
+    {
+        var isNull = assignment.Value.Kind == CommandValueKind.Null;
+
+        if (assignment.Key is not null || assignment.Operator != AssignmentOperator.Replace)
+        {
+            if (isNull)
+            {
+                scope.Invalid(
+                    assignment.Value.Location,
+                    assignment.Key is null
+                        ? "'null' is only assigned with '='"
+                        : "an item of a collection takes no 'null'"
+                );
+            }
+
+            return isNull;
+        }
+
+        var missing =
+            isNull ? "'null' is a missing value"
+            : MayBeMissing(assignment.Value) ? $"'{assignment.Value.Text}' may be missing"
+            : null;
+
+        if (missing is null || !IsRequired(assignment.Column))
+        {
+            return false;
+        }
+
+        var advice = root.Model.Properties.Any(x =>
+            x.Name == assignment.Column && x.IsValueCollection
+        )
+            ? "; an empty collection is how it holds none"
+            : string.Empty;
+
+        scope.Invalid(
+            assignment.Value.Location,
+            $"'{assignment.Column}' is required, and {missing}{advice}"
+        );
+
+        return true;
+    }
+
+    private bool MayBeMissing(CommandValue value) =>
+        value.Kind == CommandValueKind.Parameter
+        && scope.Unit.Parameters.Any(x => x.Name == value.Text && x.MayBeMissing);
+
+    private bool IsRequired(string name) =>
+        root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? !property.IsNullable
+            : root.Model.References.Any(x => x.Name == name && x.IsRequired);
+
+    // NULL in every column of its own. A shared member of a reference is a member of the row, and stays (040).
+    private IReadOnlyList<SqlAssignment> Missing(Assignment assignment)
+    {
+        var columns = OwnColumns(assignment.Column);
+
+        return [.. columns.Select(x => new SqlAssignment(x, new ComputedValue(new NullExpr())))];
+    }
+
+    private IEnumerable<string> OwnColumns(string name)
+    {
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == name
+        );
+
+        return reference is null
+            ? [TargetOf(name).Column]
+            : entities.ColumnsOf(root, reference, convention).Own().Select(x => x.Column);
     }
 
     // A reference to a composite key takes a whole key. One to a key of one member takes its value, unless it shares

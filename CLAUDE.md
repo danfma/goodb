@@ -53,6 +53,9 @@ only, so it identifies nothing (`GoodbType.CanIdentify`); in a collection of a s
 (`PreparedStatement.LocksRows`), a SQLite session throws, and only a project of the SQLite provider alone is a build error
 (`ORM490`–`494`). `skip` is refused with it, as PostgreSQL locks what `OFFSET` passes over.
 
+**Feature 052 – Missing Values** (`specs/052-missing-values/spec.md`): `name: Type?` is a parameter that may be missing and
+`null` a value where one is assigned; `optional` (a filter left out) is another thing, and a `Type?` parameter is never compared.
+
 **Feature 043 – Extensions** (`specs/043-extensions/spec.md`): `postgres::extension x @schema("s");` belongs to the database;
 migrations activate it, and `apply` looks at all pending ones before the first runs (`ORM252`–`254`, `src/Shared/PostgreSql`).
 

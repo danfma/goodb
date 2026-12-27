@@ -37,7 +37,14 @@ internal sealed record ParameterInput(
     bool ReadsValue,
     ConvertedValue? Converted,
     ReferenceKeyPart? Part
-) : SqlInput(Converted);
+) : SqlInput(Converted)
+{
+    /// <summary>
+    /// Whether it is declared <c>name: Type?</c> (052), so that a <see cref="Part"/> of it may not be there; it is
+    /// read for a part alone.
+    /// </summary>
+    public bool MayBeMissing { get; init; }
+}
 
 /// <summary>The result of an earlier <c>with</c> binding of the mutation.</summary>
 /// <param name="Name">The name of the binding.</param>

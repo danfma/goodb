@@ -27,6 +27,11 @@ public readonly record struct UtcInstant
                 nameof(value)
             );
 
+    /// <summary>The instant of <paramref name="value"/>, or null when it is missing.</summary>
+    /// <param name="value">A date and time, or null.</param>
+    /// <exception cref="ArgumentException">Its kind is <see cref="DateTimeKind.Unspecified"/>.</exception>
+    public static UtcInstant? From(DateTime? value) => value is { } present ? From(present) : null;
+
     /// <summary>The instant a database holds: it stores UTC, so a value without a kind is UTC.</summary>
     /// <param name="value">A value read by a driver.</param>
     /// <returns>The instant.</returns>

@@ -321,6 +321,11 @@ internal sealed record QueryParameter(
     /// then the base of the scalar.
     /// </summary>
     public CSharpType? CSharp { get; init; }
+
+    /// <summary>
+    /// Whether declared <c>name: Type?</c> (052): the caller always says it, and may say that the value is missing.
+    /// </summary>
+    public bool MayBeMissing { get; init; }
 }
 
 /// <summary>An order-by term.</summary>

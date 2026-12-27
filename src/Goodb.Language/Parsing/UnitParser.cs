@@ -1992,12 +1992,51 @@ internal sealed partial class UnitParser
 
     private static string TypeAsWritten(QueryParameter parameter)
     {
-        var type = parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;
+        var written = parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;
+        var type = parameter.MayBeMissing ? written + "?" : written;
 
         return parameter.IsOptional ? "optional " + type : type;
     }
 
     private QueryParameter? ParseParameterType(string name)
+    {
+        if (ParseTypeOfParameter(name) is not { } parameter)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.Question)
+        {
+            return parameter;
+        }
+
+        if (parameter.IsOptional)
+        {
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.SyntaxError, Current, BothSpellings(parameter))
+            );
+        }
+
+        // No collection of values is optional (037), and no function takes one that is missing.
+        if (parameter.IsList || ValueCollectionType.Of(parameter.DslType) is not null)
+        {
+            Report(LocationOf(Current), DiagnosticDescriptors.OptionalValueCollection, name);
+        }
+
+        _pos++;
+
+        return parameter with
+        {
+            MayBeMissing = true,
+        };
+    }
+
+    // 'optional' and '?' say two things of a value that is not there.
+    private static string BothSpellings(QueryParameter parameter) =>
+        $"'{parameter.Name}' is 'optional', which leaves a filter out when there is no value, and '?', which says "
+        + "that the value may be missing; write one of them";
+
+    private QueryParameter? ParseTypeOfParameter(string name)
     {
         var isOptional = IsKeyword("optional");
 
@@ -3240,6 +3279,12 @@ internal sealed partial class UnitParser
 
             isWhole &= value is not null;
 
+            // A 'null' that was refused is not read again, as the member of the next assignment.
+            if (value is null && IsKeyword("null"))
+            {
+                _pos++;
+            }
+
             if (value is not null)
             {
                 assignments.Add(
@@ -3346,7 +3391,18 @@ internal sealed partial class UnitParser
     }
 
     // value := expression
-    private CommandValue? ParseValue() => ValueOf(ParseExpression());
+    private CommandValue? ParseValue()
+    {
+        if (IsKeyword("null") && EndsValue(Peek()))
+        {
+            var written = LocationOf(Current);
+            _pos++;
+
+            return new CommandValue(CommandValueKind.Null, "null", written);
+        }
+
+        return ValueOf(ParseExpression());
+    }
 
     private CommandValue? ValueOf(Expression? expression) =>
         expression switch
@@ -3371,6 +3427,16 @@ internal sealed partial class UnitParser
                 when _bindingNames.Contains(x.Segments[0].Text) => Referred(x.Segments[0]),
             var x => Computed(x),
         };
+
+    // Whether what follows goes on with no expression: a closing mark, or the next assignment.
+    private static bool EndsValue(Token next) =>
+        next.Kind
+            is TokenKind.RightBrace
+                or TokenKind.RightBracket
+                or TokenKind.RightParen
+                or TokenKind.Comma
+                or TokenKind.EndOfFile
+        || next.Kind == TokenKind.Identifier && next.Text is not ("is" or "in" or "like" or "not");
 
     // The value of a binding, by its name.
     private CommandValue Referred(NameSegment binding)

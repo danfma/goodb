@@ -20,9 +20,7 @@ internal static class UnitSignature
     {
         // The declared order (016 FR-022); optional value types become nullable and default to null.
         var parameters = query.Parameters.Select(x =>
-            x.IsOptional
-                ? $"{x.ClrType}? {Identifier(x.Name)} = default"
-                : $"{x.ClrType} {Identifier(x.Name)}"
+            x.IsOptional ? $"{x.ClrType}? {Identifier(x.Name)} = default" : Declared(x)
         );
 
         var returned =
@@ -41,7 +39,7 @@ internal static class UnitSignature
         Declaration(
             $"global::System.Collections.Generic.IAsyncEnumerable<{ResultType(query, plan)}>",
             query.Name,
-            query.Parameters.Select(x => $"{x.ClrType} {Identifier(x.Name)}"),
+            query.Parameters.Select(Declared),
             CancellationToken(query.Parameters.Select(x => x.Name))
         );
 
@@ -59,7 +57,7 @@ internal static class UnitSignature
         return Declaration(
             $"async global::System.Threading.Tasks.ValueTask<{clr}{optional}>",
             command.Name,
-            command.Parameters.Select(x => $"{x.ClrType} {Identifier(x.Name)}"),
+            command.Parameters.Select(Declared),
             CancellationToken(command)
         );
     }
@@ -118,6 +116,10 @@ internal static class UnitSignature
         || CSharpLexicalRules.ContextualKeywords.Contains(name)
             ? "@" + name
             : name;
+
+    // A value that may be missing is still said by the caller, so it has no default.
+    private static string Declared(QueryParameter parameter) =>
+        $"{parameter.ClrType}{(parameter.MayBeMissing ? "?" : "")} {Identifier(parameter.Name)}";
 
     private static string Declaration(
         string returned,

@@ -212,3 +212,10 @@ query shared_job() {
 #               ^ keyword.control
   select j
 }
+
+mutation reopen(id: Uuid, last_day: Date?) {
+  update Membership m where m.id == id
+# ^ keyword.control
+  set { m.valid_to = null }
+#                    ^ constant.language.null
+}

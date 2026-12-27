@@ -103,6 +103,19 @@
 
 - Tree-sitter and TextMate highlight `Bytes` as a type. The Zed extension pins them, as version 0.7.0.
 
+### Language — writing a missing value (052)
+
+- `name: Type?` declares a parameter whose value may be missing; the C# parameter is nullable and has no default.
+- `null` is a value where one is assigned: `insert`, `set`, `overwrite`, `on conflict … update` and data statements.
+- A required member that is given either is `ORM065`. A `Type?` parameter is refused where it would be compared.
+- `UtcInstant.From(DateTime?)` is new in `Goodb.Abstractions`, which generated code uses for a `DateTime?` that is
+  validated or is a part of a key.
+
+### Grammar — missing values (052)
+
+- Tree-sitter: `?` after the type of a parameter, and `null_literal` in an assignment. TextMate highlights `null` as a
+  constant.
+
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
 - A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.

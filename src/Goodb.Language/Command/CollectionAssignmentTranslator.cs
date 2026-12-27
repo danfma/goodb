@@ -215,6 +215,7 @@ internal sealed class CollectionAssignmentTranslator(
         if (
             !parameter.IsList
             && !parameter.IsOptional
+            && !parameter.MayBeMissing
             && ValueFit.Holds(expected, parameter.DslType)
         )
         {
@@ -260,12 +261,13 @@ internal sealed class CollectionAssignmentTranslator(
     )
     {
         var optional = parameter.IsOptional ? "optional " : string.Empty;
+        var missing = parameter.MayBeMissing ? "?" : string.Empty;
 
         scope.Report(
             DiagnosticDescriptors.ParameterOfAnotherType,
             location ?? assignment.Value.Location,
             scope.Unit.Name,
-            optional + TypeOf(parameter),
+            optional + TypeOf(parameter) + missing,
             parameter.Name,
             assignment.Column,
             expected ?? collection.Name

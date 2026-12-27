@@ -31,6 +31,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries and mutations](guides/queries-and-mutations.md). |
 | Predicates, arithmetic, text operations, choices (`??`, `? :`), membership | **Implemented** | Type-checked at build time. |
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
+| Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/queries-and-mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
 | Upsert (`on conflict … update \| ignore`) | **Implemented** | |
 | Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |

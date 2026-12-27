@@ -178,6 +178,20 @@ group customers {
 
 Mutations take `insert`, `update`, and `delete` with `=` (plus `+=`, `-=` in `set` and `on conflict ... update`; `map[k] = v` and `map -= k` for value maps). Mutations cannot take `optional` parameters (`ORM062`).
 
+- **Missing values**: `name: Type?` is a parameter whose value may be missing (nullable in C#, no default), and `null` is a value where one is assigned (`insert`, `set`, `overwrite`, `on conflict ... update`). Both write NULL to an optional member or reference; a required one is `ORM065`, and so is comparing or searching for a `Type?` parameter (`p is null` asks, `??` gives it a value). `optional` is another thing: it leaves a filter of a query out.
+
+```goql
+mutation set_translator(id: Uuid, translator: Long?) {
+  update Book b where b.id == id
+  set { b.translator = translator }
+}
+
+mutation clear_translator(id: Uuid) {
+  update Book b where b.id == id
+  set { b.translator = null }
+}
+```
+
 - **`returning`**: `returning alias` (entity), `returning alias.member` (scalar), or `returning { ... }` (projection). On `update`, `delete`, and `on conflict ... ignore`, the result is nullable (`null` means no row matched). Without `returning`, `insert` returns the entity and `update`/`delete` return the affected-row count (`int`).
 - **Schema-filled values & `overwrite`**: omit `@generated`, `@default`, `@concurrency`, and `List(index:)` members in `insert`. Use `overwrite alias.member = value` inside `insert` only to write a `@generated` or `@concurrency` member explicitly.
 - **`on conflict`**: targets the primary key or a `@unique` constraint, followed by `update { ... }` or `ignore`.
@@ -327,6 +341,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `order by b.price desc` | `order by b.price descending` (note: `List(order: [x desc])` uses `desc`) | `ORM020` |
 | `orderby`, `limit`, `offset`, `and`, `or`, `not x` | `order by`, `take`, `skip`, `&&`, `\|\|`, `!` | `ORM020` |
 | `b.body == null` | `b.body is null` | `ORM001` |
+| `where b.body == p` for `p: String?` | `p: String`, or `optional String` with `when p` | `ORM065` |
 | `select b.title` | `select { title = b.title }` | `ORM020` |
 | `where title == title` / bare member | `where b.title == title` | `ORM024`, `ORM070`, `ORM071` |
 | `@primary id: Uuid;` / `@schema("s") module m;` | `id: Uuid @primary;` / `module m @schema("s");` | `ORM105` |

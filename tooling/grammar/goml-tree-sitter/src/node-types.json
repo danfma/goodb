@@ -236,6 +236,10 @@
         {
           "type": "member_expression",
           "named": true
+        },
+        {
+          "type": "null_literal",
+          "named": true
         }
       ]
     }
@@ -1054,6 +1058,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "null_literal",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "null_test",

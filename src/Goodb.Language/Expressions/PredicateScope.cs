@@ -278,6 +278,15 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual (Operand Left, Operand Right)? BoundAsText(Operand left, Operand right) => null;
 
+    /// <summary>
+    /// Reports a value that may be missing because a parameter is (052), where it would be compared or searched for,
+    /// and returns whether it did. A <c>check</c> has no parameter.
+    /// </summary>
+    public virtual bool RefusesMissing(Operand operand, LocationInfo location) => false;
+
+    /// <summary>Whether the parameter is declared <c>name: Type?</c>.</summary>
+    public virtual bool MayBeMissing(ParameterExpression parameter) => false;
+
     /// <summary>Reports two sides whose types do not compare.</summary>
     public virtual void Incomparable(
         Operand left,

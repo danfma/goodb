@@ -1022,7 +1022,11 @@ internal sealed class ExpressionParser(
                 case "true" or "false":
                     return new LiteralExpression(LiteralKind.Boolean, first.Text, Take());
                 case "null":
-                    return Fail(first, "'null' is only written in 'is null' and 'is not null'");
+                    return Fail(
+                        first,
+                        "'null' is a value only where one is assigned; to ask whether a value is missing, write "
+                            + "'is null' or 'is not null'"
+                    );
                 case "not" when Next.Kind is TokenKind.Identifier or TokenKind.LeftParen:
                     return Removed("'not' is not a logical operator; use '!'");
             }

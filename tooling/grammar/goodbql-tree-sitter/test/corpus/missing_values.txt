@@ -1,0 +1,40 @@
+==================
+A parameter that may be missing and a null that is assigned (052)
+==================
+
+mutation m(last_day: Date?) {
+  update Membership m where m.id == id
+  set { m.valid_to = null }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (identifier)))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (null_literal))))))

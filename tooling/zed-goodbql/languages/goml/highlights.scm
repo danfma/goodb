@@ -109,6 +109,7 @@
 (string_literal) @string
 (number_literal) @number
 (boolean_literal) @constant.builtin.boolean
+(null_literal "null" @constant.builtin)
 
 ; Comments
 (comment) @comment

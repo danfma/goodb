@@ -43,7 +43,7 @@ internal static class BoundExpression
             ParameterInput x => Parameter(x),
             SessionInput x => SessionRequirements.ValuesLocal(x.RecordType) + "." + x.Property,
             // A 'with' binding is a local of the method with exactly that name.
-            BindingInput x => Of(MethodScope.Identifier(x.Name), x.Part),
+            BindingInput x => Of(MethodScope.Identifier(x.Name), x.Part, mayBeMissing: false),
             ConstantInput x => LiteralValue.Of(x, type),
             _ => throw new NotSupportedException($"Unknown value: {input}"),
         };
@@ -53,12 +53,13 @@ internal static class BoundExpression
         Of(
             MethodScope.Identifier(input.Name)
                 + (input.ReadsValue && !keepsNullable ? ".Value" : ""),
-            input.Part
+            input.Part,
+            input.MayBeMissing
         );
 
     // The value itself, or one property of the key it holds.
-    private static string Of(string value, ReferenceKeyPart? part) =>
-        part is null ? value : value + "." + part.Property;
+    private static string Of(string value, ReferenceKeyPart? part, bool mayBeMissing) =>
+        part is null ? value : value + (mayBeMissing ? "?." : ".") + part.Property;
 
     // A collection in the form its writer takes: its values as they are, but for those the writer of one value converts.
     private static string Collection(ValueCollectionType collection, SqlInput input, SqlBind bind)

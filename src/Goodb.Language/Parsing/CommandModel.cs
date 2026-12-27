@@ -220,6 +220,9 @@ internal enum CommandValueKind
 
     /// <summary>Anything else the database has to compute (025).</summary>
     Computed,
+
+    /// <summary><c>null</c>: the value is missing (052).</summary>
+    Null,
 }
 
 /// <summary>An assigned value: a parameter reference, a literal, a binding, or an expression (FR-008).</summary>

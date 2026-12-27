@@ -297,6 +297,9 @@ internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;
 /// <summary>A literal that is part of the text, which only a <c>check</c> definition has.</summary>
 internal sealed record LiteralExpr(LiteralKind Kind, string Text) : SqlExpr;
 
+/// <summary>NULL, which a statement writes for a value that is missing (052).</summary>
+internal sealed record NullExpr : SqlExpr;
+
 /// <summary>An instant written in a <c>check</c> definition.</summary>
 internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 

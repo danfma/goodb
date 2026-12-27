@@ -95,6 +95,10 @@
           "name": "constant.language.boolean.goodbql"
         },
         {
+          "match": "(?<!\\bis\\s)(?<!\\bnot\\s)(?<!\\.)\\bnull\\b(?!\\s*:)",
+          "name": "constant.language.null.goodbql"
+        },
+        {
           "match": "\\bstd::now(?=\\s*\\()",
           "name": "support.function.builtin.goodbql"
         },
@@ -573,7 +577,7 @@
     },
     "choice": {
       "begin": "(?<!\\?)\\?(?![.?])",
-      "end": "(:)(?!:)(?:\\s*(?!(?:true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*[.(]))?|(?=[})])",
+      "end": "(:)(?!:)(?:\\s*(?!(?:true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*[.(]))?|(?=[})])",
       "patterns": [
         {
           "include": "#clauses"
@@ -713,7 +717,7 @@
           }
         },
         {
-          "match": "\\b(order)\\s+(by)\\s+(?!(?:not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "match": "\\b(order)\\s+(by)\\s+(?!(?:not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -825,7 +829,7 @@
           }
         },
         {
-          "match": "\\b(where|by|on)\\s+(?!(?:distinct|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "match": "\\b(where|by|on)\\s+(?!(?:distinct|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -836,7 +840,7 @@
           }
         },
         {
-          "match": "\\b(select|returning|distinct)\\s+(?!(?:distinct|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "match": "\\b(select|returning|distinct)\\s+(?!(?:distinct|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -863,11 +867,11 @@
         {
           "patterns": [
             {
-              "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
               "name": "variable.parameter.goodbql"
             },
             {
-              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[]|\\?(?![.?])|,|:(?!:))\\s*(?!(?:true|false|not|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[]|\\?(?![.?])|,|:(?!:))\\s*(?!(?:true|false|not|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
               "captures": {
                 "1": {
                   "name": "keyword.operator.goodbql"
@@ -991,11 +995,11 @@
         {
           "patterns": [
             {
-              "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
               "name": "variable.parameter.goodbql"
             },
             {
-              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[])\\s*(?!(?:true|false|not|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[])\\s*(?!(?:true|false|not|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
               "captures": {
                 "1": {
                   "name": "keyword.operator.goodbql"

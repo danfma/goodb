@@ -12,6 +12,12 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
 {
     private static readonly IReadOnlyCollection<string> None = [];
 
+    /// <summary>
+    /// What is done with an expression in place of the rewrite of it, or null for the rewrite; for what reads an
+    /// expression and needs to say where it goes on.
+    /// </summary>
+    public Func<SqlExpr, SqlExpr?>? Instead { get; init; }
+
     /// <summary>Whether the parentheses of the author are left out, for an expression that is compared and not written.</summary>
     public bool DropsGroups { get; init; }
 
@@ -44,6 +50,11 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
     private SqlExpr Rewrite(SqlExpr expr, IReadOnlyCollection<string> own)
     {
         SqlExpr Next(SqlExpr x) => Rewrite(x, own);
+
+        if (Instead?.Invoke(expr) is { } instead)
+        {
+            return instead;
+        }
 
         return expr switch
         {
@@ -105,6 +116,7 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             or TimeExpr
             or NowExpr
             or SessionExpr
+            or NullExpr
             or OneExpr => expr,
             _ => throw new NotSupportedException($"Unknown expression: {expr.GetType().Name}"),
         };

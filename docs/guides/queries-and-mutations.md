@@ -140,6 +140,9 @@ The generated method declares the parameters in the order of the unit, so every 
 (`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot start with `__`
 (`ORM117`) or be declared twice (`ORM130`).
 
+`name: Type?` is a parameter whose value may be missing, written as a member is. See
+[writing a missing value](#writing-a-missing-value).
+
 ## References To A Composite Key
 
 A [reference to an entity with a composite key](goodbql-schema.md#references-to-a-composite-key) is used as any other. Each
@@ -798,6 +801,38 @@ twice (`ORM028`), a function of the standard library other than `std::now()` (`O
 reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
 declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
 
+## Writing A Missing Value
+
+A parameter written `name: Type?` may have no value, and `null` is that value where one is assigned:
+
+```goql
+mutation end_membership(id: Uuid, last_day: Date?) {
+  update Membership m where m.id == id
+  set { m.valid_to = last_day }
+}
+
+mutation reopen(id: Uuid) {
+  update Membership m where m.id == id
+  set { m.valid_to = null }
+}
+```
+
+The C# parameter is `DateOnly?`, `string?` and so on, with no default: the caller always says it. It takes a value type or the
+key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or `Map` (`ORM333`). It is not
+`optional name: Type`, which leaves a filter out; writing both is an error.
+
+`null` is written in `insert`, `set`, `overwrite`, the `update` of `on conflict` and a data statement of a migration. It goes,
+as a `Type?` parameter does, to an optional member or an optional reference, all columns of its own for a composite one; a
+member that a reference shares is not written. Assigning either to a required member is a build error (`ORM065`); a collection
+of values is always required, and holds nothing as an empty collection. A `@default` member is written as missing, not as the
+default: only leaving it out gives the default.
+
+A `Type?` parameter is used as an optional member is: on the left of `??`, in arithmetic and text, in a selected value, as an
+argument of a [function](#functions-of-the-database) that takes a missing value, and in `is null` and `is not null`. While it
+may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Contains`, the key of `map[key]`), it is no condition of its own, and
+`skip` and `take` do not take it (`ORM065`). For a filter that is left out without a value, declare `optional` and write
+[`when`](#optional-filters).
+
 ## Values The Schema Fills
 
 ```goql
@@ -829,8 +864,8 @@ command did not write: "Filled by the database: `id`. Filled by the schema: `cre
 `version` = 0."
 
 - An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
-- A default stands for a member that is **left out**. An optional member that is assigned a missing value is stored as
-  missing.
+- A default stands for a member that is **left out**. An optional member that is assigned a
+  [missing value](#writing-a-missing-value), `null` or a `Type?` parameter without a value, is stored as missing.
 - Every [`std::now()`](#stdnow) of one statement is the same instant.
 - A plain assignment to a `@generated` or `@concurrency` member is `ORM158`.
 

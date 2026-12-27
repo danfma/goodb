@@ -48,6 +48,8 @@ internal sealed class IsolatedSchool : IAsyncDisposable
             CREATE ROLE {role} LOGIN PASSWORD 'isolated' NOSUPERUSER NOBYPASSRLS;
             GRANT USAGE ON SCHEMA isolation TO {role};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA isolation TO {role};
+            GRANT USAGE ON SCHEMA vacancy TO {role};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA vacancy TO {role};
             GRANT USAGE ON SCHEMA stalls TO {role};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA stalls TO {role};
             """

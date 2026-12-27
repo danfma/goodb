@@ -217,6 +217,7 @@ internal sealed class ClausePlanner(
         }
 
         var alias = context.ComputedAlias(clause.Name);
+        scope.Computed(alias, value.Sql);
 
         stages.Current.Steps.Add(
             new ComputeJoin(alias, clause.Name, PredicateTranslator.Output(value))
@@ -343,7 +344,7 @@ internal sealed class ClausePlanner(
         var operand = scope.Parameter(parameter);
         scope.Guards = around;
 
-        if (operand?.Sql is not ParamExpr bind)
+        if (operand?.Sql is not ParamExpr bind || scope.RefusesMissing(operand, parameter.Location))
         {
             return null;
         }

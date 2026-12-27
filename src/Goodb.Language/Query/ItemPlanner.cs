@@ -109,7 +109,11 @@ internal sealed class ItemPlanner(
         var type = GoodbType.From(member.DslType);
         var translator = new PredicateTranslator(scope);
 
-        if (translator.Translate(item.Key, type, member) is not { } key)
+        // A key that may be missing is not sought (052), as 'ContainsKey' seeks none.
+        if (
+            translator.Translate(item.Key, type, member) is not { } key
+            || scope.RefusesMissing(key, item.Key.Location)
+        )
         {
             return null;
         }

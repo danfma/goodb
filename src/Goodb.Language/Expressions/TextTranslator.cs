@@ -107,7 +107,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
         var receiver = expressions.Translate(call.Receiver, expected: null);
 
-        if (receiver is null)
+        if (receiver is null || looks && scope.RefusesMissing(receiver, call.Location))
         {
             return null;
         }
@@ -160,7 +160,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         var written = call.Arguments[0];
         var argument = expressions.Translate(written, GoodbType.String);
 
-        if (argument is null)
+        if (argument is null || scope.RefusesMissing(argument, written.Location))
         {
             return null;
         }
@@ -201,7 +201,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
     {
         var operand = expressions.Translate(like.Operand, expected: null);
 
-        if (operand is null)
+        if (operand is null || scope.RefusesMissing(operand, like.Location))
         {
             return null;
         }

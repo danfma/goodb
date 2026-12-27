@@ -18,7 +18,7 @@ internal static class SharedPartCheckWriter
         {
             var name = check.Name;
 
-            writer.Open($"if ({Differs(check)})");
+            writer.Open($"if ({Compared(writer, check)})");
 
             writer.Line(
                 $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
@@ -28,10 +28,25 @@ internal static class SharedPartCheckWriter
         }
     }
 
-    // Two values differ when the database would hold two: a date and time to the microsecond.
-    private static string Differs(SharedPartCheck check)
+    // The part of a key that is missing (052) is not compared.
+    private static string Compared(SourceWriter writer, SharedPartCheck check)
     {
         var claimed = BoundExpression.Of(check.Claimed);
+
+        if (check.Claimed.Input is not ParameterInput { MayBeMissing: true })
+        {
+            return Differs(check, claimed);
+        }
+
+        // What a pattern declares stays in the scope of the method, which checks before and between its statements.
+        var present = writer.Local("__claimed");
+
+        return $"{claimed} is {{ }} {present} && {Differs(check, present)}";
+    }
+
+    // Two values differ when the database would hold two: a date and time to the microsecond.
+    private static string Differs(SharedPartCheck check, string claimed)
+    {
         var held = BoundExpression.Of(check.Held);
 
         return check.Claimed.Type.Name switch
