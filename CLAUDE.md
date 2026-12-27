@@ -82,8 +82,8 @@ only, so it identifies nothing (`GoodbType.CanIdentify`); in a collection of a s
 (`PreparedStatement.LocksRows`), a SQLite session throws, and only a project of the SQLite provider alone is a build error
 (`ORM490`–`494`). `skip` is refused with it, as PostgreSQL locks what `OFFSET` passes over.
 
-**Line ends (`ORM530`)**: a text of a `.goql`/`.goml` file keeps those of its file; `LineEndWarnings` warns of a carriage
-return, outside the models (any diagnostic there leaves a file unread), and `migration create` reads CRLF as LF, as the hash does.
+**Line ends (`ORM530`)**: a text of a `.goql`/`.goml` file keeps those of its file; `LineEndWarnings` warns of a CRLF,
+outside the models (any diagnostic there leaves a file unread), and `migration create` reads CRLF as LF, as the hash does.
 
 **Feature 052 – Missing Values** (`specs/052-missing-values/spec.md`): `name: Type?` is a parameter that may be missing and
 `null` a value where one is assigned; `optional` (a filter left out) is another thing, and a `Type?` parameter is never compared.

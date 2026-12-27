@@ -23,8 +23,9 @@ entity Link {            // after a brace
 
 A text in quotes may go over several lines, and it keeps the line ends of the file. A checkout of Git that changes `CRLF`
 into `LF`, or the other way, then changes the text of a check, of a policy or of a value without anybody writing it. A text
-that has a carriage return written in the file is a warning, `ORM530`, once for each text, in schemas, queries, mutations and
-migrations. Line ends outside a text and the escape `\r` of a query or mutation give none. Keep the files as `LF`:
+that has a `CRLF` written in the file is a warning, `ORM530`, once for each text, in schemas, queries, mutations and
+migrations. Line ends outside a text and the escape `\r` of a query or mutation give none, and neither does the body of a
+`sql` block of a migration, which Goodb does not read. Keep the files as `LF`:
 
 ```
 *.goql text eol=lf

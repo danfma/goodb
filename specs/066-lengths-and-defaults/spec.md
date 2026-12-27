@@ -15,7 +15,8 @@ scalar Code extending String @length(2, 8);
 - One constraint, which holds both bounds: characters of a `String`, bytes of a `Bytes`. The order is that of
   `@range(min, max)`. Its derived name is that of `@length(n)`, `{table}_{column}_len`.
 - `@length(n)` is as it was, the text of the DDL included.
-- A least length above the most is `ORM118`. `@range` takes its bounds in any order, and is not changed here.
+- A least length above the most is `ORM118`, which says which is over which. `@range` is refused in the same way, its
+  bounds compared by value; it took them in any order when this was written.
 - Beside `@min_length` or `@max_length` it is one more constraint, as `@range` is beside `@min`.
 - Migrations write and read it, and one that only widens cannot fail.
 

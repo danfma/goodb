@@ -26,13 +26,14 @@
 
 - `@range(5, 1)` was taken without a word. A least over the most, by value (numbers, dates and times; equal is right), is now
   an error, in a member, a `scalar` that a member uses, and a migration. Fix the schema. A migration that declares one no
-  longer replays: a database that applied it refuses the edited file (`ORM240`), so it also has to be told, with
-  `goodb migration mark`, and its constraint changed there.
+  longer replays: edit the file and run `goodb migration lock`. A database that applied it refuses the edited file
+  (`ORM240`): change its constraint there, and record the file again with `goodb migration mark <name> --forget` and then
+  `--applied`. A migration recorded later that needs it is forgotten before, and marked again after.
 - `@length(5, 3)` was `ORM118` already, with the syntax alone. Both now say which bound is over which.
 
 ### Language — a carriage return in a text (`ORM530`)
 
-- A text in a `.goql` or `.goml` file that has a carriage return written in it is a warning: Git may change it. Add
+- A text in a `.goql` or `.goml` file that has a `CRLF` line end written in it is a warning: Git may change it. Add
   `*.goql text eol=lf` and `*.goml text eol=lf` to `.gitattributes`. A project that treats warnings as errors and has
   `CRLF` checkouts has to do it.
 - `migration create` no longer proposes a change when the line ends of the schema and of the migrations differ. It reads

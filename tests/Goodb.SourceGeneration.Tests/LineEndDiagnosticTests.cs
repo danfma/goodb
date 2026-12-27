@@ -54,6 +54,16 @@ public sealed class LineEndDiagnosticTests
         await Assert.That(Run("schema/app.goql", text).Diagnostics).IsEmpty();
     }
 
+    // Git changes a CRLF, and no carriage return that is alone: 'eol=lf' would not take the warning away.
+    [Test]
+    public async Task A_carriage_return_alone_is_no_warning()
+    {
+        const string text =
+            "module app;\nentity Item { id: Int @primary; note: String @default(\"a\rb\"); }\n";
+
+        await Assert.That(Run("schema/app.goql", text).Diagnostics).IsEmpty();
+    }
+
     [Test]
     public async Task A_text_of_a_migration_is_warned_of_and_a_sql_block_is_not()
     {

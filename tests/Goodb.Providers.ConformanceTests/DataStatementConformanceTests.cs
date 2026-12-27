@@ -195,6 +195,33 @@ public sealed class DataStatementConformanceTests
             .IsEqualTo("1|A@B,2|c@d");
     }
 
+    // 'null' as a branch of an assigned '? :' (052), beside values that PostgreSQL has to give a type.
+    [Test]
+    public async Task A_null_branch_is_written_by_a_data_statement()
+    {
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        var report = await new MigrationApplier(
+            postgres.DataSource,
+            AppliedDatabase.ToolVersion
+        ).ApplyAsync(Directory(Members, MemberRows));
+
+        await sqlite.AppliesAsync(Members, MemberRows);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        const string expected = "1|yes|yes,2|no|no";
+
+        await Assert
+            .That(string.Join(',', await postgres.RowsAsync(MissingOf("app.member"))))
+            .IsEqualTo(expected);
+
+        await Assert
+            .That(string.Join(',', await sqlite.RowsAsync(MissingOf("\"app.member\""))))
+            .IsEqualTo(expected);
+    }
+
     [Test]
     public async Task On_PostgreSql_an_error_at_the_third_statement_leaves_nothing_of_the_file()
     {
@@ -302,6 +329,29 @@ public sealed class DataStatementConformanceTests
         postgres::sql { SET standard_conforming_strings = off }
         insert Customer c { c.id = 1 c.mail = "a\\nb" }
         """;
+
+    private const string Members = """
+        module app;
+
+        create module app;
+
+        create entity Member { id: Int @primary; joined: Date?; code: Uuid?; }
+        """;
+
+    private const string MemberRows = """
+        module app;
+
+        insert Member m { m.id = 1 }
+        insert Member m { m.id = 2 m.joined = "2024-02-29" }
+        update Member m where m.id > 0 set {
+          m.joined = m.id == 1 ? "2024-03-01" : null
+          m.code = m.id == 2 ? null : "abcdef01-2345-6789-abcd-ef0123456789"
+        }
+        """;
+
+    private static string MissingOf(string table) =>
+        "SELECT id, CASE WHEN joined IS NULL THEN 'no' ELSE 'yes' END, "
+        + $"CASE WHEN code IS NULL THEN 'no' ELSE 'yes' END FROM {table} ORDER BY id";
 
     private const string Customers = """
         module app;
