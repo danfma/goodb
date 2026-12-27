@@ -53,7 +53,9 @@ public readonly struct AdmittedStatement
     /// <summary>
     /// Those of <see cref="PreparedStatement.PolicedTables"/> whose values the session that sends the statement does
     /// not hold, and which the role of the connection may reach without them (065). A provider whose database holds
-    /// policies has to refuse the statement there for any other role.
+    /// policies has to refuse the statement there for any other role. None is said of a statement whose values the session
+    /// holds, and of one that a caller of <see cref="IDbSession"/> did not judge: a provider that sent no values takes
+    /// every table of <see cref="PreparedStatement.PolicedTables"/> then as left to the role.
     /// </summary>
     public IReadOnlyList<TableLeftToRole> TablesLeftToRole => _left ?? [];
 

@@ -141,6 +141,7 @@ internal sealed class SqliteCatalog(IDbSession session)
         );
 
         var rows = new List<TRow>();
+
         var answer = session.QueryAsync(
             new AdmittedStatement(statement),
             materialize,

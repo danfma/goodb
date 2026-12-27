@@ -52,6 +52,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
         foreach (var statement in statements)
         {
             var command = new NpgsqlBatchCommand(statement.Prepared.Sql);
+
             statement.Prepared.BindParameters?.Invoke(
                 new PostgreSqlParameterWriter(command.Parameters)
             );

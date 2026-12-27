@@ -333,6 +333,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
     )
     {
         var rows = new List<TRow>();
+
         var answer = session.QueryAsync(
             new AdmittedStatement(statement),
             materialize,
