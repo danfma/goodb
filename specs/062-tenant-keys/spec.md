@@ -26,6 +26,8 @@ A tenant that leads the key was `ORM156`, so every `insert` took as a parameter 
 
 - **FR-001** A member of a primary key of several parts takes a default from a session value. The same holds for one that
   a trait or an abstract entity declares: the entity whose key it becomes a part of is judged.
+  All the parts may: `@primary(tenant_id, user_id)` is a table with one row for each user, and a second `insert` of the
+  session fails by the key.
 - **FR-002** `ORM156` stays for a literal or `std::now()` on a part of a key (a key has no value of the schema), and for
   any default on a key of one member (every row that a session inserts would have the same key). Each message says why.
 - **FR-003** An `insert` that leaves the member out writes the value of the session; one that writes it wins.

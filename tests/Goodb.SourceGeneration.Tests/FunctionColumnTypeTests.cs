@@ -106,6 +106,48 @@ public class FunctionColumnTypeTests
             .StartsWith("The result of function 'f' cannot be kept");
     }
 
+    // While a function is being typed, the key of the entity below stays its own.
+    [Test]
+    [Arguments("function f(a: Int): Bool")]
+    [Arguments("function f(a: Int")]
+    [Arguments("function f(a: String @postgres::column_type(\"daterange\")")]
+    public async Task An_unfinished_function_leaves_the_annotations_of_the_next_declaration(
+        string unfinished
+    )
+    {
+        var diagnostics = Diagnostics(
+            $$"""
+            module d;
+            {{unfinished}}
+            @primary(tenant, id)
+            entity Operation { tenant: Int; id: Int; }
+            """
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
+    }
+
+    [Test]
+    public async Task A_column_type_may_stand_on_a_line_of_its_own()
+    {
+        var diagnostics = Diagnostics(
+            """
+            module d;
+            function f(
+              a: String
+                @postgres::column_type("daterange"),
+              b: String
+                @postgres::column_type("daterange")
+            ): String
+              @postgres::column_type("daterange")
+              = "f";
+            entity E { id: Int @primary; }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
     private static string Generated(string unit)
     {
         var result = Run($"{Schema}\n{unit}");

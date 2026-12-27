@@ -246,7 +246,7 @@ internal sealed class SchemaParser
         }
         else if (_tokens.IsKeyword("function"))
         {
-            ParseFunction(annotations);
+            return ParseFunction(annotations);
         }
         else if (ExtensionWord.StartsAt(_tokens))
         {
@@ -331,14 +331,17 @@ internal sealed class SchemaParser
         }
     }
 
-    private void ParseFunction(IReadOnlyList<Annotation> annotations)
+    private List<Annotation> ParseFunction(IReadOnlyList<Annotation> annotations)
     {
         RefuseDangling(annotations);
+        var (function, next) = FunctionSyntax.Read(_tokens, _names);
 
-        if (FunctionSyntax.Read(_tokens, _names) is { } function)
+        if (function is not null)
         {
             _functions.Add(function);
         }
+
+        return next;
     }
 
     // extension := 'postgres' '::' 'extension' name annotation* ';'

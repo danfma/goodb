@@ -22,6 +22,7 @@ internal sealed class FunctionSyntax
 
     private string _function = string.Empty;
     private bool _isBroken;
+    private List<Annotation> _following = [];
 
     private FunctionSyntax(TokenStream tokens, ModuleNames names)
     {
@@ -31,10 +32,19 @@ internal sealed class FunctionSyntax
 
     /// <summary>
     /// Reads the declaration at the word <c>function</c>, or returns null after reporting that it has no name. One that
-    /// is refused is still given, marked as broken.
+    /// is refused is still given, marked as broken. Where it is not finished, the annotations read after it that are of
+    /// the next declaration come with it.
     /// </summary>
-    public static DatabaseFunction? Read(TokenStream tokens, ModuleNames names) =>
-        new FunctionSyntax(tokens, names).Read();
+    public static (DatabaseFunction? Function, List<Annotation> Following) Read(
+        TokenStream tokens,
+        ModuleNames names
+    )
+    {
+        var syntax = new FunctionSyntax(tokens, names);
+        var function = syntax.Read();
+
+        return (function, syntax._following);
+    }
 
     private DatabaseFunction? Read()
     {
@@ -185,7 +195,8 @@ internal sealed class FunctionSyntax
     // The '@postgres::column_type' after the type of a parameter or of the result, with the rules of a member (044).
     private DatabaseColumnType? ReadColumnType(string declaration, string dslType, string holder)
     {
-        var annotations = AnnotationReader.Read(_tokens);
+        var (annotations, following) = LineAnnotations.ReadFollowing(_tokens);
+        _following = following;
 
         if (annotations.Count == 0)
         {

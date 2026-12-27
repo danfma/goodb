@@ -131,7 +131,8 @@ internal static class FilledMemberRules
         }
     }
 
-    // Of a key of several parts, one may be of the session: the tenant, which every row of a session shares (062).
+    // The parts of a key of several may be of the session (062): the tenant, which every row of a session shares, and even
+    // all of them, for the one row that a user has of a table.
     private static string? RefusedInKey(
         EntityModel entity,
         PropertyModel member,
