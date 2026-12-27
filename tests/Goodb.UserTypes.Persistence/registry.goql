@@ -70,6 +70,15 @@ query entries_of_base(account: Uuid) { from e in Entry where e.account == accoun
 
 query entries_outside(account: AccountId) { from e in Entry where e.account != account order by e.id select e }
 
+# The lock (059) is of the entry alone: the comparison joins nothing.
+query entries_to_file(account: AccountId) {
+  from e in Entry
+  where e.account == account
+  order by e.id
+  for update nowait
+  select e
+}
+
 query entries_in_mailbox(mailbox: optional Address) {
   from e in Entry
   where e.mailbox == mailbox when mailbox

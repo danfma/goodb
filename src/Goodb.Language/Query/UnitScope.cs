@@ -595,8 +595,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 )
                 {
                     CanBeNull = mayBeAbsent,
-                    // No member is read, so the column says which type of the user it has.
-                    Converted = held.IsReference && held.IsOneValue ? x.CSharp : null,
                 };
             })
             .ToList();

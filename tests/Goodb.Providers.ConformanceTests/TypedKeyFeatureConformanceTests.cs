@@ -90,6 +90,31 @@ public sealed class TypedKeyFeatureConformanceTests
         await Assert.That(kept.Single().LockerId).IsEqualTo(Shelf);
     }
 
+    // 059: another session may lock the rows of another account, and none of these.
+    [Test]
+    public async Task Rows_found_by_a_reference_are_locked_and_no_others()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var sessions = await ApplicationAsync(harness, "postgres");
+        await using var session = await sessions.OpenSessionAsync(Of(North));
+        await using var other = await sessions.OpenSessionAsync(Of(North));
+        await SeedAsync(session);
+        await using var transaction = await session.BeginTransactionAsync();
+        var locked = await session.EntriesToFile(Ada).ToListAsync();
+
+        await using var waiting = await other.BeginTransactionAsync();
+        var free = await other.EntriesToFile(Bob).ToListAsync();
+
+        await Assert.That(locked).IsNotEmpty();
+        await Assert.That(locked.All(x => x.AccountId == Ada)).IsTrue();
+        await Assert.That(free).IsNotEmpty();
+
+        await Assert
+            .That(async () => await other.EntriesToFile(Ada).ToListAsync())
+            .Throws<PostgresException>()
+            .WithMessageContaining("55P03");
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
