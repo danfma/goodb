@@ -211,7 +211,7 @@ internal static class GoodbCompletions
             ExpectedRowLock words => RowLockItems.Words(words, subject),
             ExpectedLockedRow row => RowLockItems.Rows(row),
             ExpectedType type => TypeItems.At(type, subject),
-            ExpectedBase bases => SchemaItems.Bases(bases),
+            ExpectedBase bases => SchemaItems.Bases(bases, subject),
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),
             ExpectedOption option => SchemaItems.Options(option),
             ExpectedPolicyCommand => SchemaItems.PolicyCommands(),

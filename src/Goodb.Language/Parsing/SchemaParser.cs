@@ -720,6 +720,16 @@ internal sealed class SchemaParser
             {
                 _tokens.Asked?.Takes(new ExpectedBase(_composition.Extensible, [.. extends]));
             }
+            else if (
+                _tokens.Current.Kind == TokenKind.Identifier
+                && _tokens.Peek.Kind == TokenKind.Dot
+                && _tokens.PeekAt(2).Kind == TokenKind.Cursor
+            )
+            {
+                _tokens.Asked?.Takes(
+                    new ExpectedBase([], [.. extends]) { Module = _tokens.Current.Text }
+                );
+            }
 
             if (_tokens.Current.Kind != TokenKind.Identifier)
             {

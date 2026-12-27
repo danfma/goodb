@@ -77,10 +77,41 @@ internal static class SchemaItems
         || target.ValueType is not { } type
         || SchemaValidator.AppliesTo(constraint, GoodbType.From(type));
 
-    public static IEnumerable<Completion> Bases(ExpectedBase expected) =>
-        expected
-            .Bases.Except(expected.Written)
+    public static IEnumerable<Completion> Bases(ExpectedBase expected, CompletionSubject subject)
+    {
+        var bases = expected.Module is { } module
+            ? subject
+                .Entities.Templates.Where(x => x.Module == module)
+                .Select(x => x.Model.Name)
+                .Where(x => !expected.Written.Contains($"{module}.{x}"))
+            : expected.Bases.Union(BasesOfOtherFiles(subject));
+
+        return bases
+            .Except(expected.Written)
             .Select(x => new Completion(x, CompletionKind.Trait) { Detail = "base" });
+    }
+
+    // The name alone means what its module declares, and else the only one of the project (049).
+    private static IEnumerable<string> BasesOfOtherFiles(CompletionSubject subject)
+    {
+        var types = TypeItems.TypesOf(subject);
+
+        var own = new HashSet<string>(
+            subject
+                .Files.Where(x => x.ModuleName == subject.Module)
+                .SelectMany(x => x.Named)
+                .Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
+
+        return subject
+            .Entities.Templates.Where(x =>
+                x.Model.NameLocation?.FilePath != subject.Path
+                && (x.Module == subject.Module || !own.Contains(x.Model.Name))
+                && !types.Meant(x.Model.Name, subject.Module).IsAmbiguous
+            )
+            .Select(x => x.Model.Name);
+    }
 
     public static IEnumerable<Completion> Options(ExpectedOption expected) =>
         OptionNames(expected)

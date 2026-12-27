@@ -61,7 +61,7 @@ internal static class TypeItems
         return values.Concat(scalars).Concat(aliases).Concat(entities).Concat(collections);
     }
 
-    private static DeclarationIndex TypesOf(CompletionSubject subject) =>
+    public static DeclarationIndex TypesOf(CompletionSubject subject) =>
         new(
             subject.Files.SelectMany(
                 x =>

@@ -52,7 +52,11 @@ internal sealed record WrittenMember(string Entity, string Name);
 /// <param name="Bases">The traits and abstract entities declared before.</param>
 /// <param name="Written">Those already extended.</param>
 internal sealed record ExpectedBase(IReadOnlyList<string> Bases, IReadOnlyList<string> Written)
-    : Expectation;
+    : Expectation
+{
+    /// <summary>The module that is written before the cursor with its <c>.</c>, if one is (049).</summary>
+    public string? Module { get; init; }
+}
 
 /// <summary>The name of an annotation.</summary>
 /// <param name="Target">What it annotates; null where no declaration follows yet.</param>

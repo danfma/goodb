@@ -42,6 +42,23 @@ public sealed class CompletionModuleTests
         await Assert.That(labels).IsEquivalentTo(["Code", "Operator"]);
     }
 
+    [Test]
+    [Arguments("|", "Coded, Mine")]
+    [Arguments("platform.|", "Based, Coded")]
+    [Arguments("platform.Co|", "Based, Coded")]
+    [Arguments("platform.Coded, platform.|", "Based")]
+    [Arguments("other.|", "Based")]
+    public async Task A_base_of_another_module_is_offered(string written, string offered)
+    {
+        var labels = Asked.Labels(
+            $"module shop;\ntrait Mine {{ m: Int; }}\nentity Line extending {written} {{ id: Int @primary; }}",
+            Platform + "\ntrait Coded { code: String; }\nabstract entity Based { level: Int; }",
+            "module other;\ntrait Based { rank: Int; }"
+        );
+
+        await Assert.That(string.Join(", ", labels)).IsEqualTo(offered);
+    }
+
     // The file that is asked about has no alias, so nothing of it says that one may stand there.
     [Test]
     [Arguments("entity Line { id: Int @primary; at: platform.| }", "Day, Days, Mark, Boss", "")]

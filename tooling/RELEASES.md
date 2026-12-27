@@ -60,7 +60,8 @@
   was an exception without a place.
 - Migration files that exist replay as they did. A migration names the module of a function when it is not that of the
   entity (`@default(platform.f())`), and `create` writes it so.
-- Completion offers the functions of other modules in `@default(`.
+- Completion offers the functions of other modules in `@default(`, and the traits and abstract entities of other files after
+  `extending` and `extending platform.`.
 
 ### Runtime — session values over your own connection (067)
 

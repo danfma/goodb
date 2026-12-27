@@ -132,6 +132,9 @@ internal sealed class ProjectEntities
     /// <summary>The entities of every module whose tables have a policy.</summary>
     public IReadOnlyList<PolicedEntity> Policed => _policed;
 
+    /// <summary>The traits and abstract entities of every module, which <c>extending</c> takes.</summary>
+    public IEnumerable<ProjectEntity> Templates => _templates.Values;
+
     public SessionValueAccess? SessionValue(string module, string name) =>
         _sessions.TryGetValue((module, name), out var value) ? value : null;
 
