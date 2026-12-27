@@ -20,7 +20,7 @@ This is no way around policies: the database holds every row, for every role.
 ## The language
 
 - `to:` names a role, `to: "dispatcher"`, or several, `to: ("relay", "dispatcher")`. The name is taken as written (it is
-  quoted in SQL), at most 63 bytes. `public` and `none` are refused: a policy for every role has no `to:`.
+  quoted in SQL), at most 63 bytes, without control characters. `public` and `none` are refused: a policy for every role has no `to:`.
 - `to:` belongs to `@postgres::policy`. `@policy`, which every database has to hold, takes none.
 - The condition of a policy with `to:` may read session values or not, so `true` is allowed there, and only there.
 - `name:` pins the name in the database. Without one it is `{table}_{roles}_policy`, the roles in ordinal order, cut as
