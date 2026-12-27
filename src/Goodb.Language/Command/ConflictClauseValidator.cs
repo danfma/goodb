@@ -19,8 +19,6 @@ internal sealed class ConflictClauseValidator(
     NamingConvention convention
 )
 {
-    private readonly IReadOnlyList<ListPosition> positions = entities.PositionsOf(root);
-
     private readonly EntityModel _entity = root.Model;
 
     public IReadOnlyList<DiagnosticInfo> Problems() =>
