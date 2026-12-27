@@ -9,7 +9,7 @@
 
 ### Grammar — column types of a function (062)
 
-- Tree-sitter and TextMate read the annotation there.
+- Tree-sitter and TextMate read the annotation there. The Zed extension pins them, as version 0.9.0.
 
 ### Language — the tenant in a key (062)
 
