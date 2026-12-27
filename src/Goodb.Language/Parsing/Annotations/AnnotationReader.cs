@@ -286,7 +286,8 @@ internal static class AnnotationReader
                 && ReadArguments(
                     tokens,
                     arguments,
-                    RemovedAnnotationNames.TakesDirection(name.Text)
+                    RemovedAnnotationNames.TakesDirection(name.Text),
+                    takesSession: name.Text == AnnotationCatalog.Default
                 );
 
             endsInComma =
@@ -327,7 +328,8 @@ internal static class AnnotationReader
     private static bool ReadArguments(
         TokenStream tokens,
         List<AnnotationArgument> arguments,
-        bool takesDirection
+        bool takesDirection,
+        bool takesSession
     )
     {
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
@@ -337,7 +339,7 @@ internal static class AnnotationReader
 
             var read =
                 StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
-                : StartsCall(tokens) ? ReadCall(tokens, name)
+                : StartsCall(tokens) ? ReadCall(tokens, name, takesSession)
                 : ReadValue(tokens, name);
 
             if (read is not { } argument)
@@ -400,7 +402,11 @@ internal static class AnnotationReader
         && tokens.PeekAt(3).Kind != TokenKind.LeftParen;
 
     // 'library::name()'.
-    public static AnnotationArgument? ReadCall(TokenStream tokens, string? name)
+    public static AnnotationArgument? ReadCall(
+        TokenStream tokens,
+        string? name,
+        bool takesSession = false
+    )
     {
         if (tokens.Peek.Kind == TokenKind.LeftParen)
         {
@@ -424,7 +430,7 @@ internal static class AnnotationReader
             return RefuseDatabaseCall(tokens, library, library.Text + "::" + tokens.Current.Text);
         }
 
-        if (tokens.IsAtCursor && library.Text == SessionExpression.Library)
+        if (takesSession && tokens.IsAtCursor && library.Text == SessionExpression.Library)
         {
             tokens.Asked?.Takes(new ExpectedSessionValue(IsAfterPrefix: true));
         }

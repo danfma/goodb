@@ -275,7 +275,7 @@ public sealed class CompletionTenantAndValuesTests
     }
 
     [Test]
-    public async Task A_query_that_reads_no_table_is_offered_functions_where_there_are_session_values()
+    public async Task A_query_that_reads_no_table_is_offered_functions_where_a_value_is_written()
     {
         const string Body =
             "function same(v: Uuid): Uuid = postgres::same($v);\nquery q() { select { x = | } }";
@@ -284,7 +284,76 @@ public sealed class CompletionTenantAndValuesTests
         var without = Asked.Labels("module shop;\n" + Body);
 
         await Assert.That(with).Contains("same").And.Contains("session::tenant_id");
-        await Assert.That(without).IsEmpty();
+        await Assert.That(without).Contains("same").And.DoesNotContain("session::tenant_id");
+    }
+
+    // 'skip', 'take' and 'when' take the name of a parameter.
+    [Test]
+    public async Task No_session_value_or_function_is_offered_where_a_parameter_is_named()
+    {
+        const string Unit =
+            "entity Product { id: Int @primary; }\nfunction next(v: Int): Int = postgres::next($v);\n"
+            + "query q(size: Int, top: optional Int) { from p in Product ";
+
+        var skip = Asked.Labels(Tenant + Unit + "skip | select p }");
+        var guard = Asked.Labels(Tenant + Unit + "take size when | select p }");
+
+        await Assert.That(skip).Contains("size").And.DoesNotContain("session::tenant_id");
+        await Assert.That(skip).DoesNotContain("next");
+        await Assert.That(guard).IsEquivalentTo(["top"]);
+    }
+
+    // Only a condition of a policy and a default read the session among the annotations.
+    [Test]
+    public async Task No_session_value_is_offered_in_another_annotation()
+    {
+        var labels = Asked.Labels(
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session::|); }"
+        );
+
+        await Assert.That(labels).DoesNotContain("tenant_id");
+    }
+
+    [Test]
+    public async Task A_query_in_the_shape_of_an_item_is_offered_the_members_of_its_own_rows()
+    {
+        var labels = Asked.Labels(
+            Catalogue
+                + "}\n\nquery q(locale: String) { from p in Product "
+                + "select { name = p.names[locale] { text, others = (from o in Product select o { | }) } } }"
+        );
+
+        await Assert.That(labels).Contains("id").And.DoesNotContain("rank");
+    }
+
+    // A query over values that an entity holds is refused; they are read by the methods of the collection.
+    [Test]
+    public async Task A_collection_of_values_read_from_an_entity_is_no_source_of_a_query()
+    {
+        const string Holders = """
+
+                locales: Set<String>(from: Label, value: locale);
+                labels: Set<Label>;
+            }
+
+            """;
+
+        var bare = InQuery(Holders, "select { x = (from v in |) }");
+        var afterDot = InQuery(Holders, "select { x = (from v in p.|) }");
+
+        await Assert.That(bare).Contains("p.labels").And.DoesNotContain("p.locales");
+        await Assert.That(afterDot).Contains("labels").And.DoesNotContain("locales");
+    }
+
+    [Test]
+    public async Task A_session_value_takes_a_scalar_of_another_file_of_the_module()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nsession tenant_id: |",
+            "module shop;\nscalar Code extending String;"
+        );
+
+        await Assert.That(labels).Contains("Code");
     }
 
     private static IReadOnlyList<string> InQuery(string holders, string select) =>

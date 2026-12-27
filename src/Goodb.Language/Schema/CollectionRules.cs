@@ -124,6 +124,10 @@ internal static class CollectionRules
         }
     }
 
+    /// <summary>Whether a member may hold the values of a collection of <paramref name="type"/> (047).</summary>
+    public static bool CanBeValue(PropertyModel member, string type) =>
+        !member.IsNullable && member.DslType == type;
+
     // What 'value:' names has to be a member that every element has, of the type of the values.
     private static DiagnosticInfo? ValueMemberProblem(
         ReferenceModel collection,
@@ -140,7 +144,7 @@ internal static class CollectionRules
             null => MissingMemberProblem(values.Member, element),
             { IsNullable: true } =>
                 $"'{values.Member}' is optional, and a collection holds no null",
-            var member when member.DslType != values.ElementType =>
+            var member when !CanBeValue(member, values.ElementType) =>
                 $"'{values.Member}' is a {member.TypeName}, and the values are {values.ElementType}",
             _ => null,
         };

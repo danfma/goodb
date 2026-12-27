@@ -1082,12 +1082,15 @@ internal sealed partial class UnitParser
 
         var around = _nesting;
         var wasMemberQuery = _isMemberQuery;
+        var outerItem = _shapeItem;
+        _shapeItem = null;
         _nesting = nesting;
         _isMemberQuery = IsValueOfAMember(position - 1);
         _parentheses++;
         var block = ParseBlock(isNested: true);
         _parentheses--;
         _isMemberQuery = wasMemberQuery;
+        _shapeItem = outerItem;
         _nesting = around;
 
         if (block is { HasSelect: false })
@@ -2703,6 +2706,9 @@ internal sealed partial class UnitParser
                 ),
                 OpensQuery: false
             )
+            {
+                IsParameterOnly = true,
+            }
         );
 
         if (ParsePageValue(keyword) is not var (parameter, literal))
@@ -2814,6 +2820,9 @@ internal sealed partial class UnitParser
                     ),
                     OpensQuery: false
                 )
+                {
+                    IsParameterOnly = true,
+                }
             );
 
             if (!StartsName())

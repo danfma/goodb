@@ -162,6 +162,16 @@ internal static class CollectionOptions
     public static IEnumerable<string> NamesOf(ReferenceKind kind) =>
         All.Where(x => x.IsOf(kind)).Select(x => x.Name);
 
+    /// <summary>Whether a read of values from an entity (047) may say <paramref name="name"/> beside its own.</summary>
+    public static bool TakesInRead(ReferenceKind kind, string name) =>
+        // The values of a set tell themselves apart.
+        name != Key
+        || kind != ReferenceKind.Set;
+
+    /// <summary>The options of a collection of values that is read from an entity (047).</summary>
+    public static IEnumerable<string> NamesOfRead(ReferenceKind kind) =>
+        new[] { From, Value }.Concat(NamesOf(kind).Where(x => TakesInRead(kind, x)));
+
     /// <summary>Whether <paramref name="kind"/> takes the option <paramref name="name"/>.</summary>
     public static bool Takes(ReferenceKind kind, string name) =>
         All.Any(x => x.Name == name && x.IsOf(kind));

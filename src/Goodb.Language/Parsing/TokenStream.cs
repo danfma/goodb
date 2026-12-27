@@ -224,7 +224,8 @@ internal sealed class TokenStream
 
     /// <summary>The expression of a check, or <see langword="null"/> after reporting why there is none.</summary>
     /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
-    public Expression? ReadCheck(string checkedBy = "'@check'")
+    /// <param name="readsSession">Whether the condition may read a value of the session.</param>
+    public Expression? ReadCheck(string checkedBy = "'@check'", bool readsSession = false)
     {
         var parser = new ExpressionParser(
             _filePath,
@@ -236,7 +237,8 @@ internal sealed class TokenStream
             inCheck: true,
             said: Said,
             checkedBy: checkedBy,
-            cursor: Asked
+            cursor: Asked,
+            conditionReadsSession: readsSession
         );
 
         var expression = parser.Parse();

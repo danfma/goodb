@@ -38,13 +38,8 @@ internal static class GoodbCompletions
 
         UnitParser.Parse(question.Path, question.Text, subject.Names, said: null, cursor);
 
-        // After 'session::' nothing but a name of a value may be written, whatever else would take the whole.
-        var named = cursor
-            .Expected.Where(x => x is ExpectedSessionValue { IsAfterPrefix: true })
-            .ToList();
-
-        var items = (named.Count > 0 ? named : cursor.Expected)
-            .SelectMany(x => ItemsOf(x, subject))
+        var items = cursor
+            .Expected.SelectMany(x => ItemsOf(x, subject))
             .GroupBy(x => x.Label, System.StringComparer.Ordinal)
             .Select(x => x.OrderBy(i => i.Rank).First())
             .OrderBy(x => x.Rank)

@@ -27,7 +27,8 @@ internal static class TypeItems
         });
 
         var declared =
-            taken.TakesScalars ? ScalarsAt(expected, place, subject)
+            place == TypePlace.SessionValue ? subject.ScalarsOfModule(accepted)
+            : taken.TakesScalars ? ScalarsAt(expected, place, subject)
             : taken.TakesCSharpScalars ? subject.CSharpScalarsOfModule()
             : [];
         var scalars = declared.Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
@@ -92,7 +93,6 @@ internal static class TypeItems
             )
                 is null,
             TypePlace.EntityMapKey => CollectionRules.CanBeKey(scalar.BaseDslType),
-            TypePlace.SessionValue => AcceptedTypes.At(place).Values.Contains(scalar.BaseDslType),
             _ => true,
         };
 

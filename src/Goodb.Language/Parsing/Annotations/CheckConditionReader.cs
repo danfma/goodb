@@ -149,7 +149,10 @@ internal static class CheckConditionReader
             return WrittenCondition.None;
         }
 
-        var check = tokens.ReadCheck($"'@{name}'");
+        var check = tokens.ReadCheck(
+            $"'@{name}'",
+            readsSession: name == AnnotationCatalog.Policy
+        );
 
         if (check is null)
         {

@@ -32,7 +32,8 @@ internal sealed class ExpressionParser(
     int nesting = 0,
     ParserNames? said = null,
     string checkedBy = "'@check'",
-    AskedCursor? cursor = null
+    AskedCursor? cursor = null,
+    bool conditionReadsSession = false
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -1005,8 +1006,8 @@ internal sealed class ExpressionParser(
         return null;
     }
 
-    // '@check' reads no value of the session (041).
-    private bool ReadsSession => !inCheck || checkedBy != "'@check'";
+    // A unit reads the values of the session, and of the conditions that of a policy does (041).
+    private bool ReadsSession => !inCheck || conditionReadsSession;
 
     private bool AsksSessionValue() =>
         IsWord(SessionExpression.Library)
@@ -1151,6 +1152,9 @@ internal sealed class ExpressionParser(
 
         cursor?.Takes(
             new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
+            {
+                IsExpression = true,
+            }
         );
 
         return Fail(Current, "expected a member, a parameter or a literal");

@@ -65,6 +65,13 @@ internal static class MethodCatalog
         new(Length, "Length", "Int") { IsProperty = true },
     ];
 
+    /// <summary>
+    /// What a collection of values that an entity holds has (047): it is searched as a column of them, and aggregated as
+    /// rows are.
+    /// </summary>
+    public static IEnumerable<MethodShape> OfReadValues(bool isMap) =>
+        OfValues(isMap).Where(x => x.Name != Count).Concat(OfCollection);
+
     /// <summary>The methods of a collection of values (037).</summary>
     public static IReadOnlyList<MethodShape> OfValues(bool isMap) =>
         [

@@ -39,6 +39,16 @@ internal sealed class CompletionSubject(
                 .Select(x => x.Name),
         ];
 
+    /// <summary>The scalars of the module over one of <paramref name="bases"/>, whatever file declares them.</summary>
+    public IReadOnlyList<string> ScalarsOfModule(IEnumerable<string> bases) =>
+        [
+            .. files
+                .Where(x => x.ModuleName == module)
+                .SelectMany(x => x.Scalars)
+                .Where(x => bases.Contains(x.Base))
+                .Select(x => x.Name),
+        ];
+
     /// <summary>The scalars of the module that a unit may type a parameter by (045).</summary>
     public IReadOnlyList<string> CSharpScalarsOfModule() =>
         [

@@ -136,6 +136,12 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 {
     /// <summary>Whether only a name may be written, as the result of a query after <c>from</c>.</summary>
     public bool IsNameOnly { get; init; }
+
+    /// <summary>Whether only the name of a parameter may be written, as after <c>skip</c> and <c>when</c>.</summary>
+    public bool IsParameterOnly { get; init; }
+
+    /// <summary>Whether a whole expression is written here, and not only a name that the clause takes.</summary>
+    public bool IsExpression { get; init; }
 }
 
 /// <summary>The name of a function after <c>module::</c>.</summary>

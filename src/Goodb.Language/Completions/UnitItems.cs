@@ -35,19 +35,26 @@ internal static class UnitItems
             Detail = "with",
         });
 
-        var functions =
-            expected.IsNameOnly
-            // A query that reads no table has no name, and may still take a value of the session (041).
-            || scope.Names.Count + scope.Parameters.Count + scope.Bindings.Count == 0
-                && !subject.SessionValues.Any()
-                ? []
-                : FunctionItems
-                    .Functions(subject.Module, subject)
-                    .Concat(FunctionItems.QualifiedFunctions(subject))
-                    .Append(FunctionItems.LibraryCall())
-                    .Concat(
-                        SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
-                    );
+        if (expected.IsParameterOnly)
+        {
+            return parameters;
+        }
+
+        // Where only a name is taken, what calls or reads the session starts no name: that is where one is in scope.
+        var takesCalls =
+            !expected.IsNameOnly
+            && (
+                expected.IsExpression
+                || scope.Names.Count + scope.Parameters.Count + scope.Bindings.Count > 0
+            );
+
+        var functions = takesCalls
+            ? FunctionItems
+                .Functions(subject.Module, subject)
+                .Concat(FunctionItems.QualifiedFunctions(subject))
+                .Append(FunctionItems.LibraryCall())
+                .Concat(SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject))
+            : [];
 
         var words = expected.OpensQuery
             ? new[] { new Completion("from", CompletionKind.Keyword) }
@@ -169,7 +176,11 @@ internal static class UnitItems
 
             foreach (var reference in MemberItems.References(entity, subject))
             {
-                if (IsCollection(entity, reference.Label))
+                // What leads to no rows is no source of a query.
+                if (
+                    reference.Kind == CompletionKind.Reference
+                    && IsCollection(entity, reference.Label)
+                )
                 {
                     yield return reference with
                     {

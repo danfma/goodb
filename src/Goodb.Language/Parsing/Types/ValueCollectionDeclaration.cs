@@ -153,7 +153,7 @@ internal sealed class ValueCollectionDeclaration(
             return false;
         }
 
-        if (option.Name != CollectionOptions.Key || collection.Kind != ReferenceKind.Set)
+        if (CollectionOptions.TakesInRead(collection.Kind, option.Name))
         {
             return true;
         }

@@ -77,25 +77,14 @@ internal static class SchemaItems
         OptionNames(expected)
             .Select(x => new Completion(x, CompletionKind.Option) { Written = x + ": " });
 
-    // A collection of values takes none until 'from:' or 'value:' says that an entity holds them (047); then the values
-    // of a set tell themselves apart, and have no key.
-    private static IEnumerable<string> OptionNames(ExpectedOption expected)
-    {
-        if (expected.Values is not { } values)
+    // A collection of values takes none until 'from:' or 'value:' says that an entity holds them (047).
+    private static IEnumerable<string> OptionNames(ExpectedOption expected) =>
+        expected.Values switch
         {
-            return CollectionOptions.NamesOf(expected.Kind);
-        }
-
-        string[] read = [CollectionOptions.From, CollectionOptions.Value];
-
-        return !values.IsFromEntity
-            ? read
-            : read.Concat(
-                CollectionOptions
-                    .NamesOf(expected.Kind)
-                    .Where(x => x != CollectionOptions.Key || expected.Kind != ReferenceKind.Set)
-            );
-    }
+            null => CollectionOptions.NamesOf(expected.Kind),
+            { IsFromEntity: false } => [CollectionOptions.From, CollectionOptions.Value],
+            _ => CollectionOptions.NamesOfRead(expected.Kind),
+        };
 
     // As the element of a collection of entities, which an entity of the file is.
     public static IEnumerable<Completion> ReadSources(CompletionSubject subject) =>
@@ -120,7 +109,7 @@ internal static class SchemaItems
             .Properties(entity, subject)
             .Where(item =>
                 entity.Model.Properties.Any(x =>
-                    x.Name == item.Label && !x.IsNullable && x.DslType == expected.Type
+                    x.Name == item.Label && CollectionRules.CanBeValue(x, expected.Type)
                 )
             );
     }
