@@ -172,6 +172,7 @@ public sealed class ProjectBuildTests : IDisposable
             "Directory.Build.props",
             $"<Project><ItemGroup>{shared}</ItemGroup></Project>"
         );
+
         _project.Save("Shop.csproj", $"<Project><ItemGroup>{own}</ItemGroup></Project>");
 
         await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);

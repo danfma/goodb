@@ -424,10 +424,12 @@ public sealed class RowLockConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
         var log = new RecordedLog();
+
         await using var factory = GoodbPostgres.CreateSessionFactory(
             harness.ConnectionString,
             log.ForPostgreSql()
         );
+
         await using var session = await factory.OpenSessionAsync();
 
         // Each form of result: the entity, one value, a shape with a collection, named values.

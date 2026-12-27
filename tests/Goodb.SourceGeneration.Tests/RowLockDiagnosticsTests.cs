@@ -123,6 +123,7 @@ public sealed class RowLockDiagnosticsTests
         );
 
         var alone = CSharpCompilation.Create("Tests");
+
         var withSqlite = alone.AddReferences(
             CSharpCompilation.Create("Goodb.Provider.Sqlite").ToMetadataReference()
         );
