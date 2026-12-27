@@ -103,8 +103,7 @@ internal sealed class AssignmentTranslator(
     }
 
     private bool MayBeMissing(CommandValue value) =>
-        value.Kind == CommandValueKind.Parameter
-        && scope.Unit.Parameters.Any(x => x.Name == value.Text && x.MayBeMissing);
+        value.Kind == CommandValueKind.Parameter && scope.Unit.MayBeMissing(value.Text);
 
     private bool IsRequired(string name) =>
         root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property

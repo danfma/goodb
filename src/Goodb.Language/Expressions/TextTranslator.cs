@@ -199,9 +199,9 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
     public Operand? Like(LikeExpression like)
     {
-        var operand = expressions.Translate(like.Operand, expected: null);
+        var operand = expressions.Sought(like.Operand, expected: null);
 
-        if (operand is null || scope.RefusesMissing(operand, like.Location))
+        if (operand is null)
         {
             return null;
         }

@@ -42,6 +42,17 @@ internal sealed class MissingValues
         public void Walk(SqlExpr expression) =>
             new SqlRewriter(x => x) { Instead = Visit }.Rewrite(expression);
 
+        private static bool AlwaysHasValue(SelectBlock block) =>
+            block.Items.Count == 1
+            && block.Items[0]
+                is ExpressionItem
+                {
+                    Expr: AggregateExpr
+                    {
+                        Function: AggregateFunction.Count or AggregateFunction.Sum,
+                    },
+                };
+
         // Null goes on into the expression; the expression itself stops there.
         private SqlExpr? Visit(SqlExpr expression)
         {
@@ -52,9 +63,12 @@ internal sealed class MissingValues
                     Walk(coalesce.Fallback);
                     return expression;
 
+                // A count and a sum of rows have a value, also where what the rows are made of is missing.
+                case ScalarExpr scalar when AlwaysHasValue(scalar.Block):
+                    return expression;
+
                 // Whether a value or a row is there is never missing itself, and neither is what a function that
-                // always answers gives, a count or a sum.
-                case AggregateExpr { Function: AggregateFunction.Count or AggregateFunction.Sum }:
+                // always answers gives.
                 case IsNullExpr:
                 case ExistsBlockExpr:
                 case DatabaseCallExpr { Function.ResultCanBeNull: false }:

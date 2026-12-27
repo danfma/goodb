@@ -914,7 +914,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             ParameterExpression x
                 when unit.Parameters.FirstOrDefault(p => p.Name == x.Name)
-                    is { IsList: false, IsOptional: false, MayBeMissing: false } declared
+                    is { IsList: false, IsOptional: false } declared
                     && declared.DslType == type.Name => unit.InputOfParameter(
                 x.Name,
                 readsValue: false
@@ -1419,7 +1419,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     public override bool MayBeMissing(ParameterExpression parameter) =>
-        unit.Parameters.Any(x => x.Name == parameter.Name && x.MayBeMissing);
+        unit.MayBeMissing(parameter.Name);
 
     public override bool RefusesMissing(Operand operand, LocationInfo location)
     {
@@ -1458,8 +1458,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         _missing.Computed(alias, value, MissingParameterAt);
 
     private string? MissingParameterAt(ParamExpr parameter) =>
-        Binds[parameter.Index - 1].Input is ParameterInput input
-        && unit.Parameters.Any(x => x.Name == input.Name && x.MayBeMissing)
+        Binds[parameter.Index - 1].Input is ParameterInput { MayBeMissing: true } input
             ? input.Name
             : null;
 
@@ -1748,6 +1747,9 @@ internal sealed record UnitContext(
         Root.Model.Properties.Any(x => x.Name == name)
         || Root.Model.References.Any(x => x.Name == name);
 
+    /// <summary>Whether the parameter of that name is declared <c>name: Type?</c> (052).</summary>
+    public bool MayBeMissing(string name) => Parameters.Any(x => x.Name == name && x.MayBeMissing);
+
     /// <summary>What a statement binds of a parameter, or of one part of the key that it holds.</summary>
     /// <param name="name">The parameter.</param>
     /// <param name="readsValue">Whether it is optional and its clause has made sure that it holds a value.</param>
@@ -1758,7 +1760,7 @@ internal sealed record UnitContext(
         ReferenceKeyPart? part = null
     )
     {
-        var mayBeMissing = Parameters.Any(x => x.Name == name && x.MayBeMissing);
+        var mayBeMissing = MayBeMissing(name);
         var converted = part is null ? ConvertedParameter(name) : part.ConvertedWhere(mayBeMissing);
 
         return new ParameterInput(name, readsValue, converted, part)

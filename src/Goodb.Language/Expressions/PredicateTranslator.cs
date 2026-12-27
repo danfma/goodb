@@ -45,7 +45,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     /// <summary>
     /// A value that is compared or searched for alone, or null after reporting why there is none: one that may be missing
-    /// is not (052). A comparison types each side by the other before it refuses either, and asks the scope itself.
+    /// is not (052). A comparison refuses where it is built, after each side has typed the other.
     /// </summary>
     internal Operand? Sought(
         Expression expression,
@@ -599,9 +599,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             );
         }
 
-        var operand = Translate(membership.Operand, expected: null);
+        var operand = Sought(membership.Operand, expected: null);
 
-        if (operand is null || scope.RefusesMissing(operand, membership.Location))
+        if (operand is null)
         {
             return null;
         }
@@ -770,12 +770,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ? scope.ComparedReference(second)
             : Translate(second, expected, firstOperand?.Member);
 
-        if (
-            firstOperand is null
-            || secondOperand is null
-            || scope.RefusesMissing(firstOperand, comparison.Location)
-            || scope.RefusesMissing(secondOperand, comparison.Location)
-        )
+        if (firstOperand is null || secondOperand is null)
         {
             return null;
         }
@@ -801,6 +796,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         LocationInfo location
     )
     {
+        if (scope.RefusesMissing(left, location) || scope.RefusesMissing(right, location))
+        {
+            return null;
+        }
+
         if (left.Type.MixesInstantWith(right.Type))
         {
             scope.Mixed(left, right, location);

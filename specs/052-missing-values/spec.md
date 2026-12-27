@@ -39,6 +39,7 @@ As an optional member: under `??`, in arithmetic and text, in a selected value, 
 whose parameter takes a missing value. It is refused (`ORM065`) wherever it would be compared or searched for while it
 may be missing: `==`, `<`, …, `in`, `like`, `Contains`, `StartsWith`, `EndsWith`, a condition of its own, `skip`,
 `take`, or the key of an item of a map (`p.titles[key]`, 047). A `??` gives the value back its use, and `p is null` / `p is not null` asks, as of a member.
+A condition does not narrow the value: `(p is null ? 0 : p) > 1` is refused, and `(p ?? 0) > 1` is how it is written.
 
 ## The shared parts of a key
 

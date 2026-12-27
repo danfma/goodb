@@ -40,8 +40,7 @@ internal sealed record ParameterInput(
 ) : SqlInput(Converted)
 {
     /// <summary>
-    /// Whether it is declared <c>name: Type?</c> (052), so that a <see cref="Part"/> of it may not be there; it is
-    /// read for a part alone.
+    /// Whether it is declared <c>name: Type?</c> (052), so that it, or a <see cref="Part"/> of it, may not be there.
     /// </summary>
     public bool MayBeMissing { get; init; }
 }
