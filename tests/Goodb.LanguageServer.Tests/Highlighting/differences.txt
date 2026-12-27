@@ -6,6 +6,9 @@
 # A member in a '@check' more than eight operators deep, which the patterns of the queries do not reach.
 tests/Goodb.Providers.ConformanceTests/schema/nesting.goql | n | property | variable.special
 
+# A member in a condition in quotes: the grammar sees a text.
+tests/Goodb.Providers.ConformanceTests/schema/sql_checks.goql | amount | property | none
+
 # A 'let' written alone as a member of a select list: by its syntax it is a member of the row.
 tests/Goodb.Providers.ConformanceTests/schema/quoting.goql | mark | variable.special | property
 
