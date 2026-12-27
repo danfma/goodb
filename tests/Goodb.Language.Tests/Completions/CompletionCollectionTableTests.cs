@@ -136,6 +136,23 @@ public sealed class CompletionCollectionTableTests
         await Assert.That(Asked.Labels(Shop + unit)).Contains("Address");
     }
 
+    // The name means the entity of this module, whose key is of one member and so types no parameter (040).
+    [Test]
+    [Arguments("entity Mark { id: Int @primary; }", false)]
+    [Arguments("", true)]
+    public async Task A_struct_of_another_module_is_offered_where_its_name_means_it(
+        string declared,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(
+            $"module shop; {declared} query q(a: |) {{ from c in Customer select c }}",
+            "module freight; struct Mark { at: Int; }"
+        );
+
+        await Assert.That(labels.Contains("Mark")).IsEqualTo(isOffered);
+    }
+
     [Test]
     public async Task A_collection_of_a_table_is_assigned_and_takes_no_null()
     {

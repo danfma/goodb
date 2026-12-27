@@ -84,9 +84,7 @@ internal static class TypeItems
                 x => x.Named.Where(n => n.Kind == DeclaredName.Struct),
                 (file, declared) => (file.ModuleName, declared.Name)
             )
-            .Where(x =>
-                x.ModuleName == subject.Module || !index.Meant(x.Name, subject.Module).IsAmbiguous
-            )
+            .Where(x => index.Meant(x.Name, subject.Module).Module == x.ModuleName)
             .Select(x => Named(x.Name, CompletionKind.Struct, "struct", subject));
     }
 
