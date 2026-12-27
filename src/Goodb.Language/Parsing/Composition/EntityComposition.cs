@@ -20,6 +20,10 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
     /// <summary>Whether something of the file extends a refused trait, and so is left without its members.</summary>
     public bool ExtendsRefusedTrait { get; private set; }
 
+    /// <summary>The traits of this file declared so far, which a record may extend (055).</summary>
+    public IReadOnlyList<string> TraitsOfThisFile =>
+        [.. _declared.Values.Where(x => x.Kind == EntityKind.Trait).Select(x => x.Name)];
+
     /// <summary>The traits and abstract entities declared so far, which what follows may extend.</summary>
     public IReadOnlyList<string> Extensible =>
         [
@@ -36,7 +40,9 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
         EntityKind kind,
         Token nameToken,
         IReadOnlyList<string> extends,
-        EntityMembers own
+        EntityMembers own,
+        string extender = "a trait",
+        bool ofThisFileAlone = false
     )
     {
         var extendsRefused = extends.Any(_refusedTraits.Contains);
@@ -114,7 +120,10 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
                 continue;
             }
 
-            if (Find(baseName) is not { } baseEntity)
+            // A record takes the traits of its file alone (055).
+            var found = ofThisFileAlone && !_declared.ContainsKey(baseName) ? null : Find(baseName);
+
+            if (found is not { } baseEntity)
             {
                 ReportUnknownBase(entity, baseName, nameToken);
 
@@ -137,7 +146,7 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names, F
             {
                 ReportConflict(
                     entity,
-                    $"a trait extends traits alone, and '{baseName}' is an {baseEntity.Kind.Noun()}",
+                    $"{extender} extends traits alone, and '{baseName}' is an {baseEntity.Kind.Noun()}",
                     nameToken
                 );
 

@@ -26,7 +26,7 @@ entity Diary {
   times: Map<Time, String>(table: "diary_times");
 }
 
-struct Address {
+record Address {
   street: String @max_length(40);
   number: Int;
   zip: String? @column("zip_code");
@@ -39,7 +39,7 @@ entity Customer {
   places: Map<String, Address>(table: "customer_places", key: "label");
 }
 
-struct Reading {
+record Reading {
   at: LocalDateTime?;
   seen: DateTime?;
   letter: Char?;
@@ -48,12 +48,12 @@ struct Reading {
   price: Decimal?;
 }
 
-struct Note {
+record Note {
   raw: JsonText?;
   exact: JsonText;
 }
 
-struct Wide {
+record Wide {
   m00: Int;
   m01: Int;
   m02: Int;

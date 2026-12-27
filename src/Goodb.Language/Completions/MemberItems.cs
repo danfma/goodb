@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -17,6 +18,7 @@ internal static class MemberItems
                 .OfReadValues(values.IsMap)
                 .Select(Method),
             ReceiverType.OfValue value => OfValue(value.Type),
+            ReceiverType.OfRecord record => OfRecord(record.Record, subject),
             _ => [],
         };
 
@@ -61,6 +63,23 @@ internal static class MemberItems
             ReferenceKind.Map => $"Map<{reference.KeyType}, {reference.TypeName}>",
             var kind => $"{kind}<{reference.TypeName}>",
         };
+
+    private static IEnumerable<Completion> OfRecord(
+        RecordModel record,
+        CompletionSubject subject
+    ) =>
+        record
+            .InOrder()
+            .Select(x => new Completion(x.Name, CompletionKind.Member)
+            {
+                Detail = x.Value is { } value
+                    ? value.IsNullable
+                        ? value.TypeName + "?"
+                        : value.TypeName
+                    : TypeOf(x.Reference!),
+                Documentation = subject.CommentOf(x.Location),
+                Rank = CompletionRank.Likely,
+            });
 
     private static IEnumerable<Completion> OfValue(string type)
     {

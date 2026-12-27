@@ -57,9 +57,9 @@ internal static class NamespaceTypeRules
                 ))
             )
             .Concat(
-                scope.Structs.Select(x => new NamespaceType(
+                scope.Records.Select(x => new NamespaceType(
                     x.Name,
-                    $"the struct '{x.Name}'",
+                    $"the record '{x.Name}'",
                     x.Location,
                     TypeOrigin.Other
                 ))

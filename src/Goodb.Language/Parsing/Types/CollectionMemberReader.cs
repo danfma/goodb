@@ -48,7 +48,7 @@ internal sealed class CollectionMemberReader(
 )
 {
     /// <summary>The member whose collection type is written out, or none when it says nothing to keep.</summary>
-    public CollectionMember? Read(Token nameToken, System.Action? readsInlineStruct = null)
+    public CollectionMember? Read(Token nameToken, System.Action? readsInlineRecord = null)
     {
         if (
             CollectionSyntax.Read(
@@ -56,7 +56,7 @@ internal sealed class CollectionMemberReader(
                 readsOptional: true,
                 TypePlace.MemberElement,
                 scalars.Values,
-                readsInlineStruct
+                readsInlineRecord
             )
             is not { } collection
         )

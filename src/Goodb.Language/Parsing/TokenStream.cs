@@ -237,6 +237,7 @@ internal sealed class TokenStream
                     or "alias"
                     or "function"
                     or "session"
+                    or "record"
                     or "query"
                     or "mutation"
                     or "group"

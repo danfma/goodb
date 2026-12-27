@@ -177,6 +177,40 @@ public sealed class BatchedConnectionValuesConformanceTests
             .IsEquivalentTo((string[])["5", "6"]);
     }
 
+    // Feature 055: the rows of a list are one statement over the policed table, alone and without a batch.
+    [Test]
+    public async Task Values_that_differ_refuse_a_list_before_any_row()
+    {
+        await using var database = await OutboxDatabase.CreateAsync();
+        await CountInsertsAsync(database, "outbox.message");
+        await using var connection = await OpenAsync(await database.RoleAsync());
+        await using var transaction = await connection.BeginTransactionAsync();
+        await SetTenantAsync(connection, transaction, South);
+        await using var session = SessionOf(connection, transaction);
+        NewDelivery[] items = [new(5, North, "five"), new(6, North, "six")];
+
+        await Assert
+            .That(async () => await session.OutboxAddOwnMessages(items))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining($"'{Tenant}' is different");
+
+        await Assert.That(await InsertsAsync(database)).IsEqualTo("0");
+
+        await SetTenantAsync(connection, transaction, North);
+        var written = await session.OutboxAddOwnMessages(items);
+        await transaction.CommitAsync();
+
+        await Assert.That(written).IsEqualTo(2);
+
+        await Assert
+            .That(
+                await database.RowsAsOwnerAsync(
+                    "SELECT id, tenant_id FROM outbox.message WHERE id IN (5, 6)"
+                )
+            )
+            .IsEquivalentTo((string[])[$"5 {North}", $"6 {North}"]);
+    }
+
     private static ISession SessionOf(NpgsqlConnection connection, NpgsqlTransaction transaction) =>
         GoodbPostgres.CreateSession(connection, transaction, OutboxDatabase.ValuesOf(North));
 

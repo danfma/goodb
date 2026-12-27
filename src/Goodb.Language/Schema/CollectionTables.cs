@@ -3,12 +3,13 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Records;
 
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
 /// The table of a collection with a table of its own (048), as an entity that no file declares: the columns of the key of
-/// the owner, the key or the position, and the value or the members of the <c>struct</c>. What reads and creates the
+/// the owner, the key or the position, and the value or the members of the <c>record</c>. What reads and creates the
 /// tables of entities reads and creates it too.
 /// </summary>
 internal static class CollectionTables
@@ -33,7 +34,7 @@ internal static class CollectionTables
     public static string BindingOf(EntityModel items) => NameOf(items) + "TableBinding";
 
     /// <summary>
-    /// The members of the table that hold an item of a <c>struct</c>: the key of the table is its owner and what orders
+    /// The members of the table that hold an item of a <c>record</c>: the key of the table is its owner and what orders
     /// the items.
     /// </summary>
     public static IEnumerable<PropertyModel> ItemMembers(EntityModel items)
@@ -49,7 +50,7 @@ internal static class CollectionTables
 
     /// <summary>
     /// The name that two members of the table would have, or null. The reference to the owner is named after it, so it
-    /// can meet the key, the position, the value or a member of the <c>struct</c>.
+    /// can meet the key, the position, the value or a member of the <c>record</c>.
     /// </summary>
     public static string? RepeatedMember(EntityModel owner, TableCollectionModel collection)
     {
@@ -68,10 +69,10 @@ internal static class CollectionTables
     /// so that it is read as a collection of entities is.
     /// </summary>
     /// <param name="owner">The entity as it is declared.</param>
-    /// <param name="recordOf">The C# record of a <c>struct</c>, with its namespace.</param>
+    /// <param name="recordOf">The C# record of a <c>record</c>, with its namespace.</param>
     public static EntityModel Readable(
         EntityModel owner,
-        System.Func<StructModel, string?> recordOf
+        System.Func<RecordModel, string?> recordOf
     ) =>
         owner.IsTemplate || owner.Collections.Count == 0
             ? owner
@@ -103,7 +104,7 @@ internal static class CollectionTables
         List<PropertyModel> properties =
         [
             .. Ordering(collection),
-            .. collection.Struct?.Members ?? [ValueMember(collection)],
+            .. collection.Record?.Members ?? [ValueMember(collection)],
         ];
 
         var key = new ConstraintModel(
@@ -129,21 +130,21 @@ internal static class CollectionTables
             ModuleSchema = owner.ModuleSchema,
             CollectionOwner = owner.Name,
             OwnerPolicies = owner.Policies,
-            Struct = collection.Struct?.Name,
+            Record = collection.Record?.Name,
         };
     }
 
     private static ReferenceModel ReferenceTo(
         EntityModel owner,
         TableCollectionModel collection,
-        System.Func<StructModel, string?> recordOf
+        System.Func<RecordModel, string?> recordOf
     )
     {
         var items = Of(owner, collection);
 
         var table = items with
         {
-            ItemRecord = collection.Struct is { } element ? recordOf(element) : null,
+            ItemRecord = collection.Record is { } element ? recordOf(element) : null,
         };
 
         return new ReferenceModel(

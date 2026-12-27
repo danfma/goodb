@@ -218,3 +218,23 @@ query untitled(key: String) {
   order by b.id
   select b
 }
+
+# Feature 055 meets 052: a member that may be missing, missing or given in each item, beside 'null'.
+record ListedTyped {
+  id: Int;
+  email: Email?;
+  legacy: Uuid?;
+  nickname: String?;
+  membership: Membership?;
+}
+
+mutation add_typed_list(items: List<ListedTyped>) {
+  insert Typed t from row in items {
+    t.id = row.id
+    t.email = row.email
+    t.address = null
+    t.legacy = row.legacy
+    t.nickname = row.nickname
+    t.membership = row.membership
+  }
+}

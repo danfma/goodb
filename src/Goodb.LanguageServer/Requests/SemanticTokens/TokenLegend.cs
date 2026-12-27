@@ -41,7 +41,7 @@ internal static class TokenLegend
             NameKind.Entity
             or NameKind.Trait
             or NameKind.Scalar
-            or NameKind.Struct
+            or NameKind.Record
             or NameKind.Alias
             or NameKind.RecordType => Of("type"),
             NameKind.ValueType => Of("type", DefaultLibrary),

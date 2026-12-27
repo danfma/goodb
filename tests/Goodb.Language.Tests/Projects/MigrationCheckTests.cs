@@ -91,6 +91,19 @@ public sealed class MigrationCheckTests
         await Assert.That(Said([first, first, Lock(("first", Create))])).IsEqualTo(string.Empty);
     }
 
+    // Read as a record, so that nothing follows from the word but that it is named (055).
+    [Test]
+    public async Task A_struct_of_a_migration_is_refused_and_nothing_else_is_said()
+    {
+        const string Written =
+            "create module app;\n\ncreate entity A {\n  id: Uuid @primary;\n"
+            + "  items: List<record { name: String; }>(table: \"items\");\n}\n";
+
+        var said = Said([Migration("0001_first", Written), Lock(("first", Written))]);
+
+        await Assert.That(said).IsEqualTo("ORM440");
+    }
+
     [Test]
     public async Task A_check_that_is_given_up_answers_nothing()
     {

@@ -25,8 +25,8 @@ internal static class SchemaValidator
     /// <param name="isEntity">
     /// Whether a name, as the file writes it, is that of an entity of the project; without it, of one that is at hand.
     /// </param>
-    /// <param name="isStruct">
-    /// Whether a name, as the file writes it, is that of a <c>struct</c> of the project; without it, none is known.
+    /// <param name="isRecord">
+    /// Whether a name, as the file writes it, is that of a <c>record</c> of the project; without it, none is known.
     /// </param>
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
@@ -35,7 +35,7 @@ internal static class SchemaValidator
         IReadOnlyList<string> traits,
         IReadOnlyList<SessionValueModel> sessions,
         System.Func<string, bool>? isEntity = null,
-        System.Func<string, bool>? isStruct = null
+        System.Func<string, bool>? isRecord = null
     )
     {
         List<EntityModel> reachable = [.. entities, .. reached];
@@ -80,7 +80,7 @@ internal static class SchemaValidator
             CollectionTableRules.Problems(
                 entities,
                 isEntity ?? (name => reachable.Any(x => x.Name == name)),
-                isStruct ?? (_ => false)
+                isRecord ?? (_ => false)
             )
         );
 

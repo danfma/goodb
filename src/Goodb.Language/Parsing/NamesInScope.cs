@@ -9,6 +9,9 @@ internal enum NameOrigin
     Row,
     Let,
     Lambda,
+
+    /// <summary>The item that each row of an insert from a list is of (055), whose entity is its <c>record</c>.</summary>
+    Item,
 }
 
 /// <summary>A name that is in scope.</summary>

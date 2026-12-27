@@ -22,3 +22,18 @@ mutation add_stall(id: Int, name: String) {
     s.name = name
   }
 }
+
+# Rows of a list (055): a policy holds each of them.
+record NewStall {
+  id: Int;
+  name: String;
+  branch: String;
+}
+
+mutation add_stalls(stalls: List<NewStall>) {
+  insert Stall s from row in stalls { s.id = row.id s.name = row.name }
+}
+
+mutation add_stalls_of(stalls: List<NewStall>) {
+  insert Stall s from row in stalls { s.id = row.id s.branch = row.branch s.name = row.name }
+}

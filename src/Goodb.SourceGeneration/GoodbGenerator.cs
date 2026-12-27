@@ -178,7 +178,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Combine(projectNames)
             .Select(static (pair, _) => new NamedFile(pair.Left, pair.Right.Of(pair.Left.Path)));
 
-        // 049: what a file takes of the declarations of others. A file is read again only when what it takes changes.
+        // 049: what a file takes of the declarations of others, and the records (055), which serve every file of their
+        // module. A file is read again only when what it takes changes.
         // It hangs from the files alone, and not from their names, so that the graph stays shallow: a driver that tracks
         // its steps walks every path of it.
         var declarations = declaredNames
@@ -191,13 +192,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Combine(declarations)
             .Select(
                 static (pair, _) =>
-                    (
-                        Named: pair.Left,
+                {
+                    var named = pair.Left with { Names = pair.Right.NamesOf(pair.Left.Names) };
+
+                    return (
+                        Named: named,
                         Imports: pair.Right.ImportsOf(
-                            FileDeclarations.Read(pair.Left.File.Path, pair.Left.File.Text),
-                            pair.Left.Names.Module
+                            FileDeclarations.Read(named.File.Path, named.File.Text),
+                            named.Names.Module
                         )
-                    )
+                    );
+                }
             )
             .Combine(config.Select(static (x, _) => x.Naming))
             .Select(
@@ -311,16 +316,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         new ClashingName(kind, declared, schema.FilePath, isSameType)
                     );
 
-                foreach (var item in schema.Structs)
+                foreach (var item in schema.Records)
                 {
-                    if (IsClashing(ClashKind.Struct, item.Name, isSameType: true))
+                    if (IsClashing(ClashKind.Record, item.Name, isSameType: true))
                     {
                         continue;
                     }
 
                     productionContext.AddSource(
-                        SourceFile.Struct(@namespace, item.Name, schema.FilePath).HintName(shared),
-                        StructRecordEmitter.Emit(@namespace, item, generatorConfig.Accessibility)
+                        SourceFile.Record(@namespace, item.Name, schema.FilePath).HintName(shared),
+                        RecordEmitter.Emit(@namespace, item, generatorConfig.Accessibility)
                     );
                 }
 
@@ -718,7 +723,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
                 )
                 .Concat(
-                    file.Structs.Select(x => SourceFile.Struct(@namespace, x.Name, file.FilePath))
+                    file.Records.Select(x => SourceFile.Record(@namespace, x.Name, file.FilePath))
                 );
         });
 

@@ -2192,6 +2192,7 @@ internal static class SqlBlocks
         "scalar",
         "trait",
         "struct",
+        "record",
         "group",
         "query",
         "mutation",

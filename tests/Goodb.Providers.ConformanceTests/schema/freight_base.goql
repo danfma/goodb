@@ -1,7 +1,7 @@
 # Features 048 and 049: an abstract entity whose collections have tables, extended by an entity of another module.
 module freight_base;
 
-struct Mark {
+record Mark {
   colour: String;
 }
 

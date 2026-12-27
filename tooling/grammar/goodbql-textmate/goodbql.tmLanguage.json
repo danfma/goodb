@@ -366,8 +366,8 @@
       ]
     },
     "entity": {
-      "comment": "'entity', 'trait' and 'struct' with their name; elsewhere they are names.",
-      "begin": "\\b(entity|trait|struct)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\bextending\\b|(?:\\{|\\(|//|#|/\\*|$)))",
+      "comment": "'entity', 'trait' and 'record' with their name; elsewhere they are names.",
+      "begin": "\\b(entity|trait|record)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\bextending\\b|(?:\\{|\\(|//|#|/\\*|$)))",
       "end": "(?<=\\})",
       "patterns": [
         {
@@ -726,7 +726,7 @@
           }
         },
         {
-          "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.))?",
+          "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.|\\s*\\{))?",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"

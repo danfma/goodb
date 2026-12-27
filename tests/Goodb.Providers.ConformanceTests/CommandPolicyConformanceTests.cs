@@ -50,6 +50,19 @@ public sealed class CommandPolicyConformanceTests
             async x => await LockedAsync(x, x.PurgeLockedFiledNotes())
         ),
         ["insert"] = ([Insert, Select], async x => (await x.PurgeAdd(2, North, "new")).Id == 2),
+        ["insert from a list"] = (
+            [Insert],
+            async x => await x.PurgeAddAll([new NewNote(2, North, "new")]) == 1
+        ),
+        ["insert from a list returning"] = (
+            [Insert, Select],
+            async x =>
+                await x.PurgeAddAllReturning([new NewNote(2, North, "new")]).SingleAsync() == 2
+        ),
+        ["insert from a list on conflict update"] = (
+            [Insert, Select, Update],
+            async x => await x.PurgeSaveAll([new NewNote(101, North, "saved")]) == 1
+        ),
         ["insert on conflict ignore"] = (
             [Insert, Select],
             async x => await x.PurgeAddOrIgnore(2, North) is not null

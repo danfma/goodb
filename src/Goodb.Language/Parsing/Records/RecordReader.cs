@@ -6,22 +6,22 @@ using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Parsing.Types;
+namespace Goodb.SourceGeneration.Parsing.Records;
 
 /// <summary>
-/// The rules of a <c>struct</c> (048): what it declares, and where its name can stand. A <c>struct</c> says the members
-/// of the items of a collection with a table, and nothing else.
+/// The rules of a <c>record</c> (048, 055): what it declares, and where its name can stand in a schema.
 /// </summary>
-internal sealed class StructDeclaration(TokenStream tokens)
+internal sealed class RecordReader(TokenStream tokens)
 {
-    // SQLite joins at most 64 tables, and a write joins one list for each member, and one for the key of a 'Map'.
+    // SQLite joins at most 64 tables, and a write of a collection joins one list for each member, and one for the key
+    // of a 'Map'.
     private const int MostMembers = 63;
 
     /// <summary>
-    /// The <c>struct</c> of the members that were read, without those that one cannot declare, each of which is
+    /// The <c>record</c> of the members that were read, without those that one cannot declare, each of which is
     /// reported.
     /// </summary>
-    public StructModel Declare(string name, LocationInfo location, EntityMembers members)
+    public RecordModel Declare(string name, LocationInfo location, EntityMembers members)
     {
         var values = new List<PropertyModel>();
 
@@ -43,14 +43,6 @@ internal sealed class StructDeclaration(TokenStream tokens)
             }
         }
 
-        foreach (var reference in members.References)
-        {
-            Invalid(
-                reference.NameLocation ?? location,
-                $"'{reference.Name}' of '{name}' is no value; a struct has values only"
-            );
-        }
-
         // '@index' and '@unique(where:)' after a member (063).
         foreach (var index in members.Indexes)
         {
@@ -64,7 +56,7 @@ internal sealed class StructDeclaration(TokenStream tokens)
         {
             Invalid(
                 collection.NameLocation,
-                $"'{collection.Name}' of '{name}' is a collection; a struct has values only"
+                $"'{collection.Name}' of '{name}' is a collection; a record has values only"
             );
         }
 
@@ -78,45 +70,53 @@ internal sealed class StructDeclaration(TokenStream tokens)
             Invalid(location, $"'{name}' declares no member");
         }
 
-        if (values.Count > MostMembers)
+        return new RecordModel(name, new EquatableArray<PropertyModel>([.. values]), location)
         {
-            Invalid(location, $"'{name}' has more than {MostMembers} members");
-        }
-
-        return new StructModel(name, new EquatableArray<PropertyModel>([.. values]), location);
+            References = new EquatableArray<ReferenceModel>([.. members.References]),
+        };
     }
 
-    /// <summary>Reports the annotations in front of a <c>struct</c>, or after its name: it takes none.</summary>
+    /// <summary>Reports the annotations in front of a <c>record</c>, or after its name: it takes none.</summary>
     public void RefuseAnnotations(string name, IReadOnlyList<Annotation> annotations)
     {
         foreach (var annotation in annotations)
         {
             Invalid(
                 annotation.Location,
-                $"'{name}' is a struct, which takes no annotation of its own"
+                $"'{name}' is a record, which takes no annotation of its own"
             );
         }
     }
 
     /// <summary>
-    /// Gives each collection whose element is a <c>struct</c> the members of it, and refuses the uses of one that
-    /// nothing can hold. A collection that is refused is left out, as a member that names a <c>struct</c> is.
+    /// Gives each collection whose element is a <c>record</c> the members of it, and refuses the uses of one that
+    /// nothing can hold. A collection that is refused is left out, as a member that names a <c>record</c> is.
     /// </summary>
-    public void Attach(List<EntityModel> entities, IReadOnlyList<StructModel> structs)
+    /// <param name="entities">The entities of the file.</param>
+    /// <param name="records">The records of the file.</param>
+    /// <param name="ofTheModule">The records of the other files of the module (055).</param>
+    public void Attach(
+        List<EntityModel> entities,
+        IReadOnlyList<RecordModel> records,
+        IReadOnlyList<RecordModel> ofTheModule
+    )
     {
-        if (structs.Count == 0)
+        if (records.Count + ofTheModule.Count == 0)
         {
             return;
         }
 
-        var declared = structs.GroupBy(x => x.Name).ToDictionary(x => x.Key, x => x.First());
+        var declared = records
+            .Concat(ofTheModule.Where(x => records.All(y => y.Name != x.Name)))
+            .GroupBy(x => x.Name)
+            .ToDictionary(x => x.Key, x => x.First());
 
-        foreach (var again in structs.Where(x => declared[x.Name] != x))
+        foreach (var again in records.Where(x => declared[x.Name] != x))
         {
             Invalid(again.Location, $"'{again.Name}' is declared more than once");
         }
 
-        foreach (var taken in structs.Where(x => entities.Any(e => e.Name == x.Name)))
+        foreach (var taken in records.Where(x => entities.Any(e => e.Name == x.Name)))
         {
             Invalid(taken.Location, $"'{taken.Name}' is the name of an entity too");
         }
@@ -127,14 +127,14 @@ internal sealed class StructDeclaration(TokenStream tokens)
         }
     }
 
-    private EntityModel Attached(EntityModel entity, Dictionary<string, StructModel> structs)
+    private EntityModel Attached(EntityModel entity, Dictionary<string, RecordModel> records)
     {
-        var references = entity.References.Where(x => !IsMisused(x, structs)).ToList();
+        var references = entity.References.Where(x => !IsMisused(x, records)).ToList();
 
-        // One that is inherited from another file has the struct of that file, whatever this one declares.
+        // One that is inherited from another file has the record of that file, whatever this one declares.
         var collections = entity
             .Collections.Select(x =>
-                x.Struct is null && structs.TryGetValue(x.Element, out var element)
+                x.Record is null && records.TryGetValue(x.Element, out var element)
                     ? Holding(entity.Name, x, element)
                     : x
             )
@@ -148,38 +148,38 @@ internal sealed class StructDeclaration(TokenStream tokens)
         };
     }
 
-    private bool IsMisused(ReferenceModel reference, Dictionary<string, StructModel> structs)
+    private bool IsMisused(ReferenceModel reference, Dictionary<string, RecordModel> records)
     {
-        if (!structs.ContainsKey(reference.TargetEntity))
+        if (!records.ContainsKey(reference.TargetEntity))
         {
             return false;
         }
 
         Misused(
             reference.TargetLocation,
-            $"'{reference.TargetEntity}' is a struct, which only a collection with 'table:' holds"
+            $"'{reference.TargetEntity}' is a record, which only a collection with 'table:' holds"
         );
 
         return true;
     }
 
     /// <summary>
-    /// The collection with the <c>struct</c> of its elements, or null after reporting why it cannot hold it.
+    /// The collection with the <c>record</c> of its elements, or null after reporting why it cannot hold it.
     /// </summary>
     /// <param name="owner">The name of the entity that declares the collection.</param>
     /// <param name="collection">The collection.</param>
-    /// <param name="element">The <c>struct</c> of its elements.</param>
+    /// <param name="element">The <c>record</c> of its elements.</param>
     public TableCollectionModel? Holding(
         string owner,
         TableCollectionModel collection,
-        StructModel element
+        RecordModel element
     )
     {
         if (collection.Kind == ReferenceKind.Set)
         {
             Misused(
                 collection.ElementLocation,
-                $"'{collection.Name}' is a Set of a struct, whose every member would have to be in its key; declare a List"
+                $"'{collection.Name}' is a Set of a record, whose every member would have to be in its key; declare a List"
             );
 
             return null;
@@ -194,7 +194,24 @@ internal sealed class StructDeclaration(TokenStream tokens)
             );
         }
 
-        var held = collection with { Struct = element };
+        if (element.References.Count > 0)
+        {
+            Misused(
+                collection.ElementLocation,
+                $"'{element.Name}' holds a reference, which a collection with 'table:' does not store yet"
+            );
+
+            return null;
+        }
+
+        if (element.Members.Count > MostMembers)
+        {
+            Invalid(element.Location, $"'{element.Name}' has more than {MostMembers} members");
+
+            return null;
+        }
+
+        var held = collection with { Record = element };
 
         // The columns beside those of the members are named as members are.
         string[] taken =
@@ -217,11 +234,11 @@ internal sealed class StructDeclaration(TokenStream tokens)
             : held;
     }
 
-    // What one value of a struct cannot be.
+    // What one value of a record cannot be.
     private static string? Refused(PropertyModel property) =>
         property switch
         {
-            { IsValueCollection: true } => "is a collection; a struct has values only",
+            { IsValueCollection: true } => "is a collection; a record has values only",
             { IsGenerated: true } => "cannot be '@generated': nothing fills an item",
             { IsConcurrency: true } => "cannot be '@concurrency': an item has no version",
             { Default: not null } => "cannot have a '@default': an item is written whole",
@@ -233,8 +250,8 @@ internal sealed class StructDeclaration(TokenStream tokens)
         };
 
     private void Invalid(LocationInfo location, string said) =>
-        tokens.Report(DiagnosticDescriptors.InvalidStruct, location, said);
+        tokens.Report(DiagnosticDescriptors.InvalidRecord, location, said);
 
     private void Misused(LocationInfo location, string said) =>
-        tokens.Report(DiagnosticDescriptors.MisusedStruct, location, said);
+        tokens.Report(DiagnosticDescriptors.MisusedRecord, location, said);
 }

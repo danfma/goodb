@@ -604,3 +604,44 @@ mutation add_receipt(parcel: ParcelId) { insert Receipt r { r.parcel = parcel } 
 query receipts_of(parcel: ParcelId) { from r in Receipt where r.parcel == parcel order by r.id select r }
 
 mutation drop_receipt(id: ReceiptId) { delete Receipt r where r.id == id }
+
+# Records as parameters, and an insert from a list of them (055): one array for each member on PostgreSQL, one JSON
+# parameter on SQLite, both bound without reflection or boxing.
+record NewCrate {
+  id: Int;
+  label: String;
+  weight: Decimal?;
+  packed: DateTime?;
+}
+
+entity Crate {
+  id: Int @primary;
+  label: String;
+  weight: Decimal?;
+  packed: DateTime?;
+}
+
+mutation add_crates(crates: List<NewCrate>) {
+  insert Crate c from row in crates {
+    c.id = row.id
+    c.label = row.label
+    c.weight = row.weight
+    c.packed = row.packed
+  }
+}
+
+mutation add_crates_returning(crates: List<NewCrate>) {
+  insert Crate c from row in crates { c.id = row.id c.label = row.label }
+  returning c.id
+}
+
+mutation add_crate(crate: NewCrate) {
+  insert Crate c { c.id = crate.id c.label = crate.label c.weight = crate.weight }
+}
+
+query crates_from(first: Int) {
+  from c in Crate
+  where c.id >= first && c.id < first + 10
+  order by c.id
+  select c
+}

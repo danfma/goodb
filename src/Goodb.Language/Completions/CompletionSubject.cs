@@ -51,10 +51,17 @@ internal sealed class CompletionSubject(
                 .Select(x => x.Name),
         ];
 
-    /// <summary>Whether the file declares a <c>struct</c> of the name (048), which its collections alone take.</summary>
-    public bool IsStruct(string name) =>
+    /// <summary>Whether the file declares a <c>record</c> of the name, which a member of another record is typed beside (055).</summary>
+    public bool IsRecordOfFile(string name) =>
         Files.Any(x =>
-            x.FilePath == Path && x.Named.Any(n => n.Kind == DeclaredName.Struct && n.Name == name)
+            x.FilePath == Path && x.Named.Any(n => n.Kind == DeclaredName.Record && n.Name == name)
+        );
+
+    /// <summary>Whether a file of the module declares a <c>record</c> of the name.</summary>
+    public bool IsRecordOfModule(string name) =>
+        files.Any(x =>
+            x.ModuleName == module
+            && x.Named.Any(n => n.Kind == DeclaredName.Record && n.Name == name)
         );
 
     /// <summary>The scalars of the module that a unit may type a parameter by (045).</summary>

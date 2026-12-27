@@ -171,7 +171,7 @@ internal sealed class TableCollectionTranslator(
             return null;
         }
 
-        if (table.IsOfStruct && table.Items.Any(x => !x.Stored.Value.IsComparable))
+        if (table.IsOfRecord && table.Items.Any(x => !x.Stored.Value.IsComparable))
         {
             scope.Invalid(
                 assignment.Location,
@@ -181,7 +181,7 @@ internal sealed class TableCollectionTranslator(
             return null;
         }
 
-        if (table.IsOfStruct)
+        if (table.IsOfRecord)
         {
             return [DeleteEqual(table, source)];
         }
@@ -192,7 +192,7 @@ internal sealed class TableCollectionTranslator(
         return [Delete(table, table.Items[0], input, list, negated: false)];
     }
 
-    // An item of a struct is equal when all of its members are.
+    // An item of a record is equal when all of its members are.
     private static CollectionStatement DeleteEqual(ItemTable table, SqlInput source) =>
         new(
             new DeleteItemsStatement(
@@ -228,7 +228,7 @@ internal sealed class TableCollectionTranslator(
 
         var boundKey = operands.Single(key, type.Key!);
 
-        var boundValue = table.IsOfStruct
+        var boundValue = table.IsOfRecord
             ? ItemParameter(table, type, operands, assignment.Value)
             : operands.Single(assignment.Value, type.Element);
 
@@ -251,7 +251,7 @@ internal sealed class TableCollectionTranslator(
         ];
     }
 
-    // The one item of a struct that a parameter holds, which no literal and no binding can be.
+    // The one item of a record that a parameter holds, which no literal and no binding can be.
     private ParameterInput? ItemParameter(
         ItemTable table,
         ValueCollectionType type,
@@ -279,7 +279,7 @@ internal sealed class TableCollectionTranslator(
         return null;
     }
 
-    // A struct may be written with its module and be the same one, or have the same name and be another, so it is the
+    // A record may be written with its module and be the same one, or have the same name and be another, so it is the
     // record that says which it is.
     private static bool IsOfThisTable(
         ItemTable table,
@@ -288,7 +288,7 @@ internal sealed class TableCollectionTranslator(
     ) =>
         table.Record is not { } record
             ? operands.IsOfThisCollection(parameter)
-            : parameter.Struct is { } written
+            : parameter.Record is { } written
                 && operands.IsOfThisCollection(
                     parameter with
                     {
@@ -326,7 +326,7 @@ internal sealed class TableCollectionTranslator(
             return OfParameter(parameter);
         }
 
-        var single = table.IsOfStruct
+        var single = table.IsOfRecord
             ? ItemParameter(table, type, operands, value)
             : operands.Single(value, type.Element);
 
@@ -501,7 +501,7 @@ internal sealed class TableCollectionTranslator(
                 ? ColumnOf(property, property: null)
                 : null;
 
-        IReadOnlyList<ItemColumn> items = model.Struct is null
+        IReadOnlyList<ItemColumn> items = model.Record is null
             ? [Column(CollectionTables.Value)!]
             :
             [
@@ -518,7 +518,7 @@ internal sealed class TableCollectionTranslator(
                 : null,
             collection.Kind == ReferenceKind.List ? Column(CollectionTables.Position) : null,
             items,
-            model.Struct ?? items[0].Stored.Value.Name
+            model.Record ?? items[0].Stored.Value.Name
         )
         {
             // As a parameter of the record is typed.
@@ -564,6 +564,6 @@ internal sealed class TableCollectionTranslator(
     {
         public string? Record { get; init; }
 
-        public bool IsOfStruct => Record is not null;
+        public bool IsOfRecord => Record is not null;
     }
 }

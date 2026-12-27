@@ -93,7 +93,7 @@
   "alias"
   "trait"
   ; 048: the members of the items of a collection
-  "struct"
+  "record"
   ; 042: a function of the database
   "function"
   ; 041: what a session holds
@@ -195,7 +195,7 @@
 (into_clause (qualified_identifier (identifier) @type))
 (alias_definition name: (identifier) @type)
 (trait_definition name: (identifier) @type)
-(struct_definition name: (identifier) @type)
+(record_definition name: (identifier) @type)
 
 ; Unit names: each becomes a method
 (query_definition "query" . (identifier) @function)

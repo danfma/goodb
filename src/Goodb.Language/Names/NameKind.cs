@@ -11,8 +11,8 @@ internal enum NameKind
     Trait,
     Scalar,
 
-    /// <summary>A <c>struct</c>, which says the members of the items of a collection (048).</summary>
-    Struct,
+    /// <summary>A <c>record</c>, which says the members of the items of a collection (048).</summary>
+    Record,
     Alias,
     ValueType,
     CollectionType,

@@ -257,22 +257,22 @@ where it is, since it belongs to its own member.
 ## Collections With A Table Of Their Own
 
 A migration writes [such a collection](goodbql-schema.md#collections-with-a-table-of-their-own) as the schema does, with the
-`struct` of its items written where it stands:
+`record` of its items written where it stands:
 
 ```goml
 alter entity Customer {
-  add addresses: List<struct { street: String; zip: String?; }>(table: "customer_addresses");
+  add addresses: List<record { street: String; zip: String?; }>(table: "customer_addresses");
 }
 ```
 
-- `create` writes `add` for a new one and `alter` for one whose options or `struct` changed; the rows stay. A column that
+- `create` writes `add` for a new one and `alter` for one whose options or `record` changed; the rows stay. A column that
   `owner`, `key`, `index` or `value` names anew is renamed, and so is one that is named after a renamed owner.
-- **What destroys rows is left to you.** For a collection or a member of a `struct` that left the schema, `create` writes a
+- **What destroys rows is left to you.** For a collection or a member of a `record` that left the schema, `create` writes a
   `todo;` with what to write. `drop titles;` drops the table, and `apply` runs it only with `--allow-destructive`. There is no
   `keep` for a collection.
-- A change that the rows cannot follow (another kind, a narrower type, values to `struct`, a required member of a `struct`)
+- A change that the rows cannot follow (another kind, a narrower type, values to `record`, a required member of a `record`)
   is a `todo;` too: write it with `declare`, or move the rows with `sql`.
-- **A renamed member of a `struct`** is one that leaves and one that is new. Keep its column with `@column`: when nothing
+- **A renamed member of a `record`** is one that leaves and one that is new. Keep its column with `@column`: when nothing
   else changed, `create` leaves a `todo;` with the `declare` that keeps the values. A `@check` that names the member counts
   as a change, and the `todo;` then says what the `declare` has to be about. To rename the column too, the `run` of the
   `declare` renames it and, on PostgreSQL, each constraint that is named after it (`ALTER TABLE … RENAME CONSTRAINT`).

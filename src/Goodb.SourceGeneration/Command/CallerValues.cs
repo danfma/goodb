@@ -143,6 +143,12 @@ internal sealed class CallerValues
 
         var written = value is SharedPartValue shared ? shared.Value : value;
 
-        return written is ParamValue parameter ? parameter.Index : null;
+        return written switch
+        {
+            ParamValue parameter => parameter.Index,
+            // A member of a record of the caller (055) is written as an expression, and is a parameter like any other.
+            ComputedValue { Expr: ParamExpr parameter } => parameter.Index,
+            _ => null,
+        };
     }
 }

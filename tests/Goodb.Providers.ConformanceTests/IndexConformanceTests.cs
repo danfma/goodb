@@ -72,6 +72,55 @@ public sealed class IndexConformanceTests
         await Assert.That(second).IsNull();
     }
 
+    // Feature 055: an item meets the rows that are there and those of the items before it.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_list_leaves_out_each_item_that_conflicts_on_any_unique_key(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.KeepTicket(1, "hall", "gala", "A");
+
+        var written = await session.KeepTickets([
+            new(1, "yard", "fair", "B"),
+            new(2, "hall", "gala", "C"),
+            new(3, "park", "show", "A"),
+            new(4, "park", "show", "D"),
+            new(5, "park", "show", "E"),
+            new(6, "pier", "ball", "D"),
+        ]);
+
+        await Assert.That(written).IsEqualTo(1);
+        await Assert.That((await session.Ticket(4).SingleAsync()).Code).IsEqualTo("D");
+        await Assert.That((await session.Ticket(1).SingleAsync()).Venue).IsEqualTo("hall");
+        await Assert.That(await session.Ticket(5).AnyAsync()).IsFalse();
+        await Assert.That(await session.Ticket(6).AnyAsync()).IsFalse();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_list_updates_the_rows_of_a_partial_unique_index(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.KeepTicket(1, "hall", "gala", "A");
+        await session.KeepTicket(2, "yard", "fair", "B");
+        await session.DeleteTicket(2, 100);
+
+        var written = await session.ReopenNames([
+            new(7, "hall", "gala", "C"),
+            new(8, "yard", "fair", "D"),
+        ]);
+
+        await Assert.That(written).IsEqualTo(2);
+        await Assert.That((await session.Ticket(1).SingleAsync()).OpenedOn).IsEqualTo(7);
+        await Assert.That((await session.Ticket(2).SingleAsync()).OpenedOn).IsEqualTo(2);
+        await Assert.That((await session.Ticket(8).SingleAsync()).OpenedOn).IsEqualTo(8);
+        await Assert.That(await session.Ticket(7).AnyAsync()).IsFalse();
+    }
+
     [Test]
     public async Task PostgreSql_has_every_index_of_the_schema()
     {

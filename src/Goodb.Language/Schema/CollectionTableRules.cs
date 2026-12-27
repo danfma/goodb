@@ -15,27 +15,27 @@ internal static class CollectionTableRules
     public static IEnumerable<DiagnosticInfo> Problems(
         IReadOnlyList<EntityModel> entities,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isStruct
+        System.Func<string, bool> isRecord
     ) =>
         // One that a trait or an abstract entity declares is in every entity that extends it, and is reported once.
         entities
             .SelectMany(x => x.Collections, (owner, collection) => (Owner: owner, collection))
-            .SelectMany(x => ProblemsOf(x.Owner, x.collection, isEntity, isStruct))
+            .SelectMany(x => ProblemsOf(x.Owner, x.collection, isEntity, isRecord))
             .Distinct();
 
     private static IEnumerable<DiagnosticInfo> ProblemsOf(
         EntityModel owner,
         TableCollectionModel collection,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isStruct
+        System.Func<string, bool> isRecord
     )
     {
         if (
-            collection.Struct is null
+            collection.Record is null
             && !ValueCollectionType.ElementTypes.Contains(collection.Element)
         )
         {
-            yield return NoElement(collection, isEntity, isStruct);
+            yield return NoElement(collection, isEntity, isRecord);
         }
 
         if (owner.IsTemplate)
@@ -100,12 +100,12 @@ internal static class CollectionTableRules
         }
     }
 
-    // Why what is no value type and no struct of the file cannot be an element. An entity of the name is meant before a
-    // struct of another file, as the module of the writer is where a name is looked for first.
+    // Why what is no value type and no record of the file cannot be an element. An entity of the name is meant before a
+    // record of another file, as the module of the writer is where a name is looked for first.
     private static DiagnosticInfo NoElement(
         TableCollectionModel collection,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isStruct
+        System.Func<string, bool> isRecord
     )
     {
         if (isEntity(collection.Element))
@@ -117,12 +117,12 @@ internal static class CollectionTableRules
             );
         }
 
-        // The struct of the file is already on the collection, so one that is found by its name is of another file.
-        return isStruct(collection.Element)
+        // A record of the module is already on the collection, so one that is found by its name is of another.
+        return isRecord(collection.Element)
             ? Refused(
-                DiagnosticDescriptors.MisusedStruct,
+                DiagnosticDescriptors.MisusedRecord,
                 collection.ElementLocation,
-                $"'{collection.Element}' is a struct of another file; a collection holds those of its own"
+                $"'{collection.Element}' is a record of another module; a collection holds those of its own"
             )
             : Refused(
                 DiagnosticDescriptors.UndefinedLinkTarget,

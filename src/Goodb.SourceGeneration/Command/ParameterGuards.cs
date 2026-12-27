@@ -24,6 +24,7 @@ internal static class ParameterGuards
             System.StringComparer.Ordinal
         );
 
+        EmitRecordNullGuards(w, mutation);
         EmitKeyPartGuards(w, mutation);
 
         var items = new CollectionItemLocals(w);
@@ -139,17 +140,55 @@ internal static class ParameterGuards
     // The values of a key are bound one by one, each with the type of its column.
     private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)
     {
+        var records = new HashSet<string>(
+            mutation
+                .Terminal.Command.Parameters.Where(x => x.Record is not null)
+                .Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
+
         var parts = mutation
             .Bindings.Select(x => x.Step)
             .Append(mutation.Terminal)
             .SelectMany(x => x.Binds)
             .Where(x => x.Input is ParameterInput { Part: not null })
-            .Select(x => (Type: x.Type.Name, Parameter: (ParameterInput)x.Input))
+            .Select(x => (x.Type, Parameter: (ParameterInput)x.Input))
             .Distinct();
 
         foreach (var part in parts)
         {
-            EmitKeyPartGuard(w, part.Type, part.Parameter);
+            if (!records.Contains(part.Parameter.Name))
+            {
+                EmitKeyPartGuard(w, part.Type.Name, part.Parameter);
+
+                continue;
+            }
+
+            var guard = ListInsertEmitter.GuardOfMember(
+                part.Type,
+                BoundExpression.Parameter(part.Parameter),
+                part.Parameter.Converted
+            );
+
+            if (guard is not null)
+            {
+                w.Line(guard);
+            }
+        }
+    }
+
+    // A record is there, so that what is read of it is.
+    internal static void EmitRecordNullGuards(SourceWriter w, PlannedMutation mutation)
+    {
+        foreach (var parameter in mutation.Terminal.Command.Parameters)
+        {
+            // One that may be missing is read by nothing, and 'null' is taken for it.
+            if (parameter is { Record: not null, IsList: false, MayBeMissing: false })
+            {
+                w.Line(
+                    $"global::System.ArgumentNullException.ThrowIfNull({MethodScope.Identifier(parameter.Name)});"
+                );
+            }
         }
     }
 

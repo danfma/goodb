@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Records;
 
 namespace Goodb.SourceGeneration.Parsing.Collections;
 
@@ -33,26 +34,10 @@ internal sealed record CollectionTableNames(
     LocationInfo Location
 );
 
-/// <summary>The members of an item of a collection that is more than one value (048 FR-009).</summary>
-/// <param name="Name">The name of the <c>struct</c>.</param>
-/// <param name="Members">Its value members, in source order.</param>
-/// <param name="Location">Where it is named.</param>
-internal sealed record StructModel(
-    string Name,
-    EquatableArray<PropertyModel> Members,
-    LocationInfo Location
-)
-{
-    /// <summary>
-    /// The module that declares it: an entity of another module has it where it extends an abstract entity (049).
-    /// </summary>
-    public string Module { get; init; } = string.Empty;
-}
-
-/// <summary>A collection of values, or of a <c>struct</c>, with a table of its own (048).</summary>
+/// <summary>A collection of values, or of a <c>record</c>, with a table of its own (048).</summary>
 /// <param name="Name">The name of the member.</param>
 /// <param name="Kind">Which collection.</param>
-/// <param name="Element">The value type of the elements, or the name of their <c>struct</c>.</param>
+/// <param name="Element">The value type of the elements, or the name of their <c>record</c>.</param>
 /// <param name="KeyType">The value type of the keys of a <c>Map</c>; null for the other kinds.</param>
 /// <param name="Table">The names in the database.</param>
 /// <param name="NameLocation">Where the member is named.</param>
@@ -67,8 +52,8 @@ internal sealed record TableCollectionModel(
     LocationInfo ElementLocation
 )
 {
-    /// <summary>The <c>struct</c> of the elements, or null where they are values.</summary>
-    public StructModel? Struct { get; init; }
+    /// <summary>The <c>record</c> of the elements, or null where they are values.</summary>
+    public RecordModel? Record { get; init; }
 
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }

@@ -33,7 +33,7 @@ internal static class KeyParameters
                 continue;
             }
 
-            if (StructTyped(parameter, module, entities) is { } held)
+            if (RecordTyped(parameter, module, entities) is { } held)
             {
                 typed.Add(held);
                 continue;
@@ -98,15 +98,15 @@ internal static class KeyParameters
         );
     }
 
-    // A struct, or a collection of one, as the record of the struct.
-    private static QueryParameter? StructTyped(
+    // A record, or a collection of one, as the C# record of it.
+    private static QueryParameter? RecordTyped(
         QueryParameter parameter,
         string module,
         EntityCatalog entities
     )
     {
         if (
-            parameter.Struct is not { } element
+            parameter.Record is not { } element
             || entities.ItemRecord(element, module) is not { } record
         )
         {
@@ -115,12 +115,12 @@ internal static class KeyParameters
 
         var type = parameter.IsList
             ? $"{Collections}.IReadOnlyList<{record}>"
-            : parameter.StructCollection switch
+            : parameter.RecordCollection switch
             {
                 null => record,
                 ReferenceKind.Set => $"{Collections}.IReadOnlySet<{record}>",
                 _ =>
-                    $"{Collections}.IReadOnlyDictionary<{ClrTypeOf(parameter.StructKey!)}, {record}>",
+                    $"{Collections}.IReadOnlyDictionary<{ClrTypeOf(parameter.RecordKey!)}, {record}>",
             };
 
         return parameter with

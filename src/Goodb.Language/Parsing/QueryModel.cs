@@ -333,14 +333,20 @@ internal sealed record QueryParameter(
         + (IsList ? $"List<{DslType}>" : DslType)
         + (MayBeMissing ? "?" : string.Empty);
 
-    /// <summary>The <c>struct</c> of the values, where it is of one (048).</summary>
-    public string? Struct { get; init; }
+    /// <summary>The <c>record</c> of the values, where it is of one (048).</summary>
+    public string? Record { get; init; }
 
-    /// <summary>Which collection of a <c>struct</c> it holds, where that is no <c>List</c> (048).</summary>
-    public ReferenceKind? StructCollection { get; init; }
+    /// <summary>Which collection of a <c>record</c> it holds, where that is no <c>List</c> (048).</summary>
+    public ReferenceKind? RecordCollection { get; init; }
 
-    /// <summary>The type of the keys of a <c>Map</c> of a <c>struct</c> (048).</summary>
-    public string? StructKey { get; init; }
+    /// <summary>Whether it is one record of the caller (055).</summary>
+    public bool HoldsOneRecord => Record is not null && RecordCollection is null && !IsList;
+
+    /// <summary>Whether it is a list of records, which an insert takes its rows from (055).</summary>
+    public bool HoldsRecordList => Record is not null && RecordCollection is null && IsList;
+
+    /// <summary>The type of the keys of a <c>Map</c> of a <c>record</c> (048).</summary>
+    public string? RecordKey { get; init; }
 }
 
 /// <summary>An order-by term.</summary>

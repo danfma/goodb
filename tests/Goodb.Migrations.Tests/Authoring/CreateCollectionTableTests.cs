@@ -40,10 +40,10 @@ public class CreateCollectionTableTests
     {
         const string Members =
             Titles
-            + "addresses: List<struct { street: String @max_length(3); }>(table: \"addresses\"); ";
+            + "addresses: List<record { street: String @max_length(3); }>(table: \"addresses\"); ";
 
         var project =
-            "module m; struct Address { street: String @max_length(3); } entity Item { id: Int @primary; "
+            "module m; record Address { street: String @max_length(3); } entity Item { id: Int @primary; "
             + Titles
             + "addresses: List<Address>(table: \"addresses\"); }";
 
@@ -85,11 +85,11 @@ public class CreateCollectionTableTests
     }
 
     [Test]
-    public async Task A_required_member_of_a_struct_is_left_to_a_person()
+    public async Task A_required_member_of_a_record_is_left_to_a_person()
     {
         var text = Created(
-            From("a: List<struct { street: String; }>(table: \"a\"); "),
-            "module m; struct A { street: String; number: Int; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
+            From("a: List<record { street: String; }>(table: \"a\"); "),
+            "module m; record A { street: String; number: Int; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
         );
 
         await Assert.That(text).Contains("todo;");
@@ -179,11 +179,11 @@ public class CreateCollectionTableTests
     }
 
     [Test]
-    public async Task A_member_that_leaves_a_struct_is_left_to_a_person()
+    public async Task A_member_that_leaves_a_record_is_left_to_a_person()
     {
         var text = Created(
-            From("a: List<struct { street: String; old: String?; }>(table: \"a\"); "),
-            "module m; struct A { street: String; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
+            From("a: List<record { street: String; old: String?; }>(table: \"a\"); "),
+            "module m; record A { street: String; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
         );
 
         await Assert.That(text).Contains("todo;");
@@ -208,15 +208,15 @@ public class CreateCollectionTableTests
         string after
     )
     {
-        string[] history = From($"a: List<struct {{ {before} }}>(table: \"a\"); ");
+        string[] history = From($"a: List<record {{ {before} }}>(table: \"a\"); ");
 
         var project =
-            $"module m; struct A {{ {after} }} entity Item {{ id: Int @primary; a: List<A>(table: \"a\"); }}";
+            $"module m; record A {{ {after} }} entity Item {{ id: Int @primary; a: List<A>(table: \"a\"); }}";
 
         var text = Created(history, project);
 
         var suggested =
-            $"declare {{ alter entity Item {{ alter a: List<struct {{ {after} }}>(table: \"a\"); }} }} run {{ sql {{ SELECT 1 }} }}";
+            $"declare {{ alter entity Item {{ alter a: List<record {{ {after} }}>(table: \"a\"); }} }} run {{ sql {{ SELECT 1 }} }}";
 
         await Assert.That(text).Contains("todo;");
         await Assert.That(text).Contains($"`{suggested}`");

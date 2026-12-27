@@ -74,6 +74,42 @@ mutation purge_add(id: Int, tenant: Uuid, body: String) {
   }
 }
 
+record NewNote {
+  id: Int;
+  tenant: Uuid;
+  body: String;
+}
+
+# The rows of a list are counted, and not read.
+mutation purge_add_all(notes: List<NewNote>) {
+  insert Note n from row in notes {
+    n.id = row.id
+    n.tenant_id = row.tenant
+    n.folder = 1
+    n.body = row.body
+  }
+}
+
+mutation purge_add_all_returning(notes: List<NewNote>) {
+  insert Note n from row in notes {
+    n.id = row.id
+    n.tenant_id = row.tenant
+    n.folder = 1
+    n.body = row.body
+  }
+  returning n.id
+}
+
+mutation purge_save_all(notes: List<NewNote>) {
+  insert Note n from row in notes {
+    n.id = row.id
+    n.tenant_id = row.tenant
+    n.folder = 1
+    n.body = row.body
+  }
+  on conflict (n.id) update { n.body = row.body }
+}
+
 mutation purge_add_or_ignore(id: Int, tenant: Uuid) {
   insert Note n {
     n.id = id

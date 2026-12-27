@@ -58,15 +58,29 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
             case IReadOnlyCollection<char> characters:
                 Write(index, characters.Select(x => x.ToString()).ToArray());
                 break;
+            // Npgsql types an array by its first item, and one that holds nothing says nothing: the instants are named.
             case IReadOnlyCollection<DateTime> instants:
-                Write(index, instants.Select(x => UtcInstant.From(x).Value).ToArray());
+                parameters.Add(
+                    new NpgsqlParameter<DateTime[]>
+                    {
+                        NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz,
+                        TypedValue = [.. instants.Select(x => UtcInstant.From(x).Value)],
+                    }
+                );
+
                 break;
             case IReadOnlyCollection<DateTime?> instants:
-                Write(
-                    index,
-                    instants
-                        .Select(x => x is { } y ? UtcInstant.From(y).Value : (DateTime?)null)
-                        .ToArray()
+                parameters.Add(
+                    new NpgsqlParameter<DateTime?[]>
+                    {
+                        NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz,
+                        TypedValue =
+                        [
+                            .. instants.Select(x =>
+                                x is { } y ? UtcInstant.From(y).Value : (DateTime?)null
+                            ),
+                        ],
+                    }
                 );
 
                 break;

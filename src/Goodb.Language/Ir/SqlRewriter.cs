@@ -96,6 +96,7 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             NotTrueExpr n => n with { Condition = Next(n.Condition) },
             RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
             ParamExpr
+            or RowValueExpr
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr

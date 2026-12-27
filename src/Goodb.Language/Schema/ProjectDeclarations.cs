@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -22,8 +23,8 @@ internal sealed record SharedScalar(string Module, ScalarTypeModel Scalar);
 internal sealed record SharedEntity(string Module, EntityModel Entity);
 
 /// <summary>
-/// What the files of a project declare that other files may take: the scalars, and what some declaration extends
-/// (049). Equatable for pipeline caching.
+/// What the files of a project declare that other files may take: the scalars, what some declaration extends (049),
+/// and the records (055). Equatable for pipeline caching.
 /// </summary>
 internal sealed record ProjectDeclarations(
     EquatableArray<SharedScalar> Scalars,
@@ -33,6 +34,9 @@ internal sealed record ProjectDeclarations(
 {
     // Told by what is declared alone, so it is made once for all the files that ask.
     private NameResolution? _resolution;
+
+    /// <summary>The records of every file, each with its module.</summary>
+    public EquatableArray<RecordModel> Records { get; init; } = new([]);
 
     private NameResolution Resolution
     {
@@ -82,10 +86,17 @@ internal sealed record ProjectDeclarations(
         other is not null
         && Scalars.Equals(other.Scalars)
         && Entities.Equals(other.Entities)
-        && Declared.Equals(other.Declared);
+        && Declared.Equals(other.Declared)
+        && Records.Equals(other.Records);
 
     public override int GetHashCode() =>
-        (Scalars.GetHashCode() * 397) ^ (Entities.GetHashCode() * 31) ^ Declared.GetHashCode();
+        (Scalars.GetHashCode() * 397)
+        ^ (Entities.GetHashCode() * 31)
+        ^ (Declared.GetHashCode() * 17)
+        ^ Records.GetHashCode();
+
+    /// <summary>The names of a file with the records that it may write (055).</summary>
+    public FileNames NamesOf(FileNames names) => ProjectNames.WithRecords(names, Records);
 
     // What one name that a file writes brings to it.
     private void Take(string written, string from, TakenDeclarations taken)
@@ -162,8 +173,26 @@ internal sealed record ProjectDeclarations(
             new EquatableArray<ModuleDeclaration>([.. DeclaredBy(ordered, holders)])
         );
 
-        return WithTemplates(project, ordered);
+        project = project with
+        {
+            Records = new EquatableArray<RecordModel>([.. RecordsOf(project, ordered)]),
+        };
+
+        return WithTemplates(
+            project,
+            [.. ordered.Select(x => x with { Names = project.NamesOf(x.Names) })]
+        );
     }
+
+    // A record serves every file of its module, so the records are read before any schema is. What is wrong with them
+    // is said when the file is read.
+    private static IEnumerable<RecordModel> RecordsOf(
+        ProjectDeclarations project,
+        IReadOnlyList<DeclaringFile> files
+    ) =>
+        files
+            .Where(x => x.Declarations.Named.Any(n => n.Kind == DeclaredName.Record))
+            .SelectMany(x => Parsed(x, project.ImportsOf(x.Declarations, x.Names.Module)).Records);
 
     private static IEnumerable<ModuleDeclaration> DeclaredBy(
         IReadOnlyList<DeclaringFile> files,

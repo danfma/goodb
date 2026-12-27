@@ -58,7 +58,7 @@ internal static class HoverText
             NameKind.Entity => "entity",
             NameKind.Trait => "trait",
             NameKind.Scalar => "scalar type",
-            NameKind.Struct => "struct",
+            NameKind.Record => "record",
             NameKind.Alias => "alias of a type",
             NameKind.Member => "member",
             NameKind.Parameter => "parameter",

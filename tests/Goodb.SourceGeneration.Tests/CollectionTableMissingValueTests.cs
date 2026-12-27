@@ -7,13 +7,13 @@ namespace Goodb.SourceGeneration.Tests;
 
 /// <summary>
 /// A value that may be missing (052) beside a collection with a table (048): no item, key or owner of one is missing,
-/// and only an optional member of a <c>struct</c> is.
+/// and only an optional member of a <c>record</c> is.
 /// </summary>
 public sealed class CollectionTableMissingValueTests
 {
     private const string Schema = """
         module app;
-        struct Address {
+        record Address {
           street: String;
           zip: String?;
         }

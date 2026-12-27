@@ -7,7 +7,7 @@ scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", conver
 scalar BinderId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter");
 scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter");
 
-struct Stop {
+record Stop {
   mail: Email;
   backup: Email?;
   at: Visit;

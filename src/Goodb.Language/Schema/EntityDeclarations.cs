@@ -21,7 +21,7 @@ internal static class EntityDeclarations
     ) =>
         ClashesInTheDatabase(schemas, settings.Naming)
             .Concat(SharingAType(schemas, settings))
-            .Concat(StructsOfSeveralNamespaces(schemas, settings))
+            .Concat(RecordsOfSeveralNamespaces(schemas, settings))
             .Concat(NamedAsAKeyType(schemas, settings))
             .Concat(GeneratedNameRules.Clashes(schemas, settings).Select(x => x.Diagnostic));
 
@@ -179,16 +179,16 @@ internal static class EntityDeclarations
             ));
 
     /// <summary>
-    /// ORM131 for two structs of one module in two namespaces (048): a unit names a struct by its module, so it could
+    /// ORM131 for two records of one module in two namespaces (048): a unit names a record by its module, so it could
     /// not tell which of them it means. Those of one namespace are two types of one name, which is reported there.
     /// </summary>
-    private static IEnumerable<DiagnosticInfo> StructsOfSeveralNamespaces(
+    private static IEnumerable<DiagnosticInfo> RecordsOfSeveralNamespaces(
         IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings
     ) =>
         schemas
             .SelectMany(x =>
-                x.Structs.Select(item =>
+                x.Records.Select(item =>
                     (
                         x.ModuleName,
                         item.Name,
@@ -205,7 +205,7 @@ internal static class EntityDeclarations
                 x.Last().Location,
                 new EquatableArray<string>([
                     x.Key.Name,
-                    $"the struct of module '{x.Key.ModuleName}' in {x.First().Namespace}",
+                    $"the record of module '{x.Key.ModuleName}' in {x.First().Namespace}",
                     $"that in {x.Last().Namespace}",
                 ])
             ));

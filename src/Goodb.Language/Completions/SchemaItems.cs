@@ -121,7 +121,7 @@ internal static class SchemaItems
             .Select(x => new Completion(x, CompletionKind.Option) { Written = x + ": " });
 
     // A collection of values takes none until 'from:' or 'value:' says that an entity holds them (047), or 'table:' that
-    // it has a table of its own (048), which a collection of a struct takes too.
+    // it has a table of its own (048), which a collection of a record takes too.
     private static IEnumerable<string> OptionNames(
         ExpectedOption expected,
         CompletionSubject subject
@@ -137,7 +137,7 @@ internal static class SchemaItems
 
         return expected.Values switch
         {
-            null when expected.Element is { } element && subject.IsStruct(element) => table,
+            null when expected.Element is { } element && subject.IsRecordOfModule(element) => table,
             null => CollectionOptions.NamesOf(expected.Kind),
             { IsFromEntity: false } => [CollectionOptions.From, CollectionOptions.Value, .. table],
             _ => CollectionOptions.NamesOfRead(expected.Kind),

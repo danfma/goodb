@@ -98,7 +98,7 @@ internal static class CompletionItems
             CompletionKind.Reference => 18,
             CompletionKind.ValueType => 22,
             CompletionKind.Scalar => 22,
-            CompletionKind.Struct => 22,
+            CompletionKind.Record => 22,
             CompletionKind.Alias => 22,
             _ => throw new NotSupportedException($"Unknown kind of item: {kind}"),
         };

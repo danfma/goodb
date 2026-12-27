@@ -90,12 +90,12 @@ public sealed class CollectionTableMigrationConformanceTests
     }
 
     [Test]
-    public async Task A_member_that_leaves_a_struct_goes_only_as_asked()
+    public async Task A_member_that_leaves_a_record_goes_only_as_asked()
     {
         var directory = Directory(
             "create module shop; create entity Customer { id: Int @primary; "
-                + "a: List<struct { street: String; old: String?; }>(table: \"a\"); }",
-            "alter entity Customer { alter a: List<struct { street: String; }>(table: \"a\"); }"
+                + "a: List<record { street: String; old: String?; }>(table: \"a\"); }",
+            "alter entity Customer { alter a: List<record { street: String; }>(table: \"a\"); }"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -138,14 +138,14 @@ public sealed class CollectionTableMigrationConformanceTests
     }
 
     [Test]
-    public async Task The_members_of_a_struct_are_added_dropped_and_widened_over_rows()
+    public async Task The_members_of_a_record_are_added_dropped_and_widened_over_rows()
     {
         await using var database = await AppliesAsync(
             """
             create module shop;
             create entity Customer {
               id: Int @primary;
-              addresses: List<struct { street: String @max_length(10); number: Int; old: String?; }>(table: "addresses");
+              addresses: List<record { street: String @max_length(10); number: Int; old: String?; }>(table: "addresses");
             }
             """,
             """
@@ -156,7 +156,7 @@ public sealed class CollectionTableMigrationConformanceTests
             """,
             """
             alter entity Customer {
-              alter addresses: List<struct { street: String @max_length(20); number: Long; zip: String?; }>(table: "addresses");
+              alter addresses: List<record { street: String @max_length(20); number: Long; zip: String?; }>(table: "addresses");
             }
             """
         );
@@ -177,7 +177,7 @@ public sealed class CollectionTableMigrationConformanceTests
         await using var database = await AppliesAsync(
             """
             create module shop;
-            create entity Box { id: Int @primary; sides: List<struct { lo: Int; tag: String @max_length(3); }>(table: "box_sides"); }
+            create entity Box { id: Int @primary; sides: List<record { lo: Int; tag: String @max_length(3); }>(table: "box_sides"); }
             """,
             """
             sql {
@@ -187,12 +187,12 @@ public sealed class CollectionTableMigrationConformanceTests
             """,
             """
             declare {
-              alter entity Box { alter sides: List<struct { low: Int @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides"); }
+              alter entity Box { alter sides: List<record { low: Int @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides"); }
             } run { sql { SELECT 1 } }
             """,
             """
             alter entity Box {
-              alter sides: List<struct { low: Long @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides");
+              alter sides: List<record { low: Long @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides");
             }
             """
         );

@@ -33,7 +33,7 @@
   "entity"
   "external"
   "adopt"
-  "struct"
+  "record"
   "create"
   "alter"
   "rename"

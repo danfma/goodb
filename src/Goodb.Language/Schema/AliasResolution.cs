@@ -96,9 +96,9 @@ internal sealed class AliasResolution
         {
             Scalars = scalars,
             RefusedScalars = resolution.RefusedScalars(files, scalars),
-            Structs = new EquatableArray<string>([
+            Records = new EquatableArray<string>([
                 .. resolution
-                    ._declared.Where(x => x.Value == DeclaredName.Struct)
+                    ._declared.Where(x => x.Value == DeclaredName.Record)
                     .Select(x => x.Key)
                     .OrderBy(x => x, System.StringComparer.Ordinal),
             ]),
@@ -173,7 +173,7 @@ internal sealed class AliasResolution
             DeclaredName.Entity => NameKind.Entity,
             DeclaredName.Scalar => NameKind.Scalar,
             DeclaredName.Trait => NameKind.Trait,
-            DeclaredName.Struct => NameKind.Struct,
+            DeclaredName.Record => NameKind.Record,
             _ => throw new System.NotSupportedException($"No type has the name of: {kind}"),
         };
 
@@ -324,7 +324,7 @@ internal sealed class AliasResolution
         foreach (
             var named in files
                 .SelectMany(x => x.Named)
-                .Where(x => x.Kind is DeclaredName.Entity or DeclaredName.Struct)
+                .Where(x => x.Kind is DeclaredName.Entity or DeclaredName.Record)
         )
         {
             _declared[named.Name] = named.Kind;
@@ -421,7 +421,7 @@ internal sealed class AliasResolution
         {
             DeclaredName.Scalar => "a scalar",
             DeclaredName.Trait => "a trait",
-            DeclaredName.Struct => "a struct",
+            DeclaredName.Record => "a record",
             _ => "an entity",
         };
 

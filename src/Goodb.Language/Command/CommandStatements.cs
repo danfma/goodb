@@ -31,6 +31,9 @@ internal sealed record TranslatedCommand(
 {
     /// <summary>What it does to the collections with a table (048).</summary>
     public IReadOnlyList<CollectionWrite> Collections { get; init; } = [];
+
+    /// <summary>The lists that an insert takes its rows from (055); null for one row.</summary>
+    public InsertedRows? Rows { get; init; }
 }
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
@@ -54,28 +57,30 @@ internal static class CommandStatements
         {
             var written = translated.Assignments.Concat(translated.Filled).ToList();
 
-            var returned = ReturningColumns(
-                shape
-                    ?? throw new System.InvalidOperationException(
-                        "An insert returns a row, so its plan has a shape."
-                    ),
-                root,
-                entities,
-                convention
-            );
+            // An insert from a list counts its rows where none is returned (055).
+            var returned =
+                shape is not null ? ReturningColumns(shape, root, entities, convention)
+                : cmd.Rows is not null ? []
+                : throw new System.InvalidOperationException(
+                    "An insert returns a row, so its plan has a shape."
+                );
+
+            List<ColumnExpr> handedBack =
+            [
+                .. returned,
+                .. OwnerKeyOf(root, entities, convention, translated)
+                    .Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
+            ];
 
             return new InsertStatement(
                 table,
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
-                [
-                    .. returned,
-                    .. OwnerKeyOf(root, entities, convention, translated)
-                        .Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
-                ],
+                handedBack.Count == 0 ? null : handedBack,
                 Resolution(cmd, root, entities, convention, translated)
             )
             {
+                Rows = translated.Rows,
                 OverridesGeneratedKey = cmd.Assignments.Any(x =>
                     x.Overwrite is not null
                     && entity.Properties.Any(p => p.Name == x.Column && p.IsGenerated)

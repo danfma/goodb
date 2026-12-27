@@ -1,7 +1,7 @@
 # Features 048, 049 and 066: the structs and the owners of two modules, each in its file, with the names of one another.
 module freight_north;
 
-struct Leg {
+record Leg {
   port: String @length(2, 5);
   day: Int;
 }

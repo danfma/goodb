@@ -345,4 +345,74 @@ public sealed class CompletionNewerSyntaxTests
 
         await Assert.That(offered).IsEmpty();
     }
+
+    private const string Tagged = """
+        module app;
+
+        entity Crate {
+            id: Int @primary;
+            name: String;
+            tags: Set<String>;
+            seen: Set<DateTime>;
+        }
+
+        """;
+
+    private const string Looking =
+        "query q(tag: String, tags: List<String>) { from c in Crate where ";
+
+    // 'in' takes a list, or a member that a name starts.
+    [Test]
+    public async Task What_is_no_collection_is_not_offered_after_in()
+    {
+        var labels = Asked.Labels(Tagged + Looking + "c.name in |");
+
+        await Assert.That(labels).Contains("tags").And.Contains("c");
+        await Assert.That(labels).DoesNotContain("tag").And.DoesNotContain("std::now");
+    }
+
+    [Test]
+    public async Task A_function_of_another_type_is_not_offered_to_be_looked_for()
+    {
+        var texts = Asked.Labels(Tagged + Looking + "c.tags.Contains(|");
+        var instants = Asked.Labels(Tagged + Looking + "c.seen.Contains(|");
+
+        await Assert.That(texts).Contains("tag").And.DoesNotContain("std::now");
+        await Assert.That(instants).Contains("std::now");
+    }
+
+    // One that may be missing is a value of what may be missing alone (052).
+    [Test]
+    [Arguments("a.id = |", false)]
+    [Arguments("a.note = |", true)]
+    public async Task A_parameter_that_may_be_missing_is_offered_where_nothing_is_required(
+        string written,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(
+            "module app; entity A { id: Int @primary; note: Int?; } "
+                + $"mutation m(given: Int, kept: Int?) {{ insert A a {{ {written} }} }}"
+        );
+
+        await Assert.That(labels).Contains("given");
+        await Assert.That(labels.Contains("kept")).IsEqualTo(isOffered);
+    }
+
+    // Only a member is tested for 'null', in a policy as in a check.
+    [Test]
+    [Arguments("| is null", false)]
+    [Arguments("| == owner", true)]
+    public async Task A_session_value_is_offered_where_it_may_be_compared(
+        string condition,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(
+            "module app; session member: Int; "
+                + $"@postgres::policy({condition}) entity A {{ id: Int @primary; owner: Int?; }}"
+        );
+
+        await Assert.That(labels.Contains("session::member")).IsEqualTo(isOffered);
+    }
 }

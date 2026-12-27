@@ -94,6 +94,15 @@ internal static class MutationJudge
         NameIndex? names
     )
     {
+        var misplaced = RecordParameterRules.Problems(command);
+
+        if (misplaced.Count > 0)
+        {
+            diagnostics.AddRange(misplaced);
+
+            return null;
+        }
+
         if (
             KeyParameters.Typed(command.Parameters, module, entities, diagnostics)
             is not { } parameters

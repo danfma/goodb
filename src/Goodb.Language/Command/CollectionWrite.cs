@@ -33,7 +33,7 @@ internal enum ItemList
 /// <param name="Type">The type of the items.</param>
 internal sealed record ItemsBind(SqlInput Source, ItemList List, GoodbType Type) : CollectionBind
 {
-    /// <summary>The property of each item that is bound, where the items are of a <c>struct</c>.</summary>
+    /// <summary>The property of each item that is bound, where the items are of a <c>record</c>.</summary>
     public string? Member { get; init; }
 
     /// <summary>Whether the property may have no value.</summary>

@@ -150,3 +150,47 @@ mutation outbox_add_two_messages(first: Int, second: Int, tenant: Uuid) {
   with one = (insert Message m { m.id = first, m.tenant_id = tenant, m.body = "one", m.sent = false })
   insert Message m { m.id = second, m.tenant_id = tenant, m.body = "two", m.sent = false }
 }
+
+# Feature 055 meets 065: a tenant that has no default is written by the item.
+@postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
+entity Delivery {
+  id: Int @primary;
+  tenant_id: Uuid;
+  body: String;
+}
+
+record NewDelivery {
+  id: Int;
+  tenant: Uuid;
+  body: String;
+}
+
+mutation outbox_add_deliveries(deliveries: List<NewDelivery>) {
+  insert Delivery d from row in deliveries { d.id = row.id d.tenant_id = row.tenant d.body = row.body }
+}
+
+# A tenant with a default of the session, which the item writes.
+mutation outbox_add_messages(deliveries: List<NewDelivery>) {
+  insert Message m from row in deliveries {
+    m.id = row.id
+    m.tenant_id = row.tenant
+    m.body = row.body
+    m.sent = false
+  }
+}
+
+# The tenant of every row is that of the session.
+mutation outbox_add_own_messages(deliveries: List<NewDelivery>) {
+  insert Message m from row in deliveries {
+    m.id = row.id
+    m.body = row.body
+    m.sent = false
+  }
+}
+
+query outbox_deliveries() {
+  from d in Delivery
+  order by d.id
+  select d
+}

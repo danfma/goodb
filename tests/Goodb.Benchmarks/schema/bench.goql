@@ -41,3 +41,22 @@ mutation delete_product(id: Uuid) {
   delete Product p
   where p.id == id
 }
+
+record NewProduct {
+  id: Uuid;
+  name: String;
+  category: String;
+  price: Decimal;
+  quantity: Int;
+}
+
+# One statement for every product of the list (055).
+mutation create_products(products: List<NewProduct>) {
+  insert Product p from row in products {
+    p.id = row.id
+    p.name = row.name
+    p.category = row.category
+    p.price = row.price
+    p.quantity = row.quantity
+  }
+}

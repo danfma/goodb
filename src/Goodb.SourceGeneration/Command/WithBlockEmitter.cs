@@ -47,6 +47,7 @@ internal static class WithBlockEmitter
         var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
 
         var items = ParameterGuards.Emit(w, mutation);
+        ListInsertEmitter.EmitItemGuards(w, mutation.Terminal);
 
         // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
         SharedPartCheckWriter.Write(
@@ -94,6 +95,18 @@ internal static class WithBlockEmitter
             {
                 EmitWithCollections(w, cancellationToken, batched[0], policed, readsValues, items);
             }
+            else if (batched is [{ Run: { Step: { Command.Rows: { } rows } list } }])
+            {
+                ListInsertEmitter.WriteStep(
+                    w,
+                    rows,
+                    list,
+                    result,
+                    cancellationToken,
+                    policed,
+                    readsValues
+                );
+            }
             else if (batched.Count == 1)
             {
                 EmitAlone(w, cancellationToken, batched[0], policed, readsValues);
@@ -111,7 +124,14 @@ internal static class WithBlockEmitter
             );
         }
 
-        w.Line($"return {MethodScope.Result};");
+        if (UnitSignature.StreamsRows(mutation))
+        {
+            ListInsertEmitter.WriteRows(w);
+        }
+        else
+        {
+            w.Line($"return {MethodScope.Result};");
+        }
 
         w.Close();
         return w.ToString().TrimEnd('\n');

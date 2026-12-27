@@ -231,11 +231,11 @@ module.exports = grammar(goodbql, {
     type_expression: $ => choice(
       $.primitive_type,
       seq($.type_identifier, optional($.generic_arguments)),
-      $.inline_struct,
+      $.inline_record,
     ),
 
-    // A 'struct' is written where it is the item of a collection with a table, which no migration declares apart (048).
-    inline_struct: $ => seq('struct', '{', repeat($.member_declaration), '}'),
+    // A 'record' is written where it is the item of a collection with a table, which no migration declares apart (048).
+    inline_record: $ => seq('record', '{', repeat($.member_declaration), '}'),
 
     // What the rows that are there take.
     value: $ => choice(

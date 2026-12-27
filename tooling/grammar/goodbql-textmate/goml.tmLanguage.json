@@ -806,7 +806,7 @@
       "end": ";|(?=[}@])|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
       "patterns": [
         {
-          "include": "#struct"
+          "include": "#record"
         },
         {
           "include": "#collection-options"
@@ -839,9 +839,9 @@
         }
       ]
     },
-    "struct": {
-      "comment": "A 'struct' written where it is the item of a collection, with its members (048).",
-      "begin": "\\b(struct)\\s*\\{",
+    "record": {
+      "comment": "A 'record' written where it is the item of a collection, with its members (048).",
+      "begin": "\\b(record)\\s*\\{",
       "end": "\\}",
       "beginCaptures": {
         "1": {

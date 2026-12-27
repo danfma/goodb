@@ -1652,11 +1652,11 @@ entity ProductTitle { id: Long @primary; product: Product; locale: String; text:
 
 ## Collections With A Table Of Their Own
 
-`table:` gives a collection of values a table that the collection declares, with one row for each item. A `struct` says the
+`table:` gives a collection of values a table that the collection declares, with one row for each item. A `record` says the
 members of an item that is more than one value:
 
 ```goql
-struct Address {
+record Address {
   street: String @max_length(40);
   number: Int;
   zip: String? @column("zip_code");
@@ -1685,27 +1685,33 @@ The primary key of the table is the owner and then the key (`Map`), the position
 nothing that tells two equal items apart, so it takes no table (`ORM411`). The foreign key to the owner is `ON DELETE CASCADE`:
 deleting the owner deletes its items. On SQLite, which has no schemas, the table is named by `table` alone.
 
-**Items.** An item is a value that a [collection of values](#collections-of-values) takes, or a `struct` in a `List` or a
+**Items.** An item is a value that a [collection of values](#collections-of-values) takes, or a `record` in a `List` or a
 `Map`. A scalar with constraints is refused (`ORM331`), an entity is not there yet (`ORM412`), and the owner needs a primary
 key (`ORM415`). The reference of an item to its owner is named after the owner, so it cannot be the name that the key,
-the position, the value or a member of the `struct` has (`ORM416`): an entity `Position` cannot own a `List` with a table.
+the position, the value or a member of the `record` has (`ORM416`): an entity `Position` cannot own a `List` with a table.
 
 **Generated names.** The class that creates the table is named after the owner and the member (`Product_tagsTableBinding`).
 Two that would be generated under one name, as `Product.tags_old` and `Product_tags.old`, or members that differ in case
 alone, are refused (`ORM548`): rename one.
 
-**`struct`.** Its members take the annotations of values that those of an entity take (`@column`, `@max_length`, `@check`, `?`),
-and not `@primary`, `@unique`, `@generated`, `@concurrency`, `@default`, a reference, a collection or another `struct`
-(`ORM413`), and it has at most 63 members. It has no key and no life of its own: it is only for a collection with `table` of the file that declares it
-(`ORM414`), and not for a `Set`. Its name is one in its module (`ORM131`), and none of a value type. A `JsonText` member is kept as it is written
-and never compared, so an item that has one is not removed with `-=` nor sought with `Contains`. In C# it is a `sealed partial record` (`public`, or as `GoodbAccessibility` says) with a constructor in the order of its members.
+**`record`.** A record belongs to its module, over all its files, and its name is one in it (`ORM131`), and none of a value type.
+`record Name extending Trait, … { … }` takes the members of a `trait` of the same file, as an entity does. A member is a
+value, or a reference to an entity of the file with a composite key, which is that key; it takes the annotations of values
+that those of an entity take (`@column`, `@max_length`, `@check`, `?`), and not `@primary`, `@unique`, `@generated`,
+`@concurrency`, `@default`, another reference, a collection or another `record` (`ORM413`). In C# it is a
+`sealed partial record` (`public`, or as `GoodbAccessibility` says) with a constructor in the order of its members. A mutation takes it as a
+[parameter](queries-and-mutations.md#records-as-parameters).
+
+As an item of a collection with `table:`, a record holds values only and at most 63 of them, and is not for a `Set`
+(`ORM414`). `@column` and the constraints apply there, where it is stored. A `JsonText` member is kept as it is written and
+never compared, so an item that has one is not removed with `-=` nor sought with `Contains`.
 
 **Reading.** Like a collection of entities, it is not a member of the entity class: a shape takes it, as
 `select c { id, titles, addresses }`, and it comes in the same round trip. A `List` comes in the order of its positions. A
-`List` or `Map` of a `struct` takes a shape of its members too, `addresses: { street, zip }`.
+`List` or `Map` of a `record` takes a shape of its members too, `addresses: { street, zip }`.
 [Writing and searching](queries-and-mutations.md#collections-with-a-table-of-their-own) are as for a column.
 
-**The columns that the table has for itself.** An item of a `struct` is read with its members and with two or three names
+**The columns that the table has for itself.** An item of a `record` is read with its members and with two or three names
 that the table adds, which a query uses wherever it can name a member of the item (`Any`, `All`, and a shape of the items):
 
 | Name | What it is | In |
@@ -1726,13 +1732,13 @@ query customers_first_street(street: String) {
 writes none of these names. A collection of plain values has no member to name: `x` is the value itself.
 
 **Across modules.** A collection that an entity inherits from an abstract entity of another module is in the heir's module.
-A `struct` is used by the collections of its own file, and a unit of another module takes it as a parameter, written with
+A `record` is used by the collections of every file of its module, and a unit of another module takes it as a parameter, written with
 its module (`List<freight_base.Mark>`) where the name alone could mean something else. An
 [external entity](existing-databases.md) takes no collection with `table:` (`ORM410`), since Goodb creates nothing for it:
 declare that table as an external entity of its own.
 
 **Beside column types and C# types.** A scalar with `@csharp` (`ORM396`) or `@postgres::column_type` (`ORM393`) is no
-element and no key of such a collection; the members of a `struct` take both, and so may the key of the owner.
+element and no key of such a collection; the members of a `record` take both, and so may the key of the owner.
 
 **Under a policy.** When the owner has a [policy](#session-values-and-policies), each of its collection tables has one of its
 own, `<table>_policy`, which reaches a row only where the row of its owner is, for reads and writes. So SQL of your own

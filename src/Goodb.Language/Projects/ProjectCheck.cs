@@ -203,7 +203,7 @@ internal static class ProjectCheck
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    var module = names.Of(x.Path);
+                    var module = shared.NamesOf(names.Of(x.Path));
 
                     var said = index?.Wants(x.Path) is true
                         ? new ParserNames(

@@ -117,3 +117,39 @@ mutation keep_ticket_of_new_owner(person: Int, id: Int, venue: String, name: Str
     t.owner = who
   } on conflict ignore
 }
+
+# Feature 055: each item of a list meets the unique keys, a partial one included.
+record NewTicket {
+  id: Int;
+  venue: String;
+  name: String;
+  code: String;
+}
+
+mutation keep_tickets(tickets: List<NewTicket>) {
+  insert Ticket t from row in tickets {
+    t.id = row.id
+    t.tenant_id = 1
+    t.opened_on = row.id
+    t.status = "open"
+    t.venue = row.venue
+    t.name = row.name
+    t.email = "a@example.com"
+    t.code = row.code
+  } on conflict ignore
+}
+
+mutation reopen_names(tickets: List<NewTicket>) {
+  insert Ticket t from row in tickets {
+    t.id = row.id
+    t.tenant_id = 1
+    t.opened_on = row.id
+    t.status = "open"
+    t.venue = row.venue
+    t.name = row.name
+    t.email = "a@example.com"
+    t.code = row.code
+  } on conflict (t.venue, t.name) where t.deleted_at is null update {
+    t.opened_on = row.id
+  }
+}

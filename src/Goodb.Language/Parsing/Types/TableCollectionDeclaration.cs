@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
@@ -163,7 +164,7 @@ internal sealed class TableCollectionDeclaration(
         return null;
     }
 
-    // A name that is no value type is left as it is: that of a struct, or of what is reported when the file is read.
+    // A name that is no value type is left as it is: that of a record, or of what is reported when the file is read.
     private string? ElementOf(string collection, string written, LocationInfo location)
     {
         if (TypeOf(collection, written, location) is not { } type)
@@ -174,7 +175,7 @@ internal sealed class TableCollectionDeclaration(
         if (
             ValueCollectionType.ElementTypes.Contains(type)
             || IsNameOfADeclaration(type)
-            || type == CollectionSyntax.Struct
+            || RecordWord.Is(type)
         )
         {
             return type;

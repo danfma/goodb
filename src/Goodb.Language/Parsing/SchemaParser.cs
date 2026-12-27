@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -42,8 +43,8 @@ internal readonly record struct ParseResult(
     /// <summary>The custom scalars that the file declares.</summary>
     public IReadOnlyList<ScalarTypeModel> Scalars { get; init; } = [];
 
-    /// <summary>The <c>struct</c> declarations of the file (048).</summary>
-    public IReadOnlyList<StructModel> Structs { get; init; } = [];
+    /// <summary>The <c>record</c> declarations of the file (048).</summary>
+    public IReadOnlyList<RecordModel> Records { get; init; } = [];
 
     /// <summary>Where the module is named; null when the file names none.</summary>
     public LocationInfo? ModuleLocation { get; init; }
@@ -80,6 +81,8 @@ internal sealed class SchemaParser
         ("scalar", "scalar", DeclaredWord.Scalar),
         ("alias", "alias", DeclaredWord.Alias),
         ("function", "function", DeclaredWord.Function),
+        // Read by 'RecordWord', which takes its former name too, and so of no kind here (055).
+        (RecordWord.Record, RecordWord.Record, DeclaredWord.Unknown),
         // Told apart by the words that follow (043), and so of no kind here.
         (
             ExtensionWord.Keyword,
@@ -121,8 +124,8 @@ internal sealed class SchemaParser
     private readonly ValueCollectionDeclaration _values;
     private string _moduleName = ModuleNames.UnnamedModule;
     private readonly TableCollectionDeclaration _tables;
-    private readonly StructDeclaration _structDeclaration;
-    private readonly List<StructModel> _structs = [];
+    private readonly RecordReader _recordReader;
+    private readonly List<RecordModel> _records = [];
     private string? _moduleSchema;
     private LocationInfo? _moduleLocation;
 
@@ -156,7 +159,7 @@ internal sealed class SchemaParser
 
         _values = new ValueCollectionDeclaration(_tokens, _scalars, imports);
         _tables = new TableCollectionDeclaration(_tokens, _scalars, imports);
-        _structDeclaration = new StructDeclaration(_tokens);
+        _recordReader = new RecordReader(_tokens);
         _collections = new CollectionMemberReader(_tokens, names, _scalars, _brokenTypes);
         _takes = takes;
         _takesOverEntity = takesOverEntity;
@@ -174,7 +177,11 @@ internal sealed class SchemaParser
         }
 
         RefuseDangling(annotations);
-        _structDeclaration.Attach(entities, _structs);
+        _recordReader.Attach(
+            entities,
+            _records,
+            [.. _names.RecordModels.Where(x => x.Module == _moduleName)]
+        );
         ReportWhatWaitsForTheEntities(entities);
         RefuseAmbiguousMembers(entities);
 
@@ -190,7 +197,7 @@ internal sealed class SchemaParser
             Functions = _functions,
             Extensions = _extensions,
             Scalars = _declaredScalars,
-            Structs = _structs,
+            Records = _records,
             Suggestions = _tokens.Suggestions,
         };
     }
@@ -417,9 +424,9 @@ internal sealed class SchemaParser
         {
             return ParseSession(annotations);
         }
-        else if (_tokens.IsKeyword("struct"))
+        else if (RecordWord.StartsAt(_tokens))
         {
-            ParseStruct(annotations);
+            ParseRecord(annotations);
         }
         else if (
             _tokens.IsKeyword("query")
@@ -474,39 +481,55 @@ internal sealed class SchemaParser
         SkipUnitDeclaration();
     }
 
-    // struct := 'struct' name '{' member* '}'
-    private void ParseStruct(IReadOnlyList<Annotation> annotations)
+    // record := 'record' name ['extending' name, …] '{' member* '}'
+    private void ParseRecord(IReadOnlyList<Annotation> annotations)
     {
-        _tokens.Advance(); // 'struct'
+        RecordWord.Take(_tokens);
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            _tokens.Error("expected a struct name after 'struct'");
+            _tokens.Error("expected a record name after 'record'");
 
             return;
         }
 
         var nameToken = _tokens.Advance();
         var name = nameToken.Text;
-        _tokens.Said?.Declare(nameToken, NameKind.Struct);
+        _tokens.Said?.Declare(nameToken, NameKind.Record);
 
-        _structDeclaration.RefuseAnnotations(
-            name,
-            [.. annotations, .. AnnotationReader.ReadAfterName(_tokens, $"struct {name}")]
-        );
+        var written = $"record {name}";
+        var afterName = AnnotationReader.ReadAfterName(_tokens, written);
+        var extends = ParseExtends(_composition.TraitsOfThisFile);
+        afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
+        _recordReader.RefuseAnnotations(name, [.. annotations, .. afterName]);
 
-        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the struct body"))
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the record body"))
         {
             return;
         }
 
-        var members = new EntityMembers { Declaration = $"struct {name}" };
+        var members = new EntityMembers { Declaration = $"record {name}" };
         ParseEntityBody(name, members);
-        _tokens.Expect(TokenKind.RightBrace, "'}' to close the struct body");
+        _tokens.Expect(TokenKind.RightBrace, "'}' to close the record body");
         _tokens.Covered(nameToken, _declarationStart);
 
-        _structs.Add(
-            _structDeclaration.Declare(name, _tokens.LocationOf(nameToken), members) with
+        // As a trait does, a record extends traits alone. One that extends nothing is its own members, each of which
+        // its rules judge, two of one name among them.
+        var composed =
+            extends.Count == 0
+                ? members
+                : _composition.Compose(
+                    name,
+                    EntityKind.Trait,
+                    nameToken,
+                    extends,
+                    members,
+                    "a record",
+                    ofThisFileAlone: true
+                );
+
+        _records.Add(
+            _recordReader.Declare(name, _tokens.LocationOf(nameToken), composed) with
             {
                 Module = _moduleName,
             }
@@ -743,7 +766,7 @@ internal sealed class SchemaParser
         _waiting.AddRange(members.Reports.Select(x => new WaitingReport(entity, x)));
 
     // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
-    private List<string> ParseExtends()
+    private List<string> ParseExtends(IReadOnlyList<string>? offered = null)
     {
         var extends = new List<string>();
 
@@ -758,7 +781,9 @@ internal sealed class SchemaParser
         {
             if (_tokens.IsAtCursor)
             {
-                _tokens.Asked?.Takes(new ExpectedBase(_composition.Extensible, [.. extends]));
+                _tokens.Asked?.Takes(
+                    new ExpectedBase(offered ?? _composition.Extensible, [.. extends])
+                );
             }
             else if (
                 _tokens.Current.Kind == TokenKind.Identifier

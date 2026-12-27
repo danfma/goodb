@@ -84,7 +84,14 @@ internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 /// <paramref name="Start"/> without one (034). It is computed by the statement that inserts the row.
 /// </summary>
 internal sealed record NextPositionValue(TableRef Table, string Column, SqlExpr OfOwner, long Start)
-    : SqlValue;
+    : SqlValue
+{
+    /// <summary>
+    /// Of an insert from a list (055), the owner of each item: the rows of one owner take positions one after the
+    /// other, in the order of the list. Null for an insert of one row.
+    /// </summary>
+    public EquatableArray<SqlExpr>? PartitionedBy { get; init; }
+}
 
 /// <summary>
 /// A value that is written only when the shared parts of the key it comes from are those of the row (040): the statement
@@ -116,6 +123,9 @@ internal sealed record InsertStatement(
 {
     /// <summary>Whether a value is written over a column that the database numbers (029 FR-008).</summary>
     public bool OverridesGeneratedKey { get; init; }
+
+    /// <summary>The lists whose items are the rows (055); null for an insert of one row.</summary>
+    public InsertedRows? Rows { get; init; }
 }
 
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
@@ -410,6 +420,15 @@ internal sealed record ColumnExpr(string? Alias, string Column, StoredType Store
     /// <summary>What it is in the key of its table, whose index a comparison keeps (044).</summary>
     public KeyStanding Key { get; init; }
 }
+
+/// <summary>
+/// The value of one column of <see cref="InsertStatement.Rows"/>, in the item that the row is written from (055).
+/// </summary>
+internal sealed record RowValueExpr(int Column, StoredType Stored) : SqlExpr;
+
+/// <summary>The lists that an insert writes a row for each item of (055).</summary>
+/// <param name="Binds">The one-based parameter of each column, in the order of the columns.</param>
+internal sealed record InsertedRows(EquatableArray<int> Binds);
 
 /// <summary>A one-based positional bound parameter of type <paramref name="Type"/>.</summary>
 internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;

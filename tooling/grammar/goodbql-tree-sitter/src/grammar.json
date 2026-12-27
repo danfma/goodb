@@ -30,7 +30,7 @@
           },
           {
             "type": "SYMBOL",
-            "name": "struct_definition"
+            "name": "record_definition"
           },
           {
             "type": "SYMBOL",
@@ -642,7 +642,7 @@
         }
       ]
     },
-    "struct_definition": {
+    "record_definition": {
       "type": "SEQ",
       "members": [
         {
@@ -659,7 +659,7 @@
         },
         {
           "type": "STRING",
-          "value": "struct"
+          "value": "record"
         },
         {
           "type": "FIELD",
@@ -668,6 +668,18 @@
             "type": "SYMBOL",
             "name": "identifier"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "extends_clause"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -2314,6 +2326,18 @@
           ]
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "row_source"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "{"
         },
@@ -2356,6 +2380,35 @@
               "type": "BLANK"
             }
           ]
+        }
+      ]
+    },
+    "row_source": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "from"
+        },
+        {
+          "type": "FIELD",
+          "name": "item",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "in"
+        },
+        {
+          "type": "FIELD",
+          "name": "list",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          }
         }
       ]
     },

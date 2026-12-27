@@ -1,0 +1,198 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Completions;
+
+// Feature 039: completion over records and the insert from a list (055).
+public sealed class CompletionRecordTests
+{
+    private const string Shop = """
+        module shop;
+
+        entity Venue {
+            id: Int @primary;
+            tenant: Int;
+        }
+
+        entity Shift {
+            id: Int @primary;
+            name: String;
+            note: String?;
+        }
+
+        record NewShift {
+            id: Int;
+            name: String;
+            note: String?;
+        }
+
+        """;
+
+    private const string Inserting = "mutation add(shifts: List<NewShift>, one: NewShift) { ";
+
+    [Test]
+    public async Task The_record_is_a_declaration_that_may_be_written()
+    {
+        await Assert.That(Asked.Labels(Shop + "rec|")).Contains("record");
+    }
+
+    [Test]
+    [Arguments("mutation add(all: List<|")]
+    [Arguments("mutation add(one: |")]
+    public async Task A_record_is_offered_as_the_type_of_a_parameter(string unit)
+    {
+        await Assert.That(Asked.Labels(Shop + unit)).Contains("NewShift");
+    }
+
+    [Test]
+    public async Task From_is_offered_after_the_alias_of_an_insert_of_a_unit_with_a_list()
+    {
+        await Assert.That(Mutation("insert Shift s |")).Contains("from");
+
+        var withoutList = Asked.Labels(Shop + "mutation add(id: Int) { insert Shift s | }");
+
+        await Assert.That(withoutList).DoesNotContain("from");
+    }
+
+    [Test]
+    public async Task In_is_offered_after_the_item()
+    {
+        await Assert.That(Mutation("insert Shift s from row |")).IsEquivalentTo(["in"]);
+    }
+
+    [Test]
+    public async Task The_lists_of_records_alone_are_offered_after_in()
+    {
+        await Assert.That(Mutation("insert Shift s from row in |")).IsEquivalentTo(["shifts"]);
+    }
+
+    [Test]
+    public async Task The_body_is_offered_after_the_list()
+    {
+        await Assert.That(Mutation("insert Shift s from row in shifts |")).Contains("{ … }");
+    }
+
+    [Test]
+    public async Task The_item_is_a_value_of_the_body_and_of_the_update_of_a_conflict()
+    {
+        var inBody = Mutation("insert Shift s from row in shifts { s.id = |");
+
+        var inConflict = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } "
+                + "on conflict (s.id) update { s.name = |"
+        );
+
+        await Assert.That(inBody).Contains("row");
+        await Assert.That(inConflict).Contains("row");
+    }
+
+    [Test]
+    public async Task The_item_is_no_value_after_returning()
+    {
+        var returned = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning { x = |"
+        );
+
+        await Assert.That(returned).DoesNotContain("row");
+    }
+
+    [Test]
+    [Arguments("insert Shift s from row in shifts { s.id = row.|")]
+    [Arguments("insert Shift s { s.id = one.|")]
+    [Arguments("update Shift s where s.id == one.|")]
+    public async Task The_members_of_the_record_are_offered_after_it(string body)
+    {
+        await Assert.That(Mutation(body)).IsEquivalentTo(["id", "name", "note"]);
+    }
+
+    [Test]
+    public async Task A_member_of_a_record_is_offered_the_entities_that_it_can_hold()
+    {
+        const string File = """
+            module shop;
+
+            @primary(tenant, id)
+            entity Venue { tenant: Int; id: Int; }
+
+            entity Hall { id: Int @primary; }
+
+            record Booking { at: |
+            """;
+
+        var labels = Asked.Labels(
+            File,
+            "module shop;\n@primary(tenant, id) entity Room { tenant: Int; id: Int; }"
+        );
+
+        await Assert.That(labels).Contains("Venue");
+        await Assert.That(labels).DoesNotContain("Hall").And.DoesNotContain("Room");
+    }
+
+    [Test]
+    [Arguments("legs: List<|", true)]
+    [Arguments("legs: List<|>(table: \"legs\"); }", true)]
+    [Arguments("legs: List<|>; }", false)]
+    [Arguments("legs: Set<|>(table: \"legs\"); }", false)]
+    public async Task A_record_is_offered_as_the_element_of_a_collection_with_a_table(
+        string member,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(Shop + "entity Route { id: Int @primary; " + member);
+
+        await Assert.That(labels.Contains("NewShift")).IsEqualTo(isOffered);
+    }
+
+    // The name means the entity of this module, so the record of the other is not written by it.
+    [Test]
+    public async Task A_record_of_another_module_is_not_offered_under_a_name_that_means_something_here()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nentity Note { id: Int @primary; }\nmutation m(note: |",
+            "module rack;\nrecord Note { text: String; }\nrecord Label { text: String; }"
+        );
+
+        await Assert.That(labels).Contains("Label").And.DoesNotContain("Note");
+    }
+
+    private static IReadOnlyList<string> Mutation(string body) =>
+        Asked.Labels(Shop + Inserting + body + " }");
+
+    // The record serves every file of its module, and so does what may be said of a collection of it.
+    [Test]
+    public async Task The_table_is_offered_for_a_record_of_another_file()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nentity Route { id: Int @primary; legs: List<Leg>(|",
+            "module shop;\nrecord Leg { day: Int; }"
+        );
+
+        await Assert.That(labels).Contains("table").And.DoesNotContain("owner");
+    }
+
+    // No member of one that may be missing is read (ORM441).
+    [Test]
+    public async Task No_member_of_a_record_that_may_be_missing_is_offered()
+    {
+        var labels = Asked.Labels(
+            Shop + "mutation add(one: NewShift?) { insert Shift s { s.name = one.|"
+        );
+
+        await Assert.That(labels).DoesNotContain("name");
+    }
+
+    // A collection with a table holds a record of its module that holds no key.
+    [Test]
+    public async Task A_record_that_no_table_holds_is_not_offered_as_the_element()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nrecord Leg { day: Int; }\nentity Route { id: Int @primary; legs: List<|",
+            "module shop;\n@primary(t, id) entity Venue { t: Int; id: Int; }\nrecord Booked { venue: Venue; }",
+            "module rack;\nrecord Label { text: String; }"
+        );
+
+        await Assert.That(labels).Contains("Leg");
+        await Assert.That(labels).DoesNotContain("Label").And.DoesNotContain("Booked");
+    }
+}

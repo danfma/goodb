@@ -39,3 +39,17 @@ query crates_held_by(name: String) {
   order by c.id ascending
   select { code = c.code, holder = c.owner.name }
 }
+
+# Feature 055 meets 027 and 040: an upsert from a list over a unique that is known by its columns.
+record CrateArrival {
+  id: Int;
+  owner: Int;
+  code: String;
+  amount: Int;
+}
+
+mutation store_crates(arrivals: List<CrateArrival>) {
+  insert Crate c from row in arrivals { c.id = row.id c.owner = row.owner c.code = row.code c.stock = row.amount }
+  on conflict (c.owner, c.code) update { c.stock = row.amount }
+  returning c.stock
+}

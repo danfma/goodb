@@ -47,6 +47,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>The name that <c>database::thing</c> gives the database of the dialect.</summary>
     public abstract DatabaseName Database { get; }
 
+    /// <summary>
+    /// What orders the rows of <see cref="InsertedItems"/> as the items of the list are; not a place, which may count
+    /// from another number.
+    /// </summary>
+    protected const string ItemOrder = "__items.n";
+
     public abstract string Quote(string identifier);
 
     public abstract string TypeName(string dslType);
@@ -242,12 +248,25 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + RenderExpr(next.OfOwner)
         + "), "
         + next.Start.ToString(CultureInfo.InvariantCulture)
-        + ")";
+        + ")"
+        + (next.PartitionedBy is { } owner ? PlaceAmong(owner) : string.Empty);
+
+    // The place of the item among those of the list that have its owner, from zero.
+    private string PlaceAmong(EquatableArray<SqlExpr> owner) =>
+        " + row_number() OVER ("
+        + (
+            owner.Count == 0
+                ? string.Empty
+                : "PARTITION BY " + string.Join(", ", owner.Select(x => RenderExpr(x))) + " "
+        )
+        + "ORDER BY "
+        + ItemOrder
+        + ") - 1";
 
     private string RenderInsert(InsertStatement insert)
     {
         var columns = string.Join(", ", insert.Columns.Select(Quote));
-        var values = string.Join(", ", insert.Values.Select(RenderValue));
+        var values = string.Join(", ", ValuesOf(insert));
         var sql = new StringBuilder();
 
         sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
@@ -266,7 +285,19 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 sql.Append(Overriding);
             }
 
-            sql.Append(" VALUES (").Append(values).Append(')');
+            if (insert.Rows is { } rows)
+            {
+                // SQLite takes the ON of an upsert for that of a join where no WHERE stands before it.
+                sql.Append(" SELECT ")
+                    .Append(values)
+                    .Append(" FROM ")
+                    .Append(InsertedItems(rows.Binds))
+                    .Append(" WHERE true");
+            }
+            else
+            {
+                sql.Append(" VALUES (").Append(values).Append(')');
+            }
         }
 
         if (insert.OnConflict is { } conflict)
@@ -278,6 +309,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return sql.ToString();
     }
+
+    /// <summary>The values that an insert writes, in the order of its columns.</summary>
+    protected virtual IReadOnlyList<string> ValuesOf(InsertStatement insert) =>
+        [.. insert.Values.Select(RenderValue)];
 
     protected virtual void AppendConflict(
         StringBuilder sb,
@@ -624,18 +659,29 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     /// <summary>
-    /// The rows of the lists that are bound from <paramref name="first"/> on, one for each item: the source of the rows,
+    /// The rows of the lists that are bound to <paramref name="placeholders"/>, one for each item: the source of the rows,
     /// the expression of each value and that of the place of the item, from zero.
     /// </summary>
     protected abstract (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
-        int first,
-        int count
+        IReadOnlyList<int> placeholders
     );
+
+    /// <summary>
+    /// The rows that an insert from a list (055) selects from, whose columns are <see cref="ItemName"/> and
+    /// <see cref="ItemOrder"/>.
+    /// </summary>
+    protected virtual string InsertedItems(IReadOnlyList<int> placeholders) =>
+        ItemRows(placeholders).Source;
+
+    /// <summary>The value of one column, as <see cref="InsertedItems"/> names it.</summary>
+    protected static string ItemName(int column) => $"__items.c{column}";
 
     private string RenderInsertItems(InsertItemsStatement insert)
     {
         var owner = OwnerValues(insert.OwnerTypes);
-        var (source, items, ordinal) = ItemRows(owner.Count + 1, insert.ItemColumns.Count);
+        var (source, items, ordinal) = ItemRows([
+            .. Enumerable.Range(owner.Count + 1, insert.ItemColumns.Count),
+        ]);
         var values = ItemValues(items, insert.ItemTypes);
         var columns = insert.OwnerColumns.ToList();
         var selected = new List<string>(owner);
@@ -667,7 +713,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var ownerValues = OwnerValues(delete.OwnerTypes);
         var owner = delete.OwnerColumns.Select((x, i) => Quote(x) + " = " + ownerValues[i]);
-        var (source, items, _) = ItemRows(delete.OwnerColumns.Count + 1, delete.ItemColumns.Count);
+        var (source, items, _) = ItemRows([
+            .. Enumerable.Range(delete.OwnerColumns.Count + 1, delete.ItemColumns.Count),
+        ]);
         var values = ItemValues(items, delete.ItemTypes);
         var table = QualifyTable(delete.Table);
 
@@ -1152,6 +1200,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
             OneExpr o => RenderOne(o.Type),
             ParamExpr p => (numbered ? Bound(p.Index) : Marked(p.Index)) + ParameterCast(p.Type),
+            RowValueExpr r => ItemValue(ItemName(r.Column), r.Stored),
             ComparisonExpr c => RenderComparison(c, numbered),
             ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),
             LogicalExpr l => RenderLogical(l, x => RenderExpr(x, numbered)),

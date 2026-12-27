@@ -73,12 +73,12 @@ public sealed class IndexReplayTests
     }
 
     [Test]
-    public async Task A_member_of_a_struct_takes_no_index_in_a_migration()
+    public async Task A_member_of_a_record_takes_no_index_in_a_migration()
     {
         var file = MigrationParser.Parse(
             "migrations/0001_m.goml",
             "create module app; create entity E { id: Int @primary; "
-                + "lines: List<struct { a: Int @index; b: Int; }>(table: \"lines\"); }"
+                + "lines: List<record { a: Int @index; b: Int; }>(table: \"lines\"); }"
         );
 
         var ids = file.Diagnostics.Select(x => x.Descriptor.Id);

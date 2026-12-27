@@ -81,14 +81,14 @@ internal static class GeneratedNameRules
         {
             var @namespace = settings.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-            foreach (var item in schema.Structs)
+            foreach (var item in schema.Records)
             {
                 yield return new GeneratedThing(
-                    ClashKind.Struct,
+                    ClashKind.Record,
                     @namespace,
                     item.Name,
                     item.Name,
-                    $"the record of struct '{item.Name}'",
+                    $"the C# record of '{item.Name}'",
                     item.Location,
                     schema.FilePath
                 );
@@ -151,7 +151,7 @@ internal enum ClashKind
     Entity,
     Binding,
     Table,
-    Struct,
+    Record,
 }
 
 /// <summary>One clash of generated names.</summary>
@@ -161,7 +161,7 @@ internal sealed record GeneratedNameClash(DiagnosticInfo Diagnostic, ClashingNam
 
 /// <summary>What of a schema would be generated under a name that is taken.</summary>
 /// <param name="Kind">What it is.</param>
-/// <param name="Declared">The name of the entity, of the struct, or of the table of the collection.</param>
+/// <param name="Declared">The name of the entity, of the record, or of the table of the collection.</param>
 /// <param name="SchemaPath">The file that it is generated for.</param>
 /// <param name="IsSameType">Whether it is the type itself, or the name of its file alone.</param>
 internal sealed record ClashingName(

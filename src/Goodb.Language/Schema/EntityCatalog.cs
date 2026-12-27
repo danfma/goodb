@@ -80,8 +80,10 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         return Seen(declared);
     }
 
-    /// <summary>The C# record of the <c>struct</c> that a module means by a name, or null (048).</summary>
-    public string? ItemRecord(string name, string module) => project.ItemRecord(module, name);
+    /// <summary>The C# record of the <c>record</c> that a module means by a name, or null (048).</summary>
+    public string? ItemRecord(string name, string module) => Record(name, module)?.ClrName;
+
+    public ProjectRecord? Record(string name, string module) => project.Record(module, name);
 
     /// <summary>The functions of every module (042).</summary>
     public ProjectFunctions Functions => project.Functions;

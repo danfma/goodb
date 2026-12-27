@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Records;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -38,9 +39,6 @@ internal sealed record CollectionSyntax(
         && KindOf(tokens.Current.Text) is not null
         && tokens.Peek.Kind == TokenKind.LeftAngle;
 
-    /// <summary>The word that starts a <c>struct</c> written in the type of a collection (048).</summary>
-    public const string Struct = "struct";
-
     public static ReferenceKind? KindOf(string word)
     {
         foreach (var (name, kind) in Kinds)
@@ -64,15 +62,15 @@ internal sealed record CollectionSyntax(
     /// </param>
     /// <param name="place">Where the types inside stand, for a completion.</param>
     /// <param name="scalars">The scalars declared until there, for a completion.</param>
-    /// <param name="readsInlineStruct">
-    /// Where the element may be a <c>struct</c> written where it stands, as a migration writes it (048): reads its body.
+    /// <param name="readsInlineRecord">
+    /// Where the element may be a <c>record</c> written where it stands, as a migration writes it (048): reads its body.
     /// </param>
     public static CollectionSyntax? Read(
         TokenStream tokens,
         bool readsOptional = false,
         TypePlace place = TypePlace.AliasElement,
         IEnumerable<ScalarTypeModel>? scalars = null,
-        System.Action? readsInlineStruct = null
+        System.Action? readsInlineRecord = null
     )
     {
         var first = tokens.Advance();
@@ -99,13 +97,13 @@ internal sealed record CollectionSyntax(
         (Token Name, bool IsOptional) element;
 
         if (
-            readsInlineStruct is not null
-            && tokens.IsKeyword(Struct)
+            readsInlineRecord is not null
+            && RecordWord.StartsAt(tokens)
             && tokens.Peek.Kind == TokenKind.LeftBrace
         )
         {
-            element = (tokens.Advance(), false);
-            readsInlineStruct();
+            element = (RecordWord.Take(tokens), false);
+            readsInlineRecord();
         }
         else if (
             ReadName(tokens, "expected a target entity", readsOptional, place, scalars) is { } named
@@ -144,6 +142,32 @@ internal sealed record CollectionSyntax(
             ? tokens.PeekAt(2).Text
             : null;
 
+    // Whether the element at the cursor may be a record (048): in no 'Set', and in a collection that has a table of
+    // its own, whose members name their columns. One whose type is not closed yet may still be given a table.
+    private static bool MayHoldRecord(TokenStream tokens)
+    {
+        if (tokens.PeekAt(-2).Text == nameof(ReferenceKind.Set))
+        {
+            return false;
+        }
+
+        if (tokens.Peek.Kind != TokenKind.RightAngle)
+        {
+            return tokens.Peek.Kind == TokenKind.EndOfFile;
+        }
+
+        var options = Enumerable
+            .Range(2, int.MaxValue - 2)
+            .Select(tokens.PeekAt)
+            .TakeWhile(x =>
+                x.Kind is not (TokenKind.RightParen or TokenKind.Semicolon or TokenKind.EndOfFile)
+            )
+            .Select(x => x.Text)
+            .ToList();
+
+        return options.Contains("table") && !options.Contains("value");
+    }
+
     // A name inside of the angle brackets, or null after reporting that there is none.
     private static (Token Name, bool IsOptional)? ReadName(
         TokenStream tokens,
@@ -156,7 +180,11 @@ internal sealed record CollectionSyntax(
         if (tokens.IsAtCursor)
         {
             tokens.Asked?.Takes(
-                new ExpectedType(place, [.. scalars ?? []]) { Element = ElementAfter(tokens) }
+                new ExpectedType(place, [.. scalars ?? []])
+                {
+                    Element = ElementAfter(tokens),
+                    TakesRecord = place == TypePlace.MemberElement && MayHoldRecord(tokens),
+                }
             );
         }
 

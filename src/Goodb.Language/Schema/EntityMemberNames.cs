@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Records;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -27,15 +28,15 @@ internal static class EntityMemberNames
             x => Problems(x, targets, convention, "a member")
         );
 
-    /// <summary>What is wrong with the members of the records that the structs become (048).</summary>
+    /// <summary>What is wrong with the members of the C# records that the records become (048).</summary>
     public static IEnumerable<DiagnosticInfo> Problems(
-        IEnumerable<StructModel> structs,
+        IEnumerable<RecordModel> records,
         NamingConvention convention
     ) =>
-        structs.SelectMany(x =>
+        records.SelectMany(x =>
             GeneratedName.Check(
-                new GeneratedType(x.Name, $"a member of struct '{x.Name}'"),
-                x.Members.Select(member => Declared(member, convention))
+                new GeneratedType(x.Name, $"a member of record '{x.Name}'"),
+                x.InOrder().Select(member => Declared(member, convention))
             )
         );
 
@@ -94,6 +95,16 @@ internal static class EntityMemberNames
             members.Where(x => x.CSharpName == type.Name && key.Contains(x.Authored))
         );
     }
+
+    private static DeclaredMember Declared(RecordMember member, NamingConvention convention) =>
+        member.Value is { } value
+            ? Declared(value, convention)
+            : Declared(
+                member.Reference!,
+                Naming.ToPascalCase(member.Name),
+                isOneColumn: true,
+                convention
+            );
 
     private static DeclaredMember Declared(PropertyModel property, NamingConvention convention) =>
         new(

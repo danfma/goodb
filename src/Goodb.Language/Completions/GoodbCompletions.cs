@@ -223,6 +223,7 @@ internal static class GoodbCompletions
             ExpectedSource source => UnitItems.Sources(source, subject),
             ExpectedMember member => MembersOf(member, subject),
             ExpectedValue value => UnitItems.Values(value, subject),
+            ExpectedRecordList lists => UnitItems.RecordLists(lists),
             ExpectedFunction function => FunctionItems.Functions(function.Module, subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),

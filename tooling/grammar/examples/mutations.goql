@@ -62,6 +62,11 @@ mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
   on conflict (r.id) ignore
 }
 
+# One statement for every item of the list.
+mutation add_reviews(book: Uuid, reviews: List<NewReview>) {
+  insert Review r from row in reviews { r.id = row.id r.book = book r.rating = row.rating }
+}
+
 # Two writes in one transaction: the second reads what the first returned.
 mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
   with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)

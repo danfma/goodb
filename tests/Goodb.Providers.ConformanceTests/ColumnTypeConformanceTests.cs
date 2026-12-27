@@ -578,4 +578,53 @@ public sealed class ColumnTypeConformanceTests
 
         return "no plan logged";
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Rows_of_a_list_are_written_to_columns_of_another_type(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var written = await session.AddAccounts([
+            new NewAccount(Ada, "Ada@example.org", "10.0.0.1", "calm", Legacy, "ada"),
+            new NewAccount(Grace, "grace@example.org", null, null, null, null),
+        ]);
+
+        var ada = await session.AccountById(Ada).SingleAsync();
+        var grace = await session.AccountById(Grace).SingleAsync();
+
+        await Assert.That(written).IsEqualTo(2);
+        await Assert.That(ada.Email).IsEqualTo("Ada@example.org");
+        await Assert.That(ada.Feeling).IsEqualTo("calm");
+        await Assert.That(ada.Legacy).IsEqualTo(Legacy);
+        await Assert.That(ada.Nickname).IsEqualTo("ada");
+        await Assert.That(grace.Address).IsNull();
+        await Assert.That(grace.Feeling).IsNull();
+    }
+
+    // The array of a parameter has a type before any of its values has one.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_column_of_another_type_is_null_in_the_first_row_of_a_list(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddAccounts([
+            new NewAccount(Grace, "grace@example.org", null, null, null, null),
+            new NewAccount(Ada, "Ada@example.org", "10.0.0.1", "calm", Legacy, "ada"),
+        ]);
+
+        var ada = await session.AccountById(Ada).SingleAsync();
+        var grace = await session.AccountById(Grace).SingleAsync();
+
+        await Assert.That(grace.Address).IsNull();
+        await Assert.That(grace.Feeling).IsNull();
+        await Assert.That(grace.Legacy).IsNull();
+        await Assert.That(ada.Feeling).IsEqualTo("calm");
+        await Assert.That(ada.Legacy).IsEqualTo(Legacy);
+    }
 }

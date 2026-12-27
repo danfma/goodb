@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -28,6 +29,9 @@ internal abstract record ReceiverType
         /// <summary>The value type of the keys of a map.</summary>
         public string? Key { get; init; }
     }
+
+    /// <summary>A <c>record</c> of the caller, or an item of a list of them (055).</summary>
+    internal sealed record OfRecord(RecordModel Record) : ReceiverType;
 
     /// <summary>A value, or a collection of values.</summary>
     internal sealed record OfValue(string Type) : ReceiverType;

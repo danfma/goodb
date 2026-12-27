@@ -114,6 +114,15 @@ internal sealed class AssignedValueValidator(
     {
         var parameter = command.Parameters.FirstOrDefault(x => x.Name == assignment.Value.Text);
 
+        if (parameter is { HoldsOneRecord: true })
+        {
+            return Report(
+                DiagnosticDescriptors.MisplacedRecord,
+                assignment.Value.Location,
+                $"'{parameter.Name}' is a record, which is no value; write one of its members"
+            );
+        }
+
         if (parameter is null || ValueFit.Holds(assigned, parameter.DslType))
         {
             return null;

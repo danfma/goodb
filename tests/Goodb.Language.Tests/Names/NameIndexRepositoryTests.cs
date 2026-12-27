@@ -13,7 +13,7 @@ public sealed class NameIndexRepositoryTests
         "entity",
         "abstract",
         "scalar",
-        "struct",
+        "record",
         "trait",
         "alias",
         "extending",

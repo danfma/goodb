@@ -419,4 +419,28 @@ public sealed class UserTypeConformanceTests
 
         return harness;
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Rows_of_a_list_go_through_the_converters(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var written = await session
+            .AddMembers([
+                new NewMember(Ada, AdaMail, null, null),
+                new NewMember(Bob, BobMail, Priority.From(5), Seen),
+            ])
+            .ToListAsync();
+
+        var bob = written.Single(x => x.Id == Bob);
+
+        await Assert.That(written.Count).IsEqualTo(2);
+        await Assert.That(bob.Email).IsEqualTo(BobMail);
+        await Assert.That(bob.Priority).IsEqualTo(Priority.From(5));
+        await Assert.That(bob.Seen).IsEqualTo(Seen);
+        await Assert.That(written.Single(x => x.Id == Ada).Seen).IsNull();
+    }
 }

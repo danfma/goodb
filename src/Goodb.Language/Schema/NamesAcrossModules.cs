@@ -130,7 +130,7 @@ internal sealed class NamesAcrossModules
         var from = file.ModuleName;
         var scalars = names.Module.Scalars.ToList();
         var refused = names.Module.RefusedScalars.ToList();
-        var structs = names.Module.Structs.ToList();
+        var records = names.Module.Records.ToList();
 
         // An alias names a type that the file does not write.
         var written = file.Mentions.Concat(
@@ -158,10 +158,10 @@ internal sealed class NamesAcrossModules
                 continue;
             }
 
-            // A struct is a parameter of a unit that writes what an entity inherited from another module (048).
-            if (kind == DeclaredName.Struct)
+            // A record is a parameter of a unit that writes what an entity inherited from another module (048).
+            if (kind == DeclaredName.Record)
             {
-                structs.Add(name);
+                records.Add(name);
 
                 continue;
             }
@@ -190,7 +190,7 @@ internal sealed class NamesAcrossModules
             {
                 Scalars = new EquatableArray<ModuleScalar>([.. scalars]),
                 RefusedScalars = new EquatableArray<string>([.. refused]),
-                Structs = new EquatableArray<string>([.. structs]),
+                Records = new EquatableArray<string>([.. records]),
                 AmbiguousTypes = new EquatableArray<ImportedAmbiguity>([.. ambiguous]),
             },
         };
@@ -205,7 +205,7 @@ internal sealed class NamesAcrossModules
 
     private bool IsValueType(string module, string name) =>
         _kinds.TryGetValue((module, name), out var kind)
-            && kind is DeclaredName.Scalar or DeclaredName.Struct
+            && kind is DeclaredName.Scalar or DeclaredName.Record
         || _aliases.TryGetValue(module, out var declared) && declared.ContainsKey(name);
 
     public static NamesAcrossModules Of(IReadOnlyList<FileDeclarations> files)

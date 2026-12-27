@@ -244,7 +244,7 @@ query meter_wides(id: Int) {
   select m { id, wides }
 }
 
-# Feature 052 beside the items of a struct: an optional member of one is missing, and asked for so.
+# Feature 052 beside the items of a record: an optional member of one is missing, and asked for so.
 query customers_without_zip() {
   from c in Customer
   where c.addresses.Any(x => x.zip is null)

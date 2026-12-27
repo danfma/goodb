@@ -1,0 +1,7 @@
+module app;
+
+record NewStep { label: String; at: Int; }
+
+entity Step { id: Long @primary @generated; label: String @unique; at: Int; }
+
+mutation m(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.labl s.at = row.at } }

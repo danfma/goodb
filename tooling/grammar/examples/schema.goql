@@ -125,3 +125,9 @@ entity ShopNote extending ShopOwned {
   level: Int;
   text: String;
 }
+
+# What a mutation takes to write many reviews at once.
+record NewReview {
+  id: Uuid;
+  rating: Int;
+}

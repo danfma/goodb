@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -94,9 +95,9 @@ internal sealed class TableCollectionAlteration
                 + "and add it, or move the rows by hand.";
         }
 
-        if (before.Struct is null != after.Struct is null)
+        if (before.Record is null != after.Record is null)
         {
-            return "does not go between values and a 'struct'; drop it and add it, or move the rows by hand.";
+            return "does not go between values and a 'record'; drop it and add it, or move the rows by hand.";
         }
 
         if (isDeclared)
@@ -113,13 +114,13 @@ internal sealed class TableCollectionAlteration
             return $"does not widen its key from {key} to {written}; write it with 'declare'.";
         }
 
-        return before.Struct is { } element
-            ? ProblemOfMembers(element, after.Struct!)
+        return before.Record is { } element
+            ? ProblemOfMembers(element, after.Record!)
             : ProblemOfType("values", before.Element, after.Element);
     }
 
     // A member that goes takes its column, which is told where the drops are.
-    private static string? ProblemOfMembers(StructModel before, StructModel after) =>
+    private static string? ProblemOfMembers(RecordModel before, RecordModel after) =>
         after
             .Members.Select(member =>
                 before.Members.FirstOrDefault(x => x.Name == member.Name) is not { } old

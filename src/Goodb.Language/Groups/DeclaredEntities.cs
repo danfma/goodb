@@ -20,8 +20,8 @@ internal sealed record DeclaredEntities(
     EquatableArray<DeclaredEntity> Entities
 )
 {
-    /// <summary>The structs (048), each of which emits a type as an entity does.</summary>
-    public EquatableArray<DeclaredEntity> Structs { get; init; } = new([]);
+    /// <summary>The records (048), each of which emits a type as an entity does.</summary>
+    public EquatableArray<DeclaredEntity> Records { get; init; } = new([]);
 
     public IEnumerable<string> Names => Entities.Select(x => x.Name);
 
@@ -51,9 +51,9 @@ internal sealed record DeclaredEntities(
             )
         )
         {
-            Structs = new EquatableArray<DeclaredEntity>(
+            Records = new EquatableArray<DeclaredEntity>(
                 schema
-                    .Structs.Select(x => new DeclaredEntity(x.Name, isPlaced ? x.Location : null))
+                    .Records.Select(x => new DeclaredEntity(x.Name, isPlaced ? x.Location : null))
                     .ToArray()
             ),
         };

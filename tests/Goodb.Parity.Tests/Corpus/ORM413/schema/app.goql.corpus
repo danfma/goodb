@@ -1,6 +1,6 @@
 module app;
 
-struct Address {
+record Address {
   street: String @unique;
 }
 

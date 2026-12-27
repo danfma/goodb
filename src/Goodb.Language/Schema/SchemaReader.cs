@@ -9,6 +9,7 @@ using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -49,12 +50,14 @@ internal static class SchemaReader
                 .. declaring.Select(
                     (x, i) =>
                     {
+                        var module = declared.NamesOf(names.Files[i]);
+
                         var schema = ReadBesideUnits(
                             x.File.Path,
                             x.File.Text,
                             convention,
-                            names.Files[i],
-                            declared.ImportsOf(x.Declarations, names.Files[i].Module)
+                            module,
+                            declared.ImportsOf(x.Declarations, module.Module)
                         );
 
                         return schema with
@@ -152,7 +155,7 @@ internal static class SchemaReader
                 new EquatableArray<RemovedFormSuggestion>([.. parse.Suggestions])
             ),
             LeavesMembersOut = parse.LeavesMembersOut,
-            Structs = new EquatableArray<StructModel>([.. parse.Structs]),
+            Records = new EquatableArray<RecordModel>([.. parse.Records]),
             Functions = new EquatableArray<DatabaseFunction>([.. parse.Functions]),
             Extensions = new EquatableArray<DatabaseExtension>([.. parse.Extensions]),
             // Only a file that says something of the schema is told that it disagrees, or has a function whose call may

@@ -12,7 +12,8 @@ internal sealed record RunStep(string? Binding, PlannedCommand Step);
 /// Cuts the statements of a mutation into runs, each of which can travel in one batch (053): no statement of a run
 /// needs a value that the database produces in it, none follows one that may give no row, and one that compares a key
 /// of a binding comes first in its run. One that writes collections with a table (048) is a run by itself: the rows it
-/// gives are what the statements over the items are run for.
+/// gives are what the statements over the items are run for. So is an insert from a list (055) that returns its rows,
+/// since a batch reads one row of a statement; one that counts them travels with the others.
 /// </summary>
 internal static class StatementRuns
 {
@@ -35,7 +36,8 @@ internal static class StatementRuns
             // A comparison that waits for a binding comes after every statement before its own, as when each went alone.
             var compares = step.Checks.Any(x => x.WaitsForABinding);
 
-            var isByItself = step.Collections.Count > 0;
+            var isByItself =
+                step.Collections.Count > 0 || step is { Command.Rows: not null, Result: not null };
 
             if (
                 runs.Count == 0

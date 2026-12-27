@@ -41,6 +41,9 @@ internal sealed record ExpectedType(TypePlace Place, IReadOnlyList<ScalarTypeMod
     /// <summary>For the key of a <c>Map</c>, the type of its elements where one is already written.</summary>
     public string? Element { get; init; }
 
+    /// <summary>At <see cref="TypePlace.MemberElement"/>, whether a record may be the element (048).</summary>
+    public bool TakesRecord { get; init; }
+
     /// <summary>The member whose type it is, at <see cref="TypePlace.Member"/>.</summary>
     public WrittenMember? Member { get; init; }
 }
@@ -145,6 +148,10 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
     public bool IsOfSource { get; init; }
 }
 
+/// <summary>The list that an insert takes its rows from, after <c>in</c> (055).</summary>
+/// <param name="Lists">The parameters of the unit that are lists of records.</param>
+internal sealed record ExpectedRecordList(IReadOnlyList<QueryParameter> Lists) : Expectation;
+
 /// <summary>A value.</summary>
 /// <param name="Scope">The names in scope.</param>
 /// <param name="OpensQuery">Whether a query in parentheses may start here.</param>
@@ -158,6 +165,21 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>What the value is looked for in, where it is the argument of <c>Contains</c> or <c>ContainsKey</c>.</summary>
     public SearchedCollection? SoughtIn { get; init; }
+
+    /// <summary>The member of the row of a command that the value is assigned to, whole or as an item of it.</summary>
+    public AssignedMember? AssignedTo { get; init; }
+
+    /// <summary>Whether what stands here follows <c>in</c>, where a value is a collection or nothing.</summary>
+    public bool IsCollectionOnly { get; init; }
+}
+
+/// <summary>A member of the row of a command, which a value is assigned to.</summary>
+/// <param name="Alias">The alias of the row.</param>
+/// <param name="Member">The member.</param>
+internal sealed record AssignedMember(string Alias, string Member)
+{
+    /// <summary>Whether the operator is <c>-=</c>, which takes the key of an item of a <c>Map</c>.</summary>
+    public bool IsTakenAway { get; init; }
 }
 
 /// <summary>A collection that a value or a key is looked for in.</summary>

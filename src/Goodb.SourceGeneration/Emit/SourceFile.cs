@@ -38,11 +38,11 @@ internal readonly record struct SourceFile
         new($"{@namespace}.{entity}", "entity:" + schemaPath);
 
     /// <summary>
-    /// The record of a <c>struct</c> (048). Its name is in the origin, as two that differ in case alone, or one and an
+    /// The record of a <c>record</c> (048). Its name is in the origin, as two that differ in case alone, or one and an
     /// entity, are two types of one file.
     /// </summary>
-    public static SourceFile Struct(string @namespace, string name, string schemaPath) =>
-        new($"{@namespace}.{name}", $"struct:{name}:{schemaPath}");
+    public static SourceFile Record(string @namespace, string name, string schemaPath) =>
+        new($"{@namespace}.{name}", $"record:{name}:{schemaPath}");
 
     public static SourceFile Binding(string @namespace, string entity, string schemaPath) =>
         new($"{@namespace}.{entity}.Binding", "binding:" + schemaPath);

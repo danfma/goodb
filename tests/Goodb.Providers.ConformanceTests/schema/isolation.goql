@@ -647,3 +647,35 @@ mutation isolated_plant_guest(tenant: Uuid, id: Int, email: String, name: String
   insert Guest g { g.tenant_id = tenant g.id = id g.email = email g.badge = email g.name = name }
   on conflict (g.tenant_id, g.email) update { g.name = name }
 }
+
+# Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.
+record NewOperation {
+  id: Int;
+  name: String;
+}
+
+record PlacedOperation {
+  tenant: Uuid;
+  id: Int;
+  name: String;
+}
+
+record NewStep {
+  id: Int;
+  operation: Operation;
+  title: String;
+}
+
+mutation tenant_key_add_operations(operations: List<NewOperation>) {
+  insert Operation o from row in operations { o.id = row.id o.name = row.name }
+  returning { o.tenant_id, o.id }
+}
+
+mutation tenant_key_add_operations_of(operations: List<PlacedOperation>) {
+  insert Operation o from row in operations { o.tenant_id = row.tenant o.id = row.id o.name = row.name }
+}
+
+# The key of each row carries a tenant, which is held against that of the session.
+mutation tenant_key_add_steps(steps: List<NewStep>) {
+  insert Step s from row in steps { s.id = row.id s.operation = row.operation s.title = row.title }
+}

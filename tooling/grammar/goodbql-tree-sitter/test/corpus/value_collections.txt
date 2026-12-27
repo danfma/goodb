@@ -139,22 +139,22 @@ entity Product {
               (string_literal))))))))
 
 ==================
-A struct and the collection with a table of it
+A record and the collection with a table of it
 ==================
 
-struct Address {
+record Address {
   street: String @max_length(40);
 }
 
 entity Customer {
   addresses: List<Address>(table: "customer_addresses", index: "seq");
-  struct: Int;
+  record: Int;
 }
 
 ---
 
 (source_file
-  (struct_definition
+  (record_definition
     (identifier)
     (member_declaration
       (identifier)
@@ -188,3 +188,58 @@ entity Customer {
       (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+A record that extends a trait, and an insert from a list of them
+==================
+
+record NewShift extending Named {
+  id: Uuid;
+}
+
+mutation add_shifts(shifts: List<NewShift>) {
+  insert VenueShift s from row in shifts {
+    s.id = row.id
+  }
+}
+
+---
+
+(source_file
+  (record_definition
+    (identifier)
+    (extends_clause
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier))
+          (generic_arguments
+            (type_expression
+              (type_identifier
+                (identifier)))))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (row_source
+          (identifier)
+          (identifier))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))))

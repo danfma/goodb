@@ -85,6 +85,11 @@ internal static class CommandEmitter
         var step = mutation.Terminal;
         projection = null;
 
+        if (step.Command.Rows is not null)
+        {
+            return ListInsertEmitter.Emit(mutation, policed, out projection);
+        }
+
         return step.Result is { } shape
             ? EmitShapedMethod(mutation, shape, policed, out projection)
             : EmitWriteMethod(mutation, policed);
@@ -112,6 +117,7 @@ internal static class CommandEmitter
 
         var w = MutationMethods.Open(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+        ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);
@@ -167,6 +173,7 @@ internal static class CommandEmitter
         var command = step.Command;
         var w = MutationMethods.Open(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+        ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);

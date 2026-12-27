@@ -8,6 +8,9 @@ namespace Goodb.SourceGeneration.Parsing;
 // 023: 'on conflict (…) update { … } | ignore', 063: 'on conflict ignore', and what is written like it and not supported.
 internal sealed partial class UnitParser
 {
+    private const string ManyRows =
+        "an insert writes one row; many rows are written from a list of records, as 'insert Entity x from item in list { … }'";
+
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
 
     // conflict := 'on' 'conflict' (target ('where' condition)?)? ('update' block | 'ignore')
@@ -244,7 +247,7 @@ internal sealed partial class UnitParser
 
         if (isMany)
         {
-            Unsupported("inserting many rows is not supported; an insert writes one row");
+            Unsupported(ManyRows);
         }
 
         return isMany;

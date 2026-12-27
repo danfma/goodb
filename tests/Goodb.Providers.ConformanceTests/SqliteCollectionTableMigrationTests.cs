@@ -118,12 +118,12 @@ public sealed class SqliteCollectionTableMigrationTests
             create module shop;
             create entity Customer {
               id: Int @primary;
-              a: List<struct { street: String; number: Int; }>(table: "addresses");
+              a: List<record { street: String; number: Int; }>(table: "addresses");
             }
             """;
 
         const string Change =
-            "alter entity Customer { alter a: List<struct { street: String; number: Decimal; }>(table: \"addresses\"); }";
+            "alter entity Customer { alter a: List<record { street: String; number: Decimal; }>(table: \"addresses\"); }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Before);

@@ -12,12 +12,29 @@ internal static class BoundExpression
         {
             MapKeyInput x => OfEntry(x.Value, x.Type),
             MapValueInput x => OfEntry(x.Value, x.Type),
+            RowColumnInput x => OfColumn(x, bind.Type),
             var input => ValueCollectionType.Of(bind.Type.Name) is { } collection
                 ? Collection(collection, input, bind)
             : bind.IsList && input.Converted is { } list
                 ? ValueConversion.BindList(bind.Type, Value(input, bind.Type), list.Type)
             : One(input, bind.Type),
         };
+
+    /// <summary>The value that one item of the list gives a column, where the item is <paramref name="item"/>.</summary>
+    public static string ItemOf(RowColumnInput input, string item) => item + "." + input.Member;
+
+    // The values of one member over the items, as they are bound.
+    private static string OfColumn(RowColumnInput input, GoodbType type)
+    {
+        var read = ItemOf(input, "x");
+
+        var bound = input.Converted is { } converted
+            ? ValueConversion.Bind(type, read, converted)
+            : ValueConversion.Bind(type, read);
+
+        return "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
+            + $"{MethodScope.Identifier(input.Parameter)}, static x => {bound}))";
+    }
 
     /// <summary>One value of the type, as it is bound.</summary>
     public static string Single(SqlInput input, GoodbType type) => One(input, type);

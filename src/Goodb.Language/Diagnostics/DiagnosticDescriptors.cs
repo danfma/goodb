@@ -1885,16 +1885,16 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor EntityInCollectionTable = new(
         id: "ORM412",
         title: "Entity in a collection with a table",
-        messageFormat: "'{0}' is an entity, and a collection with a table of its own holds values or a struct; many-to-many is not there yet",
+        messageFormat: "'{0}' is an entity, and a collection with a table of its own holds values or a record; many-to-many is not there yet",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>What a <c>struct</c> cannot declare (048).</summary>
-    public static readonly DiagnosticDescriptor InvalidStruct = new(
+    /// <summary>What a <c>record</c> cannot declare (048).</summary>
+    public static readonly DiagnosticDescriptor InvalidRecord = new(
         id: "ORM413",
-        title: "Invalid struct",
+        title: "Invalid record",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1924,10 +1924,10 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>struct</c> where none can be used (048).</summary>
-    public static readonly DiagnosticDescriptor MisusedStruct = new(
+    /// <summary>A <c>record</c> where none can be used (048).</summary>
+    public static readonly DiagnosticDescriptor MisusedRecord = new(
         id: "ORM414",
-        title: "Struct outside a collection with a table",
+        title: "Record outside a collection with a table",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1948,7 +1948,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor RepeatedCollectionTableMember = new(
         id: "ORM416",
         title: "Two members of a collection's table with one name",
-        messageFormat: "The rows of '{0}', a collection of '{1}', would have two members named '{2}': the reference to the owner is named after it, beside the key, the position, the value or the members of the struct. Rename the entity or the member of the struct",
+        messageFormat: "The rows of '{0}', a collection of '{1}', would have two members named '{2}': the reference to the owner is named after it, beside the key, the position, the value or the members of the record. Rename the entity or the member of the record",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1961,6 +1961,66 @@ internal static class DiagnosticDescriptors
         messageFormat: "'{0}' goes between a column and a table of its own, which moves its values. Write it by hand, in a "
             + "migration of 'create --empty': add the member under another name, copy the values with 'sql', drop the "
             + "old member and rename the new one.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>struct</c>, which is called <c>record</c> (055).</summary>
+    public static readonly DiagnosticDescriptor StructIsRecord = new(
+        id: "ORM440",
+        title: "'struct' is called 'record'",
+        messageFormat: "'struct' is not a word of GoodbQL; write 'record'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A record where it cannot be (055).</summary>
+    public static readonly DiagnosticDescriptor MisplacedRecord = new(
+        id: "ORM441",
+        title: "Record where it cannot be",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>from … in</c> over something that is no parameter of a list of records (055).</summary>
+    public static readonly DiagnosticDescriptor NoListOfRecords = new(
+        id: "ORM442",
+        title: "Rows from something that is no list of records",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An insert from a list that cannot be (055).</summary>
+    public static readonly DiagnosticDescriptor UnsupportedListInsert = new(
+        id: "ORM443",
+        title: "Insert from a list that cannot be",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member that a record has not (055).</summary>
+    public static readonly DiagnosticDescriptor UnknownRecordMember = new(
+        id: "ORM444",
+        title: "Unknown member of a record",
+        messageFormat: "Record '{0}' has no member '{1}'{2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member of an item that <c>on conflict … update</c> cannot read (055).</summary>
+    public static readonly DiagnosticDescriptor UnreadRowMember = new(
+        id: "ORM445",
+        title: "Member of an item that the conflict cannot read",
+        messageFormat: "'{0}.{1}' is read by 'on conflict … update' only where the insert assigns it to a column as it is",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

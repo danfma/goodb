@@ -40,6 +40,8 @@ internal static class UnfinishedConsequences
             rule == DiagnosticDescriptors.InvalidOperand
             || rule == DiagnosticDescriptors.ConditionWithoutMember
             || rule == DiagnosticDescriptors.InvalidCollectionUse
+            // A record alone may be what a member is read of.
+            || rule == DiagnosticDescriptors.MisplacedRecord
         )
         {
             return at >= end.OperandFrom;

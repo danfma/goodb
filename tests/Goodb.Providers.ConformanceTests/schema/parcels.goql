@@ -5,7 +5,7 @@ module parcels;
 session tenant_id: Uuid;
 session audit_tenant: Uuid;
 
-struct Stop {
+record Stop {
   place: String;
 }
 

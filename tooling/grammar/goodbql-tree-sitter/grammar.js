@@ -26,7 +26,7 @@ module.exports = grammar({
       $.alias_definition,
       $.scalar_definition,
       $.trait_definition,
-      $.struct_definition,
+      $.record_definition,
       $.entity_definition,
       $.query_definition,
       $.mutation_definition,
@@ -134,11 +134,12 @@ module.exports = grammar({
       '}',
     ),
 
-    // The members of the items of a collection with a table of its own (048).
-    struct_definition: $ => seq(
+    // A type with members and no table: a parameter of a mutation (055), an item of a collection with a table (048).
+    record_definition: $ => seq(
       optional($._annotations),
-      'struct',
+      'record',
       field('name', $.identifier),
+      optional($.extends_clause),
       '{',
       repeat($.member_declaration),
       '}',
@@ -389,11 +390,15 @@ module.exports = grammar({
       'insert',
       $._type_name,
       optional($.identifier),
+      optional($.row_source),
       '{',
       repeat(seq($.assignment, optional(','))),
       '}',
       optional($.conflict_clause),
     ),
+
+    // `from item in list`: a row for each item of a list of records (055).
+    row_source: $ => seq('from', field('item', $.identifier), 'in', field('list', $.identifier)),
 
     // `on conflict (<members>) [where <condition>] update { … } | ignore` (023, 063), and `on conflict ignore`
     // without a target, which is any unique key.

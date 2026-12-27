@@ -708,8 +708,8 @@ create entity Ticket {
 }
 
 create module table_pairs;
-create entity Badge { id: Uuid @primary @postgres::column_type("varchar(36)"); tags: Set<String>(table: "badge_tags"); stops: List<struct { mail: String; backup: String?; at: DateTime; again: DateTime?; stamp: Bytes; seal: Bytes?; code: Uuid @postgres::column_type("char(36)"); note: String? @postgres::column_type("varchar(20)"); }>(table: "badge_stops"); }
-create entity Caller { id: Uuid @primary; tags: Set<String>(table: "caller_tags"); stops: Map<String, struct { mail: String; backup: String?; at: DateTime; again: DateTime?; stamp: Bytes; seal: Bytes?; code: Uuid @postgres::column_type("char(36)"); note: String? @postgres::column_type("varchar(20)"); }>(table: "caller_stops"); }
+create entity Badge { id: Uuid @primary @postgres::column_type("varchar(36)"); tags: Set<String>(table: "badge_tags"); stops: List<record { mail: String; backup: String?; at: DateTime; again: DateTime?; stamp: Bytes; seal: Bytes?; code: Uuid @postgres::column_type("char(36)"); note: String? @postgres::column_type("varchar(20)"); }>(table: "badge_stops"); }
+create entity Caller { id: Uuid @primary; tags: Set<String>(table: "caller_tags"); stops: Map<String, record { mail: String; backup: String?; at: DateTime; again: DateTime?; stamp: Bytes; seal: Bytes?; code: Uuid @postgres::column_type("char(36)"); note: String? @postgres::column_type("varchar(20)"); }>(table: "caller_stops"); }
 create entity Visitor { id: Int @primary; badge: Badge?; }
 create entity Cabinet { id: Int @primary; }
 create @unique(cabinet, label)
@@ -1298,6 +1298,9 @@ create @postgres::policy(tenant_id == session::tenant_id)
 @postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"))
 entity Event { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); kind: Int; }
 create entity Journal { id: Int @primary; note: String; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
+entity Delivery { id: Int @primary; tenant_id: Uuid; body: String; }
 create @postgres::policy(id == session::tenant_id)
 entity Tenant { id: Uuid @primary; name: String; }
 create @postgres::policy(tenant == session::tenant_id)
@@ -1498,16 +1501,56 @@ create entity Diary {
 create entity Customer {
   id: Long @primary;
   version: Int @concurrency;
-  addresses: List<struct { street: String @max_length(40); number: Int; zip: String? @column("zip_code"); }>(table: "customer_addresses", index: "seq");
-  places: Map<String, struct { street: String @max_length(40); number: Int; zip: String? @column("zip_code"); }>(table: "customer_places", key: "label");
+  addresses: List<record { street: String @max_length(40); number: Int; zip: String? @column("zip_code"); }>(table: "customer_addresses", index: "seq");
+  places: Map<String, record { street: String @max_length(40); number: Int; zip: String? @column("zip_code"); }>(table: "customer_places", key: "label");
 }
 
 create entity Meter {
   id: Int @primary;
-  readings: List<struct { at: LocalDateTime?; seen: DateTime?; letter: Char?; tiny: Byte?; body: Json?; price: Decimal?; }>(table: "meter_readings");
-  notes: List<struct { raw: JsonText?; exact: JsonText; }>(table: "meter_notes");
-  wides: List<struct { m00: Int; m01: Int; m02: Int; m03: Int; m04: Int; m05: Int; m06: Int; m07: Int; m08: Int; m09: Int; }>(table: "meter_wides");
+  readings: List<record { at: LocalDateTime?; seen: DateTime?; letter: Char?; tiny: Byte?; body: Json?; price: Decimal?; }>(table: "meter_readings");
+  notes: List<record { raw: JsonText?; exact: JsonText; }>(table: "meter_notes");
+  wides: List<record { m00: Int; m01: Int; m02: Int; m03: Int; m04: Int; m05: Int; m06: Int; m07: Int; m08: Int; m09: Int; }>(table: "meter_wides");
 }
+
+create module roster;
+create @primary(tenant_id, id) entity Venue { tenant_id: Int; id: Int; name: String; }
+create entity Shift {
+  id: Int @primary;
+  tenant_id: Int;
+  venue: Venue(tenant_id: tenant_id)?;
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+  position: Int;
+  version: Int @concurrency;
+  open: Bool @default(true);
+}
+create entity Step {
+  id: Long @primary @generated;
+  label: String @unique;
+  at: DateTime @default(std::now());
+}
+create entity Sample {
+  id: Int @primary;
+  flag: Bool;
+  letter: Char?;
+  tiny: Byte?;
+  small: Short?;
+  big: Long?;
+  single: Float?;
+  double: Double?;
+  price: Decimal?;
+  code: Uuid?;
+  seen: DateTime?;
+  wall: LocalDateTime?;
+  day: Date?;
+  time: Time?;
+  bytes: Bytes?;
+  body: Json?;
+  raw: JsonText?;
+  text: String?;
+}
+create entity Fare { amount: Decimal @primary; label: String; }
 
 create module parcels;
 create session tenant_id: Uuid;
@@ -1519,25 +1562,25 @@ entity Parcel {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   labels: Set<String>(table: "parcel_labels");
-  stops: List<struct { place: String; }>(table: "parcel_stops");
+  stops: List<record { place: String; }>(table: "parcel_stops");
 }
 
 create module freight_north;
 create entity Route {
   id: Int @primary;
-  legs: List<struct { port: String @length(2, 5); day: Int; }>(table: "north_legs");
+  legs: List<record { port: String @length(2, 5); day: Int; }>(table: "north_legs");
 }
 
 create entity Crate {
   id: Int @primary;
   tags: Set<String>(table: "crate_tags");
-  marks: List<struct { colour: String; }>(table: "crate_marks");
+  marks: List<record { colour: String; }>(table: "crate_marks");
 }
 
 create module freight_south;
 create entity Route {
   id: Int @primary;
-  legs: Map<String, struct { quay: Int; }>(table: "south_legs", key: "name");
+  legs: Map<String, record { quay: Int; }>(table: "south_legs", key: "name");
 }
 
 create module freight_base;

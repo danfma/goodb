@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -25,8 +26,8 @@ internal sealed record SchemaModel(
     string? ModuleSchema = null
 )
 {
-    /// <summary>The <c>struct</c> declarations of the file (048).</summary>
-    public EquatableArray<StructModel> Structs { get; init; } = new([]);
+    /// <summary>The <c>record</c> declarations of the file (048).</summary>
+    public EquatableArray<RecordModel> Records { get; init; } = new([]);
 
     /// <summary>The functions of the database that the file declares (042).</summary>
     public EquatableArray<DatabaseFunction> Functions { get; init; } = new([]);
@@ -210,10 +211,10 @@ internal sealed record EntityModel(
     /// </summary>
     public string? CollectionOwner { get; init; }
 
-    /// <summary>The name of the <c>struct</c> of the items of the table of a collection (048).</summary>
-    public string? Struct { get; init; }
+    /// <summary>The name of the <c>record</c> of the items of the table of a collection (048).</summary>
+    public string? Record { get; init; }
 
-    /// <summary>The C# record of an item of that <c>struct</c>, with its namespace; known to the units only.</summary>
+    /// <summary>The C# record of an item of that <c>record</c>, with its namespace; known to the units only.</summary>
     public string? ItemRecord { get; init; }
 
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>

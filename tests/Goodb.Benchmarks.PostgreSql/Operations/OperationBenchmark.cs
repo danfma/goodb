@@ -8,7 +8,7 @@ public abstract class OperationBenchmark
     protected BenchDatabase Database { get; private set; } = null!;
 
     [GlobalSetup]
-    public async Task CreateDatabase() => Database = await BenchDatabase.CreateAsync();
+    public virtual async Task CreateDatabase() => Database = await BenchDatabase.CreateAsync();
 
     [GlobalCleanup]
     public async Task DisposeDatabase() => await Database.DisposeAsync();

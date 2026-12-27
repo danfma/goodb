@@ -11,7 +11,7 @@ public sealed class CompletionCollectionTableTests
     private const string Shop = """
         module shop;
 
-        struct Address {
+        record Address {
             street: String;
         }
 
@@ -109,7 +109,7 @@ public sealed class CompletionCollectionTableTests
             """
             module shop;
 
-            struct Address { street: String; }
+            record Address { street: String; }
 
             entity Customer {
                 id: Int @primary;
@@ -127,11 +127,56 @@ public sealed class CompletionCollectionTableTests
         await Assert.That(labels).Contains("word").And.DoesNotContain("number");
     }
 
+    // An item of a record is a parameter of that record, and no value (048).
+    [Test]
+    [Arguments("c.homes += |", true)]
+    [Arguments("c.homes = |", true)]
+    [Arguments("c.places[word] = |", true)]
+    [Arguments("c.places -= |", false)]
+    [Arguments("c.name = |", false)]
+    public async Task Only_a_parameter_of_the_record_is_offered_as_an_item(
+        string written,
+        bool isOfRecords
+    )
+    {
+        var labels = Asked.Labels(
+            """
+            module shop;
+
+            record Address { street: String; }
+            record Other { street: String; }
+
+            entity Customer {
+                id: Int @primary;
+                name: String;
+                homes: List<Address>(table: "customer_homes");
+                places: Map<String, Address>(table: "customer_places");
+            }
+
+            function title(): String;
+
+            """
+                + "mutation m(word: String, home: Address, homes: List<Address>, other: Other) "
+                + $"{{ update Customer c where c.id == 1 set {{ {written} }} }}"
+        );
+
+        if (isOfRecords)
+        {
+            await Assert.That(labels).Contains("home").And.Contains("homes");
+            await Assert.That(labels).DoesNotContain("word").And.DoesNotContain("other");
+            await Assert.That(labels).DoesNotContain("title").And.DoesNotContain("session");
+        }
+        else
+        {
+            await Assert.That(labels).Contains("word");
+        }
+    }
+
     [Test]
     [Arguments("query q(a: |) { from c in Customer select c }")]
     [Arguments("query q(a: List<|>) { from c in Customer select c }")]
     [Arguments("query q(a: Map<String, |>) { from c in Customer select c }")]
-    public async Task A_struct_types_a_parameter(string unit)
+    public async Task A_record_types_a_parameter(string unit)
     {
         await Assert.That(Asked.Labels(Shop + unit)).Contains("Address");
     }
@@ -140,14 +185,14 @@ public sealed class CompletionCollectionTableTests
     [Test]
     [Arguments("entity Mark { id: Int @primary; }", false)]
     [Arguments("", true)]
-    public async Task A_struct_of_another_module_is_offered_where_its_name_means_it(
+    public async Task A_record_of_another_module_is_offered_where_its_name_means_it(
         string declared,
         bool isOffered
     )
     {
         var labels = Asked.Labels(
             $"module shop; {declared} query q(a: |) {{ from c in Customer select c }}",
-            "module freight; struct Mark { at: Int; }"
+            "module freight; record Mark { at: Int; }"
         );
 
         await Assert.That(labels.Contains("Mark")).IsEqualTo(isOffered);

@@ -1,0 +1,178 @@
+using System.Data.Common;
+using System.Diagnostics;
+using Goodb.Abstractions.Sessions;
+using Goodb.Provider.PostgreSql;
+using Goodb.Providers.ConformanceTests.Schema.Roster;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>An insert from a list (055): how many rows it takes, and in how many round trips.</summary>
+public sealed class ListInsertScaleConformanceTests
+{
+    private const int Many = 20_000;
+
+    private static readonly VenueKey Hall = new(1, 10);
+
+    // The first items hold no value for the member that may be missing, so nothing of the array says its type.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Thousands_of_items_are_written_in_time_that_grows_with_them(string provider)
+    {
+        await using var harness = await WithVenueAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var shifts = Enumerable
+            .Range(1, Many)
+            .Select(x => new NewShift(
+                x,
+                $"shift {x}",
+                new TimeOnly(8, 0),
+                x < Many ? null : new TimeOnly(9, 0)
+            ))
+            .ToList();
+
+        var watch = Stopwatch.StartNew();
+        var written = await session.AddShifts(1, Hall, shifts);
+        watch.Stop();
+
+        var stored = await session.Shifts().ToListAsync();
+
+        await Assert.That(written).IsEqualTo(Many);
+        await Assert.That(stored.Count).IsEqualTo(Many);
+        await Assert.That(stored.All(x => x.Name == $"shift {x.Id}")).IsTrue();
+        await Assert.That(stored.All(x => x.Position == x.Id - stored[0].Id)).IsTrue();
+        await Assert.That(stored.Count(x => x.EndsAt is not null)).IsEqualTo(1);
+
+        // A join of the lists that reads every combination of the items takes minutes for these.
+        await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(20));
+    }
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(3)]
+    public async Task A_parent_and_its_list_take_one_round_trip_on_PostgreSQL(int count)
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.Shifts().ToListAsync();
+        relay.CountTrips();
+
+        var written = await session.OpenVenueOf(new NewVenue(1, 10, "hall"), Shifts(count));
+
+        await Assert.That(relay.Trips).IsEqualTo(1);
+        await Assert.That(written).IsEqualTo(count);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_parent_is_kept_without_any_item_and_goes_with_one_that_is_refused(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var none = await session.OpenVenueOf(new NewVenue(1, 10, "hall"), []);
+
+        await Assert
+            .That(async () =>
+                await session.OpenVenueOf(
+                    new NewVenue(1, 11, "annex"),
+                    [.. Shifts(2), .. Shifts(1)]
+                )
+            )
+            .Throws<DbException>();
+
+        // The key of the refused parent is free.
+        var two = await session.OpenVenueOf(new NewVenue(1, 11, "annex"), Shifts(2));
+
+        await Assert.That(none).IsEqualTo(0);
+        await Assert.That(two).IsEqualTo(2);
+    }
+
+    // The statement has written every row before the first is given.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_reader_that_leaves_after_one_row_leaves_every_row_written(string provider)
+    {
+        await using var harness = await WithVenueAsync(provider);
+
+        await using (var session = await harness.Factory.OpenSessionAsync())
+        {
+            await foreach (var _ in session.AddShiftsReturning(1, Hall, Shifts(500)))
+            {
+                break;
+            }
+        }
+
+        await using var other = await harness.Factory.OpenSessionAsync();
+
+        await Assert.That((await other.Shifts().ToListAsync()).Count).IsEqualTo(500);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_amount_twice_in_another_scale_is_one_key_twice(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Assert
+            .That(async () =>
+                await session.SaveFares([new NewFare(1.5m, "first"), new NewFare(1.50m, "last")])
+            )
+            .Throws<DbException>();
+
+        await session.SaveFares([new NewFare(1.5m, "stored")]);
+        await session.SaveFares([new NewFare(1.50m, "changed"), new NewFare(2m, "new")]);
+
+        var fares = await session.Fares().ToListAsync();
+
+        await Assert.That(string.Join(",", fares.Select(x => x.Label))).IsEqualTo("changed,new");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_member_of_the_item_stands_beside_a_missing_branch(string provider)
+    {
+        await using var harness = await WithVenueAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.CloseShifts(1, Hall, closes: true, [Closing(1, 9), Closing(2, null)]);
+        await session.CloseShifts(1, Hall, closes: false, [Closing(3, 9)]);
+
+        var ends = (await session.Shifts().ToListAsync()).Select(x => x.EndsAt?.Hour);
+
+        await Assert.That(string.Join(",", ends)).IsEqualTo("9,,");
+    }
+
+    private static NewShift Closing(int id, int? hour) =>
+        new(id, "closing", new TimeOnly(8, 0), hour is { } end ? new TimeOnly(end, 0) : null);
+
+    private static List<NewShift> Shifts(int count) =>
+        [
+            .. Enumerable
+                .Range(1, count)
+                .Select(x => new NewShift(x, $"shift {x}", new TimeOnly(8, 0), null)),
+        ];
+
+    private static async Task<ProviderHarness> WithVenueAsync(string provider)
+    {
+        var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddVenue(1, 10, "hall");
+
+        return harness;
+    }
+}

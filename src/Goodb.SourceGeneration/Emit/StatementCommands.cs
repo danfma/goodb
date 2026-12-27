@@ -40,11 +40,18 @@ internal static class StatementCommands
             _ => PolicyCommandWords.All,
         };
 
-    // An insert of a unit returns its row, so it reads as well.
+    // An insert of a unit returns its row, so it reads as well. One from a list (055) may only count its rows.
     private static List<PolicyCommand> OfInsert(InsertStatement insert) =>
-        insert.OnConflict?.Update is null
-            ? [PolicyCommand.Select, PolicyCommand.Insert]
-            : [PolicyCommand.Select, PolicyCommand.Insert, PolicyCommand.Update];
+        insert.OnConflict?.Update is not null
+            ? [PolicyCommand.Select, PolicyCommand.Insert, PolicyCommand.Update]
+        : ReadsRows(insert) ? [PolicyCommand.Select, PolicyCommand.Insert]
+        : [PolicyCommand.Insert];
+
+    // A conflict looks at the rows that are there, and so does the position after the highest one.
+    private static bool ReadsRows(InsertStatement insert) =>
+        insert.Returning is not null
+        || insert.OnConflict is not null
+        || insert.Values.Any(x => x is NextPositionValue);
 
     // The block that chooses the page holds the lock, and may be the source of the rows of another one. A row that is
     // locked and not found among its tables is taken to be of any of them.

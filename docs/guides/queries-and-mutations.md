@@ -1088,7 +1088,7 @@ query titled(locale: String) {
 ## Collections With A Table Of Their Own
 
 [A collection with `table`](goodbql-schema.md#collections-with-a-table-of-their-own) is written with the spellings above: `=`,
-`+=`, `-=`, `p.titles[key] = value` and `p.titles -= key`. A `struct` and the collections of it are types of a parameter.
+`+=`, `-=`, `p.titles[key] = value` and `p.titles -= key`. A `record` and the collections of it are types of a parameter.
 
 ```goql
 mutation move_in(id: Long, address: Address) {
@@ -1109,14 +1109,14 @@ query living_at(zip: String) {
 - Two keys of a `Map` that are stored as one (a date and time or a time of day, to the microsecond) throw before anything is
   written.
 - `+=` adds what a `Set` does not have and appends to a `List` after its highest position. `-=` removes every equal item, all
-  members of a `struct` compared; the positions keep their gap.
+  members of a `record` compared; the positions keep their gap.
 - When the owner has `@concurrency`, the command adds 1 to its version, whether or not an item changed.
 - The result of an `update` is the number of rows of the owner that it matched.
 - The key of an owner that has items cannot change: the foreign key of the items refuses it, as that of a reference does.
 - An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `on conflict`
   with such an assignment fail the build.
 - `Any`, `All`, `Count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. In the lambda, `a` is the value, or the
-  item of a `struct` with its members.
+  item of a `record` with its members.
 
 ## Upsert
 
@@ -1174,9 +1174,95 @@ the whole unit of work again. Goodb does not retry by itself. `on conflict ignor
 | `update` | What a plain `insert` returns, read from the row as stored |
 | `ignore` | The same, nullable |
 
-In a `with` binding, `update` works like `insert`, and `ignore`, with a target or without one, is a build error (`ORM092`). The previous row (`old`), a
-condition on the update and many rows are not supported (`ORM093`). See
-[the specification](../../specs/023-upsert/spec.md).
+In a `with` binding, `update` works like `insert`, and `ignore`, with a target or without one, is a build error (`ORM092`).
+The previous row (`old`) and a condition on the update are not supported (`ORM093`). Over a list, see
+[an insert from a list](#an-insert-from-a-list). See [the specification](../../specs/023-upsert/spec.md).
+
+## Records As Parameters
+
+A `record` is a type with members and no table, key or life of its own. It is declared at the level of a module, and a
+mutation takes one, or a list of them, as a parameter:
+
+```goql
+record NewShift {
+  id: Uuid;
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+}
+
+mutation add_shift(tenant_id: Uuid, venue: Venue, shift: NewShift) {
+  insert VenueShift s {
+    s.tenant_id = tenant_id
+    s.id = shift.id
+    s.venue = venue
+    s.name = shift.name
+    s.starts_at = shift.starts_at
+    s.ends_at = shift.ends_at
+  }
+}
+```
+
+`NewShift` is a `sealed partial record` of C# (`public`, or as `GoodbAccessibility` says), and `shift: NewShift` takes one. `shift.member` is written wherever a
+parameter of the type of that member can be. A member that holds a reference to an entity with a composite key is that key
+(`venue: VenueKey`), and is written whole. The record itself is no value (`ORM441`), a member it does not have is `ORM444`,
+and a query takes no record but as a [collection of records](goodbql-schema.md#collections-with-a-table-of-their-own) does.
+
+## An Insert From A List
+
+`from item in list` writes one row for each item of a parameter of type `List<Record>`:
+
+```goql
+mutation add_shifts(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
+  insert VenueShift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+    s.ends_at = row.ends_at
+  }
+}
+```
+
+It is **one statement**, whose text does not change with the number of items: PostgreSQL reads one array for each member
+that is used (`unnest`), and SQLite one JSON array (`json_each`). Everything a plain `insert` fills is filled, and either
+every row is written or none.
+
+- Without `returning` the method gives the number of rows written. With `returning` it is an `IAsyncEnumerable`, and **the
+  order of its rows is not promised**: take the key, or whatever tells which item a row came from, along. The statement runs
+  when the rows are enumerated.
+- An empty list writes nothing and sends nothing. A null list or item throws `ArgumentNullException`.
+- A position that an insert computes (`index:`) follows the order of the list, for each owner, after the positions the
+  owner has. Two inserts at once may take the same positions, as two plain inserts may; a `@unique` over the owner and the
+  position refuses the second, whole.
+- A reference that shares members of the row and gets a key of another owner refuses the whole statement
+  (`SharedPartMismatchException`).
+- `on conflict … ignore` and `update` apply to each item. In the `update` block, `row.name` is the value that the item would
+  have written, so the insert has to assign that member as it is (`ORM445`). One key twice in the list with `update` fails
+  on both databases, and writes nothing.
+- After a `with` binding, it is the last statement, so a list is inserted after its parent. A binding does not hold many
+  rows (`ORM443`).
+- `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is
+  not written in a migration, does not write a collection with `table:`, and reads at most 64 members (`ORM443`).
+
+### What it costs
+
+Measured on one machine (arm64, 4 cores, the server in a local container), each way in a transaction that is rolled
+back (`InsertManyRows` in the two benchmark projects):
+
+| Rows | PostgreSQL, list | PostgreSQL, loop | SQLite, list | SQLite, loop |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.50 ms | 0.22 ms | 0.12 ms | 0.07 ms |
+| 100 | 0.99 ms | 12 ms | 0.42 ms | 1.6 ms |
+| 10 000 | 46 ms | 1 121 ms | 42 ms | 155 ms |
+
+A list of one row costs more than a plain insert, about twice on either database. So:
+
+- **Where there is always one row, write a plain `insert`**, with the values or a record as its parameter.
+- **Where the caller has a collection** (an import, the lines of an order), write the insert from a list, also if it often
+  holds one item. It is one statement and one round trip however many rows it writes, all or none of them; a loop of
+  plain inserts costs a round trip for each row, and keeps them together only inside a transaction.
 
 ## With Value Flow
 

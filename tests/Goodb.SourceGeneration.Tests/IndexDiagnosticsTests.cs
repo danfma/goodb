@@ -197,12 +197,12 @@ public sealed class IndexDiagnosticsTests
         "ORM508"
     )]
     [Arguments(
-        "struct Place { street: String @index; } "
+        "record Place { street: String @index; } "
             + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\"); }",
         "ORM413"
     )]
     [Arguments(
-        "struct Place { street: String @unique(where: street != \"\"); } "
+        "record Place { street: String @unique(where: street != \"\"); } "
             + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\"); }",
         "ORM413"
     )]

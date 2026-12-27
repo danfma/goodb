@@ -25,7 +25,7 @@ public sealed class AccessibilityTests
           places: List<Place>(table: "writer_places");
         }
 
-        struct Place {
+        record Place {
           town: String;
         }
 
@@ -58,6 +58,19 @@ public sealed class AccessibilityTests
           insert Writer w {
             w.id = id
             w.name = name
+          }
+          returning { w.id, w.name }
+        }
+
+        record NewWriter {
+          id: Int;
+          name: String;
+        }
+
+        mutation add_writers(writers: List<NewWriter>) {
+          insert Writer w from row in writers {
+            w.id = row.id
+            w.name = row.name
           }
           returning { w.id, w.name }
         }

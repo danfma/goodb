@@ -15,7 +15,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | --- | --- | --- |
 | Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). A `List` has its `order` or its `index`, the member that keeps the position of each element and that an insert fills, and a `Map` its `key`, written in parentheses after the type, with `owner` where the element refers back more than once. A `Set` is an `IReadOnlySet` over the key of its elements; `Bag` is a list without an order. A shape may take one member of the elements. |
 | Collections of values (`Set<String>`, `Map<String, String>`) as a column of their owner | **Implemented** | See the [schema guide](guides/goodbql-schema.md#collections-of-values). Read, written by one statement, and searched on PostgreSQL and SQLite. Optional ones and reading one item do not exist yet. |
-| Collections of values with a table of their own (`table:`), `struct` items in a `List` or a `Map` | **Implemented** | See the [schema guide](guides/goodbql-schema.md#collections-with-a-table-of-their-own). PostgreSQL and SQLite, migrations included. Many-to-many, a `Set` of a `struct` and reading one item (`map[key]`) of such a table do not exist yet. |
+| Collections of values with a table of their own (`table:`), `record` items in a `List` or a `Map` | **Implemented** | See the [schema guide](guides/goodbql-schema.md#collections-with-a-table-of-their-own). PostgreSQL and SQLite, migrations included. Many-to-many, a `Set` of a `record` and reading one item (`map[key]`) of such a table do not exist yet. |
 | Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | Goodb counts a `concurrency` member: 0 at the insert, `+ 1` in every `update`. The condition on the version stays in the `where` of the mutation. |
 | Checks written in SQL (`language: "sql"`), and checks of one database (`@postgres::check`, `@sqlite::check`) | **Implemented** | See the [schema guide](guides/goodbql-schema.md#checks-written-in-sql). Goodb does not read the SQL; none on a `scalar`. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
@@ -42,7 +42,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
 | Grouping (`group by`) | **Planned** | |
-| Inserting many rows in one mutation | **Planned** | |
+| Records as parameters, and an insert from a list of them (`insert … from row in list`) | **Implemented** | One statement on PostgreSQL and SQLite. See [the guide](guides/queries-and-mutations.md#an-insert-from-a-list). A record as a member of an entity, and unions of records, do not exist. |
 
 ## Runtime, Providers And Tools
 

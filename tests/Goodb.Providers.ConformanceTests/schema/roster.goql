@@ -1,0 +1,253 @@
+module roster;
+
+// Records as parameters, and inserts from lists of them (055).
+@primary(tenant_id, id)
+entity Venue {
+  tenant_id: Int;
+  id: Int;
+  name: String;
+  shifts: List<Shift>(owner: venue, index: position);
+}
+
+entity Shift {
+  id: Int @primary;
+  tenant_id: Int;
+  venue: Venue(tenant_id: tenant_id)?;
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+  position: Int;
+  version: Int @concurrency;
+  open: Bool @default(true);
+}
+
+record NewShift {
+  id: Int;
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+}
+
+record PlacedShift {
+  id: Int;
+  name: String;
+  starts_at: Time;
+  venue: Venue?;
+}
+
+entity Step {
+  id: Long @primary @generated;
+  label: String @unique;
+  at: DateTime @default(std::now());
+}
+
+record NewStep { label: String; }
+
+entity Sample {
+  id: Int @primary;
+  flag: Bool;
+  letter: Char?;
+  tiny: Byte?;
+  small: Short?;
+  big: Long?;
+  single: Float?;
+  double: Double?;
+  price: Decimal?;
+  code: Uuid?;
+  seen: DateTime?;
+  wall: LocalDateTime?;
+  day: Date?;
+  time: Time?;
+  bytes: Bytes?;
+  body: Json?;
+  raw: JsonText?;
+  text: String?;
+}
+
+record NewSample {
+  id: Int;
+  flag: Bool;
+  letter: Char?;
+  tiny: Byte?;
+  small: Short?;
+  big: Long?;
+  single: Float?;
+  double: Double?;
+  price: Decimal?;
+  code: Uuid?;
+  seen: DateTime?;
+  wall: LocalDateTime?;
+  day: Date?;
+  time: Time?;
+  bytes: Bytes?;
+  body: Json?;
+  raw: JsonText?;
+  text: String?;
+}
+
+mutation add_venue(tenant_id: Int, id: Int, name: String) {
+  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name }
+}
+
+mutation add_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+    s.ends_at = row.ends_at
+  }
+}
+
+mutation add_shifts_returning(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  returning s
+}
+
+mutation add_shift(tenant_id: Int, venue: Venue, shift: NewShift) {
+  insert Shift s {
+    s.tenant_id = tenant_id
+    s.id = shift.id
+    s.venue = venue
+    s.name = shift.name
+    s.starts_at = shift.starts_at
+    s.ends_at = shift.ends_at
+  }
+}
+
+// The venue of each item carries the tenant, which the row already has.
+mutation place_shifts(tenant_id: Int, shifts: List<PlacedShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = row.venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+}
+
+mutation place_shift(tenant_id: Int, shift: PlacedShift) {
+  insert Shift s {
+    s.tenant_id = tenant_id
+    s.id = shift.id
+    s.venue = shift.venue
+    s.name = shift.name
+    s.starts_at = shift.starts_at
+  }
+}
+
+mutation save_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  on conflict (s.id) update { s.name = row.name, s.starts_at = row.starts_at }
+}
+
+mutation keep_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  on conflict (s.id) ignore
+  returning s.id
+}
+
+mutation open_venue(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = opened
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+}
+
+mutation open_venue_returning(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = opened
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  returning s.id
+}
+
+mutation add_steps(steps: List<NewStep>) {
+  insert Step s from row in steps { s.label = row.label }
+  returning s
+}
+
+mutation add_samples(samples: List<NewSample>) {
+  insert Sample s from row in samples {
+    s.id = row.id
+    s.flag = row.flag
+    s.letter = row.letter
+    s.tiny = row.tiny
+    s.small = row.small
+    s.big = row.big
+    s.single = row.single
+    s.double = row.double
+    s.price = row.price
+    s.code = row.code
+    s.seen = row.seen
+    s.wall = row.wall
+    s.day = row.day
+    s.time = row.time
+    s.bytes = row.bytes
+    s.body = row.body
+    s.raw = row.raw
+    s.text = row.text
+  }
+}
+
+mutation add_sample(sample: NewSample) {
+  insert Sample s {
+    s.id = sample.id
+    s.flag = sample.flag
+    s.letter = sample.letter
+    s.tiny = sample.tiny
+    s.small = sample.small
+    s.big = sample.big
+    s.single = sample.single
+    s.double = sample.double
+    s.price = sample.price
+    s.code = sample.code
+    s.seen = sample.seen
+    s.wall = sample.wall
+    s.day = sample.day
+    s.time = sample.time
+    s.bytes = sample.bytes
+    s.body = sample.body
+    s.raw = sample.raw
+    s.text = sample.text
+  }
+}
+
+query shifts() {
+  from s in Shift
+  order by s.id
+  select s
+}
+
+query samples() {
+  from s in Sample
+  order by s.id
+  select s
+}

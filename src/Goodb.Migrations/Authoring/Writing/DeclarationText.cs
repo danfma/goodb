@@ -4,6 +4,7 @@ using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Records;
 
 namespace Goodb.Migrations.Authoring.Writing;
 
@@ -125,7 +126,7 @@ internal static class DeclarationText
             ("value", table.Value),
         ];
 
-        var element = collection.Struct is { } item ? Fields(item) : collection.Element;
+        var element = collection.Record is { } item ? Fields(item) : collection.Element;
 
         var written = options
             .Where(x => x.Name is not null)
@@ -137,8 +138,8 @@ internal static class DeclarationText
         );
     }
 
-    // The members of a struct where it stands, each with its annotations.
-    private static string Fields(StructModel item)
+    // The members of a record where it stands, each with its annotations.
+    private static string Fields(RecordModel item)
     {
         var entity = new EntityModel(
             item.Name,
@@ -154,7 +155,7 @@ internal static class DeclarationText
             return string.Join(" ", member.Annotations.Prepend(member.Signature)) + ";";
         });
 
-        return $"struct {{ {string.Join(" ", fields)} }}";
+        return $"record {{ {string.Join(" ", fields)} }}";
     }
 
     /// <summary>

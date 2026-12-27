@@ -205,8 +205,8 @@ ORM409  | GoodbQL | Error    | Shape of a collection of values
 ORM410  | GoodbQL | Error    | Invalid option of a collection with a table
 ORM411  | GoodbQL | Error    | Bag with a table
 ORM412  | GoodbQL | Error    | Entity in a collection with a table
-ORM413  | GoodbQL | Error    | Invalid struct
-ORM414  | GoodbQL | Error    | Struct outside a collection with a table
+ORM413  | GoodbQL | Error    | Invalid record
+ORM414  | GoodbQL | Error    | Record outside a collection with a table
 ORM415  | GoodbQL | Error    | Collection with a table in an entity without a key
 ORM416  | GoodbQL | Error    | Two members of a collection's table with one name
 ORM418  | GoodbQL | Error    | Collection between a column and a table
@@ -229,6 +229,12 @@ ORM433  | GoodbQL | Error    | Policy on an external entity
 ORM434  | GoodbQL | Error    | Alias with the name of a module
 ORM435  | GoodbQL | Error    | Extending that leads back to itself
 ORM436  | GoodbQL | Error    | External table that differs from its declaration
+ORM440  | GoodbQL | Error    | 'struct' is called 'record'
+ORM441  | GoodbQL | Error    | Record where it cannot be
+ORM442  | GoodbQL | Error    | Rows from something that is no list of records
+ORM443  | GoodbQL | Error    | Insert from a list that cannot be
+ORM444  | GoodbQL | Error    | Unknown member of a record
+ORM445  | GoodbQL | Error    | Member of an item that the conflict cannot read
 ORM508  | GoodbQL | Error    | A member that cannot be in an index
 ORM509  | GoodbQL | Error    | A condition that no index can have
 ORM510  | GoodbQL | Error    | An access method, include or database that an index cannot take

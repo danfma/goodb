@@ -52,6 +52,16 @@ internal sealed record ParameterInput(
 internal sealed record BindingInput(string Name, ConvertedValue? Converted, ReferenceKeyPart? Part)
     : SqlInput(Converted);
 
+/// <summary>The values of one member over the items of a list that an insert writes rows from (055).</summary>
+/// <param name="Parameter">The parameter that holds the list.</param>
+/// <param name="Member">
+/// The path in C# from an item to the value: the property of the record, and for a reference the property of its key
+/// too, such as <c>Venue.Id</c> or <c>Venue?.Id</c>.
+/// </param>
+/// <param name="Converted">What each value is in C# where the user gives it a type.</param>
+internal sealed record RowColumnInput(string Parameter, string Member, ConvertedValue? Converted)
+    : SqlInput(Converted);
+
 /// <summary>A value that the session holds (041).</summary>
 /// <param name="RecordType">The generated record of the module, in full.</param>
 /// <param name="Property">The property of the record.</param>

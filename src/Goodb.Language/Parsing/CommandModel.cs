@@ -75,6 +75,9 @@ internal sealed record CommandModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>The list whose items an insert writes a row for (055), or null for an insert of one row.</summary>
+    public RowsFromList? Rows { get; init; }
+
     /// <summary>Where the entity it writes is named.</summary>
     public LocationInfo? RootLocation { get; init; }
 
@@ -119,11 +122,25 @@ internal sealed record CommandModel(
     /// delete whose condition matches none.
     /// </summary>
     public bool MayReturnNoRow =>
-        Kind == CommandKind.Insert ? Conflict is { IsIgnore: true } : Returning is not null;
+        Kind == CommandKind.Insert
+            ? Rows is null && Conflict is { IsIgnore: true }
+            : Returning is not null;
 
     /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
     public string ResultTypeName => GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));
 }
+
+/// <summary>The <c>from row in list</c> of an insert (055).</summary>
+/// <param name="Variable">The name of the item of each row.</param>
+/// <param name="Parameter">The parameter that holds the list.</param>
+/// <param name="VariableLocation">Where the name of the item is declared.</param>
+/// <param name="ParameterLocation">Where the list is named.</param>
+internal sealed record RowsFromList(
+    string Variable,
+    string Parameter,
+    LocationInfo VariableLocation,
+    LocationInfo ParameterLocation
+);
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its
 /// result (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022).</summary>

@@ -38,7 +38,7 @@ internal sealed class DeclaredTypes(IReadOnlyList<FileDeclarations> files, Proje
         )
         {
             // An entity of another module may have the name of a scalar, and says nothing about where the scalar is.
-            return holder.Kind is NameKind.Alias or NameKind.Scalar or NameKind.Struct
+            return holder.Kind is NameKind.Alias or NameKind.Scalar or NameKind.Record
                 ? (holder.Kind, holder.Location)
                 : (holder.Kind, entity?.NameLocation ?? holder.Location);
         }

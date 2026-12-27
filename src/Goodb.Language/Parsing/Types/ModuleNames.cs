@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
@@ -68,8 +69,15 @@ internal sealed record ModuleNames(
     /// </summary>
     public EquatableArray<ImportedAmbiguity> AmbiguousTypes { get; init; } = new([]);
 
-    /// <summary>The names of the <c>struct</c> declarations of the module (048).</summary>
-    public EquatableArray<string> Structs { get; init; } = new([]);
+    /// <summary>The names of the <c>record</c> declarations of the module (048).</summary>
+    public EquatableArray<string> Records { get; init; } = new([]);
+
+    /// <summary>
+    /// The records of every file of the module as they are declared (055), which a collection with a table of another
+    /// file is of. They carry their places, for what is wrong with them there, so that a change of the lines of a
+    /// record reads the files of its module again.
+    /// </summary>
+    public EquatableArray<RecordModel> RecordModels { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(

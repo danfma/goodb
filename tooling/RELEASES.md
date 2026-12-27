@@ -2,11 +2,33 @@
 
 ## Unreleased
 
+### Language — records as parameters, and an insert from a list (055)
+
+- `record Name [extending Trait] { … }` is the word for what 048 called `struct`, which was never released and is now
+  `ORM440`. It belongs to its module over all its files, and may hold the composite key of an entity.
+- A mutation takes `Record` and `List<Record>` parameters. `insert E a from row in list { … }` writes one row for each item,
+  in one statement, with `returning` as an `IAsyncEnumerable`. New diagnostics: `ORM440` to `ORM445`.
+- In a `with`, a list that is only counted goes in the round trip of the insert of its parent.
+
+### Language server — values that a member takes (055)
+
+- A member that has to have a value is no longer offered a parameter that may be missing, nor a session value before `is null`.
+
+### PostgreSQL provider — a list of instants is typed (055)
+
+- A `List` of optional `DateTime` whose first item held nothing was typed by Npgsql as `timestamp`, and failed. The
+  provider names `timestamptz[]`.
+
+### Grammar — records and inserts from a list (055)
+
+- Tree-sitter: `record … extending`, and `from row in list` after the alias of an `insert`. TextMate highlights the same
+  words.
+
 ### Language — collections with a table of their own (048)
 
 - `titles: Map<Locale, String>(table: "product_titles")`, and the same for a `Set` and a `List`, keeps the items in a table
   of their own: written with the spellings of a collection of values, read in shapes, searched with `Any`, `All`, `Count`,
-  `Contains` and `ContainsKey`. `struct Address { … }` says the members of an item of a `List` or a `Map`.
+  `Contains` and `ContainsKey`. `record Address { … }` says the members of an item of a `List` or a `Map`.
 - Migrations create, alter and drop the table; turning a column into a table is `ORM418` and written by hand. New
   diagnostics: `ORM410` to `ORM416`, `ORM418`, `ORM548` (two generated names that are one) and `ORM552`.
 - The table of a collection of an entity with a policy (041) has a policy of its own, which holds its rows to those of the
@@ -14,7 +36,7 @@
 - A command that changes such a table runs in a transaction. On PostgreSQL the statements over the items of all its owners
   are one round trip.
 - An element or a key of such a table takes no scalar with `@csharp` (`ORM396`) or `column_type` (`ORM393`), which the
-  members of a `struct` do, and `map[key]` does not read it (`ORM405`).
+  members of a `record` do, and `map[key]` does not read it (`ORM405`).
 
 ### Language server — completion of a key (048, 047)
 
@@ -22,7 +44,7 @@
 
 ### Grammar — collections with a table (048)
 
-- Tree-sitter: `struct`, and names in quotes in the parentheses of a collection, in schemas and migrations. TextMate
+- Tree-sitter: `record`, and names in quotes in the parentheses of a collection, in schemas and migrations. TextMate
   highlights the same words. The Zed extension pins them, as version 0.15.0.
 
 ### Build — generated types as `internal` (060)

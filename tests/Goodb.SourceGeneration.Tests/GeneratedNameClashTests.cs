@@ -35,14 +35,14 @@ public sealed class GeneratedNameClashTests
         "Product.tags"
     )]
     [Arguments(
-        "struct Product_tagsTableBinding { x: Int; } "
+        "record Product_tagsTableBinding { x: Int; } "
             + "entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); }",
         "Product_tagsTableBinding",
         "Product.tags"
     )]
     [Arguments(
         "entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); } "
-            + "struct Product_tagsTableBinding { x: Int; }",
+            + "record Product_tagsTableBinding { x: Int; }",
         "Product.tags",
         "Product_tagsTableBinding"
     )]
@@ -152,10 +152,10 @@ public sealed class GeneratedNameClashTests
 
     // They are two types in C#; it is the names of their files that the generator takes for one.
     [Test]
-    [Arguments("struct ItemA { x: Int; } struct Itema { x: Int; }", "")]
-    [Arguments("struct ItemA { x: Int; } entity Itema { id: Long @primary; }", "")]
-    [Arguments("entity Itema { id: Long @primary; }", "struct ItemA { x: Int; }")]
-    [Arguments("struct ItemA { x: Int; }", "struct Itema { x: Int; }")]
+    [Arguments("record ItemA { x: Int; } record Itema { x: Int; }", "")]
+    [Arguments("record ItemA { x: Int; } entity Itema { id: Long @primary; }", "")]
+    [Arguments("entity Itema { id: Long @primary; }", "record ItemA { x: Int; }")]
+    [Arguments("record ItemA { x: Int; }", "record Itema { x: Int; }")]
     public async Task A_struct_whose_name_differs_in_case_alone_has_a_file_of_its_own(
         string schema,
         string other

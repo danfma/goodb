@@ -22,7 +22,7 @@ internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string
 /// The names of a query or a mutation: its alias, parameters and <c>with</c> bindings. It collects the joins that the
 /// expressions need and every value they bind, in the order of the SQL parameter numbers.
 /// </summary>
-internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnostics)
+internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnostics)
     : PredicateScope(diagnostics)
 {
     private readonly List<SqlBind> _binds = [];
@@ -192,9 +192,15 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ),
             NameExpression { Segments.Count: 1 } x => IsKeyName(x.Segments[0].Text),
             NameExpression x => Row(x.Segments[0].Text) is { } row
-                && ColumnsAlong(row, x.Segments) is { IsOneValue: false },
+                ? ColumnsAlong(row, x.Segments) is { IsOneValue: false }
+                : IsKeyOfRecord(x),
             _ => false,
         };
+
+    private bool IsKeyOfRecord(NameExpression name) =>
+        name.Segments.Count == 2
+        && RecordNamed(name.Segments[0].Text) is { } source
+        && source.Record.References.Any(x => x.Name == name.Segments[1].Text);
 
     private bool IsKeyName(string name) =>
         Let(name) is { } let
@@ -235,6 +241,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public override Operand? Name(NameExpression name)
     {
         var first = name.Segments[0];
+
+        if (Row(first.Text) is null && RecordNamed(first.Text) is { } record)
+        {
+            return MemberOfRecord(record, name);
+        }
 
         if (name.Segments.Count == 1)
         {
@@ -1194,13 +1205,17 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return false;
         }
 
-        // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text.
-        var isLength = Row(segments[0].Text) is not { } row
-            ? segments.Count == 2
-                && (
-                    unit.Bindings.ContainsKey(segments[0].Text)
-                    || _names.Lets.ContainsKey(segments[0].Text)
-                )
+        // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text, and after a
+        // record that of the text of a member.
+        var isLength =
+            Row(segments[0].Text) is null && RecordNamed(segments[0].Text) is not null
+                ? segments.Count == 3
+            : Row(segments[0].Text) is not { } row
+                ? segments.Count == 2
+                    && (
+                        unit.Bindings.ContainsKey(segments[0].Text)
+                        || _names.Lets.ContainsKey(segments[0].Text)
+                    )
             : segments.Count > 2
                 && NavigationPath.Resolve(
                     row.Entity,
@@ -1258,9 +1273,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 parameter,
                 $"'{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
             ),
-            { Struct: not null } => Refuse(
-                parameter,
-                $"'{parameter.Name}' holds a struct; it is only written to a collection of it, or sought in one"
+            { Record: not null } => RefuseRecord(
+                parameter.Location,
+                $"'{parameter.Name}' holds a record; write one of its members, or write it to a collection of it"
             ),
             var declared => Bound(declared),
         };
@@ -1764,6 +1779,12 @@ internal sealed record UnitContext(
 
     /// <summary>Whether the statement reads its row under the alias, as a statement with joins does.</summary>
     public bool QualifiesRoot { get; init; }
+
+    /// <summary>The list whose items an insert writes a row for (055).</summary>
+    public RowsFromList? Rows { get; init; }
+
+    /// <summary>Whether the unit reads the members of a record, as a mutation does (055).</summary>
+    public bool TakesRecords { get; init; }
 
     /// <summary>Whether there is a row whose members can be read; an insert has none.</summary>
     public bool ReadsRow { get; init; } = true;

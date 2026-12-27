@@ -1010,7 +1010,7 @@
     }
   },
   {
-    "type": "inline_struct",
+    "type": "inline_record",
     "named": true,
     "fields": {},
     "children": {
@@ -1053,6 +1053,10 @@
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "row_source",
           "named": true
         }
       ]
@@ -1448,6 +1452,32 @@
     }
   },
   {
+    "type": "row_source",
+    "named": true,
+    "fields": {
+      "item": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "list": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "run_block",
     "named": true,
     "fields": {},
@@ -1629,7 +1659,7 @@
           "named": true
         },
         {
-          "type": "inline_struct",
+          "type": "inline_record",
           "named": true
         },
         {
@@ -2003,6 +2033,10 @@
     "named": false
   },
   {
+    "type": "from",
+    "named": false
+  },
+  {
     "type": "function",
     "named": false
   },
@@ -2055,6 +2089,10 @@
     "named": false
   },
   {
+    "type": "record",
+    "named": false
+  },
+  {
     "type": "remove",
     "named": false
   },
@@ -2097,10 +2135,6 @@
   {
     "type": "string_literal",
     "named": true
-  },
-  {
-    "type": "struct",
-    "named": false
   },
   {
     "type": "to",

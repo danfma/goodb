@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -100,6 +101,7 @@ internal sealed partial class UnitParser
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<string> _recordNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _listParameterNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<int> _prefixed = [];
 
@@ -127,6 +129,9 @@ internal sealed partial class UnitParser
     // What a completion sees of the unit being read, beside the names of its query.
     private IReadOnlyList<QueryParameter> _parameters = [];
     private ScopedName? _commandRow;
+
+    // The item of the list that the insert being read takes its rows from, for a completion.
+    private ScopedName? _listRow;
 
     private string? _declaringBinding;
     private int _pos;
@@ -222,12 +227,15 @@ internal sealed partial class UnitParser
 
     private static bool IsCursor(Token token) => token.Kind == TokenKind.Cursor;
 
-    private CursorScope ScopeHere() =>
-        new(
-            _commandRow is { } row ? [.. _names.Snapshot(), row] : _names.Snapshot(),
-            _parameters,
-            [.. _bindingNames]
-        );
+    private CursorScope ScopeHere() => new(NamesHere(), _parameters, [.. _bindingNames]);
+
+    private IReadOnlyList<ScopedName> NamesHere() =>
+        (_listRow, _commandRow) switch
+        {
+            ({ } item, { } row) => [.. _names.Snapshot(), item, row],
+            (null, { } row) => [.. _names.Snapshot(), row],
+            _ => _names.Snapshot(),
+        };
 
     // Something that may be written at the cursor, if it stands here.
     // Overloads, so that no list of words is made away from the cursor.
@@ -314,7 +322,7 @@ internal sealed partial class UnitParser
                 || IsKeyword("abstract")
                 || IsKeyword("external")
                 || IsKeyword("trait")
-                || IsKeyword("struct")
+                || RecordWord.Is(Current.Text)
             )
             {
                 // Schema declarations share the unified .goql file; they are owned by the SchemaParser.
@@ -630,6 +638,7 @@ internal sealed partial class UnitParser
         _isAbandoned = false;
         _parameters = [];
         _commandRow = null;
+        _listRow = null;
         _leavesParametersOut = false;
         _qualifications.Forget();
         _aliases.Clear();
@@ -819,7 +828,7 @@ internal sealed partial class UnitParser
         // Words that 035 added stay names, so they begin a declaration only before a name.
         if (
             token.Kind == TokenKind.Identifier
-            && token.Text is "alias" or "trait" or "function" or "session"
+            && token.Text is "alias" or "trait" or "function" or "session" or "record"
         )
         {
             return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
@@ -1942,7 +1951,7 @@ internal sealed partial class UnitParser
 
         if (IsKeyword("for"))
         {
-            Unsupported("inserting many rows is not supported; an insert writes one row");
+            Unsupported(ManyRows);
             return null;
         }
 
@@ -1992,6 +2001,11 @@ internal sealed partial class UnitParser
 
         if (kind == CommandKind.Insert)
         {
+            if (CursorHere is not null && !_isOfAMigration && _declared.Any(IsRecordList))
+            {
+                ExpectAtCursor("from");
+            }
+
             CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
         }
 
@@ -2013,10 +2027,29 @@ internal sealed partial class UnitParser
         var conflict = default(ConflictClause);
         var isWhole = true;
 
+        var rows = default(RowsFromList);
+
+        if (
+            kind == CommandKind.Insert
+            && IsKeyword("from")
+            && !ParseRowsFromList(written, out rows)
+        )
+        {
+            return null;
+        }
+
+        if (rows is not null)
+        {
+            CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
+        }
+
         var isRead =
             kind == CommandKind.Insert
                 ? ParseInsertBody(alias, assignments, out isWhole, out conflict)
                 : ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
+
+        // 'returning' reads the rows that are written, not the items.
+        _listRow = null;
 
         if (!isRead)
         {
@@ -2084,6 +2117,7 @@ internal sealed partial class UnitParser
             Conflict: conflict
         )
         {
+            Rows = rows,
             RootLocation = root.Location,
             AliasLocation = LocationOf(aliasToken),
             RootAliasName = root.AliasName,
@@ -2130,6 +2164,83 @@ internal sealed partial class UnitParser
 
         return conflict is not null;
     }
+
+    // 'from row in list'. False after reporting why it cannot be read.
+    private bool ParseRowsFromList(string insert, out RowsFromList? rows)
+    {
+        rows = null;
+
+        if (_isOfAMigration)
+        {
+            Report(
+                LocationOf(Current),
+                DiagnosticDescriptors.UnsupportedListInsert,
+                "a migration takes no parameter, so it inserts from no list"
+            );
+
+            return false;
+        }
+
+        _pos++; // 'from'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error("expected the name of the item after 'from'");
+            return false;
+        }
+
+        var variable = Current;
+        _pos++;
+        CursorHere?.Takes(new ExpectedWords(["in"]));
+
+        if (!ExpectKeyword("in"))
+        {
+            return false;
+        }
+
+        CursorHere?.Takes(new ExpectedRecordList([.. _declared.Where(IsRecordList)]));
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Report(
+                LocationOf(Current),
+                DiagnosticDescriptors.NoListOfRecords,
+                "'from … in' takes a parameter that is a list of records"
+            );
+
+            return false;
+        }
+
+        var list = Current;
+        _pos++;
+
+        _said?.Introduce(variable, NameKind.RowAlias);
+        _said?.Covers(variable, variable, list);
+
+        if (_declared.FirstOrDefault(x => x.Name == list.Text) is { Record: { } record })
+        {
+            _said?.Describe(variable, record);
+        }
+
+        CheckAlias(variable, insert);
+        _said?.Use(list);
+
+        rows = new RowsFromList(variable.Text, list.Text, LocationOf(variable), LocationOf(list));
+
+        if (_cursor is not null)
+        {
+            _listRow = new ScopedName(
+                variable.Text,
+                NameOrigin.Item,
+                LocationOf(variable),
+                _declared.FirstOrDefault(x => x.Name == list.Text)?.Record
+            );
+        }
+
+        return true;
+    }
+
+    private static bool IsRecordList(QueryParameter parameter) => parameter.HoldsRecordList;
 
     // update/delete: 'where' predicate is required, then 'set { … }' for update.
     private bool ParseFilteredBody(
@@ -2243,6 +2354,8 @@ internal sealed partial class UnitParser
         _bindingNames.Clear();
         _parameterNames.Clear();
         _parameterNames.UnionWith(_declared.Select(x => x.Name));
+        _recordNames.Clear();
+        _recordNames.UnionWith(_declared.Where(x => x.Record is not null).Select(x => x.Name));
         _listParameterNames.Clear();
         _listParameterNames.UnionWith(_declared.Where(x => x.IsList).Select(x => x.Name));
     }
@@ -2370,12 +2483,12 @@ internal sealed partial class UnitParser
         // No collection of values is optional (037), and no function takes one that is missing.
         if (
             parameter.IsList
-            || parameter.StructCollection is not null
+            || parameter.RecordCollection is not null
             || ValueCollectionType.Of(parameter.DslType) is not null
         )
         {
-            // One without a C# type was refused where its type was read, but for a collection of a 'struct' (048).
-            if (parameter.ClrType.Length > 0 || parameter.Struct is not null)
+            // One without a C# type was refused where its type was read, but for a collection of a 'record' (048).
+            if (parameter.ClrType.Length > 0 || parameter.Record is not null)
             {
                 Report(LocationOf(Current), DiagnosticDescriptors.OptionalValueCollection, name);
             }
@@ -2602,9 +2715,9 @@ internal sealed partial class UnitParser
 
         _isAbandoned |= _moduleNames.RefusedScalars.Any(x => x == type.Element || x == type.Key);
 
-        // A List of a struct is read with the lists of 'in'; a Bag of one has no table.
+        // A List of a record is read with the lists of 'in'; a Bag of one has no table.
         if (
-            _moduleNames.Structs.Contains(type.Element)
+            _moduleNames.Records.Contains(type.Element)
             && !isOptional
             && type.Kind != ReferenceKind.Bag
             && (type.Key is null || ValueCollectionType.KeyTypes.Contains(type.Key))
@@ -2613,9 +2726,9 @@ internal sealed partial class UnitParser
             return new QueryParameter(name, type.Name, string.Empty)
             {
                 EntityTypeLocation = places.Element,
-                Struct = type.Element,
-                StructCollection = type.Kind,
-                StructKey = type.Key,
+                Record = type.Element,
+                RecordCollection = type.Kind,
+                RecordKey = type.Key,
             };
         }
 
@@ -2722,16 +2835,16 @@ internal sealed partial class UnitParser
             return new QueryParameter(name, dslType, clrType, isOptional, isList);
         }
 
-        // The name of a struct, which the rules of the unit give its record (048).
-        var isStruct = clrType.Length == 0 && _moduleNames.Structs.Contains(dslType);
+        // The name of a record, which the rules of the unit give its C# record (048).
+        var isRecord = clrType.Length == 0 && _moduleNames.Records.Contains(dslType);
 
         // The name of an entity, which the rules of the unit look for.
-        if (isStruct || (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType)))
+        if (isRecord || (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType)))
         {
             return new QueryParameter(name, dslType, clrType, isOptional, isList)
             {
                 EntityTypeLocation = LocationOf(Current),
-                Struct = isStruct ? dslType : null,
+                Record = isRecord ? dslType : null,
             };
         }
 
@@ -4083,7 +4196,11 @@ internal sealed partial class UnitParser
             var value = ParseValue(
                 operation == AssignmentOperator.Replace && key is null && _cursor is not null
                     ? new ExpectedNull(_cursor.CurrentScope, alias, column)
-                    : null
+                    : null,
+                new AssignedMember(alias, column)
+                {
+                    IsTakenAway = operation == AssignmentOperator.Subtract,
+                }
             );
 
             isWhole &= value is not null;
@@ -4149,10 +4266,13 @@ internal sealed partial class UnitParser
         return location;
     }
 
-    private Expression? ParseExpression(ExpectedNull? assignedNull = null)
+    private Expression? ParseExpression(
+        ExpectedNull? assignedNull = null,
+        AssignedMember? assignedTo = null
+    )
     {
         var from = Current.Start;
-        var parser = NewExpressionParser(assignedNull);
+        var parser = NewExpressionParser(assignedNull, assignedTo);
         var expression = parser.Parse();
         _pos = parser.Position;
 
@@ -4164,7 +4284,10 @@ internal sealed partial class UnitParser
         return expression;
     }
 
-    private ExpressionParser NewExpressionParser(ExpectedNull? assignedNull = null) =>
+    private ExpressionParser NewExpressionParser(
+        ExpectedNull? assignedNull = null,
+        AssignedMember? assignedTo = null
+    ) =>
         new(
             _filePath,
             _tokens,
@@ -4179,8 +4302,12 @@ internal sealed partial class UnitParser
             _said,
             cursor: _cursor,
             qualifications: _qualifications,
-            assignedNull: assignedNull
-        );
+            assignedNull: assignedNull,
+            recordNames: _recordNames
+        )
+        {
+            AssignedTo = assignedTo,
+        };
 
     private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
     {
@@ -4205,7 +4332,7 @@ internal sealed partial class UnitParser
     }
 
     // value := expression
-    private CommandValue? ParseValue(ExpectedNull? assignedNull)
+    private CommandValue? ParseValue(ExpectedNull? assignedNull, AssignedMember assignedTo)
     {
         if (IsKeyword("null") && ValueEnd.IsAfter(_tokens, _pos))
         {
@@ -4215,7 +4342,7 @@ internal sealed partial class UnitParser
             return new CommandValue(CommandValueKind.Null, "null", written);
         }
 
-        return ValueOf(ParseExpression(assignedNull));
+        return ValueOf(ParseExpression(assignedNull, assignedTo));
     }
 
     private CommandValue? ValueOf(Expression? expression) =>

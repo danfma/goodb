@@ -272,3 +272,21 @@ query tickets_locked(code: Code, count: Int) {
   for update skip locked
   select t { number, state, owner: { id, email } }
 }
+
+# Rows of a list (055): each value goes through the converter of its type.
+record NewMember {
+  id: MemberId;
+  email: Email;
+  priority: Priority?;
+  seen: Visit?;
+}
+
+mutation add_members(members: List<NewMember>) {
+  insert Member m from row in members {
+    m.id = row.id
+    m.email = row.email
+    m.priority = row.priority
+    m.seen = row.seen
+  }
+  returning m
+}

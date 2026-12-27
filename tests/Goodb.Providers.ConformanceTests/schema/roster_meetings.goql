@@ -1,0 +1,55 @@
+module roster;
+
+# Feature 055 where it meets others, over the records and the entities of 'roster.goql'.
+
+# Two amounts that differ in their scale alone are one key.
+entity Fare {
+  amount: Decimal @primary;
+  label: String;
+}
+
+record NewFare {
+  amount: Decimal;
+  label: String;
+}
+
+mutation save_fares(fares: List<NewFare>) {
+  insert Fare f from row in fares { f.amount = row.amount f.label = row.label }
+  on conflict (f.amount) update { f.label = row.label }
+}
+
+query fares() {
+  from f in Fare
+  order by f.amount
+  select f
+}
+
+record NewVenue {
+  tenant: Int;
+  id: Int;
+  name: String;
+}
+
+# The key of the parent is of the caller, by a member of a record, so nothing waits for the database (053).
+mutation open_venue_of(venue: NewVenue, shifts: List<NewShift>) {
+  with opened = (insert Venue v { v.tenant_id = venue.tenant v.id = venue.id v.name = venue.name })
+  insert Shift s from row in shifts {
+    s.tenant_id = venue.tenant
+    s.id = row.id
+    s.venue = opened
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+}
+
+# A branch that is missing beside a member of the item (052).
+mutation close_shifts(tenant_id: Int, venue: Venue, closes: Bool, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+    s.ends_at = closes ? row.ends_at : null
+  }
+}

@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -119,14 +120,14 @@ internal static class CollectionTableChanges
         ]);
     }
 
-    // Whether nothing but the names of members of the 'struct' changed, each over the column that it had.
+    // Whether nothing but the names of members of the 'record' changed, each over the column that it had.
     private static bool IsRenamedOverItsColumns(
         TableCollectionModel before,
         TableCollectionModel after,
         NamingConvention convention
     )
     {
-        if (before.Struct is not { } old || after.Struct is not { } element)
+        if (before.Record is not { } old || after.Record is not { } element)
         {
             return false;
         }
@@ -135,12 +136,12 @@ internal static class CollectionTableChanges
 
         TableCollectionModel Named(
             TableCollectionModel collection,
-            StructModel item,
+            RecordModel item,
             System.Func<PropertyModel, string> name
         ) =>
             collection with
             {
-                Struct = item with
+                Record = item with
                 {
                     Members = new EquatableArray<PropertyModel>([
                         .. item.Members.Select(x =>
@@ -172,11 +173,11 @@ internal static class CollectionTableChanges
     private static bool HaveOneTable(TableCollectionModel before, TableCollectionModel after) =>
         before.Table.Name == after.Table.Name && before.Table.Schema == after.Table.Schema;
 
-    // What replay refuses, and a column of a 'struct' that would go, which 'create' never drops by itself.
+    // What replay refuses, and a column of a 'record' that would go, which 'create' never drops by itself.
     private static string? ProblemOf(TableCollectionModel before, TableCollectionModel after) =>
         TableCollectionAlteration.ProblemOf(before, after, isDeclared: false)
         ?? before
-            .Struct?.Members.Where(x => after.Struct?.Members.All(y => y.Name != x.Name) == true)
+            .Record?.Members.Where(x => after.Record?.Members.All(y => y.Name != x.Name) == true)
             .Select(x =>
                 $"no longer has '{x.Name}', whose column and values the `alter` below drops: "
                 + "apply then needs --allow-destructive. A `declare` with the statements of the change keeps them."

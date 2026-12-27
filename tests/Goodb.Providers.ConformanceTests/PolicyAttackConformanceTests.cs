@@ -348,4 +348,32 @@ public sealed class PolicyAttackConformanceTests
 
         await Assert.That(states.Distinct().Single()).IsEqualTo("23503");
     }
+
+    // One statement writes the whole list (055), so one row that the policy refuses leaves none of them.
+    [Test]
+    public async Task A_row_of_a_list_that_the_policy_refuses_leaves_no_row()
+    {
+        await using var school = await IsolatedSchool.CreateAsync();
+
+        // The pool has one connection, so the session is closed before another reads.
+        await using (var session = await OpenBranchAsync(school, "south"))
+        {
+            await session.AddStalls([
+                new NewStall(1, "one", "north"),
+                new NewStall(2, "two", "north"),
+            ]);
+
+            await Assert
+                .That(async () =>
+                    await session.AddStallsOf([
+                        new NewStall(3, "three", "south"),
+                        new NewStall(4, "four", "north"),
+                    ])
+                )
+                .Throws<PostgresException>();
+        }
+
+        await Assert.That(await StallsOfAsync(school, "south")).IsEqualTo("1,2");
+        await Assert.That(await StallsOfAsync(school, "north")).IsEqualTo("");
+    }
 }

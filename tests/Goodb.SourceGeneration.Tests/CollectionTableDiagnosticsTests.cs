@@ -72,7 +72,7 @@ public sealed class CollectionTableDiagnosticsTests
     }
 
     // A table of a collection of values gives an item no C# type of the user (045) and no column type (044), as a
-    // collection in a column does. The members of a struct take both.
+    // collection in a column does. The members of a record take both.
     [Test]
     [Arguments("x: Set<Email>(table: \"t\");", "ORM396")]
     [Arguments("x: List<Email>(table: \"t\");", "ORM396")]
@@ -136,10 +136,10 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("", "ORM413")]
     [Arguments("position: Int;", "ORM413")]
     [Arguments("street: Address;", "ORM")]
-    public async Task A_struct_declares_values_only(string member, string id)
+    public async Task A_record_declares_values_only(string member, string id)
     {
-        var diagnostics = Struct(
-            $"struct Address {{ {member} }}",
+        var diagnostics = Record(
+            $"record Address {{ {member} }}",
             "x: List<Address>(table: \"t\");"
         );
 
@@ -151,18 +151,45 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("x: List<Address>;", "ORM414")]
     [Arguments("x: Set<Address>(table: \"t\");", "ORM414")]
     [Arguments("x: List<Address>(table: \"t\", value: \"v\");", "ORM410")]
-    public async Task A_struct_is_for_a_list_or_a_map_with_a_table(string member, string id)
+    public async Task A_record_is_for_a_list_or_a_map_with_a_table(string member, string id)
     {
-        var diagnostics = Struct("struct Address { street: String; }", member);
+        var diagnostics = Record("record Address { street: String; }", member);
 
         await Assert.That(string.Join('\n', diagnostics)).Contains(id);
     }
 
+    // The word of the design that was never released (055).
     [Test]
-    public async Task A_struct_takes_no_annotation_and_one_name()
+    public async Task A_struct_is_refused_and_record_is_named()
     {
-        var annotated = Struct("@table(\"a\") struct Address { street: String; }", "");
-        var twice = Struct("struct A { s: String; } struct A { s: String; }", "");
+        var diagnostics = Record(
+            "struct Address { street: String; }",
+            "x: List<Address>(table: \"t\");"
+        );
+        var said = string.Join('\n', diagnostics);
+
+        await Assert.That(diagnostics.Count).IsEqualTo(1);
+        await Assert.That(said).Contains("ORM440");
+        await Assert.That(said).Contains("'record'");
+    }
+
+    // 'record' starts a declaration only where one does, and is a name everywhere else.
+    [Test]
+    public async Task A_member_and_a_parameter_are_named_record()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module app; entity E { id: Long @primary; record: String; struct: String; }",
+            "query q(record: String) { from e in E where e.record == record select e }"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_record_takes_no_annotation_and_one_name()
+    {
+        var annotated = Record("@table(\"a\") record Address { street: String; }", "");
+        var twice = Record("record A { s: String; } record A { s: String; }", "");
 
         await Assert.That(string.Join('\n', annotated)).Contains("ORM413");
         await Assert.That(string.Join('\n', twice)).Contains("more than once");
@@ -184,23 +211,36 @@ public sealed class CollectionTableDiagnosticsTests
     }
 
     [Test]
-    public async Task A_struct_of_two_files_has_a_name_of_its_own()
+    public async Task A_record_of_two_files_has_a_name_of_its_own()
     {
         var diagnostics = Filled.DiagnosticsOfTwoFiles(
-            "module app; struct A { s: String; }",
-            "struct A { s: String; }"
+            "module app; record A { s: String; }",
+            "record A { s: String; }"
         );
 
         await Assert.That(string.Join('\n', diagnostics)).Contains("ORM131");
     }
 
-    // A unit names a struct by its module and name, whatever the folder of the file.
+    // The file that writes the former word says nothing but that, and another finds its record all the same (055).
     [Test]
-    public async Task A_struct_of_two_folders_of_a_module_has_a_name_of_its_own()
+    public async Task A_struct_of_another_file_is_read_as_a_record()
+    {
+        var diagnostics = Filled.DiagnosticsOfTwoFiles(
+            "module app; struct A { s: String; }",
+            "entity E { id: Long @primary; items: List<A>(table: \"items\"); }"
+        );
+
+        await Assert.That(diagnostics.Count).IsEqualTo(1);
+        await Assert.That(string.Join('\n', diagnostics)).Contains("ORM440");
+    }
+
+    // A unit names a record by its module and name, whatever the folder of the file.
+    [Test]
+    public async Task A_record_of_two_folders_of_a_module_has_a_name_of_its_own()
     {
         var diagnostics = Filled.DiagnosticsOfSchemas(
-            ("schema/app.goql", "module app; struct A { s: String; }"),
-            ("other/app.goql", "module app; struct A { n: Int; }")
+            ("schema/app.goql", "module app; record A { s: String; }"),
+            ("other/app.goql", "module app; record A { n: Int; }")
         );
 
         await Assert.That(string.Join('\n', diagnostics)).Contains("ORM131");
@@ -209,25 +249,25 @@ public sealed class CollectionTableDiagnosticsTests
     [Test]
     [Arguments("alias A = String;")]
     [Arguments("trait A { t: String; }")]
-    public async Task A_name_that_a_struct_has_is_said_to_be_a_struct(string declaration)
+    public async Task A_name_that_a_record_has_is_said_to_be_a_record(string declaration)
     {
-        var said = string.Join('\n', Struct("struct A { s: String; } " + declaration, ""));
+        var said = string.Join('\n', Record("record A { s: String; } " + declaration, ""));
 
-        await Assert.That(said).Contains("a struct");
+        await Assert.That(said).Contains("a record");
         await Assert.That(said).DoesNotContain("an entity");
     }
 
     // Its members are those of a record, whether or not a collection uses it.
     [Test]
-    [Arguments("struct Address { address: String; }", "ORM115")]
-    [Arguments("struct A { equals: String; }", "ORM115")]
-    [Arguments("struct B { a: String; a: Int; }", "ORM028")]
-    public async Task A_member_of_a_struct_has_a_name_that_a_record_takes(
+    [Arguments("record Address { address: String; }", "ORM115")]
+    [Arguments("record A { equals: String; }", "ORM115")]
+    [Arguments("record B { a: String; a: Int; }", "ORM028")]
+    public async Task A_member_of_a_record_has_a_name_that_a_record_takes(
         string declared,
         string id
     )
     {
-        var said = string.Join('\n', Struct(declared, ""));
+        var said = string.Join('\n', Record(declared, ""));
 
         await Assert.That(said).Contains(id);
         await Assert.That(said).DoesNotContain("CS8785");
@@ -237,23 +277,26 @@ public sealed class CollectionTableDiagnosticsTests
     [Test]
     [Arguments(63, false)]
     [Arguments(64, true)]
-    public async Task A_struct_has_no_more_members_than_a_database_joins(
+    public async Task A_record_has_no_more_members_than_a_database_joins(
         int members,
         bool isRefused
     )
     {
         var declared = string.Concat(Enumerable.Range(0, members).Select(x => $"m{x}: Int; "));
-        var said = string.Join('\n', Struct($"struct A {{ {declared}}}", ""));
+        var said = string.Join(
+            '\n',
+            Record($"record A {{ {declared}}}", "items: List<A>(table: \"items\");")
+        );
 
         await Assert.That(said.Contains("ORM413", StringComparison.Ordinal)).IsEqualTo(isRefused);
     }
 
     [Test]
-    public async Task The_statements_over_a_struct_compile()
+    public async Task The_statements_over_a_record_compile()
     {
         const string Declared = """
             module app;
-            struct Line {
+            record Line {
               label: String @max_length(10);
               amount: Decimal?;
               at: LocalDateTime?;
@@ -295,7 +338,7 @@ public sealed class CollectionTableDiagnosticsTests
         await Assert.That(Filled.CompileErrors(Declared, Units)).IsEmpty();
     }
 
-    private static string[] Struct(string declared, string member) =>
+    private static string[] Record(string declared, string member) =>
         Filled.Diagnostics(
             $"module app; {declared} entity Entity {{ id: Long @primary; {member} }}",
             "query q() { from p in Entity select p { id } }"
@@ -309,7 +352,7 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task An_item_with_exact_json_is_not_compared(string unit)
     {
         var said = Filled.Diagnostics(
-            "module app; struct N { raw: JsonText; } entity E { id: Long @primary; items: List<N>(table: \"t\"); }",
+            "module app; record N { raw: JsonText; } entity E { id: Long @primary; items: List<N>(table: \"t\"); }",
             unit
         );
 

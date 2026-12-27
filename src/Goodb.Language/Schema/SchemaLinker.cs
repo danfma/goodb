@@ -17,7 +17,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal sealed class SchemaLinker
 {
     private readonly DeclarationIndex _index;
-    private readonly HashSet<string> _structNames;
+    private readonly HashSet<string> _recordNames;
 
     private readonly ILookup<
         (string Module, string Name),
@@ -39,9 +39,9 @@ internal sealed class SchemaLinker
             .ToList();
 
         // As a file may write one: by its name, or with its module.
-        _structNames = new HashSet<string>(
+        _recordNames = new HashSet<string>(
             ordered
-                .SelectMany(x => x.Structs)
+                .SelectMany(x => x.Records)
                 .SelectMany(x => new[] { x.Name, $"{x.Module}.{x.Name}" }),
             System.StringComparer.Ordinal
         );
@@ -113,7 +113,7 @@ internal sealed class SchemaLinker
                 ambiguities,
                 convention,
                 x => IsDeclared(x, file.ModuleName),
-                _structNames.Contains
+                _recordNames.Contains
             )
             : linked;
     }
@@ -124,7 +124,7 @@ internal sealed class SchemaLinker
         IReadOnlyList<DiagnosticInfo> ambiguities,
         NamingConvention convention,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isStruct
+        System.Func<string, bool> isRecord
     )
     {
         var diagnostics = new List<DiagnosticInfo>(file.Diagnostics);
@@ -141,10 +141,11 @@ internal sealed class SchemaLinker
                     pending.Traits,
                     [.. file.Sessions],
                     isEntity,
-                    isStruct
+                    isRecord
                 )
             );
-            diagnostics.AddRange(EntityMemberNames.Problems(file.Structs, convention));
+            diagnostics.AddRange(EntityMemberNames.Problems(file.Records, convention));
+            diagnostics.AddRange(RecordReferenceRules.Problems(file.Records, file.Entities));
         }
 
         var namesCollide =

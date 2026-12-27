@@ -76,7 +76,7 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
                 {
                     Methods = MethodCatalog.OfTable(reference.Kind),
                     Key = reference.KeyType,
-                    Element = reference.CollectionTable.Struct is null
+                    Element = reference.CollectionTable.Record is null
                         ? TypeOfMember(target, CollectionTables.Value)
                         : null,
                 }
@@ -157,6 +157,7 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
         {
             NameOrigin.Row when name.Over is null => RowNamed(name.Entity),
             NameOrigin.Let => OfLet(name),
+            NameOrigin.Item => RecordNamed(name.Entity),
             _ => name.Over is { } over ? ElementOf(Of(over)) : null,
         };
 
@@ -185,6 +186,11 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             _ => null,
         };
 
+    private ReceiverType.OfRecord? RecordNamed(string? name) =>
+        name is not null && entities.Record(name, module) is { } found
+            ? new ReceiverType.OfRecord(found.Model)
+            : null;
+
     private ReceiverType.OfRow? RowNamed(string? entity) =>
         entity is not null && entities.Find(entity, module) is { } found
             ? new ReceiverType.OfRow(found)
@@ -195,6 +201,12 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
         if (scope.Parameters.FirstOrDefault(x => x.Name == name) is not { } parameter)
         {
             return null;
+        }
+
+        // No member of one that may be missing is read (ORM441).
+        if (parameter is { HoldsOneRecord: true, MayBeMissing: false, Record: { } record })
+        {
+            return RecordNamed(record);
         }
 
         return parameter.EntityTypeLocation is not null

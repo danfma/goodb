@@ -61,17 +61,22 @@ internal static class TypeItems
         return values
             .Concat(scalars)
             .Concat(aliases)
-            .Concat(StructsAt(expected.Place, subject))
+            .Concat(RecordsAt(expected, subject))
             .Concat(entities)
             .Concat(collections);
     }
 
-    // A unit takes a 'struct' as a parameter (048): of its module, or of another where the name alone means it.
-    private static IEnumerable<Completion> StructsAt(TypePlace place, CompletionSubject subject)
+    // A unit takes a 'record' as a parameter (048), and a collection with a table of its own holds one: of its module,
+    // or of another where the name alone means it.
+    private static IEnumerable<Completion> RecordsAt(
+        ExpectedType expected,
+        CompletionSubject subject
+    )
     {
         if (
-            place
-            is not (TypePlace.Parameter or TypePlace.ListElement or TypePlace.ParameterElement)
+            !expected.TakesRecord
+            && expected.Place
+                is not (TypePlace.Parameter or TypePlace.ListElement or TypePlace.ParameterElement)
         )
         {
             return [];
@@ -81,12 +86,20 @@ internal static class TypeItems
 
         return subject
             .Files.SelectMany(
-                x => x.Named.Where(n => n.Kind == DeclaredName.Struct),
+                x => x.Named.Where(n => n.Kind == DeclaredName.Record),
                 (file, declared) => (file.ModuleName, declared.Name)
             )
-            .Where(x => index.Meant(x.Name, subject.Module).Module == x.ModuleName)
-            .Select(x => Named(x.Name, CompletionKind.Struct, "struct", subject));
+            .Where(x =>
+                expected.TakesRecord
+                    ? x.ModuleName == subject.Module && IsHeldByATable(x.Name, subject)
+                    : index.Meant(x.Name, subject.Module).Module == x.ModuleName
+            )
+            .Select(x => Named(x.Name, CompletionKind.Record, "record", subject));
     }
+
+    // A collection with a table holds no record that holds a key.
+    private static bool IsHeldByATable(string name, CompletionSubject subject) =>
+        subject.Entities.Record(subject.Module, name) is not { Model.References.Count: > 0 };
 
     public static DeclarationIndex TypesOf(CompletionSubject subject) =>
         new(
@@ -159,6 +172,10 @@ internal static class TypeItems
     ) =>
         place switch
         {
+            // A record holds the composite key of an entity of its file (055).
+            TypePlace.Member when member is not null && subject.IsRecordOfFile(member.Entity) =>
+                entity.Model.NameLocation?.FilePath == subject.Path
+                    && EntityColumns.HasCompositeKey(entity.Model),
             // What is held by one member refers to a key.
             TypePlace.Member => EntityColumns.KeyMemberNames(entity.Model).Count > 0
                 && !ClosesACircle(member, entity, subject),

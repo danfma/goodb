@@ -18,6 +18,9 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal static class MutationPlanner
 {
+    // SQLite joins no more tables than this, and each list is one.
+    private const int MostLists = 64;
+
     /// <summary>The plan, or null after reporting why a value or a filter of the mutation cannot be written.</summary>
     public static PlannedMutation? Plan(
         CommandModel command,
@@ -111,7 +114,7 @@ internal static class MutationPlanner
     // An insert returns a row, the whole one unless another shape is written; an update or a delete returns rows only
     // where one is, and else their count.
     private static ReturningShape? TerminalResult(CommandModel command) =>
-        command.Kind != CommandKind.Insert
+        command.Kind != CommandKind.Insert || command.Rows is not null
             ? command.Returning
             : command.Returning
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
@@ -176,6 +179,8 @@ internal static class MutationPlanner
                 {
                     Bindings = bindings,
                     ReadsRow = command.Kind != CommandKind.Insert,
+                    Rows = command.Rows,
+                    TakesRecords = true,
                     AliasLocation = command.AliasLocation,
                     BindingLocations = bindingLocations,
                     Names = names,
@@ -206,7 +211,14 @@ internal static class MutationPlanner
             );
 
             // Bound after the values of the insert, which the statement writes first.
-            var conflict = TranslateConflictUpdate(command, root, entities, convention, scope);
+            var conflict = TranslateConflictUpdate(
+                command,
+                root,
+                entities,
+                convention,
+                scope,
+                assignments
+            );
 
             var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
@@ -225,7 +237,8 @@ internal static class MutationPlanner
                         .. SchemaFill.OfInsert(omitted, convention),
                         .. fromSession,
                         .. fromCalls,
-                    ]
+                    ],
+                    command.Rows is not null
                 )
                 .ToList();
 
@@ -274,8 +287,10 @@ internal static class MutationPlanner
             )
             {
                 Collections = collections,
+                Rows = scope.InsertedRows,
             };
 
+            ReportUnwritableList(command, translated, diagnostics);
             statements.Add(command, translated);
 
             if (name is not null)
@@ -290,6 +305,40 @@ internal static class MutationPlanner
         }
 
         return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    // What only the values that were read tell of an insert from a list.
+    private static void ReportUnwritableList(
+        CommandModel command,
+        TranslatedCommand translated,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        // What is left out of the insert may be the member of the item.
+        if (command.Rows is not { } rows || command.LeavesAssignmentsOut)
+        {
+            return;
+        }
+
+        var problem = translated.Rows switch
+        {
+            null =>
+                $"no value of the insert is a member of '{rows.Variable}', so the list says nothing of the rows",
+            { Binds.Count: > MostLists } =>
+                $"it writes {translated.Rows.Binds.Count} values of '{rows.Variable}', and a database joins at most {MostLists} lists",
+            _ => null,
+        };
+
+        if (problem is not null)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.UnsupportedListInsert,
+                    rows.VariableLocation,
+                    new EquatableArray<string>([problem])
+                )
+            );
+        }
     }
 
     private static ReferenceModel? TableCollectionOf(CatalogEntity root, Assignment assignment) =>
@@ -313,6 +362,18 @@ internal static class MutationPlanner
         {
             if (TableCollectionOf(root, assignment) is not { } collection)
             {
+                continue;
+            }
+
+            // One statement writes the rows of a list, and items take statements of their own.
+            if (command.Rows is not null)
+            {
+                scope.Report(
+                    DiagnosticDescriptors.UnsupportedListInsert,
+                    assignment.Location,
+                    $"'{assignment.Column}' is a collection with a table, which an insert from a list does not write"
+                );
+
                 continue;
             }
 
@@ -388,7 +449,8 @@ internal static class MutationPlanner
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        UnitScope scope
+        UnitScope scope,
+        IReadOnlyList<SqlAssignment> written
     )
     {
         if (command.Conflict is not { IsIgnore: false } conflict)
@@ -402,11 +464,41 @@ internal static class MutationPlanner
         // The insert has no row to read; the update of its conflict reads the stored one.
         scope.ReadsRow = true;
 
+        if (command.Rows is not null)
+        {
+            scope.Proposed = ProposedColumns(written, scope);
+        }
+
         var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
 
         var assignments = conflict.Assignments.SelectMany(translator.Translate).ToList();
+        scope.Proposed = null;
 
         return (assignments, translator.Claims);
+    }
+
+    // The columns that the insert assigns a member of the item as it is, which the update of its conflict reads from the
+    // row that was proposed. By the path of the value, as the lists are named.
+    private static Dictionary<string, ColumnExpr> ProposedColumns(
+        IReadOnlyList<SqlAssignment> written,
+        UnitScope scope
+    )
+    {
+        var proposed = new Dictionary<string, ColumnExpr>(System.StringComparer.Ordinal);
+
+        foreach (var assignment in written)
+        {
+            if (assignment.Value is ComputedValue { Expr: RowValueExpr value })
+            {
+                proposed[scope.PathOfRowColumn(value.Column)] = new ColumnExpr(
+                    "excluded",
+                    assignment.Column,
+                    value.Stored
+                );
+            }
+        }
+
+        return proposed;
     }
 
     private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>

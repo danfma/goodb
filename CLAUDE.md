@@ -28,6 +28,11 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 055 – Records** (`specs/055-records/spec.md`): `record Name [extending Trait] { … }` is a type with members and no
+table, of its module over all files (`Parsing/Records`; `struct` is `ORM440`). A mutation takes `Record` and `List<Record>`
+parameters, and `insert E a from row in list { … }` is one statement: PostgreSQL `unnest`, SQLite `json_each`
+(`InsertedRows`, `RowValueExpr`, `ListInsertEmitter`). `returning` is an `IAsyncEnumerable` in no promised order (`ORM441`–`445`).
+
 **Feature 065 – Policies of Roles** (`specs/065-role-policies/spec.md`): `@postgres::policy(true, to: "role")` adds rows
 (PostgreSQL joins them with `OR`) and lets a role without session values through; the role is asked for in the batch of
 each statement (`RoleGate`), so it costs no round trip and follows `SET ROLE`. The role has to exist (`ORM523`).
@@ -55,7 +60,7 @@ What has to hold before a statement (policies, `RoleGate`, `AppliedSettings`) ho
 A new declaration of a type takes it, and the records of the results are written by `UnitWriter.WriteRecords`.
 
 **Feature 048 – Collection Tables** (`specs/048-collection-tables/spec.md`): `table:` gives a collection of values a table of
-its own, which the model holds as an `EntityModel` that no file declares (`CollectionTables`); `struct` says the members of an
+its own, which the model holds as an `EntityModel` that no file declares (`CollectionTables`); `record` says the members of an
 item. `CollectionStorage` is where a collection is (`Place`), beside `ValueStorage` of 047. Under an owner with a policy the
 table has a policy that asks for the row of the owner (`OwnerRowExpr`). `position`, `key` and the reference to
 the owner are implicit members of an item, read and never written; `ORM548` is two generated names that are one (`GeneratedNameRules`).

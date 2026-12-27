@@ -18,18 +18,18 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 {
     protected override (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
-        int first,
-        int count
+        IReadOnlyList<int> placeholders
     )
     {
-        var lists = Enumerable.Range(first, count).Select(Placeholder);
-        var values = Enumerable.Range(0, count).Select(x => $"__items.c{x}").ToList();
-        var names = string.Join(", ", Enumerable.Range(0, count).Select(x => $"c{x}"));
+        var lists = placeholders.Select(Placeholder);
+        var values = placeholders.Select((_, i) => ItemName(i)).ToList();
+        var names = string.Join(", ", placeholders.Select((_, i) => $"c{i}"));
 
         return (
             $"unnest({string.Join(", ", lists)}) WITH ORDINALITY AS __items({names}, n)",
             values,
-            "__items.n - 1"
+            // Ordinality counts from one.
+            ItemOrder + " - 1"
         );
     }
 

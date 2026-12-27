@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -12,7 +13,11 @@ internal sealed record FileNames(
     string FilePath,
     ModuleNames Module,
     EquatableArray<DiagnosticInfo> Problems
-);
+)
+{
+    /// <summary>The module that the file declares.</summary>
+    public string ModuleName { get; init; } = ModuleNames.UnnamedModule;
+}
 
 /// <summary>The <see cref="FileNames"/> of every file. Equatable for pipeline caching.</summary>
 internal sealed record ProjectNames(EquatableArray<FileNames> Files)
@@ -20,6 +25,18 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
     public FileNames Of(string filePath) =>
         Files.FirstOrDefault(x => x.FilePath == filePath)
         ?? new FileNames(filePath, ModuleNames.None, new EquatableArray<DiagnosticInfo>([]));
+
+    /// <summary>The names of one file with the records of every file of its module (055).</summary>
+    public static FileNames WithRecords(FileNames file, IReadOnlyList<RecordModel> records) =>
+        file with
+        {
+            Module = file.Module with
+            {
+                RecordModels = new EquatableArray<RecordModel>([
+                    .. records.Where(x => x.Module == file.ModuleName),
+                ]),
+            },
+        };
 
     /// <summary>The names of every module, from what each file declares, in the order the files are given.</summary>
     public static ProjectNames Resolve(IEnumerable<FileDeclarations> files)
@@ -84,6 +101,7 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
                     (x, i) =>
                         x with
                         {
+                            ModuleName = given[i].ModuleName,
                             Module = x.Module with
                             {
                                 Sessions = new EquatableArray<SessionValueModel>([

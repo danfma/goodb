@@ -64,5 +64,6 @@ create entity Parcel { id: Int @primary; tracking: String @unique; speed: String
 create entity Receipt { id: Long @primary @generated; parcel: Parcel; }
 create entity Folder { id: Int @primary; }
 create entity File { id: Int @primary; content: Bytes; preview: Bytes?; folder: Folder; }
+create entity Crate { id: Int @primary; label: String; weight: Decimal?; packed: DateTime?; }
 create module places;
 create entity places.Place { id: Uuid @primary; name: String; kept: smoke.Item; }

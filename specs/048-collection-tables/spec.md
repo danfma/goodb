@@ -12,13 +12,13 @@
 ## Context
 
 A collection of values is one column of its owner (037). It cannot be indexed item by item, has no constraint over an
-item, and grows the row of its owner. `table:` gives it a table of its own, which the collection declares; a `struct`
+item, and grows the row of its owner. `table:` gives it a table of its own, which the collection declares; a `record`
 says the members of an item that is more than one value.
 
 ```goql
 scalar Locale extending String;
 
-struct Address {
+record Address {
   street: String;
   number: Int;
   zip: String @column("zip_code");
@@ -59,7 +59,7 @@ entity Customer {
   | `index` | the column of the position | | yes | | `position` |
   | `value` | the column of the value | values | values | values | `value` |
 
-  `value:` is refused over a `struct`, which names its own columns. Anything else (`order:`, `start:`, `inverse:`, a
+  `value:` is refused over a `record`, which names its own columns. Anything else (`order:`, `start:`, `inverse:`, a
   name without quotes, an option twice) is `ORM410`. `schema:` without `table:` is an unknown option (`ORM300`).
 - **FR-003**: `<owner>_id` is what a reference to the owner, named after the owner entity, would have: the naming
   convention applies, and a key of several columns gives one column for each (`order_line_order_id`,
@@ -71,7 +71,7 @@ entity Customer {
 - **FR-005**: A `Bag` with `table:` is `ORM411`: nothing tells two equal items of one owner apart, so the table could
   have no primary key and a row could not be named to remove one of two.
 - **FR-006**: The element of a `Set` or `List`, and the value of a `Map`, is a value type that a collection of values
-  accepts (037 FR-001), a scalar over one, or, for a `List` and a `Map`, a `struct`. The key of a `Map` is a type that
+  accepts (037 FR-001), a scalar over one, or, for a `List` and a `Map`, a `record`. The key of a `Map` is a type that
   037 FR-002 accepts. A scalar **with constraints** is `ORM331`, as in 037: a migration has no place to write the
   constraint of an item. An optional element is `ORM333`.
 - **FR-007**: An entity as element or key is `ORM412`: many-to-many (`value:` naming an entity, `inverse:`) does not exist
@@ -79,7 +79,7 @@ entity Customer {
 - **FR-008**: The owner MUST have a primary key (`ORM415`). The table, its columns and its constraints follow the rules of
   names of any table (`ORM013`, `ORM341`, `ORM032`).
 - **FR-008a**: The members of the table MUST have distinct names (`ORM416`): the reference to the owner is named after it,
-  so an entity `Position`, `Key` or `Value`, or a member of a `struct` named as the owner or as `position`/`key`, can meet one.
+  so an entity `Position`, `Key` or `Value`, or a member of a `record` named as the owner or as `position`/`key`, can meet one.
 
 - **FR-008b**: The class that creates a collection table is named `<Owner>_<member>TableBinding`, and its generated file
   after the owner and the member. Where another collection table, an entity or a binding would be generated under the
@@ -87,38 +87,42 @@ entity Customer {
   naming both (`Product.tags_old` beside `Product_tags.old`; `titles` beside `Titles`; `Product.tags` beside an entity
   `Product_tagsTable`). It compares what is generated, not the names of the tables.
 
-### `struct`
+### `record`
 
-- **FR-009**: `struct Name { member; … }` declares value members. It takes no annotation of its own. A member takes the
+The word was `struct` in the design of this feature and was never released: [055](../055-records/spec.md) calls it
+`record`, and `struct` is `ORM440`.
+
+- **FR-009**: `record Name { member; … }` declares value members. It takes no annotation of its own. A member takes the
   annotations of a value that an entity takes (`@column`, `@max_length`, `@check`, `?`, …). `@primary`, `@unique`,
-  `@generated`, `@concurrency`, `@default`, a reference, a collection and another `struct` are `ORM413`, as are an empty
-  body and two structs of one name in a file.
+  `@generated`, `@concurrency`, `@default`, a reference to an entity with one key member (055 FR-004), a collection and
+  another `record` are `ORM413`, as are an empty body and two records of one name in a file.
   A member that has the name of a column beside it (`key` in a `Map`, `position` in a `List`, or the name of the
   reference to the owner, as `order` for `Order`) is `ORM413` too: the member is named otherwise, and its column with
   `@column`.
-- **FR-009a**: The name of a `struct` is one in its module (`ORM131`), and the names of its members are held to what a
+- **FR-009a**: The name of a `record` is one in its module (`ORM131`), and the names of its members are held to what a
   record takes (`ORM115`, `ORM028`). A `JsonText` member is not compared, so `-=` and `Contains` of such an item are
   refused.
-- **FR-009c**: The name of a `struct` is not that of a value type (`ORM413`).
-- **FR-009b**: A `struct` has at most 63 members (`ORM413`): a write joins one list for each, and SQLite joins 64.
-- **FR-010**: A `struct` is for collections with `table:` of the file that declares it. A member of that type outside one,
-  and a collection of it without `table:`, is `ORM414`. A `Set` of a `struct` is `ORM414`: every member would have to be
+- **FR-009c**: The name of a `record` is not that of a value type (`ORM413`).
+- **FR-009b**: A `record` has at most 63 members (`ORM413`): a write joins one list for each, and SQLite joins 64.
+- **FR-010**: A `record` is for collections with `table:` and, since [055](../055-records/spec.md), for parameters of
+  mutations; it serves every file of its module. A member of that type outside a collection with `table:`, and a
+  collection of it without `table:`, is `ORM414`, as is the collection of a record that holds a reference. A `Set` of a `record` is `ORM414`: every member would have to be
   in its key.
-- **FR-011**: In C# a `struct` is a `sealed partial record` of the namespace of its file, `public` or as
-  `GoodbAccessibility` says (060), with a positional constructor in the order of the members.
+- **FR-011**: In C# a `record` is a `sealed partial record` of the namespace of its file, `public` or as
+  `GoodbAccessibility` says (060), with a positional conrecordor in the order of the members.
 
 ### C#, and reading
 
 - **FR-012**: A collection with `table:` is **not a member of the entity class**, as a collection of entities is not: a full
   entity (`select p`, `returning`, the binding) does not read it, so that reading a row never joins. It is read in a shape.
 - **FR-013**: In a shape, `titles` alone is the whole collection: `IReadOnlySet<V>`, `IReadOnlyList<V>` or
-  `IReadOnlyDictionary<K, V>`, `V` being the C# type of the value or the record of the `struct`. A `List` comes in the
-  order of its position. A `List` or a `Map` of a `struct` takes a shape of its members too
+  `IReadOnlyDictionary<K, V>`, `V` being the C# type of the value or the record of the `record`. A `List` comes in the
+  order of its position. A `List` or a `Map` of a `record` takes a shape of its members too
   (`addresses: { street, zip }`).
 - **FR-014**: The read is that of a collection of entities (018): one round trip, typed arrays on PostgreSQL, JSON arrays
   on SQLite.
 - **FR-015**: `Any(x => …)`, `All(x => …)` and `Count()` read the rows of the owner; `x` is the value of a collection of
-  values, and the item, with its members, of a `struct`. `Contains(v)` and `v in` are `Any(x => x == v)`, and
+  values, and the item, with its members, of a `record`. `Contains(v)` and `v in` are `Any(x => x == v)`, and
   `ContainsKey(k)` asks for a row with the key; the value sought follows 037 FR-022 to FR-024.
 
 - **FR-032**: The columns that the table has for itself are **implicit members** of an item, and a query uses them wherever it
@@ -154,7 +158,7 @@ entity Customer {
 - **FR-018a**: Two keys of a `Map` that are one at the stored precision, the microsecond, are refused before the first
   statement, as in a column (037).
 - **FR-019**: `+=` adds what a `Set` does not have, and appends to a `List` after its highest position; `-=` removes every
-  item that is equal (all members of a `struct`, NULL being equal to NULL); a gap stays in the positions (034 FR-025).
+  item that is equal (all members of a `record`, NULL being equal to NULL); a gap stays in the positions (034 FR-025).
   A `List` that is written whole has the positions 0, 1, 2, ….
 - **FR-020**: A command that changes a collection table of an owner with `@concurrency` adds 1 to its version once,
   whether or not an item changed.
@@ -177,26 +181,26 @@ entity Customer {
 - **FR-029a**: An `external entity` (049) takes no collection with `table:` (`ORM410`), in a schema and in a migration:
   Goodb creates nothing for it, and a collection with a table is a table that Goodb makes and keeps.
 - **FR-029b**: Across modules (049), a collection inherited from an abstract entity of another module belongs to the module of
-  the entity that extends it, and its `struct` is that of the declaring file. A unit takes such a `struct` as a parameter
+  the entity that extends it, and its `record` is that of the declaring module. A unit takes such a `record` as a parameter
   by name, or with its module where the name alone means something else. A role policy (065) of the owner lets the same role
   into the table of the items.
 - **FR-030**: An element or a key that is a scalar with `@csharp` (045) is `ORM396`, and one with
-  `@postgres::column_type` (044) is `ORM393`, as in a collection of values. The members of a `struct` take both.
+  `@postgres::column_type` (044) is `ORM393`, as in a collection of values. The members of a `record` take both.
 - **FR-031**: `map[key]` (047) over a collection table is `ORM405`.
 
 ### Schema and migrations
 
 - **FR-024**: The collection table is part of the schema as any table: `CREATE TABLE`, the schema snapshot, `baseline`,
   the comparison with an existing database.
-- **FR-025**: A migration writes the member as the schema does, the `struct` of its item written out where it stands:
-  `addresses: List<struct { street: String; }>(table: "customer_addresses");`. Replay derives the table.
+- **FR-025**: A migration writes the member as the schema does, the `record` of its item written out where it stands:
+  `addresses: List<record { street: String; }>(table: "customer_addresses");`. Replay derives the table.
 - **FR-025a**: A data statement of a migration does not write a collection table, whose items take statements of their
   own for each row of the owner: it is `ORM239`, and the file writes it with `sql`.
-- **FR-026**: `migration create` writes `add` for a new collection table, and `alter` for one whose options or `struct`
-  changed: a column that changes name keeps its data. A member of a `struct` that leaves is dropped only by a file that
+- **FR-026**: `migration create` writes `add` for a new collection table, and `alter` for one whose options or `record`
+  changed: a column that changes name keeps its data. A member of a `record` that leaves is dropped only by a file that
   says so: `create` writes a `todo;` for it, as for a collection that leaves (FR-027) and for a change that the rows cannot
-  follow. A required member added to a `struct` is one. There is no `keep` of a collection table.
-- **FR-026b**: A member of a `struct` that changes its name over the same column is one that leaves and one that comes. When
+  follow. A required member added to a `record` is one. There is no `keep` of a collection table.
+- **FR-026b**: A member of a `record` that changes its name over the same column is one that leaves and one that comes. When
   nothing else changed, `create` leaves a `todo;` with the `declare` that keeps the values. A `@check` that names the
   member is something else that changed.
 - **FR-026a**: A member that takes the table of another, and an entity that takes that of another of its kind of table,
@@ -214,13 +218,14 @@ entity Customer {
 | ORM410 | An option that a collection with `table:` does not take, or a name without quotes |
 | ORM411 | A `Bag` with `table:` |
 | ORM412 | An entity as item or key of a collection with `table:`, which does not exist yet |
-| ORM413 | A `struct` that declares what a `struct` cannot |
-| ORM414 | A `struct` outside a collection with `table:`, or in a `Set` |
+| ORM413 | A `record` that declares what a `record` cannot |
+| ORM414 | A `record` outside a collection with `table:`, or in a `Set` |
 | ORM415 | A collection with `table:` of an owner without a primary key |
 | ORM416 | Two members of the collection's table with one name, as an owner `Position` of a `List` gives |
 | ORM418 | A change between a column and a table, which `create` does not derive |
 | ORM552 | A collection with `table:` of an owner with a policy for one command (069) |
 | ORM548 | Two generated names that are one: the classes that create collection tables are `<Owner>_<member>TableBinding` |
+| ORM440 | `struct`, which is called `record` (055) |
 
 ## Open
 
@@ -235,4 +240,4 @@ entity Customer {
 ## Out of scope
 
 Many-to-many (`value:` naming an entity, `inverse:`), `from:` (047), reading one item (`p.titles[locale]`, 047),
-a `Set` of a `struct`, a `struct` as a member of an entity, indexes declared in the schema, moving items of a `List`.
+a `Set` of a `record`, a `record` as a member of an entity (055 says what it would reuse), indexes declared in the schema, moving items of a `List`.

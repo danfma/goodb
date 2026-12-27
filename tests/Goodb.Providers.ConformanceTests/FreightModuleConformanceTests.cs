@@ -7,7 +7,7 @@ using SouthLeg = Goodb.Providers.ConformanceTests.Schema.FreightSouth.Leg;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// Collections with tables (048) across modules and files (049), with the lengths of the members of a struct (066).
+/// Collections with tables (048) across modules and files (049), with the lengths of the members of a record (066).
 /// </summary>
 public sealed class FreightModuleConformanceTests
 {

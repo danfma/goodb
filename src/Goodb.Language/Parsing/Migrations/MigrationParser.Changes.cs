@@ -2,6 +2,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Composition;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
@@ -217,7 +218,7 @@ internal sealed partial class MigrationParser
     {
         var fields = new List<MigrationMember>();
 
-        if (_collections.Read(name, () => ReadStructFields(entity, fields)) is not { } member)
+        if (_collections.Read(name, () => ReadRecordFields(entity, fields)) is not { } member)
         {
             SkipRestOfBlock();
 
@@ -256,10 +257,10 @@ internal sealed partial class MigrationParser
         return declared is null ? null : new MigrationMember(declared, null);
     }
 
-    // struct := 'struct' '{' member* '}', written where the element of a collection stands (048)
-    private void ReadStructFields(string entity, List<MigrationMember> fields)
+    // record := 'record' '{' member* '}', written where the element of a collection stands (048)
+    private void ReadRecordFields(string entity, List<MigrationMember> fields)
     {
-        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the struct"))
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the record"))
         {
             return;
         }
@@ -274,7 +275,7 @@ internal sealed partial class MigrationParser
             fields.Add(field);
         }
 
-        _tokens.Expect(TokenKind.RightBrace, "'}' to close the struct");
+        _tokens.Expect(TokenKind.RightBrace, "'}' to close the record");
     }
 
     private TableCollectionModel? WithItems(
@@ -283,7 +284,7 @@ internal sealed partial class MigrationParser
         List<MigrationMember> fields
     )
     {
-        if (collection is null || collection.Element != CollectionSyntax.Struct)
+        if (collection is null || !RecordWord.Is(collection.Element))
         {
             return collection;
         }
@@ -308,12 +309,12 @@ internal sealed partial class MigrationParser
             }
         }
 
-        var rules = new StructDeclaration(_tokens);
+        var rules = new RecordReader(_tokens);
 
         return rules.Holding(
             entity,
             collection,
-            rules.Declare(CollectionSyntax.Struct, collection.ElementLocation, members)
+            rules.Declare(RecordWord.Record, collection.ElementLocation, members)
         );
     }
 

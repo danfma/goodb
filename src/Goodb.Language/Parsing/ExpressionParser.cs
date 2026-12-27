@@ -36,7 +36,8 @@ internal sealed class ExpressionParser(
     bool conditionReadsSession = false,
     ModuleQualifications? qualifications = null,
     ExpectedNull? assignedNull = null,
-    bool readsNow = false
+    bool readsNow = false,
+    ICollection<string>? recordNames = null
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -49,9 +50,14 @@ internal sealed class ExpressionParser(
     /// <summary>The members after the alias in a path such as <c>a.writer.name</c>, each of which is a join.</summary>
     public const int MaxPathMembers = 32;
 
+    private readonly int _start = position;
+
     // A query in parentheses is read by the parser of units, which starts another of these: what nests is counted
     // from the parser around it.
     private int _nesting = nesting;
+
+    /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
+    public AssignedMember? AssignedTo { get; init; }
 
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
@@ -1168,12 +1174,18 @@ internal sealed class ExpressionParser(
             return inCheck ? RefuseCall() : ParseDatabaseCall(library: null, first);
         }
 
-        // What follows the name of a parameter is read as what follows any value.
-        if (parameterNames.Contains(first.Text))
+        // What follows the name of a parameter is read as what follows any value. A record is read by its members, as a
+        // row is (055).
+        if (parameterNames.Contains(first.Text) && !IsReadByMember(first))
         {
             said?.Use(first, names);
 
             return new ParameterExpression(first.Text, Take());
+        }
+
+        if (IsReadByMember(first))
+        {
+            said?.Use(first, names);
         }
 
         var segments = new List<NameSegment> { new(first.Text, Take()) };
@@ -1225,7 +1237,8 @@ internal sealed class ExpressionParser(
         // What a check names is asked of the annotation that holds it; a policy takes a value of the session too.
         if (inCheck)
         {
-            if (ReadsSession)
+            // Only a member is tested for 'null'.
+            if (ReadsSession && Next is not { Kind: TokenKind.Identifier, Text: "is" })
             {
                 cursor?.Expects(new ExpectedSessionValue(IsAfterPrefix: false));
             }
@@ -1238,7 +1251,11 @@ internal sealed class ExpressionParser(
         cursor?.Takes(
             new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
             {
+                IsCollectionOnly =
+                    Position > 0
+                    && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" },
                 SoughtIn = _searched,
+                AssignedTo = Position == _start ? AssignedTo : null,
             }
         );
 
@@ -1291,6 +1308,10 @@ internal sealed class ExpressionParser(
 
         return chain <= MaxHeight ? link : TooHigh(Current);
     }
+
+    private bool IsReadByMember(Token name) =>
+        recordNames?.Contains(name.Text) == true
+        && Next.Kind is TokenKind.Dot or TokenKind.QuestionDot;
 
     // Whether the word can only be a name: not a path, and not a value of the language.
     private bool StartsName() =>

@@ -7,6 +7,7 @@
 // against an in-memory database (no Docker), proving the SQLite provider executes under Native AOT.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -183,6 +184,12 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "bytes", await Files(session), "00FF00/- /- found:1 00FF00")
         && Matches(provider, "upsert", await Upserts(session), "0 - - 1 2/3.5")
+        && Matches(
+            provider,
+            "crates",
+            await Crates(session),
+            "2 0 2,3 a/1.5/10:00Utc b/-/- c/-/- d/-/- e/2/-"
+        )
         && Matches(provider, "parcels", await Parcels(session), "1:AB:Fast:2 2:CD:Slow:2 | 2")
         && Matches(provider, "receipts", await Receipts(session), "True/1:True/1")
         && Matches(provider, "functions", await Absolutes(session), "3/13")
@@ -274,6 +281,54 @@ static async Task<string> Shared(ISession session)
     var second = await session.GetAsync<Item>(dropped) is null ? "-" : "dropped";
 
     return $"{first}/{second}";
+}
+
+// Rows written from a list of records and from one record (055), an empty list among them.
+static async Task<string> Crates(ISession session)
+{
+    var first = Random.Shared.Next(1, int.MaxValue - 10);
+    var packed = new DateTime(2026, 1, 2, 10, 0, 0, DateTimeKind.Utc);
+
+    var written = await session.AddCrates([
+        new NewCrate(first, "a", 1.5m, packed),
+        new NewCrate(first + 1, "b", null, null),
+    ]);
+
+    var none = await session.AddCrates([]);
+    var returned = new List<int>();
+
+    await foreach (
+        var id in session.AddCratesReturning([
+            new NewCrate(first + 2, "c", null, null),
+            new NewCrate(first + 3, "d", null, null),
+        ])
+    )
+    {
+        returned.Add(id - first);
+    }
+
+    await session.AddCrate(new NewCrate(first + 4, "e", 2m, null));
+
+    var read = new StringBuilder();
+    read.Append(
+        CultureInfo.InvariantCulture,
+        $"{written} {none} {string.Join(',', returned.Order())}"
+    );
+
+    await foreach (var crate in session.CratesFrom(first))
+    {
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $" {crate.Label}/{crate.Weight?.ToString("0.##", CultureInfo.InvariantCulture) ?? "-"}/"
+        );
+        read.Append(
+            crate.Packed is { } packedAt
+                ? packedAt.ToString("HH:mm", CultureInfo.InvariantCulture) + packedAt.Kind
+                : "-"
+        );
+    }
+
+    return read.ToString();
 }
 
 // What one session committed, in its own transaction and in the one a unit begins, as another session reads it: by

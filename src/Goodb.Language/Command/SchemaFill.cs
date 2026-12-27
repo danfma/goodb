@@ -103,7 +103,8 @@ internal static class SchemaFill
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        IReadOnlyList<SqlAssignment> written
+        IReadOnlyList<SqlAssignment> written,
+        bool isFromList
     ) =>
         from positioned in omitted.ByPosition
         let column = EntityColumns.ValueColumn(positioned.Member, convention)
@@ -115,7 +116,27 @@ internal static class SchemaFill
                 OfOwner(positioned.Position.Owner, root, entities, convention, written),
                 positioned.Position.Start
             )
+            {
+                PartitionedBy = isFromList
+                    ? OwnerGiven(positioned.Position.Owner, root, entities, convention, written)
+                    : null,
+            }
         );
+
+    // What the insert gives the columns of the owner, which tells the items of one owner from those of another.
+    private static EquatableArray<SqlExpr> OwnerGiven(
+        ReferenceModel reference,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        IReadOnlyList<SqlAssignment> written
+    ) =>
+        new([
+            .. from column in entities.ColumnsOf(root, reference, convention)
+            from assignment in written
+            where assignment.Column == column.Column
+            select Expression(assignment.Value, GoodbType.From(column.DslType)),
+        ]);
 
     // The rows of the owner the insert gives the row; those without one where it gives none, and where the value it
     // gives an optional reference turns out to be NULL.

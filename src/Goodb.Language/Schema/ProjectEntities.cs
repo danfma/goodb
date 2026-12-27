@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -15,14 +16,14 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="defaultSchema">The database schema of the module.</param>
 /// <param name="namespace">The namespace of its type.</param>
 /// <param name="hasHomonym">Whether another module declares an entity of the same name.</param>
-/// <param name="recordOf">The C# record of a <c>struct</c>, for the items of the collections.</param>
+/// <param name="recordOf">The C# record of a <c>record</c>, for the items of the collections.</param>
 internal sealed class ProjectEntity(
     EntityModel model,
     string module,
     string defaultSchema,
     string @namespace,
     bool hasHomonym,
-    System.Func<StructModel, string?> recordOf
+    System.Func<RecordModel, string?> recordOf
 )
 {
     public EntityModel Model => model;
@@ -41,6 +42,15 @@ internal sealed class ProjectEntity(
         );
 }
 
+/// <summary>A <c>record</c> of the project (055).</summary>
+/// <param name="TypeName">The C# record with its namespace.</param>
+/// <param name="Model">What it declares.</param>
+internal sealed record ProjectRecord(string TypeName, RecordModel Model)
+{
+    /// <summary>The C# record, from the global namespace.</summary>
+    public string ClrName => $"global::{TypeName}";
+}
+
 /// <summary>
 /// The entities of every module of a project, gathered once: what the units of each namespace look up through an
 /// <see cref="EntityCatalog"/>.
@@ -53,7 +63,7 @@ internal sealed class ProjectEntities
 
     private readonly Dictionary<(string Module, string Name), ProjectEntity> _templates = new();
 
-    private readonly Dictionary<(string Module, string Name), string> _records;
+    private readonly Dictionary<(string Module, string Name), ProjectRecord> _records;
 
     // Those declared before (ORM013, ORM131), which only a reference of their own module may still reach.
     private readonly Dictionary<(string Module, string Name), ProjectEntity> _repeated = new();
@@ -76,10 +86,13 @@ internal sealed class ProjectEntities
 
         _records = files
             .SelectMany(x =>
-                x.Structs.Select(item =>
+                x.Records.Select(item =>
                     (
                         Key: (x.ModuleName, item.Name),
-                        Record: $"{settings.NamespaceOf(x.FilePath, x.ModuleName)}.{item.Name}"
+                        Record: new ProjectRecord(
+                            $"{settings.NamespaceOf(x.FilePath, x.ModuleName)}.{item.Name}",
+                            item
+                        )
                     )
                 )
             )
@@ -99,7 +112,7 @@ internal sealed class ProjectEntities
                     defaultSchema,
                     @namespace,
                     homonyms.Contains(entity.Name),
-                    item => RecordName(item.Module, item.Name)
+                    item => Record(item.Module, item.Name)?.TypeName
                 );
 
             foreach (var value in schema.Sessions)
@@ -156,13 +169,11 @@ internal sealed class ProjectEntities
         }
     }
 
-    /// <summary>The C# record of the <c>struct</c> that a module means by the name (048), or null.</summary>
-    public string? ItemRecord(string module, string name) =>
-        RecordName(module, name) is { } record ? $"global::{record}" : null;
-
-    // With its namespace: of the module's own struct, of one that is written with its module, or of the only one of
-    // the name (049).
-    private string? RecordName(string module, string name)
+    /// <summary>
+    /// The <c>record</c> that a module means by the name (048), or null: the module's own, one that is written with
+    /// its module, or the only one of the name (049).
+    /// </summary>
+    public ProjectRecord? Record(string module, string name)
     {
         var written = QualifiedTypeName.Parse(name);
 

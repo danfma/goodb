@@ -13,15 +13,24 @@ internal static class UnitItems
     public static IEnumerable<Completion> Words(IEnumerable<string> words) =>
         words.Select(x => new Completion(x, CompletionKind.Keyword) { Rank = CompletionRank.Word });
 
+    public static IEnumerable<Completion> RecordLists(ExpectedRecordList expected) =>
+        expected.Lists.Select(x => new Completion(x.Name, CompletionKind.Parameter)
+        {
+            Detail = $"List<{x.DslType}>",
+            Rank = CompletionRank.Likely,
+        });
+
     public static IEnumerable<Completion> Values(ExpectedValue expected, CompletionSubject subject)
     {
         var scope = expected.Scope;
         var names = scope.Names.Select(NameOf);
 
-        var parameters = scope.Parameters.Select(x => new Completion(
-            x.Name,
-            CompletionKind.Parameter
-        )
+        var isRequired = IsRequired(expected.AssignedTo, scope, subject);
+
+        // One that may be missing is no value of a required member (052).
+        var given = scope.Parameters.Where(x => !isRequired || !x.MayBeMissing);
+
+        var parameters = given.Select(x => new Completion(x.Name, CompletionKind.Parameter)
         {
             Detail = x.IsList ? $"List<{x.DslType}>" : x.DslType,
             ValueType = x.IsList ? null : x.DslType,
@@ -36,6 +45,20 @@ internal static class UnitItems
         if (expected.IsParameterOnly)
         {
             return parameters;
+        }
+
+        // An item of a collection of records, and the collection, is a parameter of that record and nothing else (048).
+        if (HeldBy(expected.AssignedTo, scope, subject) is { } record)
+        {
+            return parameters.Where(x => HoldsRecord(scope, x.Label, record, subject));
+        }
+
+        // 'in' takes a list, or a member that a name starts.
+        if (expected.IsCollectionOnly)
+        {
+            var lists = parameters.Where(x => IsCollection(scope, x.Label));
+
+            return names.Concat(lists).Concat(bindings);
         }
 
         var functions = !expected.IsNameOnly
@@ -56,6 +79,45 @@ internal static class UnitItems
             ? SoughtItems.In(searched, scope, values, subject)
             : values;
     }
+
+    private static bool IsRequired(
+        AssignedMember? assigned,
+        CursorScope scope,
+        CompletionSubject subject
+    ) =>
+        assigned is not null
+        && new ScopeTypes(scope, subject.Catalog, subject.Module).RowOf(assigned.Alias) is { } row
+        && row.Model.Requires(assigned.Member);
+
+    // The C# record of the items of the collection that is written, where they are of one.
+    private static string? HeldBy(
+        AssignedMember? assigned,
+        CursorScope scope,
+        CompletionSubject subject
+    ) =>
+        assigned is not null
+        && new ScopeTypes(scope, subject.Catalog, subject.Module).RowOf(assigned.Alias) is { } row
+            ? row
+                .Model.References.FirstOrDefault(x =>
+                    x.Name == assigned.Member
+                    && !(assigned.IsTakenAway && x.Kind == ReferenceKind.Map)
+                )
+                ?.CollectionTable?.ItemRecord
+            : null;
+
+    private static bool HoldsRecord(
+        CursorScope scope,
+        string parameter,
+        string record,
+        CompletionSubject subject
+    ) =>
+        scope.Parameters.FirstOrDefault(x => x.Name == parameter)?.Record is { } written
+        && subject.Entities.Record(subject.Module, written)?.TypeName == record;
+
+    private static bool IsCollection(CursorScope scope, string parameter) =>
+        scope.Parameters.Any(x =>
+            x.Name == parameter && (x.IsList || ValueCollectionType.Of(x.DslType) is not null)
+        );
 
     public static IEnumerable<Completion> Sources(
         ExpectedSource expected,
@@ -203,8 +265,15 @@ internal static class UnitItems
         {
             NameOrigin.Row => CompletionKind.Row,
             NameOrigin.Let => CompletionKind.Let,
+            NameOrigin.Item => CompletionKind.Row,
             _ => CompletionKind.Lambda,
         };
 
-    public static string DetailOf(NameOrigin origin) => origin == NameOrigin.Let ? "let" : "lambda";
+    public static string DetailOf(NameOrigin origin) =>
+        origin switch
+        {
+            NameOrigin.Let => "let",
+            NameOrigin.Item => "item",
+            _ => "lambda",
+        };
 }

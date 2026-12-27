@@ -42,3 +42,24 @@ query bookings() {
   order by b.id
   select b { id, tenant_id, note }
 }
+
+# Feature 055: the same conflicts from a list, which SQLite answers over the rowid.
+record BookingArrival {
+  tenant: Int;
+  id: Int;
+  note: String;
+}
+
+mutation add_bookings(arrivals: List<BookingArrival>) {
+  insert Booking b from row in arrivals { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+}
+
+mutation put_bookings(arrivals: List<BookingArrival>) {
+  insert Booking b from row in arrivals { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  on conflict (b.tenant_id, b.id) update { b.note = row.note }
+}
+
+mutation keep_bookings(arrivals: List<BookingArrival>) {
+  insert Booking b from row in arrivals { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  on conflict (b.tenant_id, b.id) ignore
+}

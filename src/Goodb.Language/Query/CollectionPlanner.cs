@@ -410,7 +410,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     // names of the collection, and the body of the lambda among those around the call.
     private void Bind(LambdaExpression lambda, CollectionRows rows)
     {
-        var value = rows.Entity.Model is { CollectionOwner: null } or { Struct: not null }
+        var value = rows.Entity.Model is { CollectionOwner: null } or { Record: not null }
             ? SelectedValue(lambda, rows.Query?.Select)
             : ValueOfItem(rows);
 
@@ -470,7 +470,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         try
         {
-            if (rows.Entity.Model.Struct is { } item && column == CollectionTables.Value)
+            if (rows.Entity.Model.Record is { } item && column == CollectionTables.Value)
             {
                 return HoldsItem(call, rows, item);
             }
@@ -507,7 +507,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     // Whether there is a row whose members are all those of the item that a parameter holds, NULL being equal to NULL.
-    // It is the record that says which struct the parameter is of, as in a write.
+    // It is the record that says which record the parameter is of, as in a write.
     private Operand? HoldsItem(CallExpression call, CollectionRows rows, string item)
     {
         if (

@@ -1,0 +1,287 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Records;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Query;
+
+/// <summary>What a mutation reads of a <c>record</c>: of a parameter, or of the item of a row (055).</summary>
+internal sealed partial class UnitScope
+{
+    // The parameter of each column of the rows, in the order of the columns.
+    private readonly List<int> _rowBinds = [];
+
+    /// <summary>The lists that the insert takes its rows from, as far as its values were read; null without any.</summary>
+    public InsertedRows? InsertedRows =>
+        _rowBinds.Count == 0 ? null : new InsertedRows(new EquatableArray<int>([.. _rowBinds]));
+
+    /// <summary>
+    /// In the <c>update</c> of a conflict of an insert from a list, the column that the insert proposes with each member
+    /// of the item that it assigns as it is, by the path of the value in C#; null everywhere else.
+    /// </summary>
+    public IReadOnlyDictionary<string, ColumnExpr>? Proposed { get; set; }
+
+    /// <summary>The path in C# of the value that a column of the rows holds.</summary>
+    public string PathOfRowColumn(int column) =>
+        ((RowColumnInput)_binds[_rowBinds[column] - 1].Input).Member;
+
+    // The record that a name holds: the item of the row, or a parameter. Null for every other name.
+    private RecordSource? RecordNamed(string name)
+    {
+        var isRow = unit.Rows is { } rows && rows.Variable == name;
+        var parameter = isRow ? unit.Rows!.Parameter : name;
+
+        var declared = unit.Parameters.FirstOrDefault(x =>
+            x.Name == parameter && x.Record is not null
+        );
+
+        return
+            declared is not null
+            && unit.Entities.Record(declared.Record!, unit.Module) is { } record
+            ? new RecordSource(name, declared, record.Model, isRow)
+            : null;
+    }
+
+    // 'row.member' or 'record.member', or null after reporting why it is not read.
+    private Operand? MemberOfRecord(RecordSource source, NameExpression name)
+    {
+        var declared = source.Parameter;
+
+        if (name.Segments.Count == 1)
+        {
+            return RefuseRecord(
+                name.Location,
+                $"'{source.Name}' is a record, which is no value; write one of its members"
+            );
+        }
+
+        if (!unit.TakesRecords)
+        {
+            return RefuseRecord(
+                name.Location,
+                $"'{source.Name}' is a record; a query reads no member of one"
+            );
+        }
+
+        if (!source.IsRow && (declared.IsList || declared.RecordCollection is not null))
+        {
+            return RefuseRecord(
+                name.Location,
+                $"'{source.Name}' holds records, not one; write 'from item in {source.Name}' to insert them"
+            );
+        }
+
+        // The item of a row is there, and so has a record to be that a member is read of.
+        if (!source.IsRow && declared.MayBeMissing)
+        {
+            return RefuseRecord(
+                name.Location,
+                $"'{source.Name}' may be missing, and no member of it is read; declare it '{source.Record.Name}'"
+            );
+        }
+
+        // A parameter is told by the parser; the item of a row is declared by the insert.
+        if (source.IsRow)
+        {
+            var row = name.Segments[0];
+            unit.Names?.Add(row.Location, row.Text, NameKind.RowAlias, unit.Rows!.VariableLocation);
+        }
+
+        var written = name.Segments[1];
+        var members = source.Record.InOrder().ToList();
+
+        if (members.FirstOrDefault(x => x.Name == written.Text) is not { } member)
+        {
+            var suggestion = ClosestName.To(written.Text, members.Select(x => (x.Name, x.Name)))
+                is { } closest
+                ? $"; did you mean '{closest}'?"
+                : string.Empty;
+
+            Report(
+                DiagnosticDescriptors.UnknownRecordMember,
+                written.Location,
+                source.Record.Name,
+                written.Text,
+                suggestion
+            );
+
+            return null;
+        }
+
+        unit.Names?.Add(written.Location, written.Text, NameKind.Member, member.Location);
+
+        if (name.Segments.Count > 2)
+        {
+            return RefuseRecord(
+                name.Location,
+                $"'{source.Name}.{member.Name}' is read whole; a member of a record has no members here"
+            );
+        }
+
+        var read = source with { Read = written };
+
+        return member.Value is { } value
+            ? ValueOfRecord(read, value)
+            : KeyOfRecord(read, member.Reference!);
+    }
+
+    private Operand? ValueOfRecord(RecordSource source, PropertyModel member)
+    {
+        var path = Naming.ToPascalCase(member.Name);
+
+        return RecordValue(
+            source,
+            path,
+            member.Stored,
+            ConvertedValue.Of(member.CSharp, member.IsNullable),
+            member.IsNullable,
+            member
+        );
+    }
+
+    // The parts of the key that the member holds, each bound by itself.
+    private Operand? KeyOfRecord(RecordSource source, ReferenceModel reference)
+    {
+        // As the module of the record writes it, which may not be that of the unit.
+        if (unit.Entities.Find(reference.TargetEntity, source.Record.Module) is not { } target)
+        {
+            return null;
+        }
+
+        var columns = unit.Entities.KeyOf(target, unit.Convention).Columns;
+        var held = Naming.ToPascalCase(reference.Name) + (reference.IsRequired ? "." : "?.");
+        var parts = new List<Operand>();
+
+        foreach (var column in columns)
+        {
+            var part = RecordValue(
+                source,
+                held + column.Property,
+                column.Stored,
+                ConvertedValue.Of(column.CSharp, !reference.IsRequired),
+                !reference.IsRequired,
+                member: null
+            );
+
+            if (part is null)
+            {
+                return null;
+            }
+
+            parts.Add(part);
+        }
+
+        return parts.Count == 0
+            ? null
+            : new Operand(parts[0].Sql, GoodbType.From(target.Model.Name))
+            {
+                Absence = AbsenceOfMember(source, !reference.IsRequired),
+                Key = new CompositeValue(target, parts, [.. columns.Select(x => x.Column)]),
+            };
+    }
+
+    private Operand? RecordValue(
+        RecordSource source,
+        string path,
+        StoredType stored,
+        ConvertedValue? converted,
+        bool mayBeNull,
+        PropertyModel? member
+    )
+    {
+        var type = stored.Value;
+
+        if (!source.IsRow)
+        {
+            var input = new ParameterInput(
+                source.Parameter.Name,
+                ReadsValue: false,
+                converted,
+                new ReferenceKeyPart(path) { CSharp = converted?.Type }
+            );
+
+            return Bind(input, type) with
+            {
+                Absence = AbsenceOfMember(source, mayBeNull),
+            };
+        }
+
+        var column = ProposedOrColumn(source, path, stored, converted);
+
+        return column is null
+            ? null
+            : new Operand(column, type, member)
+            {
+                Converted = converted?.Type,
+                Absence = Absence.If(mayBeNull),
+            };
+    }
+
+    private SqlExpr? ProposedOrColumn(
+        RecordSource source,
+        string path,
+        StoredType stored,
+        ConvertedValue? converted
+    )
+    {
+        if (Proposed is { } proposed)
+        {
+            if (proposed.TryGetValue(path, out var excluded))
+            {
+                return excluded;
+            }
+
+            Report(
+                DiagnosticDescriptors.UnreadRowMember,
+                source.Read!.Location,
+                source.Name,
+                source.Read.Text
+            );
+
+            return null;
+        }
+
+        var input = new RowColumnInput(source.Parameter.Name, path, converted);
+        var bind = Number(input, stored.Value, isList: true);
+        var column = _rowBinds.IndexOf(bind);
+
+        if (column < 0)
+        {
+            column = _rowBinds.Count;
+            _rowBinds.Add(bind);
+        }
+
+        return new RowValueExpr(column, stored);
+    }
+
+    // What a record of the caller leaves out is missing as a 'Type?' parameter is (052), so it is told by its name. The
+    // item of a row is only written.
+    private static Absence AbsenceOfMember(RecordSource source, bool mayBeNull) =>
+        !mayBeNull ? Absence.None
+        : source.IsRow ? Absence.Possible
+        : Absence.Of($"{source.Name}.{source.Read!.Text}");
+
+    private Operand? RefuseRecord(LocationInfo location, string message)
+    {
+        Report(DiagnosticDescriptors.MisplacedRecord, location, message);
+
+        return null;
+    }
+
+    private sealed record RecordSource(
+        string Name,
+        QueryParameter Parameter,
+        RecordModel Record,
+        bool IsRow
+    )
+    {
+        /// <summary>The member that is read, as it is written.</summary>
+        public NameSegment? Read { get; init; }
+    }
+}

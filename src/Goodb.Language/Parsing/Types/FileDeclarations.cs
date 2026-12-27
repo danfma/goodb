@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -14,7 +15,7 @@ internal enum DeclaredName
     Scalar,
     Trait,
     Function,
-    Struct,
+    Record,
 }
 
 /// <summary>A name that a file declares.</summary>
@@ -142,8 +143,8 @@ internal sealed record FileDeclarations(
                 case "trait":
                     ReadName(tokens, DeclaredName.Trait, named);
                     break;
-                case "struct":
-                    ReadName(tokens, DeclaredName.Struct, named);
+                case var word when RecordWord.Is(word):
+                    ReadName(tokens, DeclaredName.Record, named);
                     break;
                 case "function":
                     ReadName(tokens, DeclaredName.Function, named);

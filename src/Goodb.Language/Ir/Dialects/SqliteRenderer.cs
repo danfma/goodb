@@ -17,6 +17,9 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
+    private const string KeyTwice =
+        "Goodb: a key is twice in the list of an insert that updates on conflict";
+
     public const string DecimalCollation = "goodb_decimal";
 
     // JSON holds no bytes, which travel as their hexadecimal text (054).
@@ -27,21 +30,81 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // the first list outside, and the 'LIMIT' keeps each other one a table of its own, which SQLite indexes by place:
     // left to choose, it may join them in an order that reads every combination of the items.
     protected override (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
-        int first,
-        int count
+        IReadOnlyList<int> placeholders
     )
     {
-        var others = Enumerable
-            .Range(1, count - 1)
-            .Select(x =>
-                $" CROSS JOIN (SELECT key, value FROM json_each({Placeholder(first + x)}) LIMIT -1) AS __items{x}"
-                + $" ON __items{x}.key = __items0.key"
+        var others = placeholders
+            .Skip(1)
+            .Select(
+                (x, i) =>
+                    $" CROSS JOIN (SELECT key, value FROM json_each({Placeholder(x)}) LIMIT -1) AS __items{i + 1}"
+                    + $" ON __items{i + 1}.key = __items0.key"
             );
 
-        var source = $"json_each({Placeholder(first)}) AS __items0" + string.Concat(others);
-        var values = Enumerable.Range(0, count).Select(x => $"__items{x}.value").ToList();
+        var source =
+            $"json_each({Placeholder(placeholders[0])}) AS __items0" + string.Concat(others);
+
+        var values = placeholders.Select((_, i) => $"__items{i}.value").ToList();
 
         return (source, values, "__items0.key");
+    }
+
+    // Beside a window function (a position, a key counted twice) SQLite looks for no index over the lists, and reads every
+    // combination of the items. The 'LIMIT' keeps the join in a query of its own, where it does.
+    protected override string InsertedItems(IReadOnlyList<int> placeholders)
+    {
+        var (source, values, order) = ItemRows(placeholders);
+        var columns = string.Concat(values.Select((x, i) => $", {x} AS c{i}"));
+
+        return $"(SELECT {order} AS n{columns} FROM {source} LIMIT -1) AS __items";
+    }
+
+    // PostgreSQL refuses to change a row twice in one statement (21000); SQLite takes the last, so the items are counted
+    // by their key, and the statement fails at a key of two of them. A key with a NULL meets no row.
+    protected override IReadOnlyList<string> ValuesOf(InsertStatement insert)
+    {
+        var values = base.ValuesOf(insert);
+
+        if (insert is not { Rows: not null, OnConflict: { Update: not null } conflict })
+        {
+            return values;
+        }
+
+        var key = conflict.Key.Select(x => Position(insert.Columns, x)).ToList();
+
+        // A column of the key that the insert leaves to the database is its own in each row.
+        if (key.Count == 0 || key.Contains(-1))
+        {
+            return values;
+        }
+
+        var parts = string.Join(", ", key.Select(x => values[x]));
+        var present = string.Concat(key.Select(x => " AND " + values[x] + " IS NOT NULL"));
+        var first = key[0];
+
+        return
+        [
+            .. values.Select(
+                (x, i) =>
+                    i == first
+                        ? $"CASE WHEN count(*) OVER (PARTITION BY {parts}) > 1{present} "
+                            + $"THEN {RenderMismatch(KeyTwice, x)} ELSE {x} END"
+                        : x
+            ),
+        ];
+    }
+
+    private static int Position(IReadOnlyList<string> columns, string column)
+    {
+        for (var i = 0; i < columns.Count; i++)
+        {
+            if (columns[i] == column)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.

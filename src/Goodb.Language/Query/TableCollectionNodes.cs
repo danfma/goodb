@@ -6,7 +6,7 @@ namespace Goodb.SourceGeneration.Query;
 
 /// <summary>
 /// A collection with a table is selected by its name alone (048), as a member that is one value. One of values is read
-/// as the values of the rows of its table, and one of a <c>struct</c> as the record of each row.
+/// as the values of the rows of its table, and one of a <c>record</c> as the record of each row.
 /// </summary>
 internal static class TableCollectionNodes
 {
@@ -32,7 +32,7 @@ internal static class TableCollectionNodes
             MemberLocations = new EquatableArray<Diagnostics.LocationInfo>([node.Location]),
         };
 
-    // Each member of the struct, into its record: the columns that order the items are not among them.
+    // Each member of the record, into its record: the columns that order the items are not among them.
     private static ShapeNode OfRecords(ShapeNode node, EntityModel items, string record) =>
         node with
         {
