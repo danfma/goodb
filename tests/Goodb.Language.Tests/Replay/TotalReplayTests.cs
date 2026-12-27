@@ -17,7 +17,87 @@ namespace Goodb.Language.Tests.Replay;
 // The replay is total: whatever a set of files says, it answers with a schema that lowers or with diagnostics.
 public sealed class TotalReplayTests
 {
-    private const int Size = 3000;
+    // The cost of a replay is set against itself and not against a clock: one migration of all the statements, against
+    // the same statements in migrations of an eighth each. A replay that is linear does both in about the same time,
+    // so that a busy machine slows both alike; a quadratic one takes about eight times longer over the one migration.
+    private const int Parts = 8;
+    private const int Rounds = 5;
+
+    // For a shape whose statements each cost the same: many of them, so that a quadratic part soon outweighs the rest.
+    private static readonly Cost PerStatement = new(Statements: 6400, Bound: 3);
+
+    // For a shape whose statements each cost what they touch, which grows with the file: the members of the one entity
+    // they alter, or the entities of the module they rename. It grows with the square, and only more than that fails: a
+    // statement that costs some times more than it did passes.
+    private static readonly Cost PerTouched = new(Statements: 1600, Bound: 20);
+
+    private const string A = "create entity A { id: Int @primary; }";
+
+    private static readonly IReadOnlyList<Shape> Shapes =
+    [
+        new(
+            "entities",
+            PerStatement,
+            "",
+            i => $"create entity E{i} {{ id: Int @primary; next: E{i + 1}?; }}",
+            count => $"create entity E{count} {{ id: Int @primary; }}"
+        ),
+        new("members", PerTouched, A, i => $"alter entity A {{ add a{i}: Int?; }}"),
+        new(
+            "kept members",
+            PerTouched,
+            A,
+            i => $"alter entity A {{ add a{i}: Int?; }} alter entity A {{ keep a{i}; }}"
+        ),
+        new(
+            "member renames",
+            PerStatement,
+            "create entity A { id: Int @primary; a0: Int; }",
+            i => $"alter entity A {{ rename a{i} to a{i + 1}; }}"
+        ),
+        new(
+            "constraints",
+            PerTouched,
+            A,
+            i => $"alter entity A {{ add a{i}: Int; add @unique(a{i}, id); }}"
+        ),
+        new(
+            "entity renames",
+            PerStatement,
+            A + " create entity R0 { id: Int @primary; a: A; }",
+            i => $"rename entity R{i} to R{i + 1};"
+        ),
+        new(
+            "referrers",
+            PerStatement,
+            A,
+            i => $"create entity E{i} {{ id: Int @primary; a: A?; }}",
+            _ => "rename entity A to B;"
+        ),
+        new(
+            "module renames",
+            PerTouched,
+            A,
+            i =>
+                $"create entity E{i} {{ id: Int @primary; a: A?; }} "
+                + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1};"
+        ),
+        new(
+            "module renames with kept columns",
+            PerTouched,
+            A,
+            i =>
+                $"create entity E{i} {{ id: Int @primary; a: A?; }} alter entity E{i} {{ keep a; }} "
+                + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10};" : "")
+        ),
+        new(
+            "kept entities",
+            PerStatement,
+            A,
+            i => $"create entity E{i} {{ id: Int @primary; a: A?; }} keep entity E{i};",
+            _ => "keep entity A;"
+        ),
+    ];
 
     // A set grows one file at a time and keeps those that replay, so that later files meet a schema with history.
     [Test]
@@ -71,59 +151,9 @@ public sealed class TotalReplayTests
     [NotInParallel]
     public async Task Costs_no_more_than_the_length_of_the_migrations()
     {
-        const string A = "create entity A { id: Int @primary; }";
-
-        var shapes = new Dictionary<string, TimeSpan>
+        foreach (var shape in Shapes)
         {
-            ["entities"] = Time(
-                "",
-                i => $"create entity E{i} {{ id: Int @primary; next: E{i + 1}?; }}",
-                "create entity E" + Size + " { id: Int @primary; }"
-            ),
-            ["members"] = Time(A, i => $"alter entity A {{ add a{i}: Int?; }}"),
-            ["kept members"] = Time(
-                A,
-                i => $"alter entity A {{ add a{i}: Int?; }} alter entity A {{ keep a{i}; }}"
-            ),
-            ["member renames"] = Time(
-                "create entity A { id: Int @primary; a0: Int; }",
-                i => $"alter entity A {{ rename a{i} to a{i + 1}; }}"
-            ),
-            ["constraints"] = Time(
-                A,
-                i => $"alter entity A {{ add a{i}: Int; add @unique(a{i}, id); }}"
-            ),
-            ["entity renames"] = Time(
-                A + " create entity R0 { id: Int @primary; a: A; }",
-                i => $"rename entity R{i} to R{i + 1};"
-            ),
-            ["referrers"] = Time(
-                A,
-                i => $"create entity E{i} {{ id: Int @primary; a: A?; }}",
-                "rename entity A to B;"
-            ),
-            ["module renames"] = Time(
-                A,
-                i =>
-                    $"create entity E{i} {{ id: Int @primary; a: A?; }} "
-                    + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1};"
-            ),
-            ["module renames with kept columns"] = Time(
-                A,
-                i =>
-                    $"create entity E{i} {{ id: Int @primary; a: A?; }} alter entity E{i} {{ keep a; }} "
-                    + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10};" : "")
-            ),
-            ["kept entities"] = Time(
-                A,
-                i => $"create entity E{i} {{ id: Int @primary; a: A?; }} keep entity E{i};",
-                "keep entity A;"
-            ),
-        };
-
-        foreach (var (shape, elapsed) in shapes)
-        {
-            await Assert.That(elapsed).IsLessThan(TimeSpan.FromSeconds(20)).Because(shape);
+            await Assert.That(Growth(shape)).IsLessThan(shape.Cost.Bound).Because(shape.Name);
         }
     }
 
@@ -163,23 +193,46 @@ public sealed class TotalReplayTests
         }
     }
 
-    // As many statements as the size, in one migration.
-    private static TimeSpan Time(string start, Func<int, string> statement, string end = "")
+    // What one migration of all the statements takes over what the same statements take in parts. The best of each
+    // over the rounds, which stop once the bound is met.
+    private static double Growth(Shape shape)
     {
-        var text = new StringBuilder("create module m;\n").AppendLine(start);
+        var whole = shape.Migration(shape.Cost.Statements);
+        var part = shape.Migration(shape.Cost.Statements / Parts);
+        var bestWhole = TimeSpan.MaxValue;
+        var bestParts = TimeSpan.MaxValue;
+        var growth = double.MaxValue;
+        Time(part, 1);
 
-        for (var i = 0; i < Size; i++)
+        for (var round = 0; round < Rounds && growth >= shape.Cost.Bound; round++)
         {
-            text.AppendLine(statement(i));
+            // The whole first: what is not compiled yet costs it and not the parts, and another round mends that.
+            var one = Time(whole, 1);
+            var parts = Time(part, Parts);
+            bestWhole = one < bestWhole ? one : bestWhole;
+            bestParts = parts < bestParts ? parts : bestParts;
+            growth = bestWhole / bestParts;
         }
 
-        var file = File(1, text.AppendLine(end).ToString());
-        var watch = Stopwatch.StartNew();
-        var result = MigrationReplay.Run([file], NamingConvention.SnakeCase);
+        return growth;
+    }
 
-        return result.Diagnostics.Count == 0
-            ? watch.Elapsed
-            : throw new InvalidOperationException(Replayed.Said(result));
+    private static TimeSpan Time(MigrationFile file, int times)
+    {
+        GC.Collect();
+        var watch = Stopwatch.StartNew();
+
+        for (var i = 0; i < times; i++)
+        {
+            var result = MigrationReplay.Run([file], NamingConvention.SnakeCase);
+
+            if (result.Diagnostics.Count > 0)
+            {
+                throw new InvalidOperationException(Replayed.Said(result));
+            }
+        }
+
+        return watch.Elapsed;
     }
 
     private static MigrationFile File(int number, string text) =>
@@ -216,6 +269,31 @@ public sealed class TotalReplayTests
                 $"Set {set}, {said}, last:\n{text}\n{error}",
                 error
             );
+        }
+    }
+
+    // How many statements a shape is measured with, and the growth that fails it.
+    private readonly record struct Cost(int Statements, double Bound);
+
+    // A migration of as many statements as asked for, with what stands before them and after them.
+    private sealed record Shape(
+        string Name,
+        Cost Cost,
+        string Start,
+        Func<int, string> Statement,
+        Func<int, string>? End = null
+    )
+    {
+        public MigrationFile Migration(int count)
+        {
+            var text = new StringBuilder("create module m;\n").AppendLine(Start);
+
+            for (var i = 0; i < count; i++)
+            {
+                text.AppendLine(Statement(i));
+            }
+
+            return File(1, text.AppendLine(End?.Invoke(count)).ToString());
         }
     }
 }

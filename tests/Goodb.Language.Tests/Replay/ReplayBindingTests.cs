@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -14,6 +15,15 @@ public sealed class ReplayBindingTests
         create module crm;
         create entity shop.Person { id: Int @primary; }
         create entity shop.Customer { id: Int @primary; person: Person?; }
+        """;
+
+    private const string Neighbors = """
+        create module shop;
+        create module crm;
+        create entity shop.Person { id: Int @primary; }
+        create entity shop.Customer { id: Int @primary; person: Person; }
+        create entity shop.Order { id: Int @primary; person: shop.Person; }
+        create entity crm.Lead { id: Int @primary; person: shop.Person; }
         """;
 
     private const string Users = """
@@ -54,6 +64,22 @@ public sealed class ReplayBindingTests
         create entity Customer { id: Int @primary; }
         create entity Order { id: Int @primary; customer: Customer; }
         """;
+
+    // After the rename of a module, a reference names a module only when its target is in another one, however it was
+    // written before.
+    [Test]
+    public async Task A_renamed_module_is_written_in_the_references_that_name_it()
+    {
+        var state = Replayed.State(Neighbors, "rename module shop to store;");
+
+        var written = state.Modules.SelectMany(x =>
+            x.Entities.SelectMany(e => e.References.Select(r => $"{e.Name}: {r.TargetEntity}"))
+        );
+
+        await Assert
+            .That(string.Join(", ", written))
+            .IsEqualTo("Customer: Person, Order: Person, Lead: store.Person");
+    }
 
     [Test]
     public async Task A_state_between_two_moves_says_which_entity_a_reference_means()
