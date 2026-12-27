@@ -43,7 +43,8 @@
 
 - `a.locked_until = keep ? until : null` is accepted where the conditional is the value assigned (`insert`, `set`,
   `overwrite`, `on conflict ... update`, nested conditionals), for a member that may be missing. It was `ORM001`. Elsewhere it
-  still is, with a message that says where it can be. Tree-sitter and TextMate read it.
+  still is, with a message that says where it can be. Tree-sitter and TextMate read it. The Zed extension pins it, as
+  version 0.14.0.
 
 ### Runtime — session values over your own connection (067)
 
