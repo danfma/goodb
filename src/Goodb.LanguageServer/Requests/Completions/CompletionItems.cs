@@ -86,6 +86,7 @@ internal static class CompletionItems
             CompletionKind.Lambda => 6,
             CompletionKind.Parameter => 6,
             CompletionKind.Binding => 6,
+            CompletionKind.SessionValue => 6,
             CompletionKind.Entity => 7,
             CompletionKind.Collection => 7,
             CompletionKind.Trait => 8,

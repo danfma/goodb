@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Collections;
 
@@ -115,7 +116,7 @@ internal static class CollectionOptions
     /// <summary>
     /// Reads the options written after a collection of values, which takes none (037), reporting each.
     /// </summary>
-    public static void RefuseForValues(TokenStream tokens, ReferenceKind kind)
+    public static void RefuseForValues(TokenStream tokens, ReferenceKind kind, ReadValues? read)
     {
         if (tokens.Current.Kind != TokenKind.LeftParen)
         {
@@ -124,7 +125,7 @@ internal static class CollectionOptions
 
         var location = tokens.LocationOf(tokens.Current);
 
-        if (CollectionOptionsReader.Read(tokens) is not { } written)
+        if (CollectionOptionsReader.Read(tokens, kind: kind, read: read) is not { } written)
         {
             return;
         }

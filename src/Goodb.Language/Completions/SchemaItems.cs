@@ -74,9 +74,56 @@ internal static class SchemaItems
             .Select(x => new Completion(x, CompletionKind.Trait) { Detail = "base" });
 
     public static IEnumerable<Completion> Options(ExpectedOption expected) =>
-        CollectionOptions
-            .NamesOf(expected.Kind)
+        OptionNames(expected)
             .Select(x => new Completion(x, CompletionKind.Option) { Written = x + ": " });
+
+    // A collection of values takes none until 'from:' or 'value:' says that an entity holds them (047); then the values
+    // of a set tell themselves apart, and have no key.
+    private static IEnumerable<string> OptionNames(ExpectedOption expected)
+    {
+        if (expected.Values is not { } values)
+        {
+            return CollectionOptions.NamesOf(expected.Kind);
+        }
+
+        string[] read = [CollectionOptions.From, CollectionOptions.Value];
+
+        return !values.IsFromEntity
+            ? read
+            : read.Concat(
+                CollectionOptions
+                    .NamesOf(expected.Kind)
+                    .Where(x => x != CollectionOptions.Key || expected.Kind != ReferenceKind.Set)
+            );
+    }
+
+    // As the element of a collection of entities, which an entity of the file is.
+    public static IEnumerable<Completion> ReadSources(CompletionSubject subject) =>
+        subject
+            .Entities.VisibleFrom(subject.Module)
+            .Where(x => x.Model.NameLocation?.FilePath == subject.Path)
+            .Select(x => TypeItems.Of(x, subject));
+
+    public static IEnumerable<Completion> ReadValueMembers(
+        ExpectedReadValue expected,
+        CompletionSubject subject
+    )
+    {
+        if (subject.Entities.Referred(subject.Module, expected.Entity) is not { } declared)
+        {
+            return [];
+        }
+
+        var entity = declared.SeenFrom(string.Empty);
+
+        return MemberItems
+            .Properties(entity, subject)
+            .Where(item =>
+                entity.Model.Properties.Any(x =>
+                    x.Name == item.Label && !x.IsNullable && x.DslType == expected.Type
+                )
+            );
+    }
 
     public static IEnumerable<Completion> MemberNames(
         ExpectedMemberName expected,
@@ -89,7 +136,9 @@ internal static class SchemaItems
 
         if (expected.IsDefaultValue)
         {
-            return [FunctionItems.LibraryCall()];
+            return SessionItems
+                .Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
+                .Prepend(FunctionItems.LibraryCall());
         }
 
         if (subject.Entities.Referred(subject.Module, expected.Entity) is not { } declared)

@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Completions;
 
@@ -37,6 +38,20 @@ internal sealed class CompletionSubject(
                 .Where(x => x.Kind == DeclaredName.Scalar)
                 .Select(x => x.Name),
         ];
+
+    /// <summary>The scalars of the module that a unit may type a parameter by (045).</summary>
+    public IReadOnlyList<string> CSharpScalarsOfModule() =>
+        [
+            .. files
+                .Where(x => x.ModuleName == module)
+                .SelectMany(x => x.Scalars)
+                .Where(x => x.CSharp is not null && !x.IsCSharpRefused)
+                .Select(x => x.Name),
+        ];
+
+    /// <summary>The session values of the module (041), as their files declare them.</summary>
+    public IEnumerable<SessionDeclaration> SessionValues =>
+        files.Where(x => x.ModuleName == module).SelectMany(x => x.Sessions);
 
     /// <summary>Where a scalar or an alias of the module is declared.</summary>
     public LocationInfo? DeclarationOf(string name) =>

@@ -1005,6 +1005,15 @@ internal sealed class ExpressionParser(
         return null;
     }
 
+    // '@check' reads no value of the session (041).
+    private bool ReadsSession => !inCheck || checkedBy != "'@check'";
+
+    private bool AsksSessionValue() =>
+        IsWord(SessionExpression.Library)
+        && Next.Kind == TokenKind.DoubleColon
+        && Position + 2 < tokens.Count
+        && tokens[Position + 2].Kind == TokenKind.Cursor;
+
     // Without a '(' it is a value of the session, and no call.
     private bool StartsSessionValue() =>
         IsWord(SessionExpression.Library)
@@ -1016,6 +1025,14 @@ internal sealed class ExpressionParser(
     private Expression? ParseWordOrName()
     {
         var first = Current;
+
+        if (ReadsSession && AsksSessionValue())
+        {
+            Position += 2; // 'session' and '::'
+            cursor?.Takes(new ExpectedSessionValue(IsAfterPrefix: true));
+
+            return Fail(Current, "expected the name of a session value");
+        }
 
         if (StartsSessionValue())
         {
@@ -1119,9 +1136,14 @@ internal sealed class ExpressionParser(
 
     private Expression? ExpectValue()
     {
-        // What a check names is asked of the annotation that holds it.
+        // What a check names is asked of the annotation that holds it; a policy takes a value of the session too.
         if (inCheck)
         {
+            if (ReadsSession)
+            {
+                cursor?.Expects(new ExpectedSessionValue(IsAfterPrefix: false));
+            }
+
             return Fail(Current, "expected a member, a parameter or a literal");
         }
 

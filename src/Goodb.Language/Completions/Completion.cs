@@ -25,6 +25,7 @@ internal enum CompletionKind
     Parameter,
     Binding,
     Body,
+    SessionValue,
 }
 
 /// <summary>How likely an item is to be what is meant, which orders the items: the lower, the earlier.</summary>

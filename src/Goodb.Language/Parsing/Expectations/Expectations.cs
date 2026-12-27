@@ -29,6 +29,7 @@ internal enum TypePlace
     AliasType,
     AliasElement,
     AliasKey,
+    SessionValue,
 }
 
 /// <summary>The name of a type.</summary>
@@ -92,7 +93,29 @@ internal sealed record ExpectedSharedPart(
 }
 
 /// <summary>The name of an option of a collection.</summary>
-internal sealed record ExpectedOption(ReferenceKind Kind) : Expectation;
+internal sealed record ExpectedOption(ReferenceKind Kind) : Expectation
+{
+    /// <summary>What the collection says of its values (047); null for a collection of entities.</summary>
+    public ReadValues? Values { get; init; }
+}
+
+/// <summary>A collection of values, which <c>from:</c> may read from an entity (047).</summary>
+/// <param name="Element">The value type of its values.</param>
+/// <param name="Key">The value type of the keys of a map.</param>
+/// <param name="IsFromEntity">Whether it already says <c>from:</c> or <c>value:</c>.</param>
+internal sealed record ReadValues(string Element, string? Key, bool IsFromEntity);
+
+/// <summary>The entity that <c>from:</c> names.</summary>
+internal sealed record ExpectedReadSource : Expectation;
+
+/// <summary>The member that <c>value:</c> or <c>key:</c> names, of the entity of <c>from:</c>.</summary>
+/// <param name="Entity">The entity, as it is written.</param>
+/// <param name="Type">The value type that the member has to have.</param>
+internal sealed record ExpectedReadValue(string Entity, string Type) : Expectation;
+
+/// <summary>A value of the session (041), of the module of the file.</summary>
+/// <param name="IsAfterPrefix">Whether <c>session::</c> is already written.</param>
+internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation;
 
 /// <summary>What a query or a command reads or writes.</summary>
 /// <param name="Scope">The names in scope.</param>

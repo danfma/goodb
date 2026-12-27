@@ -424,6 +424,11 @@ internal static class AnnotationReader
             return RefuseDatabaseCall(tokens, library, library.Text + "::" + tokens.Current.Text);
         }
 
+        if (tokens.IsAtCursor && library.Text == SessionExpression.Library)
+        {
+            tokens.Asked?.Takes(new ExpectedSessionValue(IsAfterPrefix: true));
+        }
+
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
             tokens.Error("expected a native function name after '::'");

@@ -474,7 +474,12 @@ internal sealed class SchemaParser
     // What the value is is judged over every file (041); here only its syntax and annotations are.
     private List<Annotation> ParseSession(IReadOnlyList<Annotation> annotations)
     {
-        var session = SessionSyntax.Read(_tokens);
+        var session = SessionSyntax.Read(
+            _tokens,
+            _tokens.Asked is null
+                ? null
+                : new ExpectedType(TypePlace.SessionValue, [.. _scalars.Values])
+        );
 
         if (session is not null)
         {

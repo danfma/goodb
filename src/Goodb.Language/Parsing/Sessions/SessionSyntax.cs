@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing.Sessions;
@@ -19,7 +20,7 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
     public IReadOnlyList<Annotation> FollowingAnnotations { get; init; } = [];
 
     /// <summary>Reads at the word <c>session</c>; <see langword="null"/> after reporting that there is no name.</summary>
-    public static SessionSyntax? Read(TokenStream tokens)
+    public static SessionSyntax? Read(TokenStream tokens, ExpectedType? asked = null)
     {
         tokens.Advance(); // 'session'
 
@@ -33,6 +34,11 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
 
         var name = tokens.Advance();
         tokens.Advance(); // ':'
+
+        if (tokens.IsAtCursor && asked is not null)
+        {
+            tokens.Asked?.Takes(asked);
+        }
 
         if (CollectionSyntax.StartsAt(tokens))
         {

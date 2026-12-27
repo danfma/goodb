@@ -17,25 +17,28 @@ internal static class CollectionOptionsReader
     /// <param name="tokens">The tokens, at the <c>(</c>.</param>
     /// <param name="element">The entity whose members the values name, if the collection has one.</param>
     /// <param name="kind">The kind of the collection, for a completion.</param>
+    /// <param name="read">What a collection of values says of them, for a completion.</param>
     public static IReadOnlyList<WrittenOption>? Read(
         TokenStream tokens,
         string? element = null,
-        ReferenceKind? kind = null
-    ) => ReadParentheses(tokens, shared: null, element, kind);
+        ReferenceKind? kind = null,
+        ReadValues? read = null
+    ) => ReadParentheses(tokens, shared: null, element, kind, read);
 
     /// <summary>
     /// As <see cref="Read"/>, for what a reference shares with its owner (040): each pair is a member of the target and
     /// one of the owner.
     /// </summary>
     public static IReadOnlyList<WrittenOption>? ReadShared(TokenStream tokens, SharedNames names) =>
-        ReadParentheses(tokens, names, names.Owner, kind: null);
+        ReadParentheses(tokens, names, names.Owner, kind: null, read: null);
 
     // The name of a pair is a member of the target of a shared reference, or the word of an option of a collection.
     private static List<WrittenOption>? ReadParentheses(
         TokenStream tokens,
         SharedNames? shared,
         string? element,
-        ReferenceKind? kind
+        ReferenceKind? kind,
+        ReadValues? read
     )
     {
         tokens.Advance(); // '('
@@ -48,7 +51,7 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightParen,
                 "')' to close the options",
-                () => TryReadOption(tokens, options, shared, element, kind)
+                () => TryReadOption(tokens, options, shared, element, kind, read)
             )
         )
         {
@@ -89,7 +92,8 @@ internal static class CollectionOptionsReader
         List<WrittenOption> options,
         SharedNames? shared,
         string? element,
-        ReferenceKind? kind
+        ReferenceKind? kind,
+        ReadValues? read
     )
     {
         if (tokens.IsAtCursor && shared is not null)
@@ -99,7 +103,7 @@ internal static class CollectionOptionsReader
 
         if (tokens.IsAtCursor && kind is { } collection)
         {
-            tokens.Asked?.Takes(new ExpectedOption(collection));
+            tokens.Asked?.Takes(new ExpectedOption(collection) { Values = read });
         }
 
         if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
@@ -145,7 +149,15 @@ internal static class CollectionOptionsReader
         Expectation? ValueExpected() =>
             !tokens.IsAtCursor ? null
             : shared is not null ? shared.Expected(options, name.Text)
+            : read is not null && name.Text == CollectionOptions.From ? new ExpectedReadSource()
+            : element is not null && read is not null && ReadTypeOf(name.Text) is { } type
+                ? new ExpectedReadValue(element, type)
             : element is not null ? new ExpectedMemberName(element)
+            : null;
+
+        string? ReadTypeOf(string option) =>
+            option == CollectionOptions.Value ? read!.Element
+            : option == CollectionOptions.Key ? read!.Key
             : null;
     }
 

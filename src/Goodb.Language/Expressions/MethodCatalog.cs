@@ -59,6 +59,12 @@ internal static class MethodCatalog
         new("Max", "Max(x => value)"),
     ];
 
+    /// <summary>What a <c>Bytes</c> has (054): its length, which it also takes as a call.</summary>
+    public static readonly IReadOnlyList<MethodShape> OfBinary =
+    [
+        new(Length, "Length", "Int") { IsProperty = true },
+    ];
+
     /// <summary>The methods of a collection of values (037).</summary>
     public static IReadOnlyList<MethodShape> OfValues(bool isMap) =>
         [

@@ -13,6 +13,7 @@ internal static class MemberItems
             ReceiverType.OfRow row => Properties(row.Entity, subject)
                 .Concat(References(row.Entity, subject)),
             ReceiverType.OfRows => MethodCatalog.OfCollection.Select(Method),
+            ReceiverType.OfReadValues values => OfReadValues(values.IsMap).Select(Method),
             ReceiverType.OfValue value => OfValue(value.Type),
             _ => [],
         };
@@ -55,8 +56,17 @@ internal static class MemberItems
             return MethodCatalog.OfValues(collection.IsMap).Select(Method);
         }
 
-        return type == "String" ? MethodCatalog.OfText.Select(Method) : [];
+        return type == "String" ? MethodCatalog.OfText.Select(Method)
+            : type == "Bytes" ? MethodCatalog.OfBinary.Select(Method)
+            : [];
     }
+
+    // A collection of values that an entity holds (047) is searched as a column of them, and aggregated as rows are.
+    private static IEnumerable<MethodShape> OfReadValues(bool isMap) =>
+        MethodCatalog
+            .OfValues(isMap)
+            .Where(x => x.Name != MethodCatalog.Count)
+            .Concat(MethodCatalog.OfCollection);
 
     private static Completion Method(MethodShape method) =>
         new(method.Name, method.IsProperty ? CompletionKind.Property : CompletionKind.Method)

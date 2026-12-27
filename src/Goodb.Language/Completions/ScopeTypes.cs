@@ -57,6 +57,15 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             return null;
         }
 
+        // The values that an entity holds (047) are no rows: they have no members.
+        if (reference.Storage is EntityMemberStorage values)
+        {
+            return new ReceiverType.OfReadValues(
+                values.ElementType,
+                reference.Kind == ReferenceKind.Map
+            );
+        }
+
         var target = entities.Target(entity, reference);
 
         return reference.Kind != ReferenceKind.Ref ? new ReceiverType.OfRows(target)
@@ -73,12 +82,16 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             SubqueryExpression subquery => RowsOf(subquery),
             PropertyExpression { Name: MethodCatalog.Length } => new ReceiverType.OfValue("Int"),
             CallExpression call => OfCall(call),
+            ItemExpression item => OfItem(item),
             LiteralExpression { Kind: LiteralKind.Text } => new ReceiverType.OfValue("String"),
             ArithmeticExpression arithmetic => Of(arithmetic.Left) ?? Of(arithmetic.Right),
             CoalesceExpression coalesce => Of(coalesce.Left) ?? Of(coalesce.Right),
             ChoiceExpression choice => Of(choice.Then) ?? Of(choice.Otherwise),
             _ => null,
         };
+
+    // 'map[key]' (047) is one of the rows of a map of entities. That of a map of values has no members to offer.
+    private ReceiverType? OfItem(ItemExpression item) => ElementOf(Of(item.Receiver));
 
     private ReceiverType.OfRows RowsOf(SubqueryExpression subquery)
     {
@@ -142,8 +155,13 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
     }
 
     // What a lambda takes, of the rows or the values that its method is called on.
-    private static ReceiverType.OfRow? ElementOf(ReceiverType? over) =>
-        over is ReceiverType.OfRows { Entity: { } entity } ? new ReceiverType.OfRow(entity) : null;
+    private static ReceiverType? ElementOf(ReceiverType? over) =>
+        over switch
+        {
+            ReceiverType.OfRows { Entity: { } entity } => new ReceiverType.OfRow(entity),
+            ReceiverType.OfReadValues values => new ReceiverType.OfValue(values.Element),
+            _ => null,
+        };
 
     private ReceiverType.OfRow? RowNamed(string? entity) =>
         entity is not null && entities.Find(entity, module) is { } found

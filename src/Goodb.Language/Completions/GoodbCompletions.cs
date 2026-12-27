@@ -38,8 +38,13 @@ internal static class GoodbCompletions
 
         UnitParser.Parse(question.Path, question.Text, subject.Names, said: null, cursor);
 
-        var items = cursor
-            .Expected.SelectMany(x => ItemsOf(x, subject))
+        // After 'session::' nothing but a name of a value may be written, whatever else would take the whole.
+        var named = cursor
+            .Expected.Where(x => x is ExpectedSessionValue { IsAfterPrefix: true })
+            .ToList();
+
+        var items = (named.Count > 0 ? named : cursor.Expected)
+            .SelectMany(x => ItemsOf(x, subject))
             .GroupBy(x => x.Label, System.StringComparer.Ordinal)
             .Select(x => x.OrderBy(i => i.Rank).First())
             .OrderBy(x => x.Rank)
@@ -137,6 +142,9 @@ internal static class GoodbCompletions
             ExpectedBase bases => SchemaItems.Bases(bases),
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),
             ExpectedOption option => SchemaItems.Options(option),
+            ExpectedReadSource => SchemaItems.ReadSources(subject),
+            ExpectedReadValue value => SchemaItems.ReadValueMembers(value, subject),
+            ExpectedSessionValue session => SessionItems.Of(session, subject),
             ExpectedSharedPart shared => SharedPartItems.Of(shared, subject),
             ExpectedMemberName member => SchemaItems.MemberNames(member, subject),
             ExpectedSource source => UnitItems.Sources(source, subject),

@@ -37,12 +37,17 @@ internal static class UnitItems
 
         var functions =
             expected.IsNameOnly
+            // A query that reads no table has no name, and may still take a value of the session (041).
             || scope.Names.Count + scope.Parameters.Count + scope.Bindings.Count == 0
+                && !subject.SessionValues.Any()
                 ? []
                 : FunctionItems
                     .Functions(subject.Module, subject)
                     .Concat(FunctionItems.QualifiedFunctions(subject))
-                    .Append(FunctionItems.LibraryCall());
+                    .Append(FunctionItems.LibraryCall())
+                    .Concat(
+                        SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
+                    );
 
         var words = expected.OpensQuery
             ? new[] { new Completion("from", CompletionKind.Keyword) }
@@ -78,11 +83,14 @@ internal static class UnitItems
     )
     {
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
-        var entity = types.RowOf(expected.Path[0]);
+        // The shape of an item starts at what the item is, and that of a row at its alias.
+        var entity = expected.Item is { } item
+            ? (types.Of(item) as ReceiverType.OfRow)?.Entity
+            : types.RowOf(expected.Path[0]);
 
         var isOfElements = expected.IsOfElements;
 
-        foreach (var member in expected.Path.Skip(1))
+        foreach (var member in expected.Path.Skip(expected.Item is null ? 1 : 0))
         {
             var reached = entity is null
                 ? null

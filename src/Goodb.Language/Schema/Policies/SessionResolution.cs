@@ -70,7 +70,7 @@ internal static class SessionResolution
         RegexOptions.CultureInvariant
     );
 
-    private static readonly string[] Types =
+    public static readonly string[] Types =
     [
         "String",
         "Char",

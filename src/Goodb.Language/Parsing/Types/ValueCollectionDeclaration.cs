@@ -65,7 +65,15 @@ internal sealed class ValueCollectionDeclaration(
         var name = collection.Name;
         var from = NameAfter(CollectionOptions.From);
 
-        if (CollectionOptionsReader.Read(tokens, from?.Text) is not { } written)
+        if (
+            CollectionOptionsReader.Read(
+                tokens,
+                from?.Text,
+                collection.Kind,
+                ReadAskedOf(member, isFromEntity: true)
+            )
+            is not { } written
+        )
         {
             return null;
         }
@@ -263,7 +271,11 @@ internal sealed class ValueCollectionDeclaration(
         var name = collection.Name;
 
         var type = tokens.TextFrom(member.First);
-        CollectionOptions.RefuseForValues(tokens, collection.Kind);
+        CollectionOptions.RefuseForValues(
+            tokens,
+            collection.Kind,
+            ReadAskedOf(member, isFromEntity: false)
+        );
         var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
         var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
         MemberNamesInAnnotations.Say(tokens.Said, annotations.All, entity, isOfEntity: false);
@@ -352,6 +364,19 @@ internal sealed class ValueCollectionDeclaration(
 
         return AcceptedTypes.At(place).Values.Contains(type) ? null : ValueRefusal.UnusableType;
     }
+
+    // What only a completion reads: none is made where none is asked for.
+    private ReadValues? ReadAskedOf(CollectionMember member, bool isFromEntity) =>
+        tokens.Asked is null
+            ? null
+            : new ReadValues(
+                BaseOf(member.Reference.TargetEntity),
+                member.DeclaredKey is { } key ? BaseOf(key) : null,
+                isFromEntity
+            );
+
+    private string BaseOf(string written) =>
+        scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
 
     // The value type that 'written' names, or null after reporting why the collection cannot hold it.
     private string? TypeOf(

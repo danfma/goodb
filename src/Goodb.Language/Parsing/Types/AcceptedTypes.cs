@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -18,6 +19,9 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
 
     /// <summary>Whether a scalar may be named.</summary>
     public bool TakesScalars { get; init; }
+
+    /// <summary>Whether a scalar may be named that names a C# type (045), and no other.</summary>
+    public bool TakesCSharpScalars { get; init; }
 
     /// <summary>Whether an entity may be named.</summary>
     public bool TakesEntities { get; init; }
@@ -58,6 +62,7 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             },
             TypePlace.Parameter => new AcceptedTypes(TypeMap.Names)
             {
+                TakesCSharpScalars = true,
                 TakesEntities = true,
                 TakesCollections = true,
             },
@@ -71,6 +76,11 @@ internal sealed record AcceptedTypes(IEnumerable<string> Values)
             {
                 TakesCollections = true,
             },
+            TypePlace.SessionValue => new AcceptedTypes(SessionResolution.Types)
+            {
+                TakesScalars = true,
+            },
+            TypePlace.ListElement => new AcceptedTypes(TypeMap.Names) { TakesCSharpScalars = true },
             _ => new AcceptedTypes(TypeMap.Names),
         };
 }
