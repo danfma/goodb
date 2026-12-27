@@ -15,7 +15,8 @@ internal sealed class ConflictClauseValidator(
     CommandModel command,
     ConflictClause conflict,
     CatalogEntity root,
-    EntityCatalog entities
+    EntityCatalog entities,
+    NamingConvention convention
 )
 {
     private readonly EntityModel _entity = root.Model;
@@ -40,19 +41,12 @@ internal sealed class ConflictClauseValidator(
     private IEnumerable<DiagnosticInfo> Target()
     {
         var keys = UniqueKeys.Of(_entity);
-
-        // Only which columns are the same counts, so the convention of their names does not.
-        var columnsByMember = EntityColumns.ColumnsByMember(
-            _entity,
-            x => entities.ColumnsOf(root, x, NamingConvention.Verbatim),
-            NamingConvention.Verbatim
-        );
-
-        var named = UniqueKeys.Columns(conflict.Key, columnsByMember);
+        var named = ColumnsOf(conflict.Key);
 
         var isKey =
-            conflict.Key.Distinct().Count() == conflict.Key.Count
-            && keys.Any(x => named.SetEquals(UniqueKeys.Columns(x, columnsByMember)));
+            named is not null
+            && conflict.Key.Distinct().Count() == conflict.Key.Count
+            && keys.Any(x => ColumnsOf(x) is { } columns && named.SetEquals(columns));
 
         if (!isKey)
         {
@@ -113,7 +107,9 @@ internal sealed class ConflictClauseValidator(
 
         var assigned = conflict.Assignments.Select(x => x.Column).ToList();
 
-        foreach (var member in assigned.Distinct().Where(x => conflict.Key.Contains(x)))
+        var target = ColumnsOf(conflict.Key)!;
+
+        foreach (var member in assigned.Distinct().Where(x => Writes(x, target)))
         {
             yield return Report(DiagnosticDescriptors.ConflictKeyAssigned, command.Name, member);
         }
@@ -127,6 +123,29 @@ internal sealed class ConflictClauseValidator(
             );
         }
     }
+
+    private HashSet<string>? ColumnsOf(IEnumerable<string> members)
+    {
+        var columnsByMember = EntityColumns.ColumnsByMember(
+            _entity,
+            x => entities.ColumnsOf(root, x, convention),
+            convention
+        );
+
+        return UniqueKeys.Columns(
+            members,
+            x => columnsByMember.TryGetValue(x, out var columns) ? columns : null
+        );
+    }
+
+    // A reference writes the columns of its own: one that it shares is written by the member that holds it.
+    private bool Writes(string member, HashSet<string> columns) =>
+        EntityColumns.ToOne(_entity).FirstOrDefault(x => x.Name == member) is { } reference
+            ? entities
+                .ColumnsOf(root, reference, convention)
+                .Own()
+                .Any(x => columns.Contains(x.Column))
+            : ColumnsOf([member]) is { } written && written.Overlaps(columns);
 
     private DiagnosticInfo Unsupported(string reason) =>
         Report(DiagnosticDescriptors.UnsupportedUpsert, $"Mutation '{command.Name}': {reason}");

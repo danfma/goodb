@@ -115,7 +115,7 @@ internal static class MutationJudge
             ]),
         };
 
-        if (!Validate(command, root, entities, diagnostics))
+        if (!Validate(command, root, entities, convention, diagnostics))
         {
             return null;
         }
@@ -127,7 +127,7 @@ internal static class MutationJudge
             return null;
         }
 
-        var planned = ValidateBindings(command, root, module, entities, diagnostics)
+        var planned = ValidateBindings(command, root, module, entities, convention, diagnostics)
             ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
             : null;
 
@@ -150,6 +150,7 @@ internal static class MutationJudge
         CatalogEntity root,
         string module,
         EntityCatalog entities,
+        NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -190,7 +191,7 @@ internal static class MutationJudge
                 Name = command.Name,
             };
 
-            if (!Validate(bound, boundRoot, entities, diagnostics))
+            if (!Validate(bound, boundRoot, entities, convention, diagnostics))
             {
                 bindingsOk = false;
             }
@@ -205,11 +206,12 @@ internal static class MutationJudge
         CommandModel command,
         CatalogEntity root,
         EntityCatalog entities,
+        NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
     {
         var ok = ValidateValues(command, root, entities, diagnostics);
-        ok &= ValidateConflict(command, root, entities, diagnostics);
+        ok &= ValidateConflict(command, root, entities, convention, diagnostics);
 
         var overruled = new FilledMemberValidator(command, root).Problems();
         diagnostics.AddRange(overruled);
@@ -235,6 +237,7 @@ internal static class MutationJudge
         CommandModel command,
         CatalogEntity root,
         EntityCatalog entities,
+        NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -247,7 +250,8 @@ internal static class MutationJudge
             command,
             conflict,
             root,
-            entities
+            entities,
+            convention
         ).Problems();
 
         diagnostics.AddRange(problems);

@@ -110,7 +110,8 @@ another tenant.
 
 - What is referred to is the primary key of the target and the members named. Names that are all in the primary key: the
   foreign key goes to it. Otherwise the target needs a `@unique` over exactly the primary key and them, in any order, and
-  the foreign key follows the order of that constraint.
+  the foreign key follows the order of that constraint. The constraint is known by its columns, so that one written with a
+  member that holds a shared part, beside the reference that shares it, is that constraint too.
 - The members not named get a column each. At least one has to remain.
 - The member of the owner has the type of the part, is required, is neither `@generated` nor `@concurrency`, may come from
   a trait or an `abstract entity`, may be shared by several references, and may be a required reference when the part is

@@ -117,11 +117,12 @@ internal sealed record InsertStatement(
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
 /// <param name="Key">The columns of the primary key or of one unique constraint.</param>
 /// <param name="Update">The change to the existing row; null leaves it as it is (<c>DO NOTHING</c>).</param>
-internal sealed record ConflictResolution(IReadOnlyList<string> Key, ConflictUpdate? Update)
-{
-    /// <summary>The primary key of the table when it is one column; null for a key of several.</summary>
-    public PrimaryKeyColumn? PrimaryKey { get; init; }
-}
+/// <param name="PrimaryKey">The primary key of the table when it is one column; null for a key of several.</param>
+internal sealed record ConflictResolution(
+    IReadOnlyList<string> Key,
+    ConflictUpdate? Update,
+    PrimaryKeyColumn? PrimaryKey
+);
 
 /// <summary>A primary key of one column and the GoodbQL type of its values.</summary>
 internal sealed record PrimaryKeyColumn(string Column, string DslType);

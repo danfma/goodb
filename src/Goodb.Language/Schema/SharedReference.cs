@@ -130,17 +130,15 @@ internal sealed class SharedReference<TEntity>(
             return asNamed;
         }
 
-        var wanted = ColumnsOf(named);
+        var wanted = ColumnsOf(named)!;
 
-        return wanted.SetEquals(ColumnsOf(key))
+        return wanted.SetEquals(ColumnsOf(key)!)
             ? key
-            : uniques.FirstOrDefault(x => wanted.SetEquals(ColumnsOf(x)));
+            : uniques.FirstOrDefault(x => wanted.SetEquals(ColumnsOf(x)!));
 
-        HashSet<string> ColumnsOf(IEnumerable<string> members) =>
-            new(
-                members.SelectMany(x => ColumnsOfMember(referred, referredModel, x)),
-                StringComparer.Ordinal
-            );
+        // A name that is no member gives no column here: it is reported where it is written.
+        HashSet<string>? ColumnsOf(IEnumerable<string> members) =>
+            UniqueKeys.Columns(members, x => ColumnsOfMember(referred, referredModel, x));
     }
 
     private static string UniqueToAdd(EntityModel referred, ReferenceModel reference)

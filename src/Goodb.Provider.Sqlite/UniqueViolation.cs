@@ -26,6 +26,7 @@ internal static class UniqueViolation
                     context,
                     raw.sqlite3_value_text(arguments[0]).utf8_to_string()
                 );
+
                 raw.sqlite3_result_error_code(context, raw.SQLITE_CONSTRAINT_PRIMARYKEY);
             }
         );

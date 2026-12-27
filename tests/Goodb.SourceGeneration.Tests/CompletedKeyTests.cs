@@ -69,4 +69,23 @@ public sealed class CompletedKeyTests
 
         await Assert.That(refused).IsNotEmpty();
     }
+
+    // 'venue' writes 'venue_id' and 'buffet' the column that it shares: both are of the key.
+    [Test]
+    [Arguments("s.venue, s.name", "s.buffet = buffet")]
+    [Arguments("s.buffet, s.venue, s.name", "s.venue = venue")]
+    public async Task A_column_of_the_target_is_not_assigned(string target, string assignment)
+    {
+        var units = $$"""
+            mutation put(id: Int, buffet: Uuid, venue: Venue, name: String) {
+              insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
+              on conflict ({{target}}) update { {{assignment}} }
+            }
+            """;
+
+        var refused = Filled.Diagnostics(Schema("@unique(buffet, venue, name)"), units);
+
+        await Assert.That(refused).Count().IsEqualTo(1);
+        await Assert.That(refused[0]).StartsWith("ORM091 ");
+    }
 }

@@ -68,7 +68,8 @@ Each on PostgreSQL and SQLite, with rows inserted in shuffled order.
 - **FR-006**: The member MUST be a required value member of the element whose type is `K`; a custom scalar counts as its base (ORM178).
 - **FR-007**: `K` MUST be a type that a primary key accepts: any value type but `Json` and `JsonText` (ORM180).
 - **FR-008**: One reference must not have two elements under one key: some primary key or `@unique` of the element MUST be made of the
-  member, the reference back to the owner, or both (ORM179). The message shows the `@unique` to add.
+  member, the reference back to the owner, or both (ORM179), counted in columns: one that a composite reference shares is
+  among those of the reference (040). The message shows the `@unique` to add.
 - **FR-009**: In a result a `Map` is an `IReadOnlyDictionary<K, …>`. Its keys are compared as .NET compares values of `K` (texts by
   ordinal). Its enumeration order is not specified.
 

@@ -122,7 +122,10 @@ internal static class CollectionRules
                     yield return problem;
                 }
 
-                if (problems.Count == 0 && SharedKey(collection, owner, element, targets, convention) is { } shared)
+                if (
+                    problems.Count == 0
+                    && SharedKey(collection, owner, element, targets, convention) is { } shared
+                )
                 {
                     yield return shared;
                 }
@@ -388,17 +391,18 @@ internal static class CollectionRules
         }
 
         var reference = backlinks[0].Name;
+
         var columnsByMember = EntityColumns.ColumnsByMember(
             element,
             x => targets.ColumnsOf(element, x, convention),
             convention
         );
 
-        var ofOwnerAndKey = UniqueKeys.Columns([member, reference], columnsByMember);
+        var ofOwnerAndKey = Columns([member, reference]);
 
         var isUnique = UniqueKeys
             .Of(element)
-            .Any(key => UniqueKeys.Columns(key, columnsByMember).IsSubsetOf(ofOwnerAndKey));
+            .Any(key => Columns(key)?.IsSubsetOf(ofOwnerAndKey!) == true);
 
         return isUnique
             ? null
@@ -409,6 +413,12 @@ internal static class CollectionRules
                 member,
                 reference,
                 element.Name
+            );
+
+        HashSet<string>? Columns(IEnumerable<string> members) =>
+            UniqueKeys.Columns(
+                members,
+                x => columnsByMember.TryGetValue(x, out var columns) ? columns : null
             );
     }
 

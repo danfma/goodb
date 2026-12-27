@@ -55,9 +55,7 @@ public sealed class WholeKeyUpsertConformanceTests
             .That(async () => await session.KeepBooking(2, 10, "theirs"))
             .Throws<DbException>();
 
-        await Assert
-            .That(async () => await session.KeepVoucher(1, 10, "b"))
-            .Throws<DbException>();
+        await Assert.That(async () => await session.KeepVoucher(1, 10, "b")).Throws<DbException>();
 
         // A missing value equals nothing, itself included.
         await Assert

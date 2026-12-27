@@ -57,10 +57,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var construct = Construct(
             resultType,
             nodes,
-            new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false)
-            {
-                Path = query.Alias,
-            },
+            new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false) { Path = query.Alias },
             columns,
             joins,
             query.Body.Select.Into
@@ -607,33 +604,38 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     // 'map[key]' in a shape, with the map named as the member of the shape it is, which no value of a unit is read as.
     private bool RefuseItemWithoutRow(Expression value, Owner owner)
     {
-        foreach (var item in value.DescendantsAndSelf().OfType<ItemExpression>())
+        var found = value
+            .DescendantsAndSelf()
+            .OfType<ItemExpression>()
+            .Select(x => (Item: x, Map: MapNamedAlone(x.Receiver, owner.Entity.Model)))
+            .FirstOrDefault(x => x.Map is not null);
+
+        if (found.Map is not { } map)
         {
-            if (
-                item.Receiver.Unwrapped is not NameExpression { Segments.Count: 1 } name
-                || name.Segments[0].Text is var member
-                    && (scope.Let(member) is not null || scope.Row(member) is not null)
-                || !IsMap(owner.Entity.Model, member)
-            )
-            {
-                continue;
-            }
-
-            scope.Report(
-                DiagnosticDescriptors.InvalidItemRead,
-                item.Location,
-                ItemRefusals.WithoutItsRow(
-                    member,
-                    owner.Entity.Model.Name,
-                    owner.Path,
-                    owner.Collection
-                )
-            );
-
-            return true;
+            return false;
         }
 
-        return false;
+        scope.Report(
+            DiagnosticDescriptors.InvalidItemRead,
+            found.Item.Location,
+            ItemRefusals.WithoutItsRow(map, owner.Entity.Model.Name, owner.Path, owner.Collection)
+        );
+
+        return true;
+    }
+
+    // The map of the entity that a name alone stands for, where no 'let' or row of the unit has that name.
+    private string? MapNamedAlone(Expression receiver, EntityModel entity)
+    {
+        if (receiver.Unwrapped is not NameExpression { Segments.Count: 1 } name)
+        {
+            return null;
+        }
+
+        var member = name.Segments[0].Text;
+        var isNameOfTheUnit = scope.Let(member) is not null || scope.Row(member) is not null;
+
+        return !isNameOfTheUnit && IsMap(entity, member) ? member : null;
     }
 
     // A map of entities, which is a collection of the entity, or one of values, which is a column of it.

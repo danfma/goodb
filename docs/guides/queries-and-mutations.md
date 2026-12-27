@@ -1062,7 +1062,8 @@ violation (`23505`) on the other key, because `ON CONFLICT` watches only the key
 the whole unit of work again. Goodb does not retry by itself.
 
 - The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
-  its foreign key (`ORM090`).
+  its foreign key (`ORM090`). The columns that the members give are what has to be a key: where `venue` holds `buffet`,
+  `(s.venue, s.name)` is `@unique(buffet, venue, name)`.
 - The insert half fills what a plain `insert` fills, and takes `overwrite`. The `update` half adds 1 to the version of
   the row that exists, takes no `overwrite` and no assignment of a `@generated` or `@concurrency` member, and keeps the
   value of a `@default` member that it does not assign. `ignore` changes nothing.
@@ -1071,7 +1072,7 @@ the whole unit of work again. Goodb does not retry by itself.
   still uses a number of the sequence.
 - With `update`, the row cannot be called `excluded` (`ORM093`); the database uses that name.
 - In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
-  one. The block cannot assign a member of the key (`ORM091`) and cannot be empty.
+  one. The block cannot assign a column of the key (`ORM091`) and cannot be empty.
 - `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
 - A conflict on another unique key is an error of the database.
 

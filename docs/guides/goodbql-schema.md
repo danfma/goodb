@@ -1322,7 +1322,8 @@ query invoice_discounts(id: Long) {
 - The member is a required value member of the element whose type is `K`; a custom scalar counts as its base (`ORM178`). `K` is
   any type a primary key takes: every value type but `Bytes`, `Json` and `JsonText` (`ORM180`).
 - One owner cannot have two elements under one key, so a primary key or a `@unique` of the element has to be made of the member,
-  the reference to the owner, or both (`ORM179`, which shows the `@unique` to write).
+  the reference to the owner, or both (`ORM179`, which shows the `@unique` to write). It is the columns that count: one that
+  a composite reference shares is a column of that reference.
 - Texts are compared by .NET by ordinal. The order in which a dictionary is enumerated is not specified.
 - A database that was not created from the schema may lack the constraint. Two rows with one key then make the read throw
   `ArgumentException`.

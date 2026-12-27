@@ -36,7 +36,9 @@ public sealed class CompletedKeyConformanceTests
 
         await session.PutShift(1, venue, Buffet, "Night", "first");
         await session.PutShift(2, venue, Buffet, "Night", "second");
-        await Assert.That(await session.PutShiftOfVenue(3, venue, Buffet, "Night", "third")).IsEqualTo(1);
+        await Assert
+            .That(await session.PutShiftOfVenue(3, venue, Buffet, "Night", "third"))
+            .IsEqualTo(1);
         await session.PutShift(4, venue, Buffet, "Day", "day");
         await session.AddBooking(1, Buffet, venue, 1);
 
@@ -55,9 +57,7 @@ public sealed class CompletedKeyConformanceTests
         await session.AddVenue(Buffet, 2);
 
         await Assert
-            .That(async () =>
-                await session.AddBooking(2, Buffet, new VenueKey(Buffet, 2), 1)
-            )
+            .That(async () => await session.AddBooking(2, Buffet, new VenueKey(Buffet, 2), 1))
             .Throws<DbException>();
     }
 

@@ -15,7 +15,13 @@ internal static class ItemRefusals
     public static string WithoutItsRow(string map, string entity, string? row, string? collection)
     {
         var said = $"'{map}' is a member of '{entity}', which is read through its row";
-        var name = entity.ToLowerInvariant();
+        var lower = entity.ToLowerInvariant();
+
+        // The row of the query may have the name of the entity, as in a collection of an entity inside itself.
+        var name =
+            collection?.StartsWith(lower + ".", System.StringComparison.Ordinal) == true
+                ? "each_" + lower
+                : lower;
 
         return row is not null ? $"{said}: write '{row}.{map}[key]'"
             : collection is not null

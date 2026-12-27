@@ -34,7 +34,8 @@ between the question and the write.
 - **FR-001**: An `insert` MAY be followed by `on conflict (<members>) update { … }` or `on conflict (<members>) ignore`, then by its
   `returning`.
 - **FR-002**: The members MUST be exactly the primary key, or the members of one `unique` constraint, of the entity, in any order. A
-  reference counts as its foreign key. Anything else is a build error that lists the keys that exist (ORM090).
+  reference counts as its foreign key, and it is the columns that the members give that have to be those of the key (040).
+  Anything else is a build error that lists the keys that exist (ORM090).
 - **FR-003**: So that a reference can be part of a key, `constraint unique on (…)` on an entity MAY name a single reference. It is a
   constraint on the foreign key column.
 - **FR-004**: The write MUST be one statement, atomic: `INSERT … ON CONFLICT (…) DO UPDATE SET …` or `DO NOTHING`, on PostgreSQL and on
@@ -83,4 +84,6 @@ compares the version. `ignore` never changes a row, so it needs no version.
   it reads the name as the rowid, while the index of the constraint holds the column. The statement there targets the
   primary key alone and calls `goodb_unique_violation` when the row it meets differs in another column of the key, so it
   fails as PostgreSQL does. The function is of the provider: a statement copied out of a migration script needs it.
+- A key is known by the columns that its members give (040): where `venue` holds `buffet`, `(s.venue, s.name)` and
+  `(s.buffet, s.venue, s.name)` name `@unique(buffet, venue, name)` alike, and the block assigns none of those columns.
 - Outside the scope: the previous row, a condition on the update, many rows in one statement, and telling an insert from an update.
