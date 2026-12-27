@@ -13,4 +13,4 @@
 *.goml text eol=lf
 
 # A file of the parity tests whose carriage returns are what it is about (ORM530): Git leaves them as they are.
-tests/Goodb.Parity.Tests/Corpus/ORM530/** -text
+tests/Goodb.Parity.Tests/Corpus/ORM530/** -text whitespace=cr-at-eol
