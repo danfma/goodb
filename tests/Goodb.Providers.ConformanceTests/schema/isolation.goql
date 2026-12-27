@@ -454,3 +454,12 @@ query isolated_pupils_shared() {
   for share
   select p
 }
+
+query isolated_pupils_taken(count: Int) {
+  from p in Pupil
+  where p.tenant_id == session::tenant_id
+  order by p.id
+  take count
+  for update skip locked
+  select p
+}

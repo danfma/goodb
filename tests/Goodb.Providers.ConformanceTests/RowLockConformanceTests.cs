@@ -9,7 +9,7 @@ namespace Goodb.Providers.ConformanceTests;
 // Feature 059: what a query locks, as a second session of the same database finds it.
 public sealed class RowLockConformanceTests
 {
-    private const string LockNotAvailable = "55P03";
+    internal const string LockNotAvailable = "55P03";
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
@@ -48,7 +48,7 @@ public sealed class RowLockConformanceTests
 
     // The SqlState that a lock of another session gives, or null when it is had. A unit that fails ends its
     // transaction, so each question is asked in one of its own.
-    private static async Task<string?> RefusalAsync<T>(
+    internal static async Task<string?> RefusalAsync<T>(
         ProviderHarness harness,
         Func<ISession, IAsyncEnumerable<T>> query
     )

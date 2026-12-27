@@ -255,3 +255,20 @@ query mails_of(mail: Email) {
   where m.mails.Contains(mail)
   select m { mails, badges: { mail } }
 }
+
+# Feature 059: a locked row of an application with types of its own.
+query member_locked(id: MemberId) {
+  from m in Member
+  where m.id == id
+  for update nowait
+  select m
+}
+
+query tickets_locked(code: Code, count: Int) {
+  from t in Ticket
+  where t.code == code
+  order by t.number
+  take count
+  for update skip locked
+  select t { number, state, owner: { id, email } }
+}

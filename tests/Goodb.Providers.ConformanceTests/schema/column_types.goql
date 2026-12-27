@@ -458,3 +458,27 @@ query items_in_a_collection(code: Uuid) {
     ),
   }
 }
+
+# Feature 059: rows that are found by columns of another type, and locked.
+query account_of_note_locked(mail: String) {
+  from n in Note
+  join a in Account on a.id == n.account.id
+  where a.email == mail
+  order by n.id
+  for update of n, a nowait
+  select { note = n.id, account = a.id }
+}
+
+query account_locked_by_id(id: Uuid) {
+  from a in Account
+  where a.id == id
+  for update nowait
+  select a
+}
+
+query note_locked_by_id(id: Uuid) {
+  from n in Note
+  where n.id == id
+  for update nowait
+  select n
+}

@@ -264,3 +264,39 @@ query items_in_a_collection(locale: String) {
     ),
   }
 }
+
+# Feature 059: the row of 'from' is locked, and neither the item of a map nor the values read beside it.
+query ware_locked(id: Int, locale: String) {
+  from w in Ware
+  let title = w.titles[locale]
+  where w.id == id
+  for update nowait
+  select {
+    label = w.labels[locale],
+    title = title { text },
+    names = w.names,
+    texts = w.texts
+  }
+}
+
+query ware_page_locked(locale: String, count: Int) {
+  from w in Ware
+  order by w.titles[locale]?.text descending, w.id
+  take count
+  for update skip locked
+  select w { id, heading = w.titles[locale] { text }, maker: { id, emails } }
+}
+
+query ware_only_locked(id: Int) {
+  from w in Ware
+  where w.id == id
+  for update nowait
+  select w
+}
+
+query ware_title_locked(id: Int) {
+  from t in WareTitle
+  where t.id == id
+  for update nowait
+  select t
+}
