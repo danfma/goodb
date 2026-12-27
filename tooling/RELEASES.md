@@ -114,7 +114,7 @@
 ### Grammar — missing values (052)
 
 - Tree-sitter: `?` after the type of a parameter, and `null_literal` in an assignment. TextMate highlights `null` as a
-  constant.
+  constant. The Zed extension pins them, as version 0.9.0.
 
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
