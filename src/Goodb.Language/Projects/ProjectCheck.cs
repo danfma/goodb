@@ -226,7 +226,7 @@ internal static class ProjectCheck
                         UnitParser.Parse(x.Path, x.Text, module.Module, said)
                     )
                     {
-                        LineEnds = [.. LineEndWarnings.Of(x.Path, x.Text)],
+                        LineEnds = [.. LineEndWarnings.Of(x.Path, x.Text, isMigration: false)],
                     };
                 }
             ),

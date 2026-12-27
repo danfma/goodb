@@ -4182,7 +4182,7 @@ internal sealed partial class UnitParser
     // value := expression
     private CommandValue? ParseValue(ExpectedNull? assignedNull)
     {
-        if (IsKeyword("null") && EndsAfterCurrent())
+        if (IsKeyword("null") && ValueEnd.IsAfter(_tokens, _pos))
         {
             var written = LocationOf(Current);
             _pos++;
@@ -4215,22 +4215,6 @@ internal sealed partial class UnitParser
             NameExpression { Segments.Count: 1 } x
                 when _bindingNames.Contains(x.Segments[0].Text) => Referred(x.Segments[0]),
             var x => Computed(x),
-        };
-
-    // Whether what follows the current token goes on with no expression: a closing mark, or the next assignment, of a
-    // row that may well be named as an operator is.
-    private bool EndsAfterCurrent() =>
-        Peek().Kind switch
-        {
-            TokenKind.RightBrace
-            or TokenKind.RightBracket
-            or TokenKind.RightParen
-            or TokenKind.Comma
-            or TokenKind.Semicolon
-            or TokenKind.EndOfFile => true,
-            TokenKind.Identifier => PeekAt(2).Kind == TokenKind.Dot
-                || Peek().Text is not ("is" or "in" or "like" or "not"),
-            _ => false,
         };
 
     // The value of a binding, by its name.

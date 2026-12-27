@@ -72,7 +72,7 @@ internal sealed class ExpressionParser(
         return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh(start);
     }
 
-    private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice(isAssigned: true);
+    private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice(isWholeValue: true);
 
     private Expression? TooHigh(Token at) =>
         Fail(
@@ -80,8 +80,9 @@ internal sealed class ExpressionParser(
             $"the chain of operations is too long: an expression is at most {MaxHeight} levels deep"
         );
 
-    // 'isAssigned' is that of the value being read itself, and of the branches of its '?:' (052).
-    private Expression? ParseChoice(bool isAssigned = false)
+    // 'isWholeValue' is that of the expression as a whole and of the branches of its '?:', where a value that is assigned
+    // may have a 'null' (052). Whether it is assigned is for the translator to say.
+    private Expression? ParseChoice(bool isWholeValue = false)
     {
         var condition = ParseCoalesce();
 
@@ -91,7 +92,7 @@ internal sealed class ExpressionParser(
         }
 
         var location = Take();
-        var then = ParseBranch(isAssigned, isLast: false);
+        var then = ParseBranch(isWholeValue, isLast: false);
 
         if (then is null)
         {
@@ -107,7 +108,7 @@ internal sealed class ExpressionParser(
         }
 
         Position++;
-        var otherwise = ParseBranch(isAssigned, isLast: true);
+        var otherwise = ParseBranch(isWholeValue, isLast: true);
 
         return otherwise is null
             ? null
@@ -115,41 +116,27 @@ internal sealed class ExpressionParser(
     }
 
     // Apart, so that nothing is allocated to read a branch.
-    private Expression? ParseAssignedChoice() => ParseChoice(isAssigned: true);
+    private Expression? ParseWholeChoice() => ParseChoice(isWholeValue: true);
 
     private Expression? ParseOtherChoice() => ParseChoice();
 
     // A branch may be the word 'null', alone (052).
-    private Expression? ParseBranch(bool isAssigned, bool isLast)
+    private Expression? ParseBranch(bool isWholeValue, bool isLast)
     {
-        if (isAssigned && assignedNull is not null && Current.Kind == TokenKind.Cursor)
+        if (isWholeValue && assignedNull is not null && Current.Kind == TokenKind.Cursor)
         {
             cursor?.Expects(assignedNull);
         }
 
-        return IsWord("null") && (isLast ? EndsAfterCurrent() : Next.Kind == TokenKind.Colon)
-                ? new NullExpression(Take())
-            : isAssigned ? Nested(ParseAssignedChoice)
+        // The first value is followed by ':' alone; the other ends as a value does, or by the ':' of a '?:' around it.
+        var isNull =
+            IsWord("null")
+            && (Next.Kind == TokenKind.Colon || isLast && ValueEnd.IsAfter(tokens, Position));
+
+        return isNull ? new NullExpression(Take())
+            : isWholeValue ? Nested(ParseWholeChoice)
             : Nested(ParseOtherChoice);
     }
-
-    // Whether what follows the current token goes on with no expression: a closing mark, the other value of a '?:'
-    // around this one, or the next assignment, of a row that may well be named as an operator is.
-    private bool EndsAfterCurrent() =>
-        Next.Kind switch
-        {
-            TokenKind.RightBrace
-            or TokenKind.RightBracket
-            or TokenKind.RightParen
-            or TokenKind.Comma
-            or TokenKind.Semicolon
-            or TokenKind.Colon
-            or TokenKind.EndOfFile => true,
-            TokenKind.Identifier => tokens[System.Math.Min(Position + 2, tokens.Count - 1)].Kind
-                == TokenKind.Dot
-                || Next.Text is not ("is" or "in" or "like" or "not"),
-            _ => false,
-        };
 
     private Expression? ParseCoalesce()
     {

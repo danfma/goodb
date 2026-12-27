@@ -36,7 +36,7 @@ internal static class MigrationCheck
             .. set.Diagnostics,
             .. files
                 .Where(x => MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path))
-                .SelectMany(x => LineEndWarnings.Of(x.Path, x.Text)),
+                .SelectMany(x => LineEndWarnings.Of(x.Path, x.Text, isMigration: true)),
             .. set.Replayable is { } replayable
                 ? ProblemsOfReplay(replayable, cancellationToken)
                 : [],

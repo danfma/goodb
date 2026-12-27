@@ -64,7 +64,7 @@ internal static class MigrationChecks
             warned,
             static (productionContext, file) =>
             {
-                foreach (var warning in LineEndWarnings.Of(file.Path, file.Text))
+                foreach (var warning in LineEndWarnings.Of(file.Path, file.Text, isMigration: true))
                 {
                     productionContext.ReportDiagnostic(warning.ToDiagnostic());
                 }

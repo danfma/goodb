@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -15,14 +14,13 @@ internal static class LineEndWarnings
 {
     /// <param name="filePath">A <c>.goql</c> or a <c>.goml</c> file.</param>
     /// <param name="text">The whole file.</param>
-    public static IEnumerable<DiagnosticInfo> Of(string filePath, string text)
+    /// <param name="isMigration">Whether the body of a <c>sql</c> block is one token, and no text.</param>
+    public static IEnumerable<DiagnosticInfo> Of(string filePath, string text, bool isMigration)
     {
         if (!text.Contains('\r'))
         {
             return [];
         }
-
-        var isMigration = MigrationDirectoryFile.IsMigrationOfEitherExtension(filePath);
 
         return Lexer
             .Tokenize(text, readsSqlBodies: isMigration)

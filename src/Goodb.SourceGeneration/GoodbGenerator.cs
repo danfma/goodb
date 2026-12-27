@@ -134,7 +134,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             files,
             static (productionContext, file) =>
             {
-                foreach (var warning in LineEndWarnings.Of(file.Path, file.Text))
+                foreach (
+                    var warning in LineEndWarnings.Of(file.Path, file.Text, isMigration: false)
+                )
                 {
                     productionContext.ReportDiagnostic(warning.ToDiagnostic());
                 }
