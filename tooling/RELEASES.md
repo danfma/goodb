@@ -15,6 +15,8 @@
   the role reads no session value; the refusal names the command.
 - `PolicyCommands`, `TableCommands`, `PreparedStatement.PolicedCommands`, `RolePolicy.Commands` and
   `TableLeftToRole.Command` are new. **Breaking**: `PolicedTable.RolesWithoutValues` is a method that takes the command.
+- **Breaking**: `ORM522` is also told of a `name:` that repeats the name that Goodb derives for another policy of a role
+  (065). The build passed, and the second `CREATE POLICY` failed in the database.
 
 ### Language server — completion of `for:` (069)
 
