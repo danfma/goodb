@@ -441,11 +441,13 @@ internal sealed class AssignmentTranslator(
         );
 
         var keyType = GoodbType.From(entities.KeyTypeOf(root, reference));
+        // The column written is that of the reference: a shared one may come before it, with a type of its own.
+        var own = entities.ColumnsOf(root, reference, convention).Own()[0];
 
         return new Target(
             EntityColumns.ForeignKeyColumn(reference, convention),
             keyType.Name,
-            new StoredType(keyType, entities.ColumnsOf(root, reference, convention)[0].ColumnType),
+            new StoredType(keyType, own.ColumnType),
             CastType: null,
             !reference.IsRequired,
             IsReference: true
