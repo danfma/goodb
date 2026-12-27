@@ -24,6 +24,4 @@ internal readonly record struct RecordDeclaration
 
         return new($"sealed partial record {name}({string.Join(", ", members)});");
     }
-
-    public static implicit operator string(RecordDeclaration self) => self.Text;
 }

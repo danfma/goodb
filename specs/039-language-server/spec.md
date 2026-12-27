@@ -22,8 +22,8 @@ A file belongs to the nearest folder above it with a `.csproj` whose build takes
 folder the first by name counts, and the log says which. What the build takes is what the
 SDK and `Goodb.SourceGeneration.targets` take by default: every `.goql`, and the migrations and lock of `migrations/`,
 but nothing below the topmost `bin` and `obj`, below a folder whose name starts with a dot, or, in the web SDKs, below
-`node_modules`, `jspm_packages` and `bower_components`. `RootNamespace`, `GoodbNamingConvention` and
-`GoodbMigrationChecks` are read from the project file and the nearest `Directory.Build.props`. The package and project
+`node_modules`, `jspm_packages` and `bower_components`. `RootNamespace`, `GoodbNamingConvention`,
+`GoodbAccessibility` (060) and `GoodbMigrationChecks` are read from the project file and the nearest `Directory.Build.props`. The package and project
 references are read there too, and in the nearest `Directory.Build.targets`, of which nothing else is (059). A `.goql`, or any other
 document opened as one, of no project is judged alone; a migration or a lock of none is not judged. A project stays
 loaded, and its problems shown, after its last document is closed; it goes with its project file.

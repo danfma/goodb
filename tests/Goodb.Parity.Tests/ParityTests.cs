@@ -24,6 +24,9 @@ public sealed class ParityTests
     // ORM436 and ORM554 are of a database, which the tool asks (049).
     private static readonly string[] NeverReported = ["ORM023", "ORM027", "ORM436", "ORM554"];
 
+    // 060: of a property of the project, which no file is the place of.
+    private const string RuleOfTheSettings = "ORM495";
+
     // Not '.goql', so that what reads every schema of the repository does not take these for schemas of it.
     private const string Suffix = ".corpus";
 
@@ -45,12 +48,18 @@ public sealed class ParityTests
         {
             // Only a project of the SQLite provider alone is told that it cannot lock rows (059).
             RunsOnSqliteAlone = rule == "ORM494",
+
+            Accessibility =
+                rule == RuleOfTheSettings
+                    ? TypeAccessibility.Unrecognized
+                    : TypeAccessibility.Public,
         };
 
         var library = Reports.OfTheLibrary(files, settings);
 
         await Assert.That(library.Any(x => x.StartsWith(rule, StringComparison.Ordinal))).IsTrue();
-        await Assert.That(library.Where(IsNowhere)).IsEmpty();
+        await Assert.That(library.Where(x => IsNowhere(x) && Id(x) != RuleOfTheSettings)).IsEmpty();
+
         await AssertSame(files, settings);
     }
 

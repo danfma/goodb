@@ -129,7 +129,8 @@ internal static class Reports
 
     public static string Line(DiagnosticInfo diagnostic)
     {
-        var place = diagnostic.Location!;
+        // What is of the project has no place, which the generator says as an empty one.
+        var place = diagnostic.Location ?? new LocationInfo(string.Empty, default, default);
 
         return Line(
             diagnostic.Descriptor.Id,
@@ -166,6 +167,8 @@ internal static class Reports
                     ["build_property.GoodbNamingConvention"] = NamingConventions.Written(
                         settings.Naming
                     ),
+                    [$"build_property.{TypeAccessibilities.PropertyName}"] =
+                        settings.Accessibility.ToString(),
                 }
             );
 
