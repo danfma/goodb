@@ -43,9 +43,21 @@ public sealed class PostgresDatabase : IAsyncDisposable
             : throw new InvalidOperationException($"psql did not run the script: {run.Stderr}");
     }
 
-    // FORCE ends the connections that the pools of the test still hold.
-    public async ValueTask DisposeAsync() =>
+    /// <summary>Drops the database, and closes the connections to it that the pool still holds.</summary>
+    /// <remarks>
+    /// The server ends them by itself with FORCE, which the pool does not notice: the sockets of every test stayed open,
+    /// until the proxy of Docker, which has a limit of open files, died and no test after it reached the server.
+    /// </remarks>
+    public async ValueTask DisposeAsync()
+    {
+        await using (var pooled = new NpgsqlConnection(ConnectionString))
+        {
+            NpgsqlConnection.ClearPool(pooled);
+        }
+
+        // For those of a pool of another connection string.
         await RunOnServerAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
+    }
 
     public static async Task<PostgresDatabase> CreateAsync()
     {
