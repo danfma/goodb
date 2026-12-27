@@ -17,6 +17,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     private readonly NpgsqlBatch _batch;
     private readonly List<NpgsqlBatchCommand> _statements = [];
     private readonly RoleGate? _gate;
+    private readonly NpgsqlBatchCommand? _question;
     private readonly int _resultsBefore;
 
     /// <summary>Makes the batch; nothing is sent.</summary>
@@ -45,7 +46,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
             _batch.BatchCommands.Add(CommandOf(settings));
         }
 
-        gate?.AddQuestion(_batch);
+        _question = gate?.AddQuestion(_batch);
 
         foreach (var statement in statements)
         {
@@ -143,11 +144,10 @@ internal sealed class StatementEnvelope : IAsyncDisposable
         }
     }
 
-    // A failure of a statement itself is no refusal, whatever its message says.
+    // Once the server has completed the question, a failure is of what comes after it, whatever its message says. The
+    // failure itself does not tell which command it is of: Npgsql 10 says that only when the connection string asks.
     private InvalidOperationException? RefusalOf(PostgresException failure) =>
-        failure.BatchCommand is NpgsqlBatchCommand command && _statements.Contains(command)
-            ? null
-            : _gate?.RefusalOf(failure);
+        _question is { StatementType: StatementType.Unknown } ? _gate!.RefusalOf(failure) : null;
 
     private ValueTask UndoAsync() =>
         _gate?.UndoAsync(_batch.Connection!, _batch.Transaction) ?? ValueTask.CompletedTask;

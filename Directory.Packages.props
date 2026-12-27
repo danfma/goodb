@@ -17,9 +17,15 @@
     <PackageVersion Include="ConsoleAppFramework" Version="5.4.1" />
   </ItemGroup>
 
+  <!-- The driver the PostgreSQL provider is built against, and the lowest one its package takes. To try another one:
+       -p:NpgsqlVersion=10.0.4 (see docs/providers/postgresql.md). -->
+  <PropertyGroup>
+    <NpgsqlVersion Condition="'$(NpgsqlVersion)' == ''">9.0.3</NpgsqlVersion>
+  </PropertyGroup>
+
   <!-- PostgreSQL provider + spatial companion. -->
   <ItemGroup>
-    <PackageVersion Include="Npgsql" Version="9.0.3" />
+    <PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />
     <PackageVersion Include="NetTopologySuite" Version="2.5.0" />
   </ItemGroup>
 

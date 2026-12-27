@@ -35,7 +35,8 @@ internal sealed class RoleGate(IReadOnlyList<TableLeftToRole> tables, bool isInC
     }
 
     /// <summary>The question itself, in front of the statement.</summary>
-    public void AddQuestion(NpgsqlBatch batch)
+    /// <returns>Its command, which the driver completes when the role was let through.</returns>
+    public NpgsqlBatchCommand AddQuestion(NpgsqlBatch batch)
     {
         var command = new NpgsqlBatchCommand(
             "SELECT " + string.Join(", ", tables.Select((_, i) => QuestionOf(i)))
@@ -54,6 +55,8 @@ internal sealed class RoleGate(IReadOnlyList<TableLeftToRole> tables, bool isInC
         }
 
         batch.BatchCommands.Add(command);
+
+        return command;
     }
 
     /// <summary>What goes into the batch after the statement.</summary>

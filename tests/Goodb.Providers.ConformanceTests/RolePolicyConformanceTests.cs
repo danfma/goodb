@@ -284,6 +284,14 @@ public sealed class RolePolicyConformanceTests
                     .FirstOrDefaultAsync()
             )
             .Throws<PostgresException>();
+
+        var batch = new StatementBatch();
+        batch.AddCount(statement);
+        batch.AddCount(statement);
+
+        await Assert
+            .That(async () => await session.ExecuteBatchAsync(batch.Statements))
+            .Throws<PostgresException>();
     }
 
     // As any call that fails in a unit of work: it is not committed.
