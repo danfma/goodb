@@ -42,9 +42,12 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         var projectFiles = ProjectFilesOf(folder).Order(StringComparer.Ordinal).ToList();
         var projectFile = projectFiles.FirstOrDefault();
         var projectText = projectFile is null ? null : Read(projectFile).Text;
-        var sharedFile = SharedFileOf(folder);
+        var sharedFile = NearestAbove(folder, ProjectBuild.SharedFileName);
         var sharedText = sharedFile is null ? null : Read(sharedFile).Text;
         var projectName = Path.GetFileNameWithoutExtension(projectFile) ?? string.Empty;
+
+        var targetsFile = NearestAbove(folder, ProjectBuild.SharedTargetsFileName);
+        var targetsText = targetsFile is null ? null : Read(targetsFile).Text;
 
         var texts = new[] { sharedText, projectText }.OfType<string>().ToList();
         var properties = BuildProperties.Of(texts, projectName);
@@ -69,7 +72,9 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             takesDefaultItems
         )
         {
-            RunsOnSqliteAlone = ProviderReferences.NameSqliteAlone(texts),
+            RunsOnSqliteAlone = ProviderReferences.NameSqliteAlone(
+                targetsText is null ? texts : [.. texts, targetsText]
+            ),
         };
     }
 
@@ -182,11 +187,12 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         limits.ForEach(log.Write);
     }
 
-    private static string? SharedFileOf(string folder)
+    // As MSBuild looks for a file that projects share: the first one, from the folder up.
+    private static string? NearestAbove(string folder, string fileName)
     {
         for (var next = folder; !string.IsNullOrEmpty(next); next = Path.GetDirectoryName(next))
         {
-            var path = Path.Combine(next, ProjectBuild.SharedFileName);
+            var path = Path.Combine(next, fileName);
 
             if (File.Exists(path))
             {

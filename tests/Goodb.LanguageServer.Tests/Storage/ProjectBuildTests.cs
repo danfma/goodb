@@ -178,6 +178,82 @@ public sealed class ProjectBuildTests : IDisposable
         await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);
     }
 
+    // What the files say in another way may change what is referenced, so nothing is taken from it.
+    [Test]
+    [Arguments("<Reference Include=\"Goodb.Provider.PostgreSql\" />")]
+    [Arguments("<PackageReference Include=\"Npgsql;Goodb.Provider.PostgreSql\" />")]
+    [Arguments("<PackageReference Include=\"$(Database)\" />")]
+    [Arguments("<ProjectReference Include=\"@(Provider)\" />")]
+    [Arguments(
+        "<PackageReference Condition=\"$(Count) > 0\" Include=\"Goodb.Provider.PostgreSql\" />"
+    )]
+    [Arguments("<PackageReference Remove=\"Goodb.Provider.Sqlite\" />")]
+    [Arguments("<PackageReference Update=\"Goodb.Provider.Sqlite\" ExcludeAssets=\"compile\" />")]
+    [Arguments("</ItemGroup><Sdk Name=\"Company.Sdk\" /><ItemGroup>")]
+    public async Task A_reference_beside_that_of_SQLite_that_is_not_plain_leaves_it_open(
+        string other
+    )
+    {
+        _project.Save("Directory.Build.props", ItemsOf(Sqlite));
+        _project.Save("Shop.csproj", ItemsOf(other));
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
+    }
+
+    [Test]
+    [Arguments("<PackageReference Include=\"Goodb.Provider.Sqlite\" ExcludeAssets=\"compile\" />")]
+    [Arguments(
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\"><ExcludeAssets>compile</ExcludeAssets></PackageReference>"
+    )]
+    [Arguments(
+        "</ItemGroup><Target Name=\"Add\" Condition=\"false\"><ItemGroup><PackageReference Include=\"Goodb.Provider.Sqlite\" /></ItemGroup></Target><ItemGroup>"
+    )]
+    public async Task A_reference_to_SQLite_that_is_not_plain_is_none(string reference)
+    {
+        _project.Save("Shop.csproj", ItemsOf(reference));
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
+    }
+
+    [Test]
+    [Arguments("<PackageReference Include=\"Goodb.Provider.Sqlite\" Version=\"1.0.0\" />")]
+    [Arguments(
+        "<PackageReference Include=\"Goodb.Provider.Sqlite\" /><PackageReference Include=\"xunit\" PrivateAssets=\"all\" />"
+    )]
+    public async Task What_says_nothing_of_a_provider_changes_nothing(string references)
+    {
+        _project.Save("Shop.csproj", ItemsOf(references, " Sdk=\"Microsoft.NET.Sdk.Web\""));
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsTrue();
+    }
+
+    [Test]
+    public async Task An_SDK_that_is_not_of_NET_leaves_the_provider_open()
+    {
+        _project.Save("Shop.csproj", ItemsOf(Sqlite, " Sdk=\"Company.Goodb.Sdk/1.0.0\""));
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
+    }
+
+    // The build imports it by its name, after the project file.
+    [Test]
+    [Arguments("<PackageReference Include=\"Goodb.Provider.PostgreSql\" />", false)]
+    [Arguments("<PackageReference Remove=\"Goodb.Provider.Sqlite\" />", false)]
+    [Arguments("<Compile Remove=\"old/**\" />", true)]
+    public async Task The_shared_targets_are_read_for_references(string items, bool isSqliteAlone)
+    {
+        _project.Save("Shop.csproj", ItemsOf(Sqlite));
+        _project.Save("Directory.Build.targets", ItemsOf(items));
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);
+        await Assert.That(Build().IsSetBy(_project.PathOf("Directory.Build.targets"))).IsTrue();
+    }
+
+    private const string Sqlite = "<PackageReference Include=\"Goodb.Provider.Sqlite\" />";
+
+    private static string ItemsOf(string items, string sdk = "") =>
+        $"<Project{sdk}><ItemGroup>{items}</ItemGroup></Project>";
+
     private static string PropertiesOf(string properties) =>
         $"<Project><PropertyGroup>{properties}</PropertyGroup></Project>";
 

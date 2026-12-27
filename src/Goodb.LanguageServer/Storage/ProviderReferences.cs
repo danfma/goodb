@@ -4,17 +4,15 @@ using Goodb.SourceGeneration;
 namespace Goodb.LanguageServer.Storage;
 
 /// <summary>
-/// The providers of Goodb that a project references, as far as its own file and the Directory.Build.props above it tell
-/// (059). MSBuild is not run, so what another project or package brings along is not known: the project is taken to run
-/// on SQLite alone only where nothing that the files name could bring the provider of PostgreSQL.
+/// The providers of Goodb that a project references, as far as its own file and the Directory.Build files above it tell
+/// (059). MSBuild is not run, so the project is taken to run on SQLite alone only where the reference to its provider is
+/// written in the plainest way, and nothing beside it could take it away or bring the provider of PostgreSQL.
 /// </summary>
 internal static partial class ProviderReferences
 {
-    private const string Project = "ProjectReference";
-
     private const string GoodbPrefix = "Goodb.";
 
-    private const string Condition = "Condition";
+    private const string ItemGroup = "<ItemGroup";
 
     /// <summary>Those of Goodb that do not depend on the provider of PostgreSQL.</summary>
     public static readonly IReadOnlySet<string> BringNoOtherProvider = new HashSet<string>(
@@ -33,41 +31,67 @@ internal static partial class ProviderReferences
     public static bool NameSqliteAlone(IReadOnlyList<string> texts)
     {
         var read = texts.Select(XmlComments.RemovedFrom).ToList();
-        var all = read.SelectMany(ReferencesOf).ToList();
-        var isWhole = !read.Any(x => Import().IsMatch(x)) && !all.Any(x => x.CouldBringMore);
 
-        // What has a condition may not be referenced at all.
-        var sure = read.Select(BuildProperties.Unconditional)
-            .SelectMany(ReferencesOf)
-            .Where(x => !x.IsConditional)
-            .Select(x => x.Name);
-
-        return isWhole && ReferencedProviders.AreSqliteAlone(sure);
+        return !read.Any(TakesFromElsewhere)
+            && !read.SelectMany(ReferencesIn).Any(LeavesProviderOpen)
+            && ReferencedProviders.AreSqliteAlone(read.SelectMany(CertainIn));
     }
 
-    private static IEnumerable<Reference> ReferencesOf(string text) =>
-        ReferenceTag().Matches(text).Cast<Match>().Select(x => ReferenceOf(text, x));
+    // An import, or an SDK that is not one of .NET, brings what is not read here.
+    private static bool TakesFromElsewhere(string text) =>
+        Import().IsMatch(text)
+        || ProjectSdks()
+            .Matches(text)
+            .SelectMany(x => x.Groups["sdks"].Value.Split(';'))
+            .Any(x =>
+                !x.Trim().StartsWith("Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase)
+            );
 
-    private static Reference ReferenceOf(string text, Match tag)
-    {
-        var name = NameOf(tag.Groups["include"].Value);
-
-        var isProject = tag.Groups["kind"]
-            .Value.Equals(Project, StringComparison.OrdinalIgnoreCase);
-
-        var isOfGoodb = name.StartsWith(GoodbPrefix, StringComparison.OrdinalIgnoreCase);
-
-        var group = text[..tag.Index].LastIndexOf("<ItemGroup", StringComparison.OrdinalIgnoreCase);
-        var groupTag = group < 0 ? string.Empty : text[group..].Split('>')[0];
-        var ownTag = text[tag.Index..].Split('>')[0];
-
-        return new Reference(
-            name,
-            IsConditional: groupTag.Contains(Condition, StringComparison.OrdinalIgnoreCase)
-                || ownTag.Contains(Condition, StringComparison.OrdinalIgnoreCase),
-            CouldBringMore: (isProject || isOfGoodb) && !BringNoOtherProvider.Contains(name)
+    private static IEnumerable<Reference> ReferencesIn(string text) =>
+        from tag in ReferenceTag().Matches(text)
+        from name in NamesIn().Matches(tag.Groups["attributes"].Value)
+        from item in name.Groups["items"].Value.Split(';')
+        select new Reference(
+            NameOf(item.Trim()),
+            IsProject: IsWord(tag.Groups["kind"], "ProjectReference"),
+            IsAdded: IsWord(name.Groups["change"], "Include")
         );
+
+    private static bool LeavesProviderOpen(Reference reference)
+    {
+        // A name that MSBuild computes, or a pattern, may be any.
+        if (reference.Name.AsSpan().ContainsAny('(', '*', '?'))
+        {
+            return true;
+        }
+
+        var isOfGoodb = reference.Name.StartsWith(GoodbPrefix, StringComparison.OrdinalIgnoreCase);
+
+        return reference.IsAdded
+            ? (reference.IsProject || isOfGoodb) && !BringNoOtherProvider.Contains(reference.Name)
+            : isOfGoodb;
     }
+
+    // With a condition, inside a target or with its assets chosen, it may not be referenced at all.
+    private static IEnumerable<string> CertainIn(string text)
+    {
+        var always = Target().Replace(BuildProperties.Unconditional(text), string.Empty);
+
+        return PlainReference()
+            .Matches(always)
+            .Where(x => IsInPlainGroup(always[..x.Index]))
+            .Select(x => NameOf(x.Groups["include"].Value));
+    }
+
+    private static bool IsInPlainGroup(string before)
+    {
+        var start = before.LastIndexOf(ItemGroup, StringComparison.OrdinalIgnoreCase);
+
+        return start >= 0 && before[(start + ItemGroup.Length)..].StartsWith('>');
+    }
+
+    private static bool IsWord(Group group, string word) =>
+        group.Value.Equals(word, StringComparison.OrdinalIgnoreCase);
 
     // A project is referenced by its path, with either separator; a package by its name.
     private static string NameOf(string include)
@@ -79,14 +103,39 @@ internal static partial class ProviderReferences
             : file;
     }
 
+    // A value in quotes may hold a '>'.
     [GeneratedRegex(
-        @"<(?<kind>PackageReference|ProjectReference)\s[^>]*?\bInclude\s*=\s*[""'](?<include>[^""']*)[""']",
+        """<(?<kind>PackageReference|ProjectReference|Reference)\s(?<attributes>(?:[^>"']|"[^"]*"|'[^']*')*)>""",
         RegexOptions.IgnoreCase
     )]
     private static partial Regex ReferenceTag();
 
-    [GeneratedRegex(@"<Import\s", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(
+        """\b(?<change>Include|Remove|Update)\s*=\s*(?:"(?<items>[^"]*)"|'(?<items>[^']*)')""",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex NamesIn();
+
+    [GeneratedRegex(
+        """<(?:PackageReference|ProjectReference)\s+Include\s*=\s*"(?<include>[^"]*)"(?:\s+Version\s*=\s*"[^"]*")?\s*/>""",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex PlainReference();
+
+    [GeneratedRegex(
+        """<Target\s.*?</Target\s*>""",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline
+    )]
+    private static partial Regex Target();
+
+    [GeneratedRegex("""<(?:Import|Sdk)\s""", RegexOptions.IgnoreCase)]
     private static partial Regex Import();
 
-    private readonly record struct Reference(string Name, bool IsConditional, bool CouldBringMore);
+    [GeneratedRegex(
+        """<Project\s[^>]*?\bSdk\s*=\s*["'](?<sdks>[^"']*)["']""",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex ProjectSdks();
+
+    private readonly record struct Reference(string Name, bool IsProject, bool IsAdded);
 }

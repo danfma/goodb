@@ -1807,7 +1807,7 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        if (!ExpectKeyword("set"))
+        if (RefuseRowLockOfCommand() || !ExpectKeyword("set"))
         {
             return false;
         }

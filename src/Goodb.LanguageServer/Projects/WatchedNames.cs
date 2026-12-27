@@ -15,6 +15,7 @@ internal static class WatchedNames
         MigrationLock.FileName,
         ProjectBuild.ProjectFilePattern,
         ProjectBuild.SharedFileName,
+        ProjectBuild.SharedTargetsFileName,
     ];
 
     public static bool Holds(string path)

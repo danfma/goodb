@@ -36,6 +36,9 @@ internal sealed record ProjectBuild(
     /// <summary>The file with what the projects below its folder share; the nearest one above counts.</summary>
     public const string SharedFileName = "Directory.Build.props";
 
+    /// <summary>The same for what is read after the project file, of which only the references are looked at.</summary>
+    public const string SharedTargetsFileName = "Directory.Build.targets";
+
     /// <summary>The extension of a file with entities and units.</summary>
     public const string SourceExtension = ProjectCheck.Extension;
 
@@ -84,7 +87,7 @@ internal sealed record ProjectBuild(
             return folder == Folder.Path;
         }
 
-        return Path.GetFileName(path) == SharedFileName
+        return Path.GetFileName(path) is SharedFileName or SharedTargetsFileName
             && folder is not null
             && (Folder.Path + Path.DirectorySeparatorChar).StartsWith(
                 folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,

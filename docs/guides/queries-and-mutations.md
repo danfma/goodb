@@ -536,7 +536,7 @@ with neither, builds.
 
 **Not with** `select distinct`, an aggregate (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`), `skip` (PostgreSQL would
 also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation
-(`ORM492`).
+(`ORM492`). How many values a [column holds](goodbql-schema.md#collections-of-values) (`j.tags.Count()`) is no aggregate, and may be asked.
 
 ## Shape Query
 

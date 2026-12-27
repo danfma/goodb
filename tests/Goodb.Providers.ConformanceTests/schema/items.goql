@@ -300,3 +300,14 @@ query ware_title_locked(id: Int) {
   for update nowait
   select t
 }
+
+# How many values a column holds is read from the row, so it is no aggregate that keeps the row from being locked.
+query wares_labelled_locked(least: Int) {
+  from w in Ware
+  let labels = w.labels.Count()
+  where labels >= least && w.weights.Count() == 0
+  order by labels descending, w.id
+  take 1
+  for update nowait
+  select { id = w.id, labels = labels }
+}

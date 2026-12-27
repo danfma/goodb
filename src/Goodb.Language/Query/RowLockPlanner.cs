@@ -26,9 +26,7 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
             Refuse(clause.Location, "'select distinct' gives rows that are none of a table");
         }
 
-        var aggregate = query
-            .Body.Expressions.OfType<CallExpression>()
-            .FirstOrDefault(x => CollectionMethods.Contains(x.Method));
+        var aggregate = query.Body.Expressions.OfType<CallExpression>().FirstOrDefault(IsAggregate);
 
         if (aggregate is not null)
         {
@@ -52,6 +50,11 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
             clause.Wait
         );
     }
+
+    // The values that a column holds are counted in the row itself, which has no other row to read.
+    private bool IsAggregate(CallExpression call) =>
+        CollectionMethods.Contains(call.Method)
+        && (!scope.IsValueCollection(call.Receiver) || scope.IsReadValues(call.Receiver));
 
     private List<string> Aliases(LockClause clause)
     {

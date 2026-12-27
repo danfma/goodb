@@ -32,7 +32,7 @@ public sealed class DiskTests
             .IsEqualTo(
                 $"**/*.goql:7 **/*{MigrationFileName.Extension}:7 "
                     + $"**/*{MigrationFileName.FormerExtension}:7 **/{MigrationLock.FileName}:7 "
-                    + "**/*.csproj:7 **/Directory.Build.props:7 **/*:5"
+                    + "**/*.csproj:7 **/Directory.Build.props:7 **/Directory.Build.targets:7 **/*:5"
             );
     }
 

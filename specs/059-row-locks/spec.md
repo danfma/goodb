@@ -54,16 +54,20 @@ SQLite has no row lock. Every build writes the SQL of both databases, so a build
   treated alike.
 - **FR-010**: A project that references `Goodb.Provider.Sqlite` and not `Goodb.Provider.PostgreSql` can only run on SQLite:
   there the clause is a build error (`ORM494`). A project that references both, or neither, is not reported.
-  The build sees every referenced assembly. The language server sees what the project file and `Directory.Build.props`
-  name, so it reports `ORM494` only where nothing named there could bring the provider of PostgreSQL: with another
-  project, another Goodb package that depends on it, an import or a condition it stays silent, and the build may still
-  report. A package of another name that depends on the provider is not seen.
+  The build sees every referenced assembly. The language server runs no MSBuild and reads the project file and the nearest
+  `Directory.Build.props` and `Directory.Build.targets`. It reports `ORM494` only where the reference to the provider of
+  SQLite is written plainly (`Include` and at most `Version`, in an `ItemGroup` without a condition), and nothing beside
+  it could remove it or bring the provider of PostgreSQL: another project, another Goodb package that depends on it, a
+  name that MSBuild computes, an import, or an SDK that is not `Microsoft.NET.Sdk…`. Otherwise it stays silent, and the
+  build may still report. A package of another name that depends on the provider is not seen.
 
 ## What cannot lock
 
 - **FR-011**: `select distinct` (`ORM491`).
 - **FR-012**: An aggregate (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) written anywhere in the query
   (`ORM491`). PostgreSQL allows some of them inside a subquery; they are refused as well until there is a use for them.
+  `Count()` of a collection of values that the row holds in a column ([037](../037-value-collections/spec.md)) is no
+  aggregate: it reads the row itself.
 - **FR-013**: `skip` (`ORM491`): PostgreSQL also locks the rows that `OFFSET` passes over, which are none of the page, so
   the lock would hold more than the query gives. A queue needs none: `skip locked` already passes over what others hold.
 - **FR-015**: A query whose rows are filtered, joined or ordered after a `take` (`ORM491`): the rows of the

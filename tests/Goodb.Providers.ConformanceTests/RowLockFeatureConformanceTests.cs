@@ -198,6 +198,25 @@ public sealed class RowLockFeatureConformanceTests
         }
     }
 
+    // 037: the values that a column holds are counted beside the lock.
+    [Test]
+    public async Task A_row_is_locked_by_a_query_that_counts_the_values_of_a_column()
+    {
+        await using var harness = await WaresAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+
+        var row = (await session.WaresLabelledLocked(1).ToListAsync()).Single();
+
+        await Assert.That((row.Id, row.Labels)).IsEqualTo((1, 1));
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.WareOnlyLocked(1)))
+            .IsEqualTo(LockNotAvailable);
+
+        await Assert.That(await RefusalAsync(harness, x => x.WareOnlyLocked(2))).IsNull();
+    }
+
     private static async Task<ProviderHarness> WaresAsync(string provider)
     {
         var harness = await ProviderHarness.CreateAsync(provider);

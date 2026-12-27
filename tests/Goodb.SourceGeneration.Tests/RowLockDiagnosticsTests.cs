@@ -58,6 +58,7 @@ public sealed class RowLockDiagnosticsTests
         "query q() { from a in Article select { a.id, t = (from t in a.tags for update select t.label) } }"
     )]
     [Arguments("mutation m() { delete Article a where a.done for update }")]
+    [Arguments("mutation m() { update Article a where a.done for update set { a.words = 1 } }")]
     [Arguments(
         "mutation m() { with x = (delete Article a where a.done for update) delete Tag t where t.label == \"x\" }"
     )]
@@ -66,6 +67,21 @@ public sealed class RowLockDiagnosticsTests
         var diagnostics = UnitRun.Diagnostics(unit);
 
         await Assert.That(diagnostics[0]).StartsWith("ORM492 ");
+    }
+
+    // How many values a column holds is read from the row, as any other of its values is.
+    [Test]
+    [Arguments("where s.words.Count() > 0 for update select s")]
+    [Arguments("let n = s.words.Count() order by n for update select { s.id, n = n }")]
+    [Arguments("where s.notes.Count() > 0 for update select s")]
+    public async Task The_number_of_values_of_a_column_is_no_aggregate(string body)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Shelf { id: Int @primary; words: List<String>; notes: Map<String, Int>; }\n"
+                + $"query q() {{ from s in Shelf {body} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
