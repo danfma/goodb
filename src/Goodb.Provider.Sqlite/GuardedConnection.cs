@@ -111,8 +111,10 @@ internal readonly struct GuardedConnection
     public void Run(UnitStep step)
     {
         using var held = Hold();
+
         var unit =
             step == UnitStep.Begin && InCallersTransaction ? _callers!.NextSavepoint() : Unit;
+
         var sql = step == UnitStep.Begin ? unit.Begin : unit.Commit;
         var code = raw.sqlite3_exec(_connection.Handle, sql);
         SqliteException.ThrowExceptionForRC(code, _connection.Handle);
