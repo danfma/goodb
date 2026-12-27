@@ -127,15 +127,15 @@ public sealed class ConnectionValuesConformanceTests
 
         await using var session = application.Session(North);
 
-        string[] refusals =
-        [
+        var refusals = new[]
+        {
             await RefusalOf(async () => await session.IsolatedPupils().ToListAsync()),
             await RefusalOf(async () => await session.GetAsync<Pupil>(1)),
             await RefusalOf(async () => await session.IsolatedAddPupil(2, "planted", 0)),
             await RefusalOf(async () => await session.IsolatedRename(1, "taken")),
             await RefusalOf(async () => await session.IsolatedRenameReturning(1, "taken")),
             await RefusalOf(async () => await session.IsolatedRemove(1)),
-        ];
+        };
 
         foreach (var refusal in refusals)
         {

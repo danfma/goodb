@@ -241,8 +241,6 @@ static bool Matches(string provider, string reading, string read, string expecte
     return false;
 }
 
-// A unit kept and one left without commit, both savepoints of a transaction of the application (051), which is rolled back
-// when this returns.
 static async Task<string> Probed(ISession session)
 {
     var count = 0;
@@ -255,6 +253,8 @@ static async Task<string> Probed(ISession session)
     return count.ToString(CultureInfo.InvariantCulture);
 }
 
+// A unit kept and one left without commit, both savepoints of a transaction of the application (051), which is rolled back
+// when this returns.
 static async Task<string> Shared(ISession session)
 {
     var (kept, dropped) = (Guid.NewGuid(), Guid.NewGuid());

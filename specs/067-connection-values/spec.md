@@ -63,6 +63,10 @@ compares.
   reads: it is accepted when it is equal. Goodb does not ask how it was set.
 - **FR-011** SQL that a program sends itself through the session carries no mark, and is not compared. A statement that touches
   no policed table and belongs to a unit that reads no session value is not compared either.
+  **What the database reaches by itself is not seen**: a `function` that a unit calls, a view mapped as an entity without a
+  policy, a trigger or a cascade may read a policed table, or a setting, and Goodb does not compare for it. Its policies
+  then apply to what the application set, which may be another tenant than the one the session was given. A session of
+  `OpenSessionAsync(values)` differs here: it sends its values with every statement.
 
 ### The form of the values
 

@@ -16,8 +16,8 @@ public sealed class SessionSettingFormTests
     [Test]
     public async Task Each_type_has_the_form_that_the_guide_shows()
     {
-        SessionSetting[] settings =
-        [
+        var settings = new[]
+        {
             SessionSetting.Of(Name, "acme"),
             SessionSetting.Of(Name, 'a'),
             SessionSetting.Of(Name, true),
@@ -33,10 +33,10 @@ public sealed class SessionSettingFormTests
                 Name,
                 DateTime.SpecifyKind(Moment, DateTimeKind.Unspecified)
             ),
-        ];
+        };
 
-        string[] forms =
-        [
+        var forms = new[]
+        {
             "acme",
             "a",
             "true",
@@ -49,7 +49,7 @@ public sealed class SessionSettingFormTests
             "08:05:00.000000",
             "2026-12-27T08:05:00.000000Z",
             "2026-12-27T08:05:00.000000",
-        ];
+        };
 
         await Assert
             .That(string.Join('|', settings.Select(x => x.Value)))

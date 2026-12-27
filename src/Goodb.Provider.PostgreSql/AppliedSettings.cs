@@ -21,7 +21,9 @@ internal sealed class AppliedSettings
             "SELECT "
             + string.Join(
                 ", ",
-                Enumerable.Range(1, expected.Count).Select(x => $"current_setting(${x}, true)")
+                Enumerable
+                    .Range(1, expected.Count)
+                    .Select(x => $"pg_catalog.current_setting(${x}, true)")
             );
     }
 

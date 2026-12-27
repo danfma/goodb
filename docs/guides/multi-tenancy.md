@@ -127,6 +127,8 @@ names the setting and shows no value, and your transaction goes on.
   is not seen by that session: open another.
 - SQL of your own that you send through the session is not compared, nor is a statement that touches no policed table in a
   unit that reads no session value.
+- **Goodb does not see what the database reaches by itself.** A `function` that a unit calls, a view mapped as an entity
+  without a policy, or a trigger may read a policed table: its policies then apply to what you set, and nothing is compared.
 - **The policy of the schema has to be on the table.** The check of the role asks for it by its name and by the comment that
   Goodb writes, so a policy that you wrote by hand is not it. Run for the table the statements of the policy that
   `goodb migration script` gives. A permissive policy of yours left beside it is refused too, as PostgreSQL would join the

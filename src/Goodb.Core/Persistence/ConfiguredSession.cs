@@ -18,12 +18,8 @@ public static class ConfiguredSession
     public static ISession Over(IDbSession session, ISqlDialect dialect, GoodbOptions options)
     {
         ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(dialect);
-        ArgumentNullException.ThrowIfNull(options);
 
-        var held = HeldValues.OverCallersConnection([]);
-
-        return new Session(Logged(session, dialect, options), held);
+        return Over(_ => session, dialect, options, []);
     }
 
     /// <summary>
@@ -33,6 +29,11 @@ public static class ConfiguredSession
     /// </summary>
     /// <param name="open">
     /// Makes the session of the provider from the settings of the values, none for an empty list. It writes none of them.
+    /// With settings, it has to refuse a connection without a transaction, and, where
+    /// <see cref="IDbSession.HoldsPolicies"/> is true, to compare them with those of the transaction before every statement
+    /// that has <see cref="Abstractions.Querying.PreparedStatement.PolicedTables"/> or
+    /// <see cref="Abstractions.Querying.PreparedStatement.ReadsSessionValues"/>, and refuse a missing or different one:
+    /// the session takes the values as held, and lets those statements through.
     /// </param>
     /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>
     /// <param name="options">The options of the application.</param>

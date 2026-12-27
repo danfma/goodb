@@ -1,5 +1,7 @@
 create module smoke;
 
+create session probe: String;
+
 create function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id";
 
 create entity Badge {

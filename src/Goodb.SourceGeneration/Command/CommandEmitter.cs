@@ -255,7 +255,7 @@ internal static class CommandEmitter
         var w = OpenMethod(mutation);
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
-        PlannedCommand[] steps = [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal];
+        var steps = mutation.Bindings.Select(x => x.Step).Append(mutation.Terminal).ToArray();
         EmitRequirements(w, steps, policed);
 
         // Of the unit and not of each statement, so that a refusal comes before the first write (067).
@@ -266,13 +266,7 @@ internal static class CommandEmitter
         // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
         SharedPartCheckWriter.Write(
             w,
-            [
-                .. mutation
-                    .Bindings.Select(x => x.Step)
-                    .Append(mutation.Terminal)
-                    .SelectMany(x => x.Checks)
-                    .Where(x => !x.WaitsForABinding),
-            ]
+            [.. steps.SelectMany(x => x.Checks).Where(x => !x.WaitsForABinding)]
         );
 
         w.Line(
