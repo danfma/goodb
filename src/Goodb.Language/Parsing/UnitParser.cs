@@ -1959,7 +1959,7 @@ internal sealed partial class UnitParser
 
             _said?.Introduce(declaration, NameKind.Parameter);
             _said?.Covers(declaration, declaration, _tokens[_pos - 1]);
-            _said?.Describe(declaration, TypeAsWritten(parameter));
+            _said?.Describe(declaration, parameter.TypeAsWritten);
             _declared.Add(parameter);
             declarations.Add(declaration);
 
@@ -1990,14 +1990,6 @@ internal sealed partial class UnitParser
         return parameters;
     }
 
-    private static string TypeAsWritten(QueryParameter parameter)
-    {
-        var written = parameter.IsList ? $"List<{parameter.DslType}>" : parameter.DslType;
-        var type = parameter.MayBeMissing ? written + "?" : written;
-
-        return parameter.IsOptional ? "optional " + type : type;
-    }
-
     private QueryParameter? ParseParameterType(string name)
     {
         if (ParseTypeOfParameter(name) is not { } parameter)
@@ -2020,7 +2012,15 @@ internal sealed partial class UnitParser
         // No collection of values is optional (037), and no function takes one that is missing.
         if (parameter.IsList || ValueCollectionType.Of(parameter.DslType) is not null)
         {
-            Report(LocationOf(Current), DiagnosticDescriptors.OptionalValueCollection, name);
+            // One without a C# type was refused where its type was read.
+            if (parameter.ClrType.Length > 0)
+            {
+                Report(LocationOf(Current), DiagnosticDescriptors.OptionalValueCollection, name);
+            }
+
+            _pos++;
+
+            return parameter;
         }
 
         _pos++;
@@ -3435,6 +3435,7 @@ internal sealed partial class UnitParser
                 or TokenKind.RightBracket
                 or TokenKind.RightParen
                 or TokenKind.Comma
+                or TokenKind.Semicolon
                 or TokenKind.EndOfFile
         || next.Kind == TokenKind.Identifier && next.Text is not ("is" or "in" or "like" or "not");
 

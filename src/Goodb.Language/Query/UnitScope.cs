@@ -29,9 +29,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // The rows of the items read so far, each with how many values were bound when it was first read.
     private readonly List<(ItemRow Item, int Binds)> _items = [];
 
-    // What the values computed by the unit can be missing because of.
-    private readonly MissingValues _missing = new();
-
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
@@ -305,7 +302,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 path.Member
             )
             {
-                CanBeNull = path.MayBeAbsent,
+                Absence = Absence.If(path.MayBeAbsent),
             };
         }
 
@@ -323,7 +320,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             path.Member
         )
         {
-            CanBeNull = path.Member.IsNullable || path.MayBeAbsent || row.IsOptional,
+            Absence = Absence.If(path.Member.IsNullable || path.MayBeAbsent || row.IsOptional),
         };
     }
 
@@ -597,7 +594,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                     held.Member
                 )
                 {
-                    CanBeNull = mayBeAbsent,
+                    Absence = Absence.If(mayBeAbsent),
                 };
             })
             .ToList();
@@ -606,7 +603,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ? parts[0]
             : new Operand(parts[0].Sql, GoodbType.From(held.Entity.Model.Name))
             {
-                CanBeNull = mayBeAbsent,
+                Absence = Absence.If(mayBeAbsent),
                 Key = new CompositeValue(
                     held.Entity,
                     parts,
@@ -752,7 +749,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         return new Operand(new ColumnExpr(row.SqlAlias, column, stored), stored.Value)
         {
-            CanBeNull = true,
+            Absence = Absence.Possible,
         };
     }
 
@@ -1072,7 +1069,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return new PredicateTranslator(this).Read(name) is { } value
             ? value with
             {
-                CanBeNull = true,
+                Absence = value.Absence | Absence.Possible,
             }
             : null;
     }
@@ -1084,7 +1081,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         var member = row.Entity.Model.Properties.First(x => x.Name == values.Member);
         var read = unit.Entities.ColumnOf(row.Entity, member, row.SqlAlias, unit.Convention);
 
-        return new Operand(read, read.Type) { CanBeNull = true };
+        return new Operand(read, read.Type) { Absence = Absence.Possible };
     }
 
     public override Operand? Aggregate(CallExpression call) =>
@@ -1280,7 +1277,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ? held with
             {
                 Input = declared.Name,
-                CanBeNull = declared.MayBeMissing,
+                Absence = AbsenceOf(declared),
             }
             : null;
 
@@ -1414,29 +1411,19 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         ) with
         {
             Input = declared.Name,
-            CanBeNull = declared.MayBeMissing,
+            Absence = AbsenceOf(declared),
         };
     }
+
+    private static Absence AbsenceOf(QueryParameter declared) =>
+        declared.MayBeMissing ? Absence.Of(declared.Name) : Absence.None;
 
     public override bool MayBeMissing(ParameterExpression parameter) =>
         unit.MayBeMissing(parameter.Name);
 
     public override bool RefusesMissing(Operand operand, LocationInfo location)
     {
-        // What always has a value, as a count of rows, is compared whatever it was counted over.
-        if (operand is { CanBeNull: false, Key: null })
-        {
-            return false;
-        }
-
-        var parameters = operand.Key is { } key ? key.Parts.Select(x => x.Sql) : [operand.Sql];
-
-        if (
-            parameters
-                .Select(x => _missing.In(x, MissingParameterAt))
-                .FirstOrDefault(x => x is not null)
-            is not { } name
-        )
+        if (operand.Absence.Parameter is not { } name)
         {
             return false;
         }
@@ -1452,15 +1439,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             $"'{name}' may be missing, and a missing value is neither compared nor searched for; give it one with "
                 + $"'??', or, for a filter of a query, declare it 'optional' and write 'when {name}'"
         );
-
-    /// <summary>Keeps what a value computed once is made of, for what reads it as a column.</summary>
-    public void Computed(string alias, SqlExpr value) =>
-        _missing.Computed(alias, value, MissingParameterAt);
-
-    private string? MissingParameterAt(ParamExpr parameter) =>
-        Binds[parameter.Index - 1].Input is ParameterInput { MayBeMissing: true } input
-            ? input.Name
-            : null;
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(ConstantInput.Written(literal.Text, type), type) with
@@ -1555,7 +1533,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 return Bind(unit.InputOfBinding(segment.Text), held.Type) with
                 {
                     Input = segment.Text,
-                    CanBeNull = held.IsNullable,
+                    Absence = Absence.If(held.IsNullable),
                 };
             }
 

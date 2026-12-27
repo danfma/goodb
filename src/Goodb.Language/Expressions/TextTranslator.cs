@@ -45,7 +45,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
         return new Operand(new TextFunctionExpr(function, receiver.Sql), GoodbType.Int)
         {
-            CanBeNull = receiver.CanBeNull,
+            Absence = receiver.Absence,
         };
     }
 
@@ -180,7 +180,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             GoodbType.Bool
         )
         {
-            CanBeNull = receiver.CanBeNull || argument.CanBeNull,
+            Absence = receiver.Absence | argument.Absence,
         };
     }
 
@@ -193,7 +193,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
         return new Operand(new TextFunctionExpr(function, receiver.Sql), GoodbType.String)
         {
-            CanBeNull = receiver.CanBeNull,
+            Absence = receiver.Absence,
         };
     }
 
@@ -230,7 +230,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
         return new Operand(new LikeExpr(operand.Sql, pattern), GoodbType.Bool)
         {
-            CanBeNull = operand.CanBeNull,
+            Absence = operand.Absence,
         };
     }
 }

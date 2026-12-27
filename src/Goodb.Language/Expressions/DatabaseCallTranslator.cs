@@ -56,12 +56,14 @@ internal sealed class DatabaseCallTranslator(
 
         var sql = new DatabaseCallExpr(
             function,
-            new EquatableArray<SqlExpr>([.. arguments.Select(x => x!)])
+            new EquatableArray<SqlExpr>([.. arguments.Select(x => x!.Sql)])
         );
 
         return new Operand(sql, GoodbType.From(function.ResultType))
         {
-            CanBeNull = function.ResultCanBeNull,
+            Absence = function.ResultCanBeNull
+                ? arguments.Aggregate(Absence.Possible, (absence, x) => absence | x!.Absence)
+                : Absence.None,
         };
     }
 
@@ -100,7 +102,7 @@ internal sealed class DatabaseCallTranslator(
         return null;
     }
 
-    private SqlExpr? Argument(Expression argument, FunctionParameter parameter, string function)
+    private Operand? Argument(Expression argument, FunctionParameter parameter, string function)
     {
         var type = GoodbType.From(parameter.DslType);
         var operand = Value(argument, type);
@@ -143,7 +145,10 @@ internal sealed class DatabaseCallTranslator(
             return null;
         }
 
-        return ArithmeticTranslator.Widened(operand, type);
+        return operand with
+        {
+            Sql = ArithmeticTranslator.Widened(operand, type),
+        };
     }
 
     private Operand? Value(Expression argument, GoodbType type) =>

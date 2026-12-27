@@ -69,7 +69,7 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
                 GoodbType.From(collection.Element)
             )
             {
-                CanBeNull = true,
+                Absence = Absence.Possible,
             }
             : null;
     }
@@ -209,7 +209,7 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
     ) =>
         new(new CollectionQuestionExpr(question, receiver.Sql, sought, receiver.Type), result)
         {
-            CanBeNull = receiver.CanBeNull,
+            Absence = receiver.Absence,
         };
 
     private Operand? Refuse(LocationInfo location, string message)

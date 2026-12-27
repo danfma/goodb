@@ -131,7 +131,7 @@ internal sealed class AssignedValueValidator(
                 DiagnosticDescriptors.ParameterOfAnotherType,
                 assignment.Value.Location,
                 command.Name,
-                parameter.DslType,
+                parameter.TypeAsWritten,
                 parameter.Name,
                 assignment.Column,
                 NameOf(assignment.Column, assigned)

@@ -326,6 +326,12 @@ internal sealed record QueryParameter(
     /// Whether declared <c>name: Type?</c> (052): the caller always says it, and may say that the value is missing.
     /// </summary>
     public bool MayBeMissing { get; init; }
+
+    /// <summary>The type as the declaration says it, for a message or a hover.</summary>
+    public string TypeAsWritten =>
+        (IsOptional ? "optional " : string.Empty)
+        + (IsList ? $"List<{DslType}>" : DslType)
+        + (MayBeMissing ? "?" : string.Empty);
 }
 
 /// <summary>An order-by term.</summary>

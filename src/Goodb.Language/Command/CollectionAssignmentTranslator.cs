@@ -260,14 +260,11 @@ internal sealed class CollectionAssignmentTranslator(
         LocationInfo? location = null
     )
     {
-        var optional = parameter.IsOptional ? "optional " : string.Empty;
-        var missing = parameter.MayBeMissing ? "?" : string.Empty;
-
         scope.Report(
             DiagnosticDescriptors.ParameterOfAnotherType,
             location ?? assignment.Value.Location,
             scope.Unit.Name,
-            optional + TypeOf(parameter) + missing,
+            parameter.TypeAsWritten,
             parameter.Name,
             assignment.Column,
             expected ?? collection.Name

@@ -548,7 +548,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         return new Operand(new ScalarExpr(block), type)
         {
-            CanBeNull = call.Method != "Sum",
+            Absence = call.Method == "Sum" ? Absence.None : value.Absence | Absence.Possible,
             // The greatest and the least are values of those compared, and keep their C# type (045); those that an
             // entity holds for a collection are of the base that it is declared with.
             Converted = call.Method is "Min" or "Max" && !rows.ReadsValues ? value.CSharp : null,

@@ -243,7 +243,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         );
         var sql = isEquality ? KeyMatch.Equal(columns) : KeyMatch.NotEqual(columns);
 
-        return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };
+        return new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence };
     }
 
     private bool IsAggregate(CallExpression call) =>
@@ -414,7 +414,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return new Operand(sql, type)
         {
-            CanBeNull = then.CanBeNull || otherwise.CanBeNull,
+            Absence = then.Absence | otherwise.Absence,
             Converted = Operand.CSharpOfEither(then, otherwise, type),
             IsLiteral = then.IsLiteral && otherwise.IsLiteral,
         };
@@ -451,7 +451,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return new Operand(sql, type)
         {
-            CanBeNull = value.CanBeNull && fallback.CanBeNull,
+            Absence = value.CanBeNull ? fallback.Absence : Absence.None,
             Converted = Operand.CSharpOfEither(value, fallback, type),
             IsLiteral = value.IsLiteral && fallback.IsLiteral,
         };
@@ -521,7 +521,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var sql = new LogicalExpr(logical.Operator, left.Sql, right.Sql);
 
-        return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };
+        return new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence };
     }
 
     private Operand? Not(NotExpression not)
@@ -637,7 +637,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     {
         var list = scope.ListParameter(parameter);
 
-        if (list?.Sql is not ParamExpr bind || scope.RefusesMissing(list, parameter.Location))
+        if (list?.Sql is not ParamExpr bind)
         {
             return null;
         }
@@ -665,7 +665,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var sql = new InListExpr(Compared(operand, list, compared), bind, negated, compared);
 
-        return new Operand(sql, GoodbType.Bool) { CanBeNull = operand.CanBeNull };
+        return new Operand(sql, GoodbType.Bool) { Absence = operand.Absence };
     }
 
     private Operand? InLiterals(Operand operand, MembershipExpression membership)
@@ -703,7 +703,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var sql = new InExpr(operand.Sql, [.. items], membership.Negated, operand.Type);
 
-        return new Operand(sql, GoodbType.Bool) { CanBeNull = operand.CanBeNull };
+        return new Operand(sql, GoodbType.Bool) { Absence = operand.Absence };
     }
 
     private Operand? Comparison(ComparisonExpression comparison)
@@ -779,7 +779,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var right = literalOnTheLeft ? firstOperand : secondOperand;
 
         return Compare(left, right, comparison.Operator, comparison.Location) is { } sql
-            ? new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull }
+            ? new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence }
             : null;
     }
 

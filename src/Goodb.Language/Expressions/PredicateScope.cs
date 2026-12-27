@@ -27,8 +27,11 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The type as a message names it: as the member that it reads does, or the type itself.</summary>
     public string TypeName => Member?.TypeName ?? Type.Name;
 
-    /// <summary>Whether a row may have no value for it.</summary>
-    public bool CanBeNull { get; init; }
+    /// <summary>Whether it may have no value, and why.</summary>
+    public Absence Absence { get; init; }
+
+    /// <summary>Whether it may have no value.</summary>
+    public bool CanBeNull => Absence.IsPossible;
 
     /// <summary>What it is, when it is a whole number computed from literals alone.</summary>
     public decimal? Constant { get; init; }

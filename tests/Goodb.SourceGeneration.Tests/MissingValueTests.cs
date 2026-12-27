@@ -155,6 +155,32 @@ public sealed class MissingValueTests
             .StartsWith("ORM333 '?': 'p' is a collection of values");
     }
 
+    // What is wrong is the declaration, and is said once also where the parameter is used.
+    [Test]
+    [Arguments("query q(p: List<Int>?) { from a in Article where a.words in p select a }")]
+    [Arguments("query q(p: optional Set<String>?) { from a in Author select a }")]
+    public async Task A_collection_that_may_be_missing_is_refused_once(string unit)
+    {
+        var diagnostics = UnitRun.Diagnostics(unit);
+
+        await Assert
+            .That(diagnostics.Count(x => x.StartsWith("ORM333", StringComparison.Ordinal)))
+            .IsEqualTo(1);
+        await Assert
+            .That(diagnostics)
+            .DoesNotContain(x => x.StartsWith("ORM065", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_parameter_of_another_type_is_named_as_it_is_declared()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "mutation m(id: Uuid, p: Int?) { update Author a where a.id == id set { a.nick = p } }"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains("Int?");
+    }
+
     [Test]
     [Arguments("query q() { from a in Author where a.nick ?? null == \"a\" select a }")]
     [Arguments(
@@ -278,6 +304,15 @@ public sealed class MissingValueTests
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words > (from b in Article where b.id == a.id select p).Average() select a }"
     )]
+    [Arguments(
+        "query q(p: Int?) { from a in Article where a.words > (from b in Article select b.words + p).Max(x => x + 1) select a }"
+    )]
+    [Arguments(
+        "query q(p: Int?) { from a in Article where a.words > (from b in Article select b).Min(b => b.words * p) select a }"
+    )]
+    [Arguments(
+        "function f(value: Int?): Int? = \"f\"; query q(p: Int?) { from a in Article where a.words > f(p) select a }"
+    )]
     public async Task It_is_not_compared_through_a_value_made_of_it(string unit)
     {
         var diagnostics = UnitRun.Diagnostics(unit);
@@ -300,6 +335,13 @@ public sealed class MissingValueTests
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words < (from b in Article select b.words + p).Sum() select a }"
+    )]
+    // What a query inside filters, orders or joins by leaves no value of it missing.
+    [Arguments(
+        "query q(p: Int?) { from a in Article where a.words > (from b in Article let x = p + 1 where b.words > (x ?? 0) && b.words < (x ?? 9) select b.words).Max() select a }"
+    )]
+    [Arguments(
+        "query q(p: Int?) { from a in Article where a.words > (from b in Article order by b.words + p take 1 select b.words).Max() select a }"
     )]
     // A sum and a count have a value whatever they read, also beside a member that may have none.
     [Arguments(

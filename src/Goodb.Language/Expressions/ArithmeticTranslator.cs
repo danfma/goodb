@@ -115,7 +115,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             return new Operand(new ConcatExpr(left.Sql, right.Sql), GoodbType.String)
             {
-                CanBeNull = left.CanBeNull || right.CanBeNull,
+                Absence = left.Absence | right.Absence,
             };
         }
 
@@ -171,7 +171,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         }
 
         var sql = new ArithmeticExpr(Widened(left, type), operation, Widened(right, type), type);
-        var computed = new Operand(sql, type) { CanBeNull = left.CanBeNull || right.CanBeNull };
+        var computed = new Operand(sql, type) { Absence = left.Absence | right.Absence };
 
         if (!type.IsInteger || left.Constant is not { } first || right.Constant is not { } second)
         {
@@ -211,7 +211,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
         var negated = new Operand(new NegateExpr(Widened(operand, type), type), type)
         {
-            CanBeNull = operand.CanBeNull,
+            Absence = operand.Absence,
         };
 
         if (!type.IsInteger || operand.Constant is not { } constant)
@@ -252,7 +252,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
         return new Operand(new BitExpr(left.Sql, bits.Operator, right.Sql), type)
         {
-            CanBeNull = left.CanBeNull || right.CanBeNull,
+            Absence = left.Absence | right.Absence,
             Constant =
                 left.Constant is { } first && right.Constant is { } second
                     ? WholeConstant.Combined(bits.Operator, first, second)

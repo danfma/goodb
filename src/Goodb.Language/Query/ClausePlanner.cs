@@ -217,7 +217,6 @@ internal sealed class ClausePlanner(
         }
 
         var alias = context.ComputedAlias(clause.Name);
-        scope.Computed(alias, value.Sql);
 
         stages.Current.Steps.Add(
             new ComputeJoin(alias, clause.Name, PredicateTranslator.Output(value))
