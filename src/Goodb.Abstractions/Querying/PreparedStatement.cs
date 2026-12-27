@@ -82,10 +82,7 @@ public sealed class PreparedStatement
             }
         }
 
-        // What is not known to be a command is not left out: the statement would run without a question.
-        return said is PolicyCommands.None || (said & ~PolicyCommands.All) != 0
-            ? PolicyCommands.All
-            : said;
+        return said == PolicyCommands.None ? PolicyCommands.All : said;
     }
 
     /// <summary>The statement with what the role of the connection has to be asked for (065).</summary>

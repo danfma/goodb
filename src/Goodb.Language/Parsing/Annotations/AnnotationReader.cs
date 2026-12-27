@@ -366,7 +366,11 @@ internal static class AnnotationReader
             var location = tokens.LocationOf(tokens.Current);
 
             // Kept, so that what stands after 'for:' can be asked for (069). A build never has it.
-            if (name == AnnotationCatalog.Command && tokens.IsAtCursor)
+            if (
+                annotation == AnnotationCatalog.Policy
+                && name == AnnotationCatalog.Command
+                && tokens.IsAtCursor
+            )
             {
                 arguments.Add(new AnnotationArgument(name, string.Empty, TokenKind.Cursor));
 

@@ -77,10 +77,42 @@ internal static class PolicyRules
     }
 
     /// <summary>
+    /// The policies that are given one name in the table of each entity, told once where several entities inherit them.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> NameClashes(
+        IEnumerable<EntityModel> entities,
+        NamingConvention convention
+    ) =>
+        InheritedProblems.ToldOnce(
+            entities,
+            x => NameClashes(x, convention),
+            // A derived name holds that of the table, so only one that is written tells two reasons apart.
+            x =>
+                PoliciesOfTakenNames(x, convention)
+                    .Select(y =>
+                        NameClash(y.Policy, string.Empty, y.Policy.SqlName ?? string.Empty)
+                    )
+        );
+
+    /// <summary>
     /// The policies of one table that are given one name. The names derive from that of the entity, so these are judged
     /// apart from <see cref="Problems"/>, whose reasons are told apart without it.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> NameClashes(
+        EntityModel entity,
+        NamingConvention convention
+    ) =>
+        PoliciesOfTakenNames(entity, convention)
+            .Select(x => NameClash(x.Policy, entity.Name, x.Name));
+
+    private static DiagnosticInfo NameClash(PolicyModel policy, string entity, string name) =>
+        new(
+            DiagnosticDescriptors.TwoPoliciesOfOneName,
+            policy.Location,
+            new EquatableArray<string>([entity, name])
+        );
+
+    private static IEnumerable<(PolicyModel Policy, string Name)> PoliciesOfTakenNames(
         EntityModel entity,
         NamingConvention convention
     )
@@ -106,11 +138,7 @@ internal static class PolicyRules
 
             if (!taken.Add(ConstraintNames.AsStored(name)))
             {
-                yield return new DiagnosticInfo(
-                    DiagnosticDescriptors.TwoPoliciesOfOneName,
-                    policy.Location,
-                    new EquatableArray<string>([entity.Name, name])
-                );
+                yield return (policy, name);
             }
         }
     }

@@ -179,4 +179,29 @@ public sealed class RolePolicyDiagnosticsTests
     {
         await Assert.That(Ids(Tenant + General + annotations + Student)).IsEquivalentTo(["ORM522"]);
     }
+
+    // What a trait has wrong is told once, where it is written, and not of each entity that has it.
+    [Test]
+    [Arguments("name: \"x\"", "name: \"x\"")]
+    [Arguments("for: \"select\"", "for: \"select\"")]
+    public async Task Two_policies_of_one_name_in_a_trait_report_ORM522_once(
+        string first,
+        string second
+    )
+    {
+        var ids = Ids(
+            $$"""
+            {{Tenant}}
+            {{General}}
+            @postgres::policy(true, to: "relay", {{first}})
+            @postgres::policy(kind == 1, to: "relay", {{second}})
+            trait Owned { tenant_id: Uuid; kind: Int; }
+            entity One extending Owned { id: Int @primary; }
+            entity Two extending Owned { id: Int @primary; }
+            entity Three extending Owned { id: Int @primary; }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM522"]);
+    }
 }

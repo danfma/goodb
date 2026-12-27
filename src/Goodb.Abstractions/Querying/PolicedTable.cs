@@ -37,16 +37,32 @@ public sealed record PolicedTable(
     /// <param name="command">One command, or <see cref="PolicyCommands.All"/>.</param>
     public IEnumerable<string> RolesWithoutValues(PolicyCommands command) =>
         RolePolicies
-            .Where(x => !x.ReadsValues && (x.Commands & command) == command)
+            .Where(x =>
+                command != PolicyCommands.None
+                && !x.ReadsValues
+                && (x.Commands & command) == command
+            )
             .SelectMany(x => x.Roles);
 
     /// <summary>
     /// What the role of a session without values is asked about for a statement that runs
     /// <paramref name="commands"/>: each of them, or all at once where no policy is for one command alone.
     /// </summary>
-    /// <param name="commands">The commands that the statement runs on the table.</param>
-    public IReadOnlyList<PolicyCommands> AskedFor(PolicyCommands commands) =>
-        RolePolicies.All(x => x.Commands == PolicyCommands.All)
-            ? [PolicyCommands.All]
-            : [.. Single.Where(x => (commands & x) != 0)];
+    /// <param name="commands">
+    /// The commands that the statement runs on the table. No command, or one that is not known, is every command: without
+    /// a question the statement would be let through.
+    /// </param>
+    public IReadOnlyList<PolicyCommands> AskedFor(PolicyCommands commands)
+    {
+        if (RolePolicies.All(x => x.Commands == PolicyCommands.All))
+        {
+            return [PolicyCommands.All];
+        }
+
+        var isKnown =
+            commands != PolicyCommands.None
+            && (commands & ~PolicyCommands.All) == PolicyCommands.None;
+
+        return isKnown ? [.. Single.Where(x => (commands & x) != 0)] : Single;
+    }
 }

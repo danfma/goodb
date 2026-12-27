@@ -50,7 +50,7 @@ internal static class SchemaValidator
             )
         );
 
-        diagnostics.AddRange(entities.SelectMany(x => PolicyRules.NameClashes(x, convention)));
+        diagnostics.AddRange(PolicyRules.NameClashes(entities, convention));
 
         diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
 

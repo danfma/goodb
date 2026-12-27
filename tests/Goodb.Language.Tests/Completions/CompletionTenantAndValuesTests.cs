@@ -362,6 +362,17 @@ public sealed class CompletionTenantAndValuesTests
             .IsEquivalentTo(["\"delete\"", "\"insert\"", "\"select\"", "\"update\""]);
     }
 
+    // Only a policy takes 'for:'.
+    [Test]
+    [Arguments("@check(id > 1, for: |)")]
+    [Arguments("@unique(id, for: |)")]
+    public async Task No_command_is_offered_in_another_annotation(string annotation)
+    {
+        var list = Asked.At(Tenant + annotation + "\nentity Product { id: Int @primary; }");
+
+        await Assert.That(list.Items.Select(x => x.Text)).DoesNotContain("\"select\"");
+    }
+
     [Test]
     public async Task A_query_in_the_shape_of_an_item_is_offered_the_members_of_its_own_rows()
     {
