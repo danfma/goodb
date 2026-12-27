@@ -168,6 +168,11 @@
 - An `external entity` takes no `@postgres::policy`, and its columns are compared by the column type they name (044).
 - New errors: `ORM430`–`ORM436`.
 
+### Grammar — references across files and modules (049)
+
+- Tree-sitter: qualified names of types and entities, `external entity` in schemas and migrations, and `adopt entity` in
+  migrations. TextMate highlights the same words. The Zed extension pins them, as version 0.13.0.
+
 ### Providers and tool — encrypted connections, your own data source, .NET 11
 
 - A connection to PostgreSQL from a connection string is encrypted when the server offers it, as Npgsql documents `SSL Mode`.
