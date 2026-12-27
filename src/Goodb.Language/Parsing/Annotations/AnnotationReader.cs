@@ -287,7 +287,9 @@ internal static class AnnotationReader
                     tokens,
                     arguments,
                     RemovedAnnotationNames.TakesDirection(name.Text),
-                    takesSession: AnnotationCatalog.Find(name.Text)?.ReadsSession == true
+                    // Of an annotation with a condition, only the condition reads the session, and it is read above.
+                    takesSession: !hasCondition
+                        && AnnotationCatalog.Find(name.Text)?.ReadsSession == true
                 );
 
             endsInComma =

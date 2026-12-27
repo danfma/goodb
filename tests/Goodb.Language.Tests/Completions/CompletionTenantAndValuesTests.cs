@@ -316,6 +316,14 @@ public sealed class CompletionTenantAndValuesTests
                 + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|); }"
         );
 
+        // Of a policy, only the condition reads it: 'name:' is a text.
+        var inPolicyName = Asked.Labels(
+            Tenant
+                + "@policy(tenant == session::tenant_id, name: session::|)\n"
+                + "entity Product { id: Int @primary; tenant: Uuid; }"
+        );
+
+        await Assert.That(inPolicyName).IsEmpty();
         await Assert.That(inColumn).IsEmpty();
         await Assert.That(inCheck).IsEmpty();
     }
