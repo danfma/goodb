@@ -127,7 +127,7 @@ internal sealed class ProjectDiagnosis
                     cancellationToken
                 );
 
-                return ((CheckedProject?)project, names, project.Diagnostics);
+                return ((CheckedProject?)project, names, Placed(project.Diagnostics, sources));
             },
             failure =>
                 (
@@ -136,6 +136,26 @@ internal sealed class ProjectDiagnosis
                     AnalysisFailure.InEach(sources.Select(SourcePathOf), failure)
                 )
         );
+
+    // What is of the project as a whole has no place in the protocol: it is said at the start of its first source.
+    private static IReadOnlyList<DiagnosticInfo> Placed(
+        IReadOnlyList<DiagnosticInfo> problems,
+        IReadOnlyList<Document> sources
+    )
+    {
+        if (sources.Count == 0)
+        {
+            return problems;
+        }
+
+        var start = new LocationInfo(
+            sources.Select(SourcePathOf).Min(StringComparer.Ordinal)!,
+            default,
+            default
+        );
+
+        return [.. problems.Select(x => x.Location is null ? x with { Location = start } : x)];
+    }
 
     private IReadOnlyList<DiagnosticInfo> ProblemsOfMigrations(
         IReadOnlyList<Document> migrations,

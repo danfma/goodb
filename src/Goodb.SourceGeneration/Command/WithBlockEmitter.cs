@@ -20,7 +20,7 @@ internal static class WithBlockEmitter
     internal static string Emit(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
-        out string? projection
+        out RecordDeclaration? projection
     )
     {
         var terminal = mutation.Terminal.Command;

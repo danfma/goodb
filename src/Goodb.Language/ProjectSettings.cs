@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
@@ -25,6 +26,15 @@ internal readonly record struct ProjectSettings(
     /// SQLite alone (059). A project that references neither may be run on either.
     /// </summary>
     public bool RunsOnSqliteAlone { get; init; }
+
+    /// <summary>Who sees the generated types (060).</summary>
+    public TypeAccessibility Accessibility { get; init; }
+
+    /// <summary>What is wrong with the settings themselves, which no file of the project is the place of.</summary>
+    public IEnumerable<DiagnosticInfo> Problems() =>
+        Accessibility == TypeAccessibility.Unrecognized
+            ? [new DiagnosticInfo(DiagnosticDescriptors.UnrecognizedAccessibility, null, default)]
+            : [];
 
     /// <summary>The namespace of what <paramref name="filePath"/> declares in <paramref name="moduleName"/>.</summary>
     public string NamespaceOf(string filePath, string moduleName) =>

@@ -59,7 +59,7 @@ internal static class CallQueryEmitter
     }
 
     /// <summary>The record of the named values, or null for a query that selects one.</summary>
-    public static string? Record(QueryModel query, PlannedCallQuery plan)
+    public static RecordDeclaration? Record(QueryModel query, PlannedCallQuery plan)
     {
         if (query.SelectsOneValue)
         {
@@ -68,7 +68,7 @@ internal static class CallQueryEmitter
 
         var members = plan.Values.Select(x => $"{x.ClrType} {Naming.ToPascalCase(x.Name)}");
 
-        return $"public sealed partial record {UnitSignature.ResultType(query, plan)}({string.Join(", ", members)});";
+        return RecordDeclaration.Of(UnitSignature.ResultType(query, plan), members);
     }
 
     private static string Materializer(QueryModel query, PlannedCallQuery plan)

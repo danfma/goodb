@@ -1,6 +1,7 @@
 using System.IO;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Goodb.SourceGeneration.Tests;
 
@@ -37,11 +38,25 @@ internal static class GeneratedCodeCompilation
             userCode
         );
 
+    /// <summary>The same, in a project with the build properties given.</summary>
+    public static IReadOnlyList<Diagnostic> Errors(
+        IReadOnlyList<AdditionalText> files,
+        string userCode,
+        Dictionary<string, string> properties
+    ) => Errors(files, userCode, warnings: null, new TestOptionsProvider(properties));
+
     /// <summary>The same, for files of any path.</summary>
     public static IReadOnlyList<Diagnostic> Errors(
         IReadOnlyList<AdditionalText> files,
         string userCode,
         IReadOnlyList<string>? warnings = null
+    ) => Errors(files, userCode, warnings, properties: null);
+
+    private static IReadOnlyList<Diagnostic> Errors(
+        IReadOnlyList<AdditionalText> files,
+        string userCode,
+        IReadOnlyList<string>? warnings,
+        AnalyzerConfigOptionsProvider? properties
     )
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
@@ -62,7 +77,8 @@ internal static class GeneratedCodeCompilation
             .Create(
                 generators: [new GoodbGenerator().AsSourceGenerator()],
                 additionalTexts: files,
-                parseOptions: parseOptions
+                parseOptions: parseOptions,
+                optionsProvider: properties
             )
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
 

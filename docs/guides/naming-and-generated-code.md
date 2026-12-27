@@ -91,6 +91,28 @@ using Goodb.Sample.Quickstart.Schema.App;
 Two modules whose names come to one C# namespace, such as `app_x` and `appX` in one folder, cannot both declare an entity
 of one name (`ORM131`).
 
+## Accessibility Of The Generated Types
+
+The generated types are `public`. A project that keeps its persistence in one assembly makes them `internal`:
+
+```xml
+<PropertyGroup>
+  <GoodbAccessibility>internal</GoodbAccessibility>   <!-- public, the default, or internal -->
+</PropertyGroup>
+```
+
+It holds for every type that is generated: entities, keys, result records, session values, groups and the classes of
+queries, mutations and groups. Their members stay `public`, which in an `internal` type means: seen by the assembly.
+Another value is the error `ORM495`.
+
+The part of a `partial` type that you write says `internal` or no accessibility; `public partial class User` is then the C#
+error `CS0262`. A type of yours that `into` or `@csharp` names may be `internal`. `goodb migration` works as before.
+Another assembly that used the types needs them `public`, or an `InternalsVisibleTo`.
+
+The property is of each project: a library with a schema and the application that uses it say it for themselves. The Goodb
+packages make it visible to the generator; a project that refers to the generator by itself declares
+`<CompilerVisibleProperty Include="GoodbAccessibility" />`.
+
 ## Query Results
 
 `select u` returns full immutable entities:

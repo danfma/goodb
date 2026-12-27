@@ -52,7 +52,8 @@ public sealed class UserSolution : IDisposable
         bool executable = true,
         string framework = "net10.0",
         IReadOnlyList<string>? references = null,
-        string? abstractions = null
+        string? abstractions = null,
+        string? accessibility = null
     )
     {
         var projects = (references ?? []).Select(x => $"../{x}/{x}.csproj");
@@ -66,10 +67,12 @@ public sealed class UserSolution : IDisposable
                 <OutputType>{(executable ? "Exe" : "Library")}</OutputType>
                 <Nullable>enable</Nullable>
                 <ImplicitUsings>enable</ImplicitUsings>
+                <GoodbAccessibility>{accessibility}</GoodbAccessibility>
               </PropertyGroup>
               <ItemGroup>
                 <CompilerVisibleProperty Include="RootNamespace" />
                 <CompilerVisibleProperty Include="ProjectDir" />
+                <CompilerVisibleProperty Include="GoodbAccessibility" />
                 <AdditionalFiles Include="schema/*.goql" />
               </ItemGroup>
               <ItemGroup>

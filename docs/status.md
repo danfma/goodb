@@ -23,6 +23,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | `external entity`: a table that the project does not own | **Implemented** | Never created, altered or dropped; `apply`, `status` and `baseline` check its columns. See the [schema guide](guides/goodbql-schema.md#external-entities). |
 | Foreign keys | **Implemented** | For references to an entity with a key of one column or of several, whose parts may be shared with members of the owner. |
 | `Json` and `JsonText` | **Implemented** | |
+| Generated types as `internal` (`GoodbAccessibility`) | **Implemented** | For the whole project; see [naming and generated code](guides/naming-and-generated-code.md#accessibility-of-the-generated-types). |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
 | Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is an empty project today. |
 

@@ -6,7 +6,7 @@ using Goodb.SourceGeneration.Units;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>What a statement gives: its C# type, what reads a row of it, and the record that holds one.</summary>
-internal sealed record StepResult(string Clr, string? Materializer, string? Projection);
+internal sealed record StepResult(string Clr, string? Materializer, RecordDeclaration? Projection);
 
 /// <summary>What a statement of a mutation gives: its C# type, what reads it and the record that holds it.</summary>
 internal static class StepResults
@@ -75,7 +75,7 @@ internal static class StepResults
             return new(
                 clr,
                 $"static reader => new {clr}({string.Join(", ", args)})",
-                $"public sealed partial record {clr}({string.Join(", ", fields)});"
+                RecordDeclaration.Of(clr, fields)
             );
         }
 

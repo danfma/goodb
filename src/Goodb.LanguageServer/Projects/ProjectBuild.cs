@@ -47,6 +47,9 @@ internal sealed record ProjectBuild(
     /// <summary>Whether the project references the provider of SQLite and not that of PostgreSQL (059).</summary>
     public bool RunsOnSqliteAlone { get; init; }
 
+    /// <summary>Who sees the generated types (060).</summary>
+    public TypeAccessibility Accessibility { get; init; }
+
     /// <summary>The path of the file with what is shared and read after the project file, when there is one above.</summary>
     public string? SharedTargetsFile { get; init; }
 
@@ -55,6 +58,7 @@ internal sealed record ProjectBuild(
         new(RootNamespace, Folder.Path, Naming, Links: default)
         {
             RunsOnSqliteAlone = RunsOnSqliteAlone,
+            Accessibility = Accessibility,
         };
 
     /// <summary>

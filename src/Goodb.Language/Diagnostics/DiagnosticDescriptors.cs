@@ -2151,6 +2151,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM495 — a value of 'GoodbAccessibility' that there is not (060).</summary>
+    public static readonly DiagnosticDescriptor UnrecognizedAccessibility = new(
+        id: "ORM495",
+        title: "Unknown accessibility of the generated types",
+        messageFormat: "GoodbAccessibility is neither 'public' nor 'internal'; write one of the two ('public' is the default)",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM490 — a row lock that is not well formed (059).</summary>
     public static readonly DiagnosticDescriptor InvalidRowLock = new(
         id: "ORM490",

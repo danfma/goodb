@@ -230,6 +230,22 @@ for provider in postgres:UUID sqlite:TEXT; do
     { cat "$work/script.sql"; fail "the tool did not write the table for ${provider%:*}"; }
 done
 
+step "The same application with internal types, published with Native AOT and migrated by the tool"
+project Hidden Exe "$(package Goodb.Provider.Sqlite)" \
+  "<PublishAot>true</PublishAot><RootNamespace>Planner</RootNamespace><GoodbAccessibility>internal</GoodbAccessibility>"
+cp "$work/Planner/schema/app.goql" "$work/Hidden/schema/"
+cp "$work/Planner/Program.cs" "$work/Hidden/"
+# Only a property that reaches the generator makes the types internal; the program says which they are.
+echo 'internal static class Seen { [System.Runtime.CompilerServices.ModuleInitializer] public static void Check() { if (typeof(Planner.Schema.App.User).IsPublic) throw new InvalidOperationException("public"); } }' \
+  >"$work/Hidden/Seen.cs"
+dotnet publish "$work/Hidden" -c Release -r "$rid" -o "$work/aot-hidden" -nodeReuse:false | tee "$work/publish-hidden.log"
+if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-hidden.log"; then
+  fail "the publish with internal types has warnings"
+fi
+[[ $("$work/aot-hidden/Hidden") == "found ada@example.com" ]] || fail "the native application with internal types failed"
+(cd "$work/Hidden" && "$work/tools/goodb" migration create --name init)
+grep -q 'email: String;' "$work/Hidden/migrations/0001_init.goml" || fail "the tool did not read internal types"
+
 step "The same application for .NET 11, with both providers, and the packages and the tool of .NET 10"
 mkdir "$work/Later"
 cp -R "$work/Planner/schema" "$work/Later"

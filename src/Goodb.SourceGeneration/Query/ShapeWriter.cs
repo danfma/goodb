@@ -23,9 +23,9 @@ internal static class ShapeWriter
 
     public static string Materializer(ShapePlan plan) => $"static reader => {Value(plan.Result)}";
 
-    /// <summary>The declarations of the records, or null without any.</summary>
-    public static string? Records(ShapePlan plan) =>
-        plan.Records.Count > 0 ? string.Join("\n", plan.Records.Select(Record)) : null;
+    /// <summary>The declarations of the records.</summary>
+    public static IEnumerable<RecordDeclaration> Records(ShapePlan plan) =>
+        plan.Records.Select(Record);
 
     /// <summary>The readers of the collections and their comparers, or null without any.</summary>
     public static string? Declarations(ShapePlan plan) =>
@@ -33,12 +33,11 @@ internal static class ShapeWriter
             ? string.Join("\n", plan.Declarations.Select(Declaration))
             : null;
 
-    private static string Record(RecordPlan record)
-    {
-        var members = record.Members.Select(x => $"{Type(x.Type)} {Naming.ToPascalCase(x.Name)}");
-
-        return $"public sealed partial record {record.Name}({string.Join(", ", members)});";
-    }
+    private static RecordDeclaration Record(RecordPlan record) =>
+        RecordDeclaration.Of(
+            record.Name,
+            record.Members.Select(x => $"{Type(x.Type)} {Naming.ToPascalCase(x.Name)}")
+        );
 
     private static string Type(ResultType type) =>
         type switch

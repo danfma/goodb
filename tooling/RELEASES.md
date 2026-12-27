@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Build — generated types as `internal` (060)
+
+- `<GoodbAccessibility>internal</GoodbAccessibility>` declares every generated type `internal`; `public` is the default.
+  Another value is `ORM495`, in the build and in `goodb-language-server`.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.

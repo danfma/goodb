@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Groups;
 /// </summary>
 internal static class GroupDeclarationEmitter
 {
-    public static string? Emit(NamespaceUnits scope)
+    public static string? Emit(NamespaceUnits scope, TypeAccessibility accessibility)
     {
         var groups = scope.Groups.Select(x => x.First().Unit.Group!.Value).ToList();
 
@@ -24,7 +24,7 @@ internal static class GroupDeclarationEmitter
             .Line()
             .Line($"namespace {scope.Namespace};")
             .Line()
-            .Open($"public static partial class {scope.DeclaringClass}")
+            .Open($"{accessibility.Keyword()} static partial class {scope.DeclaringClass}")
             .Open($"extension({UnitWriter.SessionType} {UnitWriter.SessionName})");
 
         foreach (var group in groups)
@@ -41,7 +41,7 @@ internal static class GroupDeclarationEmitter
             writer
                 .Line()
                 .Open(
-                    $"public readonly partial struct {group.TypeName}({UnitWriter.SessionType} {UnitWriter.SessionName})"
+                    $"{accessibility.Keyword()} readonly partial struct {group.TypeName}({UnitWriter.SessionType} {UnitWriter.SessionName})"
                 )
                 .Line($"public {UnitWriter.SessionType} Session => {UnitWriter.SessionName};")
                 .Close();

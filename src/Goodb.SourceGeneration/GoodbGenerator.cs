@@ -62,20 +62,31 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         "build_property.RootNamespace",
                         out var rootNamespace
                     );
+
                     provider.GlobalOptions.TryGetValue(
                         "build_property.ProjectDir",
                         out var projectDir
                     );
+
                     provider.GlobalOptions.TryGetValue(
                         "build_property.GoodbNamingConvention",
                         out var naming
                     );
+
+                    provider.GlobalOptions.TryGetValue(
+                        $"build_property.{TypeAccessibilities.PropertyName}",
+                        out var accessibility
+                    );
+
                     return new ProjectSettings(
                         rootNamespace,
                         projectDir,
                         NamingConventions.Parse(naming),
                         new EquatableArray<FileLink>([.. linked])
-                    );
+                    )
+                    {
+                        Accessibility = TypeAccessibilities.Parse(accessibility),
+                    };
                 }
             )
             .Combine(
@@ -90,6 +101,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .Select(static (pair, _) => pair.Left with { RunsOnSqliteAlone = pair.Right })
             .WithTrackingName(TrackingNames.Config);
+
+        context.RegisterSourceOutput(
+            config,
+            static (productionContext, settings) =>
+            {
+                foreach (var diagnostic in settings.Problems())
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
 
         // A file is read once, however often it is listed and by however many paths: its sources would have the same
         // names.
@@ -274,7 +296,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)
                             .HintName(shared),
-                        EntityEmitter.Emit(@namespace, entity, targets, generatorConfig.Naming)
+                        EntityEmitter.Emit(
+                            @namespace,
+                            entity,
+                            targets,
+                            generatorConfig.Naming,
+                            generatorConfig.Accessibility
+                        )
                     );
 
                     productionContext.AddSource(
@@ -324,7 +352,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         SessionValuesEmitter.Emit(
                             @namespace,
                             module.ModuleName,
-                            [.. module.Sessions]
+                            [.. module.Sessions],
+                            generatorConfig.Accessibility
                         )
                     );
                 }
@@ -418,7 +447,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName,
                     judged,
                     generatorConfig.Naming,
-                    projectEntities.Policed
+                    projectEntities.Policed,
+                    generatorConfig.Accessibility
                 );
 
                 if (source is not null)
@@ -474,7 +504,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
-                    if (GroupDeclarationEmitter.Emit(scope) is { } source)
+                    if (
+                        GroupDeclarationEmitter.Emit(scope, generatorConfig.Accessibility) is
+                        { } source
+                    )
                     {
                         productionContext.AddSource(
                             SourceFile.Groups(scope.Namespace).HintName(shared),
@@ -525,7 +558,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     @namespace,
                     commandFile.ModuleName,
                     judged.Mutations,
-                    projectEntities.Policed
+                    projectEntities.Policed,
+                    generatorConfig.Accessibility
                 );
 
                 if (source is not null)

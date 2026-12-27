@@ -70,6 +70,9 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
         )
         {
             SharedTargetsFile = targetsFile,
+            Accessibility = TypeAccessibilities.Parse(
+                properties.ValueOf(TypeAccessibilities.PropertyName)
+            ),
 
             // A file that cannot be read may say otherwise.
             RunsOnSqliteAlone =

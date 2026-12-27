@@ -30,7 +30,8 @@ internal static class UnitWriter
     public static void Write(
         SourceWriter writer,
         string className,
-        IReadOnlyList<EmittedUnit> units
+        IReadOnlyList<EmittedUnit> units,
+        TypeAccessibility accessibility
     )
     {
         var loose = units.Where(x => x.Group is null).ToList();
@@ -38,7 +39,7 @@ internal static class UnitWriter
         if (loose.Count > 0)
         {
             writer
-                .Open($"public static partial class {className}")
+                .Open($"{accessibility.Keyword()} static partial class {className}")
                 // C# 14 extension block (FR-058): lets the generated surface grow to extension
                 // properties/static members without a breaking shape change. The receiver is in
                 // scope for every member, so the method bodies reference it directly.
@@ -55,10 +56,23 @@ internal static class UnitWriter
 
         foreach (var group in units.Where(x => x.Group is not null).GroupBy(x => x.Group!.Value))
         {
-            writer.Open($"public readonly partial struct {group.Key.TypeName}");
+            writer.Open($"{accessibility.Keyword()} readonly partial struct {group.Key.TypeName}");
             WriteBlocks(writer, group.Select(x => x.Method));
             WriteBlocks(writer, group.Select(x => x.Helpers));
             writer.Close().Line();
+        }
+    }
+
+    /// <summary>Writes the records of the results, with the accessibility of the project.</summary>
+    public static void WriteRecords(
+        SourceWriter writer,
+        IEnumerable<RecordDeclaration> records,
+        TypeAccessibility accessibility
+    )
+    {
+        foreach (var record in records)
+        {
+            writer.Line($"{accessibility.Keyword()} {record.Text}");
         }
     }
 

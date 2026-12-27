@@ -17,7 +17,8 @@ internal static class SessionValuesEmitter
     public static string Emit(
         string @namespace,
         string module,
-        IReadOnlyList<SessionValueModel> values
+        IReadOnlyList<SessionValueModel> values,
+        TypeAccessibility accessibility
     )
     {
         var writer = new SourceWriter()
@@ -30,7 +31,7 @@ internal static class SessionValuesEmitter
                 $"/// <summary>The values that a session of the module '{module}' holds.</summary>"
             )
             .Open(
-                $"public sealed record {SessionValueAccess.RecordName(module)} : {Sessions}.ISessionValues"
+                $"{accessibility.Keyword()} sealed record {SessionValueAccess.RecordName(module)} : {Sessions}.ISessionValues"
             );
 
         foreach (var value in values)

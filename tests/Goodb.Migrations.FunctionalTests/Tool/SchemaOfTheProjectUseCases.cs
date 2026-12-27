@@ -17,6 +17,45 @@ public sealed class SchemaOfTheProjectUseCases
 
     private static readonly string[] BothModules = ["event.id", "event.name"];
 
+    // Feature 060: the tool reads the compiled assembly, whose types are not seen from outside. The program of the
+    // project names one as public in a method of its own, which the compiler would refuse.
+    [Test]
+    [Arguments(ToolDatabase.PostgreSql)]
+    [Arguments(ToolDatabase.Sqlite)]
+    public async Task A_project_with_internal_types_is_read(string provider)
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks, accessibility: "internal");
+
+        solution.Write(
+            "App/Seen.cs",
+            "internal static class Seen { public static bool IsPublic => typeof(App.Schema.Planner.Task).IsPublic; }"
+        );
+
+        solution.Write(
+            "App/Program.cs",
+            """if (Seen.IsPublic) { throw new InvalidOperationException("the types are public"); }"""
+        );
+
+        await using var database = await ToolDatabase.CreateAsync(provider);
+        var run = new ProjectRun(solution, database);
+
+        await run.RunAsync("create", "--name", "init");
+        await Assert.That(run.Migration("0001_init.goml")).Contains("title: String;");
+        await run.ApplyAsync();
+
+        var status = await run.StatusAsync();
+        await Assert.That(status.Output).Contains("State: UpToDate").Because(status.Transcript);
+
+        var built = await ProcessRun.StartAsync(
+            "dotnet",
+            solution.PathOf("App"),
+            ["run", "--no-build"]
+        );
+
+        await Assert.That(built.ExitCode).IsEqualTo(0).Because(built.Transcript);
+    }
+
     [Test]
     public async Task From_the_first_migration_to_the_second_in_the_folder_of_the_project()
     {

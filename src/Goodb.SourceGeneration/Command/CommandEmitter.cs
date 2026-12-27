@@ -22,7 +22,8 @@ internal static class CommandEmitter
         string @namespace,
         string moduleName,
         IReadOnlyList<PlannedMutation> mutations,
-        IReadOnlyList<PolicedEntity> policed
+        IReadOnlyList<PolicedEntity> policed,
+        TypeAccessibility accessibility
     )
     {
         if (mutations.Count == 0)
@@ -31,7 +32,7 @@ internal static class CommandEmitter
         }
 
         var units = new List<EmittedUnit>();
-        var projections = new List<string>();
+        var projections = new List<RecordDeclaration>();
 
         foreach (var mutation in mutations)
         {
@@ -48,7 +49,7 @@ internal static class CommandEmitter
 
             if (projection is not null)
             {
-                projections.Add(projection);
+                projections.Add(projection.Value);
             }
         }
 
@@ -61,12 +62,8 @@ internal static class CommandEmitter
             .Line($"namespace {@namespace};")
             .Line();
 
-        UnitWriter.Write(writer, className, units);
-
-        foreach (var projection in projections)
-        {
-            writer.Line(projection);
-        }
+        UnitWriter.Write(writer, className, units, accessibility);
+        UnitWriter.WriteRecords(writer, projections, accessibility);
 
         return writer.ToString();
     }
@@ -74,7 +71,7 @@ internal static class CommandEmitter
     private static string EmitMethod(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
-        out string? projection
+        out RecordDeclaration? projection
     )
     {
         // 003 (FR-021/FR-022): a `with`-block mutation runs each binding as its own statement (locals) then
@@ -98,7 +95,7 @@ internal static class CommandEmitter
         PlannedMutation mutation,
         ReturningShape shape,
         IReadOnlyList<PolicedEntity> policed,
-        out string? projection
+        out RecordDeclaration? projection
     )
     {
         var step = mutation.Terminal;

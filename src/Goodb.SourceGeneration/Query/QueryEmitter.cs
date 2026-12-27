@@ -27,7 +27,8 @@ internal static class QueryEmitter
         string moduleName,
         JudgedQueries judged,
         NamingConvention convention,
-        IReadOnlyList<PolicedEntity> policed
+        IReadOnlyList<PolicedEntity> policed,
+        TypeAccessibility accessibility
     )
     {
         var queries = judged.Queries;
@@ -38,7 +39,7 @@ internal static class QueryEmitter
         }
 
         var units = new List<EmittedUnit>();
-        var projections = new List<string>();
+        var projections = new List<RecordDeclaration>();
 
         foreach (var (query, root, plan) in queries)
         {
@@ -48,16 +49,13 @@ internal static class QueryEmitter
                 root,
                 convention,
                 policed,
-                out var projection,
+                out var records,
                 out var helpers
             );
 
             units.Add(new EmittedUnit(query.Group, method, helpers));
 
-            if (projection is not null)
-            {
-                projections.Add(projection);
-            }
+            projections.AddRange(records);
         }
 
         foreach (var (query, plan) in judged.Calls)
@@ -80,12 +78,8 @@ internal static class QueryEmitter
             .Line($"namespace {@namespace};")
             .Line();
 
-        UnitWriter.Write(writer, className, units);
-
-        foreach (var projection in projections)
-        {
-            writer.Line(projection);
-        }
+        UnitWriter.Write(writer, className, units, accessibility);
+        UnitWriter.WriteRecords(writer, projections, accessibility);
 
         return writer.ToString();
     }
@@ -96,7 +90,7 @@ internal static class QueryEmitter
         CatalogEntity root,
         NamingConvention convention,
         IReadOnlyList<PolicedEntity> policed,
-        out string? projection,
+        out IEnumerable<RecordDeclaration> records,
         out string? helpers
     )
     {
@@ -112,18 +106,18 @@ internal static class QueryEmitter
         if (shape is not null)
         {
             // 009: a shape or named values → nested immutable records, or the user's own type of 'into'.
-            projection = ShapeWriter.Records(shape);
+            records = ShapeWriter.Records(shape);
             materializer = ShapeWriter.Materializer(shape);
             helpers = ShapeWriter.Declarations(shape);
         }
         else if (query.IsProjection)
         {
-            projection = BuildProjectionRecord(resultType, query, entity);
+            records = [BuildProjectionRecord(resultType, query, entity)];
             materializer = BuildProjectionMaterializer(resultType, query, entity);
         }
         else
         {
-            projection = null;
+            records = [];
             materializer = $"static reader => new {root.ClrName}(reader)";
         }
 
@@ -187,7 +181,7 @@ internal static class QueryEmitter
         return writer.ToString().TrimEnd('\n');
     }
 
-    private static string BuildProjectionRecord(
+    private static RecordDeclaration BuildProjectionRecord(
         string resultType,
         QueryModel query,
         EntityModel entity
@@ -201,7 +195,7 @@ internal static class QueryEmitter
             return $"{clr} {Naming.ToPascalCase(field)}";
         });
 
-        return $"public sealed partial record {resultType}({string.Join(", ", fields)});";
+        return RecordDeclaration.Of(resultType, fields);
     }
 
     private static string BuildProjectionMaterializer(

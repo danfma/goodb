@@ -31,6 +31,17 @@ internal static class GeneratorTestHarness
             additionalTexts: additionalTexts
         );
 
+    // The same for a run over many files with global build properties.
+    public static GeneratorDriver CreateUntrackedDriver(
+        System.Collections.Generic.Dictionary<string, string> globalOptions,
+        params AdditionalText[] additionalTexts
+    ) =>
+        CSharpGeneratorDriver.Create(
+            generators: [new GoodbGenerator().AsSourceGenerator()],
+            additionalTexts: additionalTexts,
+            optionsProvider: new TestOptionsProvider(globalOptions)
+        );
+
     // Variant that supplies global build properties (e.g. build_property.GoodbNamingConvention).
     public static GeneratorDriver CreateDriver(
         System.Collections.Generic.Dictionary<string, string> globalOptions,

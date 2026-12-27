@@ -93,6 +93,7 @@ internal static class ProjectCheck
 
         List<DiagnosticInfo> diagnostics =
         [
+            .. settings.Problems(),
             .. EntityDeclarations.Clashes(schemas, settings),
             .. files.SelectMany(x => x.Units.Diagnostics),
             .. declared.SelectMany(x =>
