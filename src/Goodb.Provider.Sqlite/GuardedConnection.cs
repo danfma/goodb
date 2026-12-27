@@ -15,7 +15,8 @@ namespace Goodb.Provider.Sqlite;
 /// </summary>
 /// <remarks>
 /// A struct, so that a session allocates the lock and nothing else for it. Copies share both. A connection of the
-/// application is not closed here, and nothing is rolled back on it that was not begun here.
+/// application is not closed here, and nothing is rolled back on it that was not begun here, but when a unit cannot be
+/// rolled back alone: its whole transaction then is, and the connection closed if that fails.
 /// </remarks>
 internal readonly struct GuardedConnection
 {
@@ -252,6 +253,14 @@ internal readonly struct GuardedConnection
 
     private InvalidOperationException RollBackWholeTransaction()
     {
+        var lost = new InvalidOperationException(
+            "A unit could not be rolled back, for its savepoint is gone. Goodb rolled the whole transaction back, so "
+                + "that nothing of it was saved. Dispose the transaction and the session, and run the whole unit of work "
+                + "again."
+        );
+
+        // Kept first: what follows can fail, and the session is not to be used again either way.
+        _callers!.Lost = lost;
         raw.sqlite3_exec(_connection.Handle, UnitSql.Transaction.Rollback);
 
         // Closing rolls back what that statement could not.
@@ -259,13 +268,6 @@ internal readonly struct GuardedConnection
         {
             _connection.Close();
         }
-
-        var lost = new InvalidOperationException(
-            "A unit could not be rolled back, for its savepoint is gone. Goodb rolled the whole transaction back, so "
-                + "that nothing of it was saved. Dispose the transaction and the session, and run the whole unit of work "
-                + "again."
-        );
-        _callers!.Lost = lost;
 
         return lost;
     }
@@ -283,19 +285,23 @@ internal readonly struct GuardedConnection
                 inTransaction = false;
 
                 // First: SQLite refuses to release a savepoint while a write is pending.
-                InvalidOperationException? lost;
-
-                // The unit is undone also when a reader cannot be ended.
+                // The unit is undone also when a reader cannot be ended, and a transaction that is lost with it is what
+                // the caller has to hear.
                 try
                 {
                     _callers?.EndReaders();
                 }
-                finally
+                catch
                 {
-                    lost = RollBack();
+                    if (RollBack() is { } lost)
+                    {
+                        throw lost;
+                    }
+
+                    throw;
                 }
 
-                return lost;
+                return RollBack();
             }
             finally
             {

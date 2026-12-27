@@ -64,7 +64,9 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 - **FR-009** PostgreSQL gives no public way to ask whether a connection is inside a transaction, and runs every command in
   the one that it has: give it to the session. Without it, statements run inside it, and `JoinOrBeginTransactionAsync`
   throws what Npgsql throws for a second transaction.
-- **FR-010** Npgsql uses one transaction object per connection again and again. A session kept after its transaction ended
+- **FR-010** Npgsql uses one transaction object per connection again and again. So a unit left after the application
+  committed its transaction with it open, and began the next one, cannot be told from a unit of that one: its savepoint is
+  not there, and FR-006a closes the connection, which drops the new transaction. A session kept after its transaction ended
   is refused, but not once the driver has begun another: dispose a session with its transaction. In the same way, when
   SQLite rolls back a transaction of the session because of a statement of the application, and the application begins
   its own before the session is called again, the session cannot tell the two apart.

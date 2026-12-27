@@ -286,7 +286,9 @@ await transaction.CommitAsync(); // both, or neither
 - A session over a connection holds no **session values**, so tables with a [policy](multi-tenancy.md) and units that read
   `session::x` are refused before anything is sent. Use a session of the factory for them.
 - Use one session after another, not two at once, and dispose a session before its transaction ends. Npgsql reuses its
-  transaction object, so a session kept longer is refused only until the connection begins the next one.
+  transaction object, so a session kept longer is refused only until the connection begins the next one. For the same
+  reason, do not commit your transaction with a unit still open: if you begin another before leaving the unit, PostgreSQL
+  takes it for that one, finds no savepoint, and Goodb closes the connection, dropping the new transaction.
 
 Without a transaction, `CreateSession(connection)` behaves as a session of a factory over your connection: each unit commits on its
 own, and `BeginTransactionAsync` begins a transaction that the session owns. On PostgreSQL, give the transaction whenever the

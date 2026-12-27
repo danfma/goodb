@@ -9,7 +9,7 @@ namespace Goodb.Core.Persistence;
 /// </summary>
 public static class UnitSavepoints
 {
-    private static readonly ConditionalWeakTable<object, StrongBox<int>> Set = [];
+    private static readonly ConditionalWeakTable<object, StrongBox<int>> UnitCounts = [];
 
     /// <summary>The name for the next unit of a connection, <c>goodb_unit_1</c> the first.</summary>
     /// <param name="connection">The connection of the driver.</param>
@@ -18,8 +18,8 @@ public static class UnitSavepoints
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        var set = Set.GetValue(connection, static _ => new StrongBox<int>());
+        var count = UnitCounts.GetValue(connection, static _ => new StrongBox<int>());
 
-        return $"goodb_unit_{Interlocked.Increment(ref set.Value)}";
+        return $"goodb_unit_{Interlocked.Increment(ref count.Value)}";
     }
 }

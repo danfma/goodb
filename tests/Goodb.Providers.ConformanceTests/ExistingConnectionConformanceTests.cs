@@ -634,6 +634,31 @@ public sealed class ExistingConnectionConformanceTests
         await Assert.That((await Caller.NotesAsync(harness)).Count).IsEqualTo(1);
     }
 
+    // The driver uses its transaction object again, so the unit cannot be told from one of the next transaction.
+    [Test]
+    public async Task Postgres_saves_nothing_of_a_transaction_begun_after_a_commit_over_an_open_unit()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var caller = await Caller.ConnectAsync(harness, "postgres");
+        var committed = Guid.NewGuid();
+        await caller.BeginAsync();
+        await using var session = caller.Session();
+        var unit = await session.JoinOrBeginTransactionAsync();
+        await session.CreateWidget(committed, "committed", 1);
+        await caller.CommitAsync();
+        await caller.BeginAsync();
+        await caller.NoteAsync("next");
+
+        await unit.DisposeAsync();
+
+        await Assert
+            .That(async () => await caller.CommitAsync())
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(await WidgetExists(harness, committed)).IsTrue();
+        await Assert.That(await Caller.NotesAsync(harness)).IsEmpty();
+    }
+
     // Sessions are used one after the other; when two are not, neither is to take the savepoint of the other for its own.
     [Test]
     [Arguments("postgres")]
