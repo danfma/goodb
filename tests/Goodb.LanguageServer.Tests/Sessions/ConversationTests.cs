@@ -164,7 +164,8 @@ public sealed class ConversationTests
 
         session.SendChanges("shop.goql", new JsonObject { ["text"] = null });
 
-        await Assert.That((await session.Told())["shop.goql"]).IsEqualTo(string.Empty);
+        // Nothing can be asked about a document that the server has closed, so this waits for what it says.
+        await session.Says("shop.goql", codes: string.Empty);
     }
 
     private static int CodeOf(JsonObject answer) => answer["error"]!["code"]!.GetValue<int>();

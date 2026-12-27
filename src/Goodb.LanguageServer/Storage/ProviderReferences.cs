@@ -130,7 +130,7 @@ internal static partial class ProviderReferences
     private static partial Regex Target();
 
     [GeneratedRegex(
-        """<(?:Import|Sdk|ItemDefinitionGroup)[\s>]|<HintPath>[^<]*Goodb\.""",
+        """<(?:Import|Sdk|ItemDefinitionGroup)[\s>]|\bHintPath\b[^<]*Goodb\.""",
         RegexOptions.IgnoreCase
     )]
     private static partial Regex Elsewhere();

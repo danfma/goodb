@@ -194,6 +194,10 @@ public sealed class ProjectBuildTests : IDisposable
     [Arguments(
         "<Reference Include=\"Data\"><HintPath>lib/Goodb.Provider.PostgreSql.dll</HintPath></Reference>"
     )]
+    [Arguments("<Reference Include=\"Data\" HintPath=\"lib/Goodb.Provider.PostgreSql.dll\" />")]
+    [Arguments(
+        "<Reference Include=\"Data\"><HintPath Condition=\"'$(Ci)' == ''\">lib/Goodb.Provider.PostgreSql.dll</HintPath></Reference>"
+    )]
     [Arguments(
         "</ItemGroup><ItemDefinitionGroup><PackageReference><ExcludeAssets>compile</ExcludeAssets></PackageReference></ItemDefinitionGroup><ItemGroup>"
     )]

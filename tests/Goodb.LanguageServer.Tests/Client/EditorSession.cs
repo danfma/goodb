@@ -12,6 +12,7 @@ internal sealed class EditorSession : IAsyncDisposable
     private readonly Task<bool> _served;
     private readonly Dictionary<string, int> _versions = [];
     private readonly Dictionary<string, string> _texts = [];
+    private readonly HashSet<string> _open = [];
 
     private int _reported;
 
@@ -128,6 +129,7 @@ internal sealed class EditorSession : IAsyncDisposable
     /// <summary>Opens a document and waits for no answer.</summary>
     public void Send(string name, string text)
     {
+        _open.Add(name);
         _texts[name] = text;
         _versions[name] = _versions.GetValueOrDefault(name) + 1;
 
@@ -194,11 +196,15 @@ internal sealed class EditorSession : IAsyncDisposable
             },
         };
 
-    public void Close(string name) =>
+    public void Close(string name)
+    {
+        _open.Remove(name);
+
         Client.Notify(
             "textDocument/didClose",
             new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Project.UriOf(name) } }
         );
+    }
 
     /// <summary>Says that files changed on the disk: 1 is new, 2 another, 3 gone.</summary>
     public void Tell(int type, params string[] names) =>
@@ -227,11 +233,11 @@ internal sealed class EditorSession : IAsyncDisposable
     }
 
     /// <summary>
-    /// The last that was said of each file that was told of since this was asked last, until nothing is for a while.
+    /// The last that was said of each file that was told of since this was asked last, once all that was sent is diagnosed.
     /// </summary>
-    public async Task<Dictionary<string, string>> Told(int quietMilliseconds = 400)
+    public async Task<Dictionary<string, string>> Told()
     {
-        await Client.Drain(TimeSpan.FromMilliseconds(quietMilliseconds));
+        await Diagnosed();
 
         var told = new Dictionary<string, string>();
 
@@ -250,6 +256,27 @@ internal sealed class EditorSession : IAsyncDisposable
         _reported = Client.Taken.Count;
 
         return told;
+    }
+
+    // A question about a document is answered after the diagnosis of what came before it, and by the same thread. With no
+    // document to ask about, there is only silence to wait for.
+    private async Task Diagnosed()
+    {
+        if (_open.FirstOrDefault() is not { } name)
+        {
+            await Client.Drain(TimeSpan.FromMilliseconds(400));
+
+            return;
+        }
+
+        await Client.Request(
+            "textDocument/hover",
+            new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = Project.UriOf(name) },
+                ["position"] = new JsonObject { ["line"] = 0, ["character"] = 0 },
+            }
+        );
     }
 
     /// <summary>Waits until a file is said to have these problems and no others.</summary>

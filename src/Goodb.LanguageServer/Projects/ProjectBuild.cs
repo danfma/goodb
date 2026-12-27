@@ -16,7 +16,7 @@ namespace Goodb.LanguageServer.Projects;
 /// <param name="HasWebAssets">
 /// Whether its SDK is one of those of the web, which pass over the folders of front-end packages too.
 /// </param>
-/// <param name="SharedPropertiesFile">The path of the file with what is shared, when there is one above.</param>
+/// <param name="SharedPropertiesFile">The path of the file with what is shared and read before the project file, when there is one above.</param>
 /// <param name="TakesDefaultItems">
 /// Whether the build takes the files of the folder by itself. One that does not lists them, which is not read.
 /// </param>

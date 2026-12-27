@@ -57,9 +57,10 @@ SQLite has no row lock. Every build writes the SQL of both databases, so a build
   The build sees every referenced assembly. The language server runs no MSBuild and reads the project file and the nearest
   `Directory.Build.props` and `Directory.Build.targets`. It reports `ORM494` only where the reference to the provider of
   SQLite is written plainly (`Include` and at most `Version`, in an `ItemGroup` without a condition), and nothing beside
-  it could remove it or bring the provider of PostgreSQL: another project, another Goodb package that depends on it, a
-  name that MSBuild computes, an import, or an SDK that is not `Microsoft.NET.Sdk…`. Otherwise it stays silent, and the
-  build may still report. A package of another name that depends on the provider is not seen.
+  it could remove it or bring the provider of PostgreSQL: another project, another Goodb package that depends on it, the
+  path of an assembly of Goodb (`HintPath`), a name that MSBuild computes, an `ItemDefinitionGroup`, an import, an SDK
+  that is not `Microsoft.NET.Sdk…`, or one of these files that cannot be read. Otherwise it stays silent, and the build
+  may still report. A package of another name that depends on the provider is not seen.
 
 ## What cannot lock
 
