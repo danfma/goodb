@@ -8,3 +8,10 @@ entity Operator {
   menus: Set<Menu>;
   led: Set<ClassGroup>;
 }
+
+# 072: a default of a trait calls a function of this module, whichever module extends it.
+function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+
+trait Coded {
+  code: String @default(swapped("a-b", "-", "+"));
+}

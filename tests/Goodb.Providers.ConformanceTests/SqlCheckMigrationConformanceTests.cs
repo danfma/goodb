@@ -731,10 +731,14 @@ internal sealed class AuthoredProject : IDisposable
         .FullName;
 
     /// <summary>The migration that <c>create</c> writes for the schema, or nothing.</summary>
-    public string Create(string schema)
+    public string Create(params string[] schemas)
     {
         var result = new MigrationAuthor(new AuthoredDirectory(_directory)).Create(
-            new MigrationRequest([new SchemaSource("moved.goql", schema, "snake_case")])
+            new MigrationRequest([
+                .. schemas.Select(
+                    (schema, i) => new SchemaSource($"moved{i}.goql", schema, "snake_case")
+                ),
+            ])
         );
 
         if (result.HasErrors)

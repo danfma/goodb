@@ -51,6 +51,26 @@ public sealed class ModuleReferenceConformanceTests
         await Assert.That(string.Join('\n', sqlite)).IsEqualTo(string.Join('\n', expected));
     }
 
+    // 072: the statement of the insert calls the function of the other module, and so does the column.
+    [Test]
+    [Arguments("postgres", "academic.stamp")]
+    [Arguments("sqlite", "\"academic.stamp\"")]
+    public async Task A_default_that_calls_a_function_of_another_module_fills_the_member(
+        string provider,
+        string table
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddStamp(1);
+        await harness.ExecuteAsync($"INSERT INTO {table} (id) VALUES (2)");
+
+        var codes = await session.StampCodes().ToListAsync();
+
+        await Assert.That(codes.Select(x => x.Code)).IsEquivalentTo(["a+b", "a+b"]);
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]

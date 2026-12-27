@@ -273,6 +273,42 @@ public sealed class DefaultCallMigrationConformanceTests
         await Assert.That(versions).IsEquivalentTo(["7"]);
     }
 
+    // 072: the function of a trait of another module, for the insert and for a row of another program.
+    [Test]
+    [Arguments("a_shared")]
+    [Arguments("z_shared")]
+    public async Task A_default_calls_a_function_of_another_module(string shared)
+    {
+        var platform = $$"""
+            module {{shared}};
+
+            function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+
+            trait Coded { code: String @default(swapped("a-b", "-", "+")); }
+            """;
+
+        var item = $$"""
+            module moved;
+
+            entity Item extending {{shared}}.Coded { id: Int @primary; }
+            """;
+
+        using var project = new AuthoredProject();
+        project.Create(platform, item);
+        await Assert.That(project.Create(platform, item)).IsEqualTo(string.Empty);
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(project);
+        await databases.TakesAsync("INSERT INTO ITEM (id) VALUES (1)");
+        await ExpectCodes(databases, "a+b");
+
+        var other = platform.Replace("\"+\"", "\"*\"", StringComparison.Ordinal);
+        project.Create(other, item);
+        await databases.ApplyAsync(project);
+        await databases.TakesAsync("INSERT INTO ITEM (id) VALUES (2)");
+        await ExpectCodes(databases, "a+b", "a*b");
+    }
+
     private static async Task ExpectCodes(BothAsync databases, params string[] codes)
     {
         await Assert

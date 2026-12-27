@@ -17,6 +17,21 @@ entity Menu {
   operator: platform.Operator;
 }
 
+# 072
+entity Stamp extending platform.Coded {
+  id: Int @primary;
+}
+
+mutation add_stamp(id: Int) {
+  insert Stamp s { s.id = id }
+}
+
+query stamp_codes() {
+  from s in Stamp
+  order by s.id
+  select s { code }
+}
+
 mutation open_menu(operator: Int, name: String, year: Int, code: Int, menu: Int, title: String) {
   with o = (insert platform.Operator x {
     x.id = operator

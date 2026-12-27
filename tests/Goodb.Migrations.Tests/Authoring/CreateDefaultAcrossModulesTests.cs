@@ -1,0 +1,118 @@
+using System;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Migrations.Tests.Authoring.Schemas;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+/// <summary>
+/// 072: what <c>create</c> writes for a default that calls a function of another module, which comes before and after
+/// the module that calls it.
+/// </summary>
+[Arguments("a")]
+[Arguments("z")]
+public sealed class CreateDefaultAcrossModulesTests(string of)
+{
+    private string Platform =>
+        $"module {of};\nfunction today(): Date = \"public.today\";\n"
+        + "trait Dated { at: Date @default(today()); }";
+
+    private string App => $"module m;\nentity Seat extending {of}.Dated {{ id: Int @primary; }}";
+
+    private string Own =>
+        $"{Platform}\nentity Log {{ id: Int @primary; at: Date @default(today()); }}";
+
+    [Test]
+    public async Task The_function_comes_before_what_calls_it()
+    {
+        var text = Created([], Platform, App);
+
+        await Assert.That(text).Contains($"create module {of};");
+        await Assert.That(text).Contains($"@default({of}.today())");
+
+        await Assert
+            .That(text.IndexOf("create function today", StringComparison.Ordinal))
+            .IsBetween(0, text.IndexOf("create entity", StringComparison.Ordinal));
+        await Assert.That(Created([text], Platform, App)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_function_with_callers_in_two_modules_is_altered_once()
+    {
+        var first = Created([], Own, App);
+        var changed = Own.Replace("public.today", "public.later", StringComparison.Ordinal);
+
+        var text = Created([first], changed, App);
+
+        await Assert.That(text).Contains("alter function today()");
+        await Assert.That(text).DoesNotContain("alter entity");
+        await Assert.That(Created([first, text], changed, App)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Renaming_the_module_of_the_function_changes_no_default()
+    {
+        var first = Created([], Own, App);
+        var renamed = $"rename module {of} to core;";
+
+        await Assert
+            .That(
+                Created(
+                    [first, renamed],
+                    Own.Replace($"module {of};", "module core;", StringComparison.Ordinal),
+                    App.Replace($"{of}.", "core.", StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(string.Empty);
+    }
+
+    // The function is kept with the column that the caller has no more.
+    [Test]
+    public async Task Renaming_follows_the_calls_of_kept_columns()
+    {
+        var first = Created([], Platform, App);
+        var kept = "module m;\nalter entity Seat { keep at; }";
+        var renamed = $"rename module {of} to core;";
+
+        await Assert
+            .That(() => Replayed(first, kept, renamed, "module core;\ndrop function today;"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("'m.Seat' still calls 'today' in a default.");
+    }
+
+    [Test]
+    public async Task A_function_that_another_module_calls_is_not_dropped()
+    {
+        var first = Created([], Platform, App);
+
+        await Assert
+            .That(() => Replayed(first, $"module {of};\ndrop function today;"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("'m.Seat' still calls 'today' in a default.");
+    }
+
+    [Test]
+    public async Task A_module_whose_function_another_calls_is_not_dropped()
+    {
+        var first = Created([], Platform, App);
+
+        await Assert
+            .That(() => Replayed(first, $"drop module {of};"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining($"'m.Seat' still calls '{of}.today' in a default.");
+    }
+
+    [Test]
+    public async Task A_new_signature_is_held_to_the_callers_of_every_module()
+    {
+        var first = Created([], Platform, App);
+
+        await Assert
+            .That(() =>
+                Replayed(first, $"module {of};\nalter function today(): Int = \"public.today\";")
+            )
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("'m.Seat' calls 'today' in a default");
+    }
+}

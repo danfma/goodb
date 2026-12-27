@@ -1366,6 +1366,9 @@ create entity Enrollment {
 
 create module academic;
 create module platform;
+module platform;
+create function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+create entity academic.Stamp { code: String @default(platform.swapped("a-b", "-", "+")); id: Int @primary; }
 create @primary(year, code) entity academic.ClassGroup {
   year: Int;
   code: Int;
