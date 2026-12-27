@@ -60,7 +60,7 @@ mutation raise_level(id: Int, by: Byte) {
 }
 
 mutation regrade(id: Int, high: Bool, other: Char) {
-  update Gauge g where g.id == id set { g.grade = high ? g.grade : other }
+  update Gauge g where g.id == id set { g.grade = (high ? g.grade : other) }
 }
 
 query gauges() {
