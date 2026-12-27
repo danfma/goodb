@@ -71,9 +71,9 @@ answer. Neither is a cast away from the other.
   still has to judge of it (065). It is a struct, so that admitting allocates nothing.
 
 A batch is **sent once**, whatever the answer: also when its first row was not read, when the database refused it, or
-when two sessions are given it at once. A new one has to be built. What the session refuses before it sends anything (a lock outside a transaction) leaves the batch
-to be run. A refusal of the provider counts as sent, one that stopped short of the database included (067): the session
-cannot tell it from a failure after the send.
+when two sessions are given it at once. A new one has to be built. What the session refuses before it sends anything (a
+lock outside a transaction) leaves the batch to be run. A refusal of the provider counts as sent, one that stopped short
+of the database included (067): the session cannot tell it from a failure after the send.
 
 Once a call took a batch to be sent, `AddRow` and `AddCount` refuse, whether the call is the same one or another: a
 statement added then would not be admitted. While a call is adding, no call takes the batch. The default of

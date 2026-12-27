@@ -359,6 +359,7 @@ public sealed class MigrationApplierConformanceTests
 
         await using var holder = await database.DataSource.OpenAsync();
         await holder.BeginAsync();
+
         await holder.ExecuteAsync(
             new AdmittedStatement(new("LOCK TABLE app.item IN EXCLUSIVE MODE"))
         );
@@ -484,9 +485,11 @@ public sealed class MigrationApplierConformanceTests
 
         await using var holder = await database.DataSource.OpenAsync();
         await holder.BeginAsync();
+
         await holder.ExecuteAsync(
             new AdmittedStatement(new("LOCK TABLE app.owner IN EXCLUSIVE MODE"))
         );
+
         using var cancellation = new CancellationTokenSource();
 
         var applying = Task.Run(() => database.ApplyAsync(false, cancellation.Token, first, both));

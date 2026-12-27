@@ -77,9 +77,11 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         await database.SeedAsync(Guid.NewGuid());
         var session = await database.DataSource.OpenAsync();
         var holder = await HoldAsync(database, "BEGIN EXCLUSIVE");
+
         var rows = session
             .QueryAsync(new AdmittedStatement(Quantities), row => row.GetValue<int>(0))
             .GetAsyncEnumerator();
+
         var reading = await StartUntilItSleepsAsync(() => rows.MoveNextAsync().AsTask());
         var disposing = Task.Run(async () => await session.DisposeAsync());
         await Task.Delay(Instant);
@@ -248,6 +250,7 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
     private static async Task AssertNoLockIsLeftAsync(SqliteFileDatabase database)
     {
         await using var next = await database.DataSource.OpenAsync();
+
         await next.ExecuteAsync(
             new AdmittedStatement(new("UPDATE \"catalog.widget\" SET quantity = quantity"))
         );

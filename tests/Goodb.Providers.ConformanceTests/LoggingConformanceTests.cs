@@ -118,6 +118,7 @@ public sealed class LoggingConformanceTests
             new AdmittedStatement(new PreparedStatement(CountToThree)),
             ReadInt
         );
+
         await using (var unread = rows.GetAsyncEnumerator()) { }
 
         await Assert.That(scene.Log.Entries).IsEmpty();
@@ -130,6 +131,7 @@ public sealed class LoggingConformanceTests
     {
         await using var scene = await Scene.CreateAsync(provider);
         await using var db = await scene.DataSource.OpenAsync();
+
         var rows = db.QueryAsync(
             new AdmittedStatement(new PreparedStatement(CountToThree)),
             ReadInt
@@ -605,7 +607,7 @@ public sealed class LoggingConformanceTests
             PolicedCommands = [new TableCommands(table, PolicyCommands.Select)],
         };
 
-        TableLeftToRole[] left = [new(table, "refused")];
+        var left = new TableLeftToRole[] { new(table, "refused") };
 
         await db.ExecuteAsync(new AdmittedStatement(sent, left));
 

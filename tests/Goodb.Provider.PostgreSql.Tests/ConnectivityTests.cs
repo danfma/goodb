@@ -23,6 +23,7 @@ public sealed class ConnectivityTests
         await using (var session = await dataSource.OpenAsync())
         {
             await session.BeginAsync();
+
             await session.ExecuteAsync(
                 new AdmittedStatement(
                     new PreparedStatement(
@@ -30,6 +31,7 @@ public sealed class ConnectivityTests
                     )
                 )
             );
+
             await session.ExecuteAsync(
                 new AdmittedStatement(
                     new PreparedStatement(
@@ -42,6 +44,7 @@ public sealed class ConnectivityTests
                     )
                 )
             );
+
             await session.CommitAsync();
         }
 

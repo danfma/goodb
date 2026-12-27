@@ -55,9 +55,11 @@ public sealed class FallenConnectionConformanceTests
         await database.ExecuteAsync("CREATE TABLE kept (id integer)");
         await using var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
+
         await session.ExecuteAsync(
             new AdmittedStatement(new PreparedStatement("INSERT INTO kept VALUES (1)"))
         );
+
         await EndAsync(database, session);
 
         await Assert
