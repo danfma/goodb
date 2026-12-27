@@ -269,6 +269,29 @@ public sealed class SqlCheckTests
         await Assert.That(read.MayName("code")).IsEqualTo(named);
     }
 
+    // What starts a line after an E'…' is a name, and the text after it has no escapes: a no-break space is a character
+    // of a name, and not a blank.
+    [Test]
+    public async Task A_text_continues_an_escape_string_only_after_blanks_of_the_database()
+    {
+        const string Leaves = "name <> E'a'\n\u00a0'\\') OR (true) OR ('";
+
+        var read = CheckSql.TryFrom(Leaves, DatabaseName.PostgreSql, out var problem);
+
+        await Assert.That(read).IsNull();
+        await Assert.That(problem).IsEqualTo("a ')' closes no '(' of its own");
+    }
+
+    // '$a(()' is one variable of SQLite, which leaves the ')' after it without a '('.
+    [Test]
+    public async Task A_variable_of_SQLite_is_read_as_one_piece()
+    {
+        var read = CheckSql.TryFrom("$a(()) IS NULL", DatabaseName.Sqlite, out var problem);
+
+        await Assert.That(read).IsNull();
+        await Assert.That(problem).IsEqualTo("a ')' closes no '(' of its own");
+    }
+
     private static string SqlCheck(string prefix, string sql) =>
         $"@{prefix}check(\"{sql.Replace("\"", "\\\"")}\", language: \"sql\", name: \"c\")";
 

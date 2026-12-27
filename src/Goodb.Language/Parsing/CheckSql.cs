@@ -36,26 +36,26 @@ internal readonly record struct CheckSql
     /// </summary>
     public bool MayName(string column)
     {
-        for (var at = 0; at < Value.Length; at++)
+        for (var at = 0; at < Value.Length; )
         {
-            var end = EndOfTextAt(Value, at, isPostgreSql: true);
-            var isQuotedName = Value[at] == '"';
+            var piece = SqlPieces.At(Value, at, isPostgreSql: true);
 
-            if (end == at && IsOfAWord(Value[at]))
+            var name = piece.Kind switch
             {
-                end = EndOfWord(Value, at);
+                SqlPieceKind.Word => Value.Substring(at, piece.End - at),
+                SqlPieceKind.QuotedName when piece.IsClosed => Value.Substring(
+                    at + 1,
+                    piece.End - at - 2
+                ),
+                _ => null,
+            };
 
-                if (IsSameName(Value.Substring(at, end - at + 1), column))
-                {
-                    return true;
-                }
-            }
-            else if (isQuotedName && IsSameName(Value.Substring(at + 1, end - at - 1), column))
+            if (string.Equals(name, column, System.StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
 
-            at = end;
+            at = piece.End;
         }
 
         return false;
@@ -86,177 +86,46 @@ internal readonly record struct CheckSql
 
     private static string? ProblemFor(string text, DatabaseName database)
     {
-        var isPostgreSql = database == DatabaseName.PostgreSql;
         var depth = 0;
 
-        for (var at = 0; at < text.Length; at++)
+        for (var at = 0; at < text.Length; )
         {
-            var c = text[at];
-            var next = at + 1 < text.Length ? text[at + 1] : '\0';
+            var piece = SqlPieces.At(text, at, database == DatabaseName.PostgreSql);
 
-            switch (c)
+            if (piece.Kind == SqlPieceKind.Comment)
             {
-                case '(':
-                    depth++;
-                    continue;
-                case ')' when depth == 0:
-                    return "a ')' closes no '(' of its own";
-                case ')':
-                    depth--;
-                    continue;
-                case ';':
-                    return "a ';' outside a quoted text ends the statement";
-                case '-' when next == '-':
-                case '/' when next == '*':
-                    return "a comment outside a quoted text would take what follows it";
+                return "a comment outside a quoted text would take what follows it";
             }
 
-            var end = EndOfTextAt(text, at, isPostgreSql);
-
-            if (end < 0)
+            if (!piece.IsClosed)
             {
-                return $"the quote that starts with '{c}' is not closed";
+                return $"the quote that starts with '{OpeningQuote(text, at)}' is not closed";
             }
 
-            at = end;
+            if (piece.Kind == SqlPieceKind.Symbol)
+            {
+                switch (text[at])
+                {
+                    case '(':
+                        depth++;
+                        break;
+                    case ')' when depth == 0:
+                        return "a ')' closes no '(' of its own";
+                    case ')':
+                        depth--;
+                        break;
+                    case ';':
+                        return "a ';' outside a quoted text ends the statement";
+                }
+            }
+
+            at = piece.End;
         }
 
         return depth == 0 ? null : "a '(' is not closed";
     }
 
-    // The last character of the quoted text or identifier that starts here; 'start' when none does, and -1 when it is
-    // not closed.
-    private static int EndOfTextAt(string text, int start, bool isPostgreSql) =>
-        text[start] switch
-        {
-            '\'' when isPostgreSql && IsEscapeString(text, start) => EndOfEscapeString(text, start),
-            '\'' => EndOfQuoted(text, start, '\'', escapes: false),
-            '"' => EndOfQuoted(text, start, '"', escapes: false),
-            '`' when !isPostgreSql => EndOfQuoted(text, start, '`', escapes: false),
-            '[' when !isPostgreSql => text.IndexOf(']', start + 1),
-            '$' when isPostgreSql && DollarTag(text, start) is { } tag => EndOfDollarQuoted(
-                text,
-                start,
-                tag
-            ),
-            _ => start,
-        };
-
-    // An E'…' goes on in a quoted text that only blanks with a new line among them separate from it.
-    private static int EndOfEscapeString(string text, int start)
-    {
-        var end = EndOfQuoted(text, start, '\'', escapes: true);
-
-        while (end >= 0 && ContinuationAfter(text, end) is { } quote)
-        {
-            end = EndOfQuoted(text, quote, '\'', escapes: true);
-        }
-
-        return end;
-    }
-
-    private static int? ContinuationAfter(string text, int closing)
-    {
-        var hasNewLine = false;
-
-        for (var at = closing + 1; at < text.Length; at++)
-        {
-            if (!char.IsWhiteSpace(text[at]))
-            {
-                return hasNewLine && text[at] == '\'' ? at : null;
-            }
-
-            hasNewLine |= text[at] is '\n' or '\r';
-        }
-
-        return null;
-    }
-
-    private static int EndOfDollarQuoted(string text, int start, string tag)
-    {
-        var close = text.IndexOf(tag, start + tag.Length, System.StringComparison.Ordinal);
-
-        return close < 0 ? -1 : close + tag.Length - 1;
-    }
-
-    // The place of the quote that closes the one at 'start', or -1. A quote that is doubled is part of the text.
-    private static int EndOfQuoted(string text, int start, char quote, bool escapes)
-    {
-        for (var at = start + 1; at < text.Length; at++)
-        {
-            if (escapes && text[at] == '\\')
-            {
-                at++;
-            }
-            else if (text[at] == quote)
-            {
-                if (at + 1 >= text.Length || text[at + 1] != quote)
-                {
-                    return at;
-                }
-
-                at++;
-            }
-        }
-
-        return -1;
-    }
-
-    // E'…' of PostgreSQL, where a backslash escapes. The E is a word of its own.
-    private static bool IsEscapeString(string text, int quote) =>
-        quote > 0 && text[quote - 1] is 'e' or 'E' && (quote == 1 || !IsOfAWord(text[quote - 2]));
-
-    // '$$' or '$tag$', which opens a text of PostgreSQL; null for a '$' of a name or of a parameter.
-    private static string? DollarTag(string text, int start)
-    {
-        if (start > 0 && IsOfAWord(text[start - 1]) && !EndsANumber(text, start))
-        {
-            return null;
-        }
-
-        var at = start + 1;
-
-        if (at < text.Length && char.IsDigit(text[at]))
-        {
-            return null;
-        }
-
-        while (at < text.Length && text[at] != '$' && IsOfAWord(text[at]))
-        {
-            at++;
-        }
-
-        return at < text.Length && text[at] == '$' ? text.Substring(start, at - start + 1) : null;
-    }
-
-    // A '$' ends a number, so that what follows it may open a dollar quote.
-    private static bool EndsANumber(string text, int end)
-    {
-        var start = end;
-
-        while (start > 0 && text[start - 1] != '$' && IsOfAWord(text[start - 1]))
-        {
-            start--;
-        }
-
-        return start < end && char.IsDigit(text[start]);
-    }
-
-    private static int EndOfWord(string text, int start)
-    {
-        var end = start;
-
-        while (end + 1 < text.Length && IsOfAWord(text[end + 1]))
-        {
-            end++;
-        }
-
-        return end;
-    }
-
-    private static bool IsSameName(string written, string column) =>
-        string.Equals(written, column, System.StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsOfAWord(char value) =>
-        char.IsLetterOrDigit(value) || value is '_' or '$' || value > 127;
+    // The quote of an E'…' is after its E.
+    private static char OpeningQuote(string text, int start) =>
+        text[start] is 'e' or 'E' ? '\'' : text[start];
 }
