@@ -280,10 +280,10 @@ public sealed class SqlCheckMigrationConformanceTests
     [Arguments("on its own")]
     public async Task SQL_that_says_the_new_name_lets_SQLite_build_the_table_again(string when)
     {
-        string[] files =
+        var files =
             when == "in the same migration"
-                ? [Coded, Alter(RenameCode, SayTheNewName), Alter(MakeNumberUnique)]
-                : [Coded, Alter(RenameCode), Alter(SayTheNewName), Alter(MakeNumberUnique)];
+                ? new[] { Coded, Alter(RenameCode, SayTheNewName), Alter(MakeNumberUnique) }
+                : new[] { Coded, Alter(RenameCode), Alter(SayTheNewName), Alter(MakeNumberUnique) };
 
         await using var databases = await BothAsync.CreateAsync();
         await databases.ApplyAsync(Directory(files), SqliteDirectory(files));
@@ -299,7 +299,7 @@ public sealed class SqlCheckMigrationConformanceTests
     [Test]
     public async Task SQLite_does_not_build_again_a_table_whose_SQL_still_says_the_old_name()
     {
-        string[] files = [Coded, Alter(RenameCode), Alter(MakeNumberUnique)];
+        var files = new[] { Coded, Alter(RenameCode), Alter(MakeNumberUnique) };
 
         await using var databases = await BothAsync.CreateAsync();
 
@@ -539,12 +539,12 @@ public sealed class SqlCheckMigrationConformanceTests
         const string Retyped =
             "module moved; alter entity Item { alter note: String @postgres::column_type(\"varchar\"); }";
 
-        string[] files =
-        [
+        var files = new[]
+        {
             Created,
             "module moved; alter entity Item { rename code to sku; }",
             Retyped,
-        ];
+        };
 
         await using var databases = await BothAsync.CreateAsync();
         await databases.ApplyAsync(Directory(files), SqliteDirectory(files));

@@ -316,8 +316,7 @@ public sealed class SqlCheckTests
             .Replace("@postgres::check(mail", "@csharp(\"Domain.Email\") @postgres::check(mail")
             .Replace("code: String", "code: String @postgres::column_type(\"varchar(8)\")");
 
-        ISqlDialectRenderer renderer =
-            database == "postgres" ? PostgreSqlRenderer.Instance : SqliteRenderer.Instance;
+        var renderer = RendererFor(database);
 
         var schema = Read(typed);
 
@@ -340,6 +339,9 @@ public sealed class SqlCheckTests
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM504");
     }
+
+    private static ISqlDialectRenderer RendererFor(string database) =>
+        database == "postgres" ? PostgreSqlRenderer.Instance : SqliteRenderer.Instance;
 
     // What a table is held to, without its columns.
     private static string Constraints(string ddl) =>
