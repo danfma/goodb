@@ -28,6 +28,7 @@
 ### Grammar — functions in migrations (066)
 
 - The grammars of `.goml` read and highlight the three statements; calls inside an annotation are highlighted as calls.
+  The Zed extension pins them, as version 0.12.0.
 
 ### Language — column types of a function (062)
 
