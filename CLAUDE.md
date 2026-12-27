@@ -62,6 +62,10 @@ What has to hold before a statement (policies, `RoleGate`, `AppliedSettings`) ho
 `IDbSession` takes `AdmittedStatement` and `Providers.BatchedStatement`; what `StatementBatch` returns only gives results.
 A batch is sent once, and takes no statement after a call took it.
 
+**Feature 070 – Atomic Blocks** (`specs/070-atomic-blocks/spec.md`): Goodb opens no transaction that nobody asked for:
+what has to be all or nothing is in `atomic { … }` (`mode: "transaction"`, the default, or `"checkpoint"`, a savepoint that
+needs a transaction). `StatementSequenceEmitter` opens them, and `StatementRuns` never batches across a block.
+
 **Feature 060 – Internal Types** (`specs/060-internal-types/spec.md`): `GoodbAccessibility` (`public` or `internal`,
 `ORM495`) is the accessibility of every generated type, not of their members (`TypeAccessibility`, in `ProjectSettings`).
 A new declaration of a type takes it, and the records of the results are written by `UnitWriter.WriteRecords`.

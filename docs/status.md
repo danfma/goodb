@@ -56,7 +56,8 @@ Goodb is early project code. This page says what exists in the repository today 
 | The `Bytes` value type | **Implemented** | On PostgreSQL and SQLite; no literals, order or streaming. See [the schema guide](guides/goodbql-schema.md#bytes). |
 | SQL of your own | **Implemented** | A session runs it with a typed result; the build does not check it. See [the guide](guides/queries-and-mutations.md#sql-of-your-own). |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
-| The statements of a `with` block in one round trip | **Partial** | PostgreSQL, for the statements that need no value from the database between them; SQLite runs them one by one. See [sessions and transactions](guides/sessions-and-transactions.md). |
+| `atomic` blocks, as a transaction or a checkpoint | **Implemented** | Nothing is all or nothing without one. See [all or nothing](guides/sessions-and-transactions.md#all-or-nothing-atomic). |
+| The statements of a mutation in one round trip | **Partial** | PostgreSQL, for the statements that need no value from the database between them; SQLite runs them one by one. See [sessions and transactions](guides/sessions-and-transactions.md). |
 | Functions of the database with PostgreSQL column types | **Implemented** | `@postgres::column_type` on parameters and result. See [the schema guide](guides/goodbql-schema.md#column-types-of-a-function). |
 | A length of two bounds, `@length(min, max)` | **Implemented** | One constraint, on `String` and `Bytes`. |
 | Defaults that a function of the database gives | **Implemented** | `@default(f())` with a declared function; on SQLite the application registers it. See [the guide](guides/goodbql-schema.md#a-default-that-a-function-gives). |

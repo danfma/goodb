@@ -48,6 +48,9 @@ Outside of a block nothing is opened: no `begin` and no savepoint, on both datab
 takes. What a statement wrote before another failed may stay when there is no transaction. A transaction of the caller
 undoes it, as it does for any two calls.
 
+The same holds for one command that takes several statements, as one that changes a collection with a table of its own
+(048): the row of the owner and its items are all or nothing in a block or in a transaction, and not otherwise.
+
 | Mode | No transaction | Transaction of the session | Transaction of the application (051) |
 |---|---|---|---|
 | `"transaction"` | `BEGIN` with the statements, `COMMIT` after the answers were read; a failure keeps nothing | part of it, nothing more is sent; a failure forbids its commit | a savepoint; a failure undoes the block, and the application's transaction goes on |

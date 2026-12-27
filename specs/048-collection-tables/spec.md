@@ -137,7 +137,8 @@ The word was `struct` in the design of this feature and was never released: [055
 - **FR-016**: The spellings are those of 037: `=` with a parameter of the collection type (`List<V>`, `Set<V>`,
   `Map<K, V>`, `List<Address>`, `Map<K, Address>`), `+=` and `-=` with one item or a collection, `p.titles[key] = value`
   and `p.titles -= key`. `Address` and those collections of it are types of a parameter.
-- **FR-017**: A command that changes a collection table runs, in one transaction (its own, or the one of the session):
+- **FR-017**: A command that changes a collection table runs, in the transaction of the session or of a block `atomic` (070; it began
+  one of its own before), or else each on its own:
   1. one statement over the owner, which **locks** its rows and returns their keys: the `update` of what else it assigns,
      which adds 1 to a `@concurrency` member, or else a locking `select` with the filter of the command;
   2. the statements over the collection tables, of every owner and every collection, in one batch (053): one round trip
@@ -151,7 +152,7 @@ The word was `struct` in the design of this feature and was never released: [055
   that another command changed, no row is locked and nothing is written.
 - **FR-017a**: A command that fails in a statement over the items, in a transaction of the session, leaves that
   transaction uncommittable, as any failed call does: what the earlier statements of the command wrote goes with the
-  rollback. Outside a transaction, and as a savepoint in a transaction of the application (051), the command undoes itself.
+  rollback. Outside a transaction, only a block `atomic` (070) undoes what the command wrote.
 - **FR-018**: `=` removes the items that are not in the new collection and then inserts or updates the rest, in two
   statements: a `delete` and an `insert` of one statement would meet the rows that are being deleted and fail on the
   key.

@@ -386,7 +386,7 @@ The two databases agree within a statement and not within a transaction:
 | Two `std::now()` in | PostgreSQL | SQLite |
 | --- | --- | --- |
 | One statement, on every row | The same instant | The same instant |
-| Two statements of one transaction, such as the commands of a mutation with `with` | The same instant: that at which the transaction began | Each statement reads the clock again |
+| Two statements of one transaction, such as the commands of an [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) block | The same instant: that at which the transaction began | Each statement reads the clock again |
 | Two transactions | Each has its own | Each has its own |
 
 So on PostgreSQL, inside a long transaction, `std::now()` stays behind: a row that was written with a later time of the
@@ -1126,9 +1126,11 @@ query living_at(zip: String) {
 }
 ```
 
-- A command that changes such a table runs several statements in **one transaction**: its own, or that of the session. The
-  first locks the rows of the owner, so that two appends to one `List` both stay. On PostgreSQL the statements over the items
-  of all the owners are one round trip.
+- A command that changes such a table runs **several statements**: one over the owner, then those over the items. As with
+  several commands, they are all or nothing only in a block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) or
+  in a transaction of yours. **Write the block**: without it, an owner may be saved without its items, and the lock of the
+  owner, which lets two appends to one `List` both stay, ends before the items are written. On PostgreSQL the statements
+  over the items of all the owners are one round trip.
 - `=` deletes the items that are not in the new collection and inserts or updates the rest.
 - Two keys of a `Map` that are stored as one (a date and time or a time of day, to the microsecond) throw before anything is
   written.
@@ -1289,6 +1291,44 @@ A list of one row costs more than a plain insert, about twice on either database
   holds one item. It is one statement and one round trip however many rows it writes, all or none of them; a loop of
   plain inserts costs a round trip for each row, and keeps them together only inside a transaction.
 
+## Several Commands And `atomic`
+
+A mutation runs its commands in the order they are written, and gives what the last one gives. A command before the last
+that no `with` binds runs, and what it returns is dropped.
+
+**Commands are not all or nothing by themselves.** Outside a transaction, what one of them wrote may stay when a later one
+fails. `atomic { … }` says which commands are all or nothing:
+
+```goql
+mutation place_order(id: Uuid, item: Uuid, note: String) {
+  insert Audit a { a.note = note }   # commits on its own when the caller has no transaction
+
+  atomic {                           # the same as atomic(mode: "transaction")
+    with o = (insert Order x { x.id = id })
+    insert Item i { i.id = item i.order = o }
+  }
+}
+
+mutation try_reserve(id: Uuid) {
+  atomic(mode: "checkpoint") {       # needs a transaction of the caller; undoes the block alone
+    update Seat s where s.id == id set { s.taken = true }
+    insert Reservation r { r.seat = id }
+  }
+}
+```
+
+- The block gives what its last command gives, and is the result of the mutation when it is the last thing in it.
+  `with total = atomic { … }` binds that value.
+- A name bound inside a block is not seen after it, and no name is declared twice in a mutation.
+- There is no `on failure`: a failure always leaves the mutation as an exception. So a block in a block is refused
+  (`ORM541`), as is a block in a query (`ORM542`), one that does not end in a command (`ORM543`) and a mode other than
+  `"transaction"` or `"checkpoint"` (`ORM540`).
+- `atomic` is a word only where a command starts and `{` or `(` follows it: a parameter, a member, a function or an alias
+  of that name is read as before.
+
+What each mode sends and what a failure leaves is in
+[Sessions And Transactions](sessions-and-transactions.md#all-or-nothing-atomic).
+
 ## With Value Flow
 
 `with` binds the result of a command so that a later one can use it:
@@ -1296,18 +1336,20 @@ A list of one row costs more than a plain insert, about twice on either database
 ```goql
 mutation create_user_with_post(
   uid: Uuid, email: String, created_at: DateTime, pid: Uuid, title: String) {
-  with u = (insert User x {
-    x.id = uid
-    x.email = email
-    x.created_at = created_at
-  })
-  insert Post p {
-    p.id = pid
-    p.title = title
-    p.status = "draft"
-    p.author = u
+  atomic {
+    with u = (insert User x {
+      x.id = uid
+      x.email = email
+      x.created_at = created_at
+    })
+    insert Post p {
+      p.id = pid
+      p.title = title
+      p.status = "draft"
+      p.author = u
+    }
+    returning p.id
   }
-  returning p.id
 }
 ```
 
@@ -1325,8 +1367,8 @@ affected-row count or the key of another entity than the one the reference point
 so `a.id` is not a value: write `returning x.id` in the binding.
 
 A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
-the method throws `InvalidOperationException` and nothing the mutation wrote is kept. The last statement of the mutation follows
-[Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
+the method throws `InvalidOperationException`, and what a block or a transaction around it wrote is undone. The last statement
+of the mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
 
 ## Groups
 
