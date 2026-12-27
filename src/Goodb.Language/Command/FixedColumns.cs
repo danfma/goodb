@@ -17,10 +17,6 @@ internal sealed class FixedColumns
     private FixedColumns(IEnumerable<(string Column, int Parameter)> pairs) =>
         _parameters = pairs.ToLookup(x => x.Column, x => x.Parameter);
 
-    /// <summary>Whether the database may find two texts of such a column equal that are not the same text.</summary>
-    public static bool IsTextOfAnotherType(StoredType stored) =>
-        stored.Value == GoodbType.String && stored.Column is not null;
-
     /// <summary>The numbers of the parameters that the column is held to; none where only the database knows.</summary>
     public IEnumerable<int> ParametersOf(string column) => _parameters[column];
 
@@ -34,6 +30,7 @@ internal sealed class FixedColumns
     {
         var equalities = conditions.SelectMany(x => Equalities(x, alias)).ToList();
         var parameters = equalities.Where(x => x.Value is ParamExpr).ToList();
+
         var links = equalities
             .Where(x => x.Value is ColumnExpr)
             .Select(x => (From: x.Column, To: ColumnOf(x.Value, alias)!))
@@ -127,10 +124,9 @@ internal sealed class FixedColumns
     private static SqlExpr Read(SqlExpr expression) =>
         expression is GuardedExpr guarded ? guarded.Value : expression;
 
-    // A text in a column of another type (044) may be equal there to what C# tells apart, as in 'citext' and 'char(n)',
-    // so no equality is taken through one.
+    // No equality is taken through a column that may find equal what C# tells apart.
     private static Column? ColumnOf(SqlExpr expression, string alias) =>
-        Read(expression) is ColumnExpr x && !IsTextOfAnotherType(x.Stored)
+        Read(expression) is ColumnExpr x && !x.Stored.MayEqualAnotherText
             ? new Column(x.Alias ?? alias, x.Column)
             : null;
 

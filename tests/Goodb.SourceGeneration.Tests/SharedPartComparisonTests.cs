@@ -331,6 +331,7 @@ public sealed class SharedPartComparisonTests
     private static async Task ComparedInCSharp(string generated, string difference)
     {
         await Assert.That(generated).Contains($"if ({difference})");
+
         await Assert
             .That(generated.IndexOf($"if ({difference})", StringComparison.Ordinal))
             .IsLessThan(generated.IndexOf("PreparedStatement(", StringComparison.Ordinal));

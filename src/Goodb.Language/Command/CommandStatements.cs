@@ -12,20 +12,18 @@ namespace Goodb.SourceGeneration.Command;
 /// <param name="OnConflict">What its <c>on conflict … update</c> assigns.</param>
 /// <param name="Where">The conditions it filters by.</param>
 /// <param name="Binds">The values it binds.</param>
-/// <param name="Positions">The positions that an insert computes, which its assignments do not give.</param>
+/// <param name="Filled">What an insert writes besides its assignments, in the order of its columns.</param>
 /// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 /// <param name="Checks">The shared parts that C# compares, before the statement that writes them.</param>
-/// <param name="FromSession">What an insert writes from the session for the members that it leaves out.</param>
 /// <param name="ConflictKey">The columns of the key of its <c>on conflict</c>; empty without one.</param>
 internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlAssignment> OnConflict,
     IReadOnlyList<SqlExpr> Where,
     IReadOnlyList<SqlBind> Binds,
-    IReadOnlyList<SqlAssignment> Positions,
+    IReadOnlyList<SqlAssignment> Filled,
     InsertOmissions Omitted,
     IReadOnlyList<SharedPartCheck> Checks,
-    IReadOnlyList<SqlAssignment> FromSession,
     IReadOnlyList<string> ConflictKey
 );
 
@@ -48,11 +46,7 @@ internal static class CommandStatements
 
         if (cmd.Kind == CommandKind.Insert)
         {
-            var written = translated
-                .Assignments.Concat(SchemaFill.OfInsert(translated.Omitted, convention))
-                .Concat(translated.FromSession)
-                .Concat(translated.Positions)
-                .ToList();
+            var written = translated.Assignments.Concat(translated.Filled).ToList();
 
             return new InsertStatement(
                 table,

@@ -148,9 +148,7 @@ internal sealed class SharedPartComparisons(UnitScope scope)
             && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
 
         // The conflict key gives its columns without comparing them, so the type of the column is asked here too.
-        return value.Type == claim.Type
-            && !FixedColumns.IsTextOfAnotherType(claim.Stored)
-            && !mayBeNull;
+        return value.Type == claim.Type && !claim.Stored.MayEqualAnotherText && !mayBeNull;
     }
 
     private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, SqlBind held) =>

@@ -13,4 +13,10 @@ internal sealed record StoredType(GoodbType Value, DatabaseColumnType? Column)
 
     /// <summary>The type of a column that a statement makes for itself, which no annotation types.</summary>
     public static StoredType Plain(GoodbType value) => new(value, null);
+
+    /// <summary>
+    /// Whether the database may find a value of the column equal to a text that is not the same, as a column of another
+    /// type (044) does with <c>citext</c> and <c>char(n)</c>.
+    /// </summary>
+    public bool MayEqualAnotherText => Value == GoodbType.String && Column is not null;
 }

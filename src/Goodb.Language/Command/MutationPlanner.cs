@@ -248,10 +248,9 @@ internal static class MutationPlanner
                 overwritten,
                 where,
                 scope.Binds,
-                positions,
+                filled,
                 omitted,
                 shared.Checks,
-                fromSession,
                 conflictKey
             );
 

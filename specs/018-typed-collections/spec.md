@@ -78,11 +78,11 @@ The review of the change found more queries that returned wrong results without 
 - **FR-007**: Below an optional reference every join MUST be a left join, in shapes, compositions and filters alike, and a member of a
   composition read through one MUST be nullable.
 - **FR-008**: The order of the elements stays unspecified, as before.
-- **FR-011**: A PostgreSQL data source that the application built without arrays MUST be refused at the first session that
-  is opened from it, naming what to add, without a statement being sent.
 - **FR-009**: A filter that navigates references MUST work with a shape.
 - **FR-010**: An `optional` filter in a query with a shape, a composition or a navigated filter MUST be reported as a build error
   (ORM040) until the language work on predicates (016, planned) supports it.
+- **FR-011**: A PostgreSQL data source that the application built without arrays MUST be refused at the first session that
+  is opened from it, naming what to add, without a statement being sent.
 
 ## Transport contract
 
