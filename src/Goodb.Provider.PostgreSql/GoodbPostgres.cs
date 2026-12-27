@@ -79,7 +79,9 @@ public static class GoodbPostgres
                     builder.Build(),
                     NamesTimeLimit(connectionString),
                     ownsDataSource: true,
-                    new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies)
+                    new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies),
+                    // Built here with arrays.
+                    arrays: null
                 ),
             Dialect,
             options

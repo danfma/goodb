@@ -15,7 +15,7 @@ internal sealed class PostgreSqlDataSource(
     bool namesTimeLimit,
     bool ownsDataSource,
     PolicyCheck policies,
-    ArraySupport? arrays = null
+    ArraySupport? arrays
 ) : IDataSource
 {
     public ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
@@ -30,9 +30,18 @@ internal sealed class PostgreSqlDataSource(
             .OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        if (arrays is { IsConfirmed: false })
+        if (arrays is not null)
         {
-            await RequireArraysAsync(arrays, connection, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await arrays.RequireAsync(connection, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // A connection that gets no session goes back to the pool.
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
 
         return new PostgreSqlSession(connection, namesTimeLimit, [.. settings], policies);
@@ -40,22 +49,4 @@ internal sealed class PostgreSqlDataSource(
 
     public ValueTask DisposeAsync() =>
         ownsDataSource ? dataSource.DisposeAsync() : ValueTask.CompletedTask;
-
-    // A connection that gets no session goes back to the pool.
-    private static async ValueTask RequireArraysAsync(
-        ArraySupport arrays,
-        NpgsqlConnection connection,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            await arrays.RequireAsync(connection, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            await connection.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
-    }
 }
