@@ -798,13 +798,15 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence };
     }
 
-    // Only a value as it is read is one of those listed: what is computed from it, such as its length, is another.
+    // Only a value as it is read is one of those listed: what is computed from it, such as its length, is another. And
+    // only a value written alone is sought: what '??' or a choice falls back to may be meant to match no row.
     private void RequireListed(Operand member, Expression read, Expression value)
     {
         if (
             read.Unwrapped is NameExpression or ItemExpression
             && member.Member is { } held
             && member.Type == GoodbType.From(held.DslType)
+            && value.Unwrapped is LiteralExpression
         )
         {
             scope.RequireListed(held, value);

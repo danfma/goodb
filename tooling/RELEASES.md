@@ -78,7 +78,8 @@
 ### Language — a value outside `@one_of`
 
 - A unit that assigns a written value that `@one_of` does not list, or compares a member with one (`==`, `!=`, `in`), is
-  `ORM425`, with the listed values. **A build that passed can fail now.**
+  `ORM425`, with the listed values. **A build that passed can fail now.** What a comparison falls back to, by `??` or
+  `? :`, may be any value.
 
 ### Language — the key of a reference joins nothing
 

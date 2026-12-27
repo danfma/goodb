@@ -85,6 +85,16 @@ public sealed class OneOfLiteralTests
         "query q() { from u in User where u.role != u.free && u.free == \"Boss\" select u }"
     )]
     [Arguments("query q(r: String) { from u in User where u.role == r select u }")]
+    // What a comparison falls back to may be meant to match no row, and '??' is how a missing value is compared.
+    [Arguments("query q(r: String?) { from u in User where u.role == (r ?? \"\") select u }")]
+    [Arguments(
+        "query q(on: Bool) { from u in User where u.role != (on ? \"Admin\" : \"none\") select u }"
+    )]
+    [Arguments("query q() { from u in User where (u.mood ?? \"none\") == \"none\" select u }")]
+    [Arguments(
+        "query q() { from u in User let m = u.mood ?? \"none\" where m == \"none\" select u }"
+    )]
+    [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.level += 2 } }")]
     // A column of another type may compare otherwise than the text does, as 'citext' without case.
     [Arguments("query q() { from u in User where u.code == \"ABC\" select u }")]
     public async Task A_value_that_may_be_one_of_them_is_accepted(string unit)
