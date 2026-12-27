@@ -81,6 +81,13 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 - **FR-013** A write of its own on a connection without transaction waits for locks as on any session, by
   `Default Timeout`. Inside the caller's transaction there is nothing for Goodb to wait for.
 
+### With the features that came after it
+
+- **FR-015** A session over a connection holds no session values (041), so a table with a policy, and a unit that reads
+  `session::x`, are refused with `InvalidOperationException` before anything is sent, on both databases. Sending the values
+  would leave them set in the transaction of the application, for what it sends afterwards; a session that takes them is
+  another feature.
+
 ### Logging
 
 - **FR-014** The options of 050 apply. A savepoint is not a transaction, so it has its own entries: `SavepointSet` (1017),

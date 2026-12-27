@@ -10,17 +10,27 @@ namespace Goodb.Core.Persistence;
 internal sealed class HeldValues
 {
     private readonly IReadOnlyList<ISessionValues> _records;
+    private readonly bool _overCallersConnection;
 
     private HeldValues(
         IReadOnlyList<ISessionValues> records,
-        IReadOnlyList<SessionSetting> settings
+        IReadOnlyList<SessionSetting> settings,
+        bool overCallersConnection = false
     )
     {
         _records = records;
+        _overCallersConnection = overCallersConnection;
         Settings = settings;
     }
 
     public static HeldValues None { get; } = new([], []);
+
+    /// <summary>
+    /// Those of a session over a connection of the application (051), which takes none: a setting sent in the
+    /// transaction of the application would stay there for what the application sends after it.
+    /// </summary>
+    public static HeldValues NoneOverCallersConnection { get; } =
+        new([], [], overCallersConnection: true);
 
     /// <summary>Each value as a setting of the database.</summary>
     public IReadOnlyList<SessionSetting> Settings { get; }
@@ -79,8 +89,7 @@ internal sealed class HeldValues
         where TValues : class, ISessionValues =>
         _records.OfType<TValues>().FirstOrDefault()
         ?? throw new InvalidOperationException(
-            $"The session holds no {typeof(TValues).Name}: open it with OpenSessionAsync(new {typeof(TValues).Name} "
-                + "{ … })."
+            $"The session holds no {typeof(TValues).Name}: {HowToGive(typeof(TValues))}"
         );
 
     /// <summary>Refuses the tables whose policy the session cannot hold, before anything is sent.</summary>
@@ -101,10 +110,20 @@ internal sealed class HeldValues
             if (!_records.Any(x => x.GetType() == table.Values))
             {
                 throw new InvalidOperationException(
-                    $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}: open it with "
-                        + $"OpenSessionAsync(new {table.Values.Name} {{ … }})."
+                    $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}: "
+                        + HowToGive(table.Values)
                 );
             }
         }
+    }
+
+    private string HowToGive(Type values)
+    {
+        var opening = $"OpenSessionAsync(new {values.Name} {{ … }}).";
+
+        return _overCallersConnection
+            ? "a session over your own connection holds no session values. Use one of the factory, opened with "
+                + opening
+            : "open it with " + opening;
     }
 }

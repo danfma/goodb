@@ -282,6 +282,8 @@ await transaction.CommitAsync(); // both, or neither
   back (error `25P02`), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
 - Settings of the transaction, as `set_config('app.tenant', 'acme', true)`, apply to the queries of Goodb, row level security
   included.
+- A session over a connection holds no **session values**, so tables with a [policy](multi-tenancy.md) and units that read
+  `session::x` are refused before anything is sent. Use a session of the factory for them.
 - Use one session after another, not two at once, and dispose a session before its transaction ends. Npgsql reuses its
   transaction object, so a session kept longer is refused only until the connection begins the next one.
 

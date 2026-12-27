@@ -596,11 +596,7 @@ public sealed class ExistingConnectionConformanceTests
         await caller.ExecuteAsync(removal);
 
         // Each asserts that leaving the unit was refused.
-        await LeaveAsync(
-            commitsTheUnit ? UnitLeft.Committed : UnitLeft.RolledBack,
-            session,
-            unit
-        );
+        await LeaveAsync(commitsTheUnit ? UnitLeft.Committed : UnitLeft.RolledBack, session, unit);
 
         await Assert.That(async () => await caller.CommitAsync()).Throws<Exception>();
         await Assert.That(await WidgetExists(harness, id)).IsFalse();

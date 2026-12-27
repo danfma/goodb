@@ -32,7 +32,7 @@ public static class ConfiguredSession
 
         return new Session(
             Logged(session, dialect, options, transactionOwner),
-            HeldValues.None,
+            HeldValues.NoneOverCallersConnection,
             transactionOwner
         );
     }

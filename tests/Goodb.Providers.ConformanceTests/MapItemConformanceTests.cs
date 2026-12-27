@@ -335,7 +335,7 @@ public sealed class MapItemConformanceTests
         await Assert.That(wares[2].Shaped).IsNull();
     }
 
-    private static async Task Fill(ISession session)
+    internal static async Task Fill(ISession session)
     {
         await session.AddMaker(1);
         await session.AddContact(1, 1, "a@x");

@@ -20,6 +20,7 @@
 - The log has `SavepointSet`, `SavepointReleased` and `SavepointRolledBack` (1017 to 1019).
 - A unit that cannot be rolled back, as one left while a reader of the application runs on PostgreSQL, saves nothing:
   Goodb closes the connection and the transaction is lost with it.
+- It holds no session values: a table with a policy, and a unit that reads `session::x`, are refused there.
 
 ### Language — session values and policies (041)
 
