@@ -130,6 +130,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     GivenFiles.ReadOnce(pair.Left, pair.Right, x => x.Path, x => x.Text)
             );
 
+        context.RegisterSourceOutput(
+            files,
+            static (productionContext, file) =>
+            {
+                foreach (var warning in LineEndWarnings.Of(file.Path, file.Text))
+                {
+                    productionContext.ReportDiagnostic(warning.ToDiagnostic());
+                }
+            }
+        );
+
         // 035: an alias serves every file of its module, so the names are read from all files before any file is.
         var declaredNames = files.Select(
             static (file, _) => (File: file, Names: FileDeclarations.Read(file.Path, file.Text))

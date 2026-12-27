@@ -2363,6 +2363,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM530 — A text of a schema or of a migration has a carriage return, which Git may change.</summary>
+    public static readonly DiagnosticDescriptor CarriageReturnInText = new(
+        id: "ORM530",
+        title: "Carriage return in a text",
+        messageFormat: "This text has a carriage return written in the file, which Git may change when it checks the file out, and the text with it. Add '*{0} text eol=lf' to .gitattributes",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A parameter typed by an entity whose key is of one member (040), so that it has no type of its own.</summary>
     public static readonly DiagnosticDescriptor ParameterOfEntityWithoutCompositeKey = new(
         id: "ORM553",

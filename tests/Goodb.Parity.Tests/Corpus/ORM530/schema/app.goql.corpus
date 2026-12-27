@@ -1,0 +1,11 @@
+module shop;
+
+entity Item {
+  id: Int @primary;
+  note: String @default("one
+two") @check("length(note) > 0
+and 1 = 1", language: "sql", name: "item_note");
+}
+
+query noted() { from i in Item where i.note == "a
+b" select i }

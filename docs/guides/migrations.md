@@ -205,6 +205,9 @@ you edit it as you need:
 After editing a file, run `goodb migration lock`. A stale hash is a warning (`ORM235`). What protects an **applied** migration
 is the hash in the history of the database: a changed one is refused (`ORM240`).
 
+`CRLF` and `LF` are the same for the hash and for `create`, so a checkout with other line ends is no change. The text of a
+migration that is applied keeps the line ends of its file, which the warning `ORM530` tells of when they are inside a text.
+
 `migration create --empty --name fill_titles` writes a file with the next number, to be written by hand. For a file that you
 made yourself, with the next number in its name, `goodb migration lock` adds the line.
 

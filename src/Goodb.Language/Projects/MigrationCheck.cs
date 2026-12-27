@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 
@@ -26,12 +27,16 @@ internal static class MigrationCheck
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var set = MigrationSet.Read(GivenFiles.ReadOnce(given, settings, x => x.Path, x => x.Text));
+        var files = GivenFiles.ReadOnce(given, settings, x => x.Path, x => x.Text);
+        var set = MigrationSet.Read(files);
 
         return
         [
             .. new[] { set.ConventionProblem(settings.Naming) }.OfType<DiagnosticInfo>(),
             .. set.Diagnostics,
+            .. files
+                .Where(x => MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path))
+                .SelectMany(x => LineEndWarnings.Of(x.Path, x.Text)),
             .. set.Replayable is { } replayable
                 ? ProblemsOfReplay(replayable, cancellationToken)
                 : [],

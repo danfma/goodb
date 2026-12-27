@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Replay;
@@ -50,6 +51,25 @@ internal static class MigrationChecks
             )
             .WithTrackingName(TrackingNames.LoadMigrationFiles)
             .Collect();
+
+        var warned = files
+            .Combine(config)
+            .SelectMany(
+                static (pair, _) =>
+                    GivenFiles.ReadOnce(pair.Left, pair.Right, x => x.Path, x => x.Text)
+            )
+            .Where(static x => MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path));
+
+        context.RegisterSourceOutput(
+            warned,
+            static (productionContext, file) =>
+            {
+                foreach (var warning in LineEndWarnings.Of(file.Path, file.Text))
+                {
+                    productionContext.ReportDiagnostic(warning.ToDiagnostic());
+                }
+            }
+        );
 
         var set = files
             .Combine(config)

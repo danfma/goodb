@@ -95,6 +95,7 @@ internal static class ProjectCheck
         [
             .. settings.Problems(),
             .. EntityDeclarations.Clashes(schemas, settings),
+            .. files.SelectMany(x => x.LineEnds),
             .. files.SelectMany(x => x.Units.Diagnostics),
             .. declared.SelectMany(x =>
             {
@@ -223,7 +224,10 @@ internal static class ProjectCheck
                             said
                         ),
                         UnitParser.Parse(x.Path, x.Text, module.Module, said)
-                    );
+                    )
+                    {
+                        LineEnds = [.. LineEndWarnings.Of(x.Path, x.Text)],
+                    };
                 }
             ),
         ];
@@ -269,5 +273,9 @@ internal static class ProjectCheck
         ];
     }
 
-    private sealed record ParsedFile(string Path, SchemaModel Schema, UnitParseResult Units);
+    private sealed record ParsedFile(string Path, SchemaModel Schema, UnitParseResult Units)
+    {
+        /// <summary>The warnings of the texts of the file that keep its carriage returns.</summary>
+        public required IReadOnlyList<DiagnosticInfo> LineEnds { get; init; }
+    }
 }

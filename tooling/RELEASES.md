@@ -22,6 +22,14 @@
 
 - `for:` is offered after `to:` in a policy, and its four values after it. The grammars are unchanged.
 
+### Language — a carriage return in a text (`ORM530`)
+
+- A text in a `.goql` or `.goml` file that has a carriage return written in it is a warning: Git may change it. Add
+  `*.goql text eol=lf` and `*.goml text eol=lf` to `.gitattributes`. A project that treats warnings as errors and has
+  `CRLF` checkouts has to do it.
+- `migration create` no longer proposes a change when the line ends of the schema and of the migrations differ. It reads
+  `CRLF` as `LF`, and writes `LF` in the texts of a migration.
+
 ### Language — `null` in a branch of `? :` (052)
 
 - `a.locked_until = keep ? until : null` is accepted where the conditional is the value assigned (`insert`, `set`,

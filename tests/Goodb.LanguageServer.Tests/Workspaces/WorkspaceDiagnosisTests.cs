@@ -37,6 +37,18 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         await Assert.That(Told()).IsEqualTo("units.goql@1=");
     }
 
+    // As the build does (ORM530).
+    [Test]
+    public async Task A_text_that_keeps_a_carriage_return_is_warned_of()
+    {
+        const string Text =
+            "module menu;\r\nentity Dish { id: Uuid @primary; name: String @default(\"a\r\nb\"); }\r\n";
+
+        NewDiagnosis().Run(Opened("/shop/dish.goql", Text), CancellationToken.None);
+
+        await Assert.That(Told()).Contains("dish.goql@1=ORM530");
+    }
+
     [Test]
     public async Task A_file_without_a_project_is_judged_alone()
     {

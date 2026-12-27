@@ -43,9 +43,33 @@ internal sealed record MigrationProposal(
         var written = request.Sources.Select(x => x.NamingConvention).Distinct().ToList();
 
         return ProjectConvention.Of(request.Sources) is { } convention
-            ? Of(files, request, convention)
+            ? Of(WithLineFeeds(files), WithLineFeeds(request), convention)
             : new MigrationProposal([Mismatch(ConventionProblem(written))], null);
     }
+
+    // Git may change the line ends of a text over several lines, in the schema or in a migration, and no one wrote that.
+    private static IReadOnlyList<MigrationDirectoryFile> WithLineFeeds(
+        IReadOnlyList<MigrationDirectoryFile> files
+    ) =>
+        [
+            .. files.Select(x =>
+                MigrationDirectoryFile.IsLock(x.Path)
+                    ? x
+                    : x with
+                    {
+                        Text = LineEnds.AsLineFeeds(x.Text),
+                    }
+            ),
+        ];
+
+    private static MigrationRequest WithLineFeeds(MigrationRequest request) =>
+        request with
+        {
+            Sources =
+            [
+                .. request.Sources.Select(x => x with { Text = LineEnds.AsLineFeeds(x.Text) }),
+            ],
+        };
 
     private static MigrationProposal Of(
         IReadOnlyList<MigrationDirectoryFile> files,

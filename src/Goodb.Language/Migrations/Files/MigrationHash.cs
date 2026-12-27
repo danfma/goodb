@@ -24,7 +24,7 @@ internal readonly record struct MigrationHash
         var withoutMark =
             content.Length > 0 && content[0] == '\uFEFF' ? content.Substring(1) : content;
 
-        var bytes = Encoding.UTF8.GetBytes(withoutMark.Replace("\r\n", "\n"));
+        var bytes = Encoding.UTF8.GetBytes(LineEnds.AsLineFeeds(withoutMark));
 
 #pragma warning disable CA1850 // netstandard2.0, where the generator compiles this too, has no HashData.
         using var sha256 = SHA256.Create();
