@@ -477,10 +477,14 @@ public sealed class CommandPolicyConformanceTests
 
         await Assert.That(await session.PurgeNotes().CountAsync()).IsEqualTo(1);
 
-        await Assert
+        var refused = await Assert
             .That(async () => await without.PurgeRemove(1))
-            .Throws<InvalidOperationException>()
-            .WithMessageContaining(Refusal);
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(refused!.Message).Contains(Refusal);
+
+        // SQLite has no roles, so no policy of one command would let the statement through: none is named.
+        await Assert.That(refused.Message).DoesNotContain("needs here");
     }
 
     private static async Task<string> NotesAsync(PurgeDatabase database) =>
