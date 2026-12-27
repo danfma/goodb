@@ -147,6 +147,11 @@ public sealed class MissingUserTypeTests
           on conflict (b.id) update { b.slot = slot b.seat = seat }
         }
 
+        mutation move_booking(id: Int, next: Int, spare: Slot?, seat: Seat?) {
+          with moved = (update Booking b where b.id == id set { b.spare = spare } returning b.id)
+          update Booking b where b.id == next set { b.seat = seat }
+        }
+
         mutation add_visitor(id: Int, person: TokenId?) {
           insert Visitor v { v.id = id v.person = person } returning v
         }
@@ -228,6 +233,8 @@ public sealed class MissingUserTypeTests
 
     [Test]
     [Arguments("query q(p: Email?) { from s in Sheet where s.email == p select s }")]
+    [Arguments("query q(p: Email?) { from s in Sheet select { same = s.email == p } }")]
+    [Arguments("query q(p: Visit?) { from s in Sheet select { later = s.visit > p } }")]
     [Arguments("query q(p: Handle?) { from s in Sheet where p != s.handle select s }")]
     [Arguments("query q(p: MemberId?) { from s in Sheet where s.member == p select s }")]
     [Arguments("query q(p: Visit?) { from s in Sheet where s.visit < p select s }")]

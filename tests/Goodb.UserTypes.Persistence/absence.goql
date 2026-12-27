@@ -209,4 +209,10 @@ mutation upsert_booking(
   on conflict (b.id) update { b.slot = slot b.seat = seat }
 }
 
+# Two statements: the parts of the keys are checked before the first of them runs.
+mutation move_booking(id: Int, next: Int, spare: Slot?, spare_seat: Seat?) {
+  with moved = (update Booking b where b.id == id set { b.spare = spare } returning b.id)
+  update Booking b where b.id == next set { b.spare_seat = spare_seat }
+}
+
 query bookings() { from b in Booking order by b.id select b }

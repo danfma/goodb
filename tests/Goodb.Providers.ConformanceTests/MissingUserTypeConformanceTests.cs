@@ -293,6 +293,36 @@ public sealed class MissingUserTypeConformanceTests
             .Throws<ArgumentException>();
     }
 
+    // The transaction of the caller goes on, so a statement that ran before the date was refused would be kept.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_keys_of_two_statements_are_checked_only_where_they_are_there(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedReferred(session);
+        await session.AddBooking(1, Member, Seen, Token, Due, null, null, null, null);
+        await session.AddBooking(2, Member, Seen, Token, Due, null, null, null, null);
+
+        await session.MoveBooking(1, 2, null, null);
+        await session.MoveBooking(1, 2, null, Front);
+        await using var transaction = await session.BeginTransactionAsync();
+        var unspecified = DateTime.SpecifyKind(Instant, DateTimeKind.Unspecified);
+        var refused = new SeatKey(Token, Deadline.From(unspecified), Ada);
+
+        await Assert
+            .That(async () => await session.MoveBooking(1, 2, Morning, refused))
+            .Throws<ArgumentException>();
+
+        var rows = await session.Bookings().ToListAsync();
+
+        await Assert.That(rows[0].SpareNumber).IsNull();
+        await Assert.That(rows[1].SpareSeatCode).IsEqualTo(Ada);
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
