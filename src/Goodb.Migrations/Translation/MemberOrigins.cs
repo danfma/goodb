@@ -20,13 +20,14 @@ internal sealed class MemberOrigins
 
     private readonly Dictionary<MemberKey, MemberDefault> _fills = [];
     private readonly List<(int Entity, string Name)> _removedByName = [];
-    private readonly List<(int Entity, string Name)> _removedChecks = [];
+    private readonly List<(int Entity, string Name, DatabaseName? Database)> _removedChecks = [];
     private readonly List<(int Entity, string Name)> _removedIndexes = [];
 
     public IReadOnlyList<(int Entity, string Name)> RemovedByName => _removedByName;
 
-    /// <summary>The checks that <c>remove @check</c> names.</summary>
-    public IReadOnlyList<(int Entity, string Name)> RemovedChecks => _removedChecks;
+    /// <summary>The checks that <c>remove @check</c> names, each in one database or in both (061).</summary>
+    public IReadOnlyList<(int Entity, string Name, DatabaseName? Database)> RemovedChecks =>
+        _removedChecks;
 
     public IReadOnlyList<(int Entity, string Name)> RemovedIndexes => _removedIndexes;
 
@@ -144,7 +145,7 @@ internal sealed class MemberOrigins
                 _removedByName.Add((entity, removal.Name));
                 break;
             case RemoveCheck removal:
-                _removedChecks.Add((entity, removal.Name));
+                _removedChecks.Add((entity, removal.Name, removal.Database));
                 break;
             case RemoveIndex removal:
                 _removedIndexes.Add((entity, removal.Name));

@@ -39,7 +39,8 @@ insert Product p { … } on conflict ignore
   place for NULL.
 - A reference stands for its columns, in the order of the key of its target; its `desc` applies to each of them.
 - A collection of values is a column, and may be a member of an index. A collection of entities has no column, and a
-  `JsonText` has no order in PostgreSQL: both are `ORM508`, as are a member named twice and a column that two members
+  `JsonText` has no order in PostgreSQL: both are `ORM508`, as are a collection with a table of its own (048), a member named
+  twice and a column that two members
   of the list both hold (a shared part of a composite reference).
 
 ### `where:`
@@ -83,7 +84,9 @@ A `@unique` with `where:`, in front of the entity or after a member, is a **part
 
 - no foreign key, `Map` key, `GetAsync` or shared part of a reference relies on it;
 - it takes no `desc`, because a `@unique` without `where:` takes none;
-- its name ends in `_key`, as that of the constraint would.
+- its name ends in `_key`, as that of the constraint would;
+- over a table with a policy that lacks what the policy compares, it is warned of as the constraint is (`ORM361`): a refused
+  insert tells that the value exists where the policy does not reach.
 
 `@primary` takes no `where:`.
 
@@ -170,6 +173,9 @@ alter entity Ticket {
 - A member that is dropped or kept takes the indexes that name it, in their members or in their condition. A kept entity
   keeps its indexes, whose names stay taken.
 - A table that moves to another database schema has its indexes dropped and created.
+- `create` says a name that an index of a kept table still has, as it says that of a constraint, and tells beside a `rename`
+  that it suggests which named indexes and checks the rename takes along.
+- A database that took the migrations in another order is refused (`ORM242`) when it would be left with other indexes.
 - A rebuild of a SQLite table keeps the indexes: those of the migrations that stay are made again, and so are those
   that a person made.
 - `baseline` records without running, as for everything else, and does not verify that the indexes are there: one that

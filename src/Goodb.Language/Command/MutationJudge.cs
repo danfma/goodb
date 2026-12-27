@@ -246,20 +246,16 @@ internal static class MutationJudge
             return true;
         }
 
-        var problems = new ConflictClauseValidator(
-            command,
-            conflict,
-            root,
-            entities,
-            convention
-        ).Problems();
-
+        var clause = new ConflictClauseValidator(command, conflict, root, entities, convention);
+        var problems = clause.Problems();
         diagnostics.AddRange(problems);
 
         var update = command with { Assignments = conflict.Assignments };
 
         // The values are checked only once the clause is accepted: its problems are reported first.
-        return problems.Count == 0 && ValidateValues(update, root, entities, diagnostics);
+        return problems.Count == 0
+            && !clause.NamesNothing()
+            && ValidateValues(update, root, entities, diagnostics);
     }
 
     // Each value on its own: the member it goes to, the parameter it comes from and their types.

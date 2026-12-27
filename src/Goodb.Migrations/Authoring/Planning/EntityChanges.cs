@@ -146,7 +146,8 @@ internal sealed class EntityChanges
         (member.IsReference || GoodbType.From(member.Type).HasLiteral)
         && !Target
             .ConstraintsOf(member.Name)
-            .Any(x => x.Role is ConstraintRole.Unique or ConstraintRole.PrimaryKey);
+            .Any(x => x.Role is ConstraintRole.Unique or ConstraintRole.PrimaryKey)
+        && !Target.Indexes.Any(x => x.IsUniqueOver(member.Name));
 
     private void Alter(MemberShape member, ConstraintChanges constraints)
     {
@@ -383,9 +384,40 @@ internal sealed class EntityChanges
                     {
                         $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
                         $"rename {x.Name} to {member.Name};",
-                    }.Concat(SqlComments())
+                    }
+                        .Concat(TakenAlong(x.Name))
+                        .Concat(SqlComments())
                 ),
         ];
+
+    // What is over the member and has a name of its own would be there twice: the rename takes it, and 'add' makes it.
+    private IReadOnlyList<string> TakenAlong(string member)
+    {
+        var constraints = Source
+            .Constraints.Where(x =>
+                x.Declaration is { SqlName: not null, Sql: null }
+                && x.Members.Contains(member)
+                && Target.Constraints.Any(y => y.Name == x.Name)
+            )
+            .Select(x => x.Name);
+
+        var indexes = Source
+            .Indexes.Where(x =>
+                x.Declaration is { SqlName: not null, Sql: null }
+                && x.Declaration.NamedMembers.Contains(member)
+                && Target.Indexes.Any(y => y.Name == x.Name)
+            )
+            .Select(x => x.Name);
+
+        var names = constraints.Concat(indexes).Select(x => $"\"{x}\"").Distinct().ToList();
+
+        return names.Count == 0
+            ? []
+            :
+            [
+                $"Leave out the `add` of {string.Join(", ", names)} too, which the rename takes along.",
+            ];
+    }
 
     // A column that changes its name is not followed into SQL, which is not read (061).
     private IReadOnlyList<string> SqlComments()
@@ -534,7 +566,7 @@ internal sealed class EntityChanges
 
             _changes.Add(
                 BlockPosition.Removal,
-                new ChangeLine($"remove @index(name: {GoodbqlText.Quoted(index.DatabaseName)});"),
+                new ChangeLine($"remove @index(name: {GoodbqlText.Quoted(NameOf(index))});"),
                 members.Any(_declared.Has)
             );
         }
@@ -558,6 +590,18 @@ internal sealed class EntityChanges
             );
         }
     }
+
+    // A derived name follows the table, which is renamed before the block.
+    private string NameOf(ComparedIndex index) =>
+        index.Declaration.SqlName is not null || Source.HasTableOf(Target)
+            ? index.DatabaseName
+            : IndexDefinitions.NameOf(
+                Source.Model,
+                index.Declaration,
+                Target.Table.Name,
+                Source.Targets,
+                _convention
+            ) ?? index.DatabaseName;
 
     // What the table held rows to already, under any name, and what is looser than it, cannot fail.
     private bool CanFail(ComparedConstraint constraint) =>

@@ -51,6 +51,15 @@ internal sealed class StructDeclaration(TokenStream tokens)
             );
         }
 
+        // '@index' and '@unique(where:)' after a member (063).
+        foreach (var index in members.Indexes)
+        {
+            Invalid(
+                index.Location,
+                $"'{index.Members[0].Name}' of '{name}' takes no index: only an entity declares those of its table"
+            );
+        }
+
         foreach (var collection in members.Collections)
         {
             Invalid(

@@ -56,7 +56,7 @@ internal static class IndexRules
                     index,
                     entity.Name,
                     members,
-                    NamingConvention.SnakeCase,
+                    convention,
                     diagnostics
                 );
             }
@@ -77,6 +77,17 @@ internal static class IndexRules
         foreach (var member in index.Members.Concat(index.Include))
         {
             var property = members.FirstOrDefault(x => x.Name == member.Name);
+
+            if (entity.Collections.Any(x => x.Name == member.Name))
+            {
+                yield return Unusable(
+                    entity,
+                    member,
+                    "it is a collection with a table of its own, and has no column in that of the entity"
+                );
+
+                continue;
+            }
 
             if (property is null)
             {

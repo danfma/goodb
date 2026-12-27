@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Parsing;
@@ -38,13 +39,39 @@ internal static class AdoptedIndexes
         return new ChangeLine($"add {DeclarationText.OfIndex(index)};", comments);
     }
 
-    // By what an index says, so that one that is declared twice is in one of the two only.
-    private static IReadOnlyList<IndexModel> Of(EntityPair pair, bool isStated) =>
+    private static IReadOnlyList<IndexModel> Of(EntityPair pair, bool isStated)
+    {
+        var stated = Stated(pair);
+
+        return
         [
             .. pair
-                .Target.Indexes.Where(x =>
-                    pair.Source.Indexes.Any(y => y.Says == x.Says) == isStated
-                )
+                .Target.Indexes.Where(x => stated.Contains(x) == isStated)
                 .Select(x => x.Declaration),
         ];
+    }
+
+    // Each index that the declaration before had is one of these: that of its name, or else one that says the same and
+    // may have another name.
+    private static HashSet<ComparedIndex> Stated(EntityPair pair)
+    {
+        var stated = pair
+            .Target.Indexes.Where(x => pair.Source.Indexes.Any(x.IsSameAs))
+            .ToHashSet();
+        var renamed = pair.Source.Indexes.Where(x => !pair.Target.Indexes.Any(x.IsSameAs));
+
+        foreach (var index in renamed)
+        {
+            var same = pair.Target.Indexes.FirstOrDefault(x =>
+                x.Says == index.Says && !stated.Contains(x)
+            );
+
+            if (same is not null)
+            {
+                stated.Add(same);
+            }
+        }
+
+        return stated;
+    }
 }

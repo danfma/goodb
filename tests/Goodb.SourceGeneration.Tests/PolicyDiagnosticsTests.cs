@@ -208,9 +208,28 @@ public sealed class PolicyDiagnosticsTests
     [Test]
     [Arguments("entity E { id: Uuid @primary; tenant_id: Uuid; email: String @unique; }")]
     [Arguments("@unique(email)\nentity E { id: Uuid @primary; tenant_id: Uuid; email: String; }")]
+    [Arguments(
+        "@unique(email, where: n > 0)\nentity E { id: Uuid @primary; tenant_id: Uuid; email: String; n: Int; }"
+    )]
+    [Arguments(
+        "entity E { id: Uuid @primary; tenant_id: Uuid; email: String @unique(where: n > 0); n: Int; }"
+    )]
     public async Task A_unique_value_across_tenants_reports_ORM361(string entity)
     {
         await Assert.That(Ids(Tenant + Policy + entity)).IsEquivalentTo(["ORM361"]);
+    }
+
+    [Test]
+    public async Task A_partial_unique_index_within_a_tenant_is_not_warned_of()
+    {
+        var ids = Ids(
+            Tenant
+                + Policy
+                + "@unique(tenant_id, email, where: n > 0) @index(email)\n"
+                + "entity E { id: Uuid @primary; tenant_id: Uuid; email: String; n: Int; }"
+        );
+
+        await Assert.That(ids).IsEmpty();
     }
 
     [Test]

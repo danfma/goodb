@@ -95,6 +95,14 @@ internal static class SchemaOutline
             yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}";
         }
 
+        foreach (var index in table.Declared.Indexes)
+        {
+            if (database.Written(table.Table, index) is { } written)
+            {
+                yield return $"index of {entity}: {written}";
+            }
+        }
+
         foreach (var policy in table.Declared.Policies)
         {
             if (database.Written(policy) is { } written)

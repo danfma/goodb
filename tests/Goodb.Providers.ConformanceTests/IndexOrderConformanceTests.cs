@@ -1,0 +1,123 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>Migrations of indexes (063) that a database takes in another order, or whose names meet on the way.</summary>
+public sealed class IndexOrderConformanceTests
+{
+    private const string Created =
+        "create module moved; create @unique(v, where: w > 1, name: \"ix\") "
+        + "entity Item { id: Int @primary; v: Int; w: Int; }";
+
+    private const string First =
+        "module moved; alter entity Item { remove @index(name: \"ix\"); add @unique(w, where: v > 0, name: \"ix\"); }";
+
+    private const string Second =
+        "module moved; alter entity Item { remove @index(name: \"ix\"); add @unique(v, where: w > 5, name: \"ix\"); }";
+
+    // The index that the database would be left with is not the one that the files end with.
+    [Test]
+    [Arguments(First, Second)]
+    [Arguments(Second, First)]
+    public async Task Another_order_that_leaves_another_index_is_refused_on_both(
+        string late,
+        string early
+    )
+    {
+        var applied = new[] { ("base", Created), ("early", early) };
+        var merged = new[] { ("base", Created), ("early", early), ("late", late) };
+        var rebased = new[] { ("base", Created), ("late", late), ("early", early) };
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(applied), SqliteDirectory(applied));
+
+        var (postgres, sqlite) = await databases.TryApplyAsync(
+            Directory(rebased),
+            SqliteDirectory(rebased)
+        );
+
+        await Assert.That(postgres.Refusal?.Code).IsEqualTo("ORM242");
+        await Assert.That(sqlite.Refusal?.Code).IsEqualTo("ORM242");
+
+        await databases.ApplyAsync(Directory(merged), SqliteDirectory(merged));
+    }
+
+    // SQLite has none of the index either way.
+    [Test]
+    public async Task Another_order_of_an_index_of_PostgreSQL_is_nothing_to_SQLite()
+    {
+        const string Plain =
+            "create module moved; create entity Item { id: Int @primary; v: Int; w: Int; }";
+
+        const string Added =
+            "module moved; alter entity Item { add @postgres::index(v, name: \"ix\"); }";
+
+        const string Replaced =
+            "module moved; alter entity Item { add @postgres::index(w, name: \"iy\"); }";
+
+        var applied = new[] { ("base", Plain), ("added", Added) };
+        var rebased = new[] { ("base", Plain), ("replaced", Replaced), ("added", Added) };
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(applied), SqliteDirectory(applied));
+        await databases.ApplyAsync(Directory(rebased), SqliteDirectory(rebased));
+    }
+
+    // One takes the name before the other gives it up, and the file is right as a whole.
+    [Test]
+    public async Task An_index_takes_the_name_of_one_that_a_later_statement_removes()
+    {
+        const string Two =
+            "create module moved; create @index(v, name: \"ix\") entity One { id: Int @primary; v: Int; } "
+            + "create entity Two { id: Int @primary; v: Int; }";
+
+        const string Swapped =
+            "module moved; alter entity Two { add @index(v, name: \"ix\"); } "
+            + "alter entity One { remove @index(name: \"ix\"); }";
+
+        await using var databases = await BothAsync.CreateAsync();
+
+        await databases.ApplyAsync(Directory(Two, Swapped), SqliteDirectory(Two, Swapped));
+    }
+
+    // The check of SQLite that has the same name was removed by no one (061): it follows the column that is renamed, and
+    // a table that has to be built again is refused.
+    [Test]
+    [Arguments("", "")]
+    [Arguments("alter other: Int @default(1); ", "ORM249")]
+    public async Task A_check_of_PostgreSQL_that_is_written_again_says_nothing_of_that_of_SQLite(
+        string also,
+        string refusal
+    )
+    {
+        const string Both =
+            "create module moved; create @postgres::check(\"code > 0\", language: \"sql\", name: \"x\") "
+            + "@sqlite::check(\"code > 0\", language: \"sql\", name: \"x\") "
+            + "entity Item { id: Int @primary; code: Int; other: Int; }";
+
+        var renamed =
+            $"module moved; alter entity Item {{ rename code to sku; add code: Int?; {also}"
+            + "remove @postgres::check(name: \"x\"); "
+            + "add @postgres::check(\"sku > 0\", language: \"sql\", name: \"x\"); }";
+
+        await using var databases = await BothAsync.CreateAsync();
+
+        var (postgres, sqlite) = await databases.TryApplyAsync(
+            Directory(Both, renamed),
+            SqliteDirectory(Both, renamed)
+        );
+
+        await Assert.That(postgres.Refusal?.Message ?? string.Empty).IsEqualTo(string.Empty);
+        await Assert.That(sqlite.Refusal?.Code ?? string.Empty).IsEqualTo(refusal);
+
+        if (refusal.Length == 0)
+        {
+            await databases.RefusesAsync(
+                "x",
+                "INSERT INTO ITEM (id, sku, code, other) VALUES (1, -1, 1, 1)"
+            );
+        }
+    }
+}

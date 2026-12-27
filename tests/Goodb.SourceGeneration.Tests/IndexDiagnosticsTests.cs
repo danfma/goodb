@@ -166,6 +166,50 @@ public sealed class IndexDiagnosticsTests
             .IsEquivalentTo(id is null ? [] : new[] { id });
     }
 
+    // The index is refused where it is declared, and the unit that names it says nothing more.
+    [Test]
+    [Arguments("@unique(b, where: s > 0)", "(e.b)", "ORM058")]
+    [Arguments("@unique(b, where: missing == 1)", "(e.b)", "ORM031")]
+    [Arguments("@unique(b, where: std::now() == std::now())", "(e.b)", "ORM509")]
+    [Arguments("@unique(b, where: s > 0)", "(e.b) where e.s == \"x\"", "ORM058")]
+    public async Task A_conflict_over_an_index_of_no_valid_condition_is_told_at_the_index(
+        string annotations,
+        string target,
+        string id
+    )
+    {
+        var unit =
+            "mutation put(id: Int, b: Int, s: String) "
+            + $"{{ insert E e {{ e.id = id e.b = b e.s = s }} on conflict {target} ignore }}";
+
+        var diagnostics = Diagnostics(annotations, unit);
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    // A collection with a table of its own (048) has no column in the table of its owner, and an item has no index.
+    [Test]
+    [Arguments(
+        "@index(names) entity X { id: Int @primary; names: Set<String>(table: \"x_names\"); }",
+        "ORM508"
+    )]
+    [Arguments(
+        "struct Place { street: String @index; } "
+            + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\"); }",
+        "ORM413"
+    )]
+    [Arguments(
+        "struct Place { street: String @unique(where: street != \"\"); } "
+            + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\"); }",
+        "ORM413"
+    )]
+    public async Task The_table_of_a_collection_takes_no_index(string declarations, string id)
+    {
+        var diagnostics = Diagnostics("", declarations);
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
     private static ImmutableArray<Diagnostic> Diagnostics(string annotations, string units) =>
         GeneratorTestHarness
             .CreateDriver(

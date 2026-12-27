@@ -188,4 +188,8 @@ internal sealed record ComparedIndex(
 )
 {
     public bool IsSameAs(ComparedIndex other) => Says == other.Says && Name == other.Name;
+
+    /// <summary>Whether two rows that the condition takes cannot have one value of that member.</summary>
+    public bool IsUniqueOver(string member) =>
+        Declaration.IsUnique && Declaration.Members is [var only] && only.Name == member;
 }

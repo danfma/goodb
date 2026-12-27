@@ -123,6 +123,17 @@ internal static class PolicyWarnings
                 entity
                     .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
                     .Select(x => (Members: (IReadOnlyList<string>)[.. x.Targets], x.Location))
+            )
+            // A partial unique index (063) refuses the value of another tenant as a constraint does.
+            .Concat(
+                entity
+                    .Indexes.Where(x => x.IsUnique)
+                    .Select(x =>
+                        (
+                            Members: (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)],
+                            x.Location
+                        )
+                    )
             );
 
         foreach (var (members, location) in declared)

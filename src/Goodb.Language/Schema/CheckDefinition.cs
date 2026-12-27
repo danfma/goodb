@@ -192,7 +192,7 @@ internal static class CheckDefinition
                 Report(
                     DiagnosticDescriptors.SeveralColumnsForOneValue,
                     segment.Location,
-                    $"'{segment.Text}' of '{entity}' is held by several columns, and a check takes one value"
+                    $"'{segment.Text}' of '{entity}' is held by several columns, and {Expression} takes one value"
                 );
 
                 return null;

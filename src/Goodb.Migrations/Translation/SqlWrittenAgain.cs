@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation;
@@ -10,35 +11,40 @@ namespace Goodb.Migrations.Translation;
 /// </summary>
 internal sealed class SqlWrittenAgain
 {
-    private readonly IReadOnlyList<string> _checks;
+    private readonly IReadOnlyList<(string Name, DatabaseName? Database)> _checks;
     private readonly IReadOnlyList<string> _indexes;
 
-    private SqlWrittenAgain(IReadOnlyList<string> checks, IReadOnlyList<string> indexes)
+    private SqlWrittenAgain(
+        IReadOnlyList<(string Name, DatabaseName? Database)> checks,
+        IReadOnlyList<string> indexes
+    )
     {
         _checks = checks;
         _indexes = indexes;
     }
 
-    public bool Holds(ConstraintDef check) => IsOneOf(check.Name, _checks, check.Condition);
+    // The other database may have a check of the same name, which stays.
+    public bool Holds(ConstraintDef check) =>
+        check.Condition is SqlCondition
+        && _checks.Any(x =>
+            (x.Database is null || x.Database == check.Database) && IsOneName(x.Name, check.Name)
+        );
 
-    public bool Holds(IndexDef index) => IsOneOf(index.Name, _indexes, index.Condition);
+    public bool Holds(IndexDef index) =>
+        index.Condition is SqlCondition && _indexes.Any(x => IsOneName(x, index.Name));
 
     public static SqlWrittenAgain Of(PhysicalTable table, MemberOrigins origins) =>
         new(
-            NamesOf(origins.RemovedByName.Concat(origins.RemovedChecks), table.Id),
-            NamesOf(origins.RemovedIndexes, table.Id)
+            [
+                .. origins
+                    .RemovedByName.Select(x => (x.Entity, x.Name, Database: (DatabaseName?)null))
+                    .Concat(origins.RemovedChecks)
+                    .Where(x => x.Entity == table.Id)
+                    .Select(x => (x.Name, x.Database)),
+            ],
+            [.. origins.RemovedIndexes.Where(x => x.Entity == table.Id).Select(x => x.Name)]
         );
 
-    private static bool IsOneOf(
-        string name,
-        IReadOnlyList<string> removed,
-        CheckCondition? condition
-    ) =>
-        condition is SqlCondition
-        && removed.Any(x => ConstraintNames.AsStored(x) == ConstraintNames.AsStored(name));
-
-    private static IReadOnlyList<string> NamesOf(
-        IEnumerable<(int Entity, string Name)> removed,
-        int entity
-    ) => [.. removed.Where(x => x.Entity == entity).Select(x => x.Name)];
+    private static bool IsOneName(string first, string second) =>
+        ConstraintNames.AsStored(first) == ConstraintNames.AsStored(second);
 }

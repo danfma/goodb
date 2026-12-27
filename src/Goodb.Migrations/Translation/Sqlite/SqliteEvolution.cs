@@ -3,6 +3,7 @@ using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -244,7 +245,9 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         {
             ChecksWrittenAgain =
             [
-                .. (was.Statement.TableConstraints ?? []).Where(again.Holds).Select(x => x.Name),
+                .. (was.Statement.TableConstraints ?? [])
+                    .Where(x => x.IsIn(DatabaseName.Sqlite) && again.Holds(x))
+                    .Select(x => x.Name),
             ],
         };
 

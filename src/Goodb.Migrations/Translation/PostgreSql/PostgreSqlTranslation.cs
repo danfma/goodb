@@ -28,6 +28,11 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
     public string Written(TableRef table, ConstraintDef constraint) =>
         PostgreSqlRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));
 
+    public string? Written(TableRef table, IndexDef index) =>
+        PostgreSqlRenderer.Instance.Render(
+            new CreateIndexStatement(table, index, IfNotExists: false)
+        );
+
     public string? Written(PolicyDef policy) => PostgreSqlRenderer.PolicyComment(policy);
 
     public string? SettingOf(string name) => name;
@@ -40,7 +45,7 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
         var relations = kept.Select(x => (x.Table.Schema, x.Table.Name))
             .Concat(
                 kept.SelectMany(x =>
-                    x.Constraints.Where(c => c.IsIndex()).Select(c => (x.Table.Schema, c.Name))
+                    IndexComparison.IndexNamesOf(x).Select(name => (x.Table.Schema, name))
                 )
             )
             .ToList();

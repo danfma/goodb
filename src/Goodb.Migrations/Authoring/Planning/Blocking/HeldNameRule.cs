@@ -25,25 +25,41 @@ internal static class HeldNameRule
 
         foreach (var entity in free)
         {
-            foreach (var constraint in entity.Constraints.Where(IsIndex))
+            foreach (var (name, members) in WantedNames(entity))
             {
                 var holder = held.FirstOrDefault(x =>
                     MemberDeclarations.IsSameName(x.Schema, entity.Table.Schema!)
-                    && MemberDeclarations.IsSameName(x.Name, constraint.DatabaseName)
-                    && !(x.Entity == entity.QualifiedName && constraint.Members.Contains(x.Member))
+                    && MemberDeclarations.IsSameName(x.Name, name)
+                    && !(x.Entity == entity.QualifiedName && members.Contains(x.Member))
                 );
 
                 if (holder is not null)
                 {
                     blockage.Block(
                         entity.QualifiedName,
-                        $"\"{constraint.DatabaseName}\" is the name of a constraint that `{holder.Entity}` keeps: "
+                        $"\"{name}\" is the name of {WordOf(holder.Kind)} that `{holder.Entity}` keeps: "
                             + "give the one of the schema another with `name:`."
                     );
                 }
             }
         }
     }
+
+    // Those that the entity takes in its database schema, each with the members that it is over.
+    private static IEnumerable<(string Name, IReadOnlyList<string?> Members)> WantedNames(
+        EntityShape entity
+    ) =>
+        entity
+            .Constraints.Where(IsIndex)
+            .Select(x => (x.DatabaseName, (IReadOnlyList<string?>)[.. x.Members]))
+            .Concat(
+                entity.Indexes.Select(x =>
+                    (x.DatabaseName, (IReadOnlyList<string?>)[.. x.Declaration.NamedMembers])
+                )
+            );
+
+    private static string WordOf(HeldKind kind) =>
+        kind == HeldKind.Index ? "an index" : "a constraint";
 
     // The names that stay: those of kept tables, and of each 'unique' that a column keeps or is about to.
     private static IEnumerable<HeldName> HeldNames(
@@ -71,7 +87,18 @@ internal static class HeldNameRule
                         Member: null,
                         x.DatabaseName
                     ))
+                    .Concat(IndexesOf(entity))
             );
+
+    // Those of a table that stays as it is: a member that is kept alone takes the indexes over it away (063).
+    private static IEnumerable<HeldName> IndexesOf(EntityShape entity) =>
+        entity.Indexes.Select(x => new HeldName(
+            entity.Table.Schema!,
+            entity.QualifiedName,
+            Member: null,
+            x.DatabaseName,
+            HeldKind.Index
+        ));
 
     // A column that comes back in this migration gives its name up.
     private static IEnumerable<HeldName> OfKeptColumns(
@@ -132,6 +159,7 @@ internal static class HeldNameRule
                             x.DatabaseName
                         ))
                     )
+                    .Concat(IndexesOf(pair.Source))
             );
 
     private static bool ComesBack(SchemaMatch match, Blockage blockage, KeptColumn column) =>

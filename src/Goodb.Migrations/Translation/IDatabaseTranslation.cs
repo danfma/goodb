@@ -28,6 +28,9 @@ internal interface IDatabaseTranslation
     /// <summary>A constraint as the database is told it, with its name, its columns and what it says.</summary>
     string Written(TableRef table, ConstraintDef constraint);
 
+    /// <summary>What the database is told of an index (063); null for one that has none of it.</summary>
+    string? Written(TableRef table, IndexDef index);
+
     /// <summary>What the database is told of a policy (041); null for one that holds none.</summary>
     string? Written(PolicyDef policy);
 

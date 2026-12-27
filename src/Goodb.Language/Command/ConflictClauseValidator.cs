@@ -43,12 +43,19 @@ internal sealed class ConflictClauseValidator(
         }
     }
 
-    private IReadOnlyList<DiagnosticInfo> Target() =>
-        !conflict.IsForAnyKey
-        && ConflictTarget.Of(command.Name, conflict, root, entities, convention)
-            is ConflictTarget.Refused refused
-            ? refused.Problems
-            : [];
+    /// <summary>
+    /// Whether the target names nothing, which <see cref="Problems"/> leaves unsaid when it is the declaration of the
+    /// index that is wrong.
+    /// </summary>
+    public bool NamesNothing() => Refusal() is not null;
+
+    private IReadOnlyList<DiagnosticInfo> Target() => Refusal()?.Problems ?? [];
+
+    private ConflictTarget.Refused? Refusal() =>
+        conflict.IsForAnyKey
+            ? null
+            : ConflictTarget.Of(command.Name, conflict, root, entities, convention)
+                as ConflictTarget.Refused;
 
     // The next position of an owner is one that none of its elements has.
     private IEnumerable<DiagnosticInfo> PositionLeftOut()

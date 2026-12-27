@@ -91,7 +91,11 @@ internal abstract record ConflictTarget
             convention
         );
 
-        var conditions = partial.DistinctConditions(indexes);
+        // An index whose condition is refused where it is declared names nothing, and nothing more is said of it.
+        if (partial.DistinctConditions(indexes) is not { } conditions)
+        {
+            return new Refused([]);
+        }
 
         return conflict.Condition is null
             ? TheOnlyOne(mutation, conflict, key, entity.Name, conditions)
@@ -176,7 +180,7 @@ internal abstract record ConflictTarget
     public sealed record PartialIndex(CheckCondition Condition) : ConflictTarget;
 
     /// <summary>A target that names nothing.</summary>
-    /// <param name="Problems">What says why.</param>
+    /// <param name="Problems">What says why; none when that is said where the index is declared.</param>
     public sealed record Refused(IReadOnlyList<DiagnosticInfo> Problems) : ConflictTarget;
 
     /// <summary>The partial unique indexes of an entity, as a target finds the condition of one.</summary>
@@ -186,19 +190,17 @@ internal abstract record ConflictTarget
         NamingConvention convention
     )
     {
-        // Declarations that say the same are one index, so what counts is each condition once.
-        public IReadOnlyList<CheckCondition> DistinctConditions(IEnumerable<IndexModel> indexes) =>
-            [
-                .. indexes
-                    .Select(x =>
-                        ConditionOf(x, [])
-                        ?? throw new System.InvalidOperationException(
-                            $"An index of '{entity.Name}' reached a unit without a valid condition."
-                        )
-                    )
-                    .GroupBy(Written)
-                    .Select(x => x.First()),
-            ];
+        // Declarations that say the same are one index, so what counts is each condition once. Null when one of them is
+        // of no valid condition.
+        public IReadOnlyList<CheckCondition>? DistinctConditions(IEnumerable<IndexModel> indexes)
+        {
+            var conditions = indexes.Select(x => ConditionOf(x, [])).ToList();
+            var valid = conditions.OfType<CheckCondition>().ToList();
+
+            return valid.Count < conditions.Count
+                ? null
+                : [.. valid.GroupBy(Written).Select(x => x.First())];
+        }
 
         // 'where' is GoodbQL, which names no condition that is written in SQL.
         public ConflictTarget PickedByWhere(
