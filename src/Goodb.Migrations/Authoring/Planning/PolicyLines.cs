@@ -69,7 +69,10 @@ internal sealed class PolicyLines
                 yield return new ChangeLine(
                     string.Empty,
                     [
-                        "This policy gives its roles more rows than they see now; decide, then write:",
+                        policy.Command is { } command
+                            ? $"This policy lets its roles {PolicyCommandWords.WordOf(command)} rows that they may "
+                                + "not now; decide, then write:"
+                            : "This policy gives its roles more rows than they see now; decide, then write:",
                         line,
                     ]
                 );
@@ -93,5 +96,6 @@ internal sealed class PolicyLines
         one.Database == other.Database
         && one.SqlName == other.SqlName
         && one.Roles == other.Roles
+        && one.Command == other.Command
         && one.Condition.IsSameAs(other.Condition);
 }

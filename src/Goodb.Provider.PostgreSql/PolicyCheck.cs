@@ -41,9 +41,15 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
     {
         foreach (var policy in declared)
         {
-            foreach (
-                var text in new[] { policy.Name, policy.Comment, TextList.OfInner(policy.Roles) }
-            )
+            var texts = new[]
+            {
+                policy.Name,
+                policy.Comment,
+                TextList.OfInner(policy.Roles),
+                PolicyCatalog.CommandOf(policy.Commands),
+            };
+
+            foreach (var text in texts)
             {
                 command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = text });
             }
@@ -104,8 +110,8 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
         {
             throw new InvalidOperationException(
                 $"The policy {reader.GetString(6)} of {table.Table} is not the one of this schema: it is missing, "
-                    + "or is not permissive, for every command, with the comment of Goodb and for exactly the roles "
-                    + "of its 'to:'. A table that exists is not changed by applying the schema: migrate it, or drop "
+                    + "or is not permissive, for the command of its 'for:' (every command without one), with the comment "
+                    + "of Goodb and for exactly the roles of its 'to:'. A table that exists is not changed by applying the schema: migrate it, or drop "
                     + "the policy and create it again."
             );
         }
@@ -116,7 +122,7 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
                 $"The table {table.Table} of '{table.Entity}' has other permissive policies that apply to the role "
                     + $"'{role}' ({reader.GetString(4)}). PostgreSQL joins them with OR, which would widen the policy "
                     + $"\"{table.Policy}\". Drop them, make them restrictive, or declare the policy of the role with "
-                    + $"'@postgres::policy(…, to: \"{role}\", name: \"…\")'."
+                    + $"'@postgres::policy(…, to: \"{role}\", name: \"…\")', with 'for:' where it is for one command."
             );
         }
 
@@ -140,6 +146,7 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
         var names = ArrayOf(rolePolicies, first: 4);
         var comments = ArrayOf(rolePolicies, first: 5);
         var roles = ArrayOf(rolePolicies, first: 6);
+        var commands = ArrayOf(rolePolicies, first: 7);
 
         return $"""
         SELECT current_user::text,
@@ -152,13 +159,15 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
                    AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
                                 WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'MEMBER') END)),
                EXISTS (SELECT 1 FROM pg_policy p
-                 WHERE p.polrelid = c.oid AND p.polname = $2 AND {PolicyCatalog.IsWritten("$3")}
+                 WHERE p.polrelid = c.oid AND p.polname = $2 AND {PolicyCatalog.IsWritten("$3", PolicyCatalog.EveryCommand)}
                    AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
                                 WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'USAGE') END)),
-               (SELECT string_agg(d.name, ', ') FROM unnest({names}, {comments}, {roles}) AS d(name, comment, roles)
+               (SELECT string_agg(d.name, ', ')
+                  FROM unnest({names}, {comments}, {roles}, {commands}) AS d(name, comment, roles, command)
                  WHERE NOT EXISTS (SELECT 1 FROM pg_policy p
                     WHERE p.polrelid = c.oid AND p.polname = d.name::name AND {PolicyCatalog.IsWritten(
-            "d.comment"
+            "d.comment",
+            "d.command"
         )}
                       AND {PolicyCatalog.IsFor("d.roles")}))
           FROM pg_class c
@@ -166,7 +175,7 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
         """;
     }
 
-    // Three parameters for each policy of roles, in the order in which they are added.
+    // Four parameters for each policy of roles, in the order in which they are added.
     private static string ArrayOf(int rolePolicies, int first) =>
-        $"ARRAY[{string.Join(", ", Enumerable.Range(0, rolePolicies).Select(x => $"${(3 * x) + first}"))}]::text[]";
+        $"ARRAY[{string.Join(", ", Enumerable.Range(0, rolePolicies).Select(x => $"${(4 * x) + first}"))}]::text[]";
 }

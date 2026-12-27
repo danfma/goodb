@@ -56,6 +56,9 @@ internal static class AnnotationCatalog
     /// <summary>The argument of a policy that names the roles it is for (065).</summary>
     public const string Roles = "to";
 
+    /// <summary>The argument of a policy that names the one command it is for (069).</summary>
+    public const string Command = "for";
+
     private static readonly AnnotationDefinition[] All =
     [
         new("primary", ConstraintKind.Primary),

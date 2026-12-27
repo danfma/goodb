@@ -64,6 +64,9 @@ internal sealed record ExpectedAnnotation(
     string? Database
 ) : Expectation;
 
+/// <summary>What <c>for:</c> of a policy takes (069).</summary>
+internal sealed record ExpectedPolicyCommand : Expectation;
+
 /// <summary>A member of an entity named by what is written about it: an argument of an annotation or an option.</summary>
 /// <param name="Entity">The entity, as it is written.</param>
 internal sealed record ExpectedMemberName(string Entity) : Expectation

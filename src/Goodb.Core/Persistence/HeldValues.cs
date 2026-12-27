@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
+using Goodb.Policies;
 
 namespace Goodb.Core.Persistence;
 
@@ -107,23 +108,44 @@ internal sealed class HeldValues
         );
 
     /// <summary>
-    /// Refuses the tables whose policy the session cannot hold, before anything is sent. Returns those that a role of
-    /// its own may reach without the values, which the database has to judge (065).
+    /// Refuses the tables whose policy the session cannot hold, before anything is sent: those that no role may reach
+    /// without the values. Which commands run is not known here; each statement is admitted again with its own.
     /// </summary>
-    public IReadOnlyList<TableLeftToRole> Admit(
-        IReadOnlyList<PolicedTable> tables,
-        bool holdsPolicies
-    )
+    public void Require(IReadOnlyList<PolicedTable> tables, bool holdsPolicies)
     {
         ArgumentNullException.ThrowIfNull(tables);
 
-        return tables.Count == 0
-            ? []
-            : [.. tables.Select(x => LeftToRoleOf(x, holdsPolicies)).OfType<TableLeftToRole>()];
+        foreach (var table in tables)
+        {
+            RefuseWhereNothingIsolates(table, holdsPolicies);
+
+            if (IsHeld(table))
+            {
+                continue;
+            }
+
+            if (!holdsPolicies || table.RolePolicies.All(x => x.ReadsValues))
+            {
+                throw new InvalidOperationException(RefusalOf(table, PolicyCommands.All));
+            }
+        }
     }
 
-    // Null for a table whose values the session holds.
-    private TableLeftToRole? LeftToRoleOf(PolicedTable table, bool holdsPolicies)
+    /// <summary>
+    /// Refuses the statement where the session cannot hold the policies of its tables, before it is sent. Returns what
+    /// a role of its own may run without the values, which the database has to judge (065).
+    /// </summary>
+    public IReadOnlyList<TableLeftToRole> Admit(PreparedStatement statement, bool holdsPolicies) =>
+        statement.PolicedTables.Count == 0
+            ? []
+            :
+            [
+                .. statement.PolicedTables.SelectMany(x =>
+                    LeftToRoleOf(x, statement.CommandsOn(x), holdsPolicies)
+                ),
+            ];
+
+    private static void RefuseWhereNothingIsolates(PolicedTable table, bool holdsPolicies)
     {
         if (table.HoldsEverywhere && !holdsPolicies)
         {
@@ -132,20 +154,43 @@ internal sealed class HeldValues
                     + "to run it here without the isolation."
             );
         }
+    }
 
-        if (_records.Any(x => x.GetType() == table.Values))
+    private bool IsHeld(PolicedTable table) => _records.Any(x => x.GetType() == table.Values);
+
+    // Nothing for a table whose values the session holds.
+    private IEnumerable<TableLeftToRole> LeftToRoleOf(
+        PolicedTable table,
+        PolicyCommands commands,
+        bool holdsPolicies
+    )
+    {
+        RefuseWhereNothingIsolates(table, holdsPolicies);
+
+        if (IsHeld(table))
         {
-            return null;
+            return [];
         }
 
-        var refusal =
-            $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}: "
-            + HowToGive(table.Values);
-
-        return holdsPolicies && table.RolesWithoutValues.Any()
-            ? new TableLeftToRole(table, refusal)
-            : throw new InvalidOperationException(refusal);
+        return [.. table.AskedFor(commands).Select(x => LeftToRoleFor(table, x, holdsPolicies))];
     }
+
+    // Without roles no command of its own would let the session through, so none is named.
+    private TableLeftToRole LeftToRoleFor(
+        PolicedTable table,
+        PolicyCommands command,
+        bool holdsPolicies
+    ) =>
+        RoleAdmission.LeftToRole(
+            table,
+            command,
+            RefusalOf(table, holdsPolicies ? command : PolicyCommands.All),
+            holdsPolicies
+        );
+
+    private string RefusalOf(PolicedTable table, PolicyCommands command) =>
+        $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}"
+        + $"{RoleAdmission.Needing(command)}: {HowToGive(table.Values)}";
 
     private string HowToGive(Type values)
     {

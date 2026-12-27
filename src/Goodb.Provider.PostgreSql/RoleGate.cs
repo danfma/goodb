@@ -41,12 +41,15 @@ internal sealed class RoleGate(IReadOnlyList<TableLeftToRole> tables, bool isInC
             "SELECT " + string.Join(", ", tables.Select((_, i) => QuestionOf(i)))
         );
 
-        foreach (var (table, _) in tables)
+        foreach (var left in tables)
         {
-            command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Table });
+            command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = left.Table.Table });
 
             command.Parameters.Add(
-                new NpgsqlParameter<string> { TypedValue = TextList.Of(table.RolesWithoutValues) }
+                new NpgsqlParameter<string>
+                {
+                    TypedValue = TextList.Of(left.Table.RolesWithoutValues(left.Command)),
+                }
             );
         }
 

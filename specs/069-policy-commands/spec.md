@@ -64,7 +64,7 @@ the table. Goodb asks it of every `update` and `delete`, also of one whose condi
 filters are all left out. That refuses a little more than PostgreSQL would, and never less.
 
 A statement that was made by hand, as a `PreparedStatement` with `PolicedTables` alone, does not say its commands, and
-needs all four.
+needs all four. So does one that names a table with no command.
 
 ## What a session needs
 
@@ -73,8 +73,11 @@ statement runs on the table**, a policy of a role that the current role has the 
 for all) and reads no session value. The policies may be of several roles.
 
 The question travels in the batch of the statement, as in 065, one for each table and command. The message names the
-command. A command that no `to:` policy of the table allows without values is refused by the session before anything is
-sent. A refusal by the database leaves a transaction of the application usable, as in 065.
+command. A command that no `to:` policy of the table allows without values is refused by the session before the statement is
+sent. Statements that go in one batch (053) are asked about together, each command on each table once and in front of the
+first of them, so that none has run when one is refused. In a unit whose statements need values of one another the earlier
+ones have run, and the transaction of the unit takes them back. A refusal by the database leaves a transaction of the
+application usable, as in 065.
 
 A table whose `to:` policies are all for every command is asked about as before: one question, and the same message.
 

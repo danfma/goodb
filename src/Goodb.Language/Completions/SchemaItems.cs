@@ -46,6 +46,15 @@ internal static class SchemaItems
         }
     }
 
+    public static IEnumerable<Completion> PolicyCommands() =>
+        PolicyCommandWords.All.Select(x => new Completion(
+            PolicyCommandWords.WordOf(x),
+            CompletionKind.Option
+        )
+        {
+            Written = $"\"{PolicyCommandWords.WordOf(x)}\"",
+        });
+
     // How it may be written: after 'database::' only by those that are written for that database, and otherwise both
     // ways by those that take a database without requiring it.
     private static IEnumerable<string> NamesOf(AnnotationDefinition definition, string? database)

@@ -328,6 +328,40 @@ public sealed class CompletionTenantAndValuesTests
         await Assert.That(inCheck).IsEmpty();
     }
 
+    // Feature 069.
+    [Test]
+    public async Task The_command_of_a_policy_is_offered_once_it_has_a_role()
+    {
+        const string entity = "entity Product { id: Int @primary; tenant: Uuid; }";
+
+        var of = Asked.Labels(Tenant + "@postgres::policy(true, to: \"janitor\", |)\n" + entity);
+        var general = Asked.Labels(Tenant + "@postgres::policy(true, |)\n" + entity);
+
+        var written = Asked.Labels(
+            Tenant + "@postgres::policy(true, to: \"janitor\", for: \"select\", |)\n" + entity
+        );
+
+        await Assert.That(of).IsEquivalentTo(["for", "name"]);
+        await Assert.That(general).Contains("to").And.DoesNotContain("for");
+        await Assert.That(written).IsEquivalentTo(["name"]);
+    }
+
+    [Test]
+    [Arguments("for: |")]
+    [Arguments("for: sel|")]
+    public async Task The_four_commands_are_offered_after_for(string argument)
+    {
+        var list = Asked.At(
+            Tenant
+                + $"@postgres::policy(true, to: \"janitor\", {argument})\n"
+                + "entity Product { id: Int @primary; tenant: Uuid; }"
+        );
+
+        await Assert
+            .That(list.Items.Select(x => x.Text))
+            .IsEquivalentTo(["\"delete\"", "\"insert\"", "\"select\"", "\"update\""]);
+    }
+
     [Test]
     public async Task A_query_in_the_shape_of_an_item_is_offered_the_members_of_its_own_rows()
     {

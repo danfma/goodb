@@ -10,4 +10,8 @@ public sealed record RolePolicy(
     IReadOnlyList<string> Roles,
     string Comment,
     bool ReadsValues
-);
+)
+{
+    /// <summary>The commands it is for: every one, or the one of its <c>for:</c> (069).</summary>
+    public PolicyCommands Commands { get; init; } = PolicyCommands.All;
+}

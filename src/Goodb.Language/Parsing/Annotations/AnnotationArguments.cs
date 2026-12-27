@@ -14,7 +14,12 @@ internal static class AnnotationArguments
     // Made once: a build asks for them too.
     private static readonly string[] NameOnly = [Name];
     private static readonly string[] OfCheck = [Name, CheckLanguage.Argument];
-    private static readonly string[] OfPolicy = [Name, AnnotationCatalog.Roles];
+    private static readonly string[] OfPolicy =
+    [
+        Name,
+        AnnotationCatalog.Roles,
+        AnnotationCatalog.Command,
+    ];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
 
@@ -75,9 +80,10 @@ internal static class AnnotationArguments
                 return $"'{argument.Name}:' is written twice";
             }
 
-            // What 'language:' takes is judged where the condition is read, and a role by the rules of policies (ORM520).
+            // What 'language:' takes is judged where the condition is read, and 'to:' and 'for:' by the rules of
+            // policies (ORM520, ORM535).
             if (
-                IsRolesOfPolicy(definition, argument.Name)
+                IsJudgedByPolicies(definition, argument.Name)
                 || IsLanguageOfCheck(definition, argument.Name)
             )
             {
@@ -97,8 +103,9 @@ internal static class AnnotationArguments
         return null;
     }
 
-    private static bool IsRolesOfPolicy(AnnotationDefinition definition, string argument) =>
-        definition.Name == AnnotationCatalog.Policy && argument == AnnotationCatalog.Roles;
+    private static bool IsJudgedByPolicies(AnnotationDefinition definition, string argument) =>
+        definition.Name == AnnotationCatalog.Policy
+        && argument is AnnotationCatalog.Roles or AnnotationCatalog.Command;
 
     private static bool IsLanguageOfCheck(AnnotationDefinition definition, string argument) =>
         definition.Constraint == ConstraintKind.Check && argument == CheckLanguage.Argument;

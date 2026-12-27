@@ -51,11 +51,15 @@ internal static class DeclarationText
                 $", to: ({string.Join(", ", policy.Roles.Select(x => GoodbqlText.Quoted(x.Value)))})",
         };
 
+        var command = policy.Command is { } one
+            ? $", for: {GoodbqlText.Quoted(PolicyCommandWords.WordOf(one))}"
+            : string.Empty;
+
         var name = policy.SqlName is null
             ? string.Empty
             : $", name: {GoodbqlText.Quoted(policy.SqlName)}";
 
-        return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{name})";
+        return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{command}{name})";
     }
 
     /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>

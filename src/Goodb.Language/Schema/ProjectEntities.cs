@@ -104,7 +104,8 @@ internal sealed class ProjectEntities
                     _policed.Add(
                         new PolicedEntity(
                             PostgreSqlRenderer.Instance.QualifyTable(table),
-                            $"global::{@namespace}.{entity.Name}Binding"
+                            $"global::{@namespace}.{entity.Name}Binding",
+                            entity.Policies.Any(x => x.Command is not null)
                         )
                     );
                 }

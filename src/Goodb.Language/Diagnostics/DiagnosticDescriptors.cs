@@ -1471,6 +1471,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Invalid command of a policy (069).</summary>
+    public static readonly DiagnosticDescriptor InvalidPolicyCommand = new(
+        id: "ORM535",
+        title: "Invalid command of a policy",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration could not be parsed (031).</summary>
     public static readonly DiagnosticDescriptor MigrationSyntaxError = new(
         id: "ORM230",

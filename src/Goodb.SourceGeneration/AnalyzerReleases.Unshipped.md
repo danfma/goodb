@@ -223,5 +223,6 @@ ORM435  | GoodbQL | Error    | Extending that leads back to itself
 ORM436  | GoodbQL | Error    | External table that differs from its declaration
 ORM525  | GoodbQL | Error    | Argument of a default that is no literal
 ORM526  | GoodbQL | Error    | Conflict over a key that a function fills
+ORM535  | GoodbQL | Error    | Invalid command of a policy
 ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity

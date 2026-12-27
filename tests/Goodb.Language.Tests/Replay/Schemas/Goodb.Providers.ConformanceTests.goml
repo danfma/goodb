@@ -1278,6 +1278,24 @@ create @postgres::policy(tenant == session::tenant_id)
 @postgres::policy(true, to: "outbox_dispatcher")
 entity Job { id: Int @primary; tenant: Tenant; }
 
+create module purge;
+create session tenant_id: Uuid;
+create session audit_tenant: Uuid;
+create @postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "purge_select", for: "select")
+@unique(tenant_id, id)
+entity Folder { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); title: String; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "purge_select", for: "select")
+@postgres::policy(true, to: "purge_insert", for: "insert")
+@postgres::policy(true, to: "purge_update", for: "update")
+@postgres::policy(true, to: "purge_delete", for: "delete")
+@postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read")
+@postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete")
+@postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select")
+entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); folder: Folder(tenant_id: tenant_id); body: String; }
+create entity Log { id: Int @primary; }
+
 create module completed_keys;
 create @primary(buffet, id) entity Venue {
   buffet: Uuid;

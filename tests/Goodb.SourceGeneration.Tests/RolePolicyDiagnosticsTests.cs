@@ -117,4 +117,66 @@ public sealed class RolePolicyDiagnosticsTests
 
         await Assert.That(ids).Contains("ORM361");
     }
+
+    [Test]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"select\")")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"insert\")")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"update\")")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"delete\")")]
+    [Arguments(
+        "@postgres::policy(true, to: \"relay\", for: \"select\") @postgres::policy(true, to: \"relay\", for: \"delete\")"
+    )]
+    [Arguments(
+        "@postgres::policy(true, to: \"relay\") @postgres::policy(true, to: \"relay\", for: \"delete\")"
+    )]
+    public async Task A_policy_of_a_role_for_one_command_is_accepted(string annotations)
+    {
+        await Assert.That(Ids(Tenant + General + annotations + Student)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"SELECT\")")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"all\")")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: \"\")")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: select)")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: (\"select\", \"delete\"))")]
+    [Arguments("@postgres::policy(true, to: \"relay\", for: (\"select\"))")]
+    public async Task What_is_not_one_of_the_four_commands_reports_ORM535(string annotation)
+    {
+        await Assert.That(Ids(Tenant + General + annotation + Student)).IsEquivalentTo(["ORM535"]);
+    }
+
+    [Test]
+    [Arguments("@postgres::policy(tenant_id == session::tenant_id, for: \"select\")")]
+    [Arguments("@policy(tenant_id == session::tenant_id, for: \"delete\")")]
+    public async Task A_command_without_a_role_reports_ORM535(string annotation)
+    {
+        await Assert.That(Ids(Tenant + annotation + Student)).IsEquivalentTo(["ORM535"]);
+    }
+
+    [Test]
+    public async Task A_policy_of_one_command_alone_reports_ORM521()
+    {
+        await Assert
+            .That(
+                Ids(Tenant + "@postgres::policy(true, to: \"relay\", for: \"select\")\n" + Student)
+            )
+            .IsEquivalentTo(["ORM521"]);
+    }
+
+    [Test]
+    [Arguments(
+        "@postgres::policy(true, to: \"relay\", for: \"select\") @postgres::policy(kind == 1, to: \"relay\", for: \"select\")"
+    )]
+    [Arguments(
+        "@postgres::policy(true, to: \"relay\", for: \"select\", name: \"x\") @postgres::policy(true, to: \"relay\", for: \"delete\", name: \"x\")"
+    )]
+    // The name that 'for:' gives, written out on another policy.
+    [Arguments(
+        "@postgres::policy(true, to: \"relay\", for: \"select\") @postgres::policy(true, to: \"audit\", name: \"student_relay_select_policy\")"
+    )]
+    public async Task Two_policies_of_one_name_and_a_command_report_ORM522(string annotations)
+    {
+        await Assert.That(Ids(Tenant + General + annotations + Student)).IsEquivalentTo(["ORM522"]);
+    }
 }

@@ -32,6 +32,10 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 (PostgreSQL joins them with `OR`) and lets a role without session values through; the role is asked for in the batch of
 each statement (`RoleGate`), so it costs no round trip and follows `SET ROLE`. The role has to exist (`ORM523`).
 
+**Feature 069 – Commands of Policies** (`specs/069-policy-commands/spec.md`): `for:` gives a `to:` policy one command. A
+statement says the commands it runs on such a table (`StatementCommands`, `PreparedStatement.PolicedCommands`), and a
+session without values is asked about each; a new kind of statement has to be added there.
+
 **Feature 066 – Lengths And Defaults** (`specs/066-lengths-and-defaults/spec.md`): `@length(min, max)` is one constraint.
 `@default(f())` calls a declared function with literals (`DefaultCall` judges it, `ModuleFunctions` gives each file those of
 its module): the statement calls it and the column has it (`ColumnDef.CallDefault`), and migrations declare it with

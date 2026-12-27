@@ -69,4 +69,39 @@ public class CreateRolePolicyTests
             .That(Lines(text))
             .Contains("// add @postgres::policy(rank > 1, to: (\"audit\", \"relay\"));");
     }
+
+    // Feature 069: 'for:' is written, and tells one policy of a role from another.
+    [Test]
+    [Arguments("select")]
+    [Arguments("insert")]
+    [Arguments("update")]
+    [Arguments("delete")]
+    public async Task A_policy_of_one_command_is_written_with_its_command(string command)
+    {
+        var policy = $"@postgres::policy(true, to: \"janitor\", for: \"{command}\")";
+
+        var first = First($"{General} {policy}");
+        var added = Schemas.Created([First(General)], Schema($"{General} {policy}"));
+
+        await Assert.That(first).Contains(policy);
+        await Assert
+            .That(Schemas.Created([first], Schema($"{General} {policy}")))
+            .DoesNotContain("policy");
+        await Assert.That(Lines(added)).Contains($"// add {policy};");
+        await Assert.That(added).Contains($"lets its roles {command} rows");
+    }
+
+    [Test]
+    public async Task A_policy_that_takes_another_command_is_removed_and_added()
+    {
+        const string read =
+            "@postgres::policy(true, to: \"janitor\", for: \"select\", name: \"j\")";
+        const string remove =
+            "@postgres::policy(true, to: \"janitor\", for: \"delete\", name: \"j\")";
+
+        var text = Schemas.Created([First($"{General} {read}")], Schema($"{General} {remove}"));
+
+        await Assert.That(Lines(text)).Contains($"// remove {read};");
+        await Assert.That(Lines(text)).Contains($"// add {remove};");
+    }
 }

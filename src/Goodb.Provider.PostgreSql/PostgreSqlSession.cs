@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
+using Goodb.Policies;
 using Goodb.PostgreSql;
 using Goodb.Provider.PostgreSql.Io;
 using Npgsql;
@@ -520,7 +521,7 @@ internal sealed class PostgreSqlSession(
     }
 
     // What the database is asked before statements over tables with a policy, and what has to be asked with them: each
-    // table that is left to the role once, for all the statements that go together.
+    // command on a table that is left to the role (069) once, for all the statements that go together.
     private async ValueTask<RoleGate?> CheckPoliciesAsync(
         IReadOnlyList<PreparedStatement> statements,
         CancellationToken cancellationToken
@@ -558,7 +559,10 @@ internal sealed class PostgreSqlSession(
         // A transaction of the application has to outlive a refusal. One of Goodb is not committed after it.
         return left.Count == 0
             ? null
-            : new RoleGate([.. left.DistinctBy(x => x.Table)], callers?.Transaction is not null);
+            : new RoleGate(
+                [.. left.DistinctBy(x => (x.Table, x.Command))],
+                callers?.Transaction is not null
+            );
     }
 
     // Those that the session of Goodb said it holds no values of, or, for a session without any that is used
@@ -570,22 +574,22 @@ internal sealed class PostgreSqlSession(
             return statement.TablesLeftToRole;
         }
 
-        ThrowIfNoRoleGoesWithoutValues(statement.PolicedTables);
-
-        return [.. statement.PolicedTables.Select(x => new TableLeftToRole(x, RefusalWithout(x)))];
+        return
+        [
+            .. statement.PolicedTables.SelectMany(x =>
+                x.AskedFor(statement.CommandsOn(x)).Select(y => LeftToRoleFor(x, y))
+            ),
+        ];
     }
 
-    private static void ThrowIfNoRoleGoesWithoutValues(IReadOnlyList<PolicedTable> tables)
-    {
-        if (tables.FirstOrDefault(x => !x.RolesWithoutValues.Any()) is { } held)
-        {
-            throw new InvalidOperationException(RefusalWithout(held));
-        }
-    }
-
-    private static string RefusalWithout(PolicedTable table) =>
-        $"'{table.Entity}' has a policy, and the session holds no values: open it with "
-        + "OpenSessionAsync(values).";
+    private static TableLeftToRole LeftToRoleFor(PolicedTable table, PolicyCommands command) =>
+        RoleAdmission.LeftToRole(
+            table,
+            command,
+            $"'{table.Entity}' has a policy, and the session holds no values"
+                + $"{RoleAdmission.Needing(command)}: open it with OpenSessionAsync(values).",
+            databaseHasRoles: true
+        );
 
     // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,
     // a commit above all, not how the cleaning after it did.

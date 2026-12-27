@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Replay;
 
@@ -100,7 +101,11 @@ internal static class SchemaOutline
             {
                 var roles = policy.IsOfRoles ? $", to {string.Join(", ", policy.Roles)}" : "";
 
-                yield return $"policy of {entity}: {policy.Name}, {written}{roles}";
+                var command = policy.Command is { } one
+                    ? $", for {PolicyCommandWords.WordOf(one)}"
+                    : "";
+
+                yield return $"policy of {entity}: {policy.Name}, {written}{roles}{command}";
             }
         }
     }

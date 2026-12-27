@@ -36,6 +36,12 @@ public sealed class PreparedStatement
     public IReadOnlyList<PolicedTable> PolicedTables { get; init; } = [];
 
     /// <summary>
+    /// The commands that the statement runs on those of <see cref="PolicedTables"/> that have a policy of one command
+    /// (069). A table that is not listed is taken to have every command run on it.
+    /// </summary>
+    public IReadOnlyList<TableCommands> PolicedCommands { get; init; } = [];
+
+    /// <summary>
     /// Those of <see cref="PolicedTables"/> whose values the session that sends the statement does not hold, and
     /// which the role of the connection may reach without them (065). A provider whose database holds policies has to
     /// refuse the statement there for any other role.
@@ -60,6 +66,28 @@ public sealed class PreparedStatement
     /// </summary>
     public bool DependsOnSessionValues => UnitReadsSessionValues || PolicedTables.Count > 0;
 
+    /// <summary>
+    /// The commands that the statement runs on a table of <see cref="PolicedTables"/>: every one where it names none.
+    /// </summary>
+    /// <param name="table">The table.</param>
+    public PolicyCommands CommandsOn(PolicedTable table)
+    {
+        var said = PolicyCommands.None;
+
+        for (var i = 0; i < PolicedCommands.Count; i++)
+        {
+            if (ReferenceEquals(PolicedCommands[i].Table, table))
+            {
+                said |= PolicedCommands[i].Commands;
+            }
+        }
+
+        // What is not known to be a command is not left out: the statement would run without a question.
+        return said is PolicyCommands.None || (said & ~PolicyCommands.All) != 0
+            ? PolicyCommands.All
+            : said;
+    }
+
     /// <summary>The statement with what the role of the connection has to be asked for (065).</summary>
     /// <param name="tables">The tables of <see cref="TablesLeftToRole"/>.</param>
     public PreparedStatement LeavingToRole(IReadOnlyList<TableLeftToRole> tables) =>
@@ -79,6 +107,7 @@ public sealed class PreparedStatement
         {
             MayTakeLong = MayTakeLong,
             PolicedTables = PolicedTables,
+            PolicedCommands = PolicedCommands,
             TablesLeftToRole = left,
             LocksRows = LocksRows,
             UnitReadsSessionValues = UnitReadsSessionValues,

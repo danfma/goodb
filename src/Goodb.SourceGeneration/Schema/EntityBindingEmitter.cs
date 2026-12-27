@@ -84,6 +84,8 @@ internal static class EntityBindingEmitter
 
         EmitMaterialize(writer, entity);
 
+        var binding = $"global::{@namespace}.{entity.Name}Binding";
+
         EmitSelectByKey(
             writer,
             @namespace,
@@ -92,7 +94,14 @@ internal static class EntityBindingEmitter
             selected,
             columns,
             key,
-            createTable.Policies.Count == 0 ? [] : [$"global::{@namespace}.{entity.Name}Binding"]
+            SessionRequirements.Initializer(
+                createTable.Policies.Count == 0 ? [] : [binding],
+                createTable.Policies.Any(x => x.Command is not null)
+                    ? [SessionRequirements.TableCommands(binding, [PolicyCommand.Select])]
+                    : [],
+                locksRows: false,
+                readsValues: false
+            )
         );
 
         return writer.Close().ToString();
@@ -175,9 +184,16 @@ internal static class EntityBindingEmitter
         writer.Line();
     }
 
-    private static string RolePolicy(PolicyDef policy) =>
-        $"new({Quote(policy.Name)}, [{string.Join(", ", policy.Roles.Select(x => Quote(x.Value)))}], "
-        + $"{Quote(PostgreSqlRenderer.PolicyComment(policy))}, {(policy.ReadsValues ? "true" : "false")})";
+    private static string RolePolicy(PolicyDef policy)
+    {
+        var commands = policy.Command is { } one
+            ? $" {{ Commands = {Abs}.Querying.PolicyCommands.{one} }}"
+            : "";
+
+        return $"new({Quote(policy.Name)}, [{string.Join(", ", policy.Roles.Select(x => Quote(x.Value)))}], "
+            + $"{Quote(PostgreSqlRenderer.PolicyComment(policy))}, {(policy.ReadsValues ? "true" : "false")})"
+            + commands;
+    }
 
     private static void EmitCreateTableSql(SourceWriter writer, CreateTableStatement createTable)
     {
@@ -264,7 +280,7 @@ internal static class EntityBindingEmitter
         IReadOnlyList<ColumnExpr> selected,
         Dictionary<string, ColumnDef> columns,
         IReadOnlyList<KeyProperty> key,
-        IReadOnlyList<string> policed
+        string initializer
     )
     {
         writer.Open($"public {Stmt} SelectByKey({DialectId} dialect, object key)");
@@ -313,12 +329,6 @@ internal static class EntityBindingEmitter
                 .Close()
                 .Line();
         }
-
-        var initializer = SessionRequirements.Initializer(
-            policed,
-            locksRows: false,
-            readsValues: false
-        );
 
         writer.Line($"return new {Stmt}(");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");

@@ -34,6 +34,7 @@ internal static class PreparedStatementWriter
     {
         var initializer = SessionRequirements.Initializer(
             SessionRequirements.PolicedBy(statement, policed),
+            SessionRequirements.CommandsOf(statement, policed),
             locksRows,
             readsValues
         );

@@ -7,6 +7,19 @@
 - `<GoodbAccessibility>internal</GoodbAccessibility>` declares every generated type `internal`; `public` is the default.
   Another value is `ORM495`, in the build and in `goodb-language-server`.
 
+### Language — a policy of a role for one command (069)
+
+- `@postgres::policy(condition, to: "role", for: "delete")`: `for:` takes `"select"`, `"insert"`, `"update"` or `"delete"`,
+  and needs `to:`. New diagnostic: `ORM535`. Migrations name it in `add` and `remove`.
+- A session without values is let through for a role only when, for every command that the statement runs, a policy of
+  the role reads no session value; the refusal names the command.
+- `PolicyCommands`, `TableCommands`, `PreparedStatement.PolicedCommands`, `RolePolicy.Commands` and
+  `TableLeftToRole.Command` are new. **Breaking**: `PolicedTable.RolesWithoutValues` is a method that takes the command.
+
+### Language server — completion of `for:` (069)
+
+- `for:` is offered after `to:` in a policy, and its four values after it. The grammars are unchanged.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.

@@ -213,7 +213,8 @@ internal static class AnnotationReader
     }
 
     private static bool StartsList(TokenStream tokens, string? name) =>
-        name == AnnotationCatalog.Roles && tokens.Current.Kind == TokenKind.LeftParen;
+        name is AnnotationCatalog.Roles or AnnotationCatalog.Command
+        && tokens.Current.Kind == TokenKind.LeftParen;
 
     // The values in the parentheses of 'to: ("a", "b")'.
     private static AnnotationArgument? ReadList(TokenStream tokens, string? name)
@@ -236,7 +237,7 @@ internal static class AnnotationReader
             }
         }
 
-        return tokens.Expect(TokenKind.RightParen, "')' to close the list of 'to:'")
+        return tokens.Expect(TokenKind.RightParen, $"')' to close the list of '{name}:'")
             ? new AnnotationArgument(name, string.Empty, TokenKind.LeftParen)
             {
                 Listed = new EquatableArray<AnnotationArgument>([.. values]),
@@ -363,6 +364,14 @@ internal static class AnnotationReader
         {
             var name = ReadArgumentName(tokens);
             var location = tokens.LocationOf(tokens.Current);
+
+            // Kept, so that what stands after 'for:' can be asked for (069). A build never has it.
+            if (name == AnnotationCatalog.Command && tokens.IsAtCursor)
+            {
+                arguments.Add(new AnnotationArgument(name, string.Empty, TokenKind.Cursor));
+
+                return false;
+            }
 
             var read =
                 StartsList(tokens, name) ? ReadList(tokens, name)

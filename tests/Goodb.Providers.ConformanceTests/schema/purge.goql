@@ -1,0 +1,156 @@
+# Feature 069: a policy of a role for one command. A login is granted some of the roles below, so that each statement is
+# run with every set of commands. The roles are of the server, and the tests make them before the schema.
+module purge;
+
+session tenant_id: Uuid;
+session audit_tenant: Uuid;
+
+@postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "purge_select", for: "select")
+@postgres::policy(true, to: "purge_insert", for: "insert")
+@postgres::policy(true, to: "purge_update", for: "update")
+@postgres::policy(true, to: "purge_delete", for: "delete")
+@postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read")
+@postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete")
+@postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select")
+entity Note {
+  id: Int @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+  folder: Folder(tenant_id: tenant_id);
+  body: String;
+}
+
+@postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "purge_select", for: "select")
+@unique(tenant_id, id)
+entity Folder {
+  id: Int @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+  title: String;
+}
+
+query purge_notes() {
+  from n in Note
+  order by n.id
+  select n
+}
+
+query purge_locked_notes() {
+  from n in Note
+  order by n.id
+  for update
+  select n
+}
+
+query purge_shared_notes() {
+  from n in Note
+  order by n.id
+  for share
+  select n
+}
+
+query purge_filed_notes() {
+  from n in Note
+  join f in Folder on f.id == n.folder.id
+  order by n.id
+  select { id = n.id, title = f.title }
+}
+
+# The rows of the folders are read, and not locked.
+query purge_locked_filed_notes() {
+  from n in Note
+  join f in Folder on f.id == n.folder.id
+  order by n.id
+  for update of n
+  select { id = n.id, title = f.title }
+}
+
+mutation purge_add(id: Int, tenant: Uuid, body: String) {
+  insert Note n {
+    n.id = id
+    n.tenant_id = tenant
+    n.folder = 1
+    n.body = body
+  }
+}
+
+mutation purge_add_or_ignore(id: Int, tenant: Uuid) {
+  insert Note n {
+    n.id = id
+    n.tenant_id = tenant
+    n.folder = 1
+    n.body = "added"
+  }
+  on conflict (n.id) ignore
+  returning n.id
+}
+
+mutation purge_add_or_change(id: Int, tenant: Uuid) {
+  insert Note n {
+    n.id = id
+    n.tenant_id = tenant
+    n.folder = 1
+    n.body = "added"
+  }
+  on conflict (n.id) update { n.body = "changed" }
+  returning n.id
+}
+
+mutation purge_change(id: Int) {
+  update Note n
+  where n.id == id
+  set { n.body = "changed" }
+}
+
+mutation purge_change_returning(id: Int) {
+  update Note n
+  where n.id == id
+  set { n.body = "changed" }
+  returning n
+}
+
+mutation purge_remove(id: Int) {
+  delete Note n
+  where n.id == id
+}
+
+mutation purge_remove_returning(id: Int) {
+  delete Note n
+  where n.id == id
+  returning n.id
+}
+
+# No role may add a folder without the values, though the unit reads none.
+mutation purge_add_folder(id: Int, tenant: Uuid, title: String) {
+  insert Folder f {
+    f.id = id
+    f.tenant_id = tenant
+    f.title = title
+  }
+}
+
+# It writes one table and reads another.
+mutation purge_change_filed(id: Int) {
+  update Note n
+  where n.id == id && n.folder.title != ""
+  set { n.body = "changed" }
+}
+
+# Two statements, of which the first is over a table without a policy.
+mutation purge_log_and_remove(id: Int, note: Int) {
+  with logged = (insert Log l { l.id = id })
+  delete Note n
+  where n.id == note
+}
+
+# Two statements that go in one batch, and run different commands on one table.
+mutation purge_remove_and_change(removed: Int, changed: Int) {
+  with gone = (delete Note n where n.id == removed)
+  update Note n
+  where n.id == changed
+  set { n.body = "changed" }
+}
+
+entity Log {
+  id: Int @primary;
+}

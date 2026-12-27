@@ -306,6 +306,9 @@ internal sealed record PolicyModel(
 
     /// <summary>Whether it is for some roles alone, and adds rows to what the others give them.</summary>
     public bool IsOfRoles { get; init; }
+
+    /// <summary>The one command of <c>for:</c>; null for a policy of every command (069).</summary>
+    public PolicyCommand? Command { get; init; }
 }
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>

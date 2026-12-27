@@ -70,40 +70,32 @@ internal static class PolicyRules
         // A template is no table yet: what it is used in has to have the rest.
         if (!entity.IsTemplate)
         {
-            problems.AddRange(ProblemsOfRoles(entity, convention));
+            problems.AddRange(ProblemsOfRoles(entity));
         }
 
         return problems;
     }
 
-    // What the policies with 'to:' ask of the others (065).
-    private static IEnumerable<DiagnosticInfo> ProblemsOfRoles(
+    /// <summary>
+    /// The policies of one table that are given one name. The names derive from that of the entity, so these are judged
+    /// apart from <see cref="Problems"/>, whose reasons are told apart without it.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> NameClashes(
         EntityModel entity,
         NamingConvention convention
     )
     {
         var ofRoles = entity.Policies.Where(x => x.IsOfRoles).ToList();
 
-        if (ofRoles.Count == 0)
+        if (entity.IsTemplate || ofRoles.Count == 0)
         {
             yield break;
-        }
-
-        var general = entity.Policies.Any(x => !x.IsOfRoles);
-
-        if (!general)
-        {
-            yield return new DiagnosticInfo(
-                DiagnosticDescriptors.PolicyOfRolesAlone,
-                ofRoles[0].Location,
-                new EquatableArray<string>([entity.Name])
-            );
         }
 
         var table = EntityTables.NameOf(entity, convention);
         var taken = new HashSet<string>(System.StringComparer.Ordinal);
 
-        if (general)
+        if (entity.Policies.Any(x => !x.IsOfRoles))
         {
             taken.Add(ConstraintNames.AsStored(PolicyDefinition.NameOfGeneral(entity, table)));
         }
@@ -120,6 +112,26 @@ internal static class PolicyRules
                     new EquatableArray<string>([entity.Name, name])
                 );
             }
+        }
+    }
+
+    // What the policies with 'to:' ask of the others (065).
+    private static IEnumerable<DiagnosticInfo> ProblemsOfRoles(EntityModel entity)
+    {
+        var ofRoles = entity.Policies.Where(x => x.IsOfRoles).ToList();
+
+        if (ofRoles.Count == 0)
+        {
+            yield break;
+        }
+
+        if (entity.Policies.All(x => x.IsOfRoles))
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.PolicyOfRolesAlone,
+                ofRoles[0].Location,
+                new EquatableArray<string>([entity.Name])
+            );
         }
     }
 }

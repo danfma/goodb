@@ -116,14 +116,18 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             ? " TO " + string.Join(", ", policy.Roles.Select(x => Quote(x.Value)))
             : "";
 
-        return "CREATE POLICY "
-            + PolicyTarget(table, policy)
-            + roles
-            + " USING ("
-            + condition
-            + ") WITH CHECK ("
-            + condition
-            + ")";
+        var command = policy.Command is { } one
+            ? " FOR " + PolicyCommandWords.WordOf(one).ToUpperInvariant()
+            : "";
+
+        // PostgreSQL takes no row to read for an 'insert', and no row to write for the two that write none (069).
+        var reads = policy.Command == PolicyCommand.Insert ? "" : " USING (" + condition + ")";
+
+        var writes = policy.Command is PolicyCommand.Select or PolicyCommand.Delete
+            ? ""
+            : " WITH CHECK (" + condition + ")";
+
+        return "CREATE POLICY " + PolicyTarget(table, policy) + command + roles + reads + writes;
     }
 
     /// <summary>The statement that writes <see cref="PolicyComment"/> on a policy that was created.</summary>

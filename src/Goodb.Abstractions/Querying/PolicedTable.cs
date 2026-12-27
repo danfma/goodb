@@ -18,12 +18,35 @@ public sealed record PolicedTable(
     string Comment
 )
 {
+    // Each alone, in the order in which they are asked about.
+    private static readonly PolicyCommands[] Single =
+    [
+        PolicyCommands.Select,
+        PolicyCommands.Insert,
+        PolicyCommands.Update,
+        PolicyCommands.Delete,
+    ];
+
     /// <summary>The policies of the table for some roles, beside that of every role (065).</summary>
     public IReadOnlyList<RolePolicy> RolePolicies { get; init; } = [];
 
     /// <summary>
-    /// The roles that may use the table without its session values: those of a policy that reads none (065).
+    /// The roles that may run a command on the table without its session values: those of a policy that reads none
+    /// and is for that command (065, 069). For <see cref="PolicyCommands.All"/>, those of a policy for every command.
     /// </summary>
-    public IEnumerable<string> RolesWithoutValues =>
-        RolePolicies.Where(x => !x.ReadsValues).SelectMany(x => x.Roles);
+    /// <param name="command">One command, or <see cref="PolicyCommands.All"/>.</param>
+    public IEnumerable<string> RolesWithoutValues(PolicyCommands command) =>
+        RolePolicies
+            .Where(x => !x.ReadsValues && (x.Commands & command) == command)
+            .SelectMany(x => x.Roles);
+
+    /// <summary>
+    /// What the role of a session without values is asked about for a statement that runs
+    /// <paramref name="commands"/>: each of them, or all at once where no policy is for one command alone.
+    /// </summary>
+    /// <param name="commands">The commands that the statement runs on the table.</param>
+    public IReadOnlyList<PolicyCommands> AskedFor(PolicyCommands commands) =>
+        RolePolicies.All(x => x.Commands == PolicyCommands.All)
+            ? [PolicyCommands.All]
+            : [.. Single.Where(x => (commands & x) != 0)];
 }

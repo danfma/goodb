@@ -25,3 +25,47 @@ drop session tenant_id;
             (string_literal))))))
   (drop_session
     (identifier)))
+
+==================
+A policy of a role for one command is added and removed (069)
+==================
+
+alter entity Message {
+  add @postgres::policy(true, to: "janitor", for: "delete");
+  remove @postgres::policy(true, to: "janitor", for: "delete");
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (boolean_literal)))
+          (argument
+            (identifier)
+            (string_literal))
+          (argument
+            (identifier)
+            (string_literal)))))
+    (remove_change
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (boolean_literal)))
+          (argument
+            (identifier)
+            (string_literal))
+          (argument
+            (identifier)
+            (string_literal)))))))

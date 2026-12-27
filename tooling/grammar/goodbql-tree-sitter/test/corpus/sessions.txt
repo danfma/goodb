@@ -85,3 +85,38 @@ entity Message { id: Int @primary; }
         (primitive_type))
       (annotation
         (identifier)))))
+
+==================
+A policy of a role for one command (069)
+==================
+
+@postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete")
+entity Message { id: Int @primary; }
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (boolean_literal)))
+        (argument
+          (identifier)
+          (string_literal))
+        (argument
+          (identifier)
+          (string_literal))
+        (argument
+          (identifier)
+          (string_literal))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))))

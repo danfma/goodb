@@ -65,6 +65,7 @@ internal static class PolicyDefinition
                 )
                 {
                     Roles = x.Roles,
+                    Command = x.Command,
                     ReadsValues = Reads(x),
                 })
         );
@@ -81,8 +82,13 @@ internal static class PolicyDefinition
         ?? ConstraintNames.Of(table, Suffix);
 
     /// <summary>The name in the database of a policy with <c>to:</c>.</summary>
-    public static string NameOf(PolicyModel policy, string table) =>
-        policy.SqlName ?? ConstraintNames.Of($"{table}_{string.Join("_", policy.Roles)}", Suffix);
+    public static string NameOf(PolicyModel policy, string table)
+    {
+        var command = policy.Command is { } one ? "_" + PolicyCommandWords.WordOf(one) : "";
+
+        return policy.SqlName
+            ?? ConstraintNames.Of($"{table}_{string.Join("_", policy.Roles)}{command}", Suffix);
+    }
 
     /// <summary>
     /// The typed condition of one <c>@policy</c>, or <see langword="null"/> after adding to

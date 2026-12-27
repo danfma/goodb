@@ -347,6 +347,9 @@ internal sealed record PolicyDef(string Name, SqlExpr Condition, bool HoldsEvery
 
     /// <summary>Whether it is for some roles only.</summary>
     public bool IsOfRoles => Roles.Count > 0;
+
+    /// <summary>The one command that it is for; null for every command (069).</summary>
+    public PolicyCommand? Command { get; init; }
 }
 
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>

@@ -59,6 +59,7 @@ internal static class DeclarationAnnotations
                     )
                     {
                         Roles = RolesOf(tokens, annotation),
+                        Command = CommandOf(tokens, annotation),
                         IsOfRoles = annotation.Arguments.Any(x =>
                             x.Name == AnnotationCatalog.Roles
                         ),
@@ -199,8 +200,13 @@ internal static class DeclarationAnnotations
         );
 
     /// <summary>What is expected between the parentheses of <paramref name="annotation"/>.</summary>
-    public static ExpectedMemberName ArgumentOf(Annotation annotation, string entity)
+    public static Expectation ArgumentOf(Annotation annotation, string entity)
     {
+        if (annotation.Arguments is [.., { Kind: TokenKind.Cursor }])
+        {
+            return new ExpectedPolicyCommand();
+        }
+
         var definition = AnnotationCatalog.Find(annotation.Name);
         var written = annotation.Arguments.Where(x => x.Name is not null).ToList();
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
@@ -215,7 +221,12 @@ internal static class DeclarationAnnotations
                     [
                         .. AnnotationArguments
                             .NamedArgumentsOf(definition)
-                            .Where(x => written.All(a => a.Name != x)),
+                            .Where(x => written.All(a => a.Name != x))
+                            // It needs 'to:', so it is offered once that is written (069).
+                            .Where(x =>
+                                x != AnnotationCatalog.Command
+                                || written.Any(a => a.Name == AnnotationCatalog.Roles)
+                            ),
                     ],
             // None without a name comes after one that has it, or after a condition.
             IsNamed = !isInCondition && (written.Count > 0 || definition?.HasCondition == true),
@@ -403,6 +414,62 @@ internal static class DeclarationAnnotations
 
     private static void Refuse(TokenStream tokens, Annotation annotation, string fault) =>
         tokens.Report(DiagnosticDescriptors.InvalidPolicyRole, annotation.Location, fault);
+
+    // Null for a policy of every command, and, once what is wrong is reported, for one whose 'for:' cannot stand.
+    private static PolicyCommand? CommandOf(TokenStream tokens, Annotation annotation)
+    {
+        var argument = annotation.Arguments.FirstOrDefault(x =>
+            x.Name == AnnotationCatalog.Command
+        );
+
+        if (argument is null)
+        {
+            return null;
+        }
+
+        if (argument.Listed is not null)
+        {
+            return RefuseCommand(
+                tokens,
+                annotation,
+                "'for:' takes one command; write one policy for each, each with its own 'name:'"
+            );
+        }
+
+        var command =
+            argument.Kind == TokenKind.String
+                ? PolicyCommandWords.Named(TextLiteral.DecodeSchema(argument.Value))
+                : null;
+
+        if (command is null)
+        {
+            return RefuseCommand(
+                tokens,
+                annotation,
+                $"'for:' takes one of {PolicyCommandWords.Listed}, in lower case"
+            );
+        }
+
+        return annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles)
+            ? command
+            : RefuseCommand(
+                tokens,
+                annotation,
+                "'for:' needs 'to:': the policy without 'to:' keeps every role apart on every command, and one of a "
+                    + "single command would leave the others open to all rows, or closed, with no word of it"
+            );
+    }
+
+    private static PolicyCommand? RefuseCommand(
+        TokenStream tokens,
+        Annotation annotation,
+        string fault
+    )
+    {
+        tokens.Report(DiagnosticDescriptors.InvalidPolicyCommand, annotation.Location, fault);
+
+        return null;
+    }
 
     private static bool IsOfOneValue(AnnotationDefinition definition) =>
         definition.Constraint is not null

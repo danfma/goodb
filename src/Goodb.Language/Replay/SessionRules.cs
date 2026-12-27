@@ -54,6 +54,11 @@ internal static class SessionRules
                 new EquatableArray<string>([x.Default.Session!, "the module at this statement"])
             ));
 
-        return [.. unknown, .. PolicyRules.Problems(entity, targets, convention, sessions)];
+        return
+        [
+            .. unknown,
+            .. PolicyRules.Problems(entity, targets, convention, sessions),
+            .. PolicyRules.NameClashes(entity, convention),
+        ];
     }
 }

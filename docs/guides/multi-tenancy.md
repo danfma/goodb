@@ -256,6 +256,51 @@ await foreach (var message in session.PendingMessages(20))
 - `create` writes a `to:` policy that is added to a table as a comment: it widens, so a person decides. A new table is
   written with all its policies.
 
+### A Policy For One Command
+
+A job that deletes old rows of every tenant has to read and delete them, and must write none. `for:` gives one policy
+for one command of the database:
+
+```goql
+module school;
+
+session tenant_id: Uuid;
+
+@postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
+@postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete")
+entity Message {
+  id: Uuid @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+  body: String;
+}
+
+mutation forget_message(id: Uuid) {
+  delete Message m
+  where m.id == id
+}
+```
+
+- `for:` takes one of `"select"`, `"insert"`, `"update"`, `"delete"`, and needs `to:`. The policy without `to:` is what
+  keeps every role apart, on every command. Two commands are two policies, each with its own `name:`.
+- Without `name:`, the name is `{table}_{roles}_{command}_policy`.
+- **A statement needs every command that PostgreSQL applies to it**, and a session without values passes only when the
+  role has, for each one, a policy that reads no session value:
+
+| The unit | The role needs |
+| --- | --- |
+| a query, `GetAsync` | `select` |
+| `for update`, `for share` and the other locks, on the tables that are locked | `select`, `update` |
+| `insert`, also with `on conflict … ignore` | `insert`, `select` (the row is returned) |
+| `insert … on conflict … update` | `insert`, `select`, `update`, also when no row conflicts |
+| `update` | `update`, `select` (its `where` reads) |
+| `delete` | `delete`, `select` |
+| a table that a unit reads and does not write | `select` |
+
+Without one of them, PostgreSQL would often touch no row and say nothing, so the unit is refused, with the command that
+is lacking. The janitor above runs `forget_message`, and an `update` of it is refused. With the values of a tenant, the
+janitor writes the rows of that tenant, as any role does.
+
 ## Tables, References And Unique Values
 
 `EnsureCreatedAsync` creates each table and its policy in one transaction. It leaves a table that exists as it is.

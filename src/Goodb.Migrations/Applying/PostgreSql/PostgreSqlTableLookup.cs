@@ -6,6 +6,7 @@ using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -70,14 +71,10 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND p.polpermissive";
 
-    private static readonly string Policy =
-        "SELECT p.polname::text FROM pg_catalog.pg_policy p "
-        + "JOIN pg_catalog.pg_class c ON c.oid = p.polrelid "
-        + OfTable
-        + "AND p.polname = $3::name AND c.relrowsecurity "
-        + $"AND {PolicyCatalog.IsWritten("$4")}";
+    private static readonly string Policy = PolicyNamed(PolicyCatalog.EveryCommand);
 
-    private static readonly string RolePolicy = $"{Policy} AND {PolicyCatalog.IsFor("$5")}";
+    private static readonly string RolePolicy =
+        $"{PolicyNamed("$6::text")} AND {PolicyCatalog.IsFor("$5")}";
 
     /// <inheritdoc/>
     public async ValueTask<TableFindings> LookForAsync(
@@ -322,7 +319,11 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             var found = policy.IsOfRoles
                 ? await FoundAsync(
                         RolePolicy,
-                        [.. names, TextList.OfInner(policy.Roles.Select(x => x.Value))],
+                        [
+                            .. names,
+                            TextList.OfInner(policy.Roles.Select(x => x.Value)),
+                            PolicyCatalog.CommandOf(CommandsOf(policy)),
+                        ],
                         cancellationToken
                     )
                     .ConfigureAwait(false)
@@ -360,6 +361,24 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             )
             .ConfigureAwait(false);
     }
+
+    private static PolicyCommands CommandsOf(PolicyDef policy) =>
+        policy.Command switch
+        {
+            PolicyCommand.Select => PolicyCommands.Select,
+            PolicyCommand.Insert => PolicyCommands.Insert,
+            PolicyCommand.Update => PolicyCommands.Update,
+            PolicyCommand.Delete => PolicyCommands.Delete,
+            null => PolicyCommands.All,
+            var other => throw new InvalidOperationException($"'{other}' is no command."),
+        };
+
+    private static string PolicyNamed(string command) =>
+        "SELECT p.polname::text FROM pg_catalog.pg_policy p "
+        + "JOIN pg_catalog.pg_class c ON c.oid = p.polrelid "
+        + OfTable
+        + "AND p.polname = $3::name AND c.relrowsecurity "
+        + $"AND {PolicyCatalog.IsWritten("$4", command)}";
 
     private async ValueTask<IReadOnlyList<string>> FoundAsync(
         string sql,

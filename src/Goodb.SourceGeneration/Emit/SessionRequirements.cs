@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -24,12 +25,7 @@ internal static class SessionRequirements
             return [];
         }
 
-        var text = string.Join(
-            "\n",
-            PostgreSqlRenderer
-                .Instance.Compose(statement, placeholders: true)
-                .SelectMany(x => new[] { x.Text, x.Otherwise })
-        );
+        var text = TextOf(statement);
 
         return
         [
@@ -39,6 +35,41 @@ internal static class SessionRequirements
                 .Distinct(StringComparer.Ordinal),
         ];
     }
+
+    /// <summary>
+    /// What a statement runs on each table that has a policy of one command (069), as the initializer lists it. A
+    /// table without such a policy is asked about without its commands.
+    /// </summary>
+    public static IReadOnlyList<string> CommandsOf(
+        SqlStatement statement,
+        IReadOnlyList<PolicedEntity> policed
+    )
+    {
+        var told = policed.Where(x => x.TellsCommands).ToList();
+
+        if (told.Count == 0)
+        {
+            return [];
+        }
+
+        var text = TextOf(statement);
+
+        return
+        [
+            .. told.Where(x => text.IndexOf(x.Table, StringComparison.Ordinal) >= 0)
+                .Select(x => TableCommands(x.Binding, StatementCommands.On(statement, x.Table)))
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>One entry of <c>PolicedCommands</c>.</summary>
+    public static string TableCommands(string binding, IReadOnlyList<PolicyCommand> commands) =>
+        $"new({binding}.Policed, "
+        + string.Join(
+            " | ",
+            commands.Select(x => $"global::Goodb.Abstractions.Querying.PolicyCommands.{x}")
+        )
+        + ")";
 
     /// <summary>The local of a method that holds the values of a module.</summary>
     public static string ValuesLocal(string recordType)
@@ -58,6 +89,7 @@ internal static class SessionRequirements
     /// </summary>
     public static string Initializer(
         IReadOnlyList<string> bindings,
+        IReadOnlyList<string> commands,
         bool locksRows,
         bool readsValues
     )
@@ -67,6 +99,11 @@ internal static class SessionRequirements
         if (bindings.Count > 0)
         {
             members.Add($"PolicedTables = {List(bindings)}");
+        }
+
+        if (commands.Count > 0)
+        {
+            members.Add($"PolicedCommands = [{string.Join(", ", commands)}]");
         }
 
         if (locksRows)
@@ -114,6 +151,14 @@ internal static class SessionRequirements
             writer.Line($"var {ValuesLocal(record)} = {session}.SessionValues<{record}>();");
         }
     }
+
+    private static string TextOf(SqlStatement statement) =>
+        string.Join(
+            "\n",
+            PostgreSqlRenderer
+                .Instance.Compose(statement, placeholders: true)
+                .SelectMany(x => new[] { x.Text, x.Otherwise })
+        );
 
     private static string List(IReadOnlyList<string> bindings) =>
         "[" + string.Join(", ", bindings.Select(x => x + ".Policed")) + "]";

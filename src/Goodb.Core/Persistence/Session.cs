@@ -35,7 +35,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     // What is left to the role is judged with each statement of the unit, which carries it.
     public void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
-        values.Admit(tables, db.HoldsPolicies);
+        values.Require(tables, db.HoldsPolicies);
 
     public IAsyncEnumerable<TResult> QueryAsync<TResult>(
         CompiledQuery<TResult> query,
@@ -191,7 +191,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     // Judged from the tables of the statement alone, so that nothing that another session left on it counts.
     private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
     {
-        var left = values.Admit(statement.PolicedTables, db.HoldsPolicies);
+        var left = values.Admit(statement, db.HoldsPolicies);
 
         if (statement.LocksRows)
         {

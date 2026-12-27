@@ -65,6 +65,28 @@ public sealed class HoverTests
         await Assert.That(hover.Comment).IsEqualTo("Who buys.\nTwo lines.");
     }
 
+    // Feature 069: a policy of one command is part of what is written of an entity.
+    [Test]
+    public async Task An_entity_shows_the_commands_of_its_policies()
+    {
+        const string policed = """
+            module shop;
+
+            session tenant_id: Uuid;
+
+            @postgres::policy(tenant_id == session::tenant_id)
+            @postgres::policy(true, to: "janitor", for: "delete")
+            entity Note {
+                id: Uuid @primary;
+                tenant_id: Uuid;
+            }
+            """;
+
+        var hover = HoverOn(policed, "Note {");
+
+        await Assert.That(hover.Declaration!).Contains("to: \"janitor\", for: \"delete\")");
+    }
+
     [Test]
     public async Task A_member_names_its_column()
     {
