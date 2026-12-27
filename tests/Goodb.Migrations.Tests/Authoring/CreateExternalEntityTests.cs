@@ -104,4 +104,26 @@ public sealed class CreateExternalEntityTests
 
         await Assert.That(Created([first], schema)).DoesNotContain("entity");
     }
+
+    // 066: the call of a default is held to its function when the entity is read, so the function comes before.
+    [Test]
+    public async Task A_default_that_a_function_gives_is_declared_after_the_function()
+    {
+        var schema =
+            Platform
+            + "function today(): Date = \"public.today\";\n"
+            + "external entity Operator { "
+            + Id
+            + " at: Date @default(today()); }";
+
+        var text = Created([], schema);
+
+        await Assert
+            .That(text.IndexOf("create function today", StringComparison.Ordinal))
+            .IsBetween(0, text.IndexOf("external entity Operator", StringComparison.Ordinal));
+
+        await Assert.That(text).Contains("@default(today())");
+        await Assert.That(Created([text], schema)).DoesNotContain("entity");
+        await Assert.That(Created([text], schema)).DoesNotContain("function");
+    }
 }

@@ -305,6 +305,106 @@ public sealed class ModuleReferenceFeatureTests
         await Assert.That((start.Line, start.Character)).IsEqualTo((2, 11));
     }
 
+    // 066: a default calls a function of the module of its entity, so an inherited one has to be declared there too.
+    [Test]
+    [Arguments("trait Dated { at: Date @default(today()); }")]
+    [Arguments("abstract entity Dated { at: Date @default(today()); }")]
+    public async Task An_inherited_default_calls_the_function_of_the_module_that_extends(
+        string declaration
+    )
+    {
+        const string function = "function today(): Date = \"public.today\";\n";
+        const string entity =
+            "entity Seat extending platform.Dated { id: Int @primary; }\n"
+            + "mutation m() { insert Seat s { s.id = 1 } }";
+
+        var platform = "module platform;\n" + function + declaration;
+        var declared = new[] { platform, "module app;\n" + function + entity };
+
+        await Assert.That(Problems(declared)).IsEmpty();
+        await Assert.That(Generated(declared)).Contains("\"public\".\"today\"()");
+
+        var refused = Problems(platform, "module app;\n" + entity).Single();
+
+        await Assert.That(refused.Id).IsEqualTo("ORM156");
+        await Assert
+            .That(refused.GetMessage(CultureInfo.InvariantCulture))
+            .EndsWith("'today' is not declared as a function of module 'app'");
+    }
+
+    [Test]
+    public async Task An_insert_into_an_external_entity_calls_the_function_of_a_default()
+    {
+        var files = new[]
+        {
+            "module platform;\nfunction today(): Date = \"public.today\";\n"
+                + "external entity Operator { id: Int @primary; at: Date @default(today()); }",
+            "module app;\nmutation m() { insert platform.Operator o { o.id = 1 } }",
+        };
+
+        await Assert.That(Problems(files)).IsEmpty();
+        await Assert.That(Generated(files)).Contains("\"public\".\"today\"()");
+    }
+
+    [Test]
+    public async Task A_scalar_of_another_module_brings_its_range_of_length()
+    {
+        var files = new[]
+        {
+            "module platform;\nscalar Name extending String @length(2, 80);",
+            "module app;\nentity Seat { id: Int @primary; name: platform.Name; }",
+        };
+
+        await Assert.That(Problems(files)).IsEmpty();
+        await Assert
+            .That(Generated(files))
+            .Contains("length(\"name\") >= 2 AND length(\"name\") <= 80");
+    }
+
+    // 065: a role is of the database, so an entity of another module says nothing about it.
+    [Test]
+    public async Task A_policy_of_a_role_meets_entities_of_other_modules()
+    {
+        const string external =
+            "@postgres::policy(true, to: \"auditor\")\n"
+            + "external entity Operator { id: Int @primary; }";
+
+        var refused = Problems("module platform;\n" + external);
+
+        await Assert.That(refused.Select(x => x.Id)).IsEquivalentTo(["ORM433"]);
+
+        var files = new[]
+        {
+            Platform,
+            "module app;\nsession tenant: Uuid;\n"
+                + "@postgres::policy(tenant_id == session::tenant)\n"
+                + "@postgres::policy(true, to: \"auditor\")\n"
+                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; }\n"
+                + "query q() { from s in Seat select { s.id, name = s.user.name } }",
+        };
+
+        await Assert.That(Problems(files)).IsEmpty();
+        await Assert.That(Generated(files)).Contains("auditor");
+    }
+
+    // 110: the key of a map is unique by its columns, wherever the entity it refers to is declared.
+    [Test]
+    [Arguments("@unique(owner, locale) ", 0)]
+    [Arguments("", 1)]
+    public async Task The_key_of_a_map_is_unique_with_an_owner_of_another_module(
+        string unique,
+        int problems
+    )
+    {
+        var files = new[]
+        {
+            "module platform;\nentity Label { id: Int @primary; texts: Map<String, app.Text>(key: locale); }",
+            $"module app;\n{unique}entity Text {{ id: Int @primary; owner: platform.Label; locale: String; }}",
+        };
+
+        await Assert.That(Problems(files)).Count().IsEqualTo(problems);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<Diagnostic> Problems(
         params string[] files
     ) => Run(files).Diagnostics;

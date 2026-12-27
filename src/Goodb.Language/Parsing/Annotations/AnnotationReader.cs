@@ -425,11 +425,20 @@ internal static class AnnotationReader
 
     // After 'session::' stands the name of a value, though it is not written yet.
     private static bool StartsFunctionCall(TokenStream tokens) =>
-        StartsCall(tokens)
-        && !StartsLibraryCall(tokens)
-        && !(
-            tokens.IsKeyword(SessionExpression.Library) && tokens.Peek.Kind == TokenKind.DoubleColon
-        );
+        StartsCallOfModule(tokens)
+        || StartsCall(tokens)
+            && !StartsLibraryCall(tokens)
+            && !(
+                tokens.IsKeyword(SessionExpression.Library)
+                && tokens.Peek.Kind == TokenKind.DoubleColon
+            );
+
+    // 'module.name(' (049).
+    private static bool StartsCallOfModule(TokenStream tokens) =>
+        tokens.Current.Kind == TokenKind.Identifier
+        && tokens.Peek.Kind == TokenKind.Dot
+        && tokens.PeekAt(2).Kind == TokenKind.Identifier
+        && tokens.PeekAt(3).Kind == TokenKind.LeftParen;
 
     // Without a '(' it is a value of the session, and 'session::name()' is a call of no library.
     private static bool StartsSessionValue(TokenStream tokens) =>

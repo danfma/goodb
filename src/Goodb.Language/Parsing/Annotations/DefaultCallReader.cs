@@ -7,8 +7,8 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
 /// <summary>
-/// Reads the call of <c>@default(name(…))</c> (066): a function of the database with literals as arguments. A
-/// <c>module::</c> prefix is read only to be refused.
+/// Reads the call of <c>@default(name(…))</c> (066): a function of the database with literals as arguments. A module in
+/// front, <c>module.</c> or the former <c>module::</c>, is read only to be refused.
 /// </summary>
 internal static class DefaultCallReader
 {
@@ -20,7 +20,7 @@ internal static class DefaultCallReader
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
-            tokens.Error("expected a function name after '::'");
+            tokens.Error("expected a function name after the module");
 
             return null;
         }
@@ -32,7 +32,7 @@ internal static class DefaultCallReader
             return null;
         }
 
-        var written = module is { } prefix ? prefix.Text + "::" + called.Text : called.Text;
+        var written = module is { } prefix ? prefix.Text + "." + called.Text : called.Text;
 
         tokens.Said?.Function(module, called);
 
@@ -53,16 +53,16 @@ internal static class DefaultCallReader
         return new AnnotationArgument(name, text, TokenKind.DoubleColon) { Call = call };
     }
 
-    // The word of 'module::', if one is written.
+    // The word of 'module.' or 'module::', if one is written.
     private static Token? ReadModulePrefix(TokenStream tokens)
     {
-        if (tokens.Peek.Kind != TokenKind.DoubleColon)
+        if (tokens.Peek.Kind is not (TokenKind.Dot or TokenKind.DoubleColon))
         {
             return null;
         }
 
         var written = tokens.Advance();
-        tokens.Advance(); // '::'
+        tokens.Advance(); // '.' or '::'
 
         return written;
     }

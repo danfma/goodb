@@ -44,10 +44,10 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
         }
 
         // Without a module in front, so that renaming the module changes nothing of the default.
-        if (call.Library is { } prefix)
+        if (call.Library is not null)
         {
             return Refused(
-                $"write '{call.Name}(…)' without '{prefix}::'; a default calls a function of the module of its entity"
+                $"write '{call.Name}(…)' without a module in front; a default calls a function of the module of its entity"
             );
         }
 

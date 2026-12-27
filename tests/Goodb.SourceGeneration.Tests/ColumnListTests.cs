@@ -70,7 +70,7 @@ public sealed partial class ColumnListTests
             .ToArray<AdditionalText>();
 
         var result = GeneratorTestHarness
-            .CreateDriver(files)
+            .CreateUntrackedDriver(files)
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 

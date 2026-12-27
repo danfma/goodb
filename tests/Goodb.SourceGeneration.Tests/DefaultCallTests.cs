@@ -70,6 +70,8 @@ public sealed class DefaultCallTests
     [Arguments("a: String @default(next_code(1, 6));", "ORM156")]
     [Arguments("a: String @default(maybe());", "ORM156")]
     [Arguments("a: String @default(other::maybe());", "ORM156")]
+    [Arguments("a: String @default(other.maybe());", "ORM156")]
+    [Arguments("a: String? @default(app.maybe());", "ORM156")]
     [Arguments("a: String? @default(app::maybe());", "ORM156")]
     [Arguments("a: String @default(next_code(a, 6));", "ORM525")]
     [Arguments("a: String @default(next_code(session::tenant, 6));", "ORM525")]

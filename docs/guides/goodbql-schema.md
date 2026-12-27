@@ -1004,8 +1004,9 @@ entity Product {
 ```
 
 `@default` may call a [function](#functions-of-the-database) that the module of the entity declares, written without the
-module (`app::uuidv7()` there is `ORM156`, so that renaming a module changes no default). Goodb has no function
-of its own here: who reads the schema sees that the database has it.
+module (`app.uuidv7()` there is `ORM156`, so that renaming a module changes no default). Goodb has no function
+of its own here: who reads the schema sees that the database has it. A trait or an `abstract entity` of another module
+brings its members with their defaults, so the module that extends it declares the function too.
 
 - The arguments are literals alone: a text, a number, `true` or `false`. A member of the row, a session value or another
   call is `ORM525`.

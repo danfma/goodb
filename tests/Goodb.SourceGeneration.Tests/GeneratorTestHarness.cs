@@ -23,6 +23,14 @@ internal static class GeneratorTestHarness
             )
         );
 
+    // For a run over many files, as a build does it: the record of the steps, which only the tests of the cache read,
+    // has every path between the files, and grows with the power of their number.
+    public static GeneratorDriver CreateUntrackedDriver(params AdditionalText[] additionalTexts) =>
+        CSharpGeneratorDriver.Create(
+            generators: [new GoodbGenerator().AsSourceGenerator()],
+            additionalTexts: additionalTexts
+        );
+
     // Variant that supplies global build properties (e.g. build_property.GoodbNamingConvention).
     public static GeneratorDriver CreateDriver(
         System.Collections.Generic.Dictionary<string, string> globalOptions,

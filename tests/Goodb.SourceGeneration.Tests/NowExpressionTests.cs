@@ -189,7 +189,7 @@ public sealed class NowExpressionTests
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .EndsWith("'app::now' does not exist; the clock is std::now()");
+            .EndsWith("'app.now' does not exist; the clock is std::now()");
     }
 
     // With a module in front it is a function of the database (042), which a check does not call.

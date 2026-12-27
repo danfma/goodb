@@ -169,6 +169,9 @@
 (extends_clause module: (identifier) @property)
 ; A source of one name is an entity; a path is a collection of a row (026).
 (from_clause "in" . (qualified_identifier . (identifier) @type .))
+; 'in module.Entity' and 'in row.collection' are written alike: an entity starts with a capital letter.
+((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
+  (#match? @type "^[A-Z]"))
 (join_clause "in" . (identifier) @type)
 (join_clause "." . (identifier) @type)
 (join_clause module: (identifier) @property)
