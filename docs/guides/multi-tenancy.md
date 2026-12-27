@@ -120,7 +120,8 @@ gave. One that is missing, empty or different throws `InvalidOperationException`
 names the setting and shows no value, and your transaction goes on.
 
 - **Each such statement costs one round trip more.** Nothing is remembered between calls: you may change a setting, or roll
-  back a savepoint that restores the former one, at any moment.
+  back a savepoint that restores the former one, at any moment. Statements of a `with` block that travel together are
+  compared once, before the first of them, and none is sent when the values are refused.
 - A transaction is required (`ArgumentException` without one), since a value set for it is gone outside it. A value set for
   the whole connection (`set_config(…, false)`) is accepted when it is equal, as your policy reads it.
 - The role is checked as on any session. A session over a connection asks it once for each table, so a `SET ROLE` afterwards

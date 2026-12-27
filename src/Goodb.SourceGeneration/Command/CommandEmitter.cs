@@ -1,10 +1,6 @@
-using System.Collections.Generic;
-using System.Linq;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Schema.Policies;
 using Goodb.SourceGeneration.Units;
 
@@ -85,7 +81,7 @@ internal static class CommandEmitter
         // the terminal command, all in one transaction.
         if (mutation.Bindings.Count > 0)
         {
-            return EmitWithBlock(mutation, policed, out projection);
+            return WithBlockEmitter.Emit(mutation, policed, out projection);
         }
 
         var step = mutation.Terminal;
@@ -95,238 +91,6 @@ internal static class CommandEmitter
             ? EmitShapedMethod(mutation, shape, policed, out projection)
             : EmitWriteMethod(mutation, policed);
     }
-
-    // What a step gives: its shape, or the number of rows without one.
-    private static (string Clr, string? Materializer, string? Projection) ResultOf(
-        PlannedCommand step,
-        string projectionName
-    ) =>
-        step.Result is { } shape
-            ? shape.Kind == ReturningKind.Key
-                ? KeyResult(step)
-                : ShapeResult(shape, step.Root, projectionName)
-            : ("int", null, null);
-
-    // The composite key of the new row, from its columns in the order of the key.
-    private static (string Clr, string? Materializer, string? Projection) KeyResult(
-        PlannedCommand step
-    )
-    {
-        var type = EntityKeyProperties.TypeName(step.Root.ClrName);
-
-        var parts = step.Key!.Select(
-            (x, i) => ColumnRead.FromRow(x.DslType, x.ClrType, i, x.CSharp)
-        );
-
-        return (type, $"static reader => new {type}({string.Join(", ", parts)})", null);
-    }
-
-    // Result shape → (CLR type, materializer expression, optional projection record source). Shared by the
-    // with-block emitter and by EmitShapedMethod.
-    private static (string Clr, string Materializer, string? Projection) ShapeResult(
-        ReturningShape shape,
-        CatalogEntity root,
-        string projectionName
-    )
-    {
-        var entity = root.Model;
-        var clr = UnitSignature.ResultType(shape, root, projectionName);
-
-        if (shape.Kind == ReturningKind.Scalar)
-        {
-            var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
-            var value = ColumnRead.FromRow(prop.DslType, prop.ClrType, 0, prop.CSharp);
-            var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
-            return (clr, $"static reader => {read}", null);
-        }
-
-        if (shape.Kind == ReturningKind.Projection)
-        {
-            var members = shape.Members.Select(x => x.Name).ToArray();
-
-            var fields = members.Select(m =>
-            {
-                var prop = entity.Properties.First(x => x.Name == m);
-                var type = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-                return $"{type} {Naming.ToPascalCase(m)}";
-            });
-
-            var args = members.Select(
-                (m, i) =>
-                {
-                    var prop = entity.Properties.First(x => x.Name == m);
-
-                    var read = ColumnRead.FromRow(prop.DslType, prop.ClrType, i, prop.CSharp);
-
-                    return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
-                }
-            );
-
-            return (
-                clr,
-                $"static reader => new {clr}({string.Join(", ", args)})",
-                $"public sealed partial record {clr}({string.Join(", ", fields)});"
-            );
-        }
-
-        return (clr, $"static reader => new {clr}(reader)", null);
-    }
-
-    // Emits, inside an already-open method, one command as a uniquely-named PreparedStatement + its execution,
-    // to a local (`with` binding or the terminal result). FR-022 sequence step.
-    private static void EmitCommandStep(
-        SourceWriter w,
-        string cancellationToken,
-        string suffix,
-        SqlStatement statement,
-        IReadOnlyList<SqlBind> binds,
-        string clr,
-        string? materializer,
-        bool isCount,
-        string local,
-        IReadOnlyList<PolicedEntity> policed,
-        bool readsValues,
-        bool mayReturnNoRow = false
-    )
-    {
-        var stmtVar = MethodScope.Statement + suffix;
-
-        PreparedStatementWriter.Write(
-            w,
-            stmtVar,
-            statement,
-            binds,
-            UnitWriter.SessionName,
-            policed,
-            locksRows: false,
-            readsValues
-        );
-
-        if (mayReturnNoRow)
-        {
-            var queryVar = MethodScope.Query + suffix;
-
-            w.Line(
-                $"var {queryVar} = new {Abs}.Querying.CompiledQuery<{clr}?>({stmtVar}, {materializer});"
-            );
-
-            w.Line($"var {local} = {FirstRow(queryVar, cancellationToken)};");
-            return;
-        }
-
-        string call;
-
-        if (isCount)
-        {
-            call =
-                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, {cancellationToken}).ConfigureAwait(false)";
-        }
-        else
-        {
-            var cmdVar = MethodScope.Command + suffix;
-            w.Line(
-                $"var {cmdVar} = new {Abs}.Querying.CompiledCommand<{clr}>({stmtVar}, {materializer});"
-            );
-
-            call =
-                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, {cancellationToken}).ConfigureAwait(false)";
-        }
-
-        w.Line($"var {local} = {call};");
-    }
-
-    // 003 FR-021/FR-022: a `with`-block mutation — each binding runs as its own statement (result → C# local),
-    // then the terminal command produces the unit result; all in the active transaction or one of its own, so
-    // the unit is all-or-nothing (provider-portable, no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
-    private static string EmitWithBlock(
-        PlannedMutation mutation,
-        IReadOnlyList<PolicedEntity> policed,
-        out string? projection
-    )
-    {
-        var terminal = mutation.Terminal.Command;
-        var methodName = Naming.ToPascalCase(terminal.Name);
-        var result = ResultOf(mutation.Terminal, terminal.ResultTypeName);
-
-        projection = result.Projection;
-
-        var cancellationToken = UnitSignature.CancellationToken(terminal);
-
-        var w = OpenMethod(mutation);
-
-        UnitWriter.WriteUnavailable(w, mutation.Unavailable);
-        var steps = mutation.Bindings.Select(x => x.Step).Append(mutation.Terminal).ToArray();
-        EmitRequirements(w, steps, policed);
-
-        // Of the unit and not of each statement, so that a refusal comes before the first write (067).
-        var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Binds));
-
-        EmitParameterGuards(w, mutation);
-
-        // What the caller gives is compared before anything runs; a key that a binding holds, once it is there.
-        SharedPartCheckWriter.Write(
-            w,
-            [.. steps.SelectMany(x => x.Checks).Where(x => !x.WaitsForABinding)]
-        );
-
-        w.Line(
-            $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
-        );
-
-        // Called as a static method: the extension form needs a using that the consumer may not have.
-        w.Line(
-            $"await using var {MethodScope.Disposal} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({MethodScope.Transaction}, false);"
-        );
-
-        foreach (var (name, step) in mutation.Bindings)
-        {
-            var bound = ResultOf(step, methodName + "_" + name + "Result");
-
-            EmitChecksOfBindings(w, step);
-
-            EmitCommandStep(
-                w,
-                cancellationToken,
-                "_" + name,
-                step.Statement,
-                step.Binds,
-                bound.Clr,
-                bound.Materializer,
-                step.Result is null,
-                MethodScope.Identifier(name),
-                policed,
-                readsValues
-            );
-        }
-
-        EmitChecksOfBindings(w, mutation.Terminal);
-
-        EmitCommandStep(
-            w,
-            cancellationToken,
-            string.Empty,
-            mutation.Terminal.Statement,
-            mutation.Terminal.Binds,
-            result.Clr,
-            result.Materializer,
-            mutation.Terminal.Result is null,
-            MethodScope.Result,
-            policed,
-            readsValues,
-            terminal.MayReturnNoRow
-        );
-
-        w.Line(
-            $"await {MethodScope.Transaction}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
-        );
-        w.Line($"return {MethodScope.Result};");
-
-        w.Close();
-        return w.ToString().TrimEnd('\n');
-    }
-
-    private static void EmitChecksOfBindings(SourceWriter w, PlannedCommand step) =>
-        SharedPartCheckWriter.Write(w, [.. step.Checks.Where(x => x.WaitsForABinding)]);
 
     // Emits a method whose statement RETURNs rows, materialized per the result shape (entity / projection /
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).
@@ -339,14 +103,18 @@ internal static class CommandEmitter
     {
         var step = mutation.Terminal;
         var command = step.Command;
-        var (clr, materializer, record) = ShapeResult(shape, step.Root, command.ResultTypeName);
+        var (clr, materializer, record) = StepResults.OfShape(
+            shape,
+            step.Root,
+            command.ResultTypeName
+        );
         projection = record;
 
         var mayReturnNoRow = command.MayReturnNoRow;
 
-        var w = OpenMethod(mutation);
+        var w = MutationMethods.Open(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
-        EmitRequirements(w, [step], policed);
+        MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);
 
@@ -356,7 +124,7 @@ internal static class CommandEmitter
                     $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}?>({MethodScope.Statement}, {materializer});"
                 )
                 .Line(
-                    $"return {FirstRow(MethodScope.Query, UnitSignature.CancellationToken(command))};"
+                    $"return {MutationMethods.FirstRow(MethodScope.Query, UnitSignature.CancellationToken(command))};"
                 )
                 .Close();
         }
@@ -373,189 +141,6 @@ internal static class CommandEmitter
 
         return w.ToString().TrimEnd('\n');
     }
-
-    // Null when no row came back.
-    private static string FirstRow(string query, string cancellationToken) =>
-        $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, {cancellationToken}).ConfigureAwait(false)";
-
-    // A bound date and time of the wrong kind, or a null in a list, is refused when its statement is
-    // bound; in a mutation with bindings the statements before it would already have run, so every one is checked first.
-    private static void EmitParameterGuards(SourceWriter w, PlannedMutation mutation)
-    {
-        var bound = new HashSet<string>(
-            mutation
-                .Bindings.Select(x => x.Step)
-                .Append(mutation.Terminal)
-                .SelectMany(x => x.Binds)
-                .Select(x => ParameterOf(x.Input))
-                .OfType<ParameterInput>()
-                .Select(x => x.Name),
-            System.StringComparer.Ordinal
-        );
-
-        EmitKeyPartGuards(w, mutation);
-
-        foreach (
-            var parameter in mutation.Terminal.Command.Parameters.Where(x => bound.Contains(x.Name))
-        )
-        {
-            var name = MethodScope.Identifier(parameter.Name);
-
-            if (parameter.CSharp is { } type)
-            {
-                if (parameter.IsList)
-                {
-                    EmitConvertedListGuard(w, parameter, type);
-                }
-                else
-                {
-                    EmitConvertedGuard(w, parameter, type);
-                }
-
-                continue;
-            }
-
-            if (ValueConversion.Guard(parameter.DslType, name) is not { } guard)
-            {
-                continue;
-            }
-
-            if (!parameter.IsList)
-            {
-                w.Line($"{guard};");
-                continue;
-            }
-
-            w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
-            w.Open($"foreach (var __element in {name})");
-            w.Line($"{ValueConversion.Guard(parameter.DslType, "__element")};");
-            w.Close();
-        }
-    }
-
-    // The parameter that is bound, by itself or as the one value that goes into a collection.
-    private static ParameterInput? ParameterOf(SqlInput input) =>
-        input switch
-        {
-            ParameterInput parameter => parameter,
-            ElementInput element => ParameterOf(element.Value),
-            MapKeyInput key => ParameterOf(key.Value),
-            MapValueInput value => ParameterOf(value.Value),
-            _ => null,
-        };
-
-    // The kind is that of what the converter makes of the value, which is what is bound (045).
-    private static void EmitConvertedGuard(
-        SourceWriter w,
-        QueryParameter parameter,
-        CSharpType type
-    )
-    {
-        var present = "__guard_" + parameter.Name;
-
-        if (ConvertedGuard(parameter, type, present) is not { } guard)
-        {
-            return;
-        }
-
-        w.Open($"if ({MethodScope.Identifier(parameter.Name)} is {{ }} {present})");
-        w.Line($"{guard};");
-        w.Close();
-    }
-
-    // A list of any type is looked at: its statement would refuse a null only after those before it ran. An element that
-    // is there goes on, since C# compares no struct with null.
-    private static void EmitConvertedListGuard(
-        SourceWriter w,
-        QueryParameter parameter,
-        CSharpType type
-    )
-    {
-        const string element = "__element";
-        var name = MethodScope.Identifier(parameter.Name);
-        var guard = ConvertedGuard(parameter, type, element);
-
-        w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
-        w.Open($"foreach (var __value in {name})");
-
-        if (guard is null)
-        {
-            w.Open("if (__value is { })");
-        }
-        else
-        {
-            w.Open($"if (__value is {{ }} {element})");
-            w.Line($"{guard};");
-        }
-
-        w.Line("continue;");
-        w.Close();
-        w.Line($"{ValueConversion.RefusedNull};");
-        w.Close();
-    }
-
-    private static string? ConvertedGuard(
-        QueryParameter parameter,
-        CSharpType type,
-        string value
-    ) => ValueConversion.Guard(parameter.DslType, ValueConversion.ToDatabase(type, value));
-
-    // The values of a key are bound one by one, each with the type of its column.
-    private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)
-    {
-        var parts = mutation
-            .Bindings.Select(x => x.Step)
-            .Append(mutation.Terminal)
-            .SelectMany(x => x.Binds)
-            .Where(x => x.Input is ParameterInput { Part: not null })
-            .Select(x => (Type: x.Type.Name, Parameter: (ParameterInput)x.Input))
-            .Distinct();
-
-        foreach (var part in parts)
-        {
-            EmitKeyPartGuard(w, part.Type, part.Parameter);
-        }
-    }
-
-    private static void EmitKeyPartGuard(SourceWriter w, string dslType, ParameterInput parameter)
-    {
-        var value = BoundExpression.Parameter(parameter);
-
-        if (parameter.Converted is not { } converted)
-        {
-            if (ValueConversion.Guard(dslType, value) is { } guard)
-            {
-                w.Line($"{guard};");
-            }
-
-            return;
-        }
-
-        // The converter is not given the part of a key that is missing (052).
-        var present = converted.MayBeNull ? w.Local("__part") : value;
-
-        if (
-            ValueConversion.Guard(dslType, ValueConversion.ToDatabase(converted.Type, present))
-            is not { } convertedGuard
-        )
-        {
-            return;
-        }
-
-        if (!converted.MayBeNull)
-        {
-            w.Line($"{convertedGuard};");
-
-            return;
-        }
-
-        w.Open($"if ({value} is {{ }} {present})");
-        w.Line($"{convertedGuard};");
-        w.Close();
-    }
-
-    private static SourceWriter OpenMethod(PlannedMutation mutation) =>
-        new SourceWriter().Open(UnitSignature.Of(mutation));
 
     private static void EmitStatement(
         SourceWriter w,
@@ -574,18 +159,6 @@ internal static class CommandEmitter
             readsValues: SessionRequirements.ReadsValues([binds])
         );
 
-    private static void EmitRequirements(
-        SourceWriter w,
-        IReadOnlyList<PlannedCommand> steps,
-        IReadOnlyList<PolicedEntity> policed
-    ) =>
-        SessionRequirements.Write(
-            w,
-            [.. steps.Select(x => (x.Statement, x.Binds))],
-            policed,
-            UnitWriter.SessionName
-        );
-
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
     private static string EmitWriteMethod(
         PlannedMutation mutation,
@@ -594,9 +167,9 @@ internal static class CommandEmitter
     {
         var step = mutation.Terminal;
         var command = step.Command;
-        var w = OpenMethod(mutation);
+        var w = MutationMethods.Open(mutation);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
-        EmitRequirements(w, [step], policed);
+        MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);
 

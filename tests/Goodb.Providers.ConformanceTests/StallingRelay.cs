@@ -16,6 +16,8 @@ internal sealed class StallingRelay : IAsyncDisposable
     private readonly int _port;
     private readonly Task _accepting;
     private volatile TaskCompletionSource? _stall;
+    private volatile int _epoch;
+    private int _trips;
     private readonly System.Collections.Concurrent.ConcurrentBag<TcpClient> _clients = [];
 
     private StallingRelay(string host, int port)
@@ -51,6 +53,18 @@ internal sealed class StallingRelay : IAsyncDisposable
         _stall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void Resume() => _stall?.TrySetResult();
+
+    /// <summary>
+    /// How many times a client spoke after the server had answered it: the round trips of what was sent since
+    /// <see cref="CountTrips"/>.
+    /// </summary>
+    public int Trips => Volatile.Read(ref _trips);
+
+    public void CountTrips()
+    {
+        Volatile.Write(ref _trips, 0);
+        _epoch++;
+    }
 
     /// <summary>
     /// Cuts every link that is there, with what the server answered and was held back. New ones are linked again.
@@ -114,15 +128,17 @@ internal sealed class StallingRelay : IAsyncDisposable
         {
             await far.ConnectAsync(_host, _port, _closing.Token);
 
+            var turn = new Turn();
+
             await Task.WhenAny(
-                PumpAsync(near.GetStream(), far.GetStream(), stalls: false),
-                PumpAsync(far.GetStream(), near.GetStream(), stalls: true)
+                PumpAsync(near.GetStream(), far.GetStream(), turn, stalls: false),
+                PumpAsync(far.GetStream(), near.GetStream(), turn, stalls: true)
             );
         }
         catch (OperationCanceledException) { }
     }
 
-    private async Task PumpAsync(NetworkStream from, NetworkStream to, bool stalls)
+    private async Task PumpAsync(NetworkStream from, NetworkStream to, Turn turn, bool stalls)
     {
         var buffer = new byte[8192];
 
@@ -137,6 +153,15 @@ internal sealed class StallingRelay : IAsyncDisposable
                     break;
                 }
 
+                if (stalls)
+                {
+                    turn.ServerSpoke();
+                }
+                else if (turn.ClientSpeaks(_epoch))
+                {
+                    Interlocked.Increment(ref _trips);
+                }
+
                 if (stalls && _stall is { } stall)
                 {
                     await stall.Task;
@@ -149,6 +174,24 @@ internal sealed class StallingRelay : IAsyncDisposable
             when (exception is IOException or OperationCanceledException or ObjectDisposedException)
         {
             // One end hung up, or the relay is closing: the link is over.
+        }
+    }
+
+    // Who spoke last on one link. The first words of a client after CountTrips open a trip too.
+    private sealed class Turn
+    {
+        private volatile bool _serverSpoke = true;
+        private int _epoch;
+
+        public void ServerSpoke() => _serverSpoke = true;
+
+        public bool ClientSpeaks(int epoch)
+        {
+            var opens = _serverSpoke || epoch != _epoch;
+            _serverSpoke = false;
+            _epoch = epoch;
+
+            return opens;
         }
     }
 }

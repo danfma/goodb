@@ -42,6 +42,8 @@ internal sealed class StatementEntry
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Debug))
         {
             var elapsed = SqlLog.Elapsed(_started);
+            // A batch is handed the statements as they are, so their parameters are read here.
+            NoteNow();
             var parameters = _parameters.ToString();
 
             SqlLogMessages.StatementExecuted(
@@ -59,6 +61,7 @@ internal sealed class StatementEntry
         if (Claim() && _log.Logger.IsEnabled(LogLevel.Debug))
         {
             var elapsed = SqlLog.Elapsed(_started);
+            NoteNow();
             var parameters = _parameters.ToString();
 
             SqlLogMessages.StatementStopped(_log.Logger, elapsed, rows, parameters, _statement.Sql);

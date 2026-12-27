@@ -6,9 +6,10 @@ namespace Goodb.Provider.PostgreSql;
 
 /// <summary>
 /// Lets a statement through without the session values of a table only for a role whose own policy needs none (065).
-/// The question travels in the batch of the statement, in front of it, so that it costs no round trip and is about the
-/// role that the connection has then: a role that is not let through fails it, and the statement is not run. In a
-/// transaction of the application (051) a savepoint stands around it, so that the refusal leaves it as it was.
+/// The question travels in the batch of the statement, or of the statements that go together (053), in front of them,
+/// so that it costs no round trip and is about the role that the connection has then: a role that is not let through
+/// fails it, and no statement is run. In a transaction of the application (051) a savepoint stands around the batch,
+/// so that the refusal leaves it as it was.
 /// </summary>
 /// <param name="tables">The tables whose values the session does not hold.</param>
 /// <param name="isInCallersTransaction">Whether a transaction of the application holds the connection.</param>
@@ -16,7 +17,7 @@ internal sealed class RoleGate(IReadOnlyList<TableLeftToRole> tables, bool isInC
 {
     private const string Marker = "goodb:left:";
 
-    // One name serves: it is made and released in the batch of one statement, and a session runs one at a time.
+    // One name serves: it is made and released in one batch, and a session runs one at a time.
     private const string Savepoint = "goodb_left";
 
     private const string InvalidText = "22P02";

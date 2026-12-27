@@ -6,26 +6,27 @@ using Npgsql;
 namespace Goodb.Provider.PostgreSql;
 
 /// <summary>
-/// A statement with what has to go in front of it: the values of the session (041) and the question of the role (065).
-/// They go in one round trip, and in one transaction: the explicit one, or that which the batch is by itself, which
-/// lasts until its rows have been read. So the values end with it, on a pooled connection too, and no state is left
-/// that a cancelled or failed call could get wrong.
+/// One statement, or the several of a batch (053), with what has to go around them: the values of the session (041)
+/// and the question of the role (065), each once and in front of the first statement. All go in one round trip, and in
+/// one transaction: the explicit one, or that which the batch is by itself, which lasts until its rows have been read.
+/// So the values end with it, on a pooled connection too, and no state is left that a cancelled or failed call could
+/// get wrong. A role that is not let through fails the question, and none of the statements runs.
 /// </summary>
-internal sealed class StatementBatch : IAsyncDisposable
+internal sealed class StatementEnvelope : IAsyncDisposable
 {
     private readonly NpgsqlBatch _batch;
-    private readonly NpgsqlBatchCommand _own;
+    private readonly List<NpgsqlBatchCommand> _statements = [];
     private readonly RoleGate? _gate;
     private readonly int _resultsBefore;
 
     /// <summary>Makes the batch; nothing is sent.</summary>
-    /// <param name="statement">The statement.</param>
+    /// <param name="statements">The statements, in the order they run.</param>
     /// <param name="settings">The values of the session, or none.</param>
     /// <param name="gate">The question of the role, or null when the session holds every value.</param>
     /// <param name="connection">The connection.</param>
     /// <param name="transaction">The transaction that the connection is in, if any.</param>
-    public StatementBatch(
-        PreparedStatement statement,
+    public StatementEnvelope(
+        IReadOnlyList<PreparedStatement> statements,
         IReadOnlyList<SessionSetting> settings,
         RoleGate? gate,
         NpgsqlConnection connection,
@@ -46,17 +47,22 @@ internal sealed class StatementBatch : IAsyncDisposable
 
         gate?.AddQuestion(_batch);
 
-        _own = new NpgsqlBatchCommand(statement.Sql);
-        statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(_own.Parameters));
+        foreach (var statement in statements)
+        {
+            var command = new NpgsqlBatchCommand(statement.Sql);
+            statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
 
-        _batch.BatchCommands.Add(_own);
+            _batch.BatchCommands.Add(command);
+            _statements.Add(command);
+        }
+
         gate?.AddAfter(_batch);
     }
 
     /// <summary>Lets the batch take as long as it needs: only the token ends it.</summary>
     public void WaitWithoutLimit() => _batch.Timeout = 0;
 
-    /// <summary>Runs the statement and gives the rows that it alone changed.</summary>
+    /// <summary>Runs the only statement and gives the rows that it alone changed.</summary>
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>
     public async ValueTask<int> ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -70,10 +76,32 @@ internal sealed class StatementBatch : IAsyncDisposable
             throw refusal;
         }
 
-        return (int)_own.RecordsAffected;
+        return (int)_statements.Single().RecordsAffected;
     }
 
-    /// <summary>Runs the statement and gives a reader that stands before its first row.</summary>
+    /// <summary>Runs the statements and answers each.</summary>
+    /// <param name="answers">What is answered, in the order of the statements.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">The role is not let through.</exception>
+    public async ValueTask AnswerAsync(
+        IReadOnlyList<BatchedStatement> answers,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await new PostgreSqlBatchAnswers(_batch, _statements, _resultsBefore, answers)
+                .ReadAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (PostgresException x) when (RefusalOf(x) is { } refusal)
+        {
+            await UndoAsync().ConfigureAwait(false);
+            throw refusal;
+        }
+    }
+
+    /// <summary>Runs the only statement and gives a reader that stands before its first row.</summary>
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>
     public async Task<NpgsqlDataReader> OpenReaderAsync(CancellationToken cancellationToken)
     {
@@ -115,9 +143,11 @@ internal sealed class StatementBatch : IAsyncDisposable
         }
     }
 
-    // A failure of the statement itself is no refusal, whatever its message says.
+    // A failure of a statement itself is no refusal, whatever its message says.
     private InvalidOperationException? RefusalOf(PostgresException failure) =>
-        failure.BatchCommand == _own ? null : _gate?.RefusalOf(failure);
+        failure.BatchCommand is NpgsqlBatchCommand command && _statements.Contains(command)
+            ? null
+            : _gate?.RefusalOf(failure);
 
     private ValueTask UndoAsync() =>
         _gate?.UndoAsync(_batch.Connection!, _batch.Transaction) ?? ValueTask.CompletedTask;

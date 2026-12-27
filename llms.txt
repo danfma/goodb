@@ -199,7 +199,7 @@ mutation clear_translator(id: Uuid) {
 - **`returning`**: `returning alias` (entity), `returning alias.member` (scalar), or `returning { ... }` (projection). On `update`, `delete`, and `on conflict ... ignore`, the result is nullable (`null` means no row matched). Without `returning`, `insert` returns the entity and `update`/`delete` return the affected-row count (`int`).
 - **Schema-filled values & `overwrite`**: omit `@generated`, `@default`, `@concurrency`, and `List(index:)` members in `insert`. Use `overwrite alias.member = value` inside `insert` only to write a `@generated` or `@concurrency` member explicitly.
 - **`on conflict`**: targets the primary key or a `@unique` constraint, followed by `update { ... }` or `ignore`.
-- **`with`**: chains statements in one transaction; each binding holds one value (PK of `insert`, `returning x.member`, or affected-row count). A binding's `update`/`delete ... returning` that matches no row throws `InvalidOperationException` and rolls back.
+- **`with`**: chains statements in one transaction; each binding holds one value (PK of `insert`, `returning x.member`, or affected-row count). A binding's `update`/`delete ... returning` that matches no row throws `InvalidOperationException` and rolls back. On PostgreSQL, statements that need no value from one another travel together; outside a transaction of yours, an `insert` that a trigger turns into nothing, or a returned row that C# cannot read, throws and leaves what was written.
 
 ```goql
 mutation add_author(name: String) {

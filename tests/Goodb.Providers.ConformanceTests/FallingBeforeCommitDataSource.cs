@@ -41,6 +41,13 @@ internal sealed class FallingBeforeCommitDataSource(
 
         public bool InCallersTransaction => session.InCallersTransaction;
 
+        public bool CommitsBatchAsOne => session.CommitsBatchAsOne;
+
+        public ValueTask ExecuteBatchAsync(
+            IReadOnlyList<BatchedStatement> statements,
+            CancellationToken cancellationToken = default
+        ) => session.ExecuteBatchAsync(statements, cancellationToken);
+
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);
 

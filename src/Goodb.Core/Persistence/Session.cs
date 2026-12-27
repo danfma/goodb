@@ -77,7 +77,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
             return row;
         }
 
-        throw new InvalidOperationException("The command returned no row.");
+        throw NoRow();
     }
 
     // Authored update/delete: returns the affected-row count (0 on a stale concurrency token).
@@ -88,6 +88,43 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     {
         var write = db.ExecuteAsync(Admit(statement), cancellationToken);
         return _transaction is null ? write : _transaction.ObserveAsync(write);
+    }
+
+    public async ValueTask ExecuteBatchAsync(
+        StatementBatch batch,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+
+        // The answers it holds would be taken for those of this run.
+        if (batch.Statements.Any(x => x.IsAnswered))
+        {
+            throw new InvalidOperationException("The batch has already run.");
+        }
+
+        // Every statement is admitted before any is sent.
+        foreach (var batched in batch.Statements)
+        {
+            batched.LeaveToRole(LeftToRole(batched.Statement));
+        }
+
+        if (_transaction is null && !db.InCallersTransaction && db.CommitsBatchAsOne)
+        {
+            await db.ExecuteBatchAsync(batch.Statements, cancellationToken).ConfigureAwait(false);
+            RequireRows(batch);
+
+            return;
+        }
+
+        var transaction = await JoinOrBeginTransactionAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        await using var disposal = transaction.ConfigureAwait(false);
+
+        await ExecuteObservedAsync(batch, cancellationToken).ConfigureAwait(false);
+        RequireRows(batch);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<ISessionTransaction> BeginTransactionAsync(
@@ -146,6 +183,14 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     // judge of it (065).
     private PreparedStatement Admit(PreparedStatement statement)
     {
+        var left = LeftToRole(statement);
+
+        return left.Count == 0 ? statement : statement.LeavingToRole(left);
+    }
+
+    // Judged from the tables of the statement alone, so that nothing that another session left on it counts.
+    private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
+    {
         var left = values.Admit(statement.PolicedTables, db.HoldsPolicies);
 
         if (statement.LocksRows)
@@ -153,8 +198,32 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
             RequireTransaction();
         }
 
-        return left.Count == 0 ? statement : statement.LeavingToRole(left);
+        return left;
     }
+
+    // As a statement of its own does, a batch that fails forbids the commit of the active transaction.
+    private ValueTask ExecuteObservedAsync(
+        StatementBatch batch,
+        CancellationToken cancellationToken
+    )
+    {
+        var run = db.ExecuteBatchAsync(batch.Statements, cancellationToken);
+
+        return _transaction is null ? run : _transaction.ObserveAsync(run);
+    }
+
+    private static void RequireRows(StatementBatch batch)
+    {
+        foreach (var batched in batch.Statements)
+        {
+            if (batched.LacksRow)
+            {
+                throw NoRow();
+            }
+        }
+    }
+
+    private static InvalidOperationException NoRow() => new("The command returned no row.");
 
     /// <summary>Returns the session to one commit per unit after its transaction ended.</summary>
     internal void TransactionEnded() => _transaction = null;

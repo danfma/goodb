@@ -26,6 +26,9 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     public bool InCallersTransaction => _connection.InCallersTransaction;
 
+    // Each statement would commit on its own, so the caller puts a transaction around them.
+    public bool CommitsBatchAsOne => false;
+
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
     // transactions that read and then write block each other in a way no wait solves.
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
@@ -156,6 +159,12 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             return Count(statement, cancellationToken);
         }
     }
+
+    // SQLite is in the process: there is no round trip to spare.
+    public ValueTask ExecuteBatchAsync(
+        IReadOnlyList<BatchedStatement> statements,
+        CancellationToken cancellationToken = default
+    ) => StatementsInTurn.ExecuteAsync(this, statements, cancellationToken);
 
     // A read is handed to the driver as it is, with no iterator of its own around it.
     public IAsyncEnumerable<TRow> QueryAsync<TRow>(

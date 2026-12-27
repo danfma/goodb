@@ -19,6 +19,8 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
 
     public bool InCallersTransaction => session.InCallersTransaction;
 
+    public bool CommitsBatchAsOne => session.CommitsBatchAsOne;
+
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
         log.IsListening
             ? ObserveAsync(
@@ -82,7 +84,48 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             ? ExecuteLoggedAsync(statement, cancellationToken)
             : session.ExecuteAsync(statement, cancellationToken);
 
+    // Where the provider has no batches, each statement is run, and so logged, through this session.
+    public ValueTask ExecuteBatchAsync(
+        IReadOnlyList<BatchedStatement> statements,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!log.IsListening)
+        {
+            return session.ExecuteBatchAsync(statements, cancellationToken);
+        }
+
+        return session.CommitsBatchAsOne
+            ? ExecuteBatchLoggedAsync(statements, cancellationToken)
+            : StatementsInTurn.ExecuteAsync(this, statements, cancellationToken);
+    }
+
     public ValueTask DisposeAsync() => session.DisposeAsync();
+
+    private async ValueTask ExecuteBatchLoggedAsync(
+        IReadOnlyList<BatchedStatement> statements,
+        CancellationToken cancellationToken
+    )
+    {
+        var entries = new LoggedBatch(log, statements);
+
+        try
+        {
+            await session.ExecuteBatchAsync(statements, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            var cancelled =
+                exception is OperationCanceledException
+                && cancellationToken.IsCancellationRequested;
+
+            entries.Failed(exception, cancelled);
+
+            throw;
+        }
+
+        entries.Executed();
+    }
 
     private async ValueTask<int> ExecuteLoggedAsync(
         PreparedStatement statement,

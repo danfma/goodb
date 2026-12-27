@@ -1,0 +1,95 @@
+# Feature Specification: the statements of a `with` block in one round trip
+
+**Feature Branch**: `053-batched-commands`
+
+**Created**: 2026-12-27
+
+**Status**: Implemented
+
+## Context
+
+Every statement of a mutation with a `with` block was sent and awaited on its own, between a begin and a commit: a parent
+with two children took four round trips. Spec 017 left this open. There is no new syntax: the generator decides.
+
+This is not a promise of the language. It only makes fewer trips, and the rule below may change.
+
+## The rule
+
+The statements of a mutation are cut, at build time, into **runs**. A run of two or more travels in one batch.
+
+- A statement starts a new run when it needs a value that the database produces in the current one.
+- A value that the caller already gave needs nothing from the database, and is bound from where it came: the member that
+  a binding gives (the key of an `insert`, or `returning x.member`) was assigned from a parameter, a literal or a value of
+  the session. That holds only when all of this does:
+  - the column is kept as `Bool`, `Byte`, `Short`, `Int`, `Long`, `String` or `Uuid`, without `@postgres::column_type`,
+    so that the database gives back what it was given; and the value is declared with that same type;
+  - the value is not of an optional parameter, and the assignment is in no conditional clause;
+  - an `insert` with `on conflict` gives the row that is there, so its values are never taken for those of the caller.
+- A binding that may give no row (an `update` or a `delete` with `returning`) is the **last** of its run. What follows
+  must not run without it: a later statement would fail for another reason, and another exception would be thrown.
+
+So a key that the database generates (`@generated`), a count, a version and a value computed in SQL cut the mutation.
+
+A comparison of shared parts (040) that C# makes after a binding stays there, also when the caller gave the value: made
+earlier, it would be thrown in place of the failure of the binding, and would leave the transaction of the caller able to
+commit. So its statement starts a run, also when the binding it waits for is of an earlier one, unless both sides turn
+out to be the one value of the caller, which cannot differ and is not compared. What was compared before anything is
+sent still is.
+
+## What does not change
+
+All-or-nothing, outside and inside a transaction; the result; which exception is thrown, with its constraint and table;
+the version check of `@concurrency`; cancellation; what a second call at once gets.
+
+## The port
+
+`IDbSession.ExecuteBatchAsync` takes the statements of a run. `CommitsBatchAsOne` says whether, outside a transaction,
+they are one transaction by themselves. The
+port has no default members, so a wrapper cannot leave one out unseen; `StatementsInTurn` is what a provider without
+batches calls.
+
+- **PostgreSQL** sends one `NpgsqlBatch` with no error barriers, which the server runs as an implicit transaction: no
+  `BEGIN` and no `COMMIT` when the whole mutation is one run. With session values (041), their one `set_config` goes
+  first in the same batch.
+- **SQLite** runs them one after the other, in the transaction of before.
+
+`ISession.ExecuteBatchAsync` is what generated code calls. In a transaction, one of the application included (051), it
+joins or sets a savepoint as before. The log (050) still has one entry for each statement; in a batch, the time of each
+is that of the batch.
+
+## Policies
+
+Each statement of a batch is held by the policies of its tables (041, 065) as it is alone:
+
+- the session admits every statement before any is sent, and tells each what it leaves to the role
+  (`BatchedStatement.LeaveToRole`);
+- PostgreSQL sends the session values once, and asks the role once, about every table that any statement leaves to it, in
+  front of the first statement. A role that is not let through fails the question, and no statement of the batch runs.
+  The message is that of the first such table in the order of the statements;
+- in a transaction of the application (051) the savepoint of the question stands around the whole batch, so that the
+  refusal leaves the transaction usable;
+- over a connection of the application with session values (067), nothing is written: the values are compared once, when
+  any statement of the batch depends on them, in one round trip of its own before the batch. One that is missing or
+  different refuses the batch, and no statement of it is sent, one that does not depend on them included;
+- a failure of a statement is never taken for a refusal.
+
+## Limits
+
+A batch outside a transaction is committed by the server before the client reads the answer. So two things that used to
+undo the whole mutation no longer do, as they never did for a mutation of one statement:
+
+- an `insert` that a trigger or a rule of the database makes give no row;
+- a failure of C# while it reads a returned row, as a converter (045) that throws.
+
+The exception is thrown as before, and what the statements wrote is kept. A transaction of the caller undoes both.
+The log (050) ends at the statement that failed: those after it in the batch ran, and have no entry.
+
+Inside a transaction, the statements after such an `insert` have run: when one of them fails too, as for want of the
+row, the exception of the database is thrown and not the one of the missing row. Either way the unit cannot commit.
+
+A column of an existing database that changes a value it takes (`char(n)` under a `String` without
+`@postgres::column_type`, or a trigger that replaces a key) is given what the caller gave, not what the row holds.
+
+## Out of scope
+
+Batching the statements of several units, and pipelining of queries.

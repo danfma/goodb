@@ -88,6 +88,18 @@
   whose target a policy hides, or that points at no row in a database without the foreign key, is no longer left out by
   such a read.
 
+### Runtime — the statements of a `with` block in one round trip (053)
+
+- The statements of a mutation with a `with` block that need no value from the database between them go in one
+  `NpgsqlBatch` on PostgreSQL, without `BEGIN` and `COMMIT` when that is all of them. SQLite runs them as before.
+- `IDbSession.ExecuteBatchAsync` and `CommitsBatchAsOne`, `ISession.ExecuteBatchAsync`, `StatementBatch` and
+  `BatchedStatement.LeaveToRole` are new.
+  A provider of your own implements both members of the port; `StatementsInTurn` runs the statements one by one for it.
+- Outside a transaction, PostgreSQL commits a batch before its rows are read: an `insert` that a trigger turns into
+  nothing, or a converter that throws on a returned row, no longer undoes the other statements.
+- Every statement of a batch is held as it is alone before the first one runs: by its policies, by the question of the role
+  (065), and by the values that the application applies (067), which are compared once for the whole batch.
+
 ### Language — column types of a function (062)
 
 - The parameters and the result of a `function` take `@postgres::column_type("…")`: a column of that type is passed as it

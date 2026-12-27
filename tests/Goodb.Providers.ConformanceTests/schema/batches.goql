@@ -1,0 +1,104 @@
+# Feature 053: the statements of a 'with' block that need nothing from the database go together.
+module batches;
+
+entity Parent {
+  id: Uuid @primary;
+  name: String @unique;
+  stock: Int;
+  version: Long @concurrency;
+  children: Set<Child>;
+}
+
+entity Child {
+  id: Uuid @primary;
+  label: String;
+  parent: Parent;
+  made: DateTime @default(std::now());
+}
+
+@unique(label)
+entity Toy {
+  id: Uuid @primary;
+  label: String;
+  owner: Child;
+}
+
+entity Counter {
+  id: Int @primary @generated;
+  label: String;
+}
+
+entity Note {
+  id: Uuid @primary;
+  number: Int;
+  text: String;
+}
+
+mutation add_parent(id: Uuid, name: String) {
+  insert Parent p { p.id = id p.name = name p.stock = 0 }
+}
+
+mutation add_toy(id: Uuid, label: String, owner: Uuid) {
+  insert Toy t { t.id = id t.label = label t.owner = owner }
+}
+
+# Every value of a key is the caller's: one run.
+mutation add_family(id: Uuid, name: String, first: Uuid, first_label: String, second: Uuid, second_label: String) {
+  with p = (insert Parent x { x.id = id x.name = name x.stock = 2 })
+  with a = (insert Child x { x.id = first x.label = first_label x.parent = p })
+  insert Child c { c.id = second c.label = second_label c.parent = p }
+}
+
+# The same through 'returning', and through a chain of bindings.
+mutation add_family_of_names(id: Uuid, name: String, child: Uuid, toy: Uuid) {
+  with p = (insert Parent x { x.id = id x.name = name x.stock = 0 } returning x.name)
+  with c = (insert Child x { x.id = child x.label = p x.parent = id })
+  insert Toy t { t.id = toy t.label = p t.owner = c }
+}
+
+# An update in a binding may match nothing: nothing after it may run, and a toy of no child would fail otherwise.
+mutation take_stock(parent: Uuid, child: Uuid, label: String) {
+  with p = (update Parent x where x.id == parent set { x.stock -= 1 } returning x.id)
+  insert Child c { c.id = child c.label = label c.parent = parent }
+}
+
+mutation take_stock_between(first: Uuid, parent: Uuid, child: Uuid, toy: Uuid, label: String) {
+  with a = (insert Child x { x.id = first x.label = "first" x.parent = parent })
+  with p = (update Parent x where x.id == parent && x.stock > 0 set { x.stock -= 1 } returning x.id)
+  with c = (insert Child x { x.id = child x.label = label x.parent = parent })
+  insert Toy t { t.id = toy t.label = label t.owner = c }
+}
+
+mutation restock_at_version(parent: Uuid, child: Uuid, version: Long) {
+  with p = (update Parent x where x.id == parent && x.version == version set { x.stock += 1 } returning x.id)
+  insert Child c { c.id = child c.label = "at version" c.parent = p }
+}
+
+mutation add_child_and_restock(parent: Uuid, child: Uuid, version: Long) {
+  with c = (insert Child x { x.id = child x.label = "stocked" x.parent = parent })
+  update Parent p
+  where p.id == parent && p.version == version
+  set { p.stock += 1 }
+}
+
+# The database numbers the key: the next statement waits for it.
+mutation add_counted(label: String, note: Uuid, text: String) {
+  with n = (insert Counter c { c.label = label })
+  insert Note m { m.id = note m.number = n m.text = text }
+}
+
+mutation add_two_children(parent: Uuid, first: Uuid, second: Uuid) {
+  with a = (insert Child x { x.id = first x.label = "one" x.parent = parent })
+  insert Child c { c.id = second c.label = "two" c.parent = parent }
+}
+
+query children_of(parent: Uuid) {
+  from c in Child
+  where c.parent.id == parent
+  order by c.label
+  select c
+}
+
+query parents() { from p in Parent order by p.name select p }
+
+query notes() { from m in Note order by m.text select m }

@@ -34,6 +34,7 @@ run it from a checkout without copies, or use `run-in-docker.sh`, which sends on
 | `ReadNested` | twenty posts with ten comments each, in one round trip in every library |
 | `UpdateByKey` | one column of one row, one statement in every library |
 | `InsertParentAndChild` | two dependent inserts, both or neither |
+| `InsertParentAndTwoChildren` | a parent and two children, all or none; one round trip in Goodb (053) |
 
 ## Policy
 

@@ -110,6 +110,20 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
     }
 
+    /// <summary>Awaits a call without a result, as <see cref="ObserveAsync{TResult}(ValueTask{TResult})"/> does.</summary>
+    public async ValueTask ObserveAsync(ValueTask call)
+    {
+        try
+        {
+            await call.ConfigureAwait(false);
+        }
+        catch
+        {
+            ForbidCommit();
+            throw;
+        }
+    }
+
     /// <summary>Streams rows read inside the transaction, forbidding the commit when the read fails.</summary>
     public async IAsyncEnumerable<TRow> ObserveAsync<TRow>(
         IAsyncEnumerable<TRow> rows,

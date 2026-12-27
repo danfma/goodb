@@ -212,7 +212,7 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "mutation m(t: Int, p: Pair) { "
-                + "with made = (insert Pair x { x.tenant_id = t, x.id = 1 }) "
+                + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
                 + "with first = (insert U u { u.id = 1, u.tenant_id = t, u.p = p }) "
                 + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } }"
         );
@@ -229,6 +229,51 @@ public sealed class SharedPartComparisonTests
         await Assert
             .That(generated.IndexOf("if (made.TenantId != t)", StringComparison.Ordinal))
             .IsGreaterThan(transaction);
+    }
+
+    // The caller gave both, and the comparison is still made after the insert, as before (053).
+    [Test]
+    public async Task A_key_of_a_binding_that_the_caller_gave_is_still_compared_after_it()
+    {
+        var generated = Generated(
+            "mutation m(s: Int, t: Int) { "
+                + "with made = (insert Pair x { x.tenant_id = s, x.id = 1 }) "
+                + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } }"
+        );
+
+        await Assert.That(generated).DoesNotContain("ExecuteBatchAsync(");
+        await Assert
+            .That(generated.IndexOf("if (made.TenantId != t)", StringComparison.Ordinal))
+            .IsGreaterThan(
+                generated.IndexOf("JoinOrBeginTransactionAsync", StringComparison.Ordinal)
+            );
+    }
+
+    // The comparison of the last statement waits for a binding of an earlier run: it still follows the statement before it.
+    [Test]
+    public async Task A_comparison_that_waits_is_not_made_before_the_statements_it_followed()
+    {
+        var generated = Generated(
+            "mutation m(s: Int, t: Int, t2: Int) { "
+                + "with made = (insert Pair x { x.tenant_id = s, x.id = 1 }) "
+                + "with first = (insert U u { u.id = 1, u.tenant_id = t, u.p = made }) "
+                + "insert U u { u.id = 2, u.tenant_id = t2, u.p = made } }"
+        );
+
+        await Assert.That(generated).DoesNotContain("ExecuteBatchAsync(");
+    }
+
+    [Test]
+    public async Task A_part_that_is_the_same_value_on_both_sides_is_not_compared()
+    {
+        var generated = Generated(
+            "mutation m(t: Int) { "
+                + "with made = (insert Pair x { x.tenant_id = t, x.id = 1 }) "
+                + "insert U u { u.id = 2, u.tenant_id = t, u.p = made } }"
+        );
+
+        await Assert.That(generated).DoesNotContain(Check);
+        await Assert.That(generated).Contains("ExecuteBatchAsync(");
     }
 
     [Test]

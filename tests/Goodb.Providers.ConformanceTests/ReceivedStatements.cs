@@ -38,6 +38,18 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
 
         public bool InCallersTransaction => session.InCallersTransaction;
 
+        public bool CommitsBatchAsOne => session.CommitsBatchAsOne;
+
+        public ValueTask ExecuteBatchAsync(
+            IReadOnlyList<BatchedStatement> batched,
+            CancellationToken cancellationToken = default
+        )
+        {
+            statements.AddRange(batched.Where(x => !x.ReadsRow).Select(x => x.Statement));
+
+            return session.ExecuteBatchAsync(batched, cancellationToken);
+        }
+
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);
 

@@ -157,6 +157,12 @@ mutation enroll_new_student(id: Int, tenant: Int, student: Int, name: String) {
   insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
 }
 
+# Feature 053: the comparison is of the caller's own values, so it comes before the batch.
+mutation enroll_beside_a_new_student(id: Int, tenant: Int, student: Int, name: String, other: Student) {
+  with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
+  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = other }
+}
+
 mutation move_enrollment(id: Int, student: Student) {
   update Enrollment e
   where e.id == id

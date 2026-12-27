@@ -256,28 +256,25 @@ public sealed class CommandEmitTests
             .Contains(
                 "global::System.Threading.Tasks.ValueTask<global::System.Guid> CreateUserWithPost("
             );
-        // Binding `with u = (insert User …)` → its own statement + a local `u` materialized as the inserted PK.
+        // Binding `with u = (insert User …)` → its own statement, whose key is the caller's.
         await Assert
             .That(generated)
             .Contains(
                 "INSERT INTO \"app\".\"user\" (\"id\", \"name\") VALUES ($1, $2) RETURNING \"id\""
             );
-        await Assert.That(generated).Contains("var u = await __session.ExecuteCommandAsync(");
         await Assert
             .That(generated)
-            .Contains(
-                "global::Goodb.Abstractions.Querying.CompiledCommand<global::System.Guid>(__statement_u"
-            );
+            .Contains("__batch_u.AddRow<global::System.Guid>(__statement_u, ");
 
-        // Terminal writes the FK column; the `p.author = u` value binds the local `u`.
+        // Terminal writes the FK column; the `p.author = u` value binds what the insert of `u` was given (053).
         await Assert
             .That(generated)
             .Contains(
                 "INSERT INTO \"app\".\"post\" (\"id\", \"title\", \"author_id\") VALUES ($1, $2, $3) RETURNING \"id\""
             );
-        await Assert.That(generated).Contains("__writer.Write(3, u);");
-        // The statements succeed or fail together, inside the caller's transaction or one of the unit's own (017).
-        await Assert.That(generated).Contains("await __session.JoinOrBeginTransactionAsync(");
-        await Assert.That(generated).Contains("await __transaction.CommitAsync(");
+        await Assert.That(generated).Contains("__writer.Write(3, uid);");
+        // The two go in one batch, which the session keeps whole.
+        await Assert.That(generated).Contains("await __session.ExecuteBatchAsync(__batch_u, ");
+        await Assert.That(generated).DoesNotContain("JoinOrBeginTransactionAsync");
     }
 }

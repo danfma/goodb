@@ -950,9 +950,7 @@ public sealed class CSharpTypeTests
 
         var errors = GeneratedCodeCompilation.Errors(schema, Domain);
         var body = Generated(schema, " Book(");
-        var guards = body[
-            ..body.IndexOf("JoinOrBeginTransactionAsync", System.StringComparison.Ordinal)
-        ];
+        var guards = body[..body.IndexOf("PreparedStatement(", System.StringComparison.Ordinal)];
 
         await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
 

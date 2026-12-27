@@ -21,6 +21,7 @@ internal static class UnitNameRules
         "QuerySingleOrDefaultAsync",
         "ExecuteCommandAsync",
         "ExecuteWriteAsync",
+        "ExecuteBatchAsync",
         "BeginTransactionAsync",
         "JoinOrBeginTransactionAsync",
         "SessionValues",

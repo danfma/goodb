@@ -41,6 +41,10 @@ its module): the statement calls it and the column has it (`ColumnDef.CallDefaul
 `@default(session::x)` (`ORM156` for any other default on a key), and a `function` takes `@postgres::column_type` on its
 parameters and result: a column of the type is passed as it is, all else is cast, and a typed result is a `StoredColumn`.
 
+**Feature 053 – Batched Commands** (`specs/053-batched-commands/spec.md`): statements of a `with` block that need no value
+from the database go in one batch (`StatementRuns`, `CallerValues`; `IDbSession.ExecuteBatchAsync`), one round trip on PostgreSQL.
+What has to hold before a statement (policies, `RoleGate`, `AppliedSettings`) holds for all of a batch before its first one runs.
+
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
 

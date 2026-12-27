@@ -1,0 +1,186 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>The checks of the values of a <c>with</c> block, all made before its first statement runs.</summary>
+internal static class ParameterGuards
+{
+    // A bound date and time of the wrong kind, or a null in a list, is refused when its statement is
+    // bound; in a mutation with bindings the statements before it would already have run, so every one is checked first.
+    internal static void Emit(SourceWriter w, PlannedMutation mutation)
+    {
+        var bound = new HashSet<string>(
+            mutation
+                .Bindings.Select(x => x.Step)
+                .Append(mutation.Terminal)
+                .SelectMany(x => x.Binds)
+                .Select(x => ParameterOf(x.Input))
+                .OfType<ParameterInput>()
+                .Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
+
+        EmitKeyPartGuards(w, mutation);
+
+        foreach (
+            var parameter in mutation.Terminal.Command.Parameters.Where(x => bound.Contains(x.Name))
+        )
+        {
+            var name = MethodScope.Identifier(parameter.Name);
+
+            if (parameter.CSharp is { } type)
+            {
+                if (parameter.IsList)
+                {
+                    EmitConvertedListGuard(w, parameter, type);
+                }
+                else
+                {
+                    EmitConvertedGuard(w, parameter, type);
+                }
+
+                continue;
+            }
+
+            if (ValueConversion.Guard(parameter.DslType, name) is not { } guard)
+            {
+                continue;
+            }
+
+            if (!parameter.IsList)
+            {
+                w.Line($"{guard};");
+                continue;
+            }
+
+            w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
+            w.Open($"foreach (var __element in {name})");
+            w.Line($"{ValueConversion.Guard(parameter.DslType, "__element")};");
+            w.Close();
+        }
+    }
+
+    // The parameter that is bound, by itself or as the one value that goes into a collection.
+    private static ParameterInput? ParameterOf(SqlInput input) =>
+        input switch
+        {
+            ParameterInput parameter => parameter,
+            ElementInput element => ParameterOf(element.Value),
+            MapKeyInput key => ParameterOf(key.Value),
+            MapValueInput value => ParameterOf(value.Value),
+            _ => null,
+        };
+
+    // The kind is that of what the converter makes of the value, which is what is bound (045).
+    private static void EmitConvertedGuard(
+        SourceWriter w,
+        QueryParameter parameter,
+        CSharpType type
+    )
+    {
+        var present = "__guard_" + parameter.Name;
+
+        if (ConvertedGuard(parameter, type, present) is not { } guard)
+        {
+            return;
+        }
+
+        w.Open($"if ({MethodScope.Identifier(parameter.Name)} is {{ }} {present})");
+        w.Line($"{guard};");
+        w.Close();
+    }
+
+    // A list of any type is looked at: its statement would refuse a null only after those before it ran. An element that
+    // is there goes on, since C# compares no struct with null.
+    private static void EmitConvertedListGuard(
+        SourceWriter w,
+        QueryParameter parameter,
+        CSharpType type
+    )
+    {
+        const string element = "__element";
+        var name = MethodScope.Identifier(parameter.Name);
+        var guard = ConvertedGuard(parameter, type, element);
+
+        w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
+        w.Open($"foreach (var __value in {name})");
+
+        if (guard is null)
+        {
+            w.Open("if (__value is { })");
+        }
+        else
+        {
+            w.Open($"if (__value is {{ }} {element})");
+            w.Line($"{guard};");
+        }
+
+        w.Line("continue;");
+        w.Close();
+        w.Line($"{ValueConversion.RefusedNull};");
+        w.Close();
+    }
+
+    private static string? ConvertedGuard(
+        QueryParameter parameter,
+        CSharpType type,
+        string value
+    ) => ValueConversion.Guard(parameter.DslType, ValueConversion.ToDatabase(type, value));
+
+    // The values of a key are bound one by one, each with the type of its column.
+    private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)
+    {
+        var parts = mutation
+            .Bindings.Select(x => x.Step)
+            .Append(mutation.Terminal)
+            .SelectMany(x => x.Binds)
+            .Where(x => x.Input is ParameterInput { Part: not null })
+            .Select(x => (Type: x.Type.Name, Parameter: (ParameterInput)x.Input))
+            .Distinct();
+
+        foreach (var part in parts)
+        {
+            EmitKeyPartGuard(w, part.Type, part.Parameter);
+        }
+    }
+
+    private static void EmitKeyPartGuard(SourceWriter w, string dslType, ParameterInput parameter)
+    {
+        var value = BoundExpression.Parameter(parameter);
+
+        if (parameter.Converted is not { } converted)
+        {
+            if (ValueConversion.Guard(dslType, value) is { } guard)
+            {
+                w.Line($"{guard};");
+            }
+
+            return;
+        }
+
+        // The converter is not given the part of a key that is missing (052).
+        var present = converted.MayBeNull ? w.Local("__part") : value;
+
+        if (
+            ValueConversion.Guard(dslType, ValueConversion.ToDatabase(converted.Type, present))
+            is not { } convertedGuard
+        )
+        {
+            return;
+        }
+
+        if (!converted.MayBeNull)
+        {
+            w.Line($"{convertedGuard};");
+
+            return;
+        }
+
+        w.Open($"if ({value} is {{ }} {present})");
+        w.Line($"{convertedGuard};");
+        w.Close();
+    }
+}

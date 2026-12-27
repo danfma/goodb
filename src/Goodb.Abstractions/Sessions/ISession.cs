@@ -99,6 +99,36 @@ public interface ISession : IAsyncDisposable
         CancellationToken cancellationToken = default
     );
 
+    /// <summary>
+    /// Runs the statements of a batch, in the active transaction if any, and otherwise as one of their own: when the
+    /// database fails or refuses one, none is kept (053). Generated units use it for the statements of a <c>with</c>
+    /// block that need nothing from the database between them.
+    /// </summary>
+    /// <remarks>
+    /// Outside a transaction, where the database commits a batch by itself, as PostgreSQL, two things are no failure for
+    /// it, and are found only after the commit: a statement that lacks the row it has to give, as an <c>insert</c> that a
+    /// trigger or a rule suppresses, and a row that C# fails to read, as with a converter that throws. This call then
+    /// throws, and what every other statement of the batch wrote is kept, those after it included. To have it undone,
+    /// run the batch in a transaction, which cannot be committed after either. There, the statements after a missing row
+    /// may have run too: when one of them fails, its exception is thrown and not the one of the missing row. A statement
+    /// that has to stop those after it when it matches nothing has to be the last of its batch.
+    /// <para>
+    /// The policies of the tables hold each statement as if it were alone (041, 065), and session values that the
+    /// application applies (067) are compared once: when one statement is refused so, none is run.
+    /// </para>
+    /// </remarks>
+    /// <param name="batch">The statements, each of which holds its result afterwards.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when every statement ran and its work is kept or awaits the transaction.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// A statement gave no row where it has to; or the batch has already run, or a policy or the session values refuse a
+    /// statement, and nothing was run.
+    /// </exception>
+    ValueTask ExecuteBatchAsync(
+        StatementBatch batch,
+        CancellationToken cancellationToken = default
+    );
+
     /// <summary>Begins an explicit transaction that every following call on this session runs inside.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The transaction; dispose it without committing to roll it back.</returns>

@@ -117,6 +117,8 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
 - A read is a stream: its time runs from the call to the end of the enumeration or its disposal, the time your code spends on
   each row included. A query that is never enumerated sends nothing and logs nothing; an enumerator that is never disposed
   logs nothing either.
+- The statements of a `with` block that travel together have one entry each, with the time of the whole batch. Outside a
+  transaction PostgreSQL runs them without a `BEGIN`, so there is no `TransactionBegun` or `TransactionCommitted` for them.
 - `StatementStopped` says that the enumeration was disposed before its end. `GetAsync`, `QuerySingleOrDefault` and a mutation
   that returns a row take the first row and stop, so this is their usual entry.
 - A statement that the caller cancelled with its token is not an error. A `TransactionCancelled` of a rollback on SQLite
@@ -180,6 +182,15 @@ await session.CreateUser(id, "ada@example.com", DateTime.UtcNow); // already dur
 ```
 
 A mutation with a `with` block runs several statements, and is still all-or-nothing: if one of them fails, none is kept.
+
+The statements that need no value from the database between them are sent together, so a parent and its children, with keys
+that you give, take one round trip on PostgreSQL. You write nothing for it, and it is no promise of the language. A key
+that the database generates, or an `update` or `delete` with `returning` in a binding, still waits for its answer.
+
+When all of them travel together and you have no transaction, PostgreSQL commits them before their answer is read: if a
+trigger of the database turns one of the `insert`s into nothing, or your C# fails to read a returned row (a
+[converter](goodbql-schema.md) that throws), the call throws and what was written stays. To have it undone, run the
+mutation inside [a transaction of yours](#several-units-one-transaction), and do not commit after the exception.
 
 ## Several Units, One Transaction
 

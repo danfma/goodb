@@ -1,0 +1,84 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Units;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>What a statement gives: its C# type, what reads a row of it, and the record that holds one.</summary>
+internal sealed record StepResult(string Clr, string? Materializer, string? Projection);
+
+/// <summary>What a statement of a mutation gives: its C# type, what reads it and the record that holds it.</summary>
+internal static class StepResults
+{
+    // What a step gives: its shape, or the number of rows without one.
+    internal static StepResult Of(PlannedCommand step, string projectionName) =>
+        step.Result is { } shape
+            ? shape.Kind == ReturningKind.Key
+                ? KeyResult(step)
+                : OfShape(shape, step.Root, projectionName)
+            : new("int", null, null);
+
+    // The composite key of the new row, from its columns in the order of the key.
+    private static StepResult KeyResult(PlannedCommand step)
+    {
+        var type = EntityKeyProperties.TypeName(step.Root.ClrName);
+
+        var parts = step.Key!.Select(
+            (x, i) => ColumnRead.FromRow(x.DslType, x.ClrType, i, x.CSharp)
+        );
+
+        return new(type, $"static reader => new {type}({string.Join(", ", parts)})", null);
+    }
+
+    // Result shape → (CLR type, materializer expression, optional projection record source). Shared by the
+    // with-block emitter and by EmitShapedMethod.
+    internal static StepResult OfShape(
+        ReturningShape shape,
+        CatalogEntity root,
+        string projectionName
+    )
+    {
+        var entity = root.Model;
+        var clr = UnitSignature.ResultType(shape, root, projectionName);
+
+        if (shape.Kind == ReturningKind.Scalar)
+        {
+            var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
+            var value = ColumnRead.FromRow(prop.DslType, prop.ClrType, 0, prop.CSharp);
+            var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
+            return new(clr, $"static reader => {read}", null);
+        }
+
+        if (shape.Kind == ReturningKind.Projection)
+        {
+            var members = shape.Members.Select(x => x.Name).ToArray();
+
+            var fields = members.Select(m =>
+            {
+                var prop = entity.Properties.First(x => x.Name == m);
+                var type = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
+                return $"{type} {Naming.ToPascalCase(m)}";
+            });
+
+            var args = members.Select(
+                (m, i) =>
+                {
+                    var prop = entity.Properties.First(x => x.Name == m);
+
+                    var read = ColumnRead.FromRow(prop.DslType, prop.ClrType, i, prop.CSharp);
+
+                    return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
+                }
+            );
+
+            return new(
+                clr,
+                $"static reader => new {clr}({string.Join(", ", args)})",
+                $"public sealed partial record {clr}({string.Join(", ", fields)});"
+            );
+        }
+
+        return new(clr, $"static reader => new {clr}(reader)", null);
+    }
+}

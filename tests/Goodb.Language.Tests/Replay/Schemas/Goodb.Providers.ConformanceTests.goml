@@ -28,6 +28,14 @@ entity Invoice {
 create @primary(invoice, position)
 entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 
+create module batches;
+create entity Parent { id: Uuid @primary; name: String @unique; stock: Int; version: Long @concurrency; }
+create entity Child { id: Uuid @primary; label: String; parent: Parent; made: DateTime @default(std::now()); }
+create @unique(label)
+entity Toy { id: Uuid @primary; label: String; owner: Child; }
+create entity Counter { id: Int @primary @generated; label: String; }
+create entity Note { id: Uuid @primary; number: Int; text: String; }
+
 create module bins;
 create @primary(aisle, level) entity Bin { aisle: Int; level: Int; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
 create @unique(aisle, id) entity Picker { id: Int @primary; aisle: Int; }

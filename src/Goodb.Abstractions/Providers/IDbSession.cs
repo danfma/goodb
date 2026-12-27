@@ -116,4 +116,26 @@ public interface IDbSession : IAsyncDisposable
         PreparedStatement statement,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Whether the statements given to <see cref="ExecuteBatchAsync"/> outside a transaction are one transaction by
+    /// themselves (053). Where they are not, the caller begins and commits one around them, and the statements are
+    /// taken to run one after the other, as <see cref="StatementsInTurn"/> does: what observes them may run them so.
+    /// </summary>
+    bool CommitsBatchAsOne { get; }
+
+    /// <summary>
+    /// Runs statements in their order, in as few round trips as the provider can, and answers each. After the first
+    /// that the database fails, none runs; after a row that C# fails to read, the others may have run. What has to hold
+    /// before a statement (065, 067) has to hold for each of them before the first is run. A statement that lacks the row it has to give does not fail here: its caller looks,
+    /// inside a transaction wherever a statement after it could have run. A provider without batches calls
+    /// <see cref="StatementsInTurn.ExecuteAsync"/>.
+    /// </summary>
+    /// <param name="statements">The statements, which need no value from one another.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when every statement is answered.</returns>
+    ValueTask ExecuteBatchAsync(
+        IReadOnlyList<BatchedStatement> statements,
+        CancellationToken cancellationToken = default
+    );
 }

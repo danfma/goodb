@@ -1,0 +1,28 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema.Policies;
+using Goodb.SourceGeneration.Units;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>What the method of a mutation is made of, with a <c>with</c> block or without.</summary>
+internal static class MutationMethods
+{
+    internal static SourceWriter Open(PlannedMutation mutation) =>
+        new SourceWriter().Open(UnitSignature.Of(mutation));
+
+    internal static void Require(
+        SourceWriter w,
+        IReadOnlyList<PlannedCommand> steps,
+        IReadOnlyList<PolicedEntity> policed
+    ) =>
+        SessionRequirements.Write(
+            w,
+            [.. steps.Select(x => (x.Statement, x.Binds))],
+            policed,
+            UnitWriter.SessionName
+        );
+
+    // Null when no row came back.
+    internal static string FirstRow(string query, string cancellationToken) =>
+        $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, {cancellationToken}).ConfigureAwait(false)";
+}

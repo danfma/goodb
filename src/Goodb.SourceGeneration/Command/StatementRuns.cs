@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>A statement of a mutation, and the name of its <c>with</c> binding, which the command of it has none of.</summary>
+internal sealed record RunStep(string? Binding, PlannedCommand Step);
+
+/// <summary>
+/// Cuts the statements of a mutation into runs, each of which can travel in one batch (053): no statement of a run
+/// needs a value that the database produces in it, none follows one that may give no row, and one that compares a key
+/// of a binding comes first in its run.
+/// </summary>
+internal static class StatementRuns
+{
+    /// <summary>The runs, in order, with the statements binding what the caller gave where a binding held it.</summary>
+    public static IReadOnlyList<IReadOnlyList<RunStep>> Of(PlannedMutation mutation)
+    {
+        var runs = new List<List<RunStep>>();
+        var values = new CallerValues();
+        var produced = new HashSet<string>(StringComparer.Ordinal);
+        var mayStop = false;
+
+        var steps = mutation
+            .Bindings.Select(x => new RunStep(x.Name, x.Step))
+            .Append(new RunStep(null, mutation.Terminal));
+
+        foreach (var (binding, planned) in steps)
+        {
+            var step = values.Replace(planned);
+
+            // A comparison that waits for a binding comes after every statement before its own, as when each went alone.
+            var compares = step.Checks.Any(x => x.WaitsForABinding);
+
+            if (runs.Count == 0 || mayStop || compares || Needed(step).Any(produced.Contains))
+            {
+                runs.Add([]);
+                produced.Clear();
+            }
+
+            runs[runs.Count - 1].Add(new RunStep(binding, step));
+
+            // What follows a binding that may give no row must not run without it.
+            mayStop = binding is not null && step.Command.MayReturnNoRow;
+
+            if (binding is not null)
+            {
+                produced.Add(binding);
+                values.Learn(binding, step);
+            }
+        }
+
+        return runs;
+    }
+
+    /// <summary>The bindings whose values a statement takes.</summary>
+    public static IEnumerable<string> Needed(PlannedCommand step) =>
+        step
+            .Binds.Concat(step.Checks.SelectMany(x => new[] { x.Claimed, x.Held }))
+            .SelectMany(x => BindingsOf(x.Input));
+
+    private static IEnumerable<string> BindingsOf(SqlInput input) =>
+        input switch
+        {
+            BindingInput binding => [binding.Name],
+            ElementInput element => BindingsOf(element.Value),
+            MapKeyInput key => BindingsOf(key.Value),
+            MapValueInput value => BindingsOf(value.Value),
+            _ => [],
+        };
+}

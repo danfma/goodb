@@ -49,13 +49,15 @@ compares.
   that a unit of several statements is refused before its first one.
 - **FR-006** Before **each** such statement, Goodb reads `current_setting(name, true)` of **every** value of the session and
   compares it, ordinally, with the text that `SessionSetting` writes for the value given. Nothing is cached: the application
-  may change a setting, or roll back a savepoint that restores the former one, between two calls.
+  may change a setting, or roll back a savepoint that restores the former one, between two calls. Statements that go in
+  one batch ([053](../053-batched-commands/spec.md)) are one call: the values are compared once, before the first of them,
+  when any depends on them, and none is sent when they are refused.
 - **FR-007** A setting that is missing, empty or different is an `InvalidOperationException` before the statement is sent. The
   message names the setting and says whether it is missing or different. It **never holds either value**. The transaction of
   the application stays usable.
 - **FR-008** Goodb never calls `set_config` on such a session, and leaves every setting as the application had it, after a
   failed call too.
-- **FR-009** The comparison costs **one round trip** for each statement that depends on the values. It was not put in the batch
+- **FR-009** The comparison costs **one round trip** for each statement, or batch of them, that depends on the values. It was not put in the batch
   of the statement: a refusal there has to fail the statement without failing the transaction, which takes a savepoint around
   every such statement, and each savepoint that writes takes a subtransaction id of the transaction of the application, of
   which PostgreSQL slows down past 64.
