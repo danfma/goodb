@@ -60,8 +60,16 @@ internal sealed class EntityAlteration
             }
         }
 
-        return !alteration._keyNames.RefuseRestores() && applied;
+        return !alteration._keyNames.RefuseRestores()
+            && applied
+            && !alteration.RefuseRolesAlone(statement);
     }
+
+    // The SQL of the statement runs where it stands, so the general policy has to be there when it ends, and not only at
+    // the end of the file (065). Within it one may take the place of another.
+    private bool RefuseRolesAlone(AlterEntity statement) =>
+        statement.Changes.OfType<RemovePolicy>().LastOrDefault() is { } removal
+        && RefuseSessionReads(Model, removal.Location);
 
     // The '@table' in front of 'alter entity', which restates the one there was.
     private bool Retable(AlterEntity statement)

@@ -157,6 +157,71 @@ public sealed class RolePolicyConformanceTests
             .ThrowsNothing();
     }
 
+    // The question of the role fails with an invalid text too, which says which table was refused.
+    [Test]
+    public async Task A_failure_of_the_statement_is_not_taken_for_a_refusal()
+    {
+        await using var database = await OutboxDatabase.CreateAsync();
+
+        await database.ExecuteAsOwnerAsync(
+            """
+            CREATE TABLE outbox.texts (body text);
+            INSERT INTO outbox.texts VALUES ('no number');
+            ALTER TABLE outbox.texts ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY texts_policy ON outbox.texts USING (false);
+            COMMENT ON POLICY texts_policy ON outbox.texts IS 'goodb: false';
+            CREATE POLICY texts_all ON outbox.texts TO outbox_dispatcher USING (true);
+            COMMENT ON POLICY texts_all ON outbox.texts IS 'goodb: true';
+            GRANT SELECT ON outbox.texts TO outbox_dispatcher;
+            """
+        );
+
+        var table = new PolicedTable(
+            "outbox.texts",
+            "outbox.Texts",
+            "texts_policy",
+            HoldsEverywhere: false,
+            typeof(OutboxSessionValues),
+            "goodb: false"
+        )
+        {
+            RolePolicies =
+            [
+                new RolePolicy(
+                    "texts_all",
+                    ["outbox_dispatcher"],
+                    "goodb: true",
+                    ReadsValues: false
+                ),
+            ],
+        };
+
+        await using var dataSource = GoodbPostgres.CreateDataSource(
+            await database.RoleAsync("outbox_dispatcher")
+        );
+
+        await using var session = await dataSource.OpenAsync();
+
+        var statement = new PreparedStatement(
+            "SELECT CAST(concat('goodb:left:0:', body) AS integer) FROM outbox.texts"
+        )
+        {
+            PolicedTables = [table],
+        };
+
+        await Assert
+            .That(async () => await session.ExecuteAsync(statement))
+            .Throws<PostgresException>();
+
+        await Assert
+            .That(async () =>
+                await session
+                    .QueryAsync(statement, static x => x.GetValue<int>(0))
+                    .FirstOrDefaultAsync()
+            )
+            .Throws<PostgresException>();
+    }
+
     // As any call that fails in a unit of work: it is not committed.
     [Test]
     public async Task A_refusal_in_a_transaction_of_Goodb_keeps_it_from_being_committed()

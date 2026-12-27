@@ -233,49 +233,52 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         "goodb_shared_part_mismatch('" + failure + "')";
 
     // SQLite matches no conflict target that names the column of an 'INTEGER PRIMARY KEY' beside others: the name is
-    // read as the rowid, and the index of the constraint holds the column. The key alone is then the target, which the
-    // row of the conflict has in common, and the statement fails when it differs in another column of the target, as
-    // PostgreSQL fails it over the primary key.
+    // read as the rowid, and the index of the constraint holds the column.
     protected override void AppendConflict(
         StringBuilder sb,
         TableRef table,
         ConflictResolution conflict
     )
     {
-        if (
-            conflict.PrimaryKey is not { } key
-            || conflict.Key.Count < 2
-            || !conflict.Key.Contains(key.Column)
-            || TypeName(key.DslType) != "INTEGER"
-        )
+        if (conflict.PrimaryKey is { } key && conflict.Key.Count > 1 && NamesRowId(conflict, key))
+        {
+            AppendConflictOfRowId(sb, table, conflict, key.Column);
+        }
+        else
         {
             base.AppendConflict(sb, table, conflict);
-
-            return;
         }
+    }
 
+    // The key alone is the target, which the row of the conflict has in common, and the statement fails when it differs
+    // in another column of the target, as PostgreSQL fails it over the primary key.
+    private void AppendConflictOfRowId(
+        StringBuilder sb,
+        TableRef table,
+        ConflictResolution conflict,
+        string key
+    )
+    {
         var row = conflict.Update is { } named ? Quote(named.RowAlias) : QualifyTable(table);
 
         var same = string.Join(
             " AND ",
             conflict
-                .Key.Where(x => x != key.Column)
+                .Key.Where(x => x != key)
                 .Select(x => row + "." + Quote(x) + " = excluded." + Quote(x))
         );
 
-        var refusal = TextLiteral(
-            "UNIQUE constraint failed: " + TableName(table) + "." + key.Column
-        );
+        var refusal = TextLiteral("UNIQUE constraint failed: " + TableName(table) + "." + key);
 
         var assignments = conflict.Update is { } update
             ? RenderAssignments(update.Assignments)
-            : Quote(key.Column) + " = " + Quote(key.Column);
+            : Quote(key) + " = " + Quote(key);
 
         // Without an assignment the row is left as it is: the condition is false for the row of the target.
         var written = conflict.Update is null ? "0" : "1";
 
         sb.Append(" ON CONFLICT (")
-            .Append(Quote(key.Column))
+            .Append(Quote(key))
             .Append(") DO UPDATE SET ")
             .Append(assignments)
             .Append(" WHERE CASE WHEN ")
@@ -286,6 +289,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             .Append(refusal)
             .Append(") END");
     }
+
+    private bool NamesRowId(ConflictResolution conflict, PrimaryKeyColumn key) =>
+        conflict.Key.Contains(key.Column) && TypeName(key.DslType) == "INTEGER";
 
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")

@@ -76,7 +76,10 @@ internal static class AnnotationArguments
             }
 
             // What 'language:' takes is judged where the condition is read, and a role by the rules of policies (ORM520).
-            if (IsRolesOfPolicy(definition, argument.Name) || IsLanguageOfCheck(definition, argument.Name))
+            if (
+                IsRolesOfPolicy(definition, argument.Name)
+                || IsLanguageOfCheck(definition, argument.Name)
+            )
             {
                 continue;
             }

@@ -64,9 +64,9 @@ internal sealed class StatementBatch : IAsyncDisposable
         {
             await _batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (PostgresException x) when (_gate?.RefusalOf(x) is { } refusal)
+        catch (PostgresException x) when (RefusalOf(x) is { } refusal)
         {
-            await UndoAsync(_gate).ConfigureAwait(false);
+            await UndoAsync().ConfigureAwait(false);
             throw refusal;
         }
 
@@ -83,9 +83,9 @@ internal sealed class StatementBatch : IAsyncDisposable
 
             return await SkipToRowsAsync(reader, cancellationToken).ConfigureAwait(false);
         }
-        catch (PostgresException x) when (_gate?.RefusalOf(x) is { } refusal)
+        catch (PostgresException x) when (RefusalOf(x) is { } refusal)
         {
-            await UndoAsync(_gate).ConfigureAwait(false);
+            await UndoAsync().ConfigureAwait(false);
             throw refusal;
         }
     }
@@ -115,8 +115,12 @@ internal sealed class StatementBatch : IAsyncDisposable
         }
     }
 
-    private ValueTask UndoAsync(RoleGate gate) =>
-        gate.UndoAsync(_batch.Connection!, _batch.Transaction);
+    // A failure of the statement itself is no refusal, whatever its message says.
+    private InvalidOperationException? RefusalOf(PostgresException failure) =>
+        failure.BatchCommand == _own ? null : _gate?.RefusalOf(failure);
+
+    private ValueTask UndoAsync() =>
+        _gate?.UndoAsync(_batch.Connection!, _batch.Transaction) ?? ValueTask.CompletedTask;
 
     private static NpgsqlBatchCommand CommandOf(IReadOnlyList<SessionSetting> settings)
     {

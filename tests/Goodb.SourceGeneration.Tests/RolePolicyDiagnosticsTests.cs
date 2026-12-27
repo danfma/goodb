@@ -65,6 +65,8 @@ public sealed class RolePolicyDiagnosticsTests
     // The lists of roles that reach the database are divided by control characters.
     [Arguments("@postgres::policy(true, to: \"relay\u0001audit\")")]
     [Arguments("@postgres::policy(true, to: \"relay\u0002audit\")")]
+    // A line of C#, and a comment of a migration, would end there.
+    [Arguments("@postgres::policy(true, to: \"relay\u2028audit\")")]
     public async Task An_invalid_role_reports_ORM520(string annotation)
     {
         await Assert.That(Ids(Tenant + General + annotation + Student)).Contains("ORM520");

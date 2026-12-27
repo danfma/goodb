@@ -1,4 +1,5 @@
 using System.Text;
+using Goodb.SourceGeneration.Emit;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -25,7 +26,7 @@ internal readonly record struct RoleName
 
     private static string FaultOf(string name)
     {
-        // Control characters divide the lists of names that reach the database.
+        // Control characters divide the lists of names that reach the database, and a line ends a text of C# and a comment.
         if (name.Length == 0 || HasControlCharacter(name))
         {
             return "'to:' takes the name of a role as a text, as in to: \"dispatcher\", or several, as in "
@@ -46,7 +47,7 @@ internal readonly record struct RoleName
     {
         foreach (var character in name)
         {
-            if (char.IsControl(character))
+            if (char.IsControl(character) || CSharpLexicalRules.IsNewLine(character))
             {
                 return true;
             }

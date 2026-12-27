@@ -783,7 +783,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         OwnedCollection owned,
         TableSource source,
         IShapeColumns columns,
-        string? nested = null
+        string? collectionPath = null
     )
     {
         var (target, reference) = (owned.Entity, owned.Reference);
@@ -799,7 +799,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false)
         {
-            Collection = nested,
+            Collection = collectionPath,
         };
 
         // One member stands for the element itself, so that there is no record.

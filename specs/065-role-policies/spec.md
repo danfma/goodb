@@ -134,3 +134,11 @@ a pending migration would create does not count. Goodb creates no role and gives
 ## Not protected
 
 As in 041. Also: a role that was granted the role of a `to:` policy, and a `to:` condition that is wider than meant.
+
+## Before the packages are published
+
+Two parts of the public surface are to be settled while they break nobody:
+
+- What a session leaves to the role travels in `PreparedStatement`, which is otherwise what the build produced. A
+  statement as it is admitted, given to `IDbSession`, would make a provider that forgets the question fail to compile.
+- `IEntityBinding.PolicyRoles` says again what `PolicedTable.RolePolicies` holds.
