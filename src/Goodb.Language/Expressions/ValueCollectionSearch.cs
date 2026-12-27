@@ -92,10 +92,7 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
             return scope.MapKey(written, type);
         }
 
-        if (
-            expressions.Translate(written, type) is not { } key
-            || scope.RefusesMissing(key, written.Location)
-        )
+        if (expressions.Sought(written, type) is not { } key)
         {
             return null;
         }
@@ -166,9 +163,9 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
         }
 
         var written = call.Arguments[0];
-        var sought = expressions.Translate(written, type);
+        var sought = expressions.Sought(written, type);
 
-        if (sought is null || scope.RefusesMissing(sought, written.Location))
+        if (sought is null)
         {
             return null;
         }

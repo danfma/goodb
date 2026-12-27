@@ -158,9 +158,9 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
     private Operand? Search(CallExpression call, TextFunction function, Operand receiver)
     {
         var written = call.Arguments[0];
-        var argument = expressions.Translate(written, GoodbType.String);
+        var argument = expressions.Sought(written, GoodbType.String);
 
-        if (argument is null || scope.RefusesMissing(argument, written.Location))
+        if (argument is null)
         {
             return null;
         }

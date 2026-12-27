@@ -43,6 +43,20 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return scope.RefusesMissing(operand, expression.Location) ? null : operand;
     }
 
+    /// <summary>
+    /// A value that is compared or searched for alone, or null after reporting why there is none: one that may be missing
+    /// is not (052). A comparison types each side by the other before it refuses either, and asks the scope itself.
+    /// </summary>
+    internal Operand? Sought(
+        Expression expression,
+        GoodbType? expected,
+        PropertyModel? against = null
+    ) =>
+        Translate(expression, expected, against) is { } operand
+        && !scope.RefusesMissing(operand, expression.Location)
+            ? operand
+            : null;
+
     internal Operand? Translate(
         Expression expression,
         GoodbType? expected,

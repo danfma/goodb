@@ -110,10 +110,7 @@ internal sealed class ItemPlanner(
         var translator = new PredicateTranslator(scope);
 
         // A key that may be missing is not sought (052), as 'ContainsKey' seeks none.
-        if (
-            translator.Translate(item.Key, type, member) is not { } key
-            || scope.RefusesMissing(key, item.Key.Location)
-        )
+        if (translator.Sought(item.Key, type, member) is not { } key)
         {
             return null;
         }
