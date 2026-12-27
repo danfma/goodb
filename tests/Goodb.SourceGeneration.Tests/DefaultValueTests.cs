@@ -164,6 +164,7 @@ public sealed class DefaultValueTests
         var diagnostics = Filled.Diagnostics($"module d; session tenant: Uuid; {declarations}");
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM156 ");
+
         await Assert
             .That(diagnostics.Single())
             .Contains("every row that a session inserts would have this one key");

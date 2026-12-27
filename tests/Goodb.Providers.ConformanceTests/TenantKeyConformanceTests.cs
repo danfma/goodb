@@ -133,6 +133,7 @@ public sealed class TenantKeyConformanceTests
     public async Task SQLite_takes_the_tenant_of_the_session_into_the_key()
     {
         await using var harness = await ProviderHarness.CreateAsync("sqlite");
+
         await using var session = await harness.Factory.OpenSessionAsync(
             IsolatedSchool.ValuesOf(North)
         );

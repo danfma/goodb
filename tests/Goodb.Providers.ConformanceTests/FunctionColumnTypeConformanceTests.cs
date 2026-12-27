@@ -154,8 +154,8 @@ public sealed class FunctionColumnTypeConformanceTests
     {
         await using var database = await ExtensionDatabase.CreateAsync();
 
-        SchemaSource[] project =
-        [
+        var project = new SchemaSource[]
+        {
             new(
                 "schema/app.goql",
                 "module app;\n"
@@ -163,7 +163,7 @@ public sealed class FunctionColumnTypeConformanceTests
                     + "function wrong(period: String @postgres::column_type(\"int4range\"), other: String): Bool = \"pg_catalog.upper_inf\";",
                 "snake_case"
             ),
-        ];
+        };
 
         var missing = await new MigrationStatusReader(
             ReadableDirectory.From(LanguageMigrations.Files([Migration])).Directory!,
@@ -180,6 +180,7 @@ public sealed class FunctionColumnTypeConformanceTests
             "goodb_open_ended",
             (string value) => value.EndsWith(",)", StringComparison.Ordinal)
         );
+
         connection.CreateFunction("goodb_first_day", (string value) => value.Substring(1, 10));
         connection.CreateFunction("goodb_hull", (string one, string other) => one);
     }

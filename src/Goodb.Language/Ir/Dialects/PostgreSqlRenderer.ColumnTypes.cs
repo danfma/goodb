@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -99,29 +100,12 @@ internal sealed partial class PostgreSqlRenderer
     }
 
     // An argument of a parameter with a column type (062): a column of that very type is passed as it is, and anything
-    // else is cast, a parameter and a literal included, since the function may have no other of its types.
-    private string OfColumnType(
-        string sql,
-        SqlExpr argument,
-        DatabaseColumnType columnType,
-        GoodbType valueType
-    )
-    {
-        if (
-            StoredColumn.Of(argument) is { } column
-            && (column.ColumnType?.Sql ?? TypeName(column.ValueType.Name)) == columnType.Sql
-        )
-        {
-            return sql;
-        }
-
-        var cast = new ColumnCast(columnType, valueType).Sql;
-        var written = PostgreSqlColumnCasts.LiteralFor(columnType, valueType, sql);
-
-        return argument is LiteralExpr
-            ? "CAST(" + written + " AS " + cast + ")"
-            : PostgreSqlColumnCasts.Cast(sql, argument, cast);
-    }
+    // else is cast, a parameter and so a literal of a unit included, since the function may have no other of its types.
+    private string OfColumnType(string sql, SqlExpr argument, FunctionParameter parameter) =>
+        StoredColumn.Of(argument) is { } column
+        && (column.ColumnType?.Sql ?? TypeName(column.ValueType.Name)) == parameter.ColumnType?.Sql
+            ? sql
+            : PostgreSqlColumnCasts.Cast(sql, argument, PostgreSqlColumnCasts.TypeOf(parameter));
 
     private string Stored(SqlExpr value, ColumnCast cast)
     {

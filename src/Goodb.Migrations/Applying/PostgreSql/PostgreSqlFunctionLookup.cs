@@ -3,11 +3,8 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Functions;
 using Goodb.PostgreSql;
-using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Parsing.Functions;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -34,7 +31,7 @@ internal sealed class PostgreSqlFunctionLookup(IDbSession session) : IFunctionLo
                 continue;
             }
 
-            var types = declared.Function.Parameters.Select(TypeOf).ToList();
+            var types = declared.Function.Parameters.Select(PostgreSqlColumnCasts.TypeOf).ToList();
 
             var written = name.Schema is null ? name.Name : $"{name.Schema}.{name.Name}";
             var signature = $"{written}({string.Join(", ", types)})";
@@ -65,12 +62,6 @@ internal sealed class PostgreSqlFunctionLookup(IDbSession session) : IFunctionLo
 
         return missing;
     }
-
-    // The type that a query of the generated code casts an argument to.
-    private static string TypeOf(FunctionParameter parameter) =>
-        parameter.ColumnType is { } columnType
-            ? new ColumnCast(columnType, GoodbType.From(parameter.DslType)).Sql
-            : PostgreSqlRenderer.Instance.TypeName(parameter.DslType);
 
     // What the database says against the call, or null when it can resolve it.
     private async ValueTask<string?> RefusalAsync(string call, CancellationToken cancellationToken)

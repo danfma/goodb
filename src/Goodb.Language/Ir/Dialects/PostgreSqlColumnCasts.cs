@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -62,6 +63,15 @@ internal static class PostgreSqlColumnCasts
         column.ColumnType is { } type
             ? new ColumnCast(type, column.ValueType).Sql
             : PostgreSqlRenderer.Instance.TypeName(column.ValueType.Name);
+
+    /// <summary>
+    /// The type that an argument of a function of the database is cast to: the column type of the parameter (062), or
+    /// that of its GoodbQL type. What looks for the functions in a database asks with it.
+    /// </summary>
+    public static string TypeOf(FunctionParameter parameter) =>
+        parameter.ColumnType is { } type
+            ? new ColumnCast(type, GoodbType.From(parameter.DslType)).Sql
+            : PostgreSqlRenderer.Instance.TypeName(parameter.DslType);
 
     /// <summary>
     /// The value of <paramref name="expression"/>, written as <paramref name="sql"/>, cast to

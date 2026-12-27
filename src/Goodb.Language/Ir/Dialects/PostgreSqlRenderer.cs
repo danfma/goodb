@@ -77,14 +77,14 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         FunctionParameter parameter
     )
     {
-        if (parameter.ColumnType is { } columnType)
+        if (parameter.ColumnType is not null)
         {
-            return OfColumnType(sql, argument, columnType, GoodbType.From(parameter.DslType));
+            return OfColumnType(sql, argument, parameter);
         }
 
         return IsParameter(argument)
             ? sql
-            : "CAST(" + sql + " AS " + TypeName(parameter.DslType) + ")";
+            : "CAST(" + sql + " AS " + PostgreSqlColumnCasts.TypeOf(parameter) + ")";
     }
 
     private static bool IsParameter(SqlExpr argument) =>
