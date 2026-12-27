@@ -28,7 +28,7 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     public string TypeName => Member?.TypeName ?? Type.Name;
 
     /// <summary>Whether it may have no value, and why.</summary>
-    public Absence Absence { get; init; }
+    public Absence Absence { get; init; } = Absence.None;
 
     /// <summary>Whether it may have no value.</summary>
     public bool CanBeNull => Absence.IsPossible;

@@ -4,7 +4,7 @@ namespace Goodb.SourceGeneration.Expressions;
 /// Whether a value may not be there, and the parameter <c>name: Type?</c> of the unit that it can be missing because
 /// of (052), if there is one. What an expression makes of values takes both from them at once.
 /// </summary>
-internal readonly record struct Absence
+internal sealed record Absence
 {
     private Absence(bool isPossible, string? parameter)
     {
@@ -13,10 +13,10 @@ internal readonly record struct Absence
     }
 
     /// <summary>That of a value that is always there.</summary>
-    public static Absence None => default;
+    public static Absence None { get; } = new(false, null);
 
     /// <summary>That of a value that a row may not have.</summary>
-    public static Absence Possible => new(true, null);
+    public static Absence Possible { get; } = new(true, null);
 
     /// <summary>Whether the value may be NULL.</summary>
     public bool IsPossible { get; }
