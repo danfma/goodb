@@ -31,21 +31,22 @@ internal static class MemberItems
             Rank = CompletionRank.Likely,
         });
 
-    /// <summary>What leads from a row to rows, on the way to the collection that a query reads.</summary>
-    public static IEnumerable<Completion> StepsToRows(
-        ReceiverType? receiver,
-        CompletionSubject subject
-    ) =>
-        receiver is ReceiverType.OfRow { Entity: var entity }
-            ? References(entity, subject)
-                .Where(x => entity.Model.References.Any(y => y.Name == x.Label && y.LeadsToRows))
-            : [];
-
     public static IEnumerable<Completion> References(
         CatalogEntity entity,
         CompletionSubject subject
+    ) => Of(entity.Model.References, subject);
+
+    /// <summary>The references that lead to rows, which alone are on the way to what a query reads.</summary>
+    public static IEnumerable<Completion> ReferencesToRows(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) => Of(entity.Model.References.Where(x => x.LeadsToRows), subject);
+
+    private static IEnumerable<Completion> Of(
+        IEnumerable<ReferenceModel> references,
+        CompletionSubject subject
     ) =>
-        entity.Model.References.Select(x => new Completion(x.Name, CompletionKind.Reference)
+        references.Select(x => new Completion(x.Name, CompletionKind.Reference)
         {
             Detail = TypeOf(x),
             Documentation = subject.CommentOf(x.NameLocation),

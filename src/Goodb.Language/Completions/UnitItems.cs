@@ -166,9 +166,9 @@ internal static class UnitItems
                 continue;
             }
 
-            foreach (var reference in MemberItems.References(entity, subject))
+            foreach (var reference in MemberItems.ReferencesToRows(entity, subject))
             {
-                if (IsCollection(entity, reference.Label) && LeadsToRows(entity, reference.Label))
+                if (IsCollection(entity, reference.Label))
                 {
                     yield return reference with
                     {
@@ -179,10 +179,6 @@ internal static class UnitItems
             }
         }
     }
-
-    // What leads to no rows is no source of a query.
-    private static bool LeadsToRows(CatalogEntity entity, string reference) =>
-        entity.Model.References.Any(x => x.Name == reference && x.LeadsToRows);
 
     private static bool IsCollection(CatalogEntity entity, string reference) =>
         entity.Model.References.Any(x => x.Name == reference && x.Kind != ReferenceKind.Ref);

@@ -160,8 +160,9 @@ internal static class GoodbCompletions
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
         var receiver = types.Of(expected.Receiver);
 
-        return expected.IsOfSource
-            ? MemberItems.StepsToRows(receiver, subject)
-            : MemberItems.Of(receiver, subject);
+        // Only what refers to rows leads to a collection of them.
+        return !expected.IsOfSource ? MemberItems.Of(receiver, subject)
+            : receiver is ReceiverType.OfRow row ? MemberItems.ReferencesToRows(row.Entity, subject)
+            : [];
     }
 }

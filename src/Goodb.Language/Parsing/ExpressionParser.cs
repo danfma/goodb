@@ -1030,6 +1030,7 @@ internal sealed class ExpressionParser(
         if (AsksSessionValue())
         {
             Position += 2; // 'session' and '::'
+
             cursor?.Takes(
                 ReadsSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
             );

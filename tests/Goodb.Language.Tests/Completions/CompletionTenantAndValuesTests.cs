@@ -310,6 +310,7 @@ public sealed class CompletionTenantAndValuesTests
         var inColumn = Asked.Labels(
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session::|); }"
         );
+
         var inCheck = Asked.Labels(
             Tenant
                 + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|); }"
