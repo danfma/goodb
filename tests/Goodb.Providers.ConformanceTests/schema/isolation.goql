@@ -463,3 +463,80 @@ query isolated_pupils_taken(count: Int) {
   for update skip locked
   select p
 }
+
+# Feature 062: the tenant of the session is a part of the key, and an insert that leaves it out still takes it.
+@primary(tenant_id, id)
+entity Operation extending TenantOwned {
+  id: Int;
+  name: String;
+  steps: Set<Step>(owner: operation);
+}
+
+# Declared on the entity itself, beside a reference that shares the part (040).
+@postgres::policy(tenant_id == session::tenant_id)
+@primary(tenant_id, id)
+entity Step {
+  tenant_id: Uuid @default(session::tenant_id);
+  id: Int;
+  operation: Operation(tenant_id: tenant_id);
+  title: String;
+}
+
+mutation tenant_key_add_operation(id: Int, name: String) {
+  insert Operation o {
+    o.id = id
+    o.name = name
+  }
+}
+
+mutation tenant_key_add_operation_of(tenant: Uuid, id: Int, name: String) {
+  insert Operation o {
+    o.tenant_id = tenant
+    o.id = id
+    o.name = name
+  }
+}
+
+mutation tenant_key_add_operation_returning(id: Int, name: String) {
+  insert Operation o {
+    o.id = id
+    o.name = name
+  }
+  returning { o.tenant_id, o.id }
+}
+
+# The binding holds the whole key, which the reference of the step takes, with its shared part.
+mutation tenant_key_add_operation_with_step(id: Int, step: Int, title: String) {
+  with op = (insert Operation o {
+    o.id = id
+    o.name = title
+  })
+  insert Step s {
+    s.id = step
+    s.operation = op
+    s.title = title
+  }
+}
+
+mutation tenant_key_add_step(id: Int, operation: Operation, title: String) {
+  insert Step s {
+    s.id = id
+    s.operation = operation
+    s.title = title
+  }
+}
+
+mutation tenant_key_put_operation(id: Int, name: String) {
+  insert Operation o {
+    o.id = id
+    o.name = name
+  }
+  on conflict (o.tenant_id, o.id) update { o.name = name }
+  returning o
+}
+
+query tenant_key_steps() {
+  from s in Step
+  order by s.id
+  select s { id, tenant_id, operation: { id, name } }
+}

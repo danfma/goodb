@@ -1040,6 +1040,12 @@ create @postgres::policy(tenant_id == session::tenant_id)
 entity Crate { tenant_id: Uuid; aisle: Int; level: Int; label: String; stock: Int; tags: Set<String>; prices: Map<String, Decimal>; }
 create @postgres::policy(tenant_id == session::tenant_id)
 entity Parcel { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; aisle: Int; crate: Crate(tenant_id: tenant_id, aisle: aisle); note: String; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@primary(tenant_id, id)
+entity Operation { tenant_id: Uuid @default(session::tenant_id); id: Int; name: String; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@primary(tenant_id, id)
+entity Step { tenant_id: Uuid @default(session::tenant_id); id: Int; operation: Operation(tenant_id: tenant_id); title: String; }
 create module stalls;
 create session branch: String;
 create @postgres::policy(branch == session::branch)

@@ -50,7 +50,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | The `Bytes` value type | **Implemented** | On PostgreSQL and SQLite; no literals, order or streaming. See [the schema guide](guides/goodbql-schema.md#bytes). |
 | SQL of your own | **Implemented** | A session runs it with a typed result; the build does not check it. See [the guide](guides/queries-and-mutations.md#sql-of-your-own). |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
-| Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `@postgres::policy` without isolation. See [multi-tenancy](guides/multi-tenancy.md). |
+| Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `@postgres::policy` without isolation. The tenant may lead a key of several members. See [multi-tenancy](guides/multi-tenancy.md). |
 | Logging the SQL through `Microsoft.Extensions.Logging` | **Implemented** | Category `Goodb.Sql`; values of parameters only when asked for. See [logging the SQL](guides/sessions-and-transactions.md#logging-the-sql). |
 | A session over a connection and a transaction of the application | **Implemented** | PostgreSQL and SQLite; a unit inside it is a savepoint. See [a transaction that is already open](guides/sessions-and-transactions.md#in-a-transaction-that-is-already-open). |
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |

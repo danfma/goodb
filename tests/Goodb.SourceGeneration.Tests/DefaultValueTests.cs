@@ -132,6 +132,71 @@ public sealed class DefaultValueTests
         await Assert.That(diagnostics.Single()).StartsWith("ORM156 ");
     }
 
+    // Feature 062: the tenant is a part of the key, and every row of a session has it.
+    [Test]
+    [Arguments(
+        "@primary(tenant, id) entity E { tenant: Uuid @default(session::tenant); id: Int; }"
+    )]
+    [Arguments(
+        "trait T { tenant: Uuid @default(session::tenant); } @primary(tenant, id) entity E extending T { id: Int; }"
+    )]
+    [Arguments(
+        "abstract entity A { tenant: Uuid @default(session::tenant); } @primary(tenant, id) entity E extending A { id: Int; }"
+    )]
+    public async Task A_part_of_a_key_of_several_takes_a_session_value(string declarations)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; session tenant: Uuid; {declarations}",
+            "mutation add(id: Int) { insert E e { e.id = id } }"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("entity E { id: Uuid @primary @default(session::tenant); }")]
+    [Arguments("@primary(id) entity E { id: Uuid @default(session::tenant); }")]
+    [Arguments(
+        "trait T { id: Uuid @default(session::tenant); } @primary(id) entity E extending T { }"
+    )]
+    public async Task A_key_of_one_member_takes_no_session_value(string declarations)
+    {
+        var diagnostics = Filled.Diagnostics($"module d; session tenant: Uuid; {declarations}");
+
+        await Assert.That(diagnostics.Single()).StartsWith("ORM156 ");
+        await Assert
+            .That(diagnostics.Single())
+            .Contains("every row that a session inserts would have this one key");
+    }
+
+    [Test]
+    [Arguments("a: Int @default(1);")]
+    [Arguments("a: DateTime @default(std::now());")]
+    public async Task A_key_of_several_parts_takes_no_value_of_the_schema(string member)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; @primary(a, b) entity E {{ {member} b: Int; }}"
+        );
+
+        await Assert
+            .That(diagnostics.Single())
+            .Contains(
+                "a key has no default, but that of a session value on a key of several parts"
+            );
+    }
+
+    // A reference takes no default, in a key or not.
+    [Test]
+    public async Task A_reference_takes_no_session_value()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; session shop: Uuid; entity Shop { id: Uuid @primary; } "
+                + "@primary(shop, id) entity E { shop: Shop @default(session::shop); id: Int; }"
+        );
+
+        await Assert.That(diagnostics.Single()).StartsWith("ORM036 ");
+    }
+
     [Test]
     public async Task A_scalar_takes_none()
     {

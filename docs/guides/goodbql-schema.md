@@ -843,7 +843,7 @@ any [expression](queries-and-mutations.md#predicates) does.
 | --- | --- |
 | `ORM030` | A concurrency token that is not a number |
 | `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
-| `ORM156` | `@default` on a key or a `@generated` or `@concurrency` member, or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
+| `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
 | `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite names no constraint in a schema, so it asks for nothing more |
 | `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |
@@ -926,6 +926,10 @@ key, a computed column and a value from a trigger are not supported.
 position. The insert writes the value, so it holds over a table without the default; the DDL and the
 migrations also give it to the column, so a required member with a default can be added to a table that has rows. In a
 JSON default each quote is written `\"`: `@default("{\"a\": \"b\"}")`.
+
+A key has no default, with one exception: a member of a key of **several** members may take a
+[session value](multi-tenancy.md#the-tenant-in-the-key), `@default(session::tenant_id)`. A literal or `std::now()` there,
+and any default on a key of one member, are `ORM156`. A reference takes no `@default`.
 
 Who may assign what, `overwrite`, and upsert are in
 [queries and mutations](queries-and-mutations.md#values-the-schema-fills). The entity stays as it was: a `@generated`

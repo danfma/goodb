@@ -76,6 +76,26 @@ given to a reference that shares the tenant, throws `SharedPartMismatchException
 an `update` that does not say the tenant can only compare the key with the row, so the statement throws the same
 exception, and [its transaction is over](queries-and-mutations.md#a-key-of-another-owner).
 
+### The Tenant In The Key
+
+The tenant may lead a key of several members, and still be left to the session:
+
+```goql
+@postgres::policy(tenant_id == session::tenant_id)
+@primary(tenant_id, id)
+entity Operation {
+  tenant_id: Uuid @default(session::tenant_id);
+  id: Uuid;
+  name: String;
+}
+```
+
+An `insert` writes `id` and `name`; the tenant is that of the session, and one that the unit writes wins. What the
+mutation returns, and a `with` binding of it, hold the whole key. `on conflict (o.tenant_id, o.id)` finds the row of the
+tenant, and a reference that shares the part (`operation: Operation(tenant_id: tenant_id)`) compares its key with the
+session. `GetAsync` takes the whole key from the caller: `new OperationKey(tenant, id)`. A key of one member takes no
+session value (`ORM156`), since every row of a session would have it.
+
 ## The Roles
 
 A superuser, a role with `BYPASSRLS` and **the owner of a table** are not held by a policy. Use two roles:

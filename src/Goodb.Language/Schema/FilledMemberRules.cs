@@ -109,7 +109,7 @@ internal static class FilledMemberRules
         var problem =
             member.IsGenerated ? "the database fills it"
             : member.IsConcurrency ? "it starts at 0 and Goodb counts it"
-            : IsPartOfKey(entity, member) ? "a key has no default"
+            : RefusedInKey(entity, member, value) is { } refused ? refused
             // A default takes no conversion: the column holds what the database computes for it.
             : value.IsNow && member.DslType != NativeFunction.Now.Type.Name
                 ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
@@ -129,6 +129,26 @@ internal static class FilledMemberRules
         {
             yield return wrong;
         }
+    }
+
+    // Of a key of several parts, one may be of the session: the tenant, which every row of a session shares (062).
+    private static string? RefusedInKey(
+        EntityModel entity,
+        PropertyModel member,
+        MemberDefault value
+    )
+    {
+        if (!IsPartOfKey(entity, member))
+        {
+            return null;
+        }
+
+        // A trait or an abstract entity has no key of its own: each table that takes the member is judged.
+        return value.Session is null
+                ? "a key has no default, but that of a session value on a key of several parts"
+            : !entity.IsTemplate && !EntityColumns.HasCompositeKey(entity)
+                ? "every row that a session inserts would have this one key; only a key of several parts takes a session value"
+            : null;
     }
 
     private static bool IsPartOfKey(EntityModel entity, PropertyModel member) =>

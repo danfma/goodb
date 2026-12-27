@@ -852,6 +852,9 @@ entity Order {
 | `@concurrency` | Goodb: 0 at the insert, `+ 1` in every `update` | Only with `overwrite`, in an `insert`; it is read and compared anywhere |
 | [the `index` of a `List`](goodbql-schema.md#list-with-an-index) | The statement of an `insert` that leaves it out: the next position of the owner | Yes, with a plain assignment |
 
+A `@default(session::name)` is such a default, also on a member of a
+[key of several members](multi-tenancy.md#the-tenant-in-the-key): the `insert` still returns the whole key.
+
 ```goql
 mutation place_order(total: Decimal) {
   insert Order o { o.total = total }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Language — the tenant in a key (062)
+
+- A member of a key of several members takes `@default(session::x)`, so an `insert` leaves the tenant to the session.
+  `ORM156` stays for a literal or `std::now()` on a key, and for any default on a key of one member.
+
 ### Language — row locks in a query (059)
 
 - `for update`, `for no key update`, `for share` and `for key share`, with `of`, `skip locked` and `nowait`, after `take` and
