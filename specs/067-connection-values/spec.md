@@ -1,0 +1,127 @@
+# Feature Specification: Session Values Over A Connection Of The Application
+
+**Feature Branch**: `067-connection-values`
+
+**Created**: 2026-12-27
+
+**Status**: Draft
+
+## Context
+
+A session over a connection of the application ([051](../051-existing-connection/spec.md)) holds no session values
+([041](../041-policies/spec.md)), so it refuses every table with a policy. A database that already isolates its tenants by
+row level security, and whose application already sets those values itself, can therefore not start to use Goodb beside its
+present data access.
+
+```csharp
+await using var transaction = await connection.BeginTransactionAsync();
+// The application sets its own values, as it always did.
+await SetTenantAsync(connection, transaction, tenant); // set_config('school.tenant_id', …, true)
+
+await using var session = GoodbPostgres.CreateSession(
+    connection, transaction, new SchoolSessionValues { TenantId = tenant });
+
+var students = session.ListStudents();
+```
+
+The session is given the values that the application says it has set. Goodb **writes none of them**: it reads them and
+compares.
+
+## Requirements
+
+### Creating the session
+
+- **FR-001** `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take, after the connection and the transaction,
+  the values, as `OpenSessionAsync` does: one `ISessionValues` or an `IReadOnlyList<ISessionValues>`, each also with the
+  options of the provider. They are refused as `OpenSessionAsync` refuses them (two records of one module, two records
+  that give one setting two values, a value that the database would read as none), and `ISession.SessionValues<T>()` gives
+  the records back in the same way.
+- **FR-002** Values need a transaction: a `null` transaction is an `ArgumentException` that says why, on both providers.
+  An empty list is no values, and the session is one of 051.
+- **FR-003** A session without values is as before: FR-015 of 051 holds, with the roles of 065.
+- **FR-004** The overloads that take only options are preferred by overload resolution, so that `null` and `new()` as the
+  third argument still mean the options.
+
+### What is compared, and when (PostgreSQL)
+
+- **FR-005** A statement **depends on the values** when it reads or writes a table with a policy, or belongs to a unit that
+  reads `session::x` (a `@default(session::x)` that an insert takes included). Every statement of such a unit depends, so
+  that a unit of several statements is refused before its first one.
+- **FR-006** Before **each** such statement, Goodb reads `current_setting(name, true)` of **every** value of the session and
+  compares it, ordinally, with the text that `SessionSetting` writes for the value given. Nothing is cached: the application
+  may change a setting, or roll back a savepoint that restores the former one, between two calls.
+- **FR-007** A setting that is missing, empty or different is an `InvalidOperationException` before the statement is sent. The
+  message names the setting and says whether it is missing or different. It **never holds either value**. The transaction of
+  the application stays usable.
+- **FR-008** Goodb never calls `set_config` on such a session, and leaves every setting as the application had it, after a
+  failed call too.
+- **FR-009** The comparison costs **one round trip** for each statement that depends on the values. It was not put in the batch
+  of the statement: a refusal there has to fail the statement without failing the transaction, which takes a savepoint around
+  every such statement, and each savepoint that writes takes a subtransaction id of the transaction of the application, of
+  which PostgreSQL slows down past 64.
+- **FR-010** A value set for the session (`set_config(…, false)`, `SET`) is what `current_setting` gives, and what a policy
+  reads: it is accepted when it is equal. Goodb does not ask how it was set.
+- **FR-011** SQL that a program sends itself through the session carries no mark, and is not compared. A statement that touches
+  no policed table and belongs to a unit that reads no session value is not compared either.
+
+### The form of the values
+
+Texts are compared as they are. A value that the application set in another form is refused.
+
+| Type | Form | Example |
+| --- | --- | --- |
+| `String` | as it is | `acme` |
+| `Char` | the character | `a` |
+| `Bool` | `true` or `false` | `true` |
+| `Byte` `Short` `Int` `Long` | invariant, no separators | `-42` |
+| `Float` `Double` | .NET round-trip (`R`), invariant | `1.5`, `1E+20` |
+| `Decimal` | invariant, **with the scale of the value given** | `1.50` |
+| `Uuid` | lower case, with hyphens | `0199c1a0-1111-7000-8000-000000000abc` |
+| `Date` | `yyyy-MM-dd` | `2026-12-27` |
+| `Time` | `HH:mm:ss.ffffff` | `08:05:00.000000` |
+| `DateTime` | UTC, `yyyy-MM-ddTHH:mm:ss.ffffffZ` | `2026-12-27T08:05:00.000000Z` |
+| `LocalDateTime` | `yyyy-MM-ddTHH:mm:ss.ffffff` | `2026-12-27T08:05:00.000000` |
+
+A `scalar` or `alias` has the form of its type. A scalar with `@csharp` (045) has the form of what its converter gives the
+database.
+
+### The rest of a session
+
+- **FR-012** The check that the role is one that policies hold is that of any session, with
+  `DangerouslyAllowRoleThatBypassesPolicies`. It is asked once for each table of the **session**, as a session over a
+  connection has no data source: a `SET ROLE` after that is not seen by it.
+- **FR-013** The roles of 065 and `session::` work as on any session: a module of which the session holds no values is left to
+  the role, or refused. The values that the session does hold are compared before every statement that depends on them.
+- **FR-014** Savepoints, `with` blocks, row locks and every refusal of 051 are unchanged. A refusal of a comparison inside a
+  unit leaves the unit to be rolled back as any failure does.
+
+### SQLite
+
+- **FR-015** SQLite has no settings and isolates nothing, and nothing is compared. A unit that reads `session::x` binds the
+  value of the record that the session holds, as on a session of `OpenSessionAsync(values)`. `@policy` is refused, and
+  `@postgres::policy` runs without isolation, as there.
+
+### Logging
+
+- **FR-016** The comparison is made inside the provider, as the check of the policies is, and so is not logged (050). No value of
+  a setting is in a message of Goodb, so none reaches a log through a refusal. A parameter that binds `session::x` is logged as
+  any parameter is, only with `LogParameterValues`.
+
+## Public surface
+
+- `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession`: four overloads each.
+- `ConfiguredSession.Over(Func<IReadOnlyList<SessionSetting>, IDbSession>, ISqlDialect, GoodbOptions, IReadOnlyList<ISessionValues>)`,
+  for who writes a provider.
+- `PreparedStatement.ReadsSessionValues`, which the generator sets.
+
+## Out Of Scope
+
+- Writing the values on the connection, in any form.
+- Looser comparison of forms (a `Uuid` in upper case, a `Decimal` with another scale).
+
+## Success Criteria
+
+- A statement of Goodb never runs over the values of another tenant than the one the session was given: proven on PostgreSQL
+  with each way of the setting being absent or other.
+- A session without values, and one of a factory, behave and cost as before.
+- The AOT smoke test publishes with no warning.
