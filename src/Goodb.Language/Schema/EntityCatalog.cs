@@ -180,6 +180,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     public EntityKey KeyOf(CatalogEntity entity, NamingConvention convention) =>
         KeyColumns.Of(entity, x => x.Model, Target, convention);
 
+    /// <summary>
+    /// Whether several modules declare an entity of the name: of one that <see cref="Find"/> found nothing for, that is
+    /// why.
+    /// </summary>
+    public bool IsAmbiguous(string name) => project.Named(name) is { Count: > 1 };
+
     /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
     public DiagnosticInfo Unresolved(string unitName, string name, LocationInfo location)
     {

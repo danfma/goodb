@@ -167,7 +167,9 @@ query by_slot(slot: Slot) {
 | shapes, `join`, `let`, `order by` (in the order of the key), `on conflict`, collections | every column |
 
 **A parameter** whose type is an entity with a composite key holds a key of it: `slot: Slot` is a `SlotKey` in C#, and
-`optional Slot` is one that may be missing. A list of keys is refused. Anywhere one value is expected, such as `<`, `+` or a
+`optional Slot` is one that may be missing. An entity with a key of one member is no type of a parameter (`ORM553`, which
+names the type to write): `visit: Int`, not `visit: Visit`. A name that several other modules declare takes its module,
+`venue: hall.Venue` (`ORM043`). A list of keys is refused. Anywhere one value is expected, such as `<`, `+` or a
 member of a `select`, the reference is `ORM342`: name its parts.
 
 ## A Reference Compared With Its Key

@@ -2328,6 +2328,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A parameter typed by an entity whose key is of one member (040), so that it has no type of its own.</summary>
+    public static readonly DiagnosticDescriptor ParameterOfEntityWithoutCompositeKey = new(
+        id: "ORM553",
+        title: "Parameter of an entity without a composite key",
+        messageFormat: "Parameter '{0}' has the entity '{1}' for its type, and only an entity with a composite key is the type of a parameter; {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

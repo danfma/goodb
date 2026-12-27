@@ -1,0 +1,10 @@
+module app;
+
+entity Venue {
+  id: Int @primary;
+}
+
+query find(venue: Venue) {
+  from v in Venue
+  select v
+}

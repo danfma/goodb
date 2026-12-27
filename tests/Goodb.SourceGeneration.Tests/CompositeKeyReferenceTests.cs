@@ -95,7 +95,10 @@ public sealed class CompositeKeyReferenceTests
                     .Diagnostics(Schema, "query q(p: P, n: Int) { select f(n) }")
                     .Select(x => x.ToString())
             )
-            .IsEquivalentTo(["ORM001 GoodbQL syntax error: unknown parameter type 'P'"]);
+            .IsEquivalentTo([
+                "ORM553 Parameter 'p' has the entity 'P' for its type, and only an entity with a composite key is the "
+                    + "type of a parameter; the key of 'P' is 'id' alone, so write its type, 'Int'",
+            ]);
     }
 
     [Test]
@@ -139,7 +142,7 @@ public sealed class CompositeKeyReferenceTests
             "entity A { id: Int @primary; }\nquery q(a: A) { from x in A where x.id == 1 select x }"
         );
 
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM553"]);
     }
 
     [Test]

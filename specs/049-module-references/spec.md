@@ -45,7 +45,7 @@ external entity Operator {
 | `trait` | its own file | as `extending` |
 | `alias` | its module | module, then project |
 | Entity of a unit (`from`, `join`, `insert`, `update`, `delete`) | module, then project | unchanged |
-| Entity type of a parameter | module, then project | unchanged |
+| Entity type of a parameter | module, then project | unchanged; of several modules it is `ORM043`, as in a `from`, and one whose key has one member is `ORM553` |
 | Function call | module; `module::name` for another | module; `module.name` for another |
 | Reference in a `.goml` file | its module | its module; `module.Name` for another |
 
@@ -169,6 +169,7 @@ written. Changing a unit, a comment or an unrelated entity of one file generates
 | `ORM434` | An alias of a unit with the name of a module that the unit qualifies by |
 | `ORM435` | A cycle of `extending` |
 | `ORM436` | An external table that differs from its declaration |
+| `ORM553` | A parameter typed by an entity whose key has one member: the message names the type of the key |
 
 ## Out Of Scope
 
