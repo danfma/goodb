@@ -315,6 +315,11 @@ public sealed class CSharpTypeTests
           update User u where u.id == id set { u.tags -= email } returning u
         }
 
+        mutation retouch(id: UserId, email: Email) {
+          with same = (update User u where u.id == id set { u.email = email } returning u.id)
+          delete User u where u.id == same
+        }
+
         mutation move(from: UserId, to: UserId, email: Email) {
           with old = (update User u where u.id == from set { u.email = email } returning u.email)
           update User u where u.id == to set { u.tags += old } returning u
@@ -449,6 +454,19 @@ public sealed class CSharpTypeTests
     }
 
     [Test]
+    [Arguments("String")]
+    [Arguments("Uuid")]
+    public async Task Key_of_a_type_of_the_user_over_no_integer_is_not_generated(string type)
+    {
+        var ids = Ids(
+            $"module app;\nscalar Id extending {type} @csharp(\"A.Id\");\n"
+                + "entity User { id: Id @primary @generated; }"
+        );
+
+        await Assert.That(ids).Contains("ORM155");
+    }
+
+    [Test]
     public async Task Parameter_of_a_type_of_the_user_after_take_is_refused()
     {
         var ids = Ids(
@@ -461,21 +479,6 @@ public sealed class CSharpTypeTests
         );
 
         await Assert.That(ids).Contains("ORM398");
-    }
-
-    [Test]
-    public async Task Parameter_of_a_scalar_without_a_type_of_the_user_is_no_parameter_type()
-    {
-        var ids = Ids(
-            """
-            module app;
-            scalar Name extending String;
-            entity User { id: Int @primary; name: Name; }
-            query q(name: Name) { from u in User where u.name == name select u }
-            """
-        );
-
-        await Assert.That(ids).Contains("ORM001");
     }
 
     // Items of maps (047): whole, by a member and as a shape, of a row and inside a collection; and values that are read

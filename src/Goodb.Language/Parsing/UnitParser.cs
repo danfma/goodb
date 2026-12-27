@@ -2232,9 +2232,9 @@ internal sealed partial class UnitParser
         string? written = null
     )
     {
-        // A scalar with '@csharp' is a parameter type, and the parameter is then of its base (045).
+        // A scalar is a parameter type, and the parameter is then of its base: with '@csharp', of the user's type (045).
         var converted = _moduleNames.CSharpOf(dslType);
-        dslType = converted?.Base ?? dslType;
+        dslType = converted?.Base ?? BaseOfPlainScalar(dslType);
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
 
         // A scalar whose '@csharp' is refused gives up the unit, as a broken alias does, whatever else has its name.
@@ -2266,6 +2266,9 @@ internal sealed partial class UnitParser
             CSharp = converted,
         };
     }
+
+    private string BaseOfPlainScalar(string name) =>
+        _moduleNames.PlainScalars.FirstOrDefault(x => x.Name == name)?.Base ?? name;
 
     // What a type name means. A broken alias gives up the unit.
     private AliasMeaning ResolveOrAbandon(string written)

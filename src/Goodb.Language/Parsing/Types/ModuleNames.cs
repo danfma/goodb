@@ -13,6 +13,11 @@ namespace Goodb.SourceGeneration.Parsing.Types;
 /// <param name="IsEntity">Whether that type is an entity of the module.</param>
 internal sealed record ModuleAlias(string Name, TypeReference? Type, bool IsEntity = false);
 
+/// <summary>A scalar without a C# type of the user, which a parameter is of the base of (045).</summary>
+/// <param name="Name">The scalar.</param>
+/// <param name="Base">The value type it extends, through every alias.</param>
+internal sealed record PlainScalar(string Name, string Base);
+
 /// <summary>
 /// What a file has to know of the other files of its module to be read (035): the aliases, which any of them declares,
 /// the names that are traits, and those of traits that are refused. Equatable and without locations, so that a change
@@ -45,6 +50,12 @@ internal sealed record ModuleNames(
     /// The scalars whose C# type is refused where they are declared (045), which is said there and nowhere that uses them.
     /// </summary>
     public EquatableArray<string> RefusedCSharpScalars { get; init; } = new([]);
+
+    /// <summary>
+    /// The scalars of the module without one, in the order of their names; without those whose files do not agree on the
+    /// base.
+    /// </summary>
+    public EquatableArray<PlainScalar> PlainScalars { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(

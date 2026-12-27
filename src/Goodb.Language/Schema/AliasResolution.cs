@@ -57,6 +57,7 @@ internal sealed class AliasResolution
         {
             CSharpScalars = converted,
             RefusedCSharpScalars = resolution.RefusedCSharpScalars(files, converted),
+            PlainScalars = resolution.PlainScalars(files),
             Functions = new EquatableArray<string>([
                 .. files
                     .SelectMany(x => x.Named)
@@ -203,6 +204,19 @@ internal sealed class AliasResolution
 
         return name is not null && TypeMap.TryMap(name, out _) ? name : null;
     }
+
+    // No diagnostic says which of two bases is meant, so a scalar with both is left unknown to the units.
+    private EquatableArray<PlainScalar> PlainScalars(IReadOnlyList<FileDeclarations> files) =>
+        new([
+            .. files
+                .SelectMany(x => x.Scalars)
+                .GroupBy(x => x.Name)
+                .Where(x => x.All(scalar => scalar.CSharp is null && !scalar.IsCSharpRefused))
+                .Select(x => (Name: x.Key, Bases: x.Select(BaseOf).Distinct().ToList()))
+                .Where(x => x.Bases.Count == 1 && x.Bases[0] is not null)
+                .OrderBy(x => x.Name, System.StringComparer.Ordinal)
+                .Select(x => new PlainScalar(x.Name, x.Bases[0]!)),
+        ]);
 
     private ModuleNames Module(IEnumerable<string> traits) =>
         new(

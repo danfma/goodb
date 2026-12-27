@@ -345,7 +345,7 @@ public sealed class CompositeKeyReferenceTests
 
     // As 'u.k' is not, of an entity with a key of one member.
     [Test]
-    public async Task A_part_that_refers_to_a_key_of_one_member_is_not_compared_as_a_whole()
+    public async Task A_part_that_refers_to_a_key_of_one_member_is_compared_with_a_value_of_that_key()
     {
         const string Schema =
             "entity P { id: Int @primary; }\n@primary(p, n) entity K { p: P; n: Int; }\n"
@@ -354,7 +354,7 @@ public sealed class CompositeKeyReferenceTests
         var whole = Run(Schema + "query q(p: Int) { from u in U where u.k.p == p select u }");
         var named = Run(Schema + "query q(p: Int) { from u in U where u.k.p.id == p select u }");
 
-        await Assert.That(whole.Diagnostics).IsNotEmpty();
+        await Assert.That(whole.Diagnostics).IsEmpty();
         await Assert.That(named.Diagnostics).IsEmpty();
     }
 

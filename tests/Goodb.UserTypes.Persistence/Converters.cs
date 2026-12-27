@@ -64,3 +64,10 @@ public sealed class DigestConverter : IDatabaseConverter<Digest, byte[]>
 
     public static byte[] ToDatabase(Digest value) => value.ToBytes();
 }
+
+public sealed class UserIdConverter : IDatabaseConverter<UserId, long>
+{
+    public static UserId FromDatabase(long value) => UserId.From(value);
+
+    public static long ToDatabase(UserId value) => value.Number;
+}

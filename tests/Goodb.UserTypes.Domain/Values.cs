@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Goodb.UserTypes.Domain;
 
 /// <summary>A class type: it compares by value, as the address of a member has to.</summary>
@@ -55,4 +57,25 @@ public enum TicketState
 {
     Open,
     Closed,
+}
+
+/// <summary>A key that the database fills: its text, <c>usr_42</c>, is not the number that is stored.</summary>
+public readonly record struct UserId
+{
+    private const string Prefix = "usr_";
+
+    private UserId(string text) => Text = text;
+
+    public string Text { get; }
+
+    public long Number => long.Parse(Text.AsSpan(Prefix.Length), CultureInfo.InvariantCulture);
+
+    public override string ToString() => Text;
+
+    public static UserId From(long number)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(number);
+
+        return new UserId(string.Create(CultureInfo.InvariantCulture, $"{Prefix}{number}"));
+    }
 }

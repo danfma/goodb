@@ -324,6 +324,47 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
     }
 
+    // Only a value that the caller or a binding gives is compared with a reference, and only one of the base of the key:
+    // two rows compare the members that they mean.
+    public override bool IsComparedReference(Expression side, Expression other) =>
+        side.Unwrapped is NameExpression { Segments.Count: > 1 } name
+        && Row(name.Segments[0].Text) is { } row
+        && ColumnsAlong(row, name.Segments, takesKeyOfOne: true)
+            is { IsReference: true, IsOneValue: true } held
+        && IsGivenValueOf(other.Unwrapped, held.Columns[0].DslType);
+
+    public override Operand? ComparedReference(Expression side)
+    {
+        var name = (NameExpression)side.Unwrapped;
+        var row = Row(name.Segments[0].Text)!;
+        Say(name.Segments[0], row);
+
+        if (!CheckConditionalAccess(name.Segments, row))
+        {
+            return null;
+        }
+
+        var held = ColumnsAlong(row, name.Segments, takesKeyOfOne: true)!;
+        SayMembers(name.Segments, held.Declarations);
+
+        return Read(held, row);
+    }
+
+    private bool IsGivenValueOf(Expression expression, string dslType) =>
+        expression switch
+        {
+            ParameterExpression x => unit.Parameters.Any(p =>
+                p.Name == x.Name && !p.IsList && p.DslType == dslType
+            ),
+            NameExpression { Segments.Count: 1 } x => unit.Bindings.TryGetValue(
+                x.Segments[0].Text,
+                out var binding
+            )
+                && binding is { Entity: null }
+                && binding.Type == GoodbType.From(dslType),
+            _ => false,
+        };
+
     /// <summary>Says that <paramref name="segment"/> is the name of that row.</summary>
     public void Say(NameSegment segment, RowSymbol row)
     {
@@ -367,8 +408,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     // What a name reads from the columns of a composite reference, which the row that refers holds itself (040): all
-    // of them, those of a part that is a reference, or one. Null for any other name.
-    private HeldColumns? ColumnsAlong(RowSymbol row, EquatableArray<NameSegment> segments)
+    // of them, those of a part that is a reference, or one. Null for any other name. With 'takesKeyOfOne', a name that
+    // ends in a reference to a key of one column reads that column (045).
+    private HeldColumns? ColumnsAlong(
+        RowSymbol row,
+        EquatableArray<NameSegment> segments,
+        bool takesKeyOfOne = false
+    )
     {
         var owner = row.Entity;
         var hops = new List<NavigationHop>();
@@ -387,7 +433,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             var columns = unit.Entities.ColumnsOf(owner, reference, unit.Convention);
             var rest = segments.Skip(i + 1).Select(x => x.Text).ToList();
 
-            if (columns.Count > 1)
+            if (columns.Count > 1 || takesKeyOfOne && rest.Count == 0)
             {
                 var under = columns
                     .Where(x =>
@@ -397,7 +443,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
                 if (under.Count > 0 && HoldsWhole(target, rest, under))
                 {
-                    return Held(hops, owner, reference, target, rest, under);
+                    return Held(hops, owner, reference, target, rest, under, takesKeyOfOne);
                 }
             }
 
@@ -415,15 +461,18 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         ReferenceModel reference,
         CatalogEntity target,
         List<string> path,
-        List<ReferenceColumn> columns
+        List<ReferenceColumn> columns,
+        bool takesKeyOfOne
     )
     {
-        // A part that refers to an entity with a key of one member is no key of several, and is not compared as a
-        // whole, as no such reference is.
-        if (
-            PartAt(target, path, declarations: []) is not { } part
-            || path.Count > 0 && part.Member is null && !part.Entity.HasCompositeKey
-        )
+        if (PartAt(target, path, declarations: []) is not { } part)
+        {
+            return null;
+        }
+
+        // A part that refers to an entity with a key of one member is no key of several: only a value of that key is
+        // compared with it as a whole.
+        if (!takesKeyOfOne && path.Count > 0 && part.Member is null && !part.Entity.HasCompositeKey)
         {
             return null;
         }
@@ -546,6 +595,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 )
                 {
                     CanBeNull = mayBeAbsent,
+                    // No member is read, so the column says which type of the user it has.
+                    Converted = held.IsReference && held.IsOneValue ? x.CSharp : null,
                 };
             })
             .ToList();
@@ -1578,7 +1629,10 @@ internal sealed record HeldColumns(
 )
 {
     /// <summary>Whether it is one value, and no key of several columns.</summary>
-    public bool IsOneValue => Member is not null;
+    public bool IsOneValue => Columns.Count == 1;
+
+    /// <summary>Whether the path ends in a reference, or at a key, and not in a value member.</summary>
+    public bool IsReference => Member is null;
 }
 
 /// <summary>Where a path into the key of an entity ends.</summary>

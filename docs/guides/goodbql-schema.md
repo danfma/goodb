@@ -94,6 +94,12 @@ entity Title {
 }
 ```
 
+A unit declares a parameter with the name of a scalar too (`locale: Locale`, `optional locale: Locale`,
+`locales: List<Locale>`), of the C# type of its base, or of [a type of yours](#types-of-your-own-in-c). A parameter checks
+no constraint of the scalar: the database checks what is written, and a value that no row can hold matches none. Where the
+files of a module declare one scalar over two bases, it is no parameter type (`ORM001`). A `Set`, `Bag` or `Map`
+parameter takes the value types only, not a scalar.
+
 A **trait** is members that entities, abstract entities and other traits take with `extending`, as many as they like. It
 has no table and no C# type or interface, is not queried and is no type of a member (`ORM324`). It takes what an
 `abstract entity` takes, `@unique(…)` and `@check(…)` in front of it included, and is declared before what extends it, in
@@ -533,6 +539,57 @@ result is a `long`, not a `Level`.
 
 The build does not look the types up, and neither does the language server: it says nothing of a type that does not exist.
 The C# compiler does.
+
+### Keys Of A Type Of Your Own
+
+The column of a key of your type is that of the base of the scalar, so the database fills it as it fills any other: say the
+type of the column by what the scalar extends.
+
+```goodbql
+scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter");
+
+entity User { id: UserId @primary @generated; name: String; }
+entity Badge { id: Long @primary @generated; owner: User; }
+
+mutation add_user(name: String) { insert User u { u.name = name } }
+mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } }
+mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } }
+query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }
+```
+
+`UserId` is yours. It needs not look like what is stored: `usr_42` over the number 42 works, as the converter says it.
+
+```csharp
+public sealed class UserIdConverter : IDatabaseConverter<Domain.UserId, long>
+{
+    public static Domain.UserId FromDatabase(long value) => Domain.UserId.From(value);
+
+    public static long ToDatabase(Domain.UserId value) => value.Number;
+}
+```
+
+| | In the database | In C# |
+| --- | --- | --- |
+| `User.id` | `bigint GENERATED ALWAYS AS IDENTITY`; `INTEGER PRIMARY KEY` on SQLite | `Domain.UserId` |
+| `Badge.id` | the same | `long` |
+| `Badge.owner` | `owner_id`, `bigint` (`INTEGER` on SQLite) | `OwnerId`, a `Domain.UserId` |
+
+- `add_user` gives the whole `User`, as every `insert` without `returning` does, and its `Id` is a `Domain.UserId`.
+  `returning u.id` gives the `Domain.UserId` alone.
+- A `with` binding holds the generated key, which a later `insert` takes:
+  `with user = (insert User u { u.name = name }) insert Badge b { b.owner = user }`.
+- `on conflict` and `returning` work as with a key of the language.
+- `session.GetAsync<User>(id)` takes a `Domain.UserId`. The number itself throws `InvalidCastException`.
+- `overwrite` writes a key that exists already. On PostgreSQL it does not move the sequence:
+  [see what to do after an import](queries-and-mutations.md#writing-over-a-filled-value).
+- [`b.owner == owner`](queries-and-mutations.md#a-reference-compared-with-its-key) compares the foreign key.
+
+Two things are not possible:
+
+- **`@generated` over a `String` or a `Uuid`** is `ORM155`: only `Short`, `Int` and `Long` are filled by the database. Give
+  such a key yourself.
+- **A C# type of several columns.** A scalar is one column. For a key of several, declare a
+  [composite key](#references-to-a-composite-key): its parts may each have a type of yours.
 
 ## Bytes
 

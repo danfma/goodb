@@ -1,0 +1,102 @@
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>A scalar without <c>@csharp</c> is a parameter type, of the C# type of its base (045).</summary>
+public sealed class ScalarParameterTests
+{
+    private const string Schema = """
+        module app;
+
+        alias Text = String;
+
+        scalar AccountId extending Uuid;
+        scalar Name extending Text @max_length(3);
+        scalar Rank extending Int @min(0);
+        alias Title = Name;
+
+        entity Account { id: AccountId @primary; name: Name; rank: Rank?; tags: List<String>; }
+        """;
+
+    private const string Units = """
+        module app;
+
+        query by_id(id: AccountId) { from a in Account where a.id == id select a }
+
+        query by_name(name: Title, rank: optional Rank) {
+          from a in Account
+          where a.name == name
+          where a.rank == rank when rank
+          select a
+        }
+
+        query by_names(names: List<Name>, ranks: List<Rank>) {
+          from a in Account
+          where a.name in names || a.rank in ranks
+          select a
+        }
+
+        query page(rank: Rank) { from a in Account order by a.id take rank select a }
+
+        mutation retag(id: AccountId, tags: List<Name>) {
+          update Account a where a.id == id set { a.tags = tags } returning a
+        }
+        """;
+
+    private const string Use = """
+        namespace Use
+        {
+            using Schema.App;
+
+            public static class Uses
+            {
+                public static async System.Threading.Tasks.Task All(Goodb.Abstractions.Sessions.ISession session)
+                {
+                    await foreach (var a in session.ById(System.Guid.NewGuid())) { }
+                    await foreach (var a in session.ByName("a", (int?)1)) { }
+                    await foreach (var a in session.ByNames(["a"], [1])) { }
+                    await foreach (var a in session.Page(1)) { }
+                    await session.Retag(System.Guid.NewGuid(), ["a"]);
+                }
+            }
+        }
+        """;
+
+    [Test]
+    public async Task Parameter_is_of_the_type_of_the_base_in_any_file_of_the_module()
+    {
+        var errors = GeneratedCodeCompilation.Errors(
+            [
+                new TestAdditionalText("schema/app0.goql", Schema),
+                new TestAdditionalText("schema/app1.goql", Units),
+            ],
+            Use
+        );
+
+        await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
+    }
+
+    // Which of the two bases the parameter would have is nothing that the build can choose.
+    [Test]
+    public async Task Scalar_that_two_files_declare_over_two_bases_is_no_parameter_type()
+    {
+        var driver = GeneratorTestHarness.CreateDriver([
+            new TestAdditionalText("schema/app0.goql", "module app;\nscalar Key extending Int;"),
+            new TestAdditionalText("schema/app1.goql", "module app;\nscalar Key extending Long;"),
+            new TestAdditionalText(
+                "schema/app2.goql",
+                "module app;\nentity A { id: Int @primary; }\nquery q(key: Key) { from a in A select a }"
+            ),
+        ]);
+
+        var diagnostics = driver
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id).SequenceEqual(["ORM001"])).IsTrue();
+    }
+}

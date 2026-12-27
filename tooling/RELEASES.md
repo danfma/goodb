@@ -73,6 +73,9 @@
   that of the base, through `Goodb.Abstractions.Mapping.IDatabaseConverter<TValue, TDatabase>`. The database does not change.
   New errors: `ORM395` to `ORM398`.
 - The generated result records are `partial`, as the entities are.
+- A scalar without `@csharp` is a parameter type too, of the C# type of its base.
+- A reference to an entity with a key of one member is compared, by `==` and `!=`, with a parameter or a `with` binding of
+  the key: `b.owner == owner`.
 
 ### Language — `Bytes` (054)
 

@@ -697,6 +697,15 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
+        var isEquality =
+            comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
+
+        var leftIsReference =
+            isEquality && scope.IsComparedReference(comparison.Left, comparison.Right);
+
+        var rightIsReference =
+            isEquality && scope.IsComparedReference(comparison.Right, comparison.Left);
+
         if (scope.IsKey(comparison.Left.Unwrapped) || scope.IsKey(comparison.Right.Unwrapped))
         {
             return Keys(comparison);
@@ -707,7 +716,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var first = literalOnTheLeft ? comparison.Right : comparison.Left;
         var second = literalOnTheLeft ? comparison.Left : comparison.Right;
 
-        var firstOperand = Translate(first, expected: null);
+        var firstIsReference = literalOnTheLeft ? rightIsReference : leftIsReference;
+        var secondIsReference = literalOnTheLeft ? leftIsReference : rightIsReference;
+
+        var firstOperand = firstIsReference
+            ? scope.ComparedReference(first)
+            : Translate(first, expected: null);
 
         // No written value makes right a comparison that the type does not have, so that is said before its form.
         if (
@@ -728,7 +742,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         // Two literals each keep their own type: typing one by the other would make the order they are written matter.
         var expected = IsLiteral(first) && IsLiteral(second) ? null : firstOperand?.Type;
-        var secondOperand = Translate(second, expected, firstOperand?.Member);
+
+        var secondOperand = secondIsReference
+            ? scope.ComparedReference(second)
+            : Translate(second, expected, firstOperand?.Member);
 
         if (firstOperand is null || secondOperand is null)
         {

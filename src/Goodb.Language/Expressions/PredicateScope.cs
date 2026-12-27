@@ -184,6 +184,18 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         return null;
     }
 
+    /// <summary>
+    /// Whether <paramref name="side"/> names a reference to an entity with a key of one column that
+    /// <paramref name="other"/>, a value of that key, is compared with (045).
+    /// </summary>
+    public virtual bool IsComparedReference(Expression side, Expression other) => false;
+
+    /// <summary>
+    /// The foreign key of a reference that <see cref="IsComparedReference"/> took, or null after reporting why it is
+    /// not read.
+    /// </summary>
+    public virtual Operand? ComparedReference(Expression side) => null;
+
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);
 

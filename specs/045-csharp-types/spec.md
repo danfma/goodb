@@ -36,7 +36,9 @@ public interface IDatabaseConverter<TValue, TDatabase>
   `with` binding holds is null only where the member that it returns is optional: its statement returns a row, or fails.
 - **FR-006** A parameter is declared with the name of the scalar (or an alias of it): `email: Email`,
   `optional email: Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
-  without `@csharp` is still no parameter type. A parameter declared with the base stays of the base and binds as it did.
+  without `@csharp` is a parameter type too, of the C# type of its base; a parameter checks no constraint of it. Where the
+  files of a module declare such a scalar over two bases, it is no parameter type. `Set`, `Bag` and `Map` parameters take
+  no scalar, as before. A parameter declared with the base stays of the base and binds as it did.
 - **FR-007** A list of a type of the user holds no null: one is refused when the statement is bound, and in a mutation with a
   `with` before the first statement runs.
 - **FR-008** `??`, a conditional and a `let` keep the type of the user when every value they choose from is of that one
@@ -55,6 +57,13 @@ public interface IDatabaseConverter<TValue, TDatabase>
   member of `value:` or `key:` has; declared with the scalar, it is `ORM396`.
 - **FR-013** `@csharp` and `@postgres::column_type` (044) go on one scalar: the converter gives the value of the base,
   and the SQL casts it.
+- **FR-014** A key of a type of the user over `Short`, `Int` or `Long` may be `@generated`: the column is the identity of
+  the base, and the database fills it. An insert without `returning` gives the row, `returning` the key, and a `with`
+  binding holds it; `overwrite`, `on conflict` and `GetAsync` take it. Over `String` or `Uuid` it is `ORM155`.
+- **FR-015** A reference to an entity with a key of one member is compared, by `==` and `!=`, with a parameter or a `with`
+  binding of the base of that key, as the foreign key of the row, without a join; also where the reference is a part of a
+  composite reference. A reference that shares members of its row (040) is refused as before. A literal, another reference, ordering
+  and `in` are `ORM065`, as before.
 
 ## What is refused
 
@@ -75,6 +84,8 @@ as the part that it holds, which the diagnostics of shared parts say.
 - The interface is in `Goodb.Abstractions.Mapping`, the namespace of the other types about mapping.
 - The check of types of the units stays that of the base. GoodbQL does not tell two scalars of one base apart.
 - The generated result records are `partial`, as the entities are.
+- FR-015 changes a rule of 040, which refused a reference to a key of one member wherever it stood for its value.
+- A generated `Uuid` is not designed here.
 
 ## Out of scope
 

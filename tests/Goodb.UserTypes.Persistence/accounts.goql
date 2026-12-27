@@ -1,0 +1,63 @@
+# Feature 045: a key of a type of the user that the database fills, and a scalar without a C# type as a parameter.
+module accounts;
+
+scalar UserId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter");
+scalar Handle extending String @max_length(8);
+
+entity User { id: UserId @primary @generated; name: String; handle: Handle? @unique; }
+entity Badge { id: Long @primary @generated; owner: User; }
+
+mutation add_user(name: String) { insert User u { u.name = name } }
+
+mutation add_user_returning(name: String) { insert User u { u.name = name } returning u.id }
+
+mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } }
+
+mutation save_user(id: UserId, name: String) {
+  insert User u { overwrite u.id = id, u.name = name }
+  on conflict (u.id) update { u.name = name }
+  returning u.id
+}
+
+mutation name_user(handle: Handle, name: String) {
+  insert User u { u.name = name, u.handle = handle }
+  on conflict (u.handle) update { u.name = name }
+  returning u.id
+}
+
+mutation claim_handle(handle: Handle, name: String) {
+  insert User u { u.name = name, u.handle = handle }
+  on conflict (u.handle) ignore
+  returning u.id
+}
+
+mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } }
+
+mutation join_with_badge(name: String) {
+  with user = (insert User u { u.name = name })
+  insert Badge b { b.owner = user } returning b
+}
+
+mutation join_returning(name: String) {
+  with user = (insert User u { u.name = name } returning u.id)
+  insert Badge b { b.owner = user } returning b
+}
+
+mutation leave(id: UserId) {
+  with user = (update User u where u.id == id set { u.name = "gone" } returning u.id)
+  delete Badge b where b.owner == user
+}
+
+query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }
+
+query users_of(ids: List<UserId>) { from u in User where u.id in ids order by u.id select u }
+
+query user_by_handle(handle: Handle) { from u in User where u.handle == handle select u }
+
+query users_by_handles(handles: List<Handle>, handle: optional Handle) {
+  from u in User
+  where u.handle in handles
+  where u.handle == handle when handle
+  order by u.handle
+  select u
+}
