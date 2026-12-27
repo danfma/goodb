@@ -1017,7 +1017,7 @@ this database's order, since a statement's SQL depends on what stands before it.
 | --- | --- | --- |
 | `migration create [--name n] [--empty]` | Writes the next file and the lock line; with `--empty`, only the number, the `module` line and the lock line, to be written by hand | Project |
 | `migration apply [--allow-destructive]` | Runs what is pending | Database |
-| `migration status [--check]` | `UpToDate`, or each of `Pending`, `Drift`, `Diverged` that holds; lists kept | Database for pending and diverged; project for drift |
+| `migration status [--check] [--strict]` | `UpToDate`, or each of `Pending`, `Drift`, `Diverged` that holds; lists kept | Database for pending and diverged; project for drift |
 | `migration script --provider p [--from n] [--to n] [--allow-destructive]` | SQL for one database | Files only |
 | `migration rebase [--onto ref] [--move name]` | Renumbers after another branch; with `--move`, puts one migration after all the others, without Git | Files, Git |
 | `migration lock` | Rewrites the hashes of the lock, and adds the lines of files that come after all of its own | Files |
@@ -1060,8 +1060,9 @@ it needs is marked first), and `mark --forget` one that is not recorded, all wit
 `status` without a connection reports drift and the state of the files, which is what CI needs. Drift is what `create` would
 write, asked under its conditions (below, "Refused"): where `create` refuses, a `todo` left in a file included, drift is
 not looked at, and `status` says why. It ends with 1 when
-`Diverged`, and with `--check` also when `Pending` or `Drift`, or when drift could not be looked at. A CI job therefore runs
-`goodb migration status --check`.
+`Diverged`, and with `--check` also when `Pending` or `Drift`, or when drift could not be looked at. With `--strict` it
+also ends with 1 when it gives any warning or error, a `todo` left in a file included, and one line more on standard error
+says so; without the option nothing changes. A folder that is not there yet counts as neither. A CI job therefore runs `goodb migration status --check --strict`.
 
 ### `script`
 

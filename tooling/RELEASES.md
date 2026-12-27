@@ -193,6 +193,13 @@
 - The language server offers in `@default(…)` only the functions, the values of the session and the clock that fit the type
   of the member.
 
+### Tool — `status --strict` (031)
+
+- `goodb migration status --strict` exits with `1` when `status` gives any warning or error, such as another permissive
+  policy on a table with a policy on PostgreSQL, a stale hash in `migrations.lock`, an `sql` block that is left out or a
+  `todo` that is left. It prints what
+  `status` prints, and one line more on standard error that says why it failed. Without `--strict` nothing changes.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.

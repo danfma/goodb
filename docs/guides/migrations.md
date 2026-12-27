@@ -143,7 +143,7 @@ To throw the database of this guide away: `docker rm -f planner-db`. To remove t
 | --- | --- | --- | --- |
 | `create [--name n] [--empty]` | Writes the next migration and its line of the lock | The project and the files | No |
 | `apply [--allow-destructive]` | Runs what is pending | The files | Yes |
-| `status [--check]` | Says `UpToDate`, or each of `Pending`, `Drift` and `Diverged` that holds | The files, and the project for drift | For pending and diverged |
+| `status [--check] [--strict]` | Says `UpToDate`, or each of `Pending`, `Drift` and `Diverged` that holds | The files, and the project for drift | For pending and diverged |
 | `script --provider p [--from n] [--to n] [--allow-destructive]` | Writes the SQL for `postgres` or `sqlite` | The files | No |
 | `rebase [--onto ref] [--move name]` | Numbers the migrations of a branch after those of another | The files and Git | No |
 | `lock` | Writes the hashes of the files into the lock, and the lines of files added after the last | The files | No |
@@ -531,11 +531,14 @@ SQLite database: a path without a file is refused, and so is a database in memor
 ## Status In CI
 
 ```bash
-goodb migration status --check
+goodb migration status --check --strict
 ```
 
 Without a connection it looks at the files and, when there is a project, for drift. It ends with 1 when something diverged,
-and with `--check` also when something is pending or drifts, when a declared function is missing, or when drift could not be looked at. `status` only reads: it
+with `--check` also when something is pending or drifts, when a declared function is missing, or when drift could not be
+looked at. With `--strict` it ends with 1 also when it gives a warning or an error, such as a `todo` left in a file, another permissive policy on a table of
+PostgreSQL, a stale hash in `migrations.lock`, a SQLite file that is not there, or an `sql` block that is left out or runs in
+another order, and one line more on standard error says so. `status` only reads: it
 takes no lock and creates no table, so it answers while an `apply` runs. Nor does it create a SQLite file that is not
 there: of a path it warns, and says that everything is pending; of a `file:` URI or `|DataDirectory|` it fails. It compares the history with the files, not the
 tables with the files, so what `sql` or a hand changed goes unseen.
@@ -545,10 +548,11 @@ When there is no `--project` and the current folder does not hold exactly one pr
 
 ## Exit Codes
 
-`0` when the command did what was asked, `status` with `Pending` or `Drift` too (without `--check`): read the `State:` line.
+`0` when the command did what was asked, `status` with `Pending`, `Drift` or warnings too (without `--check` or `--strict`):
+read the `State:` line.
 `130` when it was cancelled. Any other code comes with a message on standard error: an unknown command or option, a missing
 connection, a project that cannot be found, built or loaded, a folder of migrations that is not there, a database that cannot
-be reached, a refused command or a `Diverged` history.
+be reached, a refused command, a `Diverged` history, or a warning or an error under `status --strict`.
 
 ## What The Tool Cannot Load
 

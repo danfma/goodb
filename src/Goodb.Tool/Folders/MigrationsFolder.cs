@@ -8,6 +8,9 @@ using Goodb.Tool.Presentation;
 
 namespace Goodb.Tool.Folders;
 
+/// <summary>A folder of migrations that was read, and whether anything was said of it.</summary>
+internal sealed record FolderReading(ReadableDirectory Directory, bool HasProblems);
+
 /// <summary>The folder of the migrations that a command works on.</summary>
 internal sealed class MigrationsFolder
 {
@@ -35,31 +38,44 @@ internal sealed class MigrationsFolder
 
     /// <summary>The migrations and the lock, read; what is wrong with them is said.</summary>
     /// <exception cref="CommandFailedException">Something is wrong with the files.</exception>
-    public ReadableDirectory Read()
+    public ReadableDirectory Read() => ReadWithProblems().Directory;
+
+    /// <summary>
+    /// The migrations and the lock, read; what is wrong with them is said, and whether anything was.
+    /// </summary>
+    /// <exception cref="CommandFailedException">Something is wrong with the files.</exception>
+    public FolderReading ReadWithProblems()
     {
-        WarnOfEarlierMigrations();
+        var hasEarlier = WarnOfEarlierMigrations();
         var reading = ReadableDirectory.Read(Path);
         ProblemPresenter.Show(reading.Diagnostics);
 
-        return reading.Directory
+        var directory =
+            reading.Directory
             ?? throw new CommandFailedException($"The migrations of '{Path}' cannot be read.");
+
+        return new FolderReading(directory, hasEarlier || reading.Diagnostics.Count > 0);
     }
 
     /// <summary>
     /// The JSON files that earlier versions wrote are not read, which would look like a folder without a migration.
     /// </summary>
-    public void WarnOfEarlierMigrations()
+    public bool WarnOfEarlierMigrations()
     {
         if (
-            Exists
-            && Directory.EnumerateFiles(Path, "*.json").Any()
-            && !Directory.EnumerateFiles(Path, "*.goml").Any()
+            !Exists
+            || !Directory.EnumerateFiles(Path, "*.json").Any()
+            || Directory.EnumerateFiles(Path, "*.goml").Any()
         )
         {
-            ProblemPresenter.Warn([
-                $"'{Path}' holds JSON migrations of an earlier version, which are not read. See the guide "
-                    + "of migrations: a database that has them is taken over by 'migration baseline'.",
-            ]);
+            return false;
         }
+
+        ProblemPresenter.Warn([
+            $"'{Path}' holds JSON migrations of an earlier version, which are not read. See the guide "
+                + "of migrations: a database that has them is taken over by 'migration baseline'.",
+        ]);
+
+        return true;
     }
 }

@@ -29,6 +29,7 @@ internal static class HistoryCommands
     /// </summary>
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="check">End with 1 also when something is pending or drifts, for CI.</param>
+    /// <param name="strict">End with 1 also when anything is warned about, or wrong with a migration, for CI.</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
     /// <param name="project">A .csproj or its folder (default: the one project of the current folder, if any).</param>
@@ -39,6 +40,7 @@ internal static class HistoryCommands
     public static async Task<int> StatusAsync(
         string? connection = null,
         bool check = false,
+        bool strict = false,
         string? migrationsDir = null,
         string? historySchema = null,
         string? project = null,
@@ -69,7 +71,7 @@ internal static class HistoryCommands
             )
             : null;
 
-        var status = await ReadStatusAsync(
+        var reading = await ReadStatusAsync(
             folder,
             migrationsDir,
             connection,
@@ -78,7 +80,18 @@ internal static class HistoryCommands
             cancellationToken
         );
 
+        var status = reading.Status;
+
         Tell(status, readsSchema);
+
+        var isRefused = strict && reading.HasProblems;
+
+        if (isRefused)
+        {
+            await Console.Error.WriteLineAsync(
+                "Failed because --strict allows no warning and no error."
+            );
+        }
 
         var isBehind =
             status.MissingFunctions.Count > 0
@@ -86,7 +99,9 @@ internal static class HistoryCommands
             || status.Standing.HasFlag(Standing.Drift)
             || !status.IsDriftLookedAt;
 
-        return status.Standing.HasFlag(Standing.Diverged) || (check && isBehind) ? 1 : 0;
+        return status.Standing.HasFlag(Standing.Diverged) || (check && isBehind) || isRefused
+            ? 1
+            : 0;
     }
 
     /// <summary>
@@ -170,7 +185,7 @@ internal static class HistoryCommands
             migrationsDir
         );
 
-    private static async Task<MigrationStatus> ReadStatusAsync(
+    private static async Task<StatusReading> ReadStatusAsync(
         MigrationsFolder folder,
         string? migrationsDir,
         string? connection,
@@ -179,17 +194,19 @@ internal static class HistoryCommands
         CancellationToken cancellationToken
     )
     {
-        var directory = folder.Read();
+        var read = folder.ReadWithProblems();
         var schema = HistoryLocation.Of(historySchema);
 
         // What is said of the files alone is the same for every database.
         if (DatabaseTarget.ConnectionOf(connection) is not { Length: > 0 } given)
         {
-            return await new MigrationStatusReader(
-                directory,
+            var ofFiles = await new MigrationStatusReader(
+                read.Directory,
                 PostgreSqlMigrationDatabase.Instance,
                 schema
             ).ReadAsync(dataSource: null, sources, cancellationToken);
+
+            return StatusReading.From(ofFiles, read.HasProblems);
         }
 
         var (opened, missing) = DatabaseTarget.ForReading(given);
@@ -200,12 +217,14 @@ internal static class HistoryCommands
             ProblemPresenter.Warn([$"There is no database '{missing}': nothing is applied to it."]);
         }
 
-        return await new MigrationStatusReader(
-            directory,
+        var status = await new MigrationStatusReader(
+            read.Directory,
             target.Database,
             schema,
             migrationsDir
         ).ReadAsync(target.DataSource, sources, cancellationToken);
+
+        return StatusReading.From(status, read.HasProblems || missing is not null);
     }
 
     private static void Tell(MigrationStatus status, bool readsSchema)
@@ -285,5 +304,15 @@ internal static class HistoryCommands
         {
             Console.WriteLine(line);
         }
+    }
+
+    // An error of a migration, as a 'todo' that is left, is said and does not end 'status' with 1 by itself.
+    private sealed record StatusReading(MigrationStatus Status, bool HasProblems)
+    {
+        public static StatusReading From(MigrationStatus status, bool hasReadProblems) =>
+            new(
+                status,
+                hasReadProblems || status.Warnings.Count > 0 || status.ProjectProblems.Count > 0
+            );
     }
 }

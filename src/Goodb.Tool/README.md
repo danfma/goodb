@@ -9,7 +9,7 @@ AOT-friendly).
 ```bash
 goodb migration create   [--name <name>] [--empty] [<project options>]
 goodb migration apply    [--connection <cs>] [--allow-destructive] [--history-schema <schema>]
-goodb migration status   [--connection <cs>] [--check] [--history-schema <schema>] [<project options>]
+goodb migration status   [--connection <cs>] [--check] [--strict] [--history-schema <schema>] [<project options>]
 goodb migration script   --provider <postgres|sqlite> [--from <n>] [--to <n>] [--allow-destructive] [--history-schema <schema>]
 goodb migration rebase   [--onto <ref>] [--move <name>]
 goodb migration lock
