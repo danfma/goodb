@@ -565,4 +565,16 @@ public sealed class KeepRestoreDropTests
 
         await Assert.That(state.Columns).IsEmpty();
     }
+
+    [Test]
+    public async Task What_was_kept_of_an_external_entity_is_forgotten_when_it_is_adopted()
+    {
+        var state = Replayed.State(
+            "create module shop; external entity Customer { id: Int @primary; mail: String; }",
+            "module shop; alter entity Customer { keep mail; }",
+            "module shop; adopt entity Customer { id: Int @primary; address: String @column(\"mail\"); }"
+        );
+
+        await Assert.That(state.Columns).IsEmpty();
+    }
 }

@@ -242,7 +242,7 @@ internal sealed class MigrationTranslation
 
         migration.AddDeclared(declare, drops, blocks, _tables, after);
 
-        _evolution.TakeAsMade(unit.After, after);
+        _evolution.TakeAsMade(unit, after);
         _tables = after;
     }
 

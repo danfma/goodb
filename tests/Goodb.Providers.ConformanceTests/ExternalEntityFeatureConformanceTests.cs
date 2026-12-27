@@ -199,6 +199,7 @@ public sealed class ExternalEntityFeatureConformanceTests
     [Arguments("create")]
     [Arguments("declare")]
     [Arguments("declared reference")]
+    [Arguments("renamed reference")]
     public async Task A_foreign_key_that_waits_for_an_entity_declared_below_is_made(string word)
     {
         const string module = "create module platform; ";
@@ -239,6 +240,19 @@ public sealed class ExternalEntityFeatureConformanceTests
                         + "declare { alter entity platform.Job { add op: platform.Operator?; } } run { "
                         + "postgres::sql { ALTER TABLE platform.job ADD op_id integer; } "
                         + "sqlite::sql { ALTER TABLE \"platform.job\" ADD \"op_id\" INTEGER; } } "
+                        + "create "
+                        + declared
+                ),
+            ],
+            "renamed reference" =>
+            [
+                (
+                    "base",
+                    module
+                        + job
+                        + "declare { alter entity platform.Job { rename op to operator; } } run { "
+                        + "postgres::sql { ALTER TABLE platform.job RENAME op_id TO operator_id; } "
+                        + "sqlite::sql { ALTER TABLE \"platform.job\" RENAME \"op_id\" TO \"operator_id\"; } } "
                         + "create "
                         + declared
                 ),

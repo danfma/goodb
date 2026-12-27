@@ -56,9 +56,9 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
     public IReadOnlyList<DatabaseChange> PutOff(IReadOnlyList<PhysicalTable> tables) =>
         [.. _foreignKeys.Missing(tables)];
 
-    public void TakeAsMade(SchemaState state, IReadOnlyList<PhysicalTable> tables)
+    public void TakeAsMade(ReplayUnit unit, IReadOnlyList<PhysicalTable> tables)
     {
-        _schemas.Take(state, tables);
+        _schemas.Take(unit.After, tables);
         _foreignKeys.Take(tables);
     }
 

@@ -22,13 +22,17 @@ internal sealed record SqliteShape(PhysicalTable Table, IReadOnlyList<PhysicalFo
     /// </summary>
     /// <param name="table">The table afterwards.</param>
     /// <param name="was">As it was, or null when it is new.</param>
-    public static SqliteShape Made(PhysicalTable table, SqliteShape? was) =>
+    /// <param name="origins">What each member was called before.</param>
+    public static SqliteShape Made(PhysicalTable table, SqliteShape? was, MemberOrigins origins) =>
         new(
             table,
             [
                 .. table.ForeignKeys,
                 .. table.AwaitedForeignKeys.Where(x =>
-                    was?.Keys.Any(y => y.Member == x.Member && y.TargetId == x.TargetId) == true
+                    was?.Keys.Any(y =>
+                        y.Member == origins.Before(new(table.Id, x.Member))
+                        && y.TargetId == x.TargetId
+                    ) == true
                 ),
             ]
         );

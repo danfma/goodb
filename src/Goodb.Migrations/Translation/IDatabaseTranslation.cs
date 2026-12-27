@@ -72,7 +72,7 @@ internal interface IDatabaseEvolution
     /// <summary>
     /// Takes it that the database has what these tables say, as after SQL that a person wrote for a <c>declare</c>.
     /// </summary>
-    void TakeAsMade(SchemaState state, IReadOnlyList<PhysicalTable> tables);
+    void TakeAsMade(ReplayUnit unit, IReadOnlyList<PhysicalTable> tables);
 
     /// <summary>
     /// Takes it that the database has that table as it is, which a statement says without making anything (049). What

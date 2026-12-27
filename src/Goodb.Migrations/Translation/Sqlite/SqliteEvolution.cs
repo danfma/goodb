@@ -54,7 +54,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
             if (problem is not null)
             {
-                TakeAsMade(unit.After, after);
+                TakeAsMade(unit, after);
 
                 return new UnitChanges(changes, problem);
             }
@@ -81,15 +81,16 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
     public IReadOnlyList<DatabaseChange> PutOff(IReadOnlyList<PhysicalTable> tables) => [];
 
-    public void TakeAsMade(SchemaState state, IReadOnlyList<PhysicalTable> tables)
+    public void TakeAsMade(ReplayUnit unit, IReadOnlyList<PhysicalTable> tables)
     {
+        var origins = MemberOrigins.Of(unit);
         var before = _tables.ToDictionary(x => x.Key, x => x.Value);
         _tables.Clear();
 
         foreach (var table in tables.Where(x => x.Columns.Count > 0))
         {
             before.TryGetValue(table.Id, out var was);
-            _tables[table.Id] = SqliteShape.Made(table, was);
+            _tables[table.Id] = SqliteShape.Made(table, was, origins);
         }
     }
 
