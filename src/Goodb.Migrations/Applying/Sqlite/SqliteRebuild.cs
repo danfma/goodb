@@ -97,7 +97,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         var kept = (_change.After.TableConstraints ?? [])
             .Where(x => x.Condition is SqlCondition && IsInBefore(x))
             .Select(x => x.Name)
-            .ToList();
+            .ToHashSet(SqliteNameComparer.Instance);
 
         if (kept.Count == 0)
         {
@@ -105,14 +105,19 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         }
 
         var sql = await catalog.TableSqlAsync(_name, cancellationToken).ConfigureAwait(false);
-        var moved = SqliteTableDefinition.Of(sql!).Rules.Select(x => x.Says).ToList();
+        var moved = SqliteTableDefinition.Of(sql!).Rules;
 
         var written = SqliteTableDefinition.Of(
             $"CREATE TABLE {New} ({Renderer.TableElements(_change.After)})"
         );
 
+        // One that the table lacks is made again, as every rebuild does.
         var broken = written.Rules.FirstOrDefault(x =>
-            x.Name is { } name && kept.Contains(name) && !moved.Contains(x.Says)
+            x.Name is { } name
+            && kept.Contains(name)
+            && moved.Where(y => SqliteNameComparer.Instance.Equals(y.Name, name)).ToList()
+                is { Count: > 0 } there
+            && there.All(y => y.Says != x.Says)
         );
 
         if (broken is not null)

@@ -324,23 +324,60 @@ public sealed class SqlCheckMigrationConformanceTests
 
     // The new table would hold the rule over the column that has the name by then, or be refused in words of SQLite.
     [Test]
-    [Arguments("rename code to sku;")]
-    [Arguments("drop code;")]
-    [Arguments("rename code to sku; rename label to code;")]
+    [Arguments("rename code to sku;", "item_code")]
+    [Arguments("drop code;", "item_code")]
+    [Arguments("rename code to sku; rename label to code;", "item_code")]
+    [Arguments("rename code to sku; rename label to code;", "CK_Item_Code")]
     public async Task SQLite_does_not_build_a_table_whose_SQL_names_a_column_that_moves_with_it(
-        string change
+        string change,
+        string name
     )
     {
-        var files = new[] { Quoted, Alter(change, "alter other: Int @unique;") };
+        var files = new[]
+        {
+            Quoted.Replace("item_code", name, StringComparison.Ordinal),
+            Alter(change, "alter other: Int @unique;"),
+        };
 
         await using var database = SqliteAppliedDatabase.Create();
         var report = await database.ApplyAsync(SqliteDirectory(files));
 
         await Assert
             .That(report.Refusal?.Message ?? string.Empty)
-            .Contains(
-                "the check \"item_code\", whose SQL names a column that is renamed or dropped"
+            .Contains("whose SQL names a column that is renamed or dropped");
+    }
+
+    // A table that lost it by hand has it again, as after every rebuild.
+    [Test]
+    public async Task SQLite_makes_again_a_check_in_SQL_that_the_table_lacks()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.ApplyAsync(SqliteDirectory(Quoted));
+
+        await database.ExecuteAsync(
+            """
+            DROP TABLE "moved.item";
+            CREATE TABLE "moved.item" (
+                "id" INTEGER PRIMARY KEY NOT NULL, "code" TEXT NOT NULL, "label" TEXT NOT NULL,
+                "n" INTEGER NOT NULL, "other" INTEGER NOT NULL
             );
+            """
+        );
+
+        var report = await database.ApplyAsync(
+            SqliteDirectory(Quoted, Alter("rename label to title;", "alter other: Int @unique;"))
+        );
+
+        await Assert.That(report.Refusal?.Message ?? string.Empty).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO \"moved.item\" (id, code, title, n, other) VALUES (1, '', 'x', 1, 1)"
+                )
+            )
+            .Throws<Microsoft.Data.Sqlite.SqliteException>()
+            .And.HasMessageContaining("item_code");
     }
 
     [Test]
