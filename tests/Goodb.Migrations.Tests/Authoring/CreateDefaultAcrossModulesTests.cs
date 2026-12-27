@@ -180,6 +180,59 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         await Assert.That(() => Replayed(first, left, kept, text)).ThrowsNothing();
     }
 
+    // The default that needed the module is gone in the same migration, so nothing is left for a second one.
+    [Test]
+    public async Task A_module_restored_for_a_default_that_leaves_is_kept_again()
+    {
+        var first = Created([], Platform, App);
+        var kept = $"module m;\nkeep entity Seat;\nkeep module {of};";
+        var seat = "module m;\nentity Seat { at: Date; id: Int @primary; }";
+
+        var text = Created([first, kept], seat);
+
+        await Assert.That(text).Contains($"restore module {of};");
+        await Assert.That(text).Contains($"\nkeep module {of};");
+        await Assert.That(Created([first, kept, text], seat)).IsEqualTo(string.Empty);
+    }
+
+    // A project that declared the function twice, as 066 asked for, has one migration that says which one is called.
+    [Test]
+    public async Task A_function_that_both_modules_declare_is_named_once()
+    {
+        var before =
+            $"create module {of};\ncreate module m;\nmodule m;\n"
+            + "create function today(): Date = \"public.today\";\n"
+            + "create entity Seat { at: Date @default(today()); id: Int @primary; }";
+
+        var app = App.Replace(
+            "module m;",
+            "module m;\nfunction today(): Date = \"public.today\";",
+            StringComparison.Ordinal
+        );
+
+        var text = Created([before], Platform, app);
+
+        await Assert.That(text).Contains($"alter at: Date @default({of}.today());");
+        await Assert.That(Created([before, text], Platform, app)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_data_statement_that_leaves_the_default_out_is_told_to_assign_it()
+    {
+        var first = Created([], Platform, App);
+
+        await Assert
+            .That(() => Replayed(first, "module m;\ninsert Seat s { s.id = 1 }"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("assign 'at'");
+
+        await Assert
+            .That(() =>
+                Replayed(first, "module m;\ninsert Seat s { s.id = 1 s.at = \"2026-01-01\" }")
+            )
+            .ThrowsNothing();
+    }
+
     // Nothing calls it, so the module stays kept and nothing is written of its function.
     [Test]
     public async Task A_kept_module_that_nothing_calls_has_no_statement()

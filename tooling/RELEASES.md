@@ -53,6 +53,11 @@
 - **Break**, only where both modules declare the name with different SQL: the default of the entity that extends now calls
   the function of the module of the trait, and not its own. Write `@default(app.f())` in an entity of `app` for its own, or
   rename one of the two.
+- Where both modules declare it with the same SQL, as 066 asked for, the next `migration create` writes one migration that
+  names the module (`alter id: Uuid @default(platform.f());`). The `DEFAULT` of the column is the same text; the second
+  `function` may then go from the schema.
+- An `insert` of a migration that leaves out a member whose default is a function is `ORM239`, and says to assign it; it
+  was an exception without a place.
 - Migration files that exist replay as they did. A migration names the module of a function when it is not that of the
   entity (`@default(platform.f())`), and `create` writes it so.
 - Completion offers the functions of other modules in `@default(`.

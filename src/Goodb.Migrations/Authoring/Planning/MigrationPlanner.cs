@@ -515,19 +515,20 @@ internal sealed class MigrationPlanner
             );
         }
 
-        foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
+        // One that came back only for a restored default leaves again in the same migration (072).
+        var leaving = _replayed
+            .Live.Modules.Where(x => x.Entities.All(_leaving.Contains))
+            .Select(x => x.Name)
+            .Concat(ModulesToRestore())
+            .Where(x => _project.Module(x) is null);
+
+        foreach (var module in leaving)
         {
-            if (module.Entities.All(_leaving.Contains))
-            {
-                _migration.Add(
-                    StaysCalled(module.Name)
-                        ? KeepingLater(module.Name)
-                        : new ChangeLine(
-                            $"keep module {module.Name};",
-                            Aside: $"drop module {module.Name};"
-                        )
-                );
-            }
+            _migration.Add(
+                StaysCalled(module)
+                    ? KeepingLater(module)
+                    : new ChangeLine($"keep module {module};", Aside: $"drop module {module};")
+            );
         }
     }
 

@@ -34,7 +34,18 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
         // The clock is asked for as a function of a database would be.
         if (declared is null && call.Name == NativeFunction.Now.Name)
         {
-            return Refused($"'{call.Name}' does not exist; the clock is {NativeFunction.Now.Call}");
+            // The module of a call without '::' may be one that the composition gave it, which nobody wrote.
+            var written = call.UsesColons ? call.Written : call.Name;
+
+            return Refused($"'{written}' does not exist; the clock is {NativeFunction.Now.Call}");
+        }
+
+        // 'postgres' and 'sqlite' name a database, which no module is.
+        if (call.UsesColons && DatabaseName.Named(call.Library!) is not null)
+        {
+            return Refused(
+                $"declare 'function {call.Name}(…): … = {call.Library}::\"{call.Name}\";' in the module, and write '{call.Name}(…)'"
+            );
         }
 
         if (call.UsesColons)

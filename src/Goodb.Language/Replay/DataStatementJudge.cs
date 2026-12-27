@@ -54,6 +54,17 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             return null;
         }
 
+        if (judged.Mutations.Count == 0 && DefaultLeftToAFunction(command, root) is { } member)
+        {
+            Report(
+                migration,
+                command.RootLocation!,
+                $"'{member}' has a default that a function gives, which a data statement does not call; assign '{member}'"
+            );
+
+            return null;
+        }
+
         // A statement left out in silence would be a migration applied in part.
         if (judged.Mutations is not [var mutation])
         {
@@ -192,6 +203,15 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
         return others is [var only] ? $"'{only.Key}': {only.Value}" : null;
     }
+
+    // A migration calls no function of the database in a statement (031), so nothing fills such a member.
+    private static string? DefaultLeftToAFunction(CommandModel command, ReplayedEntity? root) =>
+        command.Kind == CommandKind.Insert
+            ? root
+                ?.Model.Properties.Where(x => x.Default?.Call is not null)
+                .Select(x => x.Name)
+                .FirstOrDefault(x => command.Assignments.All(a => a.Column != x))
+            : null;
 
     private static bool HasMember(EntityModel entity, string name) =>
         entity.Properties.Any(x => x.Name == name) || entity.References.Any(x => x.Name == name);

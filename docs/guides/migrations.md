@@ -314,7 +314,8 @@ delete Coupon c where c.code == "expired";
 
 A statement is read against the schema **as it is at its line**, so it stays right when a later migration renames or
 drops what it names; a name that an earlier line dropped is `ORM239`. It takes no parameters, `with`, `returning`,
-`when` or function of the database, and `insert` writes one row.
+`when` or function of the database, and `insert` writes one row. A member whose `@default` calls a function is assigned in
+the `insert`, which does not call it (`ORM239`).
 
 `apply` runs the statements in the transaction of their migration, in the order written, and says how many rows each
 affected (not those of a cascade or a trigger). A migration `without transaction` holds none. When the database refuses
