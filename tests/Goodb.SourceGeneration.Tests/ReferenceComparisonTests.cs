@@ -19,6 +19,7 @@ public sealed class ReferenceComparisonTests
         @primary(user, number)
         entity Seat { user: User; number: Int; }
         entity Ticket { id: Long @primary; seat: Seat; }
+        entity Visit { id: Long @primary; visitor: User; seat: Seat(user: visitor); }
         """;
 
     [Test]
@@ -52,7 +53,7 @@ public sealed class ReferenceComparisonTests
     )]
     public async Task Anything_else_still_asks_for_a_member(string unit)
     {
-        await Assert.That(Diagnostics(unit).Any(x => x == "ORM065")).IsTrue();
+        await Assert.That(Diagnostics(unit)).Contains("ORM065");
     }
 
     [Test]
@@ -80,6 +81,17 @@ public sealed class ReferenceComparisonTests
 
         await Assert.That(whole).IsEqualTo(named);
         await Assert.That(whole).DoesNotContain("JOIN");
+    }
+
+    [Test]
+    public async Task A_part_that_shares_its_column_is_read_from_that_column()
+    {
+        var source = Source(
+            "query q(user: Long) { from v in Visit where v.seat.user == user select v }"
+        );
+
+        await Assert.That(source).Contains("\"visitor_id\" = $1");
+        await Assert.That(source).DoesNotContain("JOIN");
     }
 
     [Test]

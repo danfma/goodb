@@ -170,8 +170,8 @@ member of a `select`, the reference is `ORM342`: name its parts.
 ## A Reference Compared With Its Key
 
 A reference to an entity with a key of one member is compared, with `==` and `!=`, with a parameter or a `with` binding of
-the type of that key, or of a scalar over it. It reads the foreign key column of the row, without a join. A reference that
-[shares members of its row](goodbql-schema.md#references-that-share-members-of-the-owner) is not compared so: name its key.
+the type of that key, or of a scalar over it. It reads the foreign key column of the row, without a join. A reference declared
+with [members that it shares](goodbql-schema.md#references-that-share-members-of-the-owner) is not compared so: name its key.
 
 ```goql
 query badges_of(owner: Long) { from b in Badge where b.owner == owner select b }

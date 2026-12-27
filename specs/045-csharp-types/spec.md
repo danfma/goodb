@@ -37,8 +37,8 @@ public interface IDatabaseConverter<TValue, TDatabase>
 - **FR-006** A parameter is declared with the name of the scalar (or an alias of it): `email: Email`,
   `optional email: Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
   without `@csharp` is a parameter type too, of the C# type of its base; a parameter checks no constraint of it. Where the
-  files of a module declare such a scalar over two bases, it is no parameter type. `Set`, `Bag` and `Map` parameters take
-  no scalar, as before. A parameter declared with the base stays of the base and binds as it did.
+  files of a module declare such a scalar over two bases, it is no parameter type; a session value of it
+  has the base of the first file by its path. `Set`, `Bag` and `Map` parameters take no scalar, as before. A parameter declared with the base stays of the base and binds as it did.
 - **FR-007** A list of a type of the user holds no null: one is refused when the statement is bound, and in a mutation with a
   `with` before the first statement runs.
 - **FR-008** `??`, a conditional and a `let` keep the type of the user when every value they choose from is of that one
@@ -62,8 +62,8 @@ public interface IDatabaseConverter<TValue, TDatabase>
   binding holds it; `overwrite`, `on conflict` and `GetAsync` take it. Over `String` or `Uuid` it is `ORM155`.
 - **FR-015** A reference to an entity with a key of one member is compared, by `==` and `!=`, with a parameter or a `with`
   binding of the base of that key, as the foreign key of the row, without a join; also where the reference is a part of a
-  composite reference. A reference that shares members of its row (040) is refused as before. A literal, another reference, ordering
-  and `in` are `ORM065`, as before.
+  composite reference, on the column that it shares with a member of the row (040) if it does. A reference that is itself
+  declared with members to share is refused as before. A literal, another reference, ordering and `in` are `ORM065`, as before.
   The reference of an item of a `Map` (047) is compared through a `let` that names the item (`d?.owner == owner`), not
   straight off `map[key]?`, which reads values alone. A session value is no value of a caller: a policy compares it with a
   reference, and a unit names the member.
