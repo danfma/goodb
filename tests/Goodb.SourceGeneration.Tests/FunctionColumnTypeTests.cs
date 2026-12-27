@@ -100,6 +100,7 @@ public class FunctionColumnTypeTests
         );
 
         await Assert.That(diagnostics.Single().Id).IsEqualTo("ORM393");
+
         await Assert
             .That(diagnostics.Single().GetMessage(CultureInfo.InvariantCulture))
             .StartsWith("The result of function 'f' cannot be kept");

@@ -56,6 +56,7 @@ internal sealed class FunctionSyntax
 
         var parameters = new List<FunctionParameter>();
         var targets = new List<FunctionTarget>();
+
         var result = (
             DslType: string.Empty,
             CanBeNull: false,
