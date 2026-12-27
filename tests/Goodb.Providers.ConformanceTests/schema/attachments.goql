@@ -28,6 +28,15 @@ entity Page {
   number: Int;
   image: Bytes;
   thumbnail: Bytes?;
+  scans: Map<String, Scan>(key: code);
+}
+
+# Its first required member is no value to ask whether an item is there with.
+@primary(page, code)
+entity Scan {
+  page: Page;
+  image: Bytes;
+  code: String;
 }
 
 mutation add_folder(id: Int) { insert Folder f { f.id = id } }
@@ -49,6 +58,14 @@ mutation add_page(id: Int, folder: Int, number: Int, image: Bytes) {
     p.folder = folder
     p.number = number
     p.image = image
+  }
+}
+
+mutation add_scan(page: Int, code: String, image: Bytes) {
+  insert Scan s {
+    s.page = page
+    s.code = code
+    s.image = image
   }
 }
 
@@ -144,4 +161,13 @@ query folder_contents(id: Int) {
 
 query pages_with_folder() {
   from p in Page order by p.id ascending select p { id, image, folder: { id, seal } }
+}
+
+query folder_scans(id: Int, code: String) {
+  from f in Folder
+  where f.id == id
+  select f {
+    id,
+    pages = (from p in Page where p.folder.id == f.id order by p.id select { id = p.id, scan = p.scans[code] { code, image } })
+  }
 }

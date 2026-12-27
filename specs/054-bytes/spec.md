@@ -42,15 +42,15 @@ entity Attachment {
   collection. No new diagnostic is added.
 - **FR-009**: `@max_length`, `@min_length` and `@length` count bytes: `octet_length` on PostgreSQL and `length` on
   SQLite. `@unique` works.
-- **FR-010**: A `Bytes` identifies nothing: no `@primary` (also as a part of one), `@concurrency`, `key:` of a `Map` or
-  member that orders a `List`. C# compares a `byte[]` by reference, so `GetAsync`, a keyed set and a map would not find
+- **FR-010**: A `Bytes` identifies nothing: no `@primary` (also as a part of one), `@concurrency`, `key:` of a `Map`,
+  member that orders a `List` or part that a reference shares (`ORM351`), which a key may name. C# compares a `byte[]` by reference, so `GetAsync`, a keyed set and a map would not find
   what is there.
 
 ### Around the language
 
 - **FR-011**: Migrations (`create`, `script`, `baseline`, a column added to a table with rows) take the type. A
-  required column has no literal to fill the rows that exist with; it is added as optional, or filled from another
-  member.
+  required column has no literal to fill the rows that exist with, so `create` writes three steps: optional, `todo;` for
+  the SQL that fills it, and required.
 - **FR-012**: The language server, both grammars and the Zed pins know the name.
 - **FR-013**: The guides say how a session runs SQL written by hand, with what it does not check, and which names of PostgreSQL
   are syntax and no functions of the schema. Both came up while bytes were read by hand, and `OwnSqlConformanceTests` holds them.

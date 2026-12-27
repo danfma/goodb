@@ -192,6 +192,12 @@ internal sealed class SharedReference<TEntity>(
             return Unfit($"'{pair.Part}' is optional or a collection, which identifies no row");
         }
 
+        // The part would enter the key of an entity that names the reference in its own.
+        if (!GoodbType.From(part.DslType).CanIdentify)
+        {
+            return Unfit($"'{pair.Part}' is a {part.TypeName}, which identifies no row");
+        }
+
         var member = model(owner).Properties.FirstOrDefault(x => x.Name == pair.Member);
 
         if (member is null)

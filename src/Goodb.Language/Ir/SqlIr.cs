@@ -552,7 +552,7 @@ internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlS
 {
     /// <summary>
     /// The type of the value. A <c>distinct</c> tells rows apart by it, and SQLite sends a column of a collection in
-    /// JSON as it says (054). Null for a column that is no value of its own, such as the key of a reference.
+    /// JSON as it says (054). Null where it is not known, as for the key of a reference in a whole row.
     /// </summary>
     public GoodbType? ValueType { get; init; }
 }

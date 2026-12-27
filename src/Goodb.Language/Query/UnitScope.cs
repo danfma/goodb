@@ -704,18 +704,26 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
     }
 
-    // A column that every row of the entity has a value in: its key, else any required member.
+    // A column that every row of the entity has a value in: its key, else a required member, of which a document, a
+    // collection or bytes come last, since the whole value is read only to know that it is there.
     public (string Column, StoredType Stored)? PresenceColumn(CatalogEntity entity)
     {
-        var property =
+        var required = entity.Model.Properties.Where(x => !x.IsNullable).ToList();
+
+        var small =
             EntityColumns.SingleKey(entity.Model)
-            ?? entity.Model.Properties.FirstOrDefault(x => !x.IsNullable);
+            ?? required.FirstOrDefault(x => GoodbType.From(x.DslType).CanIdentify);
 
-        if (property is not null)
-        {
-            return (EntityColumns.ValueColumn(property, unit.Convention), property.Stored);
-        }
+        return small is not null
+            ? ColumnOf(small)
+            : RequiredReference(entity) ?? (required.Count > 0 ? ColumnOf(required[0]) : null);
+    }
 
+    private (string Column, StoredType Stored)? ColumnOf(PropertyModel property) =>
+        (EntityColumns.ValueColumn(property, unit.Convention), property.Stored);
+
+    private (string Column, StoredType Stored)? RequiredReference(CatalogEntity entity)
+    {
         foreach (var reference in entity.Model.References)
         {
             if (

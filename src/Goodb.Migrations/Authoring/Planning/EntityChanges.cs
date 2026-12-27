@@ -126,18 +126,20 @@ internal sealed class EntityChanges
             );
     }
 
-    // One value cannot fill a unique column of two rows: the member is added optional, filled, then required.
+    // Where no one value fills the rows, the member is added optional, filled, then required.
     private bool IsStaged(MemberShape member) =>
         !_declared.Has(member.Name)
         && (!member.IsNullable || member.Default is not null)
-        && IsUnique(member);
+        && !OneValueFills(member);
 
     // The same of a column that is there, where a default fills no row that has none.
     private bool IsStagedOverRows(MemberShape member) =>
-        !_declared.Has(member.Name) && !member.IsNullable && IsUnique(member);
+        !_declared.Has(member.Name) && !member.IsNullable && !OneValueFills(member);
 
-    private bool IsUnique(MemberShape member) =>
-        Target
+    // A unique column does not take one value in two rows, and some types have no literal to write.
+    private bool OneValueFills(MemberShape member) =>
+        (member.IsReference || GoodbType.From(member.Type).HasLiteral)
+        && !Target
             .ConstraintsOf(member.Name)
             .Any(x => x.Role is ConstraintRole.Unique or ConstraintRole.PrimaryKey);
 

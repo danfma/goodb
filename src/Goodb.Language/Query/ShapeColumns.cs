@@ -38,7 +38,7 @@ internal interface IShapeColumns
     );
 
     /// <summary>Selects a reference's key and returns what tells whether the reference is absent.</summary>
-    ResultValue IsAbsent(SqlExpr key, string clrType);
+    ResultValue IsAbsent(SqlExpr key, GoodbType type, string clrType);
 
     /// <summary>Selects a collection and returns it as read by the reader of <paramref name="record"/>.</summary>
     ResultValue ReadCollection(CollectionItem collection, string record);
@@ -83,8 +83,8 @@ internal sealed class RowColumns : IShapeColumns
     public static string ReadAs(PropertyModel member) =>
         member.CSharp?.DatabaseTypeName ?? member.ClrType;
 
-    public ResultValue IsAbsent(SqlExpr key, string clrType) =>
-        new RowIsNull(Select(new ExpressionItem(key), width: 1));
+    public ResultValue IsAbsent(SqlExpr key, GoodbType type, string clrType) =>
+        new RowIsNull(Select(new ExpressionItem(key) { ValueType = type }, width: 1));
 
     public ResultValue ReadCollection(CollectionItem collection, string record) =>
         new CollectionValue(Select(collection, collection.Columns.Count), record);
@@ -163,8 +163,8 @@ internal sealed class ElementColumns : IShapeColumns
         return new ElementRead(column, type, clrType, presence) { CSharp = converted };
     }
 
-    public ResultValue IsAbsent(SqlExpr key, string clrType) =>
-        new ElementIsNull(Select(key, new ColumnType(clrType, IsNullable: true)));
+    public ResultValue IsAbsent(SqlExpr key, GoodbType type, string clrType) =>
+        new ElementIsNull(Select(key, new ColumnType(clrType, IsNullable: true), type));
 
     public ResultValue ReadCollection(CollectionItem collection, string record) =>
         throw new System.NotSupportedException(

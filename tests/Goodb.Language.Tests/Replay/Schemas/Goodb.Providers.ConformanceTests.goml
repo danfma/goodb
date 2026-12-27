@@ -45,6 +45,7 @@ create entity Attachment {
   note: Bytes?;
 }
 create entity Page { id: Int @primary; folder: Folder; number: Int; image: Bytes; thumbnail: Bytes?; }
+create @primary(page, code) entity Scan { page: Page; image: Bytes; code: String; }
 
 create module authoring;
 

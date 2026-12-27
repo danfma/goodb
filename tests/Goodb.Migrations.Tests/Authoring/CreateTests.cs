@@ -298,6 +298,27 @@ public class CreateTests
     }
 
     [Test]
+    [Arguments("", "add data: Bytes?;")]
+    [Arguments("data: Bytes?;", null)]
+    public async Task Bytes_that_become_required_are_filled_between_two_changes(
+        string before,
+        string? optional
+    )
+    {
+        var written = Created([.. From(before)], Head + "data: Bytes; }");
+
+        // Bytes have no literal, so no 'todo' of a value could be replaced.
+        await Assert.That(written).DoesNotContain("= todo");
+        await Assert.That(written).Contains("\ntodo;\n");
+        await Assert.That(written).Contains("alter data: Bytes;");
+
+        if (optional is not null)
+        {
+            await Assert.That(written).Contains(optional);
+        }
+    }
+
+    [Test]
     public async Task Changed_column_table_or_schema_is_altered()
     {
         await Assert

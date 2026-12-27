@@ -221,6 +221,25 @@ public sealed class BytesConformanceTests
             .Throws<DbException>();
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_item_of_a_map_comes_with_its_bytes_inside_a_collection(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddFolder(1);
+        await session.AddPage(1, 1, 1, Edges);
+        await session.AddPage(2, 1, 2, Edges);
+        await session.AddScan(1, "front", Digest(1));
+
+        var folder = (await session.FolderScans(1, "front").ToListAsync()).Single();
+
+        await Assert.That(folder.Pages[0].Scan!.Image.SequenceEqual(Digest(1))).IsTrue();
+        await Assert.That(folder.Pages[1].Scan).IsNull();
+    }
+
     private static async Task Fill(ISession session)
     {
         await session.AddFolder(1);

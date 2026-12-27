@@ -134,6 +134,27 @@ public sealed class BytesTypeTests
         await Assert.That(ids).IsEquivalentTo(["ORM330"]);
     }
 
+    // A part that a reference shares would enter the key of what names the reference in its own.
+    [Test]
+    [Arguments("Bytes")]
+    [Arguments("Json")]
+    public async Task A_part_that_a_reference_shares_is_not_of_a_type_that_identifies_nothing(
+        string type
+    )
+    {
+        var ids = DiagnosticIds(
+            $$"""
+            @unique(id, digest)
+            entity Bucket { id: Uuid @primary; digest: {{type}}; }
+
+            @primary(bucket, code)
+            entity Entry { digest: {{type}}; bucket: Bucket(digest: digest); code: String; }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM351"]);
+    }
+
     [Test]
     public async Task Unique_and_a_scalar_of_bytes_are_accepted()
     {

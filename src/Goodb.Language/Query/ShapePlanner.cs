@@ -298,6 +298,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         return columns.IsAbsent(
             new ColumnExpr(row.SqlAlias, column, stored),
+            stored.Value,
             EntityKeyProperties.ClrType(stored.Value.Name)
         );
     }
@@ -717,6 +718,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var isAbsent = columns.IsAbsent(
             new ColumnExpr(child.Alias, key.Column, key.Stored),
+            key.Stored.Value,
             EntityKeyProperties.ClrType(key.DslType)
         );
 
