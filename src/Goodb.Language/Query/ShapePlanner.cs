@@ -57,7 +57,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var construct = Construct(
             resultType,
             nodes,
-            new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false),
+            new Owner(entity, query.Alias, IsRoot: true, MayBeAbsent: false)
+            {
+                Path = query.Alias,
+            },
             columns,
             joins,
             query.Body.Select.Into
@@ -445,7 +448,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 : null;
         }
 
-        var owner = new Owner(rows.Entity, rows.Alias, IsRoot: false, MayBeAbsent: false);
+        var owner = new Owner(rows.Entity, rows.Alias, IsRoot: false, MayBeAbsent: false)
+        {
+            Path = rows.Name,
+        };
 
         if (select.Shape is { } shape)
         {
@@ -569,6 +575,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         foreach (var node in nodes)
         {
+            if (node.Value is { } written && RefuseItemWithoutRow(written, owner))
+            {
+                continue;
+            }
+
             var planned =
                 node is { Value: { }, IsRef: true } ? PlanItem(recordType, node, columns, joins)
                 : node.Value is { } value ? Member(recordType, node.Name, value, columns, joins)
@@ -592,6 +603,45 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         return built.Construction(arguments);
     }
+
+    // 'map[key]' in a shape, with the map named as the member of the shape it is, which no value of a unit is read as.
+    private bool RefuseItemWithoutRow(Expression value, Owner owner)
+    {
+        foreach (var item in value.DescendantsAndSelf().OfType<ItemExpression>())
+        {
+            if (
+                item.Receiver.Unwrapped is not NameExpression { Segments.Count: 1 } name
+                || name.Segments[0].Text is var member
+                    && (scope.Let(member) is not null || scope.Row(member) is not null)
+                || !IsMap(owner.Entity.Model, member)
+            )
+            {
+                continue;
+            }
+
+            scope.Report(
+                DiagnosticDescriptors.InvalidItemRead,
+                item.Location,
+                ItemRefusals.WithoutItsRow(
+                    member,
+                    owner.Entity.Model.Name,
+                    owner.Path,
+                    owner.Collection
+                )
+            );
+
+            return true;
+        }
+
+        return false;
+    }
+
+    // A map of entities, which is a collection of the entity, or one of values, which is a column of it.
+    private static bool IsMap(EntityModel entity, string member) =>
+        entity.References.Any(x => x.Name == member && x.Kind == ReferenceKind.Map)
+        || entity.Properties.Any(x =>
+            x.Name == member && ValueCollectionType.Of(x.DslType) is { IsMap: true }
+        );
 
     private (ResultType Type, ResultValue Read) PlanScalar(
         ShapeNode node,
@@ -644,15 +694,18 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var alias = SourceAlias.Of(node.Name, owner.Alias, owner.IsRoot);
 
+        var path = owner.Path is null ? null : owner.Path + "." + reference.Name;
+
         return reference.Kind != ReferenceKind.Ref
             ? PlanCollection(
                 type,
                 node,
                 Owned(owner, reference, target),
                 SourceOf(target, alias),
-                columns
+                columns,
+                path
             )
-            : PlanToOne(type, node, owner, reference, target, alias, columns, joins);
+            : PlanToOne(type, node, owner, reference, target, alias, path, columns, joins);
     }
 
     private OwnedCollection Owned(Owner owner, ReferenceModel reference, CatalogEntity target)
@@ -675,12 +728,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         ReferenceModel reference,
         CatalogEntity target,
         string alias,
+        string? path,
         IShapeColumns columns,
         List<SqlJoin> joins
     )
     {
         var mayBeAbsent = owner.MayBeAbsent || !reference.IsRequired;
-        var child = new Owner(target, alias, IsRoot: false, mayBeAbsent);
+        var child = new Owner(target, alias, IsRoot: false, mayBeAbsent) { Path = path };
 
         joins.Add(
             ReferenceJoin.Create(
@@ -726,7 +780,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         ShapeNode node,
         OwnedCollection owned,
         TableSource source,
-        IShapeColumns columns
+        IShapeColumns columns,
+        string? nested = null
     )
     {
         var (target, reference) = (owned.Entity, owned.Reference);
@@ -740,7 +795,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
-        var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false);
+        var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false)
+        {
+            Collection = nested,
+        };
 
         // One member stands for the element itself, so that there is no record.
         var (elementType, construct) = isSingle
@@ -918,5 +976,12 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     }
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
-    private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);
+    private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent)
+    {
+        /// <summary>How the unit writes the row, as <c>c.main</c>; null where it has no way to.</summary>
+        public string? Path { get; init; }
+
+        /// <summary>The collection that the row is an element of, as <c>c.venues</c>, where a nested shape lists it.</summary>
+        public string? Collection { get; init; }
+    }
 }
