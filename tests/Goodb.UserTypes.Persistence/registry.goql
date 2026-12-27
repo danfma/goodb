@@ -137,3 +137,38 @@ query folders_holding(title: Title, folder: FolderId) {
   where d?.folder == folder
   select f
 }
+
+# Feature 062: the tenant of a key is of a type of the user and comes from the session, and a function takes a key of a
+# column type.
+function written_length(value: Uuid? @postgres::column_type("varchar(36)")): Int? = postgres::"pg_catalog.length", sqlite::"length";
+
+@postgres::policy(tenant == session::tenant)
+@primary(tenant, number)
+entity Rack { tenant: TenantId @default(session::tenant); number: Int; label: String; }
+
+@postgres::policy(tenant == session::tenant)
+@primary(tenant, number)
+entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack(tenant: tenant)?; }
+
+mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number r.label = label } }
+
+mutation put_rack(number: Int, label: String) {
+  insert Rack r { r.number = number r.label = label }
+  on conflict (r.tenant, r.number) update { r.label = label }
+  returning r
+}
+
+mutation add_crate(number: Int, rack: Rack?) { insert Crate c { c.number = number c.rack = rack } }
+
+mutation add_rack_with_crate(number: Int, label: String, crate: Int) {
+  with rack = (insert Rack r { r.number = number r.label = label })
+  insert Crate c { c.number = crate c.rack = rack }
+}
+
+query crates_on(rack: Rack) { from c in Crate where c.rack == rack order by c.number select c }
+
+query account_lengths(other: AccountId, missing: AccountId?) {
+  from a in Account
+  order by a.id
+  select { stored = written_length(a.id), given = written_length(other), missing = written_length(missing) }
+}

@@ -260,6 +260,72 @@ public sealed class TypedKeyFeatureConformanceTests
             .IsFalse();
     }
 
+    // 062: the tenant of the key, of a type of the user, is the one of the session.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_typed_tenant_of_a_key_comes_from_the_session(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var sessions = await ApplicationAsync(harness, provider);
+        await using var session = await sessions.OpenSessionAsync(Of(North));
+
+        var first = new RackKey(North, 1);
+        var added = await session.AddRack(1, "first");
+        var crate = await session.AddCrate(10, first);
+        var loose = await session.AddCrate(11, null);
+        await session.AddRackWithCrate(2, "second", 20);
+        var put = await session.PutRack(1, "renamed");
+        var crates = await session.CratesOn(first).ToListAsync();
+        var others = await session.CratesOn(new RackKey(North, 2)).ToListAsync();
+
+        await Assert.That(added.Tenant).IsEqualTo(North);
+        await Assert.That(crate.Tenant).IsEqualTo(North);
+        await Assert.That(loose.Tenant).IsEqualTo(North);
+        await Assert.That(put.Tenant).IsEqualTo(North);
+        await Assert.That(put.Label).IsEqualTo("renamed");
+        await Assert.That(crates.Single().Number).IsEqualTo(10);
+        await Assert.That(others.Single().Number).IsEqualTo(20);
+    }
+
+    [Test]
+    public async Task The_same_number_is_another_row_for_another_typed_tenant()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var sessions = await ApplicationAsync(harness, "postgres");
+        await using var north = await sessions.OpenSessionAsync(Of(North));
+        await using var south = await sessions.OpenSessionAsync(Of(South));
+
+        await north.PutRack(1, "north");
+        var put = await south.PutRack(1, "south");
+        var kept = await north.GetAsync<Rack>(new RackKey(North, 1));
+
+        await Assert.That(put.Tenant).IsEqualTo(South);
+        await Assert.That(kept!.Label).IsEqualTo("north");
+
+        await Assert
+            .That(async () => await north.AddCrate(10, new RackKey(South, 1)))
+            .Throws<SharedPartMismatchException>();
+    }
+
+    // 062: the column goes as it is, a parameter of the type of the user is cast, and a missing one stays missing.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_function_of_a_column_type_takes_a_typed_key(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var sessions = await ApplicationAsync(harness, provider);
+        await using var session = await sessions.OpenSessionAsync(Of(North));
+        await session.AddAccount(Ada, "ada");
+
+        var lengths = (await session.AccountLengths(Bob, null).ToListAsync()).Single();
+
+        await Assert.That(lengths.Stored).IsEqualTo(36);
+        await Assert.That(lengths.Given).IsEqualTo(36);
+        await Assert.That(lengths.Missing).IsNull();
+    }
+
     private static RegistrySessionValues Of(MemberId tenant) => new() { Tenant = tenant };
 
     // The sessions of the application: on PostgreSQL as a role that the policy of the folders holds.

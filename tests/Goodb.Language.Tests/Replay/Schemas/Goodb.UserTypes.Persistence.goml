@@ -76,6 +76,14 @@ entity Folder {
 create @unique(folder, title)
 entity Document { id: Long @primary @generated; title: String; folder: Folder; }
 
+create @postgres::policy(tenant == session::tenant)
+@primary(tenant, number)
+entity Rack { tenant: Uuid @default(session::tenant); number: Int; label: String; }
+
+create @postgres::policy(tenant == session::tenant)
+@primary(tenant, number)
+entity Crate { tenant: Uuid @default(session::tenant); number: Int; rack: Rack(tenant: tenant)?; }
+
 create module absence;
 
 create entity Sheet {
