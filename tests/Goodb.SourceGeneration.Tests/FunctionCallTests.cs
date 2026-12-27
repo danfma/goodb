@@ -203,6 +203,15 @@ public sealed class FunctionCallTests
         await Assert.That(Messages(result)).Contains("the same result every time");
     }
 
+    // '@default' takes one (066), so the refusal names the annotation that does not.
+    [Test]
+    public async Task A_call_in_another_annotation_is_refused_by_its_name()
+    {
+        var result = Run("entity F { id: Int @primary; name: String @max_length(fold(\"a\")); }");
+
+        await Assert.That(Messages(result)).Contains("'fold' is not called in '@max_length'");
+    }
+
     [Test]
     [Arguments("query q(x: Int) { select x }")]
     [Arguments("query q() { select std::now() }")]

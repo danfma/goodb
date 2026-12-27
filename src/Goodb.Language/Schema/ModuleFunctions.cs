@@ -31,7 +31,7 @@ internal static class ModuleFunctions
     private static EquatableArray<DatabaseFunction> Placeless(
         ProjectFunctions project,
         string module
-    ) => new([.. project.Of(module).Select(x => x with { Location = Nowhere })]);
+    ) => new([.. project.OfModule(module).Select(x => x with { Location = Nowhere })]);
 
     /// <summary><c>ORM156</c> for each default of the file whose call the rules refuse, told once for what is inherited.</summary>
     public static IEnumerable<DiagnosticInfo> Problems(SchemaModel file) =>

@@ -40,6 +40,9 @@ internal readonly record struct DatabaseFunctionName
             : new DatabaseFunctionName(schema: null, parts[0]);
     }
 
+    /// <summary>The name as <see cref="Read"/> takes it.</summary>
+    public override string ToString() => Schema is { } schema ? $"{schema}.{Name}" : Name;
+
     // The separators of lines and of paragraphs are no control characters for .NET, and end a line of C# all the same.
     private static bool BreaksALine(char character) =>
         char.IsControl(character) || character is '\u2028' or '\u2029';

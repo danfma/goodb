@@ -259,6 +259,9 @@ internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, Loc
     /// null. <see cref="Text"/> is then the call as GoodbQL writes it.
     /// </summary>
     public FunctionExpression? Call { get; init; }
+
+    /// <summary>The name of the function that <see cref="Call"/> calls, or null.</summary>
+    public string? Function => Call?.Name;
 }
 
 /// <summary>One <c>@policy(condition)</c> (041).</summary>

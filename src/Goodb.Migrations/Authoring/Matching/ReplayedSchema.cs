@@ -50,7 +50,7 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             .SelectMany(x => x.Properties)
             .Select(x => x.Default)
             .Concat(state.Columns.Where(x => x.Module == module).Select(x => x.Default))
-            .Any(x => x?.Call?.Name == function);
+            .Any(x => x?.Function == function);
 
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
     public bool Reads(string module, string session) =>

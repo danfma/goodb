@@ -120,12 +120,8 @@ internal static class SchemaOutline
         return $"a call of {string.Join(", ", names)} with ({string.Join(", ", arguments)})";
     }
 
-    private static string TargetOf(FunctionTarget target)
-    {
-        var name = target.Name.Schema is { } schema
-            ? $"{schema}.{target.Name.Name}"
-            : target.Name.Name;
-
-        return target.Database is { } database ? $"{database.Value}::{name}" : name;
-    }
+    private static string TargetOf(FunctionTarget target) =>
+        target.Database is { } database
+            ? $"{database.Value}::{target.Name}"
+            : target.Name.ToString();
 }

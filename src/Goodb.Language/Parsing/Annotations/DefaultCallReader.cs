@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -73,6 +74,12 @@ internal static class DefaultCallReader
 
         while (!tokens.Accept(TokenKind.RightParen))
         {
+            // Only literals are taken, of which none can be offered.
+            if (tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             if (ReadLiteral(tokens) is not { } literal)
             {
                 return Refused(tokens, function);

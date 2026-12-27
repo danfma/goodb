@@ -32,6 +32,9 @@ internal sealed record AnnotationDefinition(
 
     /// <summary>Whether what it says may read a value of the session (041).</summary>
     public bool ReadsSession { get; init; }
+
+    /// <summary>Whether what it takes may be the call of a function of the database (066).</summary>
+    public bool CallsFunctions { get; init; }
 }
 
 /// <summary>The error of an annotation that is written for a database which has no such thing.</summary>
@@ -73,7 +76,7 @@ internal static class AnnotationCatalog
         new(Table, null),
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
-        new(Default, null, IsArgumentRequired: true) { ReadsSession = true },
+        new(Default, null, IsArgumentRequired: true) { ReadsSession = true, CallsFunctions = true },
         new(
             Policy,
             null,

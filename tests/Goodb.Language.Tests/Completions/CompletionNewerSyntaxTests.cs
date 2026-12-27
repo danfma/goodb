@@ -305,4 +305,18 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(ofTheModule).Contains("new_id").And.Contains("std::now");
         await Assert.That(ofAnother).DoesNotContain("new_id").And.DoesNotContain("audit::new_id");
     }
+
+    // Its arguments are literals, so that nothing with a name is taken there.
+    [Test]
+    [Arguments("|")]
+    [Arguments("\"ab\", |")]
+    public async Task The_call_of_a_default_is_offered_no_argument(string arguments)
+    {
+        var offered = Asked.Labels(
+            "module shop;\nsession code: String;\nfunction repeated(value: String, times: Int): String = \"repeat\";\n"
+                + $"entity Product {{ id: Int @primary; code: String @default(repeated({arguments})); }}"
+        );
+
+        await Assert.That(offered).IsEmpty();
+    }
 }

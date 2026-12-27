@@ -219,7 +219,7 @@ internal static class DeclarationAnnotations
                     ],
             // None without a name comes after one that has it, or after a condition.
             IsNamed = !isInCondition && (written.Count > 0 || definition?.HasCondition == true),
-            IsDefaultValue = definition?.Name == AnnotationCatalog.Default,
+            IsDefaultValue = definition?.CallsFunctions == true,
         };
     }
 

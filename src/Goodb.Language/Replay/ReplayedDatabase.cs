@@ -313,6 +313,10 @@ internal sealed class ReplayedDatabase
     /// <summary>Every kept column of the table of the entity, those of its references included when it is kept.</summary>
     public IEnumerable<KeptColumn> ColumnsOf(ReplayedEntity entity) => _kept.ColumnsOf(entity);
 
+    /// <summary>What has a default in the table of the entity: its members, and those that left and kept their column.</summary>
+    public IEnumerable<PropertyModel> FilledMembersOf(ReplayedEntity entity) =>
+        entity.Model.Properties.Concat(ColumnsOf(entity).Select(x => x.AsMember()));
+
     public void AddColumn(ReplayedEntity entity, KeptColumn column, Touch touch)
     {
         _kept.Add(entity, ++_order, column);

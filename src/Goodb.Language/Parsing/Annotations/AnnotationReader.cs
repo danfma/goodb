@@ -313,17 +313,7 @@ internal static class AnnotationReader
 
         if (hasParentheses)
         {
-            var isRead =
-                condition.IsRead
-                && ReadArguments(
-                    tokens,
-                    arguments,
-                    RemovedAnnotationNames.TakesDirection(name.Text),
-                    // Of an annotation with a condition, only the condition reads the session, and it is read above.
-                    takesSession: !hasCondition
-                        && AnnotationCatalog.Find(name.Text)?.ReadsSession == true,
-                    takesDatabaseCall: name.Text == AnnotationCatalog.Default
-                );
+            var isRead = condition.IsRead && ReadArguments(tokens, arguments, name.Text);
 
             endsInComma =
                 tokens.Previous.Kind == TokenKind.Comma
@@ -363,11 +353,12 @@ internal static class AnnotationReader
     private static bool ReadArguments(
         TokenStream tokens,
         List<AnnotationArgument> arguments,
-        bool takesDirection,
-        bool takesSession,
-        bool takesDatabaseCall
+        string annotation
     )
     {
+        var takesDirection = RemovedAnnotationNames.TakesDirection(annotation);
+        var takesFunction = AnnotationCatalog.Find(annotation)?.CallsFunctions == true;
+
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
             var name = ReadArgumentName(tokens);
@@ -376,9 +367,8 @@ internal static class AnnotationReader
             var read =
                 StartsList(tokens, name) ? ReadList(tokens, name)
                 : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
-                : takesDatabaseCall && StartsCall(tokens) && !StartsLibraryCall(tokens)
-                    ? DefaultCallReader.Read(tokens, name)
-                : StartsCall(tokens) ? ReadCall(tokens, name, takesSession)
+                : takesFunction && StartsFunctionCall(tokens) ? DefaultCallReader.Read(tokens, name)
+                : StartsCall(tokens) ? ReadCall(tokens, name, annotation)
                 : ReadValue(tokens, name);
 
             if (read is not { } argument)
@@ -427,11 +417,19 @@ internal static class AnnotationReader
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen;
 
-    /// <summary>Whether what starts here is of the language itself, as 'std::' and 'session::' are, and of no database.</summary>
+    /// <summary>Whether a call of the library of the language starts here, which no function of the database is.</summary>
     public static bool StartsLibraryCall(TokenStream tokens) =>
         tokens.Peek.Kind == TokenKind.DoubleColon
         && tokens.Current is { Kind: TokenKind.Identifier, Text: var library }
-        && (library == NativeFunction.Now.Library || library == SessionExpression.Library);
+        && library == NativeFunction.Now.Library;
+
+    // After 'session::' stands the name of a value, though it is not written yet.
+    private static bool StartsFunctionCall(TokenStream tokens) =>
+        StartsCall(tokens)
+        && !StartsLibraryCall(tokens)
+        && !(
+            tokens.IsKeyword(SessionExpression.Library) && tokens.Peek.Kind == TokenKind.DoubleColon
+        );
 
     // Without a '(' it is a value of the session, and 'session::name()' is a call of no library.
     private static bool StartsSessionValue(TokenStream tokens) =>
@@ -440,16 +438,19 @@ internal static class AnnotationReader
         && tokens.PeekAt(2).Kind == TokenKind.Identifier
         && tokens.PeekAt(3).Kind != TokenKind.LeftParen;
 
-    // 'library::name()'.
+    /// <summary>
+    /// Reads <c>library::name()</c>, an argument of <paramref name="annotation"/>; null outside of one, where only a call
+    /// of the library is read.
+    /// </summary>
     public static AnnotationArgument? ReadCall(
         TokenStream tokens,
         string? name,
-        bool takesSession = false
+        string? annotation = null
     )
     {
         if (tokens.Peek.Kind == TokenKind.LeftParen)
         {
-            return RefuseDatabaseCall(tokens, tokens.Current, tokens.Current.Text);
+            return RefuseDatabaseCall(tokens, tokens.Current, tokens.Current.Text, annotation);
         }
 
         var library = tokens.Advance();
@@ -466,12 +467,23 @@ internal static class AnnotationReader
             && tokens.Current.Kind == TokenKind.Identifier
         )
         {
-            return RefuseDatabaseCall(tokens, library, library.Text + "::" + tokens.Current.Text);
+            return RefuseDatabaseCall(
+                tokens,
+                library,
+                library.Text + "::" + tokens.Current.Text,
+                annotation
+            );
         }
 
         // After 'session::' nothing else may be written, and nothing at all where the session is not read.
         if (tokens.IsAtCursor && library.Text == SessionExpression.Library)
         {
+            // Of an annotation with a condition, only the condition reads the session, and it is read before.
+            var takesSession =
+                annotation is not null
+                && AnnotationCatalog.Find(annotation)
+                    is { HasCondition: false, ReadsSession: true };
+
             tokens.Asked?.Takes(
                 takesSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
             );
@@ -512,18 +524,19 @@ internal static class AnnotationReader
         return new AnnotationArgument(name, function.Call, TokenKind.DoubleColon);
     }
 
-    // A function of the database (042) is not what '@default' writes into the definition of a column.
+    // A function of the database (042) is what '@default' alone takes (066), and a value of the session has no '()'.
     private static AnnotationArgument? RefuseDatabaseCall(
         TokenStream tokens,
         Token at,
-        string written
+        string written,
+        string? annotation
     )
     {
         tokens.Report(
             DiagnosticDescriptors.FunctionNotCalledHere,
             tokens.LocationOf(at),
             written,
-            "'@default'"
+            $"'@{annotation}'"
         );
 
         return null;

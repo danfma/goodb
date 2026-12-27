@@ -348,9 +348,7 @@ internal sealed class ReplayedSchemaRules
     // included.
     private void RefuseCalls(ReplayedMigration migration, ReplayedEntity entity)
     {
-        var kept = _database.ColumnsOf(entity).Select(x => x.AsMember());
-
-        foreach (var member in entity.Model.Properties.Concat(kept))
+        foreach (var member in _database.FilledMembersOf(entity))
         {
             var call = DefaultCall.Of(member, entity.Module.Name, entity.Module.Functions);
 

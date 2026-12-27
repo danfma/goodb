@@ -10,7 +10,7 @@ internal sealed class ProjectFunctions
 {
     private readonly Dictionary<(string Module, string Name), DatabaseFunction> _declared = new();
 
-    // A dictionary promises no order, and what is made of 'Of' is compared by its order.
+    // A dictionary promises no order, and what is made of 'OfModule' is compared by its order.
     private readonly List<(string Module, DatabaseFunction Function)> _inOrder = new();
 
     public ProjectFunctions(IEnumerable<SchemaModel> schemas)
@@ -39,17 +39,13 @@ internal sealed class ProjectFunctions
     public IEnumerable<(string Module, DatabaseFunction Function)> OutsideOf(string module) =>
         _declared.Where(x => x.Key.Module != module).Select(x => (x.Key.Module, x.Value));
 
-    /// <summary>The functions that the module declares.</summary>
+    /// <summary>The functions that the module declares, in the order in which each was first declared.</summary>
     public IEnumerable<DatabaseFunction> OfModule(string module) =>
-        _declared.Where(x => x.Key.Module == module).Select(x => x.Value);
+        _inOrder.Where(x => x.Module == module).Select(x => x.Function);
 
     /// <summary>The function that the module declares by the name, if any.</summary>
     public DatabaseFunction? Find(string module, string name) =>
         _declared.TryGetValue((module, name), out var function) ? function : null;
-
-    /// <summary>The functions of the module, in the order in which each was first declared.</summary>
-    public IReadOnlyList<DatabaseFunction> Of(string module) =>
-        [.. _inOrder.Where(x => x.Module == module).Select(x => x.Function)];
 
     /// <summary>The modules that declare a function of the name, in order.</summary>
     public IReadOnlyList<string> ModulesDeclaring(string name) =>

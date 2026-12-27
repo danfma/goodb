@@ -39,11 +39,7 @@ internal static class FunctionText
 
     private static string Target(FunctionTarget target)
     {
-        var name = target.Name.Schema is { } schema
-            ? schema + "." + target.Name.Name
-            : target.Name.Name;
-
-        var quoted = GoodbqlText.Quoted(name);
+        var quoted = GoodbqlText.Quoted(target.Name.ToString());
 
         return target.Database is { } database ? $"{database.Value}::{quoted}" : quoted;
     }

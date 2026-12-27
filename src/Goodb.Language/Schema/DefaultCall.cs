@@ -61,34 +61,13 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
             return None;
         }
 
-        if (call.Arguments.Count != function.Parameters.Count)
-        {
-            return Refused(
-                $"'{function.Name}' takes {function.Parameters.Count} argument(s), and {call.Arguments.Count} given"
-            );
-        }
-
         var holders = function
             .Parameters.Zip(call.Arguments.Cast<LiteralExpression>(), Holding)
             .ToList();
 
-        var wrong = holders.FirstOrDefault(x =>
-            ConstraintArguments.DefaultProblem(x, x.Default!) is not null
-        );
-
-        if (wrong is not null)
-        {
-            return Refused(
-                $"'{wrong.Name}' of '{function.Name}' is a {wrong.DslType}, and '{wrong.Default!.Text}' is not written as one"
-            );
-        }
-
         var problem =
-            function.ResultType != member.DslType
-                ? $"'{function.Name}' gives a '{function.ResultType}', and this is a '{member.TypeName}'"
-            : function.ResultCanBeNull && !member.IsNullable
-                ? $"'{function.Name}' may give NULL, and this member is not optional"
-            : null;
+            ProblemOfArguments(function, call.Arguments.Count, holders)
+            ?? ProblemOfResult(function, member);
 
         if (problem is not null)
         {
@@ -105,6 +84,33 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
     }
 
     private static DefaultCall Refused(string problem) => new(null, problem);
+
+    private static string? ProblemOfArguments(
+        DatabaseFunction function,
+        int given,
+        IReadOnlyList<PropertyModel> holders
+    )
+    {
+        if (given != function.Parameters.Count)
+        {
+            return $"'{function.Name}' takes {function.Parameters.Count} argument(s), and {given} given";
+        }
+
+        var wrong = holders.FirstOrDefault(x =>
+            ConstraintArguments.DefaultProblem(x, x.Default!) is not null
+        );
+
+        return wrong is null
+            ? null
+            : $"'{wrong.Name}' of '{function.Name}' is a {wrong.DslType}, and '{wrong.Default!.Text}' is not written as one";
+    }
+
+    private static string? ProblemOfResult(DatabaseFunction function, PropertyModel member) =>
+        function.ResultType != member.DslType
+            ? $"'{function.Name}' gives a '{function.ResultType}', and this is a '{member.TypeName}'"
+        : function.ResultCanBeNull && !member.IsNullable
+            ? $"'{function.Name}' may give NULL, and this member is not optional"
+        : null;
 
     // A member of the type of the parameter, whose '@default' is the literal given to it.
     private static PropertyModel Holding(FunctionParameter parameter, LiteralExpression literal) =>

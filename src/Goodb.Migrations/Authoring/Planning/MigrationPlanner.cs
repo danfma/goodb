@@ -185,7 +185,7 @@ internal sealed class MigrationPlanner
 
             var called = module
                 .Entities.SelectMany(x => x.Model.Properties)
-                .Select(x => x.Default?.Call?.Name)
+                .Select(x => x.Default?.Function)
                 .OfType<string>()
                 .ToHashSet();
 

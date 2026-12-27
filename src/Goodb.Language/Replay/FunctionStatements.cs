@@ -103,10 +103,9 @@ internal static class FunctionStatements
     {
         foreach (var entity in module.Entities.Values.OrderBy(x => x.Id))
         {
-            var kept = migration.Database.ColumnsOf(entity).Select(x => x.AsMember());
-            var members = entity.Model.Properties.Concat(kept);
+            var members = migration.Database.FilledMembersOf(entity);
 
-            foreach (var member in members.Where(x => x.Default?.Call?.Name == function))
+            foreach (var member in members.Where(x => x.Default?.Function == function))
             {
                 yield return (entity.Name, member);
             }
