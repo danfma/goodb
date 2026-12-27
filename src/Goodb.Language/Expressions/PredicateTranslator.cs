@@ -548,11 +548,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? NullTest(NullTestExpression test)
     {
-        var isParameter =
-            test.Operand is ParameterExpression parameter && scope.MayBeMissing(parameter);
+        var missing =
+            test.Operand is ParameterExpression parameter && scope.MayBeMissing(parameter)
+                ? parameter
+                : null;
 
         var isTested =
-            isParameter
+            missing is not null
             || test.Operand is NameExpression or ItemExpression
             || test.Operand is PropertyExpression property && ItemOf(property) is not null
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
@@ -570,7 +572,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 ?? (scope.IsKey(name) ? Whole(name) : Name(name)),
             // An item of entities is there or not, as a row is.
             ItemExpression item when scope.IsEntityItem(item) => scope.ItemPresence(item),
-            var other => ReadWhole(other),
+            var other => missing is null
+                ? Translate(other, expected: null)
+                : scope.Presence(missing),
         };
 
         return operand is null

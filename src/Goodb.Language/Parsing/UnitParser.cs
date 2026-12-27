@@ -139,7 +139,9 @@ internal sealed partial class UnitParser
     private void Cover(Token name, int from) =>
         _said?.Covers(name, _tokens[from], _tokens[_pos - 1]);
 
-    private Token Peek() => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
+    private Token Peek() => PeekAt(1);
+
+    private Token PeekAt(int offset) => _tokens[System.Math.Min(_pos + offset, _tokens.Count - 1)];
 
     private bool IsKeyword(string keyword) =>
         Current.Kind == TokenKind.Identifier && Current.Text == keyword;
@@ -3393,7 +3395,7 @@ internal sealed partial class UnitParser
     // value := expression
     private CommandValue? ParseValue()
     {
-        if (IsKeyword("null") && EndsValue(Peek()))
+        if (IsKeyword("null") && EndsAfterCurrent())
         {
             var written = LocationOf(Current);
             _pos++;
@@ -3428,16 +3430,21 @@ internal sealed partial class UnitParser
             var x => Computed(x),
         };
 
-    // Whether what follows goes on with no expression: a closing mark, or the next assignment.
-    private static bool EndsValue(Token next) =>
-        next.Kind
-            is TokenKind.RightBrace
-                or TokenKind.RightBracket
-                or TokenKind.RightParen
-                or TokenKind.Comma
-                or TokenKind.Semicolon
-                or TokenKind.EndOfFile
-        || next.Kind == TokenKind.Identifier && next.Text is not ("is" or "in" or "like" or "not");
+    // Whether what follows the current token goes on with no expression: a closing mark, or the next assignment, of a
+    // row that may well be named as an operator is.
+    private bool EndsAfterCurrent() =>
+        Peek().Kind switch
+        {
+            TokenKind.RightBrace
+            or TokenKind.RightBracket
+            or TokenKind.RightParen
+            or TokenKind.Comma
+            or TokenKind.Semicolon
+            or TokenKind.EndOfFile => true,
+            TokenKind.Identifier => PeekAt(2).Kind == TokenKind.Dot
+                || Peek().Text is not ("is" or "in" or "like" or "not"),
+            _ => false,
+        };
 
     // The value of a binding, by its name.
     private CommandValue Referred(NameSegment binding)

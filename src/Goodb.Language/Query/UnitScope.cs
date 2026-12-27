@@ -652,19 +652,19 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        var parts = columns
-            .Select(x =>
-            {
-                var type = GoodbType.From(x.DslType);
-                return Bind(input(new ReferenceKeyPart(x.Property) { CSharp = x.CSharp }), type);
-            })
-            .ToList();
+        var parts = columns.Select(x => PartOf(x, input)).ToList();
 
         return new Operand(parts[0].Sql, GoodbType.From(entity.Model.Name))
         {
             Key = new CompositeValue(entity, parts, [.. columns.Select(x => x.Column)]),
         };
     }
+
+    private Operand PartOf(KeyColumn column, System.Func<ReferenceKeyPart, SqlInput> input) =>
+        Bind(
+            input(new ReferenceKeyPart(column.Property) { CSharp = column.CSharp }),
+            GoodbType.From(column.DslType)
+        );
 
     // 'alias.reference.key', which the row holds itself.
     private static bool IsReferencedKey(NavigationPath path) =>
@@ -1267,13 +1267,25 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             var declared => Bound(declared),
         };
 
+    // A key that is there has all its parts, so the first of them says it alone.
+    public override Operand? Presence(ParameterExpression parameter)
+    {
+        if (Declared(parameter) is not { EntityTypeLocation: not null } declared)
+        {
+            return Parameter(parameter);
+        }
+
+        var columns = unit.Entities.KeyOf(KeyEntityOf(declared.Name)!, unit.Convention).Columns;
+
+        return columns.Count > 0 ? PartOf(columns[0], PartInput(declared)) : null;
+    }
+
+    private System.Func<ReferenceKeyPart, SqlInput> PartInput(QueryParameter declared) =>
+        part => unit.InputOfParameter(declared.Name, readsValue: declared.IsOptional, part);
+
     // The name was found when the parameters of the unit were typed.
     private Operand? KeyOf(QueryParameter declared) =>
-        Held(
-            KeyEntityOf(declared.Name)!,
-            part => unit.InputOfParameter(declared.Name, readsValue: declared.IsOptional, part)
-        )
-            is { } held
+        Held(KeyEntityOf(declared.Name)!, PartInput(declared)) is { } held
             ? held with
             {
                 Input = declared.Name,

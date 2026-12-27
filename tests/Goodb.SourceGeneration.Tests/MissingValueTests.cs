@@ -155,6 +155,35 @@ public sealed class MissingValueTests
             .StartsWith("ORM333 '?': 'p' is a collection of values");
     }
 
+    [Test]
+    [Arguments("is")]
+    [Arguments("like")]
+    [Arguments("not")]
+    public async Task Null_ends_where_the_next_assignment_begins_whatever_its_row_is_named(
+        string alias
+    )
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $"mutation m(id: Uuid) {{ update Author {alias} where {alias}.id == id "
+                + $"set {{ {alias}.nick = null {alias}.name = \"x\" }} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Only_what_says_that_a_key_is_missing_is_bound()
+    {
+        var generated = UnitRun.Generated(
+            "@primary(row, column) entity Seat { row: Int; column: Int; }\n"
+                + "mutation m(id: Uuid, seat: Seat?) "
+                + "{ update Author a where a.id == id && (seat is null || a.nick is null) set { a.name = \"x\" } }"
+        );
+
+        await Assert.That(generated).Contains("seat?.Row)");
+        await Assert.That(generated).DoesNotContain("seat?.Column)");
+    }
+
     // What is wrong is the declaration, and is said once also where the parameter is used.
     [Test]
     [Arguments("query q(p: List<Int>?) { from a in Article where a.words in p select a }")]

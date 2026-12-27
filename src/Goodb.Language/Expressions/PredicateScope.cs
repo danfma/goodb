@@ -207,6 +207,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
     public abstract Operand? Parameter(ParameterExpression parameter);
 
+    /// <summary>The one value that says whether the parameter is missing (052). A key of several columns is not read whole.</summary>
+    public virtual Operand? Presence(ParameterExpression parameter) => Parameter(parameter);
+
     /// <summary>A parameter after <c>in</c>; the operand has the type of its values.</summary>
     public abstract Operand? ListParameter(ParameterExpression parameter);
 
