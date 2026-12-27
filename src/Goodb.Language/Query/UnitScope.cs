@@ -712,7 +712,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         var small =
             EntityColumns.SingleKey(entity.Model)
-            ?? required.FirstOrDefault(x => GoodbType.From(x.DslType).CanIdentify);
+            ?? required.FirstOrDefault(x => GoodbType.From(x.DslType).IsSmall);
 
         return small is not null
             ? ColumnOf(small)

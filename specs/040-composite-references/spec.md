@@ -114,7 +114,8 @@ another tenant.
 - The members not named get a column each. At least one has to remain.
 - The member of the owner has the type of the part, is required, is neither `@generated` nor `@concurrency`, may come from
   a trait or an `abstract entity`, may be shared by several references, and may be a required reference when the part is
-  a reference to the same entity. A part that is optional is not shared.
+  a reference to the same entity. A part that is optional, or of a type that identifies no row (`Json`, `JsonText`,
+  `Bytes`), is not shared.
 - `Student(tenant_id: tenant_id)?`: only the columns of the reference are optional. With them null there is no reference,
   and the shared columns are read as null through it (`CASE WHEN own IS NOT NULL`).
 - `e.student = p` writes only the columns of the reference, and every shared part of the key has to be what the row

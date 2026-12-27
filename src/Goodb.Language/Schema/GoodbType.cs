@@ -54,6 +54,9 @@ internal readonly record struct GoodbType
     /// </summary>
     public bool CanIdentify => !IsJson && !IsCollection && !IsBinary;
 
+    /// <summary>Whether a value of the type costs little to read; a document, a collection or bytes may be of any size.</summary>
+    public bool IsSmall => !IsJson && !IsCollection && !IsBinary;
+
     /// <summary>
     /// Whether values of the type have an order. PostgreSQL has one for <c>Json</c>, but it means nothing to a reader
     /// and differs from the text SQLite sorts by.

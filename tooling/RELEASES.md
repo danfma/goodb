@@ -57,6 +57,12 @@
   `Length` (bytes), `@unique`, `@max_length`, `@min_length` and `@length`.
 - A schema that already uses the name has to change: an `alias Bytes` is `ORM323`, and a member of type `Bytes` is now the
   value type even where the module has an `entity Bytes`. A `scalar Bytes` keeps its meaning.
+- A part that a reference shares (`Target(part: member)`) is no `Json`, `JsonText` or `Bytes` (`ORM351`).
+
+### Language — the shape of an item inside a collection (047)
+
+- `(from p in Page … select { scan = p.scans[code] { code } })` gives a record of the shape. It gave the whole entity, so the
+  type of that member changes where this is written.
 
 ### Grammar — `Bytes` (054)
 

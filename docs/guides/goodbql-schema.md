@@ -551,8 +551,8 @@ entity Attachment {
   written `a.content.Length` or `a.content.Length()`; a `@check` has no `Length`, so bound it with `@max_length`,
   `@min_length` or `@length`, which count bytes too.
 - An empty value is not a missing one.
-- There is no literal, so no `@default`: pass a parameter. A required `Bytes` column that a migration adds to a table with
-  rows has no value to fill them with; add it as optional, or fill it from another member.
+- There is no literal, so no `@default`: pass a parameter. For a required `Bytes` column, `migration create` writes three
+  steps: the column as optional, a `todo;` to replace by the SQL that fills it, and the column as required.
 - Nothing orders it (`order by`, `<`, `Min`, `Max`), and it is no `@primary` or `@concurrency`, no `key:` of a collection and
   no element of a [collection of values](#collections-of-values). C# compares a `byte[]` by reference, so a lookup by it in
   memory would miss. `@unique` works.
