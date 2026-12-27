@@ -34,9 +34,7 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
         // The clock is asked for as a function of a database would be.
         if (declared is null && call.Name == NativeFunction.Now.Name)
         {
-            return Refused(
-                $"'{call.Written}' does not exist; the clock is {NativeFunction.Now.Call}"
-            );
+            return Refused($"'{call.Name}' does not exist; the clock is {NativeFunction.Now.Call}");
         }
 
         if (call.UsesColons)

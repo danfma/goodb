@@ -187,6 +187,7 @@ internal sealed class ReplayedDatabase
                     ),
                 ]),
             };
+
             Place(entity);
             _changed.Add(entity);
         }
@@ -200,9 +201,6 @@ internal sealed class ReplayedDatabase
                 : null
         );
     }
-
-    private static bool Calls(MemberDefault? value, string module) =>
-        value?.Call?.Library == module;
 
     // References may write the name of the module, which is now another.
     private void WriteAnew(ReplayedModule module)
@@ -575,4 +573,7 @@ internal sealed class ReplayedDatabase
                 ),
             ]),
         };
+
+    private static bool Calls(MemberDefault? value, string module) =>
+        value?.Call?.Library == module;
 }

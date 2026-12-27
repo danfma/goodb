@@ -51,7 +51,9 @@ internal static class FunctionStatements
 
         // What calls it is held to the new declaration.
         var problem = Readers(migration.Database, module, declared.Name)
-            .Select(x => (x.Owner, DefaultCall.Of(x.Member, Declaring(x.Module, declared)).Problem))
+            .Select(x =>
+                (x.Owner, DefaultCall.Of(x.Member, Declaring(x.Entity.Module, declared)).Problem)
+            )
             .FirstOrDefault(x => x.Problem is not null);
 
         if (problem.Problem is not null)
@@ -101,7 +103,7 @@ internal static class FunctionStatements
     /// The members of every module, and the columns that stay of members that left, whose default calls the function of
     /// <paramref name="module"/> (072).
     /// </summary>
-    public static IEnumerable<(string Owner, ReplayedModule Module, PropertyModel Member)> Readers(
+    public static IEnumerable<(string Owner, ReplayedEntity Entity, PropertyModel Member)> Readers(
         ReplayedDatabase database,
         ReplayedModule module,
         string function
@@ -123,7 +125,7 @@ internal static class FunctionStatements
 
             foreach (var member in members)
             {
-                yield return (owner, entity.Module, member);
+                yield return (owner, entity, member);
             }
         }
     }

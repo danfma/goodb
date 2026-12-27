@@ -1,4 +1,6 @@
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -96,6 +98,12 @@ internal static class ModuleStatements
             return false;
         }
 
+        // What is kept goes on calling the functions that are kept with the module.
+        if (RefuseCalled(migration, module, statement.Name.Location, x => !x.IsKept))
+        {
+            return false;
+        }
+
         migration.Database.KeepModule(module, migration.Label);
 
         return true;
@@ -141,25 +149,42 @@ internal static class ModuleStatements
             return false;
         }
 
-        var called = module
-            .Functions.SelectMany(x =>
-                FunctionStatements
-                    .Readers(migration.Database, module, x.Name)
-                    .Select(r => (r.Owner, Function: x.Name))
-            )
-            .FirstOrDefault();
-
-        if (called.Owner is not null)
+        if (RefuseCalled(migration, module, statement.Name.Location, _ => true))
         {
-            migration.Refuse(
-                statement.Name.Location,
-                $"'{called.Owner}' still calls '{name}.{called.Function}' in a default."
-            );
-
             return false;
         }
 
         migration.Database.DropModule(module);
+
+        return true;
+    }
+
+    // A default of an entity of another module, among those asked about, calls a function of this one (072).
+    private static bool RefuseCalled(
+        ReplayedMigration migration,
+        ReplayedModule module,
+        LocationInfo location,
+        System.Func<ReplayedEntity, bool> isAsked
+    )
+    {
+        var called = module
+            .Functions.SelectMany(x =>
+                FunctionStatements
+                    .Readers(migration.Database, module, x.Name)
+                    .Where(r => r.Entity.Module != module && isAsked(r.Entity))
+                    .Select(r => (r.Owner, Function: x.Name))
+            )
+            .FirstOrDefault();
+
+        if (called.Owner is null)
+        {
+            return false;
+        }
+
+        migration.Refuse(
+            location,
+            $"'{called.Owner}' still calls '{module.Name}.{called.Function}' in a default."
+        );
 
         return true;
     }

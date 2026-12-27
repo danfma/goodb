@@ -104,6 +104,17 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     }
 
     [Test]
+    public async Task A_module_whose_function_a_live_entity_calls_is_not_kept()
+    {
+        var first = Created([], Platform, App);
+
+        await Assert
+            .That(() => Replayed(first, $"keep module {of};"))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining($"'m.Seat' still calls '{of}.today' in a default.");
+    }
+
+    [Test]
     public async Task A_new_signature_is_held_to_the_callers_of_every_module()
     {
         var first = Created([], Platform, App);

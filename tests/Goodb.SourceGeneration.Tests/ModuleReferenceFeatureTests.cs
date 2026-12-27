@@ -365,6 +365,30 @@ public sealed class ModuleReferenceFeatureTests
         await Assert.That(Generated(files)).Contains("DEFAULT \"public\".\"today\"()");
     }
 
+    // Told of the trait in its file and of the entity in its own, both times with the name as it is written.
+    [Test]
+    [Arguments("nothing()", "'nothing' is not declared as a function of module 'platform'")]
+    [Arguments("now()", "'now' does not exist; the clock is std::now()")]
+    public async Task What_an_inherited_default_cannot_call_is_told_as_it_is_written(
+        string call,
+        string expected
+    )
+    {
+        var messages = Problems(
+                $"module platform;\ntrait Dated {{ at: DateTime @default({call}); }}",
+                "module app;\nentity Seat extending platform.Dated { id: Int @primary; }"
+            )
+            .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+            .ToList();
+
+        await Assert.That(messages).Count().IsEqualTo(2);
+
+        foreach (var message in messages)
+        {
+            await Assert.That(message).EndsWith(expected);
+        }
+    }
+
     [Test]
     [Arguments(
         "platform.tomorrow()",
