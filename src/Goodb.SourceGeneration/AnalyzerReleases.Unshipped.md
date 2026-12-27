@@ -148,7 +148,7 @@ ORM314  | GoodbQL | Error    | Conflict on a position left out
 ORM320  | GoodbQL | Error    | Alias of a type that does not exist
 ORM321  | GoodbQL | Error    | Alias of itself
 ORM322  | GoodbQL | Error    | Optional type in an alias
-ORM323  | GoodbQL | Error    | Name of an alias or a trait that something else has
+ORM323  | GoodbQL | Error    | Name of an alias, a scalar or a trait that something else has
 ORM324  | GoodbQL | Error    | Trait used as a type
 ORM330  | GoodbQL | Error    | Type that a collection of values cannot hold
 ORM331  | GoodbQL | Error    | Scalar with constraints in a collection of values

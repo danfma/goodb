@@ -1727,10 +1727,10 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>An alias or a trait with the name of something else (035).</summary>
+    /// <summary>An alias, a scalar or a trait with the name of something else (035, 045).</summary>
     public static readonly DiagnosticDescriptor TakenTypeName = new(
         id: "ORM323",
-        title: "Name of an alias or a trait that something else has",
+        title: "Name of an alias, a scalar or a trait that something else has",
         messageFormat: "The {0} '{1}' has the name of {2}; give it another",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

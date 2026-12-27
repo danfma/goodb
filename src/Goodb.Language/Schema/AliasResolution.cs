@@ -56,7 +56,7 @@ internal sealed class AliasResolution
         var module = resolution.Module(refused) with
         {
             Scalars = scalars,
-            RefusedCSharpScalars = resolution.RefusedCSharpScalars(files, scalars),
+            RefusedScalars = resolution.RefusedScalars(files, scalars),
             Functions = new EquatableArray<string>([
                 .. files
                     .SelectMany(x => x.Named)
@@ -128,6 +128,7 @@ internal sealed class AliasResolution
     {
         var scalars = files
             .SelectMany((file, index) => file.Scalars.Select(x => (File: index, Scalar: x)))
+            .Where(x => HasItsName(x.Scalar))
             .GroupBy(x => x.Scalar.Name)
             .OrderBy(x => x.Key, System.StringComparer.Ordinal)
             .Select(x => ConvertedScalar(x.Key, x) ?? PlainScalar(x.Key, x))
@@ -135,6 +136,10 @@ internal sealed class AliasResolution
 
         return new EquatableArray<ModuleScalar>([.. scalars]);
     }
+
+    // One that is refused its name is nothing: the name keeps meaning the other thing.
+    private bool HasItsName(ScalarDeclaration scalar) =>
+        _declared.TryGetValue(scalar.Name, out var kind) && kind == DeclaredName.Scalar;
 
     // A declaration that its file refuses says nothing here.
     private ModuleScalar? ConvertedScalar(
@@ -170,20 +175,20 @@ internal sealed class AliasResolution
             return null;
         }
 
-        var bases = declarations.Select(x => BaseOf(x.Scalar)).Distinct().ToList();
+        var bases = declarations.Select(x => BaseOf(x.Scalar)).OfType<string>().Distinct().ToList();
 
-        return bases is [{ } only] ? new ModuleScalar(name, only, CSharp: null) : null;
+        return bases is [var only] ? new ModuleScalar(name, only, CSharp: null) : null;
     }
 
     // One that another file declares well has its type, as the units see it.
-    private EquatableArray<string> RefusedCSharpScalars(
+    private EquatableArray<string> RefusedScalars(
         IReadOnlyList<FileDeclarations> files,
         EquatableArray<ModuleScalar> scalars
     ) =>
         new([
             .. files
                 .SelectMany(x => x.Scalars)
-                .Where(x => x.IsCSharpRefused || (x.CSharp is not null && BaseOf(x) is null))
+                .Where(x => HasItsName(x) && (x.IsCSharpRefused || BaseOf(x) is null))
                 .Select(x => x.Name)
                 .Except(scalars.Select(x => x.Name))
                 .OrderBy(x => x, System.StringComparer.Ordinal),
@@ -256,18 +261,21 @@ internal sealed class AliasResolution
         && kind == DeclaredName.Entity;
 
     // An entity and a scalar may be declared by several files of a module, and so may a trait, since each file that
-    // extends it declares it. A trait is refused a name that something else has.
+    // extends it declares it. A scalar and a trait are refused a name that something else has.
     private void ClaimNames(IReadOnlyList<FileDeclarations> files)
     {
-        foreach (var file in files)
+        foreach (
+            var entity in files.SelectMany(x => x.Named).Where(x => x.Kind == DeclaredName.Entity)
+        )
         {
-            foreach (
-                var named in file.Named.Where(x =>
-                    x.Kind is DeclaredName.Entity or DeclaredName.Scalar
-                )
-            )
+            _declared[entity.Name] = DeclaredName.Entity;
+        }
+
+        foreach (var (file, index) in files.Select((file, index) => (file, index)))
+        {
+            foreach (var scalar in file.Named.Where(x => x.Kind == DeclaredName.Scalar))
             {
-                _declared[named.Name] = named.Kind;
+                ClaimScalar(index, scalar);
             }
         }
 
@@ -296,6 +304,26 @@ internal sealed class AliasResolution
                     Taken(index, trait.Location, "trait", trait.Name, holder);
                 }
             }
+        }
+    }
+
+    private void ClaimScalar(int file, NamedDeclaration scalar)
+    {
+        var holder =
+            HolderOfTheLanguage(scalar.Name)
+            ?? (
+                _declared.TryGetValue(scalar.Name, out var kind) && kind != DeclaredName.Scalar
+                    ? Described(kind)
+                    : null
+            );
+
+        if (holder is null)
+        {
+            _declared[scalar.Name] = DeclaredName.Scalar;
+        }
+        else
+        {
+            Taken(file, scalar.Location, "scalar", scalar.Name, holder);
         }
     }
 

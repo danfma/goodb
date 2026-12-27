@@ -46,14 +46,15 @@ internal sealed record ModuleNames(
 
     /// <summary>
     /// The scalars of the module, in the order of their names (045). Without those whose files do not agree on a base and
-    /// have no C# type, and those whose C# type is refused.
+    /// have no C# type, and those that are refused.
     /// </summary>
     public EquatableArray<ModuleScalar> Scalars { get; init; } = new([]);
 
     /// <summary>
-    /// The scalars whose C# type is refused where they are declared (045), which is said there and nowhere that uses them.
+    /// The scalars whose C# type or whose base is refused where they are declared (045), which is said there and nowhere
+    /// that uses them.
     /// </summary>
-    public EquatableArray<string> RefusedCSharpScalars { get; init; } = new([]);
+    public EquatableArray<string> RefusedScalars { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(

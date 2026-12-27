@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -121,4 +122,65 @@ public sealed class ScalarParameterTests
         await Assert.That(result.Diagnostics.Select(x => x.Id).SequenceEqual(["ORM395"])).IsTrue();
         await Assert.That(written).DoesNotContain("Picked(");
     }
+
+    // A parameter would be of the base of the scalar where a member of another file is of the type of the language.
+    [Test]
+    [Arguments("scalar Int extending String;", "Int")]
+    [Arguments("scalar List extending String;", "List")]
+    [Arguments("scalar A extending String;", "A")]
+    [Arguments(
+        "scalar Int extending String @csharp(\"Domain.Number\", converter: \"App.NumberConverter\");",
+        "Int"
+    )]
+    public async Task Scalar_of_a_name_that_something_else_has_is_refused(
+        string scalar,
+        string name
+    )
+    {
+        var diagnostics = Diagnostics(
+            "module app;\n" + scalar,
+            "module app;\nentity A { id: Int @primary; code: String; }\nquery q(id: Int) { from a in A where a.id == id select a }"
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM323"]);
+        await Assert.That(diagnostics[0].ToString()).Contains($"'{name}'");
+    }
+
+    // The scalar is told where it is declared, and the units that do not use it stay.
+    [Test]
+    [Arguments("alias Broken = Missing;\nscalar Key extending Broken;", "ORM320")]
+    [Arguments("scalar Key extending Missing;", "ORM033")]
+    public async Task Scalar_without_a_base_is_told_once(string declarations, string told)
+    {
+        var files = new[]
+        {
+            "module app;\n" + declarations,
+            "module app;\nentity A { id: Int @primary; }\nquery picked(key: Key) { from a in A where a.id == key select a }\nquery kept() { from a in A select a }",
+        };
+
+        await Assert.That(Diagnostics(files).Select(x => x.Id)).IsEquivalentTo([told]);
+    }
+
+    [Test]
+    public async Task Scalar_that_one_file_declares_without_a_base_has_that_of_the_other()
+    {
+        var diagnostics = Diagnostics(
+            "module app;\nscalar Key extending Missing;",
+            "module app;\nscalar Key extending Int;",
+            "module app;\nentity A { id: Int @primary; }\nquery picked(key: Key) { from a in A where a.id == key select a }"
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM033"]);
+    }
+
+    private static Diagnostic[] Diagnostics(params string[] files) =>
+        [
+            .. GeneratorTestHarness
+                .CreateDriver([
+                    .. files.Select((x, i) => new TestAdditionalText($"schema/app{i}.goql", x)),
+                ])
+                .RunGenerators(CSharpCompilation.Create("Tests"))
+                .GetRunResult()
+                .Diagnostics,
+        ];
 }

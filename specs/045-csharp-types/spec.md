@@ -39,6 +39,9 @@ public interface IDatabaseConverter<TValue, TDatabase>
   without `@csharp` is a parameter type too, of the C# type of its base; a parameter checks no constraint of it. Where the
   files of a module declare such a scalar over two bases, it is no parameter type; a session value of it
   has the base of the first file by its path. `Set`, `Bag` and `Map` parameters take no scalar, as before. A parameter declared with the base stays of the base and binds as it did.
+- **FR-006a** A scalar with the name of a type of the language or of an entity of its module is `ORM323`, and the name keeps
+  meaning the other thing: as a parameter type it would be read as the base of the scalar where a member of another file is
+  of the type of the language. One whose base is refused is told where it is declared, and gives up the units that use it.
 - **FR-007** A list of a type of the user holds no null: one is refused when the statement is bound, and in a mutation with a
   `with` before the first statement runs.
 - **FR-008** `??`, a conditional and a `let` keep the type of the user when every value they choose from is of that one

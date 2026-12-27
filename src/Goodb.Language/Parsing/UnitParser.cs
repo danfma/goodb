@@ -2156,9 +2156,7 @@ internal sealed partial class UnitParser
             written.KeyType is { } writtenKey ? TypeNamed(writtenKey) : null
         );
 
-        _isAbandoned |= _moduleNames.RefusedCSharpScalars.Any(x =>
-            x == type.Element || x == type.Key
-        );
+        _isAbandoned |= _moduleNames.RefusedScalars.Any(x => x == type.Element || x == type.Key);
 
         var key = type.Key is { } keyName ? _moduleNames.CSharpOf(keyName) : null;
         var element = _moduleNames.CSharpOf(type.Element);
@@ -2232,14 +2230,14 @@ internal sealed partial class UnitParser
         string? written = null
     )
     {
+        // A scalar that is refused gives up the unit, as a broken alias does, whatever else has its name.
+        _isAbandoned |= _moduleNames.RefusedScalars.Contains(dslType);
+
         // A scalar is a parameter type, and the parameter is then of its base: with '@csharp', of the user's type (045).
         var scalar = _moduleNames.ScalarNamed(dslType);
         var converted = scalar?.CSharp;
         dslType = scalar?.Base ?? dslType;
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
-
-        // A scalar whose '@csharp' is refused gives up the unit, as a broken alias does, whatever else has its name.
-        _isAbandoned |= _moduleNames.RefusedCSharpScalars.Contains(dslType);
 
         // The name of an entity, which the rules of the unit look for.
         if (clrType.Length == 0 && !isList && _moduleNames.Entities.Contains(dslType))
