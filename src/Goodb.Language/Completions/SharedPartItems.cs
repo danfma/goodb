@@ -62,13 +62,10 @@ internal static class SharedPartItems
             new SharedPart(part, member, owner.Model.NameLocation!),
         ];
 
-        if (
-            SharedTargets.WithUniqueOver(target.Model, [.. pairs.Select(x => x.Part)])
-            is not { } constrained
-        )
-        {
-            return false;
-        }
+        var constrained = SharedTargets.WithUniqueOver(
+            target.Model,
+            [.. pairs.Select(x => x.Part)]
+        );
 
         var referring = HypotheticalReference.Added(
             owner,

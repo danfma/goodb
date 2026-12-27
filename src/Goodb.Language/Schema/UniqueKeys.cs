@@ -35,6 +35,21 @@ internal static class UniqueKeys
         return keys;
     }
 
+    /// <summary>
+    /// The columns that <paramref name="members"/> give, by which a key is known: a composite reference gives several,
+    /// which may hold those of other members too (040). A name that is no member gives none that a member gives.
+    /// </summary>
+    public static HashSet<string> Columns(
+        IEnumerable<string> members,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> columnsByMember
+    ) =>
+        new(
+            members.SelectMany(x =>
+                columnsByMember.TryGetValue(x, out var columns) ? columns : [" " + x]
+            ),
+            System.StringComparer.Ordinal
+        );
+
     private static IEnumerable<IReadOnlyList<string>> Declared(
         EntityModel entity,
         ConstraintKind kind

@@ -55,7 +55,7 @@ internal sealed class SharedReference<TEntity>(
             deferred ??= problem;
         }
 
-        var members = ReferredMembers(referredModel, parts);
+        var members = ReferredMembers(referred, referredModel, parts);
 
         if (members is null)
         {
@@ -107,23 +107,40 @@ internal sealed class SharedReference<TEntity>(
         params string[] said
     ) => new(kind, location, new EquatableArray<string>(said));
 
-    // The members of the primary key, or those of the 'unique' over them and the parts; null without one.
-    private static IReadOnlyList<string>? ReferredMembers(
-        EntityModel referred,
+    // The members of the primary key, or those of the 'unique' over them and the parts; null without one. One that
+    // names them as they are named comes first, and else one that gives their columns, which a composite reference may
+    // give in place of the member of a shared part.
+    private IReadOnlyList<string>? ReferredMembers(
+        TEntity referred,
+        EntityModel referredModel,
         HashSet<string> parts
     )
     {
-        var key = EntityColumns.KeyMemberNames(referred);
+        var key = EntityColumns.KeyMemberNames(referredModel);
 
-        if (SharedTargets.WantedUnique(key, parts) is not { } wanted)
+        if (SharedTargets.WantedUnique(key, parts) is not { } named)
         {
             return key;
         }
 
-        return SharedTargets
-            .Uniques(referred)
-            .FirstOrDefault(x => wanted.SetEquals(x.Targets))
-            ?.Targets.ToList();
+        var uniques = SharedTargets.Uniques(referredModel).Select(x => x.Targets.ToList()).ToList();
+
+        if (uniques.FirstOrDefault(named.SetEquals) is { } asNamed)
+        {
+            return asNamed;
+        }
+
+        var wanted = ColumnsOf(named);
+
+        return wanted.SetEquals(ColumnsOf(key))
+            ? key
+            : uniques.FirstOrDefault(x => wanted.SetEquals(ColumnsOf(x)));
+
+        HashSet<string> ColumnsOf(IEnumerable<string> members) =>
+            new(
+                members.SelectMany(x => ColumnsOfMember(referred, referredModel, x)),
+                StringComparer.Ordinal
+            );
     }
 
     private static string UniqueToAdd(EntityModel referred, ReferenceModel reference)
@@ -462,10 +479,11 @@ internal static class SharedTargets
         referred.Constraints.Where(x => x.Kind == ConstraintKind.Unique);
 
     /// <summary>
-    /// The target as the foreign key would refer to it: by its key, or by the 'unique' over the key and the parts. While
-    /// some parts of a wider 'unique' are not written yet, it stands with one over those that are. Null without either.
+    /// The target as the foreign key would refer to it. While some parts of a wider 'unique' are not written yet, it
+    /// stands with one over those that are. Without a 'unique' that names them all it is as it was written, as another
+    /// may give their columns, which is for the rule of the keys to say.
     /// </summary>
-    public static EntityModel? WithUniqueOver(EntityModel referred, IReadOnlyList<string> parts)
+    public static EntityModel WithUniqueOver(EntityModel referred, IReadOnlyList<string> parts)
     {
         var key = EntityColumns.KeyMemberNames(referred);
 
@@ -477,7 +495,7 @@ internal static class SharedTargets
         // Some of the parts that a wider one is over may still come.
         if (!Uniques(referred).Any(x => wanted.All(x.Targets.Contains)))
         {
-            return null;
+            return referred;
         }
 
         var narrowed = new ConstraintModel(

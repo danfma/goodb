@@ -13,7 +13,11 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class CollectionRules
 {
     /// <summary>Every problem of the collections that these entities declare or inherit, each once.</summary>
-    public static IEnumerable<DiagnosticInfo> Problems(IReadOnlyList<EntityModel> entities)
+    public static IEnumerable<DiagnosticInfo> Problems(
+        IReadOnlyList<EntityModel> entities,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
     {
         var elements = entities
             .Where(x => !x.IsTemplate)
@@ -21,7 +25,7 @@ internal static class CollectionRules
             .ToDictionary(x => x.Key, x => x.First(), System.StringComparer.Ordinal);
 
         return entities
-            .SelectMany(x => Of(x, elements))
+            .SelectMany(x => Of(x, elements, targets, convention))
             .Concat(ListPositionRules.UnfillableLists(entities))
             .Distinct();
     }
@@ -71,7 +75,9 @@ internal static class CollectionRules
 
     private static IEnumerable<DiagnosticInfo> Of(
         EntityModel owner,
-        Dictionary<string, EntityModel> elements
+        Dictionary<string, EntityModel> elements,
+        ReferenceTargets targets,
+        NamingConvention convention
     )
     {
         foreach (var collection in owner.References)
@@ -116,7 +122,7 @@ internal static class CollectionRules
                     yield return problem;
                 }
 
-                if (problems.Count == 0 && SharedKey(collection, owner, element) is { } shared)
+                if (problems.Count == 0 && SharedKey(collection, owner, element, targets, convention) is { } shared)
                 {
                     yield return shared;
                 }
@@ -363,12 +369,14 @@ internal static class CollectionRules
             : $"'{name}' is a {member.TypeName}, and the keys are {keyType}";
     }
 
-    // Two elements of one owner cannot have one key when a unique set of the element is made of the key, the reference
-    // to the owner, or both. Without exactly one such reference the collection cannot be read, which a query reports.
+    // Two elements of one owner cannot have one key when the columns of a unique set of the element are among those of
+    // the key and of the reference to the owner. Without exactly one such reference the collection cannot be read, which a query reports.
     private static DiagnosticInfo? SharedKey(
         ReferenceModel collection,
         EntityModel owner,
-        EntityModel element
+        EntityModel element,
+        ReferenceTargets targets,
+        NamingConvention convention
     )
     {
         var backlinks = Backlinks.Of(element, owner, collection);
@@ -380,9 +388,17 @@ internal static class CollectionRules
         }
 
         var reference = backlinks[0].Name;
+        var columnsByMember = EntityColumns.ColumnsByMember(
+            element,
+            x => targets.ColumnsOf(element, x, convention),
+            convention
+        );
+
+        var ofOwnerAndKey = UniqueKeys.Columns([member, reference], columnsByMember);
+
         var isUnique = UniqueKeys
             .Of(element)
-            .Any(key => key.All(x => x == member || x == reference));
+            .Any(key => UniqueKeys.Columns(key, columnsByMember).IsSubsetOf(ofOwnerAndKey));
 
         return isUnique
             ? null

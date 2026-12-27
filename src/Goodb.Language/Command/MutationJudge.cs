@@ -247,7 +247,7 @@ internal static class MutationJudge
             command,
             conflict,
             root,
-            entities.PositionsOf(root)
+            entities
         ).Problems();
 
         diagnostics.AddRange(problems);

@@ -61,7 +61,7 @@ internal static class SchemaValidator
         );
 
         diagnostics.AddRange(ReferencesToTemplates(entities));
-        diagnostics.AddRange(CollectionRules.Problems(entities));
+        diagnostics.AddRange(CollectionRules.Problems(entities, referred, convention));
         diagnostics.AddRange(ReferencesWithoutHeldKey(referred, convention));
 
         diagnostics.AddRange(

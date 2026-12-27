@@ -1,0 +1,59 @@
+# Keys that a composite reference completes: 'venue' gives the columns of 'buffet' and 'venue_id' (030, 023, 040).
+module completed_keys;
+
+@primary(buffet, id)
+entity Venue {
+  buffet: Uuid;
+  id: Int;
+  shifts: Map<String, Shift>(key: name);
+  roster: Set<Shift>(key: name);
+}
+
+@unique(buffet, venue, name)
+@unique(buffet, venue, id)
+entity Shift {
+  id: Int @primary;
+  buffet: Uuid;
+  venue: Venue(buffet: buffet);
+  name: String;
+  note: String;
+}
+
+# Shares 'venue' with the shift it refers to, so it is held to a 'unique' of the venue and the id of that shift.
+entity Booking {
+  id: Int @primary;
+  buffet: Uuid;
+  venue: Venue(buffet: buffet);
+  shift: Shift(venue: venue);
+}
+
+mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet, v.id = id } }
+
+mutation put_shift(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
+  insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
+  on conflict (s.buffet, s.venue, s.name) update { s.note = note }
+  returning s.id
+}
+
+# The same key: 'venue' gives the column of 'buffet' too.
+mutation put_shift_of_venue(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
+  insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
+  on conflict (s.venue, s.name) update { s.note = note }
+  returning s.id
+}
+
+mutation add_booking(id: Int, buffet: Uuid, venue: Venue, shift: Int) {
+  insert Booking b { b.id = id, b.buffet = buffet, b.venue = venue, b.shift = shift }
+}
+
+query venues() {
+  from v in Venue
+  order by v.id
+  select v { id, shifts: { id, note }, roster: { name, note }, night = v.shifts["Night"] { id, note } }
+}
+
+query bookings() {
+  from b in Booking
+  order by b.id
+  select b { id, shift: { name, note } }
+}

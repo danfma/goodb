@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -14,7 +15,7 @@ internal sealed class ConflictClauseValidator(
     CommandModel command,
     ConflictClause conflict,
     CatalogEntity root,
-    IReadOnlyList<ListPosition> positions
+    EntityCatalog entities
 )
 {
     private readonly EntityModel _entity = root.Model;
@@ -40,10 +41,18 @@ internal sealed class ConflictClauseValidator(
     {
         var keys = UniqueKeys.Of(_entity);
 
-        var isKey = keys.Any(x =>
-            x.Count == conflict.Key.Count
-            && new HashSet<string>(x, System.StringComparer.Ordinal).SetEquals(conflict.Key)
+        // Only which columns are the same counts, so the convention of their names does not.
+        var columnsByMember = EntityColumns.ColumnsByMember(
+            _entity,
+            x => entities.ColumnsOf(root, x, NamingConvention.Verbatim),
+            NamingConvention.Verbatim
         );
+
+        var named = UniqueKeys.Columns(conflict.Key, columnsByMember);
+
+        var isKey =
+            conflict.Key.Distinct().Count() == conflict.Key.Count
+            && keys.Any(x => named.SetEquals(UniqueKeys.Columns(x, columnsByMember)));
 
         if (!isKey)
         {
@@ -69,7 +78,7 @@ internal sealed class ConflictClauseValidator(
         }
 
         var leftOut = InsertOmissions
-            .Of(command, _entity, positions)
+            .Of(command, _entity, entities.PositionsOf(root))
             .ByPosition.Select(x => x.Position.Member);
 
         var computed = conflict.Key.FirstOrDefault(leftOut.Contains);
