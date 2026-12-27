@@ -22,9 +22,6 @@ internal sealed class CallersConnection
 
     public NpgsqlTransaction? Transaction { get; }
 
-    public TransactionOwner Owner =>
-        Transaction is null ? TransactionOwner.Session : TransactionOwner.Caller;
-
     public bool IsOpen => _connection.State == ConnectionState.Open;
 
     /// <summary>Whether nothing more can be done in the transaction, closed connections included.</summary>

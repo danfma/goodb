@@ -43,7 +43,8 @@ internal sealed class LockWait(GuardedConnection connection)
 
                 return;
             }
-            catch (SqliteException exception) when (IsBusy(exception) && !Expired)
+            catch (SqliteException exception)
+                when (connection.WaitsForLocks && IsBusy(exception) && !Expired)
             {
                 await Task.Delay(pause, cancellationToken).ConfigureAwait(false);
                 _waited += Stopwatch.GetElapsedTime(started);

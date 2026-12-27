@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Runtime.CompilerServices;
 
 namespace Goodb.Core.Persistence;
@@ -9,12 +10,12 @@ namespace Goodb.Core.Persistence;
 /// </summary>
 public static class UnitSavepoints
 {
-    private static readonly ConditionalWeakTable<object, StrongBox<int>> UnitCounts = [];
+    private static readonly ConditionalWeakTable<DbConnection, StrongBox<int>> UnitCounts = [];
 
     /// <summary>The name for the next unit of a connection, <c>goodb_unit_1</c> the first.</summary>
     /// <param name="connection">The connection of the driver.</param>
     /// <returns>A name that no other unit of this connection has.</returns>
-    public static string NextName(object connection)
+    public static string NextName(DbConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
 

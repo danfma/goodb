@@ -14,36 +14,19 @@ public static class ConfiguredSession
     /// <param name="session">The session of the provider, which is disposed with the one returned.</param>
     /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>
     /// <param name="options">The options of the application.</param>
-    /// <param name="transactionOwner">
-    /// <see cref="TransactionOwner.Caller"/> when the driver session runs in a transaction of the application, so that
-    /// its <see cref="IDbSession.BeginAsync"/> sets a savepoint.
-    /// </param>
     /// <returns>A session.</returns>
-    public static ISession Over(
-        IDbSession session,
-        ISqlDialect dialect,
-        GoodbOptions options,
-        TransactionOwner transactionOwner
-    )
+    public static ISession Over(IDbSession session, ISqlDialect dialect, GoodbOptions options)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentNullException.ThrowIfNull(options);
 
-        return new Session(
-            Logged(session, dialect, options, transactionOwner),
-            HeldValues.NoneOverCallersConnection,
-            transactionOwner
-        );
+        return new Session(Logged(session, dialect, options), HeldValues.NoneOverCallersConnection);
     }
 
     private static IDbSession Logged(
         IDbSession session,
         ISqlDialect dialect,
-        GoodbOptions options,
-        TransactionOwner transactionOwner
-    ) =>
-        SqlLog.From(dialect, options) is { } log
-            ? new LoggedSession(session, log, transactionOwner)
-            : session;
+        GoodbOptions options
+    ) => SqlLog.From(dialect, options) is { } log ? new LoggedSession(session, log) : session;
 }

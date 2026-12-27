@@ -36,6 +36,8 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
 
         public bool HoldsPolicies => session.HoldsPolicies;
 
+        public bool InCallersTransaction => session.InCallersTransaction;
+
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);
 

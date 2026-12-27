@@ -39,6 +39,8 @@ internal sealed class FallingBeforeCommitDataSource(
 
         public bool HoldsPolicies => session.HoldsPolicies;
 
+        public bool InCallersTransaction => session.InCallersTransaction;
+
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);
 

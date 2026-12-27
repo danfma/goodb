@@ -12,11 +12,7 @@ namespace Goodb.Core.Persistence;
 /// commands, which run inside the explicit transaction while one is active and commit on their own otherwise.
 /// It holds no entities: every read goes to the database. Materialized results are immutable.
 /// </summary>
-internal sealed class Session(
-    IDbSession db,
-    HeldValues values,
-    TransactionOwner transactionOwner = TransactionOwner.Session
-) : ISession
+internal sealed class Session(IDbSession db, HeldValues values) : ISession
 {
     private SessionTransaction? _transaction;
 
@@ -102,7 +98,7 @@ internal sealed class Session(
     {
         // Joining it would be a promise that cannot be kept: nothing stops the caller from committing a part that was
         // left without commit.
-        if (transactionOwner == TransactionOwner.Caller)
+        if (db.InCallersTransaction)
         {
             throw new InvalidOperationException(
                 "The session already has the transaction that it was created with, which its creator commits or rolls "
@@ -139,7 +135,7 @@ internal sealed class Session(
     /// <summary>Refuses a lock that would end with its statement (059). A transaction of the caller holds it too (051).</summary>
     internal void RequireTransaction()
     {
-        if (_transaction is null && transactionOwner == TransactionOwner.Session)
+        if (_transaction is null && !db.InCallersTransaction)
         {
             throw new InvalidOperationException(
                 "The unit locks rows until its transaction ends, and the session has none. Begin one with "

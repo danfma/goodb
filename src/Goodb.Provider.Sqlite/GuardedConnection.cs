@@ -31,6 +31,12 @@ internal readonly struct GuardedConnection
         _use = new Lock();
     }
 
+    /// <summary>
+    /// Whether a lock of another connection may be what stands in the way of beginning or committing. A savepoint takes none:
+    /// it is refused for a statement of the same connection, which nobody ends while this one waits.
+    /// </summary>
+    public bool WaitsForLocks => !IsSavepoint;
+
     private bool IsSavepoint => _callers?.Transaction is not null;
 
     private UnitSql Unit => IsSavepoint ? _callers!.Savepoint : UnitSql.Transaction;
@@ -79,6 +85,24 @@ internal readonly struct GuardedConnection
     /// <exception cref="ObjectDisposedException">The connection is closed.</exception>
     public void ThrowIfClosed() => Hold().Dispose();
 
+    /// <summary>
+    /// Asked of a connection of the application only, which may have been used, or ended its transaction, since the last
+    /// call.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Nothing can be sent.</exception>
+    public void ThrowIfUnusable()
+    {
+        if (_callers is null)
+        {
+            return;
+        }
+
+        lock (_use)
+        {
+            _callers.ThrowIfUnusable();
+        }
+    }
+
     /// <summary>Makes one attempt at beginning, or at committing what was begun.</summary>
     public void Run(UnitStep step)
     {
@@ -104,13 +128,14 @@ internal readonly struct GuardedConnection
     /// </summary>
     public void ForgetRolledBackUnit()
     {
+        if (_callers is null)
+        {
+            return;
+        }
+
         lock (_use)
         {
-            if (
-                _callers is not null
-                && IsOpen
-                && raw.sqlite3_get_autocommit(_connection.Handle) != 0
-            )
+            if (IsOpen && raw.sqlite3_get_autocommit(_connection.Handle) != 0)
             {
                 _callers.UnitEnded();
             }
@@ -196,9 +221,14 @@ internal readonly struct GuardedConnection
 
     public void EndReading(SqliteDataReader reader)
     {
+        if (_callers is null)
+        {
+            return;
+        }
+
         lock (_use)
         {
-            _callers?.ReadingEnded(reader);
+            _callers.ReadingEnded(reader);
         }
     }
 

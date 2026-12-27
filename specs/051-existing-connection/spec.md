@@ -22,11 +22,11 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 - **FR-001** `GoodbPostgres.CreateSession(NpgsqlConnection, NpgsqlTransaction? = null)` and
   `GoodbSqlite.CreateSession(SqliteConnection, SqliteTransaction? = null)`, each also with the options of its
   provider, `PostgreSqlOptions` and `SqliteOptions` (050). `SqliteOptions.ConfigureConnection` is of the connections that
-  Goodb opens, and is not run on this one.
+  Goodb opens, and is not run on this one. `DangerouslyAllowRoleThatBypassesPolicies` says nothing here either: a table with
+  a policy is refused by FR-015, whatever the role.
 - **FR-002** The connection is open and stays the caller's: disposing the session neither closes nor disposes it. A given
-  transaction stays the caller's: Goodb neither commits, rolls back nor disposes it, but in the case of
-  FR-006a. Disposing the session ends what the
-  session began, and only that.
+  transaction stays the caller's: Goodb neither commits, rolls back nor disposes it. Disposing the session ends what the
+  session began, and only that. FR-006a is the one exception to both.
 - **FR-003** Sessions are used one after the other over one connection, and one call at a time.
 
 ### Transactions
@@ -37,13 +37,15 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
   chosen: `JoinedTransaction` forbids the outer commit when it is left without one, and Goodb cannot forbid the commit of a
   transaction of the driver. A part that the code believes rolled back would be committed by the caller.
 - **FR-006** With a transaction, `JoinOrBeginTransactionAsync` (which a mutation with a `with` block uses) sets a savepoint,
-  `goodb_unit_1`, `goodb_unit_2`, … for the units of a connection. Its commit releases it, and leaving without commit rolls back to it. A `with` block that fails therefore
-  leaves nothing, and the caller's transaction goes on, on PostgreSQL too. Everything that runs on the connection between
-  the two, statements of the driver included, is inside the savepoint. A join inside it behaves as
-  `JoinedTransaction`. Disposing the session rolls back a savepoint that is still set, and ends the statement of an
-  enumeration of its own that is paused. On PostgreSQL, a savepoint that ends while such an enumeration is paused
-  ends it too. On SQLite, a unit rolled back while an enumeration of a write with `RETURNING` is paused is undone, but SQLite
-  keeps its empty savepoint until the transaction ends.
+  `goodb_unit_1`, `goodb_unit_2`, … for the units of a connection. Its commit releases it, and leaving without commit rolls
+  back to it. A `with` block that fails therefore leaves nothing, and the caller's transaction goes on, on PostgreSQL too.
+  Everything that runs on the connection between the two, statements of the driver included, is inside the savepoint. A
+  join inside it behaves as `JoinedTransaction`. Disposing the session rolls back a savepoint that is still set, and ends
+  the statement of an enumeration of its own that is paused. On PostgreSQL, a savepoint that ends while such an
+  enumeration is paused ends it too, and the enumeration throws `InvalidOperationException` when its next row is asked for;
+  so it does on a session of a factory. On SQLite, a unit rolled back while an enumeration of a write with `RETURNING` is
+  paused is undone, but SQLite keeps its empty savepoint until the transaction ends; a commit of the unit there fails at
+  once, for nothing that it could wait for would end the write.
 - **FR-006a** A unit that cannot be rolled back is never left for a commit to keep: the transaction is doomed there and
   then, and the call says so. PostgreSQL takes no rollback while a reader of the application runs, and a savepoint of the
   application that took that of the unit with it cannot be undone either; Goodb then **closes the connection**, which saves
@@ -51,19 +53,22 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
   afterwards would commit on its own. On SQLite, where a reader is no obstacle, a savepoint that is gone makes Goodb roll
   the whole transaction back. `CommitAsync` and `RollbackAsync` of the unit, and the disposal of the session, throw
   `InvalidOperationException` saying that nothing of the transaction was saved; the disposal of the unit does not throw, and
-  the commit of the application then does. This is the one case in which Goodb ends what is the application's.
+  the commit of the application then does. This is the one case in which Goodb ends what is the application's. A
+  transaction that the session began itself on the connection (FR-004), and that PostgreSQL cannot end, closes the
+  connection in the same way.
 - **FR-007** A single statement that fails does what it does to the driver: PostgreSQL fails the transaction (`25P02`
   until it is rolled back), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
-
 - **FR-007a** A row lock ([059](../059-row-locks/spec.md)) is taken in the caller's transaction and lasts as long as it. One
-  taken inside a unit that is rolled back goes with the savepoint. Without a transaction it is refused as on any session.
+  taken inside a unit that is rolled back goes with the savepoint. Without a transaction it is refused as on any session,
+  and SQLite, which has no row locks, throws `NotSupportedException` with one too.
 
 ### What is refused, before anything is sent
 
 - **FR-008** `CreateSession` and every statement and savepoint refuse, with `InvalidOperationException`: a connection that
   is not open; one on which a reader still runs a statement; a given transaction that has ended; on SQLite, a transaction
   that SQLite itself rolled back, and a connection inside a transaction that the session was not given. A transaction of
-  another connection is an `ArgumentException`.
+  another connection is an `ArgumentException`. On SQLite, which runs several statements at once, a reader of the application
+  is not seen while an enumeration of the session is paused: the statement then runs beside both.
 - **FR-009** PostgreSQL gives no public way to ask whether a connection is inside a transaction, and runs every command in
   the one that it has: give it to the session. Without it, statements run inside it, and `JoinOrBeginTransactionAsync`
   throws what Npgsql throws for a second transaction.

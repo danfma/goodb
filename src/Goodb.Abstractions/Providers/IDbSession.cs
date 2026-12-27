@@ -34,6 +34,12 @@ public interface IDbSession : IAsyncDisposable
     /// </summary>
     bool HoldsPolicies { get; }
 
+    /// <summary>
+    /// Whether the session runs in a transaction that the application began and ends (051). <see cref="BeginAsync"/> then
+    /// sets a savepoint in it, and what is not begun runs in it too.
+    /// </summary>
+    bool InCallersTransaction { get; }
+
     /// <summary>Begins a transaction that the following statements run inside. Without one, each commits on its own.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the transaction has begun.</returns>

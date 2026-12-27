@@ -11,17 +11,13 @@ namespace Goodb.Core.Persistence.Logging;
 /// A session that logs what it asks of another one. It holds no state of its own, so what the other session does with two
 /// calls at once, or with being disposed while one runs, is what happens.
 /// </summary>
-internal sealed class LoggedSession(
-    IDbSession session,
-    SqlLog log,
-    TransactionOwner transactionOwner = TransactionOwner.Session
-) : IDbSession
+internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
 {
     public DialectId Dialect => session.Dialect;
 
     public bool HoldsPolicies => session.HoldsPolicies;
 
-    private bool InCallersTransaction => transactionOwner == TransactionOwner.Caller;
+    public bool InCallersTransaction => session.InCallersTransaction;
 
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
         log.IsListening

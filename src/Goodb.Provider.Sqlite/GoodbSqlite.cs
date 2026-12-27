@@ -63,7 +63,7 @@ public static class GoodbSqlite
 
         var callers = CallersConnection.Adopt(connection, transaction);
         var session = new SqliteSession(connection, callers);
-        return ConfiguredSession.Over(session, Dialect, options, callers.Owner);
+        return ConfiguredSession.Over(session, Dialect, options);
     }
 
     /// <summary>Creates a session factory over a SQLite data source.</summary>

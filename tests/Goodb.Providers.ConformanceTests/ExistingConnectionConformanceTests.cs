@@ -598,8 +598,11 @@ public sealed class ExistingConnectionConformanceTests
         // Each asserts that leaving the unit was refused.
         await LeaveAsync(commitsTheUnit ? UnitLeft.Committed : UnitLeft.RolledBack, session, unit);
 
+        // What the application sends next would otherwise commit on its own.
+        await Assert.That(async () => await caller.NoteAsync("next")).Throws<Exception>();
         await Assert.That(async () => await caller.CommitAsync()).Throws<Exception>();
         await Assert.That(await WidgetExists(harness, id)).IsFalse();
+        await Assert.That(await Caller.NotesAsync(harness)).IsEmpty();
     }
 
     // The application committed with a unit open, which is its choice; what it begins afterwards is not the session's.

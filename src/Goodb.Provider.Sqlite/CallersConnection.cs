@@ -25,9 +25,6 @@ internal sealed class CallersConnection
 
     public SqliteTransaction? Transaction { get; }
 
-    public TransactionOwner Owner =>
-        Transaction is null ? TransactionOwner.Session : TransactionOwner.Caller;
-
     /// <summary>Whether the session began a transaction or a savepoint, and has not ended it.</summary>
     public bool HasBegun { get; private set; }
 

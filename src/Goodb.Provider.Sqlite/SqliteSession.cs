@@ -24,7 +24,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     public bool HoldsPolicies => false;
 
-    private bool InCallersTransaction => callers?.Transaction is not null;
+    public bool InCallersTransaction => callers?.Transaction is not null;
 
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
     // transactions that read and then write block each other in a way no wait solves.
@@ -204,17 +204,11 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     private bool CommitsOnItsOwn(PreparedStatement statement) =>
         !_inTransaction && !InCallersTransaction && IsWrite(statement.Sql);
 
-    // Asked of a connection of the application only, which may have been used since the last call. A session that was
-    // disposed says that first.
+    // A session that was disposed says that first.
     private void ThrowIfUnusable()
     {
-        if (callers is null)
-        {
-            return;
-        }
-
         ThrowIfReleased();
-        callers.ThrowIfUnusable();
+        _connection.ThrowIfUnusable();
     }
 
     private void ThrowIfReleased() => ObjectDisposedException.ThrowIf(_connection.IsReleased, this);

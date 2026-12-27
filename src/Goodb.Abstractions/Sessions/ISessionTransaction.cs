@@ -13,6 +13,13 @@ namespace Goodb.Abstractions.Sessions;
 /// commit, and in both cases later calls still run inside the outer transaction until that one ends.
 /// </para>
 /// <para>
+/// In a session that was created with a transaction of the application, this is a savepoint of it. Its commit keeps the work
+/// for the application to commit or roll back, its rollback undoes that work alone, and later calls run in the transaction
+/// of the application. When it cannot be undone alone, as when a reader of the application still runs on PostgreSQL, nothing
+/// of the whole transaction is saved, and <see cref="CommitAsync"/> and <see cref="RollbackAsync"/> say so with an
+/// <see cref="InvalidOperationException"/>.
+/// </para>
+/// <para>
 /// The session runs one call at a time, the commit of its transaction included. A rollback gives up a commit that
 /// waits (see <see cref="RollbackAsync"/>).
 /// </para>
@@ -22,11 +29,14 @@ public interface ISessionTransaction : IAsyncDisposable
     /// <summary>The session whose calls run inside this transaction.</summary>
     ISession Session { get; }
 
-    /// <summary>Commits the transaction. Later calls on the session commit on their own again.</summary>
+    /// <summary>
+    /// Commits the transaction. Later calls on the session commit on their own again, unless the transaction is a savepoint.
+    /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when committed.</returns>
     /// <exception cref="InvalidOperationException">
     /// The transaction has already completed, a call inside it failed, or a rollback gave up the commit while it waited.
+    /// Or a savepoint could not be undone, and the transaction of the application ended with nothing saved.
     /// Or another commit of it still waits: the transaction has not ended then, and that commit ends it.
     /// </exception>
     /// <exception cref="System.Data.Common.DbException">
@@ -37,7 +47,10 @@ public interface ISessionTransaction : IAsyncDisposable
     /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Rolls back the transaction. Later calls on the session commit on their own again.</summary>
+    /// <summary>
+    /// Rolls back the transaction. Later calls on the session commit on their own again, unless the transaction is a
+    /// savepoint.
+    /// </summary>
     /// <remarks>
     /// Made while <see cref="CommitAsync"/> waits for a lock, it gives that commit up: the commit then fails. The
     /// commit may already have won, and its result says which of the two happened. Not every provider takes this
@@ -47,6 +60,9 @@ public interface ISessionTransaction : IAsyncDisposable
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>
-    /// <exception cref="InvalidOperationException">The transaction has already completed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The transaction has already completed, or is a savepoint that could not be undone, so that the transaction of the
+    /// application ended with nothing saved.
+    /// </exception>
     ValueTask RollbackAsync(CancellationToken cancellationToken = default);
 }

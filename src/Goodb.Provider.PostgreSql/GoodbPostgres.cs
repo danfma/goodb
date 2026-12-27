@@ -61,7 +61,7 @@ public static class GoodbPostgres
             callers
         );
 
-        return ConfiguredSession.Over(session, Dialect, options, callers.Owner);
+        return ConfiguredSession.Over(session, Dialect, options);
     }
 
     /// <summary>Creates a session factory over an AOT-safe PostgreSQL data source.</summary>

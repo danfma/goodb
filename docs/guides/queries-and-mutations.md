@@ -505,7 +505,8 @@ not locked. `for update of a` locks the row of a `join` instead, and `of c, w` t
 be locked (`ORM493`). With `take` and collections, the rows of the page are locked.
 
 **A transaction is needed.** Outside one the lock would end with the statement, so the method throws
-`InvalidOperationException` before anything is sent. So does a stream that is read after its transaction ended.
+`InvalidOperationException` before anything is sent. So does a stream that is read after its transaction ended. A
+transaction that was given to the session with its connection counts as well.
 
 ```csharp
 await using var transaction = await session.BeginTransactionAsync();

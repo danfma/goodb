@@ -27,7 +27,10 @@ namespace Goodb.Abstractions.Sessions;
 /// </para>
 /// <para>
 /// A session that a provider creates over a connection of the application leaves it open. Created with its transaction,
-/// it has no transaction of its own to begin, and <see cref="JoinOrBeginTransactionAsync"/> sets a savepoint.
+/// it has no transaction of its own to begin, and <see cref="JoinOrBeginTransactionAsync"/> sets a savepoint. The one case in
+/// which the transaction, and on PostgreSQL the connection, does not stay as it is: a savepoint that cannot be rolled back
+/// ends the whole transaction with nothing saved. The disposal of the session throws
+/// <see cref="InvalidOperationException"/> when it is what finds this out.
 /// </para>
 /// </remarks>
 public interface ISession : IAsyncDisposable
