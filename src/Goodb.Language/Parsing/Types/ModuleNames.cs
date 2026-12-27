@@ -13,10 +13,11 @@ namespace Goodb.SourceGeneration.Parsing.Types;
 /// <param name="IsEntity">Whether that type is an entity of the module.</param>
 internal sealed record ModuleAlias(string Name, TypeReference? Type, bool IsEntity = false);
 
-/// <summary>A scalar without a C# type of the user, which a parameter is of the base of (045).</summary>
+/// <summary>A scalar as the units of its module see it (045): a parameter of it is of its base.</summary>
 /// <param name="Name">The scalar.</param>
 /// <param name="Base">The value type it extends, through every alias.</param>
-internal sealed record PlainScalar(string Name, string Base);
+/// <param name="CSharp">The C# type of the user that it has, or null for one without <c>@csharp</c>.</param>
+internal sealed record ModuleScalar(string Name, string Base, CSharpType? CSharp);
 
 /// <summary>
 /// What a file has to know of the other files of its module to be read (035): the aliases, which any of them declares,
@@ -43,19 +44,16 @@ internal sealed record ModuleNames(
     /// <summary>The session values of the module (041).</summary>
     public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
-    /// <summary>The scalars of the module that have a C# type of the user (045), in the order of their names.</summary>
-    public EquatableArray<CSharpType> CSharpScalars { get; init; } = new([]);
+    /// <summary>
+    /// The scalars of the module, in the order of their names (045). Without those whose files do not agree on a base and
+    /// have no C# type, and those whose C# type is refused.
+    /// </summary>
+    public EquatableArray<ModuleScalar> Scalars { get; init; } = new([]);
 
     /// <summary>
     /// The scalars whose C# type is refused where they are declared (045), which is said there and nowhere that uses them.
     /// </summary>
     public EquatableArray<string> RefusedCSharpScalars { get; init; } = new([]);
-
-    /// <summary>
-    /// The scalars of the module without one, in the order of their names; without those whose files do not agree on the
-    /// base.
-    /// </summary>
-    public EquatableArray<PlainScalar> PlainScalars { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(
@@ -64,9 +62,11 @@ internal sealed record ModuleNames(
             new EquatableArray<string>([])
         );
 
+    /// <summary>The scalar of that name, or null for what is none.</summary>
+    public ModuleScalar? ScalarNamed(string? name) => Scalars.FirstOrDefault(x => x.Name == name);
+
     /// <summary>The C# type of the user that a scalar names (045), or null for one without, and for no scalar.</summary>
-    public CSharpType? CSharpOf(string? scalar) =>
-        CSharpScalars.FirstOrDefault(x => x.Scalar == scalar);
+    public CSharpType? CSharpOf(string? scalar) => ScalarNamed(scalar)?.CSharp;
 
     /// <summary>What a written type name means among the aliases.</summary>
     public AliasMeaning Resolve(string written) =>

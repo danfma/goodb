@@ -51,13 +51,12 @@ internal sealed class AliasResolution
             .Where(x => x.Kind == DeclaredName.Trait)
             .Select(x => x.Name);
 
-        var converted = resolution.CSharpScalars(files);
+        var scalars = resolution.ModuleScalars(files);
 
         var module = resolution.Module(refused) with
         {
-            CSharpScalars = converted,
-            RefusedCSharpScalars = resolution.RefusedCSharpScalars(files, converted),
-            PlainScalars = resolution.PlainScalars(files),
+            Scalars = scalars,
+            RefusedCSharpScalars = resolution.RefusedCSharpScalars(files, scalars),
             Functions = new EquatableArray<string>([
                 .. files
                     .SelectMany(x => x.Named)
@@ -124,46 +123,69 @@ internal sealed class AliasResolution
             _ => throw new System.NotSupportedException($"No type has the name of: {kind}"),
         };
 
-    // The scalars with a C# type, as the module has each: several files may declare one, and have to agree (045). A
-    // declaration that its file refuses says nothing here.
-    private EquatableArray<CSharpType> CSharpScalars(IReadOnlyList<FileDeclarations> files)
+    // The scalars as the module has each: several files may declare one, and those with a C# type have to agree (045).
+    private EquatableArray<ModuleScalar> ModuleScalars(IReadOnlyList<FileDeclarations> files)
     {
-        var converted = new List<CSharpType>();
-
-        var declared = files
+        var scalars = files
             .SelectMany((file, index) => file.Scalars.Select(x => (File: index, Scalar: x)))
-            .Where(x => !x.Scalar.IsCSharpRefused && BaseOf(x.Scalar) is not null)
             .GroupBy(x => x.Scalar.Name)
-            .OrderBy(x => x.Key, System.StringComparer.Ordinal);
+            .OrderBy(x => x.Key, System.StringComparer.Ordinal)
+            .Select(x => ConvertedScalar(x.Key, x) ?? PlainScalar(x.Key, x))
+            .OfType<ModuleScalar>();
 
-        foreach (var scalar in declared)
+        return new EquatableArray<ModuleScalar>([.. scalars]);
+    }
+
+    // A declaration that its file refuses says nothing here.
+    private ModuleScalar? ConvertedScalar(
+        string name,
+        IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
+    )
+    {
+        var sound = declarations
+            .Where(x => !x.Scalar.IsCSharpRefused && BaseOf(x.Scalar) is not null)
+            .ToList();
+
+        if (
+            sound.Select(x => CSharpTypeOf(x.Scalar)).FirstOrDefault(x => x is not null)
+            is not { } type
+        )
         {
-            if (
-                scalar.Select(x => CSharpTypeOf(x.Scalar)).FirstOrDefault(x => x is not null)
-                is not { } type
-            )
-            {
-                continue;
-            }
-
-            ReportDisagreements(type, scalar);
-            converted.Add(type);
+            return null;
         }
 
-        return new EquatableArray<CSharpType>([.. converted]);
+        ReportDisagreements(type, sound);
+
+        return new ModuleScalar(name, type.Base, type);
+    }
+
+    // No diagnostic says which of two bases is meant, so a scalar with both is left unknown to the units.
+    private ModuleScalar? PlainScalar(
+        string name,
+        IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
+    )
+    {
+        if (declarations.Any(x => x.Scalar.CSharp is not null || x.Scalar.IsCSharpRefused))
+        {
+            return null;
+        }
+
+        var bases = declarations.Select(x => BaseOf(x.Scalar)).Distinct().ToList();
+
+        return bases is [{ } only] ? new ModuleScalar(name, only, CSharp: null) : null;
     }
 
     // One that another file declares well has its type, as the units see it.
     private EquatableArray<string> RefusedCSharpScalars(
         IReadOnlyList<FileDeclarations> files,
-        EquatableArray<CSharpType> converted
+        EquatableArray<ModuleScalar> scalars
     ) =>
         new([
             .. files
                 .SelectMany(x => x.Scalars)
                 .Where(x => x.IsCSharpRefused || (x.CSharp is not null && BaseOf(x) is null))
                 .Select(x => x.Name)
-                .Except(converted.Select(x => x.Scalar))
+                .Except(scalars.Select(x => x.Name))
                 .OrderBy(x => x, System.StringComparer.Ordinal),
         ]);
 
@@ -204,19 +226,6 @@ internal sealed class AliasResolution
 
         return name is not null && TypeMap.TryMap(name, out _) ? name : null;
     }
-
-    // No diagnostic says which of two bases is meant, so a scalar with both is left unknown to the units.
-    private EquatableArray<PlainScalar> PlainScalars(IReadOnlyList<FileDeclarations> files) =>
-        new([
-            .. files
-                .SelectMany(x => x.Scalars)
-                .GroupBy(x => x.Name)
-                .Where(x => x.All(scalar => scalar.CSharp is null && !scalar.IsCSharpRefused))
-                .Select(x => (Name: x.Key, Bases: x.Select(BaseOf).Distinct().ToList()))
-                .Where(x => x.Bases.Count == 1 && x.Bases[0] is not null)
-                .OrderBy(x => x.Name, System.StringComparer.Ordinal)
-                .Select(x => new PlainScalar(x.Name, x.Bases[0]!)),
-        ]);
 
     private ModuleNames Module(IEnumerable<string> traits) =>
         new(

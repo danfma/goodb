@@ -119,7 +119,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(
             projectNames.Select(
                 static (names, _) =>
-                    ConverterDemandWriter.Emit(names.Files.SelectMany(x => x.Module.CSharpScalars))
+                    ConverterDemandWriter.Emit(
+                        names
+                            .Files.SelectMany(x => x.Module.Scalars)
+                            .Select(x => x.CSharp)
+                            .OfType<CSharpType>()
+                    )
             ),
             static (productionContext, source) =>
             {
