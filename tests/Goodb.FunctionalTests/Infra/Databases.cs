@@ -6,29 +6,21 @@ namespace Goodb.FunctionalTests.Infra;
 /// <summary>
 /// The <see cref="TestDatabases"/> of this assembly, over the server that <see cref="PostgresFixture"/> uses and stops.
 /// </summary>
-public static class TestServer
+public static class Databases
 {
     private static readonly Lazy<Task<TestDatabases>> Run = new(StartAsync);
 
-    public static async Task<TestDatabase> CreateDatabaseAsync()
+    public static async Task<TestDatabase> CreateAsync()
     {
         var databases = await Run.Value;
 
         return await databases.CreateAsync();
     }
 
-    /// <summary>The connection string of the server, as the user that creates the databases.</summary>
-    public static async Task<string> ConnectionStringAsync()
-    {
-        // Not dropped on its own: it goes away with the server.
-        var database = await PostgresDatabase.CreateAsync();
-
-        return database.ConnectionString;
-    }
-
     public static async Task StopAsync()
     {
-        if (!Run.IsValueCreated)
+        // A start that failed was reported by the tests that asked for a database.
+        if (!Run.IsValueCreated || !Run.Value.IsCompletedSuccessfully)
         {
             return;
         }
@@ -39,7 +31,7 @@ public static class TestServer
 
     private static async Task<TestDatabases> StartAsync() =>
         await TestDatabases.StartAsync(
-            await ConnectionStringAsync(),
+            await PostgresServer.ConnectionStringAsync(),
             connectionString => GoodbPostgres.EnsureCreatedAsync(connectionString).AsTask()
         );
 }

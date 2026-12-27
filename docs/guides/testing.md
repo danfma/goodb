@@ -104,13 +104,14 @@ session tenant_id: Uuid;
 @postgres::policy(tenant_id == session::tenant_id)
 entity Note {
   id: Uuid @primary;
-  tenant_id: Uuid @default(session::tenant_id);
+  tenant_id: Uuid;
   body: String;
 }
 
 mutation add_note(id: Uuid, body: String) {
   insert Note n {
     n.id = id
+    n.tenant_id = session::tenant_id
     n.body = body
   }
 }
@@ -141,7 +142,7 @@ public sealed class TestDatabases : IAsyncDisposable
 
     private const string ApplicationPassword = "test_application";
 
-    // Of each database, so that many of them stay under the 'max_connections' of the server.
+    // Of each pool, one for each connection string and data source, so that many stay under 'max_connections'.
     private const int PoolSize = 5;
 
     // Roles belong to the server: another run may create this one at the same moment.
@@ -170,6 +171,7 @@ public sealed class TestDatabases : IAsyncDisposable
     private readonly NpgsqlConnection _run;
     private readonly NpgsqlDataSource _server;
     private readonly string _serverConnectionString;
+    private readonly long _key;
     private readonly string _prefix;
     private int _copies;
 
@@ -178,6 +180,7 @@ public sealed class TestDatabases : IAsyncDisposable
         _run = run;
         _server = NpgsqlDataSource.Create(server.ConnectionString);
         _serverConnectionString = server.ConnectionString;
+        _key = key;
         _prefix = PrefixOf(key);
     }
 
@@ -196,33 +199,34 @@ public sealed class TestDatabases : IAsyncDisposable
         var server = new NpgsqlConnectionStringBuilder(serverConnectionString)
         {
             Database = "postgres",
+            MaxPoolSize = PoolSize,
+            Timeout = 60,
         };
 
-        // Not of a pool: it holds the lock of this run, which the server frees when the process dies.
-        var run = new NpgsqlConnection(
-            new NpgsqlConnectionStringBuilder(server.ConnectionString)
-            {
-                Pooling = false,
-            }.ConnectionString
+        // Not of a pool: it holds the lock of this run, which the server frees when the process dies. It is kept alive,
+        // so that nothing ends it for being idle while the tests run.
+        var run = new NpgsqlConnectionStringBuilder(server.ConnectionString)
+        {
+            Pooling = false,
+            KeepAlive = 10,
+        };
+
+        var databases = new TestDatabases(
+            new NpgsqlConnection(run.ConnectionString),
+            server,
+            Random.Shared.NextInt64()
         );
-
-        await run.OpenAsync();
-
-        var key = Random.Shared.NextInt64();
-        await LockAsync(run, "pg_advisory_lock", key);
-
-        server.MaxPoolSize = PoolSize;
-        server.Timeout = 60;
-        var databases = new TestDatabases(run, server, key);
 
         try
         {
+            await databases.HoldLockAsync();
             await databases.DropLeftBehindAsync();
             await databases.CreateTemplateAsync(createSchema);
         }
         catch
         {
-            await databases.DisposeAsync();
+            // Only the connections: the next run drops what is left, and the failure stays the one that is thrown.
+            await databases.CloseAsync();
             throw;
         }
 
@@ -234,6 +238,7 @@ public sealed class TestDatabases : IAsyncDisposable
     {
         var name =
             _prefix + Interlocked.Increment(ref _copies).ToString(CultureInfo.InvariantCulture);
+
         await ExecuteAsync($"CREATE DATABASE {name} TEMPLATE {Template}");
 
         var owner = new NpgsqlConnectionStringBuilder(_serverConnectionString) { Database = name };
@@ -249,13 +254,30 @@ public sealed class TestDatabases : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await DropAsync(_prefix);
-        await _server.DisposeAsync();
-        await _run.DisposeAsync();
+        try
+        {
+            await DropAsync(_prefix);
+        }
+        finally
+        {
+            await CloseAsync();
+        }
     }
 
     internal Task DropDatabaseAsync(string name) =>
         ExecuteAsync($"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+
+    private async Task CloseAsync()
+    {
+        await _server.DisposeAsync();
+        await _run.DisposeAsync();
+    }
+
+    private async Task HoldLockAsync()
+    {
+        await _run.OpenAsync();
+        await CallLockAsync("pg_advisory_lock", _key);
+    }
 
     private async Task CreateTemplateAsync(Func<string, Task> createSchema)
     {
@@ -278,6 +300,7 @@ public sealed class TestDatabases : IAsyncDisposable
 
         // PostgreSQL copies no database that somebody is connected to, and a pool keeps connections.
         await ExecuteAsync($"ALTER DATABASE {Template} WITH ALLOW_CONNECTIONS false");
+
         await ExecuteAsync(
             $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{Template}'"
         );
@@ -326,10 +349,10 @@ public sealed class TestDatabases : IAsyncDisposable
         foreach (var key in keys)
         {
             // A lock is taken again by the connection that holds it, so this run is left out.
-            if (PrefixOf(key) != _prefix && await LockAsync(_run, "pg_try_advisory_lock", key))
+            if (key != _key && await CallLockAsync("pg_try_advisory_lock", key) is true)
             {
                 await DropAsync(PrefixOf(key));
-                await LockAsync(_run, "pg_advisory_unlock", key);
+                await CallLockAsync("pg_advisory_unlock", key);
             }
         }
     }
@@ -364,17 +387,16 @@ public sealed class TestDatabases : IAsyncDisposable
         await command.ExecuteNonQueryAsync();
     }
 
-    private static string PrefixOf(long key) =>
-        string.Create(CultureInfo.InvariantCulture, $"testdb_{key:x16}_");
-
-    // True where the function answers nothing.
-    private static async Task<bool> LockAsync(NpgsqlConnection run, string function, long key)
+    private async Task<object?> CallLockAsync(string function, long key)
     {
-        await using var command = new NpgsqlCommand($"SELECT {function}($1)", run);
+        await using var command = new NpgsqlCommand($"SELECT {function}($1)", _run);
         command.Parameters.Add(new NpgsqlParameter<long> { TypedValue = key });
 
-        return await command.ExecuteScalarAsync() is not false;
+        return await command.ExecuteScalarAsync();
     }
+
+    private static string PrefixOf(long key) =>
+        string.Create(CultureInfo.InvariantCulture, $"testdb_{key:x16}_");
 }
 
 /// <summary>The database of one test.</summary>
@@ -415,13 +437,15 @@ What it does, and why:
   databases and their own template.
 - **A run that was killed** leaves its databases. Each run holds an advisory lock of its number while it lives, which the
   server frees when the process dies; the next run drops the databases of each number whose lock is free.
-- **Connections**: each database has a pool of its own, here of at most 5, against `max_connections` of the server. With
-  200, that is some 38 databases with full pools at once. If you see `too many clients already`, limit the tests that run at
+- **Connections**: Npgsql has a pool for each connection string and each data source, here of at most 5, against
+  `max_connections` of the server. A test that reaches its database through one factory holds at most 5; one that uses the
+  `OwnerConnectionString` too, or a second factory, 5 more for each. With 200 there is room for some 38 full pools. If you see `too many clients already`, limit the tests that run at
   once (`--maximum-parallel-tests` for TUnit).
 - **Roles belong to the server**, not to a database, so the role is created once and two runs may try at once. A policy
   with `to:` names a role that has to exist: create yours in `createSchema`, in the same way.
 - **The grants** are those of an application that reads and writes every table. Where production grants less, put your
-  `GRANT`s in the place of them.
+  `GRANT`s in the place of them. The history of migrations, in the schema `goodb`, is left out: with another
+  `--history-schema`, change the name there.
 
 ### The Tests
 
@@ -447,7 +471,7 @@ public static class Databases
     [After(Assembly)]
     public static async Task StopAsync()
     {
-        if (Run.IsValueCreated)
+        if (Run.IsValueCreated && Run.Value.IsCompletedSuccessfully)
         {
             await (await Run.Value).DisposeAsync();
         }
@@ -594,7 +618,7 @@ A schema without policies and `session::` needs neither the `set_config` nor the
 - **time matters**: `std::now()` is the time at which the transaction began, the same for the whole test;
 - **keys matter**: a `@generated` key that was rolled back is not given again.
 
-With session values, each statement also costs one round trip more
+With session values, each statement that depends on them also costs one round trip more
 ([why](multi-tenancy.md#over-a-connection-that-sets-the-values-itself)).
 
 ## CI

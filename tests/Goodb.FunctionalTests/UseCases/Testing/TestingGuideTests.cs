@@ -2,7 +2,10 @@ using System.Runtime.CompilerServices;
 
 namespace Goodb.FunctionalTests.UseCases.Testing;
 
-/// <summary>A reader copies these from the guide: what it shows is what the tests here run.</summary>
+/// <summary>
+/// A reader copies these from the guide: what it shows is what the tests here run. The other examples of the guide are
+/// not compared: they are checked by hand, in a project of their own.
+/// </summary>
 public class TestingGuideTests
 {
     [Test]

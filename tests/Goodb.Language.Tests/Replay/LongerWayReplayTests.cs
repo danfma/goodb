@@ -125,6 +125,11 @@ public sealed class LongerWayReplayTests
               remove @check(name: "booking_interval");
               add @check(start_at <= end_at, name: "booking_interval_check");
             }
+
+            create module notebook;
+            create session tenant_id: Uuid;
+            create @postgres::policy(tenant_id == session::tenant_id)
+            entity notebook.Note { id: Uuid @primary; tenant_id: Uuid; body: String; }
             """
         );
 

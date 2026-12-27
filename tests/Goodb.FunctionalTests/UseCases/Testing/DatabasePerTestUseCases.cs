@@ -1,6 +1,7 @@
 using Goodb.FunctionalTests.Domain.Notebook;
 using Goodb.FunctionalTests.Infra;
 using Goodb.Provider.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
 
 namespace Goodb.FunctionalTests.UseCases.Testing;
@@ -11,8 +12,8 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task Two_databases_in_use_at_once_do_not_see_each_other()
     {
-        await using var first = await TestServer.CreateDatabaseAsync();
-        await using var second = await TestServer.CreateDatabaseAsync();
+        await using var first = await Databases.CreateAsync();
+        await using var second = await Databases.CreateAsync();
         var tenant = Guid.NewGuid();
 
         await Task.WhenAll(
@@ -27,7 +28,7 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task A_policy_holds_with_the_role_of_the_application()
     {
-        await using var database = await TestServer.CreateDatabaseAsync();
+        await using var database = await Databases.CreateAsync();
         var school = Guid.NewGuid();
         var other = Guid.NewGuid();
 
@@ -41,12 +42,13 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task A_superuser_passes_over_the_policy_and_Goodb_refuses_it()
     {
-        await using var database = await TestServer.CreateDatabaseAsync();
+        await using var database = await Databases.CreateAsync();
         await AddNoteAsync(database.ConnectionString, Guid.NewGuid(), "ours");
         await AddNoteAsync(database.ConnectionString, Guid.NewGuid(), "theirs");
 
         // SQL that is not Goodb's reads every tenant, without a word.
         await Assert.That(await CountAsync(database.OwnerConnectionString)).IsEqualTo(2);
+
         await Assert
             .That(async () => await NotesAsync(database.OwnerConnectionString, Guid.NewGuid()))
             .Throws<InvalidOperationException>()
@@ -56,7 +58,7 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task The_owner_of_a_table_passes_over_the_policy_and_Goodb_refuses_it()
     {
-        await using var database = await TestServer.CreateDatabaseAsync();
+        await using var database = await Databases.CreateAsync();
         await AddNoteAsync(database.ConnectionString, Guid.NewGuid(), "ours");
         await AddNoteAsync(database.ConnectionString, Guid.NewGuid(), "theirs");
 
@@ -66,6 +68,7 @@ public class DatabasePerTestUseCases
         );
 
         await Assert.That(await CountAsync(database.ConnectionString)).IsEqualTo(2);
+
         await Assert
             .That(async () => await NotesAsync(database.ConnectionString, Guid.NewGuid()))
             .Throws<InvalidOperationException>()
@@ -75,7 +78,7 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task A_database_is_gone_when_it_is_disposed()
     {
-        var database = await TestServer.CreateDatabaseAsync();
+        var database = await Databases.CreateAsync();
         var name = new NpgsqlConnectionStringBuilder(database.ConnectionString).Database!;
 
         // A session that is open, and a connection that a pool keeps, do not hold the database.
@@ -91,7 +94,7 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task The_databases_of_a_run_that_was_killed_are_dropped_by_the_next()
     {
-        var server = await TestServer.ConnectionStringAsync();
+        var server = await PostgresServer.ConnectionStringAsync();
         var killed = await TestDatabases.StartAsync(server, CreateSchemaAsync);
         var left = await killed.CreateAsync();
         var name = new NpgsqlConnectionStringBuilder(left.ConnectionString).Database!;
@@ -105,14 +108,18 @@ public class DatabasePerTestUseCases
         GC.KeepAlive(killed);
         await using var next = await TestDatabases.StartAsync(server, CreateSchemaAsync);
 
-        await Assert.That(await ExistsAsync(name)).IsFalse();
+        // Another test that starts at the same moment may be the one that drops it.
+        await Assert
+            .That(async () => await ExistsAsync(name))
+            .Eventually(x => x.IsFalse(), TimeSpan.FromSeconds(30));
+
         await Assert.That(await CountAsync(kept.OwnerConnectionString)).IsEqualTo(0);
     }
 
     [Test]
     public async Task A_template_that_a_pool_still_holds_is_copied()
     {
-        var server = await TestServer.ConnectionStringAsync();
+        var server = await PostgresServer.ConnectionStringAsync();
         await using var open = new NpgsqlConnection();
 
         await using var databases = await TestDatabases.StartAsync(
@@ -133,7 +140,7 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task A_transaction_that_is_rolled_back_leaves_nothing()
     {
-        await using var database = await TestServer.CreateDatabaseAsync();
+        await using var database = await Databases.CreateAsync();
         var tenant = Guid.NewGuid();
 
         await using (var connection = new NpgsqlConnection(database.ConnectionString))
@@ -146,6 +153,7 @@ public class DatabasePerTestUseCases
                 connection,
                 transaction
             );
+
             setting.Parameters.Add(new NpgsqlParameter<string> { TypedValue = tenant.ToString() });
             await setting.ExecuteNonQueryAsync();
 
@@ -154,9 +162,11 @@ public class DatabasePerTestUseCases
                 transaction,
                 new NotebookSessionValues { TenantId = tenant }
             );
+
             await session.AddNote(Guid.NewGuid(), "not kept");
 
             await Assert.That(await session.Notes().CountAsync()).IsEqualTo(1);
+
             await Assert
                 .That(async () => await session.BeginTransactionAsync())
                 .Throws<InvalidOperationException>();
@@ -171,6 +181,7 @@ public class DatabasePerTestUseCases
     private static async Task AddNoteAsync(string connectionString, Guid tenant, string body)
     {
         await using var sessions = GoodbPostgres.CreateSessionFactory(connectionString);
+
         await using var session = await sessions.OpenSessionAsync(
             new NotebookSessionValues { TenantId = tenant }
         );
@@ -181,6 +192,7 @@ public class DatabasePerTestUseCases
     private static async Task<string> NotesAsync(string connectionString, Guid tenant)
     {
         await using var sessions = GoodbPostgres.CreateSessionFactory(connectionString);
+
         await using var session = await sessions.OpenSessionAsync(
             new NotebookSessionValues { TenantId = tenant }
         );
@@ -209,11 +221,13 @@ public class DatabasePerTestUseCases
     private static async Task<bool> ExistsAsync(string database)
     {
         await using var dataSource = NpgsqlDataSource.Create(
-            await TestServer.ConnectionStringAsync()
+            await PostgresServer.ConnectionStringAsync()
         );
+
         await using var command = dataSource.CreateCommand(
             "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)"
         );
+
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = database });
 
         return (bool)(await command.ExecuteScalarAsync())!;
@@ -225,14 +239,16 @@ public class DatabasePerTestUseCases
         var key = Convert.ToInt64(database.Split('_')[1], 16);
 
         await using var dataSource = NpgsqlDataSource.Create(
-            await TestServer.ConnectionStringAsync()
+            await PostgresServer.ConnectionStringAsync()
         );
+
         await using var command = dataSource.CreateCommand(
             """
             SELECT pg_terminate_backend(pid, 5000) FROM pg_locks
              WHERE locktype = 'advisory' AND ((classid::bigint << 32) | objid::bigint) = $1
             """
         );
+
         command.Parameters.Add(new NpgsqlParameter<long> { TypedValue = key });
 
         var terminated = await command.ExecuteScalarAsync();

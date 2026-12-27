@@ -7,8 +7,8 @@ namespace Goodb.FunctionalTests.Infra;
 
 /// <summary>
 /// One PostgreSQL database, shared across the whole assembly, for the functional-test suite. The first caller
-/// creates it in the <see cref="PostgresServer"/>, applies <em>both</em> GoodbQL modules' schemas (<c>todo</c> +
-/// <c>scheduling</c> — each its own DB schema) via <see cref="GoodbPostgres.EnsureCreatedAsync"/>, and exposes the
+/// creates it in the <see cref="PostgresServer"/>, applies the schemas of the GoodbQL modules (<c>todo</c>,
+/// <c>scheduling</c> and <c>notebook</c> — each its own DB schema) via <see cref="GoodbPostgres.EnsureCreatedAsync"/>, and exposes the
 /// generated <see cref="ISessionFactory"/>. Subsequent callers reuse it. PostgreSQL-only (Docker required).
 ///
 /// The server is disposed once the assembly has run, so no container is left where the Testcontainers resource
@@ -56,8 +56,14 @@ public static class PostgresFixture
         }
 
         // Before the server that they are in goes.
-        await TestServer.StopAsync();
-        await PostgresServer.StopAsync();
+        try
+        {
+            await Databases.StopAsync();
+        }
+        finally
+        {
+            await PostgresServer.StopAsync();
+        }
     }
 
     /// <summary>Opens a session against the shared database.</summary>

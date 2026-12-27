@@ -35,7 +35,7 @@ public static class PostgresServer
     }
 
     /// <summary>The connection string of the default database of the server.</summary>
-    internal static async Task<string> ConnectionStringAsync()
+    public static async Task<string> ConnectionStringAsync()
     {
         var server = await Container.Value;
 
