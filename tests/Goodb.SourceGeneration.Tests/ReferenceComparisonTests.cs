@@ -65,14 +65,17 @@ public sealed class ReferenceComparisonTests
 
     // The row holds the column of a part of its composite reference, as when the key of the part is named.
     [Test]
-    public async Task A_part_of_a_composite_reference_is_read_without_a_join()
+    [Arguments("query q(user: Long) { from t in Ticket where #seat == user select t }")]
+    [Arguments("mutation m(user: Long) { delete Ticket t where #seat == user }")]
+    [Arguments(
+        "mutation m(user: Long, id: Long) { update Ticket t where #seat == user set { t.id = id } }"
+    )]
+    public async Task A_part_of_a_composite_reference_is_read_without_a_join(string unit)
     {
-        var whole = Source(
-            "query q(user: Long) { from t in Ticket where t.seat.user == user select t }"
-        );
+        var whole = Source(unit.Replace("#seat", "t.seat.user", System.StringComparison.Ordinal));
 
         var named = Source(
-            "query q(user: Long) { from t in Ticket where t.seat.user.id == user select t }"
+            unit.Replace("#seat", "t.seat.user.id", System.StringComparison.Ordinal)
         );
 
         await Assert.That(whole).IsEqualTo(named);

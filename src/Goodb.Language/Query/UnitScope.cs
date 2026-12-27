@@ -1221,10 +1221,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .Any(x =>
                 x.Segments.Count > 2
                 && unit.Root.Model.References.Any(r => r.Name == x.Segments[1].Text)
-                // The columns of a composite reference are read from the row itself.
+                // The columns of a composite reference are read from the row itself, and so is the foreign key that a
+                // part of it is compared by (045); written anywhere else, such a part is refused.
                 && !(
                     Row(x.Segments[0].Text) is { IsRoot: true } row
-                    && ColumnsAlong(row, x.Segments) is { Hops.Count: 0 }
+                    && ColumnsAlong(row, x.Segments, takesKeyOfOne: true) is { Hops.Count: 0 }
                 )
             );
 

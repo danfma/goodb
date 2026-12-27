@@ -27,7 +27,12 @@ public readonly record struct ReceiptId
 
     public long Value { get; }
 
-    public static ReceiptId From(long value) => new(value);
+    public static ReceiptId From(long value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+
+        return new ReceiptId(value);
+    }
 }
 
 public sealed class ReceiptIdConverter : IDatabaseConverter<ReceiptId, long>

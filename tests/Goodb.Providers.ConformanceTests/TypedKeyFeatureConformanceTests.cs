@@ -119,6 +119,7 @@ public sealed class TypedKeyFeatureConformanceTests
         await session.AddBareEntry(Ada);
 
         var one = await session.EntriesPrinted([1, 2]).ToListAsync();
+
         var both = await session
             .EntriesPrintedIn([
                 [1, 2],

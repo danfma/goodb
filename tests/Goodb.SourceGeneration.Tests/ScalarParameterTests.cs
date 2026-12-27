@@ -99,4 +99,26 @@ public sealed class ScalarParameterTests
 
         await Assert.That(diagnostics.Select(x => x.Id).SequenceEqual(["ORM001"])).IsTrue();
     }
+
+    // What is refused is told where it is declared, and the unit that uses it is given up, not read as one of the base.
+    [Test]
+    public async Task Scalar_whose_csharp_type_is_refused_is_no_parameter_of_its_base()
+    {
+        var driver = GeneratorTestHarness.CreateDriver([
+            new TestAdditionalText(
+                "schema/app0.goql",
+                "module app;\nscalar Key extending Int @csharp(\"Domain.class\");"
+            ),
+            new TestAdditionalText(
+                "schema/app1.goql",
+                "module app;\nentity A { id: Int @primary; }\nquery picked(key: Key) { from a in A where a.id == key select a }"
+            ),
+        ]);
+
+        var result = driver.RunGenerators(CSharpCompilation.Create("Tests")).GetRunResult();
+        var written = string.Join('\n', result.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id).SequenceEqual(["ORM395"])).IsTrue();
+        await Assert.That(written).DoesNotContain("Picked(");
+    }
 }
