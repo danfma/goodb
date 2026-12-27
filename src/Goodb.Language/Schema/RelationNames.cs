@@ -11,8 +11,8 @@ namespace Goodb.SourceGeneration.Schema;
 /// The names that the tables of a database take, and ORM032 for two things that would have one of them: every
 /// constraint counts in the names of its table, and tables, unique constraints and primary keys also share the names
 /// of their schema. A database refuses the second one, or <c>IF NOT EXISTS</c> leaves it out without a word. Names are
-/// compared as PostgreSQL keeps them and without regard to the case of letters, as SQLite does; schemas, which SQLite
-/// has none of, are compared exactly. What is added under one owner can be taken out again.
+/// compared as PostgreSQL keeps them and without regard to the case of letters, as SQLite does; schemas are
+/// compared exactly. SQLite has none: an index there shares one set of names with every table and index of the database. What is added under one owner can be taken out again.
 /// </summary>
 internal sealed class RelationNames
 {
@@ -395,6 +395,18 @@ internal sealed class RelationNames
                 Owner != other.Owner
                 && Entity is not null
                 && other.Entity is not null
+                && IsOfTheTableOf(other)
+            );
+
+        // The name of a table alone does not say it: SQLite keeps those of two schemas apart by a prefix.
+        private bool IsOfTheTableOf(Relation other) =>
+            SqliteNameComparer.Instance.Equals(
+                SqliteRenderer.TableName(Table),
+                SqliteRenderer.TableName(other.Table)
+            )
+            || (
+                ConstraintNames.AsStored(Table.Schema!)
+                    == ConstraintNames.AsStored(other.Table.Schema!)
                 && SqliteNameComparer.Instance.Equals(
                     ConstraintNames.AsStored(Table.Name),
                     ConstraintNames.AsStored(other.Table.Name)

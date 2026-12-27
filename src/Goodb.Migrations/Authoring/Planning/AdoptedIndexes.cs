@@ -58,6 +58,7 @@ internal static class AdoptedIndexes
         var stated = pair
             .Target.Indexes.Where(x => pair.Source.Indexes.Any(x.IsSameAs))
             .ToHashSet();
+
         var renamed = pair.Source.Indexes.Where(x => !pair.Target.Indexes.Any(x.IsSameAs));
 
         foreach (var index in renamed)

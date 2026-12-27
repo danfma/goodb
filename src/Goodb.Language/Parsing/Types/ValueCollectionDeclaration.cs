@@ -272,13 +272,13 @@ internal sealed class ValueCollectionDeclaration(
     }
 
     /// <summary>
-    /// Reads the options and the annotations after the type of the member and gives its property, or null after
+    /// Reads the options and the annotations after the type of the member and gives what it declares, or null after
     /// reporting why it is none. What ends the member is for the caller to read.
     /// </summary>
     /// <param name="member">The member, whose type is the last that was read.</param>
     /// <param name="inFront">The annotations in front of its name, where they stood before (038).</param>
     /// <param name="entity">The entity that declares it.</param>
-    public PropertyModel? Declare(
+    public ValueMember? Declare(
         CollectionMember member,
         IReadOnlyList<Annotation> inFront,
         string entity
@@ -333,7 +333,7 @@ internal sealed class ValueCollectionDeclaration(
 
         var columnType = new ValueCollectionType(collection.Kind, element, key);
 
-        return new PropertyModel(
+        var property = new PropertyModel(
             name,
             columnType.Name,
             columnType.ClrType,
@@ -347,6 +347,8 @@ internal sealed class ValueCollectionDeclaration(
             Alias = member.WholeAlias,
             Place = CollectionStorage.Column,
         };
+
+        return new ValueMember(property) { Indexes = declared.Indexes };
     }
 
     /// <summary>

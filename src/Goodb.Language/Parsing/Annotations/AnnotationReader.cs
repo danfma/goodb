@@ -464,7 +464,7 @@ internal static class AnnotationReader
 
         var placed = argument with { Location = location };
 
-        return forms.TakesDirection && tokens.Current.Kind == TokenKind.Identifier
+        return forms.TakesDirection && name is null && tokens.Current.Kind == TokenKind.Identifier
             ? ReadDirection(tokens, forms, placed)
             : placed;
     }

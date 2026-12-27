@@ -133,7 +133,8 @@ A name that is not given is made as those of the constraints are: `{table}_{colu
 `{table}_{columns}_key` for a partial unique one, cut at 63 bytes with a hash of the whole where it does not fit. It
 never depends on the order of the declarations. Two declarations that say the same are one index. Two that write the
 same `name:` are two, and `ORM032`, as two constraints of one name are. Two that say something else and would have one
-name are `ORM032`, and one of them needs `name:`.
+name are `ORM032`, and one of them needs `name:`. SQLite has one set of names for the indexes of every module, so a `name:`
+that two modules write is `ORM032` too, also where the project is of PostgreSQL alone.
 
 An index shares the names of its schema with tables, keys and `unique` constraints in PostgreSQL. SQLite has one set of
 names for the whole file, so there the derived name of an index of a table that is not named by `@table` carries the
@@ -173,7 +174,7 @@ alter entity Ticket {
   keeps its indexes, whose names stay taken.
 - A table that moves to another database schema has its indexes dropped and created.
 - `create` says a name that an index of a kept table still has, as it says that of a constraint, and tells beside a `rename`
-  that it suggests which named indexes and checks the rename takes along.
+  that it suggests which named indexes and checks the rename takes along, and which say something else and are removed.
 - A database that took the migrations in another order is refused (`ORM242`) when it would be left with other indexes.
 - A rebuild of a SQLite table keeps the indexes: those of the migrations that stay are made again, and so are those
   that a person made.

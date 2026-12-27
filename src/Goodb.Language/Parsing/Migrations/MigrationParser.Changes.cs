@@ -250,10 +250,10 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        var property = _values.Declare(member, annotations, entity);
+        var declared = _values.Declare(member, annotations, entity);
         ExpectEnd();
 
-        return property is null ? null : new MigrationMember(new ValueMember(property), null);
+        return declared is null ? null : new MigrationMember(declared, null);
     }
 
     // struct := 'struct' '{' member* '}', written where the element of a collection stands (048)
@@ -292,6 +292,8 @@ internal sealed partial class MigrationParser
 
         foreach (var field in fields)
         {
+            members.Indexes.AddRange(field.Parsed.Indexes);
+
             switch (field.Parsed)
             {
                 case ValueMember value:
@@ -536,7 +538,12 @@ internal sealed partial class MigrationParser
 
         return annotation.Name switch
         {
-            "unique" when members.Count > 0 => new RemoveUnique(members, name, location),
+            // One with a condition is an index (063), which its name removes.
+            "unique" when members.Count > 0 && !annotation.IsConditional => new RemoveUnique(
+                members,
+                name,
+                location
+            ),
             "primary" when members.Count > 0 && name is null => new RemovePrimary(
                 members,
                 location

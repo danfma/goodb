@@ -173,6 +173,24 @@ internal sealed record ComparedConstraint(
         Role == other.Role && Members.Equals(other.Members) && Condition == other.Condition;
 
     public bool IsSameAs(ComparedConstraint other) => SaysTheSameAs(other) && Name == other.Name;
+
+    /// <summary>It once the member has another name. Its text is not read, so a name in a literal changes too.</summary>
+    public ComparedConstraint Renaming(string member, string renamed)
+    {
+        var members = Members.Select(x => x == member ? renamed : x);
+
+        // The members of a check are in the order of their names.
+        if (Role is ConstraintRole.Check or ConstraintRole.Regex)
+        {
+            members = members.Order(StringComparer.Ordinal);
+        }
+
+        return this with
+        {
+            Members = new EquatableArray<string>([.. members]),
+            Condition = MemberWords.Renaming(Condition, member, renamed),
+        };
+    }
 }
 
 /// <summary>An index by what it says and by the name that the database has for it (063).</summary>
@@ -188,6 +206,13 @@ internal sealed record ComparedIndex(
 )
 {
     public bool IsSameAs(ComparedIndex other) => Says == other.Says && Name == other.Name;
+
+    /// <summary>It once the member has another name. Its text is not read, so a name in a literal changes too.</summary>
+    public ComparedIndex Renaming(string member, string renamed) =>
+        this with
+        {
+            Says = MemberWords.Renaming(Says, member, renamed),
+        };
 
     /// <summary>Whether two rows that the condition takes cannot have one value of that member.</summary>
     public bool IsUniqueOver(string member) =>

@@ -31,6 +31,8 @@ public sealed class IndexDiagnosticsTests
     [Arguments("@index(b, name: \"n\") @index(s, name: \"n\")", "ORM032", "n")]
     [Arguments("@index(b, name: \"n\") @index(b, name: \"N\")", "ORM032", "N")]
     [Arguments("@unique(b, where: s > 0)", "ORM058", "String")]
+    [Arguments("@index(b, name: \"n\" desc)", "ORM001", "desc")]
+    [Arguments("@postgres::index(b, using: \"hash\" desc)", "ORM001", "desc")]
     [Arguments("@unique(b, using: \"gin\")", "ORM510", "PostgreSQL alone")]
     [Arguments("@unique(b, include: (s))", "ORM510", "PostgreSQL alone")]
     public async Task An_index_that_no_database_could_create_is_refused(
@@ -208,6 +210,33 @@ public sealed class IndexDiagnosticsTests
         var diagnostics = Diagnostics("", declarations);
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    // SQLite keeps the two tables apart by a prefix, and has one set of names for their indexes: the second index would
+    // be left out by 'if not exists' without a word.
+    [Test]
+    [Arguments("@index(b, name: \"live\")", "ORM032")]
+    [Arguments("@unique(b, where: b > 0, name: \"live\")", "ORM032")]
+    [Arguments("@postgres::index(b, name: \"live\")", "")]
+    [Arguments("@index(b)", "")]
+    public async Task Entities_of_one_name_in_two_modules_have_no_index_of_one_name(
+        string annotation,
+        string expected
+    )
+    {
+        TestAdditionalText Of(string module) =>
+            new(
+                $"schema/{module}.goql",
+                $"module {module}; {annotation} entity Ticket {{ id: Int @primary; b: Int; }}"
+            );
+
+        var diagnostics = GeneratorTestHarness
+            .CreateDriver(Of("first"), Of("second"))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .Diagnostics;
+
+        await Assert.That(string.Join(' ', diagnostics.Select(x => x.Id))).IsEqualTo(expected);
     }
 
     private static ImmutableArray<Diagnostic> Diagnostics(string annotations, string units) =>

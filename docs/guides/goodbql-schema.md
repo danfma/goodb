@@ -287,7 +287,7 @@ database without changing the C# or the meaning of the model, so `@primary`, `@g
 `@unique` never may. Four annotations take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
 `@sqlite::check`, [`@postgres::index`](#what-only-postgresql-has), which creates nothing on SQLite,
 [`@postgres::column_type`](#column-types) and [`@postgres::policy`](multi-tenancy.md); SQLite refuses
-the last two (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sql
+the last two (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
 database ([migrations](migrations.md#sql-blocks)).
 
 ### Texts In An Annotation
@@ -1007,7 +1007,7 @@ any [expression](queries-and-mutations.md#predicates) does.
 | `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
 | `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
-| `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite names no constraint in a schema, so it asks for nothing more |
+| `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one |
 | `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |

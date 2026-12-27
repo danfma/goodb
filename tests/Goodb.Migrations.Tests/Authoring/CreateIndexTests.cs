@@ -109,6 +109,61 @@ public class CreateIndexTests
             .Contains("// Leave out the `add` of \"ix\" too, which the rename takes along.");
     }
 
+    // The rename takes the old definition, and the new one would be asked for only by the next 'create'.
+    [Test]
+    [Arguments(
+        "@index(old, name: \"ix\")",
+        "@index(fresh desc, name: \"ix\")",
+        "remove @index(name: \"ix\");"
+    )]
+    [Arguments(
+        "@index(id, where: old > 0, name: \"ix\")",
+        "@index(id, where: fresh > 1, name: \"ix\")",
+        "remove @index(name: \"ix\");"
+    )]
+    [Arguments(
+        "@check(old > 0, name: \"ix\")",
+        "@check(fresh > 1, name: \"ix\")",
+        "remove constraint \"ix\";"
+    )]
+    public async Task A_suggested_rename_removes_what_says_something_else(
+        string before,
+        string after,
+        string removal
+    )
+    {
+        var created =
+            $"create module m; create {before} entity Item {{ id: Int @primary; old: Int; }}";
+        var schema = $"module m; {after} entity Item {{ id: Int @primary; fresh: Int; }}";
+
+        var text = Created([created], schema);
+
+        await Assert.That(text).Contains($"// {removal}");
+        await Assert.That(text).DoesNotContain("which the rename takes along");
+
+        // Written as it is suggested, it leaves nothing for the next one.
+        var suggested =
+            $"module m; alter entity Item {{ rename old to fresh; {removal} add {after}; }}";
+        await Assert.That(Created([created, suggested], schema)).IsEmpty();
+    }
+
+    // A collection of values is one column (037), and its annotations are read apart from those of other members.
+    [Test]
+    public async Task An_index_after_a_collection_of_values_is_added_and_replayed()
+    {
+        const string Without = "entity Item { id: Int @primary; tags: Set<String>; }";
+
+        const string With =
+            "entity Item { id: Int @primary; tags: Set<String> @postgres::index(using: \"gin\"); }";
+
+        var added = Created([$"create module m; create {Without}"], $"module m; {With}");
+        await Assert.That(added).Contains("add @postgres::index(tags, using: \"gin\");");
+
+        await Assert
+            .That(Created([$"create module m; create {With}"], $"module m; {With}"))
+            .IsEmpty();
+    }
+
     [Test]
     public async Task An_adopted_entity_adds_the_second_of_two_indexes_that_say_the_same()
     {

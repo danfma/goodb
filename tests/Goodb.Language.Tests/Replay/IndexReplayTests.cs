@@ -53,4 +53,36 @@ public sealed class IndexReplayTests
             .That(string.Join(' ', replay.Diagnostics.Select(x => x.Descriptor.Id)))
             .IsEqualTo(expected);
     }
+
+    // Read without its condition, it would take away the constraint and leave the index.
+    [Test]
+    [Arguments("where: b > 0")]
+    [Arguments("where: \"b > 0\", language: \"sql\", name: \"u\"")]
+    public async Task An_index_is_not_removed_as_a_constraint_over_its_members(string condition)
+    {
+        var file = MigrationParser.Parse(
+            "migrations/0001_m.goml",
+            Created
+                + "alter entity E { add @unique(a); } "
+                + $"alter entity E {{ remove @unique(a, {condition}); }}"
+        );
+
+        var said = file.Diagnostics.Single();
+
+        await Assert.That(said.Message).Contains("@index(name:");
+    }
+
+    [Test]
+    public async Task A_member_of_a_struct_takes_no_index_in_a_migration()
+    {
+        var file = MigrationParser.Parse(
+            "migrations/0001_m.goml",
+            "create module app; create entity E { id: Int @primary; "
+                + "lines: List<struct { a: Int @index; b: Int; }>(table: \"lines\"); }"
+        );
+
+        var ids = file.Diagnostics.Select(x => x.Descriptor.Id);
+
+        await Assert.That(ids).IsEquivalentTo(["ORM413"]);
+    }
 }

@@ -1345,17 +1345,18 @@ internal sealed class SchemaParser
         EntityMembers members
     )
     {
-        var property = _values.Declare(member, annotations, entity);
+        var declared = _values.Declare(member, annotations, entity);
         _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
 
-        if (property is null)
+        if (declared is null)
         {
             _brokenTypes.RecordRefusedCollection();
 
             return;
         }
 
-        members.Properties.Add(property);
+        members.Properties.Add(declared.Property);
+        members.Indexes.AddRange(declared.Indexes);
     }
 
     private void EndReadValues(
