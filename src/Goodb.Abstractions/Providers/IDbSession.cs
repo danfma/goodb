@@ -30,7 +30,8 @@ public interface IDbSession : IAsyncDisposable
 
     /// <summary>
     /// Whether the database holds the policy of a table (041). One that does not is refused the tables whose policy has to
-    /// hold everywhere.
+    /// hold everywhere. One that does is also sent statements whose tables are left to the role of the connection, and has
+    /// to refuse them there for any other role: see <see cref="PreparedStatement.TablesLeftToRole"/> (065).
     /// </summary>
     bool HoldsPolicies { get; }
 

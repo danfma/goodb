@@ -167,20 +167,9 @@ internal sealed class PostgreSqlSession(
                 return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await using var batch = CreateBatch(statement, gate, out var own);
+            await using var batch = CreateBatch(statement, gate);
 
-            try
-            {
-                await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (PostgresException x) when (gate?.RefusalOf(x) is { } refusal)
-            {
-                await gate.UndoAsync(connection, Transaction).ConfigureAwait(false);
-                throw refusal;
-            }
-
-            // The rows of the statement alone: what stands before it reads rows of its own.
-            return (int)own.RecordsAffected;
+            return await batch.ExecuteAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
@@ -211,17 +200,15 @@ internal sealed class PostgreSqlSession(
 
             // One of the two: a batch when settings or the question of the role have to go with the statement.
             await using var command = isAlone ? CreateCommand(statement) : null;
-            await using var batch = isAlone ? null : CreateBatch(statement, gate, out _);
+            await using var batch = isAlone ? null : CreateBatch(statement, gate);
 
-            var reader = await OpenReaderAsync(command, batch, gate, cancellationToken)
+            var reader = await OpenReaderAsync(command, batch, cancellationToken)
                 .ConfigureAwait(false);
 
             var reading = _reading.Start(reader);
 
             try
             {
-                await SkipToRowsAsync(reader, gate, cancellationToken).ConfigureAwait(false);
-
                 var fieldReader = new PostgreSqlFieldReader(reader);
 
                 while (
@@ -449,125 +436,32 @@ internal sealed class PostgreSqlSession(
         }
     }
 
-    // The settings and the statement go in one round trip, and in one transaction: the explicit one, or that which the
-    // batch is by itself, which lasts until its rows have been read. So the values end with it, on a pooled connection
-    // too, and no state is left that a cancelled or failed call could get wrong. The question of the role goes the same
-    // way (065).
-    private NpgsqlBatch CreateBatch(
-        PreparedStatement statement,
-        RoleGate? gate,
-        out NpgsqlBatchCommand own
-    )
+    private StatementBatch CreateBatch(PreparedStatement statement, RoleGate? gate)
     {
-        var batch = connection.CreateBatch();
-        batch.Transaction = Transaction;
-        gate?.AddBefore(batch);
-
-        if (settings.Count > 0)
-        {
-            var values = new NpgsqlBatchCommand(SettingsSql());
-
-            foreach (var setting in settings)
-            {
-                values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Name });
-                values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Value });
-            }
-
-            batch.BatchCommands.Add(values);
-        }
-
-        gate?.AddQuestion(batch);
-
-        own = new NpgsqlBatchCommand(statement.Sql);
-        statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(own.Parameters));
-
-        batch.BatchCommands.Add(own);
-        gate?.AddAfter(batch);
+        var batch = new StatementBatch(statement, settings, gate, connection, Transaction);
 
         if (WaitsWithoutLimit(statement))
         {
-            batch.Timeout = 0;
+            batch.WaitWithoutLimit();
         }
 
         return batch;
     }
 
-    private ValueTask<NpgsqlDataReader> OpenReaderAsync(
+    private static ValueTask<NpgsqlDataReader> OpenReaderAsync(
         NpgsqlCommand? command,
-        NpgsqlBatch? batch,
-        RoleGate? gate,
+        StatementBatch? batch,
         CancellationToken cancellationToken
     ) =>
-        RefusingAsync(
-            gate,
-            () =>
-                NamingMismatchAsync(
-                    (command, batch),
-                    static (x, token) =>
-                        x.command?.ExecuteReaderAsync(token) ?? x.batch!.ExecuteReaderAsync(token),
-                    cancellationToken
-                )
+        NamingMismatchAsync(
+            (command, batch),
+            static (x, token) =>
+                x.command?.ExecuteReaderAsync(token) ?? x.batch!.OpenReaderAsync(token),
+            cancellationToken
         );
-
-    // Past what set_config and the question of the role return in a batch.
-    private async ValueTask SkipToRowsAsync(
-        NpgsqlDataReader reader,
-        RoleGate? gate,
-        CancellationToken cancellationToken
-    )
-    {
-        var before = (settings.Count == 0 ? 0 : 1) + (gate is null ? 0 : RoleGate.Results);
-
-        for (var i = 0; i < before; i++)
-        {
-            await RefusingAsync(
-                    gate,
-                    () =>
-                        NamingMismatchAsync(
-                            reader,
-                            static (x, token) => x.NextResultAsync(token),
-                            cancellationToken
-                        ),
-                    reader
-                )
-                .ConfigureAwait(false);
-        }
-    }
-
-    // A refusal of the role (065) puts the transaction back, for which the reader has to be out of the way.
-    private async ValueTask<TAnswer> RefusingAsync<TAnswer>(
-        RoleGate? gate,
-        Func<ValueTask<TAnswer>> ask,
-        NpgsqlDataReader? reader = null
-    )
-    {
-        try
-        {
-            return await ask().ConfigureAwait(false);
-        }
-        catch (PostgresException x) when (gate?.RefusalOf(x) is { } refusal)
-        {
-            if (reader is not null)
-            {
-                await reader.DisposeAsync().ConfigureAwait(false);
-            }
-
-            await gate.UndoAsync(connection, Transaction).ConfigureAwait(false);
-            throw refusal;
-        }
-    }
 
     private bool WaitsWithoutLimit(PreparedStatement statement) =>
         statement.MayTakeLong && !namesTimeLimit;
-
-    private string SettingsSql() =>
-        "SELECT "
-        + string.Join(
-            ", ",
-            Enumerable
-                .Range(0, settings.Count)
-                .Select(x => $"set_config(${(2 * x) + 1}, ${(2 * x) + 2}, true)")
-        );
 
     // What the database is asked before a statement over a table with a policy, and what has to be asked with it.
     private async ValueTask<RoleGate?> CheckPoliciesAsync(

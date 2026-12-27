@@ -86,6 +86,8 @@ fails it, and the statement is not run. A held table costs the round trips it co
 041. A refusal is a call that failed: a transaction of Goodb is not committed after it. In a transaction of the
 application (051) a savepoint stands around the statement, in the same batch, so that the refusal leaves that
 transaction usable; rolling back to it is one more round trip, of a refusal alone.
+A transaction that the session was not given, as one the connection is in by itself, is ended by the refusal as by any
+other statement that fails.
 
 This holds also for a session over a connection of the application (051): such a role passes there, as nothing is set in
 the transaction of the application.

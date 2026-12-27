@@ -13,7 +13,10 @@ namespace Goodb.Provider.PostgreSql;
 /// <param name="allowsRoleThatBypasses">Whether a role that no policy holds is let through.</param>
 internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
 {
-    private readonly ConcurrentDictionary<PolicedTable, bool> _held = new();
+    // By the table as a unit finds it, which is one instance for each build of a schema.
+    private readonly ConcurrentDictionary<PolicedTable, bool> _held = new(
+        ReferenceEqualityComparer.Instance
+    );
 
     public async ValueTask EnsureHeldAsync(
         NpgsqlConnection connection,
@@ -24,7 +27,6 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
     {
         foreach (var table in tables)
         {
-            // By the table as a unit finds it, which is one instance for each build of a schema.
             if (_held.ContainsKey(table))
             {
                 continue;

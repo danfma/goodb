@@ -45,7 +45,7 @@ internal static class PolicyRoleCheck
 
         await foreach (var row in rows.ConfigureAwait(false))
         {
-            missing.Add($"\"{row}\"");
+            missing.Add(PostgreSqlText.Identifier(row));
         }
 
         return missing.Count == 0
