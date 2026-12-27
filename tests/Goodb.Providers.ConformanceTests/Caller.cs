@@ -29,9 +29,9 @@ internal sealed class Caller : IAsyncDisposable
 
     public static async Task<Caller> OpenAsync(ProviderHarness harness, string provider)
     {
-        DbConnection connection =
+        var connection =
             provider == "postgres"
-                ? new NpgsqlConnection(harness.ConnectionString)
+                ? (DbConnection)new NpgsqlConnection(harness.ConnectionString)
                 : new SqliteConnection(harness.ConnectionString);
 
         await connection.OpenAsync();

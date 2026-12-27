@@ -602,6 +602,70 @@ public sealed class ExistingConnectionConformanceTests
         await Assert.That(await WidgetExists(harness, id)).IsFalse();
     }
 
+    // The application committed with a unit open, which is its choice; what it begins afterwards is not the session's.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Sqlite_leaves_alone_a_transaction_begun_after_a_commit_over_an_open_unit(
+        bool commitsTheUnit
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await using var caller = await Caller.ConnectAsync(harness, "sqlite");
+        await caller.BeginAsync();
+        var session = caller.Session();
+        var unit = await session.JoinOrBeginTransactionAsync();
+        await session.CreateWidget(Guid.NewGuid(), "committed", 1);
+        await caller.CommitAsync();
+        await caller.BeginAsync();
+        await caller.NoteAsync("next");
+
+        if (commitsTheUnit)
+        {
+            await Assert
+                .That(async () => await unit.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        await unit.DisposeAsync();
+        await session.DisposeAsync();
+        await caller.CommitAsync();
+
+        await Assert.That((await Caller.NotesAsync(harness)).Count).IsEqualTo(1);
+    }
+
+    // Sessions are used one after the other; when two are not, neither is to take the savepoint of the other for its own.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_unit_left_under_that_of_another_session_is_not_saved(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var caller = await Caller.ConnectAsync(harness, provider);
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await caller.BeginAsync();
+        await using var one = caller.Session();
+        await using var other = caller.Session();
+        var unit = await one.JoinOrBeginTransactionAsync();
+        await one.CreateWidget(first, "first", 1);
+        var nested = await other.JoinOrBeginTransactionAsync();
+        await other.CreateWidget(second, "second", 1);
+
+        await unit.DisposeAsync();
+
+        // Leaving the first took the second with it, so that one cannot be committed, nor the transaction kept.
+        await Assert.That(async () => await nested.CommitAsync()).Throws<Exception>();
+
+        try
+        {
+            await caller.CommitAsync();
+        }
+        catch (InvalidOperationException) { }
+
+        await Assert.That(await WidgetExists(harness, first)).IsFalse();
+        await Assert.That(await WidgetExists(harness, second)).IsFalse();
+    }
+
     [Test]
     [Arguments("SELECT body FROM caller_note")]
     [Arguments("INSERT INTO caller_note (body) VALUES ('x'), ('y') RETURNING 1")]
@@ -712,7 +776,7 @@ public sealed class ExistingConnectionConformanceTests
         await session.DisposeAsync();
 
         await Assert
-            .That(async () => await caller.ExecuteAsync("RELEASE goodb_unit"))
+            .That(async () => await caller.ExecuteAsync("RELEASE goodb_unit_1"))
             .Throws<SqliteException>();
 
         await rows.DisposeAsync();

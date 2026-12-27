@@ -24,7 +24,8 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
   provider, `PostgreSqlOptions` and `SqliteOptions` (050). `SqliteOptions.ConfigureConnection` is of the connections that
   Goodb opens, and is not run on this one.
 - **FR-002** The connection is open and stays the caller's: disposing the session neither closes nor disposes it. A given
-  transaction stays the caller's: Goodb neither commits, rolls back nor disposes it. Disposing the session ends what the
+  transaction stays the caller's: Goodb neither commits, rolls back nor disposes it, but in the case of
+  FR-006a. Disposing the session ends what the
   session began, and only that.
 - **FR-003** Sessions are used one after the other over one connection, and one call at a time.
 
@@ -36,7 +37,7 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
   chosen: `JoinedTransaction` forbids the outer commit when it is left without one, and Goodb cannot forbid the commit of a
   transaction of the driver. A part that the code believes rolled back would be committed by the caller.
 - **FR-006** With a transaction, `JoinOrBeginTransactionAsync` (which a mutation with a `with` block uses) sets a savepoint,
-  `goodb_unit`. Its commit releases it, and leaving without commit rolls back to it. A `with` block that fails therefore
+  `goodb_unit_1`, `goodb_unit_2`, … for the units of a connection. Its commit releases it, and leaving without commit rolls back to it. A `with` block that fails therefore
   leaves nothing, and the caller's transaction goes on, on PostgreSQL too. Everything that runs on the connection between
   the two, statements of the driver included, is inside the savepoint. A join inside it behaves as
   `JoinedTransaction`. Disposing the session rolls back a savepoint that is still set, and ends the statement of an

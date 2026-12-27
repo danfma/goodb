@@ -341,8 +341,8 @@ internal sealed class PostgreSqlSession(
     {
         try
         {
-            await DisposeReaderAsync().ConfigureAwait(false);
             await EndTransactionAsync().ConfigureAwait(false);
+            await DisposeReaderAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -383,10 +383,9 @@ internal sealed class PostgreSqlSession(
             return;
         }
 
-        await DisposeReaderAsync().ConfigureAwait(false);
-
         try
         {
+            await DisposeReaderAsync().ConfigureAwait(false);
             await unit.DisposeAsync().ConfigureAwait(false);
         }
         // Whatever keeps a unit of a transaction of the application from being undone, a commit of the application would

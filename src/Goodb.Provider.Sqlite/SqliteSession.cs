@@ -89,10 +89,15 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
                 exception
             );
         }
-        catch when (EndTransaction() is { } lost)
+        catch
         {
             // In place of the failure of the commit, which does not say that the transaction is gone.
-            throw lost;
+            if (EndTransaction() is { } lost)
+            {
+                throw lost;
+            }
+
+            throw;
         }
         finally
         {

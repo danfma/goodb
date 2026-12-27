@@ -43,13 +43,13 @@ public sealed class ExistingConnectionFeaturesConformanceTests
 
         await using var session = caller.Session(log);
 
-        string[] refusals =
-        [
+        var refusals = new[]
+        {
             await RefusalOf(async () => await session.GetAsync<Pupil>(1)),
             await RefusalOf(async () => await session.IsolatedPupils().ToListAsync()),
             await RefusalOf(async () => await session.IsolatedAddPupil(1, "planted", 0)),
             await RefusalOf(async () => await session.IsolatedWho().ToListAsync()),
-        ];
+        };
 
         foreach (var refusal in refusals)
         {

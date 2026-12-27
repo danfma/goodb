@@ -22,8 +22,8 @@ public static class GoodbSqlite
 
     /// <summary>
     /// A session over a connection that the application opened, in its transaction when one is given (051). Disposing the
-    /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction:
-    /// there, <see cref="ISession.BeginTransactionAsync"/> throws, and
+    /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction,
+    /// but for a unit whose savepoint is gone: the whole transaction is then rolled back. In a transaction, <see cref="ISession.BeginTransactionAsync"/> throws, and
     /// <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a savepoint.
     /// </summary>
     /// <param name="connection">

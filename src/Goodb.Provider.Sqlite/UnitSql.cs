@@ -11,11 +11,6 @@ internal sealed record UnitSql(string Begin, string Commit, string Rollback, str
     /// For a session in a transaction of the application, which it neither commits nor rolls back. A savepoint that was
     /// rolled back to stays until it is released, and the release is refused while a write is pending.
     /// </summary>
-    public static UnitSql Savepoint { get; } =
-        new(
-            "SAVEPOINT goodb_unit",
-            "RELEASE goodb_unit",
-            "ROLLBACK TO goodb_unit",
-            "RELEASE goodb_unit"
-        );
+    public static UnitSql Savepoint(string name) =>
+        new($"SAVEPOINT {name}", $"RELEASE {name}", $"ROLLBACK TO {name}", $"RELEASE {name}");
 }

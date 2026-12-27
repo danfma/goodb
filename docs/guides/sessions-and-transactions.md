@@ -266,7 +266,8 @@ await transaction.CommitAsync(); // both, or neither
 [logging the SQL](#logging-the-sql).
 
 - **The connection and the transaction stay yours.** Disposing the session closes and disposes nothing that it did not begin, and
-  Goodb never commits or rolls back your transaction. What the session wrote is kept or dropped when you end it.
+  Goodb never commits or rolls back your transaction. What the session wrote is kept or dropped when you end it. The one
+  exception is a unit that cannot be rolled back alone, described below: Goodb then ends the transaction, with nothing saved.
 - `BeginTransactionAsync` throws `InvalidOperationException` on such a session. It could not keep its promise: nothing stops you
   from committing a part that was left without commit.
 - `JoinOrBeginTransactionAsync`, and so every mutation with a `with` block, sets a **savepoint**. A `with` block that fails leaves

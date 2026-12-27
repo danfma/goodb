@@ -5,17 +5,17 @@ namespace Goodb.Provider.PostgreSql;
 /// <summary>A savepoint in a transaction of the application, which the session neither commits nor rolls back.</summary>
 internal sealed class Savepoint : IPostgreSqlUnit
 {
-    private const string Name = "goodb_unit";
-
     private readonly CallersConnection _callers;
     private readonly NpgsqlTransaction _transaction;
+    private readonly string _name;
 
     private bool _ended;
 
-    private Savepoint(CallersConnection callers, NpgsqlTransaction transaction)
+    private Savepoint(CallersConnection callers, NpgsqlTransaction transaction, string name)
     {
         _callers = callers;
         _transaction = transaction;
+        _name = name;
     }
 
     public NpgsqlTransaction Transaction => _transaction;
@@ -23,7 +23,7 @@ internal sealed class Savepoint : IPostgreSqlUnit
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
         _callers.ThrowIfUnusable(isReading: false);
-        await _transaction.ReleaseAsync(Name, cancellationToken).ConfigureAwait(false);
+        await _transaction.ReleaseAsync(_name, cancellationToken).ConfigureAwait(false);
         _ended = true;
     }
 
@@ -32,14 +32,14 @@ internal sealed class Savepoint : IPostgreSqlUnit
         // The savepoint went with a transaction that the application ended.
         if (!_callers.HasEnded)
         {
-            await _transaction.RollbackAsync(Name, cancellationToken).ConfigureAwait(false);
-            await _transaction.ReleaseAsync(Name, cancellationToken).ConfigureAwait(false);
+            await _transaction.RollbackAsync(_name, cancellationToken).ConfigureAwait(false);
+            await _transaction.ReleaseAsync(_name, cancellationToken).ConfigureAwait(false);
         }
 
         _ended = true;
     }
 
-    // Throws while the connection takes no rollback: the session then keeps the savepoint to try again.
+    // Throws when the savepoint cannot be rolled back to, which makes the session end the whole transaction.
     public async ValueTask DisposeAsync()
     {
         if (!_ended)
@@ -54,8 +54,9 @@ internal sealed class Savepoint : IPostgreSqlUnit
         CancellationToken cancellationToken
     )
     {
-        await transaction.SaveAsync(Name, cancellationToken).ConfigureAwait(false);
+        var name = callers.NextSavepointName();
+        await transaction.SaveAsync(name, cancellationToken).ConfigureAwait(false);
 
-        return new Savepoint(callers, transaction);
+        return new Savepoint(callers, transaction, name);
     }
 }

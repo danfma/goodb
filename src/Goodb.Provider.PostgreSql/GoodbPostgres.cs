@@ -15,8 +15,9 @@ public static class GoodbPostgres
 {
     /// <summary>
     /// A session over a connection that the application opened, in its transaction when one is given (051). Disposing the
-    /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction:
-    /// there, <see cref="ISession.BeginTransactionAsync"/> throws, and
+    /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction,
+    /// but for a unit that cannot be rolled back alone, as one left while a reader of the application runs: the
+    /// connection is then closed, with nothing of the transaction saved. In a transaction, <see cref="ISession.BeginTransactionAsync"/> throws, and
     /// <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a savepoint. Give the transaction that the connection is
     /// in: the driver runs every command in it, and Goodb cannot ask for it.
     /// </summary>
@@ -51,6 +52,7 @@ public static class GoodbPostgres
 
         var callers = CallersConnection.Adopt(connection, transaction);
         var namesTimeLimit = NamesTimeLimit(connection.ConnectionString);
+
         var session = new PostgreSqlSession(
             connection,
             namesTimeLimit,

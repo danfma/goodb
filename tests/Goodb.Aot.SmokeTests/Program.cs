@@ -46,6 +46,7 @@ try
     await using var connection = new NpgsqlConnection(connectionString);
     await connection.OpenAsync();
     await using var transaction = await connection.BeginTransactionAsync();
+
     await using var session = GoodbPostgres.CreateSession(
         connection,
         transaction,
@@ -91,6 +92,7 @@ await using (
     await using var connection = new SqliteConnection(sqliteConnectionString);
     await connection.OpenAsync();
     await using var transaction = connection.BeginTransaction();
+
     await using var session = GoodbSqlite.CreateSession(
         connection,
         transaction,

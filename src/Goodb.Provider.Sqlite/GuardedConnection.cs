@@ -30,7 +30,9 @@ internal readonly struct GuardedConnection
         _use = new Lock();
     }
 
-    private UnitSql Unit => _callers?.Transaction is null ? UnitSql.Transaction : UnitSql.Savepoint;
+    private bool IsSavepoint => _callers?.Transaction is not null;
+
+    private UnitSql Unit => IsSavepoint ? _callers!.Savepoint : UnitSql.Transaction;
 
     /// <summary>The <c>Default Timeout</c> of the connection string, in seconds.</summary>
     public int DefaultTimeout => _connection.DefaultTimeout;
@@ -80,7 +82,8 @@ internal readonly struct GuardedConnection
     public void Run(UnitStep step)
     {
         using var held = Hold();
-        var sql = step == UnitStep.Begin ? Unit.Begin : Unit.Commit;
+        var unit = step == UnitStep.Begin && IsSavepoint ? _callers!.NextSavepoint() : Unit;
+        var sql = step == UnitStep.Begin ? unit.Begin : unit.Commit;
         var code = raw.sqlite3_exec(_connection.Handle, sql);
         SqliteException.ThrowExceptionForRC(code, _connection.Handle);
 
@@ -208,7 +211,8 @@ internal readonly struct GuardedConnection
         lock (_use)
         {
             // On its own connection whatever is open goes; on one of the application, only what was begun here.
-            var isOurs = _callers is null || _callers.HasBegun;
+            // A unit of a transaction that has ended went with it.
+            var isOurs = _callers is null || (_callers.HasBegun && !_callers.HasEnded);
 
             var lost =
                 isOurs && IsOpen && raw.sqlite3_get_autocommit(_connection.Handle) == 0
@@ -243,13 +247,27 @@ internal readonly struct GuardedConnection
             return null;
         }
 
+        return RollBackWholeTransaction();
+    }
+
+    private InvalidOperationException RollBackWholeTransaction()
+    {
         raw.sqlite3_exec(_connection.Handle, UnitSql.Transaction.Rollback);
 
-        return new InvalidOperationException(
+        // Closing rolls back what that statement could not.
+        if (raw.sqlite3_get_autocommit(_connection.Handle) == 0)
+        {
+            _connection.Close();
+        }
+
+        var lost = new InvalidOperationException(
             "A unit could not be rolled back, for its savepoint is gone. Goodb rolled the whole transaction back, so "
                 + "that nothing of it was saved. Dispose the transaction and the session, and run the whole unit of work "
                 + "again."
         );
+        _callers!.Lost = lost;
+
+        return lost;
     }
 
     /// <summary>Rolls back and closes, with no other use in between.</summary>
@@ -265,9 +283,19 @@ internal readonly struct GuardedConnection
                 inTransaction = false;
 
                 // First: SQLite refuses to release a savepoint while a write is pending.
-                _callers?.EndReaders();
+                InvalidOperationException? lost;
 
-                return RollBack();
+                // The unit is undone also when a reader cannot be ended.
+                try
+                {
+                    _callers?.EndReaders();
+                }
+                finally
+                {
+                    lost = RollBack();
+                }
+
+                return lost;
             }
             finally
             {

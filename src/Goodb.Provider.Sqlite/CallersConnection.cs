@@ -41,6 +41,20 @@ internal sealed class CallersConnection
 
     private bool IsInTransaction => raw.sqlite3_get_autocommit(_connection.Handle) == 0;
 
+    /// <summary>The statements of the unit that was begun last in the transaction of the application.</summary>
+    public UnitSql Savepoint { get; private set; } = UnitSql.Transaction;
+
+    /// <summary>Why the session rolled the whole transaction of the application back, if it did.</summary>
+    public InvalidOperationException? Lost { get; set; }
+
+    /// <summary>
+    /// Whether the transaction that was given has ended. What the connection is in afterwards is the application's.
+    /// </summary>
+    public bool HasEnded => Transaction is { Connection: null };
+
+    public UnitSql NextSavepoint() =>
+        Savepoint = UnitSql.Savepoint(UnitSavepoints.NextName(_connection));
+
     public void UnitBegun() => HasBegun = true;
 
     public void UnitEnded() => HasBegun = false;
@@ -65,6 +79,11 @@ internal sealed class CallersConnection
     /// <exception cref="InvalidOperationException">Nothing can be sent.</exception>
     public void ThrowIfUnusable()
     {
+        if (Lost is { } lost)
+        {
+            throw lost;
+        }
+
         if (!IsOpen)
         {
             throw new InvalidOperationException("The connection is not open.");
