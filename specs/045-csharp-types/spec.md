@@ -35,7 +35,7 @@ public interface IDatabaseConverter<TValue, TDatabase>
   value of `Min` and `Max`. An optional one is `T?`, for a class and for a struct. Null never reaches the converter. What a
   `with` binding holds is null only where the member that it returns is optional: its statement returns a row, or fails.
 - **FR-006** A parameter is declared with the name of the scalar (or an alias of it): `email: Email`,
-  `optional email: Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
+  `email: optional Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
   without `@csharp` is a parameter type too, of the C# type of its base; a parameter checks no constraint of it. Where the
   files of a module declare such a scalar over two bases, it is no parameter type; a session value of it
   has the base of the first file by its path. `Set`, `Bag` and `Map` parameters take no scalar, as before. A parameter declared with the base stays of the base and binds as it did.

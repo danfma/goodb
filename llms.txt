@@ -291,12 +291,12 @@ await foreach (var c in session.Customers.ByEmail("reader@example.com")) { /* ..
 
 ### Your Own SQL
 
-For what GoodbQL does not say yet, such as `FOR UPDATE SKIP LOCKED` or a session variable. The SQL is of one database and is not checked by the build, parameters are `$1`, `$2`, … on PostgreSQL and `@p1`, `@p2`, … on SQLite, columns are read by position, and it takes part in the transaction of the session:
+For what GoodbQL does not say yet, such as a window function or a session variable. The SQL is of one database and is not checked by the build, parameters are `$1`, `$2`, … on PostgreSQL and `@p1`, `@p2`, … on SQLite, columns are read by position, and it takes part in the transaction of the session:
 
 ```csharp
 using Goodb.Abstractions.Querying;
 
-public sealed record TakenOrder(Guid Id, int Quantity);
+public sealed record RankedBook(long AuthorId, string Title, long Place);
 
 public static class OwnSql
 {
@@ -308,12 +308,13 @@ public static class OwnSql
                 new PreparedStatement("SELECT set_config($1, $2, true)", p => { p.Write(1, name); p.Write(2, value); }),
                 static row => row.GetValue<string>(0)));
 
-        public IAsyncEnumerable<TakenOrder> TakeOrders(int count) =>
-            session.QueryAsync(new CompiledQuery<TakenOrder>(
+        // The place of each book among those of its author, the dearest first.
+        public IAsyncEnumerable<RankedBook> BooksByPrice() =>
+            session.QueryAsync(new CompiledQuery<RankedBook>(
                 new PreparedStatement(
-                    "SELECT id, quantity FROM bookshop.\"order\" ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED",
-                    p => p.Write(1, count)),
-                static row => new TakenOrder(row.GetValue<Guid>(0), row.GetValue<int>(1))));
+                    "SELECT author_id, book_title, row_number() OVER (PARTITION BY author_id ORDER BY price DESC) "
+                        + "FROM bookshop.book ORDER BY author_id, 3"),
+                static row => new RankedBook(row.GetValue<long>(0), row.GetValue<string>(1), row.GetValue<long>(2))));
     }
 }
 ```

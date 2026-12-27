@@ -1226,7 +1226,7 @@ stays as it is ([migrations](migrations.md#the-files)).
 
 ## SQL Of Your Own
 
-For what GoodbQL does not say yet, such as `FOR UPDATE SKIP LOCKED` or a session variable, a session runs SQL that you write,
+For what GoodbQL does not say yet, such as a recursive query or a session variable, a session runs SQL that you write,
 with a typed result and in the same transaction as the units. **The build does not check this SQL**: a mistake in it, or a
 column read as another type, is an error when it runs. It is the SQL of one database, so keep it beside the code that knows
 which one it has.
@@ -1238,58 +1238,66 @@ which one it has.
   SQL. The first parameter is 1. PostgreSQL writes it `$1`, `$2`, …; on SQLite write `@p1`, `@p2`, …, which are the names
   that its provider binds.
 
-This takes jobs of a queue on PostgreSQL, and two sessions that run it at once get jobs of their own:
+This walks a tree of categories on PostgreSQL, which takes a recursive query:
 
 ```csharp
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 
-public sealed record Job(int Id, string? Payload);
+public sealed record Category(int Id, string? Note);
 
-public static class JobQueue
+public static class CategoryTree
 {
-    private const string Take = """
-        SELECT id, payload FROM jobs
-        WHERE taken_by IS NULL
-        ORDER BY id
-        LIMIT $1
-        FOR UPDATE SKIP LOCKED
+    private const string Subtree = """
+        WITH RECURSIVE subtree AS (
+            SELECT id, note FROM categories WHERE id = $1
+            UNION ALL
+            SELECT c.id, c.note FROM categories c JOIN subtree s ON c.parent_id = s.id
+        )
+        SELECT id, note FROM subtree ORDER BY id
+        """;
+
+    private const string Hide = """
+        WITH RECURSIVE subtree AS (
+            SELECT id FROM categories WHERE id = $1
+            UNION ALL
+            SELECT c.id FROM categories c JOIN subtree s ON c.parent_id = s.id
+        )
+        UPDATE categories SET hidden_by = $2 WHERE id IN (SELECT id FROM subtree)
         """;
 
     extension(ISession session)
     {
-        public IAsyncEnumerable<Job> TakeJobs(int count) =>
-            session.QueryAsync(new CompiledQuery<Job>(
-                new PreparedStatement(Take, parameters => parameters.Write(1, count)),
-                static row => new Job(row.GetValue<int>(0), row.IsNull(1) ? null : row.GetValue<string>(1))));
+        public IAsyncEnumerable<Category> CategoriesUnder(int root) =>
+            session.QueryAsync(new CompiledQuery<Category>(
+                new PreparedStatement(Subtree, parameters => parameters.Write(1, root)),
+                static row => new Category(row.GetValue<int>(0), row.IsNull(1) ? null : row.GetValue<string>(1))));
 
-        public ValueTask<int> MarkJob(int id, string worker) =>
+        public ValueTask<int> HideCategoriesUnder(int root, string editor) =>
             session.ExecuteWriteAsync(new PreparedStatement(
-                "UPDATE jobs SET taken_by = $2 WHERE id = $1",
+                Hide,
                 parameters =>
                 {
-                    parameters.Write(1, id);
-                    parameters.Write(2, worker);
+                    parameters.Write(1, root);
+                    parameters.Write(2, editor);
                 }));
     }
 }
 ```
 
-The lock of a row lasts as long as its transaction, so take and mark inside one:
+The statements take part in the transaction of the session, as the units do:
 
 ```csharp
 await using var transaction = await session.BeginTransactionAsync();
 
-foreach (var job in await session.TakeJobs(10).ToListAsync())
-{
-    await session.MarkJob(job.Id, "worker-1");
-}
+var under = await session.CategoriesUnder(1).ToListAsync();
+var hidden = await session.HideCategoriesUnder(1, "editor-1");
 
 await transaction.CommitAsync();
 ```
 
 A query runs only when it is read, and one call of a session ends before the next begins: here `ToListAsync` reads all the rows
-before the first `MarkJob`.
+before `HideCategoriesUnder` runs.
 
 ## One Row, A List Or None
 
