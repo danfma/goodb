@@ -78,7 +78,8 @@ internal interface IDatabaseEvolution
     /// Takes it that the database has that table as it is, which a statement says without making anything (049). What
     /// is put off of the other tables stays.
     /// </summary>
-    void TakeAsStated(PhysicalTable table);
+    /// <returns>What a person has to know that nothing makes: the policies it is said to have.</returns>
+    IReadOnlyList<DatabaseChange> TakeAsStated(PhysicalTable table);
 
     /// <summary>
     /// Takes the table of that entity out of those of the project, without dropping it: it is of another one (049).

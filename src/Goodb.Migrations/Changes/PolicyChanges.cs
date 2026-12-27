@@ -45,3 +45,23 @@ internal sealed class DropPolicy : DatabaseChange
 
     public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
 }
+
+/// <summary>
+/// A policy that <c>adopt</c> says of a table that is there already (049). Nothing makes it: a script gives its
+/// statements in comments, for a table that does not have it.
+/// </summary>
+internal sealed class StatedPolicy : DatabaseChange
+{
+    public StatedPolicy(AddPolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+
+        Policy = policy;
+    }
+
+    /// <summary>The change that would make it.</summary>
+    public AddPolicy Policy { get; }
+
+    // Nothing of it runs.
+    public override IEnumerable<string> Schemas => [];
+}

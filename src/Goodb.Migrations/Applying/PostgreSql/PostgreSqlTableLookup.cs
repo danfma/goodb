@@ -1,3 +1,4 @@
+using System.Globalization;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
@@ -60,6 +61,15 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND k.contype = 'f' AND a.attname = $3::name";
 
+    // With the roles it is for; the role 0 is PUBLIC.
+    private const string PermissivePolicy =
+        "SELECT '\"' || p.polname::text || '\" for ' || CASE WHEN 0 = ANY (p.polroles) THEN 'PUBLIC' ELSE "
+        + "(SELECT string_agg('\"' || pg_catalog.pg_get_userbyid(r)::text || '\"', ', ') "
+        + "FROM unnest(p.polroles) AS r) END "
+        + "FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid "
+        + OfTable
+        + "AND p.polpermissive";
+
     private static readonly string Policy =
         "SELECT p.polname::text FROM pg_catalog.pg_policy p "
         + "JOIN pg_catalog.pg_class c ON c.oid = p.polrelid "
@@ -121,11 +131,24 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             );
         }
 
-        var lacking = isLive
-            ? await PolicyLackingAsync(looked, table, cancellationToken).ConfigureAwait(false)
-            : [];
+        return new TableFindings(missing, notes);
+    }
 
-        return new TableFindings(missing, notes) { Lacking = lacking };
+    /// <inheritdoc/>
+    public async ValueTask<PolicyFindings> PoliciesOfAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+
+        return new PolicyFindings(looked.ToString())
+        {
+            Lacking = await PolicyLackingAsync(looked, table, cancellationToken)
+                .ConfigureAwait(false),
+            Others = await OtherPoliciesAsync(looked, table, cancellationToken)
+                .ConfigureAwait(false),
+        };
     }
 
     /// <inheritdoc/>
@@ -278,13 +301,13 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
     // A policy of another condition, or that Goodb did not write, is not that of the schema; nor is one of a role that
     // is for other roles (065).
-    private async ValueTask<IReadOnlyList<LackingPolicy>> PolicyLackingAsync(
+    private async ValueTask<IReadOnlyList<string>> PolicyLackingAsync(
         LookedTable table,
         PhysicalTable expected,
         CancellationToken cancellationToken
     )
     {
-        var lacking = new List<LackingPolicy>();
+        var lacking = new List<string>();
 
         foreach (var policy in expected.Declared.Policies)
         {
@@ -307,11 +330,35 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
             if (found.Count == 0)
             {
-                lacking.Add(new LackingPolicy(table.ToString(), policy.Name));
+                lacking.Add(policy.Name);
             }
         }
 
         return lacking;
+    }
+
+    // One with the name of a policy of the schema is that policy, or keeps it from being there.
+    private async ValueTask<IReadOnlyList<string>> OtherPoliciesAsync(
+        LookedTable table,
+        PhysicalTable expected,
+        CancellationToken cancellationToken
+    )
+    {
+        var declared = expected.Declared.Policies.Select(x => x.Name).ToArray();
+
+        var names = string.Join(
+            ", ",
+            declared.Select(
+                (_, i) => string.Create(CultureInfo.InvariantCulture, $"${i + 3}::name")
+            )
+        );
+
+        return await FoundAsync(
+                $"{PermissivePolicy} AND p.polname NOT IN ({names}) ORDER BY p.polname",
+                [table.Schema, table.Name, .. declared],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     private async ValueTask<IReadOnlyList<string>> FoundAsync(

@@ -4,6 +4,7 @@ using Goodb.Migrations.Applying;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Functions;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Status;
@@ -15,7 +16,8 @@ namespace Goodb.Migrations.Status;
 internal sealed class MigrationStatusReader(
     ReadableDirectory directory,
     IMigrationDatabase database,
-    HistorySchema? historySchema = null
+    HistorySchema? historySchema = null,
+    string? migrationsDirectory = null
 )
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
@@ -173,13 +175,34 @@ internal sealed class MigrationStatusReader(
             )
             .ConfigureAwait(false);
 
-        IEnumerable<MigrationRefusal?> divergences = [plan.Refusal, external];
+        // Of the migrations that the database has: what is pending is not there yet.
+        var policies = plan.Refusal is null
+            ? await PolicyReview
+                .OfAsync(
+                    database.TablesOf(session),
+                    prepared,
+                    [.. reading.Records.Select(x => x.Name)],
+                    new ScriptCommand(database.Name, _historySchema, migrationsDirectory),
+                    cancellationToken
+                )
+                .ConfigureAwait(false)
+            : new PolicyReview([], []);
+
+        var unheld =
+            policies.Lacking.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.PolicyLacking,
+                    string.Join('\n', policies.Lacking)
+                )
+                : null;
+
+        IEnumerable<MigrationRefusal?> divergences = [plan.Refusal, external, unheld];
 
         return looked with
         {
             Pending = pending,
             Divergences = [.. divergences.OfType<MigrationRefusal>()],
-            Warnings = [.. plan.Warnings, .. said],
+            Warnings = [.. plan.Warnings, .. said, .. policies.Warnings],
         };
     }
 

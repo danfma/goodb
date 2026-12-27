@@ -205,6 +205,16 @@ internal sealed class MigrationPlanner
         foreach (var (verb, entity) in ExternalEntityStatements.Of(_match, _blockage))
         {
             _migration.AddBlock(entity.Module, Head(entity, entity.Name, verb), Members(entity));
+
+            // 'adopt' says what a table has and makes nothing, and the table of another owner has no policy of Goodb.
+            if (entity.Model.Policies.Count > 0)
+            {
+                _migration.AddBlock(
+                    entity.Module,
+                    $"alter entity {entity.Name}",
+                    AdoptedPolicies.LinesOf(entity.Model)
+                );
+            }
         }
     }
 
@@ -295,7 +305,11 @@ internal sealed class MigrationPlanner
         var annotations = model
             .Constraints.Where(x => !IsWrittenOnMember(model, x))
             .Select(DeclarationText.OfEntity)
-            .Concat(model.Policies.Select(DeclarationText.OfPolicy))
+            .Concat(
+                verb == ExternalEntityStatements.Adopt
+                    ? []
+                    : model.Policies.Select(DeclarationText.OfPolicy)
+            )
             .Prepend(DeclarationText.Table(model))
             .Where(x => x is not null)
             .Distinct();

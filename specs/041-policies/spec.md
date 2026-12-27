@@ -153,8 +153,9 @@ In the engine of the Goodb Migration Language (031):
   policy by itself: it writes that as a comment to be decided, as it does with a `drop`. The same holds for a session
   value that goes, or changes while something reads it, and for a member that a policy that stays reads. Drift is what
   `create` would write, those comments included.
-- `status` compares the schema with the migrations, not with the database: a policy
-  that somebody drops in the database is found by the check of the role, at the first use of the entity.
+- `apply`, once every migration ran, and `status`, for the migrations that the database has, ask PostgreSQL for the policy
+  of each table as `baseline` does. A policy that is missing is a warning of `apply`, whose migrations did run, and a
+  divergence of `status` (`ORM554`). It changes nothing: a person may have dropped it.
 
 Migrations apply to PostgreSQL and SQLite. SQLite refuses there the migration that gives a table a policy that has to hold
 everywhere, and only that one: when it is recorded by `baseline` or `mark`, those after it run, and the program still
@@ -162,8 +163,9 @@ refuses the units over that table.
 
 `baseline` and `mark` record migrations without running them. `baseline` lists each table that its policy does not hold (it
 is missing, it is not permissive and for all commands with the comment of the schema, or row level security is off) and
-changes none; on SQLite, each table with a `@policy`. It does not look at the roles of the policy, nor at the other policies
-of the table: the role that migrates is not that of the program. `mark` looks at nothing. A later migration that changes the
+changes none; on SQLite, each table with a `@policy`. It names too each permissive policy of the table that the schema does
+not have, with its roles, since PostgreSQL joins them with `OR`. Whether one applies to the role of the program is for the
+check of the role: the role that migrates is another. `mark` looks at nothing. A later migration that changes the
 policy removes the old one only if it is there. The check of the role, on PostgreSQL, refuses such a table at the first use.
 
 A policy that the database had under another name stays when a migration removes that of the schema, and row level security

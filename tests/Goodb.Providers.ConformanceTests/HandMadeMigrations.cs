@@ -1,6 +1,7 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Translation;
+using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -24,6 +25,9 @@ internal sealed class HandMadeMigrations : IMigrationSource
     public IReadOnlyList<PhysicalTable> ExternalTablesBefore(
         IReadOnlyList<PreparedMigration> pending
     ) => [];
+
+    public IReadOnlyList<PhysicalTable> PolicedTablesAfter(IReadOnlyList<MigrationName> applied) =>
+        [];
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records)
     {

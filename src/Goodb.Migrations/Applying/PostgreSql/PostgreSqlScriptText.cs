@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.PostgreSql;
 
@@ -13,6 +14,8 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
 {
     private const string SetStringsAsStandard =
         "SET " + PostgreSqlStatementExecution.ReadStringsAsStandard + ";";
+
+    private static readonly Regex LineEnd = new("\r\n|\r|\n", RegexOptions.CultureInvariant);
 
     public string Write(IReadOnlyList<ScriptedMigration> migrations, string toolVersion)
     {
@@ -98,8 +101,11 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
             Line(script, record);
         }
 
-        foreach (var statement in migration.Statements)
+        for (var i = 0; i < migration.Statements.Count; i++)
         {
+            Unmade(script, migration, i);
+
+            var statement = migration.Statements[i];
             Line(script, statement.Terminated);
 
             // As apply does before a data statement, whose literals a block may have set to be read otherwise.
@@ -108,6 +114,8 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
                 Line(script, SetStringsAsStandard);
             }
         }
+
+        Unmade(script, migration, migration.Statements.Count);
 
         if (migration.RunsInTransaction)
         {
@@ -120,6 +128,36 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
         Reset(script);
         Line(script, record);
     }
+
+    // Where the migration says it, so that a later change of the table finds the policy as after a run.
+    private static void Unmade(StringBuilder script, PreparedMigration migration, int position)
+    {
+        foreach (var policy in migration.Unmade.Where(x => x.Position == position))
+        {
+            Comment(script, policy.Reason + ".");
+
+            Comment(
+                script,
+                "If the table does not have it, take these statements out of their comments:"
+            );
+
+            foreach (var statement in policy.Statements)
+            {
+                Comment(script, statement.Terminated);
+            }
+
+            Comment(
+                script,
+                "PostgreSQL joins permissive policies with OR: another one that the table has widens this one, so"
+            );
+
+            Comment(script, "drop it too, or make it restrictive.");
+        }
+    }
+
+    // PostgreSQL ends a comment at a line feed and at a carriage return, and a name may hold either.
+    private static void Comment(StringBuilder script, string text) =>
+        Line(script, "-- " + LineEnd.Replace(text, "$0-- "));
 
     private static void Reset(StringBuilder script)
     {

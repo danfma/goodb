@@ -71,6 +71,7 @@ internal static class HistoryCommands
 
         var status = await ReadStatusAsync(
             folder,
+            migrationsDir,
             connection,
             historySchema,
             sources,
@@ -171,6 +172,7 @@ internal static class HistoryCommands
 
     private static async Task<MigrationStatus> ReadStatusAsync(
         MigrationsFolder folder,
+        string? migrationsDir,
         string? connection,
         string? historySchema,
         IReadOnlyList<SchemaSource>? sources,
@@ -198,11 +200,12 @@ internal static class HistoryCommands
             ProblemPresenter.Warn([$"There is no database '{missing}': nothing is applied to it."]);
         }
 
-        return await new MigrationStatusReader(directory, target.Database, schema).ReadAsync(
-            target.DataSource,
-            sources,
-            cancellationToken
-        );
+        return await new MigrationStatusReader(
+            directory,
+            target.Database,
+            schema,
+            migrationsDir
+        ).ReadAsync(target.DataSource, sources, cancellationToken);
     }
 
     private static void Tell(MigrationStatus status, bool readsSchema)

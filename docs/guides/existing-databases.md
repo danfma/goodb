@@ -119,6 +119,83 @@ A table that another project owns, or that nobody here changes, is an
 create, alter or drop it, and `apply`, `status` and `baseline` check that the declared columns are there
 ([`ORM436`](migrations.md#external-entities)).
 
+### Taking Over A Table That Has Row Level Security
+
+A table was made by hand, with a policy that the application wrote. It is used as an external entity first, which takes no
+policy, and row level security stays as its owner made it:
+
+```sql
+CREATE TABLE app.brand (tenant_id uuid NOT NULL, id uuid NOT NULL, color text NOT NULL, PRIMARY KEY (tenant_id, id));
+ALTER TABLE app.brand ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON app.brand USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+```goql
+module app;
+
+@table("brand") @primary(tenant_id, id)
+external entity Brand { tenant_id: Uuid; id: Uuid; color: String; }
+```
+
+**1. Declare the entity as your own, with its policy.** Take `external` out:
+
+```goql
+module app;
+
+session tenant_id: Uuid @setting("app.tenant_id");
+
+@table("brand") @primary(tenant_id, id) @postgres::policy(tenant_id == session::tenant_id)
+entity Brand { tenant_id: Uuid; id: Uuid; color: String; }
+```
+
+**2. Run `goodb migration create`.** `adopt` says that the table is there, and makes nothing in it. The policy is another
+statement, which makes it:
+
+```goml
+module app;
+
+create session tenant_id: Uuid @setting("app.tenant_id");
+
+adopt @table("brand") @primary(tenant_id, id) entity Brand {
+  tenant_id: Uuid;
+  id: Uuid;
+  color: String;
+}
+
+alter entity Brand {
+  add @postgres::policy(tenant_id == session::tenant_id);
+}
+```
+
+**3. Drop the policy of before in the same file.** PostgreSQL joins permissive policies with `OR`, so one that stays widens
+the new one, and the program refuses a role that it applies to. Add at the end:
+
+```goml
+postgres::sql { DROP POLICY tenant_isolation ON app.brand; }
+```
+
+**4. Apply.** The new policy comes and the old one goes in one transaction, so no other connection sees the table without
+either. `goodb migration apply` names, as a warning, each permissive policy that is left on a table with a policy of the
+schema, and `status` does too.
+
+When the table **has the policy of Goodb already**, as one that another project of Goodb made, the `alter` fails, for the
+name is taken, and nothing is applied. Take the `alter` out and write the policy in the `adopt`, in front of `entity`:
+`adopt … @postgres::policy(tenant_id == session::tenant_id) entity Brand { … }` says that it is there.
+
+A `@policy`, which is for every database, is not held by SQLite: the `alter` is refused there (`ORM243`), as any migration that
+brings one. `@postgres::policy` runs there without the isolation.
+
+When an `adopt` **says a policy that the table does not have**, as in a file that is applied already, nothing makes it.
+`apply` warns, `status` answers `Diverged` (`ORM554`), and the program refuses to run over the table. All of them name the
+command whose script has the statements, in comments:
+
+```bash
+goodb migration script --provider postgres --from 2 --to 2
+```
+
+Run the three statements of the policy, `ALTER TABLE`, `CREATE POLICY` and `COMMENT ON POLICY`, out of their comments. The
+comment on the policy is how Goodb knows it for that of the schema.
+
 ## Migrations: The Baseline
 
 A first migration creates every table. On a database that already has them, record it as applied instead of running it.
@@ -141,8 +218,9 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   a `unique` or a key looks for it by name (a `unique` or a key also by its columns), and fails when it finds none.
 - It **lists** too, without refusing, each table that the policy of its entity does not hold: the policy is missing, is not
   the one of the schema, or row level security is off. The program refuses to run over such a table. Run the statements of
-  that policy that `goodb migration script` gives, after dropping one of that name if it is there. It does not look at the
-  roles of the policy, nor at the other policies of the table: the program does, when it starts to use the table. See
+  that policy that `goodb migration script` gives, after dropping one of that name if it is there. It also names the other
+  permissive policies of the table, which widen that of the schema, with the roles they are for. Whether one of them
+  applies to the role of the program is what the program asks, when it starts to use the table. See
   [multi-tenancy](multi-tenancy.md#migrations).
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.

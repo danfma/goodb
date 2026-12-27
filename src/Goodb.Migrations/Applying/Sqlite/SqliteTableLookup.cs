@@ -74,14 +74,26 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             notes.AddRange(ConstraintsLacking(real, table, quoted));
         }
 
-        if (isLive && table.Declared.Policies.Any(x => x.HoldsEverywhere))
-        {
-            notes.Add(
-                $"{quoted} has a '@policy', which SQLite cannot hold: the program refuses to run over it."
-            );
-        }
-
         return new TableFindings(missing, notes);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>SQLite has no policies: what is of PostgreSQL alone is not looked for.</remarks>
+    public ValueTask<PolicyFindings> PoliciesOfAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var quoted = Renderer.Quote(SqliteRenderer.TableName(table.Table));
+
+        return ValueTask.FromResult(
+            new PolicyFindings(quoted)
+            {
+                Unholdable = table.Declared.Policies.Any(x => x.HoldsEverywhere)
+                    ? $"{quoted} has a '@policy', which SQLite cannot hold: the program refuses to run over it."
+                    : null,
+            }
+        );
     }
 
     /// <inheritdoc/>

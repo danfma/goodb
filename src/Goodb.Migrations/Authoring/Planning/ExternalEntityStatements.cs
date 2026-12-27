@@ -15,8 +15,10 @@ internal sealed record DeclaredWhole(string Verb, EntityShape Entity);
 /// </summary>
 internal static class ExternalEntityStatements
 {
+    /// <summary>The word that takes a table of another owner for one of the project.</summary>
+    public const string Adopt = "adopt";
+
     private const string External = "external";
-    private const string Adopt = "adopt";
 
     /// <summary>
     /// The entities that are declared anew: external ones that are new or changed, and those adopted. One that is blocked

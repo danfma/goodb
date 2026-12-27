@@ -11,6 +11,9 @@ internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefus
 {
     /// <summary>The rows of the data statements of the migrations it applied, in the order they ran.</summary>
     public IReadOnlyList<AffectedRows> Rows { get; init; } = [];
+
+    /// <summary>What who asked has to know of the database as it is now, whether or not something was applied.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 }
 
 /// <summary>
@@ -21,7 +24,8 @@ internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefus
 internal sealed class MigrationApplier(
     IDataSource dataSource,
     string toolVersion,
-    HistorySchema? historySchema = null
+    HistorySchema? historySchema = null,
+    string? migrationsDirectory = null
 )
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
@@ -41,6 +45,79 @@ internal sealed class MigrationApplier(
         Action<string, IReadOnlyList<AffectedRows>>? onApplied = null,
         Action<string>? onWarning = null,
         CancellationToken cancellationToken = default
+    )
+    {
+        var report = await RunAsync(
+                source,
+                allowDestructive,
+                onApplied,
+                onWarning,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        // What ran before a refusal stays, and so does what it left without its policy.
+        return report.Refusal is null || report.Applied.Count > 0
+            ? report with
+            {
+                Notes = await PolicyNotesAsync(source, cancellationToken).ConfigureAwait(false),
+            }
+            : report;
+    }
+
+    // On a session of its own: the one of the lock was given back.
+    private async ValueTask<IReadOnlyList<string>> PolicyNotesAsync(
+        IMigrationSource source,
+        CancellationToken cancellationToken
+    )
+    {
+        var (database, migrations) = (source.Sequence.Database, source.Sequence.Migrations);
+
+        if (source.PolicedTablesAfter([.. migrations.Select(x => x.File.Name)]).Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            await using var session = await dataSource
+                .OpenAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            var reading = await database
+                .HistoryOf(session, _historySchema)
+                .ReadAsync(session, cancellationToken)
+                .ConfigureAwait(false);
+
+            var review = await PolicyReview
+                .OfAsync(
+                    database.TablesOf(session),
+                    source,
+                    [.. reading.Records.Select(x => x.Name)],
+                    new ScriptCommand(database.Name, _historySchema, migrationsDirectory),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            return review.Notes;
+        }
+        catch (Exception failure) when (failure is DbException or OperationCanceledException)
+        {
+            // What was applied is committed, whatever keeps the database from answering now.
+            return
+            [
+                $"The database could not be asked whether its tables have their policies: {failure.Message} "
+                    + "'goodb migration status' asks again.",
+            ];
+        }
+    }
+
+    private async ValueTask<ApplyReport> RunAsync(
+        IMigrationSource source,
+        bool allowDestructive,
+        Action<string, IReadOnlyList<AffectedRows>>? onApplied,
+        Action<string>? onWarning,
+        CancellationToken cancellationToken
     )
     {
         var sequence = source.Sequence;

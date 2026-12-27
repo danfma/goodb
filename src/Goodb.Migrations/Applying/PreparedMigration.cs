@@ -1,6 +1,8 @@
 using Goodb.Migrations.Changes;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using AddPolicy = Goodb.Migrations.Changes.AddPolicy;
 
 namespace Goodb.Migrations.Applying;
 
@@ -30,6 +32,9 @@ internal sealed class PreparedMigration
     /// <summary>What is said when it runs: what of it does not run on this database.</summary>
     public IReadOnlyList<string> Notes { get; private init; } = [];
 
+    /// <summary>What it says of a table that is there, and makes nothing of (049).</summary>
+    public IReadOnlyList<UnmadePolicy> Unmade { get; private init; } = [];
+
     public MigrationFileName File { get; }
 
     /// <summary>The hash of the file, which with the name is its identity.</summary>
@@ -48,6 +53,12 @@ internal sealed class PreparedMigration
 
     /// <summary>The SQL as the history keeps it.</summary>
     public string Sql => string.Join('\n', Statements.Select(x => x.Terminated));
+
+    // The policies whose statements its script has, to run or in comments.
+    private HashSet<(TableRef Table, string Name)> Policies { get; init; } = [];
+
+    /// <summary>Whether its script has the statements of that policy, to run or in comments.</summary>
+    public bool Gives(TableRef table, string policy) => Policies.Contains((table, policy));
 
     /// <exception cref="ArgumentException">
     /// Without a transaction, a change that is not a <c>sql</c> block of one statement (<c>ORM247</c>).
@@ -82,6 +93,30 @@ internal sealed class PreparedMigration
         {
             Unwritable = unwritable,
             Notes = notes ?? [],
+            Unmade = [.. UnmadeOf(changes, writer)],
+            Policies = changes
+                .Select(x => (x.Change as StatedPolicy)?.Policy ?? x.Change as AddPolicy)
+                .OfType<AddPolicy>()
+                .Select(x => (x.Table, x.Policy.Name))
+                .ToHashSet(),
         };
+    }
+
+    private static IEnumerable<UnmadePolicy> UnmadeOf(
+        IReadOnlyList<SourcedChange> changes,
+        IChangeWriter writer
+    )
+    {
+        for (var i = 0; i < changes.Count; i++)
+        {
+            if (changes[i].Change is StatedPolicy stated)
+            {
+                yield return new UnmadePolicy(
+                    writer.Write([.. changes.Take(i)]).Count,
+                    stated.Policy,
+                    writer.Write([new SourcedChange(stated.Policy, changes[i].Source)])
+                );
+            }
+        }
     }
 }

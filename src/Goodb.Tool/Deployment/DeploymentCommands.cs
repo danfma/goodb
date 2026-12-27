@@ -52,7 +52,8 @@ internal static class DeploymentCommands
         var applier = new MigrationApplier(
             target.DataSource,
             ToolRelease.Version,
-            HistoryLocation.Of(historySchema)
+            HistoryLocation.Of(historySchema),
+            migrationsDir
         );
 
         var report = await applier.ApplyAsync(
@@ -70,6 +71,8 @@ internal static class DeploymentCommands
             onWarning: x => ProblemPresenter.Warn([x]),
             cancellationToken
         );
+
+        ProblemPresenter.Warn(report.Notes);
 
         if (report.Refusal is { } refusal)
         {
@@ -187,6 +190,13 @@ internal static class DeploymentCommands
         }
 
         ProblemPresenter.Warn(chosen.SelectMany(x => x.Notes));
+
+        ProblemPresenter.Warn(
+            chosen
+                .SelectMany(x => x.Unmade)
+                .Select(x => $"{x.Reason}: the script has its statements in comments")
+        );
+
         Console.Write(report.Script);
 
         return 0;

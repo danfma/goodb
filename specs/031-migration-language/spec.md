@@ -1212,8 +1212,8 @@ schema at that point** is missing; lists constraints it does not find by name, a
 columns (nothing will remove them: `remove constraint "…"` in a new migration does); does not compare types; and says that
 data and `sql` statements in those files did not run. A kept table or column that is missing is listed and does not
 refuse: a database made of a schema has none. A `unique` that the database folded into another is
-[not looked for](#the-check-the-design-stands-on). A table that its policy does not hold is listed
-([041](../041-policies/spec.md)).
+[not looked for](#the-check-the-design-stands-on). A table that its policy does not hold is listed,
+and so is a permissive policy that widens it ([041](../041-policies/spec.md)).
 
 **Names from older versions of Goodb.** A database may hold a key or `unique` under another name than the files derive.
 PostgreSQL SQL therefore looks a constraint up **by name, and a primary key, `unique` or foreign key also by kind and
@@ -1277,6 +1277,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |
 | `ORM250` | `baseline` or `mark` refused | tool | `add_email is already recorded: a baseline is for a database without history.` |
 | `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goml(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
+| `ORM554` | A table without the policy of its entity | tool | `"app"."brand" is not held by the policy "brand_policy" of the schema.` ([049](../049-module-references/spec.md)) |
 
 **The build** reads the migrations when the project lists them, as it does schemas:
 `<AdditionalFiles Include="migrations/*.goml;migrations/migrations.lock" />`, once the lock is there: a path that is

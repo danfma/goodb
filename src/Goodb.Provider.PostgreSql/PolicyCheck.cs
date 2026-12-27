@@ -86,7 +86,8 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
             throw new InvalidOperationException(
                 $"The table {table.Table} of '{table.Entity}' does not have row level security with the policy "
                     + $"\"{table.Policy}\". Apply the schema or the migrations that create it; for a "
-                    + "table that was there before them, run the statements of the policy that 'goodb migration script' gives."
+                    + "table that was there before them, run the statements of the policy that 'goodb migration script' gives, "
+                    + "in comments for one that 'adopt' took."
             );
         }
 

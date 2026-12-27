@@ -225,7 +225,9 @@ external entity platform.Operator {
 - A **kept** entity that comes back as external needs no `restore entity`: the statement brings it back and runs nothing.
 - `drop entity` of an external entity forgets it, and needs no `--allow-destructive`.
 - An external entity that **becomes managed** is written `adopt entity module.Name { … }`. It runs nothing: as a
-  `baseline`, it says that the database has what it says. A constraint that the table does not have is not created.
+  `baseline`, it says that the database has what it says. A constraint that the table does not have is not created. Its
+  policy is written after it, in an `alter entity` that makes it:
+  [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
 
 `apply`, `status` and `baseline` look at the database for every external entity before anything runs: the table, each
 declared column, its type, and a default where the member has `@default` or `@generated`. A difference is `ORM436`: `apply`

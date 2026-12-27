@@ -66,6 +66,54 @@ public sealed class CreateExternalEntityTests
         await Assert.That(Created([first, kept, third], External)).DoesNotContain("entity");
     }
 
+    // 'adopt' would only say that the table has the policy, so it is added in a statement that makes it.
+    [Test]
+    public async Task The_policy_of_an_adopted_entity_is_made_and_one_of_roles_is_asked_about()
+    {
+        const string external =
+            "module platform; @table(\"operator\") external entity Operator { id: Uuid @primary; name: String; }";
+
+        const string managed = """
+            module platform;
+            session operator_id: Uuid;
+            @table("operator")
+            @postgres::policy(id == session::operator_id)
+            @postgres::policy(true, to: "auditor", name: "auditors")
+            entity Operator { id: Uuid @primary; name: String; }
+            """;
+
+        var first = Created([], external);
+        var second = Created([first], managed);
+
+        await Assert
+            .That(second)
+            .IsEqualTo(
+                """
+                module platform;
+
+                create session operator_id: Uuid;
+
+                adopt @table("operator") entity Operator {
+                  id: Uuid @primary;
+                  name: String;
+                }
+
+                alter entity Operator {
+                  // 'adopt' makes nothing in the table, so its policy is made here. If the table has it already, as Goodb
+                  // makes it, take this block out and write the policy in front of 'entity' in the 'adopt' above.
+                  // PostgreSQL joins permissive policies with OR: one that the table has widens this one. Drop it in this file
+                  // too, in a statement of its own after this block: postgres::sql { DROP POLICY its_name ON its_table; }
+                  add @postgres::policy(id == session::operator_id);
+                  // This policy gives its roles more rows than they see now; decide, then write:
+                  // add @postgres::policy(true, to: "auditor", name: "auditors");
+                }
+
+                """
+            );
+
+        await Assert.That(Created([first, second], managed)).Contains("alter entity Operator {");
+    }
+
     [Test]
     public async Task An_external_entity_that_becomes_managed_is_adopted()
     {

@@ -299,9 +299,12 @@ The `goodb migration` command writes and applies session values and policies:
 - `create` never removes or changes a policy by itself. It writes that as a comment for you to decide.
 - `remove @postgres::policy(…);` is destructive: `apply` needs `--allow-destructive`.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
-- `status` compares the schema with the migrations, not with the database. `baseline` runs nothing, and
-  lists the tables that their policy does not hold. `mark` looks at nothing. Either way, such a table is refused at the
-  first use of the entity.
+- `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies of the tables that the applied migrations
+  give. A table that its policy does not hold is a warning of `apply` and `baseline`, and `Diverged` in `status`
+  (`ORM554`), which then exits with 1. `mark` looks at nothing. Such a table is refused at the first use of the entity.
+- The three also name each other permissive policy of such a table, with its roles: PostgreSQL joins them with `OR`.
+- `create` makes the policy of a table that is adopted, and does not only say it:
+  [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
 
 ## SQLite
 

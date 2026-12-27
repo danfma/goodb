@@ -19,7 +19,10 @@ internal sealed record MigrationStatus
     /// <summary>The migrations that the database does not have, as their labels.</summary>
     public IReadOnlyList<string> Pending { get; init; } = [];
 
-    /// <summary>Why the history and the files do not agree (<c>ORM240</c>, <c>ORM241</c>, <c>ORM242</c>, <c>ORM246</c>).</summary>
+    /// <summary>
+    /// Why the database and the files do not agree: its history (<c>ORM240</c>, <c>ORM241</c>, <c>ORM242</c>,
+    /// <c>ORM246</c>), a table of an external entity (<c>ORM436</c>) or a policy that a table lacks (<c>ORM554</c>).
+    /// </summary>
     public IReadOnlyList<MigrationRefusal> Divergences { get; init; } = [];
 
     /// <summary>

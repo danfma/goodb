@@ -1,4 +1,5 @@
 using Goodb.Migrations.Translation;
+using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
 
@@ -29,4 +30,8 @@ internal interface IMigrationSource
     /// </summary>
     /// <param name="pending">The migrations that are about to run.</param>
     IReadOnlyList<PhysicalTable> ExternalTablesBefore(IReadOnlyList<PreparedMigration> pending);
+
+    /// <summary>The tables of the project that have a policy (041) once these migrations have run, kept ones aside.</summary>
+    /// <param name="applied">The migrations of the database, in the order it got them.</param>
+    IReadOnlyList<PhysicalTable> PolicedTablesAfter(IReadOnlyList<MigrationName> applied);
 }

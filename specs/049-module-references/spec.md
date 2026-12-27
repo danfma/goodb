@@ -140,6 +140,17 @@ The other way, from external to managed, is `adopt entity module.Name { … }`, 
 table as one that the migrations manage and runs nothing. Like a `baseline`, it says that the database has what it says;
 a constraint that the table does not have is not created.
 
+A policy (041) is what an `adopt` may not leave unsaid, for the table of another owner has none of Goodb, and a table without
+it shows every row:
+
+- `create` writes the `adopt` without the policy, and an `alter entity` after it that adds it. Over a table that has a
+  policy of that name the `alter` fails, and nothing is applied. A policy with `to:` is a comment there, as it always is.
+- An `adopt` that says a policy makes nothing. `script` gives the statements that would make it in comments, where the
+  `adopt` stands, with the reason. They are not in the SQL that the history keeps.
+- `apply` and `status` say that the policy is missing, by the check of `baseline` (`PolicyReview`), and name the script that
+  has its statements. For `status` it is a divergence (`ORM554`).
+- A permissive policy that the application left on the table is named by the three, and nothing drops it.
+
 `apply`, `status` and `baseline` look at the database for every external entity of the schema after the last migration,
 before anything runs: the table, each declared column, its type, and a default where the declaration needs one. A
 difference is `ORM436`: `apply` and `baseline` refuse and name what is missing; `status` reports it. Nullability and
@@ -170,6 +181,7 @@ written. Changing a unit, a comment or an unrelated entity of one file generates
 | `ORM435` | A cycle of `extending` |
 | `ORM436` | An external table that differs from its declaration |
 | `ORM553` | A parameter typed by an entity whose key has one member: the message names the type of the key |
+| `ORM554` | A table of the project without the policy of its entity, in `status` |
 
 ## Out Of Scope
 

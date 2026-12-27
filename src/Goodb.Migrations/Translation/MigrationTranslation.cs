@@ -107,19 +107,19 @@ internal sealed class MigrationTranslation
         IReadOnlyList<PhysicalTable> after
     )
     {
-        migration.Add(unit.Statement, [], _tables, after);
-
         var name = $"{entity.Module}.{entity.Name}";
+        IReadOnlyList<DatabaseChange> stated = [];
 
         if (after.FirstOrDefault(x => x.Declared.Entity == name) is { } adopted)
         {
-            _evolution.TakeAsStated(adopted);
+            stated = _evolution.TakeAsStated(adopted);
         }
         else if (_tables.FirstOrDefault(x => x.Declared.Entity == name) is { } handedOver)
         {
             _evolution.Forget(handedOver.Id);
         }
 
+        migration.Add(unit.Statement, stated, _tables, after);
         _tables = after;
     }
 

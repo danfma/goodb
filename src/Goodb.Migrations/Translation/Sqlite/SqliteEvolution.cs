@@ -94,7 +94,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         }
     }
 
-    public void TakeAsStated(PhysicalTable table)
+    public IReadOnlyList<DatabaseChange> TakeAsStated(PhysicalTable table)
     {
         _tables.Remove(table.Id);
 
@@ -102,6 +102,9 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         {
             _tables[table.Id] = SqliteShape.Of(table);
         }
+
+        // It has no policies to say of a table.
+        return [];
     }
 
     public void Forget(int entity) => _tables.Remove(entity);

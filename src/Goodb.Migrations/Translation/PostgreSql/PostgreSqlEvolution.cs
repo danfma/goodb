@@ -2,6 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
+using AddPolicy = Goodb.Migrations.Changes.AddPolicy;
 
 namespace Goodb.Migrations.Translation.PostgreSql;
 
@@ -62,10 +63,15 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
         _foreignKeys.Take(tables);
     }
 
-    public void TakeAsStated(PhysicalTable table)
+    public IReadOnlyList<DatabaseChange> TakeAsStated(PhysicalTable table)
     {
         _schemas.Take(table);
         _foreignKeys.Take(table);
+
+        return
+        [
+            .. table.Declared.Policies.Select(x => new StatedPolicy(new AddPolicy(table.Table, x))),
+        ];
     }
 
     public void Forget(int entity) => _foreignKeys.Forget(entity);

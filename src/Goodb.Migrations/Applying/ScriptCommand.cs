@@ -1,10 +1,9 @@
 using System.Globalization;
 using System.Text;
-using Goodb.Migrations.Applying;
 
-namespace Goodb.Migrations.Recording;
+namespace Goodb.Migrations.Applying;
 
-/// <summary>The <c>goodb migration script</c> that a refusal tells the person to run, with the options they gave.</summary>
+/// <summary>The <c>goodb migration script</c> that a message tells the person to run, with the options they gave.</summary>
 /// <param name="Provider">The name of the database.</param>
 /// <param name="HistorySchema">The schema of its history.</param>
 /// <param name="MigrationsDirectory">The directory as it was named, or null for the default one.</param>

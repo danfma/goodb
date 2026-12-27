@@ -1,6 +1,7 @@
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Applying;
@@ -83,6 +84,20 @@ internal sealed class PreparedDirectory : IMigrationSource
             .. PhysicalLowering
                 .ExternalTablesOf(Directory.Replayed.Final, Directory.Convention)
                 .Where(x => !shaped.Contains(x.Id)),
+        ];
+    }
+
+    public IReadOnlyList<PhysicalTable> PolicedTablesAfter(IReadOnlyList<MigrationName> applied)
+    {
+        var files = Directory.Files.ToDictionary(x => x.FileName.Name);
+        var state = Directory.Replay([.. applied.Select(x => files[x])]).Final;
+        var live = state.Identities.Select(x => x.Id).ToHashSet();
+
+        return
+        [
+            .. PhysicalLowering
+                .TablesOf(state, [], Directory.Convention)
+                .Where(x => live.Contains(x.Id) && x.Declared.Policies.Count > 0),
         ];
     }
 

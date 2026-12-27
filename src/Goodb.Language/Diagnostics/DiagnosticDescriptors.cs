@@ -2338,6 +2338,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A policy of the schema that a database does not have for a table of the project (041, 049).</summary>
+    public static readonly DiagnosticDescriptor PolicyLacking = new(
+        id: "ORM554",
+        title: "Table without the policy of its entity",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
