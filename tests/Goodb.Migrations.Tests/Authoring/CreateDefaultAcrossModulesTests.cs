@@ -136,6 +136,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             Platform,
             App + "\n@table(\"shared\") entity Old { id: Int @primary; }"
         );
+
         var kept = "module m;\nkeep entity Old;";
 
         var text = Created(
