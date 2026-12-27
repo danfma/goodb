@@ -1,0 +1,52 @@
+# Checks in SQL, and checks of one database (061), over members that another feature gives a type: a C# type of the
+# user (045), a type of the database (044), Bytes (054), and the items of a map (047).
+module sql_checks_typed;
+
+scalar Mail extending String
+  @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
+
+entity Box {
+  id: Int @primary;
+  letters: Map<Int, Letter>(key: number);
+  senders: Set<String>(from: Letter, value: note);
+}
+
+# '~' is of texts: the check stands only if the column of 'id' is the varchar that its type says.
+@postgres::check("id ~ '^[0-9a-f-]{36}$'", language: "sql", name: "letter_id")
+@unique(box, number)
+@check("length(sender) > 5", language: "sql", name: "letter_sender")
+entity Letter {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  box: Box;
+  number: Int @check("number > 0", language: "sql", name: "letter_number");
+  sender: Mail
+    @check(sender != "root@example.org", name: "letter_not_root")
+    @postgres::check(sender != "nobody@example.org", name: "mail_named");
+  note: String @postgres::column_type("varchar(20)") @check("length(note) < 10", language: "sql", name: "letter_note");
+  digest: Bytes
+    @check("length(digest) = 4", language: "sql", name: "letter_digest")
+    @postgres::check("digest <> '\x00000000'::bytea", language: "sql", name: "letter_blank")
+    @sqlite::check("digest <> X'00000000'", language: "sql", name: "letter_blank")
+    @postgres::check("octet_length(digest) <= 4", language: "sql", name: "letter_octets");
+}
+
+mutation add_box(id: Int) {
+  insert Box b { b.id = id }
+}
+
+mutation add_letter(id: Uuid, box: Int, number: Int, sender: Mail, note: String, digest: Bytes) {
+  insert Letter l {
+    l.id = id
+    l.box = box
+    l.number = number
+    l.sender = sender
+    l.note = note
+    l.digest = digest
+  }
+}
+
+query letter_of_box(box: Int, number: Int) {
+  from b in Box
+  where b.id == box
+  select { item = b.letters[number] { sender, note, digest }, notes = b.senders }
+}

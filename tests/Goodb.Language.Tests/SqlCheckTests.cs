@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Diagnostics;
@@ -291,6 +292,59 @@ public sealed class SqlCheckTests
         await Assert.That(read).IsNull();
         await Assert.That(problem).IsEqualTo("a ')' closes no '(' of its own");
     }
+
+    // The annotations of another feature give a member another type in C# (045) or in the database (044), and neither
+    // is anything that a check says.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_type_of_the_user_and_a_column_type_leave_the_checks_as_they_are(
+        string database
+    )
+    {
+        const string Plain = """
+            module d;
+            scalar Mail extending String @postgres::check(mail != "x", name: "mail_scalar");
+            entity E {
+              id: Int @primary;
+              mail: Mail @check("length(mail) > 5", language: "sql", name: "mail_length") @check(mail != "y");
+              code: String @check("length(code) = 3", language: "sql", name: "code_length");
+              data: Bytes @check("length(data) = 4", language: "sql", name: "data_length") @length(4);
+            }
+            """;
+
+        var typed = Plain
+            .Replace("@postgres::check(mail", "@csharp(\"Domain.Email\") @postgres::check(mail")
+            .Replace("code: String", "code: String @postgres::column_type(\"varchar(8)\")");
+
+        ISqlDialectRenderer renderer =
+            database == "postgres" ? PostgreSqlRenderer.Instance : SqliteRenderer.Instance;
+
+        var schema = Read(typed);
+
+        await Assert.That(Ids(schema)).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(Constraints(Ddl(schema, renderer)))
+            .IsEqualTo(Constraints(Ddl(Read(Plain), renderer)));
+
+        await Assert.That(Ddl(schema, renderer)).DoesNotContain("Domain");
+    }
+
+    [Test]
+    public async Task SQL_on_a_scalar_with_a_type_of_the_user_is_refused_as_on_any_other()
+    {
+        var schema = Read(
+            "module d; scalar Mail extending String @csharp(\"Domain.Email\") "
+                + "@check(\"value <> ''\", language: \"sql\", name: \"c\"); entity E { id: Int @primary; m: Mail; }"
+        );
+
+        await Assert.That(Ids(schema)).IsEqualTo("ORM504");
+    }
+
+    // What a table is held to, without its columns.
+    private static string Constraints(string ddl) =>
+        ddl[ddl.IndexOf("CONSTRAINT", StringComparison.Ordinal)..];
 
     private static string SqlCheck(string prefix, string sql) =>
         $"@{prefix}check(\"{sql.Replace("\"", "\\\"")}\", language: \"sql\", name: \"c\")";

@@ -1150,3 +1150,22 @@ entity Bill {
   due_at: Int;
   note: String?;
 }
+create module sql_checks_typed;
+
+create entity Box {
+  id: Int @primary;
+}
+
+create @postgres::check("id ~ '^[0-9a-f-]{36}$'", language: "sql", name: "letter_id") @unique(box, number) @check("length(sender) > 5", language: "sql", name: "letter_sender") entity Letter {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  number: Int @check("number > 0", language: "sql", name: "letter_number");
+  sender: String @check(sender != "root@example.org", name: "letter_not_root")
+    @postgres::check(sender != "nobody@example.org", name: "mail_named");
+  note: String @postgres::column_type("varchar(20)")
+    @check("length(note) < 10", language: "sql", name: "letter_note");
+  digest: Bytes @check("length(digest) = 4", language: "sql", name: "letter_digest")
+    @postgres::check("digest <> '\x00000000'::bytea", language: "sql", name: "letter_blank")
+    @sqlite::check("digest <> X'00000000'", language: "sql", name: "letter_blank")
+    @postgres::check("octet_length(digest) <= 4", language: "sql", name: "letter_octets");
+  box: Box;
+}

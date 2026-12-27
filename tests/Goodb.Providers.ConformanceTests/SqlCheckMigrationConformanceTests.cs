@@ -173,7 +173,8 @@ public sealed class SqlCheckMigrationConformanceTests
     [Test]
     public async Task A_database_of_SQLite_in_another_order_takes_what_differs_by_a_check_of_PostgreSQL()
     {
-        const string Created = "create module moved; create entity Item { id: Int @primary; n: Int; }";
+        const string Created =
+            "create module moved; create entity Item { id: Int @primary; n: Int; }";
 
         const string Checked =
             "module moved; alter entity Item { alter n: Int @postgres::check(n > 0, name: \"item_n\"); }";
