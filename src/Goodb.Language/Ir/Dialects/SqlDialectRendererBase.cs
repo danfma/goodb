@@ -266,7 +266,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderInsert(InsertStatement insert)
     {
         var columns = string.Join(", ", insert.Columns.Select(Quote));
-        var values = string.Join(", ", ValuesOf(insert));
         var sql = new StringBuilder();
 
         sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
@@ -287,16 +286,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
             if (insert.Rows is { } rows)
             {
+                var (source, selected) = InsertedRows(insert, rows);
+
                 // SQLite takes the ON of an upsert for that of a join where no WHERE stands before it.
                 sql.Append(" SELECT ")
-                    .Append(values)
+                    .Append(string.Join(", ", selected))
                     .Append(" FROM ")
-                    .Append(InsertedItems(rows.Binds))
+                    .Append(source)
                     .Append(" WHERE true");
             }
             else
             {
-                sql.Append(" VALUES (").Append(values).Append(')');
+                sql.Append(" VALUES (").Append(string.Join(", ", ValuesOf(insert))).Append(')');
             }
         }
 
@@ -311,8 +312,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     /// <summary>The values that an insert writes, in the order of its columns.</summary>
-    protected virtual IReadOnlyList<string> ValuesOf(InsertStatement insert) =>
+    protected IReadOnlyList<string> ValuesOf(InsertStatement insert) =>
         [.. insert.Values.Select(RenderValue)];
+
+    /// <summary>What an insert from a list (055) selects from, and what it selects, in the order of its columns.</summary>
+    protected virtual (string Source, IReadOnlyList<string> Values) InsertedRows(
+        InsertStatement insert,
+        InsertedRows rows
+    ) => (InsertedItems(rows.Binds), ValuesOf(insert));
 
     protected virtual void AppendConflict(
         StringBuilder sb,

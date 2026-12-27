@@ -361,8 +361,26 @@ public sealed class CollectionTableModuleTests
         await Assert.That(said.Split("ORM").Length - 1).IsEqualTo(1);
     }
 
+    // The parameter 'v: Venue' could be either (055).
     [Test]
-    public async Task Two_files_of_a_module_do_not_each_declare_a_struct_of_one_name()
+    [Arguments("schema/a.goql", "schema/b.goql")]
+    [Arguments("schema/a/x.goql", "schema/b/y.goql")]
+    public async Task A_module_does_not_have_a_record_and_an_entity_of_one_name(
+        string first,
+        string second
+    )
+    {
+        var said = Said(
+            (first, "module app; entity Venue { id: Int @primary; }"),
+            (second, "module app; record Venue { x: Int; }")
+        );
+
+        await Assert.That(said).Contains("ORM131");
+        await Assert.That(said.Split("ORM131").Length - 1).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Two_files_of_a_module_do_not_each_declare_a_record_of_one_name()
     {
         var said = Said(
             (

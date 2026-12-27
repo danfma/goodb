@@ -101,12 +101,12 @@ mutation add_shift(venue: Venue, shift: NewShift) {
   is written, as for a plain insert (`SharedPartMismatchException`).
 - **FR-017**: `on conflict (…) ignore` and `update` apply to each item. In the `update` block `row.member` is the value
   that the item would have written (`excluded`), so the member MUST be one that the insert assigns as it is
-  (`s.name = row.name`), else `ORM445`. Parameters and the stored row are read as in a plain insert.
+  (`s.name = row.name`), else `ORM445`; a reference that shares members of the row (040) is not read there. Parameters and the stored row are read as in a plain insert.
 - **FR-018**: One key twice in the list with `update` is refused: PostgreSQL by itself (`21000`), and SQLite by a test
-  in the statement that counts the items of each conflict key. Both write no row. With `ignore` the first item that is
+  in the statement that counts the items of each conflict key, of those in the index where it is partial (063). Both write no row. With `ignore` the first item that is
   met stays.
-- **FR-019**: It may be any statement of a mutation with `with`, after the insert of its parent, and the last one. A
-  binding does not hold many rows (`ORM443`). One that only counts goes in the batch of its parent (053), one round trip
+- **FR-019**: In a mutation with `with` it is the last statement, after the insert of its parent. A binding does not hold
+  many rows (`ORM443`). One that only counts goes in the batch of its parent (053), one round trip
   for both; one with `returning` is sent by itself, since a batch reads one row of each statement. With `returning` in a mutation with a transaction of its own, the rows are
   read before it commits and given after.
 - **FR-020**: It writes no collection with `table:` (048), has no `for`, and is not written in a migration (`ORM443`).

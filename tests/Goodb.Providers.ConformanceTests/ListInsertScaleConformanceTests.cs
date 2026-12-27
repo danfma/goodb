@@ -142,6 +142,53 @@ public sealed class ListInsertScaleConformanceTests
     }
 
     [Test]
+    [Arguments("postgres", false)]
+    [Arguments("postgres", true)]
+    [Arguments("sqlite", false)]
+    [Arguments("sqlite", true)]
+    public async Task Items_outside_a_partial_index_may_repeat_its_key(
+        string provider,
+        bool isInSql
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        ValueTask<int> Save(string note, params NewCard[] cards) =>
+            isInSql ? session.SaveCardsByBadge(note, cards) : session.SaveCards(note, cards);
+
+        await Save("first", new(1, "A", 10), new(2, "A", 20), new(3, "A", null));
+        await Save("second", new(4, "A", 30), new(5, "A", null), new(6, "B", null));
+
+        await Assert
+            .That(async () => await Save("third", new(7, "C", null), new(8, "C", null)))
+            .Throws<DbException>();
+
+        await Assert
+            .That(await CardsAsync(session))
+            .IsEqualTo("1 first,2 first,3 second,4 second,6 second");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_condition_reads_the_columns_that_the_insert_leaves_out(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.SaveLiveCards("first", [new(1, "A", null)]);
+        await session.SaveLiveCards("second", [new(2, "A", null), new(3, "B", null)]);
+
+        await Assert
+            .That(async () =>
+                await session.SaveLiveCards("third", [new(4, "C", null), new(5, "C", null)])
+            )
+            .Throws<DbException>();
+
+        await Assert.That(await CardsAsync(session)).IsEqualTo("1 second,3 second");
+    }
+
+    [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
     public async Task A_member_of_the_item_stands_beside_a_missing_branch(string provider)
@@ -156,6 +203,9 @@ public sealed class ListInsertScaleConformanceTests
 
         await Assert.That(string.Join(",", ends)).IsEqualTo("9,,");
     }
+
+    private static async Task<string> CardsAsync(ISession session) =>
+        string.Join(",", (await session.Cards().ToListAsync()).Select(x => $"{x.Id} {x.Note}"));
 
     private static NewShift Closing(int id, int? hour) =>
         new(id, "closing", new TimeOnly(8, 0), hour is { } end ? new TimeOnly(end, 0) : null);

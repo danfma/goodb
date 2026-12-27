@@ -17,8 +17,9 @@ public interface IParameterWriter
     void Write<T>(int index, T value);
 
     /// <summary>
-    /// Binds a whole list as the one parameter <paramref name="index"/>, for <c>in</c> and <c>not in</c>: the
-    /// statement does not depend on how many values it holds.
+    /// Binds a whole list as the one parameter <paramref name="index"/>: the values of <c>in</c> and <c>not in</c>, or
+    /// one column of the rows that a statement writes. The statement does not depend on how many values it holds, and
+    /// gets every one, NULL and repeated ones included, in the order of the list.
     /// </summary>
     /// <typeparam name="T">The CLR type of the values.</typeparam>
     /// <param name="index">One-based positional parameter index.</param>

@@ -1231,7 +1231,7 @@ every row is written or none.
 
 - Without `returning` the method gives the number of rows written. With `returning` it is an `IAsyncEnumerable`, and **the
   order of its rows is not promised**: take the key, or whatever tells which item a row came from, along. The statement runs
-  when the rows are enumerated.
+  when the rows are enumerated: not when the method is called, and again at each enumeration.
 - An empty list writes nothing and sends nothing. A null list or item throws `ArgumentNullException`.
 - A position that an insert computes (`index:`) follows the order of the list, for each owner, after the positions the
   owner has. Two inserts at once may take the same positions, as two plain inserts may; a `@unique` over the owner and the
@@ -1239,7 +1239,8 @@ every row is written or none.
 - A reference that shares members of the row and gets a key of another owner refuses the whole statement
   (`SharedPartMismatchException`).
 - `on conflict … ignore` and `update` apply to each item. In the `update` block, `row.name` is the value that the item would
-  have written, so the insert has to assign that member as it is (`ORM445`). One key twice in the list with `update` fails
+  have written, so the insert has to assign that member as it is, and a reference that shares members of the row is not
+  read (`ORM445`). One key twice in the list with `update` fails
   on both databases, and writes nothing.
 - After a `with` binding, it is the last statement, so a list is inserted after its parent. A binding does not hold many
   rows (`ORM443`).

@@ -17,7 +17,7 @@ internal static class RecordParameterRules
                 Problem(
                     DiagnosticDescriptors.UnsupportedListInsert,
                     x.Command.Rows!.VariableLocation,
-                    $"'{x.Name}' would hold many rows; an insert from a list is the last statement, or bound to no name"
+                    $"'{x.Name}' would hold many rows; an insert from a list is the last statement of its mutation"
                 )
             );
 

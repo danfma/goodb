@@ -109,7 +109,7 @@ The word was `struct` in the design of this feature and was never released: [055
   collection of it without `table:`, is `ORM414`, as is the collection of a record that holds a reference. A `Set` of a `record` is `ORM414`: every member would have to be
   in its key.
 - **FR-011**: In C# a `record` is a `sealed partial record` of the namespace of its file, `public` or as
-  `GoodbAccessibility` says (060), with a positional conrecordor in the order of the members.
+  `GoodbAccessibility` says (060), with a positional constructor in the order of the members.
 
 ### C#, and reading
 

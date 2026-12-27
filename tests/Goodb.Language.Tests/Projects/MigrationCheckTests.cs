@@ -97,7 +97,7 @@ public sealed class MigrationCheckTests
     {
         const string Written =
             "create module app;\n\ncreate entity A {\n  id: Uuid @primary;\n"
-            + "  items: List<record { name: String; }>(table: \"items\");\n}\n";
+            + "  items: List<struct { name: String; }>(table: \"items\");\n}\n";
 
         var said = Said([Migration("0001_first", Written), Lock(("first", Written))]);
 

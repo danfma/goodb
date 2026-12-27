@@ -53,3 +53,55 @@ mutation close_shifts(tenant_id: Int, venue: Venue, closes: Bool, shifts: List<N
     s.ends_at = closes ? row.ends_at : null
   }
 }
+
+# Partial unique indexes (063), whose rows alone conflict: items outside one may repeat its key.
+@unique(code, where: active == true && retired_at is null)
+@unique(badge, where: "active AND retired_at IS NULL", language: "sql", name: "card_badge_key")
+entity Card {
+  id: Int @primary;
+  code: String;
+  badge: String;
+  note: String;
+  retired_at: Int?;
+  active: Bool @default(true);
+}
+
+record NewCard {
+  id: Int;
+  code: String;
+  retired_at: Int?;
+}
+
+mutation save_cards(note: String, cards: List<NewCard>) {
+  insert Card c from row in cards {
+    c.id = row.id
+    c.code = row.code
+    c.badge = row.code
+    c.note = note
+    c.retired_at = row.retired_at
+  }
+  on conflict (c.code) update { c.note = note }
+}
+
+mutation save_cards_by_badge(note: String, cards: List<NewCard>) {
+  insert Card c from row in cards {
+    c.id = row.id
+    c.code = row.code
+    c.badge = row.code
+    c.note = note
+    c.retired_at = row.retired_at
+  }
+  on conflict (c.badge) update { c.note = note }
+}
+
+# What the condition reads and the insert leaves out is as the table has it.
+mutation save_live_cards(note: String, cards: List<NewCard>) {
+  insert Card c from row in cards { c.id = row.id c.code = row.code c.badge = row.code c.note = note }
+  on conflict (c.code) update { c.note = note }
+}
+
+query cards() {
+  from c in Card
+  order by c.id
+  select c
+}

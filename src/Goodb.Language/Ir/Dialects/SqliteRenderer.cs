@@ -60,14 +60,18 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     }
 
     // PostgreSQL refuses to change a row twice in one statement (21000); SQLite takes the last, so the items are counted
-    // by their key, and the statement fails at a key of two of them. A key with a NULL meets no row.
-    protected override IReadOnlyList<string> ValuesOf(InsertStatement insert)
+    // by their key, and the statement fails at a key of two of them. A key with a NULL meets no row, and nor does a row
+    // outside a partial index (063).
+    protected override (string Source, IReadOnlyList<string> Values) InsertedRows(
+        InsertStatement insert,
+        InsertedRows rows
+    )
     {
-        var values = base.ValuesOf(insert);
+        var (source, values) = base.InsertedRows(insert, rows);
 
-        if (insert is not { Rows: not null, OnConflict: { Update: not null } conflict })
+        if (insert.OnConflict is not { Update: not null } conflict)
         {
-            return values;
+            return (source, values);
         }
 
         var key = conflict.Key.Select(x => Position(insert.Columns, x)).ToList();
@@ -75,23 +79,57 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         // A column of the key that the insert leaves to the database is its own in each row.
         if (key.Count == 0 || key.Contains(-1))
         {
-            return values;
+            return (source, values);
         }
 
-        var parts = string.Join(", ", key.Select(x => values[x]));
-        var present = string.Concat(key.Select(x => " AND " + values[x] + " IS NOT NULL"));
+        var isInIndex = conflict.Condition is { } condition
+            ? IndexCondition(condition) + " IS TRUE"
+            : null;
+
+        // The condition reads the columns by their names, so the rows are given those of the table before it is asked.
+        if (isInIndex is not null)
+        {
+            source = NamedAsTheTable(insert, conflict, source, values);
+            values = [.. insert.Columns.Select(Quote)];
+        }
+
+        var parts = key.Select(x => values[x]).ToList();
+        var counted = isInIndex is null ? parts : [.. parts, isInIndex];
+
+        var conflicts = parts
+            .Select(x => x + " IS NOT NULL")
+            .Concat(isInIndex is null ? [] : [isInIndex]);
+
         var first = key[0];
 
-        return
-        [
-            .. values.Select(
-                (x, i) =>
-                    i == first
-                        ? $"CASE WHEN count(*) OVER (PARTITION BY {parts}) > 1{present} "
-                            + $"THEN {RenderMismatch(KeyTwice, x)} ELSE {x} END"
-                        : x
-            ),
-        ];
+        return (
+            source,
+            [
+                .. values.Select(
+                    (x, i) =>
+                        i == first
+                            ? $"CASE WHEN count(*) OVER (PARTITION BY {string.Join(", ", counted)}) > 1"
+                                + $" AND {string.Join(" AND ", conflicts)}"
+                                + $" THEN {RenderMismatch(KeyTwice, x)} ELSE {x} END"
+                            : x
+                ),
+            ]
+        );
+    }
+
+    // A column that the insert leaves out has no value. Without it here, SQLite would read its name in quotes as a text.
+    private string NamedAsTheTable(
+        InsertStatement insert,
+        ConflictResolution conflict,
+        string source,
+        IReadOnlyList<string> values
+    )
+    {
+        var columns = values
+            .Zip(insert.Columns, (value, column) => value + " AS " + Quote(column))
+            .Concat(conflict.LeftOut.Select(x => "NULL AS " + Quote(x)));
+
+        return $"(SELECT {string.Join(", ", columns)} FROM {source}) AS {QualifyTable(insert.Table)}";
     }
 
     private static int Position(IReadOnlyList<string> columns, string column)

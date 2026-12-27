@@ -2020,7 +2020,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnreadRowMember = new(
         id: "ORM445",
         title: "Member of an item that the conflict cannot read",
-        messageFormat: "'{0}.{1}' is read by 'on conflict … update' only where the insert assigns it to a column as it is",
+        messageFormat: "'{0}.{1}' is read by 'on conflict … update' only where the insert assigns it to a column as it is, and a reference that shares members of the row is not",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

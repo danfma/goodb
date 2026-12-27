@@ -141,6 +141,12 @@ internal sealed record ConflictResolution(
 {
     /// <summary>The condition of the partial unique index over the key (063), or null for a constraint.</summary>
     public CheckCondition? Condition { get; init; }
+
+    /// <summary>
+    /// The columns of the table that an insert from a list (055) does not write, which the condition may read; empty for
+    /// every other insert.
+    /// </summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
 }
 
 /// <summary>A primary key of one column and the GoodbQL type of its values.</summary>

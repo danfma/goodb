@@ -22,6 +22,7 @@ internal static class EntityDeclarations
         ClashesInTheDatabase(schemas, settings.Naming)
             .Concat(SharingAType(schemas, settings))
             .Concat(RecordsOfSeveralNamespaces(schemas, settings))
+            .Concat(RecordsNamedAsAnEntity(schemas, settings))
             .Concat(NamedAsAKeyType(schemas, settings))
             .Concat(GeneratedNameRules.Clashes(schemas, settings).Select(x => x.Diagnostic));
 
@@ -209,6 +210,34 @@ internal static class EntityDeclarations
                     $"that in {x.Last().Namespace}",
                 ])
             ));
+
+    /// <summary>
+    /// ORM131 for a record and an entity of one module in two namespaces (055): a parameter of that name could be either.
+    /// Those of one namespace are two types of one name, which is reported there.
+    /// </summary>
+    private static IEnumerable<DiagnosticInfo> RecordsNamedAsAnEntity(
+        IReadOnlyList<SchemaModel> schemas,
+        ProjectSettings settings
+    ) =>
+        from schema in schemas
+        from item in schema.Records
+        let own = settings.NamespaceOf(schema.FilePath, schema.ModuleName)
+        let taken = schemas
+            .Where(x =>
+                x.ModuleName == schema.ModuleName && x.Entities.Any(e => e.Name == item.Name)
+            )
+            .Select(x => settings.NamespaceOf(x.FilePath, x.ModuleName))
+            .FirstOrDefault(x => x != own)
+        where taken is not null
+        select new DiagnosticInfo(
+            DiagnosticDescriptors.RepeatedTypeName,
+            item.Location,
+            new EquatableArray<string>([
+                item.Name,
+                $"the entity of module '{schema.ModuleName}' in {taken}",
+                $"the record in {own}",
+            ])
+        );
 
     /// <summary>ORM343 for an entity whose type has the name of the key type that another one gets (040).</summary>
     private static IEnumerable<DiagnosticInfo> NamedAsAKeyType(

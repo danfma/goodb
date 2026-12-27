@@ -25,7 +25,7 @@ internal sealed class RecordReader(TokenStream tokens)
     {
         var values = new List<PropertyModel>();
 
-        // A member of this type would be the value, and an item of a collection of it the struct.
+        // A member of this type would be the value, and an item of a collection of it the record.
         if (TypeMap.TryMap(name, out _))
         {
             Invalid(location, $"'{name}' is the name of a value type");

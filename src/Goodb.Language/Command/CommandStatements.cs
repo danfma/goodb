@@ -77,7 +77,7 @@ internal static class CommandStatements
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
                 handedBack.Count == 0 ? null : handedBack,
-                Resolution(cmd, root, entities, convention, translated)
+                Resolution(cmd, root, entities, convention, translated, written)
             )
             {
                 Rows = translated.Rows,
@@ -177,7 +177,8 @@ internal static class CommandStatements
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        TranslatedCommand translated
+        TranslatedCommand translated,
+        IReadOnlyList<SqlAssignment> written
     )
     {
         var entity = root.Model;
@@ -206,6 +207,14 @@ internal static class CommandStatements
             Condition = conflict.IsForAnyKey
                 ? null
                 : IndexCondition(command, conflict, root, entities, convention),
+            LeftOut = command.Rows is null
+                ? []
+                :
+                [
+                    .. ColumnsOfTheTable(root, entities, convention)
+                        .Select(x => x.Column)
+                        .Where(x => written.All(y => y.Column != x)),
+                ],
         };
     }
 
@@ -262,12 +271,7 @@ internal static class CommandStatements
     ) =>
         shape.Kind switch
         {
-            ReturningKind.Entity => EntityColumns.InSelectOrder(
-                root.Model,
-                x => entities.ColumnsOf(root, x, convention),
-                property => Returned(property, convention),
-                (_, column) => new ColumnExpr(Alias: null, column.Column, column.Stored)
-            ),
+            ReturningKind.Entity => ColumnsOfTheTable(root, entities, convention),
             ReturningKind.Key =>
             [
                 .. entities
@@ -280,6 +284,18 @@ internal static class CommandStatements
                 )
                 .ToList(),
         };
+
+    private static List<ColumnExpr> ColumnsOfTheTable(
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention
+    ) =>
+        EntityColumns.InSelectOrder(
+            root.Model,
+            x => entities.ColumnsOf(root, x, convention),
+            property => Returned(property, convention),
+            (_, column) => new ColumnExpr(Alias: null, column.Column, column.Stored)
+        );
 
     private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>
         new(Alias: null, EntityColumns.ValueColumn(property, convention), property.Stored);
