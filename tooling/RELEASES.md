@@ -25,7 +25,9 @@
 ### Language — a `@range` that no row can hold (`ORM118`)
 
 - `@range(5, 1)` was taken without a word. A least over the most, by value (numbers, dates and times; equal is right), is now
-  an error, in a member, a `scalar` and a migration. Fix the schema, and the migration that declares it.
+  an error, in a member, a `scalar` that a member uses, and a migration. Fix the schema. A migration that declares one no
+  longer replays: a database that applied it refuses the edited file (`ORM240`), so it also has to be told, with
+  `goodb migration mark`, and its constraint changed there.
 
 ### Language — a carriage return in a text (`ORM530`)
 
