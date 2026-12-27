@@ -11,7 +11,7 @@ internal static class ConstraintShape
         {
             ConstraintKind.Primary or ConstraintKind.Concurrency or ConstraintKind.Unique =>
                 constraint.Args.Count == 0 ? null : "takes no argument",
-            ConstraintKind.Check => constraint.Check is not null
+            ConstraintKind.Check => constraint.Check is not null || constraint.Sql is not null
                 ? null
                 : "takes an expression, such as @check(a < b)",
             ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint)

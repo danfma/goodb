@@ -209,8 +209,12 @@ internal sealed record RemoveUnique(
     LocationInfo Location
 ) : MemberChange(Location);
 
-/// <summary><c>remove @check(name: "…");</c></summary>
-internal sealed record RemoveCheck(string Name, LocationInfo Location) : MemberChange(Location);
+/// <summary><c>remove @check(name: "…");</c>, or that of one database (061).</summary>
+/// <param name="Name">The name of the constraint.</param>
+/// <param name="Database">The one database whose check goes, or <see langword="null"/> for every check of the name.</param>
+/// <param name="Location">Where it is written.</param>
+internal sealed record RemoveCheck(string Name, DatabaseName? Database, LocationInfo Location)
+    : MemberChange(Location);
 
 /// <summary><c>remove @table;</c></summary>
 internal sealed record RemoveTable(LocationInfo Location) : MemberChange(Location);

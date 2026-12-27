@@ -98,6 +98,12 @@ internal sealed record ConstraintModel(
 {
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
+
+    /// <summary>The SQL of a <c>@check</c> with <c>language: "sql"</c> (061), which then has no <see cref="Check"/>.</summary>
+    public CheckSql? Sql { get; init; }
+
+    /// <summary>The one database that holds it, or <see langword="null"/> when every one does.</summary>
+    public DatabaseName? Database { get; init; }
 }
 
 /// <summary>

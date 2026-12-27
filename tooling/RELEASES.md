@@ -25,6 +25,14 @@
   the rows of the statement that ran after it. It now throws `InvalidOperationException`.
 - It holds no session values: a table with a policy, and a unit that reads `session::x`, are refused there.
 
+### Language — a `check` written in SQL (061)
+
+- `@check("…", language: "sql", name: "…")` writes the condition in SQL; without `language:` it is GoodbQL, in quotes or
+  not, with errors at their place inside the text.
+- `@postgres::check` and `@sqlite::check` hold in one database. `migration create`, `apply`, `script` and `baseline`
+  follow, and `ConstraintSnapshot.Database` says the database. New diagnostics: `ORM500` to `ORM504`.
+- Migrations: `remove @postgres::check(name: "…")`.
+
 ### Language — session values and policies (041)
 
 - `session tenant_id: Uuid;` declares a value that a session holds, read as `session::tenant_id` in `@default`, policies and

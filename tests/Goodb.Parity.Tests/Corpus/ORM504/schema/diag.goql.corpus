@@ -1,0 +1,2 @@
+module d;
+scalar S extending Int @check("value > 0", language: "sql", name: "c"); entity E { id: Int @primary; a: S; }

@@ -9,6 +9,9 @@ internal abstract record CheckCondition;
 /// <summary>The expression of a <c>@check</c>.</summary>
 internal sealed record ExpressionCondition(SqlExpr Expression) : CheckCondition;
 
+/// <summary>The SQL of a <c>@check</c> with <c>language: "sql"</c> (061), written as it is.</summary>
+internal sealed record SqlCondition(Parsing.CheckSql Sql) : CheckCondition;
+
 /// <summary>The bounds of <c>@min</c>, <c>@max</c>, <c>@minx</c>, <c>@maxx</c> or <c>@range</c>.</summary>
 internal sealed record BoundCondition(ColumnExpr Column, EquatableArray<Bound> Bounds)
     : CheckCondition;

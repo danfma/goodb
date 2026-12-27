@@ -96,7 +96,10 @@ internal static class ConstraintPairs
     {
         var written = constraint.Condition is null ? string.Empty : condition(constraint);
 
-        return $"{constraint.Kind}|{string.Join(",", constraint.Columns)}|{WithNames(written, renamed)}";
+        // The SQL of a check is written as it is, whatever its columns are called (061).
+        var said = constraint.Condition is SqlCondition ? written : WithNames(written, renamed);
+
+        return $"{constraint.Kind}|{string.Join(",", constraint.Columns)}|{said}";
     }
 
     // A text of SQL has its quote doubled inside, so every other piece between quotes is outside of one.

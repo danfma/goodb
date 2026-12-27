@@ -222,7 +222,6 @@ internal static class AnnotationReader
         var arguments = new List<AnnotationArgument>();
         var hasParentheses = tokens.Accept(TokenKind.LeftParen);
         var opened = tokens.Position;
-        Expression? check = null;
         var endsInComma = false;
         var isMalformed = false;
 
@@ -234,10 +233,15 @@ internal static class AnnotationReader
             isMalformed = true;
         }
 
+        var condition =
+            hasParentheses && hasCondition
+                ? CheckConditionReader.Read(tokens, name.Text)
+                : WrittenCondition.None;
+
         if (hasParentheses)
         {
             var isRead =
-                (!hasCondition || TryReadCheck(tokens, name.Text, out check))
+                condition.IsRead
                 && ReadArguments(
                     tokens,
                     arguments,
@@ -257,53 +261,19 @@ internal static class AnnotationReader
             }
         }
 
-        return new Annotation(
+        var annotation = new Annotation(
             name.Text,
             new EquatableArray<AnnotationArgument>([.. arguments]),
-            check,
+            condition.Expression,
             tokens.TextFrom(at),
             tokens.LocationOf(name),
             endsInComma,
             isMalformed
         );
-    }
 
-    // False when there is an expression that cannot be read, which is then reported. `name:` at the start is the named
-    // argument of a check that has no expression.
-    private static bool TryReadCheck(TokenStream tokens, string name, out Expression? check)
-    {
-        check = null;
-
-        if (
-            tokens.Current.Kind == TokenKind.RightParen
-            || (tokens.Current.Kind == TokenKind.Identifier && tokens.Peek.Kind == TokenKind.Colon)
-        )
-        {
-            return true;
-        }
-
-        check = tokens.ReadCheck($"'@{name}'");
-
-        if (check is null)
-        {
-            return false;
-        }
-
-        // Only the named arguments of the constraint follow an expression.
-        var isFollowed = tokens.Accept(TokenKind.Comma)
-            ? tokens.Current.Kind == TokenKind.RightParen
-                || (
-                    tokens.Current.Kind == TokenKind.Identifier
-                    && tokens.Peek.Kind == TokenKind.Colon
-                )
-            : tokens.Current.Kind == TokenKind.RightParen;
-
-        if (!isFollowed)
-        {
-            tokens.Error($"expected ')' to close '@{name}('");
-        }
-
-        return isFollowed;
+        return condition.Text is { } text && !isMalformed
+            ? CheckConditionReader.WithText(tokens, annotation, text, condition)
+            : annotation;
     }
 
     // False when an argument could not be read, which is then reported.

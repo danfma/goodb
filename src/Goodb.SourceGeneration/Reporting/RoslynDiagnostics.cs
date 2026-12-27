@@ -9,6 +9,16 @@ internal static class RoslynDiagnostics
 {
     public static Diagnostic ToDiagnostic(this DiagnosticInfo info)
     {
+        // A note is no part of the format of the descriptor, so the message is made here.
+        if (info.Note is not null)
+        {
+            return Diagnostic.Create(
+                Translate(info.Descriptor, "{0}"),
+                Translate(info.Location),
+                info.Message
+            );
+        }
+
         var args = new object[info.MessageArgs.Count];
 
         for (var i = 0; i < args.Length; i++)
@@ -16,16 +26,21 @@ internal static class RoslynDiagnostics
             args[i] = info.MessageArgs[i];
         }
 
-        return Diagnostic.Create(Translate(info.Descriptor), Translate(info.Location), args);
+        return Diagnostic.Create(
+            Translate(info.Descriptor, info.Descriptor.MessageFormat),
+            Translate(info.Location),
+            args
+        );
     }
 
     private static CodeAnalysis.DiagnosticDescriptor Translate(
-        Diagnostics.DiagnosticDescriptor descriptor
+        Diagnostics.DiagnosticDescriptor descriptor,
+        string messageFormat
     ) =>
         new(
             descriptor.Id,
             descriptor.Title,
-            descriptor.MessageFormat,
+            messageFormat,
             descriptor.Category,
             Translate(descriptor.DefaultSeverity),
             descriptor.IsEnabledByDefault,

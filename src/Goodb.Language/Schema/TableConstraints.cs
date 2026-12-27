@@ -59,6 +59,7 @@ internal static class TableConstraints
         !first.IsNameWritten
         && SqliteNameComparer.Instance.Equals(first.Name, second.Name)
         && first.Kind == second.Kind
+        && first.Database == second.Database
         && ConditionOf(first) == ConditionOf(second)
         && first.Columns.SequenceEqual(second.Columns);
 

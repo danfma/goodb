@@ -31,7 +31,10 @@ internal static class DeclarationAnnotations
 
             if (definition.Constraint is { } kind)
             {
-                constraints.Add(Constraint(kind, annotation, target));
+                if (ConstraintOf(tokens, kind, annotation, target) is { } constraint)
+                {
+                    constraints.Add(constraint);
+                }
             }
             else if (definition.Name == AnnotationCatalog.Policy)
             {
@@ -244,6 +247,52 @@ internal static class DeclarationAnnotations
         || (definition.Constraint == ConstraintKind.Unique && target.IsEntity)
         || definition.Name == AnnotationCatalog.Policy;
 
+    // Null once what is wrong with the SQL of a check is said.
+    private static ConstraintModel? ConstraintOf(
+        TokenStream tokens,
+        ConstraintKind kind,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        var constraint = Constraint(kind, annotation, target);
+
+        if (annotation.Sql is not { } text)
+        {
+            return constraint;
+        }
+
+        if (target.Kind == DeclarationKind.Scalar)
+        {
+            tokens.Report(DiagnosticDescriptors.SqlCheckOfScalar, annotation.Location, target.Name);
+
+            return null;
+        }
+
+        if (constraint.SqlName is null)
+        {
+            tokens.Report(DiagnosticDescriptors.SqlCheckWithoutName, annotation.Location);
+
+            return null;
+        }
+
+        if (CheckSql.TryFrom(text, annotation.Database, out var problem) is not { } sql)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.SqlCheckOutOfParentheses,
+                annotation.Location,
+                problem!
+            );
+
+            return null;
+        }
+
+        return constraint with
+        {
+            Sql = sql,
+        };
+    }
+
     private static ConstraintModel Constraint(
         ConstraintKind kind,
         Annotation annotation,
@@ -271,7 +320,10 @@ internal static class DeclarationAnnotations
             annotation.Check,
             Named(annotation, "name"),
             annotation.Location
-        );
+        )
+        {
+            Database = annotation.Database,
+        };
     }
 
     /// <summary>The value that <c>@default</c> takes, and the <c>=</c> of a migration.</summary>

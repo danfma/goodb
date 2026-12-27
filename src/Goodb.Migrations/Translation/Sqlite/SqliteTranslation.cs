@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Translation.Sqlite;
@@ -19,8 +20,9 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     public string SkippedNote(string where) =>
         $"{where}: this 'sql' block is for PostgreSQL alone: nothing of it runs on SQLite.";
 
-    // SQLite holds in the statement of a table every constraint that it was given.
-    public IReadOnlyList<ConstraintDef> ConstraintsKept(PhysicalTable table) => table.Constraints;
+    // SQLite holds in the statement of a table every constraint that it was given of its own.
+    public IReadOnlyList<ConstraintDef> ConstraintsKept(PhysicalTable table) =>
+        [.. table.Constraints.Where(x => x.IsIn(DatabaseName.Sqlite))];
 
     public string Written(TableRef table, ConstraintDef constraint) =>
         SqliteRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));

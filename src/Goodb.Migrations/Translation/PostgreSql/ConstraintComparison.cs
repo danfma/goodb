@@ -108,12 +108,17 @@ internal static class ConstraintComparison
     }
 
     private static bool Reads(ConstraintDef constraint, IReadOnlyList<string> columns) =>
-        constraint.Condition is not null
-        && columns.Any(x =>
-            PostgreSqlRenderer
-                .Instance.CheckCondition(constraint)
-                .Contains($"\"{x}\"", StringComparison.Ordinal)
-        );
+        constraint.Condition switch
+        {
+            null => false,
+            // SQL is not read (061): one that may name the column is written again.
+            SqlCondition sql => columns.Any(sql.Sql.MayName),
+            _ => columns.Any(x =>
+                PostgreSqlRenderer
+                    .Instance.CheckCondition(constraint)
+                    .Contains($"\"{x}\"", StringComparison.Ordinal)
+            ),
+        };
 
     private static bool IsNamed(ConstraintDef constraint, string name) =>
         ConstraintNames.AsStored(constraint.Name) == ConstraintNames.AsStored(name);

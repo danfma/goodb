@@ -123,7 +123,9 @@ internal sealed class ConstraintRemoval
     private bool Remove(RemoveCheck change) =>
         RemoveMatching(
             (constraint, owner) =>
-                constraint.Kind == ConstraintKind.Check && IsNamed(constraint, owner, change.Name),
+                constraint.Kind == ConstraintKind.Check
+                && (change.Database is null || change.Database == constraint.Database)
+                && IsNamed(constraint, owner, change.Name),
             change.Location,
             $"{_entity.Name} has no '@check' named \"{change.Name}\"."
         );

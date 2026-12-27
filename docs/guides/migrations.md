@@ -244,6 +244,32 @@ dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or direct
 
 The hash of a migration is that of its text, so run `goodb migration lock` after it.
 
+## Checks Written In SQL
+
+A [check written in SQL](goodbql-schema.md#checks-written-in-sql) is in a migration as it is in the schema. A change of its
+text, database or name is a `remove` and an `add`. `remove @postgres::check(name: "x")` removes that of PostgreSQL, and
+`remove @check(name: "x")` every check of that name. SQL that the database refuses stops the migration that adds it.
+
+Renaming a column does not change the text of a check. The database rewrites the constraint that it has, while the schema
+and the migrations keep the old name. `create` says so in a comment where it writes or suggests a rename. Change the SQL
+in the same migration:
+
+```goml
+alter entity Item {
+  rename code to sku;
+  remove @check(name: "code_length");
+  add @check("length(sku) = 3", language: "sql", name: "code_length");
+}
+```
+
+The same holds for a column that is dropped: remove the check that names it in that migration.
+A change of the type of a column that the SQL names writes the check again with the text that the migrations hold, so
+update the SQL before that change, or with it.
+
+PostgreSQL goes on without that change. SQLite does too until a migration has to build the table again, which it then
+refuses: the table holds a constraint that no migration declares. A migration that only changes the SQL, before that one,
+lets it run. A new database, or a check that is added again later, gets the old text and fails on it.
+
 ## Data Statements
 
 A migration writes rows with the `insert`, `update` and `delete` of a

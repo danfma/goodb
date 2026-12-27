@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
@@ -177,6 +178,11 @@ internal sealed record ConstraintDef(
 {
     /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
+
+    /// <summary>The one database that holds it, or <see langword="null"/> when every one does (061).</summary>
+    public DatabaseName? Database { get; init; }
+
+    public bool IsIn(DatabaseName database) => Database is null || Database == database;
 }
 
 /// <summary>A column of a foreign key and the column of the key that it holds.</summary>

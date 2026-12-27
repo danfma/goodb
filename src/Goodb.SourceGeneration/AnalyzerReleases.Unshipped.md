@@ -203,3 +203,8 @@ ORM491  | GoodbQL | Error    | Query that cannot lock its rows
 ORM492  | GoodbQL | Error    | Row lock where there is none
 ORM493  | GoodbQL | Error    | Row that cannot be locked
 ORM494  | GoodbQL | Error    | Row lock on SQLite
+ORM500  | GoodbQL | Error    | Unknown language of a check
+ORM501  | GoodbQL | Error    | SQL of a check is a text
+ORM502  | GoodbQL | Error    | SQL check without a name
+ORM503  | GoodbQL | Error    | SQL that leaves its parentheses
+ORM504  | GoodbQL | Error    | SQL check on a scalar

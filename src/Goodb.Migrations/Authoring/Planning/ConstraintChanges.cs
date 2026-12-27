@@ -157,9 +157,13 @@ internal sealed class ConstraintChanges
             ConstraintRole.Unique => HasTwin(constraint)
                 ? $"@unique({members}, name: {GoodbqlText.Quoted(NameOf(constraint))})"
                 : $"@unique({members})",
-            _ => $"@check(name: {GoodbqlText.Quoted(NameOf(constraint))})",
+            _ => $"{CheckOf(constraint)}(name: {GoodbqlText.Quoted(NameOf(constraint))})",
         };
     }
+
+    // That of one database is removed for that one alone (061).
+    private static string CheckOf(ComparedConstraint constraint) =>
+        constraint.Declaration is { } declaration ? DeclarationText.NameOf(declaration) : "@check";
 
     // A derived name follows the table, which is renamed before the block.
     private string NameOf(ComparedConstraint constraint)

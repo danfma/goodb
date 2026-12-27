@@ -45,7 +45,7 @@ internal static class AnnotationCatalog
         new("primary", ConstraintKind.Primary),
         new("concurrency", ConstraintKind.Concurrency),
         new("unique", ConstraintKind.Unique),
-        new("check", ConstraintKind.Check),
+        new("check", ConstraintKind.Check, Databases: DatabaseName.All),
         new("one_of", ConstraintKind.OneOf),
         new("max", ConstraintKind.Max),
         new("min", ConstraintKind.Min),

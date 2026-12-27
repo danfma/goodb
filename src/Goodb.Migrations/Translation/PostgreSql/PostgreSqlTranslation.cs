@@ -2,6 +2,7 @@ using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
 
@@ -22,7 +23,9 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
         $"{where}: this 'sql' block is for SQLite alone: nothing of it runs on PostgreSQL.";
 
     public IReadOnlyList<ConstraintDef> ConstraintsKept(PhysicalTable table) =>
-        FoldedConstraints.KeptByPostgreSql(table.Constraints);
+        FoldedConstraints.KeptByPostgreSql([
+            .. table.Constraints.Where(x => x.IsIn(DatabaseName.PostgreSql)),
+        ]);
 
     public string Written(TableRef table, ConstraintDef constraint) =>
         PostgreSqlRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));

@@ -2126,6 +2126,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM500 (061).</summary>
+    public static readonly DiagnosticDescriptor UnknownCheckLanguage = new(
+        id: "ORM500",
+        title: "Unknown language of a check",
+        messageFormat: "'{0}' is no language of a check; 'language:' takes \"goql\", which is the default, or \"sql\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM501 (061).</summary>
+    public static readonly DiagnosticDescriptor SqlCheckWithoutText = new(
+        id: "ORM501",
+        title: "SQL of a check is a text",
+        messageFormat: "with language: \"sql\" the condition is SQL in quotes, as in @check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM502 (061).</summary>
+    public static readonly DiagnosticDescriptor SqlCheckWithoutName = new(
+        id: "ORM502",
+        title: "SQL check without a name",
+        messageFormat: "a check in SQL takes 'name:', since Goodb derives no name from a text that it does not read",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM503 (061).</summary>
+    public static readonly DiagnosticDescriptor SqlCheckOutOfParentheses = new(
+        id: "ORM503",
+        title: "SQL that leaves its parentheses",
+        messageFormat: "the SQL of a check is written in parentheses, and {0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM504 (061).</summary>
+    public static readonly DiagnosticDescriptor SqlCheckOfScalar = new(
+        id: "ORM504",
+        title: "SQL check on a scalar",
+        messageFormat: "a check in SQL does not stand on scalar '{0}': its text names a column, and the members of a scalar have columns of different names; write it after the type of a member, or before the entity",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
@@ -2138,6 +2188,9 @@ internal sealed record DiagnosticInfo(
     EquatableArray<string> MessageArgs
 )
 {
+    /// <summary>What is added to the message where the text was read, such as how SQL is said to be SQL (061).</summary>
+    public string? Note { get; init; }
+
     public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
 
     /// <summary>
@@ -2148,12 +2201,19 @@ internal sealed record DiagnosticInfo(
         IsError && Descriptor != DiagnosticDescriptors.UndecidedChange;
 
     /// <summary>The message of the descriptor with its arguments.</summary>
-    public string Message =>
-        string.Format(
-            CultureInfo.InvariantCulture,
-            Descriptor.MessageFormat,
-            MessageArgs.Cast<object>().ToArray()
-        );
+    public string Message
+    {
+        get
+        {
+            var said = string.Format(
+                CultureInfo.InvariantCulture,
+                Descriptor.MessageFormat,
+                MessageArgs.Cast<object>().ToArray()
+            );
+
+            return Note is null ? said : $"{said}. {Note}";
+        }
+    }
 }
 
 /// <summary>An equatable, pipeline-safe source location over a GoodbQL file (research §5).</summary>

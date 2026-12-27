@@ -86,9 +86,11 @@ internal sealed class RelationNames
             );
         }
 
-        foreach (var (kind, name, coverage) in constraints)
+        foreach (var (kind, name, coverage, database) in constraints)
         {
-            problems.AddRange(Reserve(owner, table, name, ScopeOf(kind), coverage, description));
+            problems.AddRange(
+                Reserve(owner, table, name, ScopeOf(kind), coverage, description, database)
+            );
         }
 
         return problems;
@@ -121,20 +123,23 @@ internal sealed class RelationNames
         string name,
         RelationScope scope,
         NameCoverage coverage,
-        string description
+        string description,
+        DatabaseName? database = null
     )
     {
         var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
+        var relation = new Relation(owner, name, definition, description, scope, null, table);
 
-        return [.. Take(new Relation(owner, name, definition, description, scope, null, table))];
+        return [.. Take(relation with { Database = database })];
     }
 
     private IEnumerable<DiagnosticInfo> Take(Relation relation)
     {
         var keys = relation.Keys().ToList();
 
+        // Every holder, since the first may be of the other database.
         var first = keys.Where(_taken.ContainsKey)
-            .Select(x => _taken[x][0])
+            .SelectMany(x => _taken[x])
             .FirstOrDefault(x => !x.IsOneWith(relation));
 
         foreach (var key in keys)
@@ -230,6 +235,7 @@ internal sealed class RelationNames
             yield return relation with
             {
                 IsWritten = constraint.IsNameWritten,
+                Database = constraint.Database,
             };
         }
 
@@ -294,6 +300,9 @@ internal sealed class RelationNames
     {
         public bool IsWritten { get; init; }
 
+        // The one database that has it, or none for every one.
+        public DatabaseName? Database { get; init; }
+
         // What the name has to be alone in.
         public IEnumerable<NameKey> Keys()
         {
@@ -311,10 +320,11 @@ internal sealed class RelationNames
             }
         }
 
-        // Whether the two need no report: they are one thing, or two entities are one table, which is ORM013 and so
-        // is all that follows from it. Two names written alike are always two.
+        // Whether the two need no report: they are one thing, no database has both, or two entities are one table,
+        // which is ORM013 and so is all that follows from it. Two names written alike are otherwise always two.
         public bool IsOneWith(Relation other) =>
-            (Definition == other.Definition && !(IsWritten && other.IsWritten))
+            (Database is { } mine && other.Database is { } theirs && mine != theirs)
+            || (Definition == other.Definition && !(IsWritten && other.IsWritten))
             || (
                 Owner != other.Owner
                 && Entity is not null
@@ -331,5 +341,6 @@ internal sealed class RelationNames
 internal readonly record struct KeptConstraint(
     ConstraintIrKind Kind,
     string Name,
-    NameCoverage Coverage
+    NameCoverage Coverage,
+    DatabaseName? Database = null
 );

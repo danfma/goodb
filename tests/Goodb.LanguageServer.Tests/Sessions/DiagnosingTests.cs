@@ -48,6 +48,35 @@ public sealed class DiagnosingTests
         await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("'public'");
     }
 
+    // Feature 061: inside a condition written as a text.
+    [Test]
+    public async Task Says_where_an_error_is_inside_a_text_and_that_SQL_says_it_is_SQL()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+        const string text =
+            "module shop;\n@check(\"nam != \\\"x\\\"\", name: \"c\")\nentity A { id: Int @primary; name: String; }\n";
+
+        var found = await session.OpenDocument("shop.goql", text);
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM031");
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("1:8-1:11");
+    }
+
+    [Test]
+    public async Task Says_that_SQL_takes_its_language()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+        const string text =
+            "module shop;\n@check(\"length(name) == 1\", name: \"c\")\nentity A { id: Int @primary; name: String; }\n";
+
+        var found = await session.OpenDocument("shop.goql", text);
+
+        await Assert
+            .That(found.Single()!["message"]!.GetValue<string>())
+            .Contains("language: \"sql\"");
+    }
+
     [Test]
     public async Task Says_where_an_into_that_builds_nothing_is_written()
     {

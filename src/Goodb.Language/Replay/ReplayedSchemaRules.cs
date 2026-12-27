@@ -431,7 +431,8 @@ internal sealed class ReplayedSchemaRules
                     new KeptConstraint(
                         kind,
                         entity.Model.NameOf(constraint, owner, targets, _database.Convention),
-                        CoverageOf(entity.Model, targets, constraint, owner, position)
+                        CoverageOf(entity.Model, targets, constraint, owner, position),
+                        constraint.Database
                     )
                 );
             }

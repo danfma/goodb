@@ -402,6 +402,7 @@ internal static class TableLowering
         new(ConstraintIrKind.Check, columns, condition, constraint.SqlName ?? derivedName)
         {
             IsNameWritten = constraint.SqlName is not null,
+            Database = constraint.Database,
         };
 
     // The argument of a constraint at a place.

@@ -379,8 +379,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             foreignKey.Columns.Select(x => Quote(x.Referenced))
         );
 
+    /// <summary>Empty for a constraint of another database (061), and for what this one does not hold.</summary>
     public string ConstraintDefinition(ConstraintDef constraint)
     {
+        if (!constraint.IsIn(Database))
+        {
+            return string.Empty;
+        }
+
         var name = "CONSTRAINT " + Quote(constraint.Name) + " ";
 
         switch (constraint.Kind)
@@ -404,6 +410,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             PatternCondition x => RenderPattern(constraint.Columns[0], x),
             ExpressionCondition x => CheckSqlWriter.Write(x.Expression, CheckDialect(x.Expression)),
+            SqlCondition x => x.Sql,
             { } x => BoundCheckSqlWriter.Write(x, CheckDialect(null)),
             null => throw new System.InvalidOperationException(
                 $"Constraint '{constraint.Name}' holds no condition."

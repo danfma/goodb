@@ -175,6 +175,7 @@ internal static class EntityShapes
             .Constrained()
             .FirstOrDefault(x =>
                 entity.NameOf(x.Constraint, x.Owner, targets, convention) == definition.Name
+                && x.Constraint.Database == definition.Database
                 && MayBe(x.Constraint.Kind, role)
             );
 
@@ -223,15 +224,29 @@ internal static class EntityShapes
         Dictionary<string, string> byColumn
     ) => new([.. columns.Select(x => byColumn[x]).Distinct()]);
 
+    // What a check holds rows to in each database that has it. SQL is taken as it is written, whatever the columns of
+    // the table are called (061).
     private static string ConditionOf(
         ConstraintDef definition,
         Dictionary<string, string> byColumn
     ) =>
-        definition.Condition is null
-            ? string.Empty
-            : Relabelled(PostgreSqlRenderer.Instance.CheckCondition(definition), byColumn)
+        definition.Condition switch
+        {
+            null => string.Empty,
+            SqlCondition x => $"sql {definition.Database?.Value}\n{x.Sql.Value}",
+            _ => ConditionIn(PostgreSqlRenderer.Instance, definition, byColumn)
                 + "\n"
-                + Relabelled(SqliteRenderer.Instance.CheckCondition(definition), byColumn);
+                + ConditionIn(SqliteRenderer.Instance, definition, byColumn),
+        };
+
+    private static string ConditionIn(
+        ISqlDialectRenderer database,
+        ConstraintDef definition,
+        Dictionary<string, string> byColumn
+    ) =>
+        definition.IsIn(database.Database)
+            ? Relabelled(database.CheckCondition(definition), byColumn)
+            : string.Empty;
 
     // The condition with the member of each quoted column in its place. What stands in a text literal is left.
     private static string Relabelled(string sql, Dictionary<string, string> byColumn)

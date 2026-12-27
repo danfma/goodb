@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
@@ -149,11 +150,18 @@ internal sealed class EntityChanges
         var isDeclared = _declared.Has(member.Name);
         var isFilled = !isDeclared && old.IsNullable && !member.IsNullable;
 
+        var isRenamed = !old.Columns.SequenceEqual(member.Columns);
+        var renameComments = isRenamed ? SqlCheckComments() : [];
+
         if (isFilled && IsStagedOverRows(member))
         {
             _changes.Add(
                 BlockPosition.Alteration,
-                ChangeLine.Writing("alter", Optional(member, hasDefault: true)),
+                ChangeLine.Writing(
+                    "alter",
+                    Optional(member, hasDefault: true),
+                    comments: renameComments.Count > 0 ? renameComments : null
+                ),
                 member: member.Name
             );
             Finish(member, constraints);
@@ -163,13 +171,21 @@ internal sealed class EntityChanges
 
         var text = DeclarationText.Member(Target.Model, member.Name);
 
+        List<string> comments =
+        [
+            .. isFilled
+                ? ["Rows that exist may hold no value; give them one."]
+                : Array.Empty<string>(),
+            .. renameComments,
+        ];
+
         _changes.Add(
             BlockPosition.Alteration,
             ChangeLine.Writing(
                 "alter",
                 text,
                 $"{Fill(isFilled)};",
-                isFilled ? ["Rows that exist may hold no value; give them one."] : null
+                comments.Count > 0 ? comments : null
             ),
             isDeclared,
             member.Name
@@ -344,7 +360,7 @@ internal sealed class EntityChanges
     }
 
     // A name gone and a name added of one type may be a rename, which only a person writes.
-    private static List<string> Suggestions(MemberShape member, IReadOnlyList<MemberShape> gone) =>
+    private List<string> Suggestions(MemberShape member, IReadOnlyList<MemberShape> gone) =>
         [
             .. gone.Where(x =>
                     x.Type == member.Type
@@ -357,9 +373,42 @@ internal sealed class EntityChanges
                     {
                         $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
                         $"rename {x.Name} to {member.Name};",
-                    }
+                    }.Concat(SqlCheckComments())
                 ),
         ];
+
+    // A column that changes its name is not followed into SQL, which is not read (061).
+    private IReadOnlyList<string> SqlCheckComments()
+    {
+        var checks = Source
+            .Constraints.Select(x => x.Declaration)
+            .Where(x => x?.Sql is not null)
+            .ToList();
+
+        if (checks.Count == 0)
+        {
+            return [];
+        }
+
+        var names = string.Join(
+            ", ",
+            Source
+                .Constraints.Where(x => x.Declaration?.Sql is not null)
+                .Select(x => $"\"{x.DatabaseName}\"")
+                .Distinct()
+        );
+
+        // SQLite holds nothing of a check of PostgreSQL alone.
+        var consequence = checks.All(x => x!.Database == DatabaseName.PostgreSql)
+            ? ""
+            : ", or SQLite refuses to build the table again";
+
+        return
+        [
+            $"A rename leaves SQL as it is written: the check {names} has to say the new name in this migration if it "
+                + $"names the column{consequence}.",
+        ];
+    }
 
     private void Keep(MemberShape member)
     {
@@ -449,7 +498,8 @@ internal sealed class EntityChanges
         constraint.Role != ConstraintRole.PrimaryKey
         && !Source.Constraints.Any(constraint.SaysTheSameAs)
         && !Source.Constraints.Any(x => ConstraintLooseness.Loosens(x, constraint))
-        && constraint.Members.Any(HasValues);
+        // SQL says nothing of the members that it reads (061), so any row may be refused.
+        && (constraint.Declaration?.Sql is not null || constraint.Members.Any(HasValues));
 
     // A column that is new, optional and without a default holds no value that a rule could refuse.
     private bool HasValues(string member) =>

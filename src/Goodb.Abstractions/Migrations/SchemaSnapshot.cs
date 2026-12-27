@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.Abstractions.Providers;
 
 namespace Goodb.Abstractions.Migrations;
 
@@ -118,7 +119,7 @@ public enum ConstraintSnapshotKind
 /// <param name="Name">The deterministic / pinned constraint name.</param>
 /// <param name="Columns">The columns the constraint spans (for primary key / unique / foreign key).</param>
 /// <param name="CheckSql">
-/// The neutral CHECK expression of a <see cref="ConstraintSnapshotKind.Check"/>, or the pattern of a
+/// The CHECK expression (neutral GoodbQL lowered to SQL, or the SQL that the schema writes, 061) of a <see cref="ConstraintSnapshotKind.Check"/>, or the pattern of a
 /// <see cref="ConstraintSnapshotKind.Regex"/>.
 /// </param>
 public sealed record ConstraintSnapshot(
@@ -132,6 +133,12 @@ public sealed record ConstraintSnapshot(
     /// What a <see cref="ConstraintSnapshotKind.ForeignKey"/> refers to; <see langword="null"/> for the other kinds.
     /// </summary>
     public ForeignKeyTarget? References { get; init; }
+
+    /// <summary>
+    /// The one database that holds it (061); <see langword="null"/> when every one
+    /// does.
+    /// </summary>
+    public DialectId? Database { get; init; }
 }
 
 /// <summary>The columns a foreign key refers to.</summary>

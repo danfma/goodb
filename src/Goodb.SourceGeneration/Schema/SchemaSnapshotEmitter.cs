@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -112,7 +113,7 @@ internal static class SchemaSnapshotEmitter
             foreach (var c in cons)
             {
                 sb.AppendLine(
-                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(CheckSql(c))}),"
+                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(CheckSql(c))}){ConstraintMarks(c)},"
                 );
             }
         }
@@ -130,14 +131,21 @@ internal static class SchemaSnapshotEmitter
         sb.AppendLine("                    })" + TableMarks(t) + (last ? "" : ","));
     }
 
-    // What PostgreSQL has of a check, and of a regular expression the pattern alone.
+    // What PostgreSQL has of a check, and of a regular expression the pattern alone; what SQLite has of its own.
     private static string? CheckSql(ConstraintDef constraint) =>
         constraint.Condition switch
         {
             null => null,
             PatternCondition x => x.Pattern,
+            _ when constraint.Database == DatabaseName.Sqlite =>
+                SqliteRenderer.Instance.CheckCondition(constraint),
             _ => PostgreSqlRenderer.Instance.CheckCondition(constraint),
         };
+
+    private static string ConstraintMarks(ConstraintDef constraint) =>
+        constraint.Database is { } database
+            ? $" {{ Database = global::Goodb.Abstractions.Providers.DialectId.{DialectOf(database)} }}"
+            : "";
 
     private static string ColumnMarks(ColumnDef column)
     {
@@ -193,4 +201,7 @@ internal static class SchemaSnapshotEmitter
     private static string Str(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     private static string NullableStr(string? value) => value is null ? "null" : Str(value);
+
+    private static string DialectOf(DatabaseName database) =>
+        database == DatabaseName.Sqlite ? "Sqlite" : "PostgreSql";
 }

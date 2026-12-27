@@ -590,3 +590,33 @@ entity E { id: Int @postgres::primary @sqlite::column("c"); }
       (type_expression (primitive_type))
       (annotation (dialect) (identifier))
       (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))))
+
+==================
+A check written in SQL (061)
+==================
+
+@postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "digits")
+entity E { id: Int; }
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))
+        (argument
+          (identifier)
+          (string_literal))
+        (argument
+          (identifier)
+          (string_literal))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))

@@ -54,7 +54,7 @@ internal static class AnnotationArguments
                 continue;
             }
 
-            if (argument.Name != accepted)
+            if (argument.Name != accepted && !IsLanguageOfCheck(definition, argument.Name))
             {
                 return $"there is no argument '{argument.Name}:'";
             }
@@ -62,6 +62,12 @@ internal static class AnnotationArguments
             if (!seen.Add(argument.Name))
             {
                 return $"'{argument.Name}:' is written twice";
+            }
+
+            // What 'language:' takes is judged where the condition is read.
+            if (IsLanguageOfCheck(definition, argument.Name))
+            {
+                continue;
             }
 
             // An empty converter is no C# name, which is said as that (ORM395).
@@ -76,6 +82,9 @@ internal static class AnnotationArguments
 
         return null;
     }
+
+    private static bool IsLanguageOfCheck(AnnotationDefinition definition, string argument) =>
+        definition.Constraint == ConstraintKind.Check && argument == CheckLanguage.Argument;
 
     private static string? PositionalFault(
         AnnotationDefinition definition,

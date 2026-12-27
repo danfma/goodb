@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Changes.PostgreSql;
@@ -137,7 +138,9 @@ internal static class DerivedNames
     /// Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
     /// </summary>
     public static IEnumerable<ConstraintDef> Kept(CreateTableStatement table) =>
-        FoldedConstraints.KeptByPostgreSql([.. FoldedConstraints.DeclaredBy(table)]);
+        FoldedConstraints.KeptByPostgreSql([
+            .. FoldedConstraints.DeclaredBy(table).Where(x => x.IsIn(DatabaseName.PostgreSql)),
+        ]);
 }
 
 /// <summary>A rename that waits for its turn.</summary>

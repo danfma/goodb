@@ -46,11 +46,7 @@ internal static class DeclarationText
 
     /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>
     public static string OfEntity(ConstraintModel constraint) =>
-        Annotation(
-            constraint.Kind,
-            constraint.Check is { } check ? [GoodbqlText.Of(check)] : [.. constraint.Targets],
-            constraint.SqlName
-        );
+        Annotation(constraint, ConditionOf(constraint) ?? [.. constraint.Targets]);
 
     /// <summary>
     /// A member restated whole (specs/031), with the <c>unique</c> and the key that are over it alone however the schema
@@ -160,24 +156,43 @@ internal static class DeclarationText
 
     private static string OfMember(ConstraintModel constraint) =>
         Annotation(
-            constraint.Kind,
-            constraint.Check is { } check ? [GoodbqlText.Of(check)]
+            constraint,
+            ConditionOf(constraint)
                 // Over one member, '@primary' and '@unique' name none.
-                : constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique ? []
-                : [.. constraint.Args.Select(x => GoodbqlText.Literal(x.Value, x.IsString))],
-            constraint.SqlName
+                ?? (
+                    constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+                        ? []
+                        : [.. constraint.Args.Select(x => GoodbqlText.Literal(x.Value, x.IsString))]
+                )
         );
 
-    private static string Annotation(ConstraintKind kind, List<string> arguments, string? sqlName)
+    // The condition of a check, in the language it was written in; null for another constraint.
+    private static List<string>? ConditionOf(ConstraintModel constraint) =>
+        constraint switch
+        {
+            { Sql: { } sql } => [GoodbqlText.Quoted(sql), "language: \"sql\""],
+            { Check: { } check } => [GoodbqlText.Of(check)],
+            _ => null,
+        };
+
+    private static string Annotation(ConstraintModel constraint, List<string> arguments)
     {
-        if (sqlName is not null)
+        if (constraint.SqlName is { } sqlName)
         {
             arguments.Add("name: " + GoodbqlText.Quoted(sqlName));
         }
 
-        var name = "@" + AnnotationCatalog.NameOf(kind);
+        var name = NameOf(constraint);
 
         return arguments.Count == 0 ? name : $"{name}({string.Join(", ", arguments)})";
+    }
+
+    /// <summary>The annotation of a constraint without its arguments, with its database when it has one.</summary>
+    public static string NameOf(ConstraintModel constraint)
+    {
+        var prefix = constraint.Database is { } database ? database.Value + "::" : "";
+
+        return $"@{prefix}{AnnotationCatalog.NameOf(constraint.Kind)}";
     }
 
     private static string Mark(bool isNullable) => isNullable ? "?" : string.Empty;

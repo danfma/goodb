@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation.Sqlite;
@@ -25,7 +26,13 @@ internal sealed record SqliteShape(PhysicalTable Table, IReadOnlyList<PhysicalFo
             return Table.Declared with
             {
                 Columns = [.. Table.Columns.Select(x => x.Definition)],
-                TableConstraints = [.. Table.Declared.TableConstraints ?? [], .. keptUniques],
+                TableConstraints =
+                [
+                    .. (Table.Declared.TableConstraints ?? []).Where(x =>
+                        x.IsIn(DatabaseName.Sqlite)
+                    ),
+                    .. keptUniques,
+                ],
                 ForeignKeys = [.. Keys.Select(x => x.Definition)],
             };
         }

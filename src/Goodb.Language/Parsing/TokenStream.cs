@@ -205,6 +205,56 @@ internal sealed class TokenStream
     }
 
     /// <summary>
+    /// The GoodbQL of a check that is written in quotes (061), read as if it stood in the file, so that what is wrong
+    /// with it is said at its place; <see langword="null"/> after reporting why there is none.
+    /// </summary>
+    /// <param name="text">The text token.</param>
+    /// <param name="checkedBy">The annotation that holds it, as a refusal names it.</param>
+    /// <param name="note">What is added to each refusal of it.</param>
+    public Expression? ReadCheckInText(Token text, string checkedBy, string? note)
+    {
+        var found = _diagnostics.Count;
+        var tokens = EmbeddedTokens.Of(text, out var unclosedComment);
+        _diagnostics.AddRange(LexicalProblems.Of(_filePath, tokens, unclosedComment));
+
+        var parser = new ExpressionParser(
+            _filePath,
+            tokens,
+            0,
+            _diagnostics,
+            TextLiteral.DecodeSchema,
+            [],
+            inCheck: true,
+            said: Said,
+            checkedBy: checkedBy
+        );
+
+        var expression = parser.Parse();
+        var rest = tokens[System.Math.Min(parser.Position, tokens.Count - 1)];
+
+        if (expression is not null && rest.Kind != TokenKind.EndOfFile)
+        {
+            Report(
+                DiagnosticDescriptors.SyntaxError,
+                LocationOf(rest),
+                $"expected the end of the condition but found '{Describe(rest)}'"
+            );
+
+            expression = null;
+        }
+
+        if (note is not null)
+        {
+            for (var i = found; i < _diagnostics.Count; i++)
+            {
+                _diagnostics[i] = _diagnostics[i] with { Note = note };
+            }
+        }
+
+        return expression;
+    }
+
+    /// <summary>
     /// Skips past the <c>)</c> that closes the parenthesis whose content starts at <paramref name="content"/>. Nothing
     /// moves when the declaration or the body ends before one.
     /// </summary>

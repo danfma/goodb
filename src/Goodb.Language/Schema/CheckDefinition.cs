@@ -12,20 +12,23 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class CheckDefinition
 {
     /// <summary>
-    /// The expression of a check of a validated schema: a constraint without a valid expression throws.
+    /// What a check of a validated schema holds a row to: its SQL, or its expression, and a constraint without a
+    /// valid one throws.
     /// </summary>
-    public static ExpressionCondition Of(
+    public static CheckCondition Of(
         ConstraintModel constraint,
         string entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention
     ) =>
-        new(
-            Condition(constraint, entity, members, convention, [])
-                ?? throw new System.InvalidOperationException(
-                    $"A check of entity '{entity}' reached the emitters without a valid expression."
-                )
-        );
+        constraint.Sql is { } sql
+            ? new SqlCondition(sql)
+            : new ExpressionCondition(
+                Condition(constraint, entity, members, convention, [])
+                    ?? throw new System.InvalidOperationException(
+                        $"A check of entity '{entity}' reached the emitters without a valid expression."
+                    )
+            );
 
     /// <summary>
     /// Returns the typed condition, or <see langword="null"/> after adding to <paramref name="diagnostics"/> why there

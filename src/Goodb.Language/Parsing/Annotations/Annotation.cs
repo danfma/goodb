@@ -36,4 +36,7 @@ internal sealed record Annotation(
 {
     /// <summary>The database before <c>::</c>, of an annotation that takes one.</summary>
     public DatabaseName? Database { get; init; }
+
+    /// <summary>The text of a <c>@check</c> with <c>language: "sql"</c> (061), with its escapes read.</summary>
+    public string? Sql { get; init; }
 }

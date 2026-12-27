@@ -181,7 +181,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@generated` | a member | The database fills the key |
 | `@default(value)` | a member | What an insert writes when the member is left out |
 | `@unique` | a member or scalar; an entity, with members | No two rows alike |
-| `@check(expression)` | a member, scalar or entity | A condition each row meets |
+| `@check(expression)` | a member, scalar or entity | A condition each row meets ([or SQL](#checks-written-in-sql)) |
 | `@one_of(a, b, …)` | a member or scalar | One of these values |
 | `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included |
 | `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
@@ -209,8 +209,9 @@ with nothing after it, `ORM109` wrong arguments.
 `database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
 `sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
 database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency` and
-`@unique` never may. Two annotations take a database: [`@postgres::column_type`](#column-types) and
-[`@postgres::policy`](multi-tenancy.md), which SQLite refuses (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
+`@unique` never may. Three annotations take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
+`@sqlite::check`, [`@postgres::column_type`](#column-types) and [`@postgres::policy`](multi-tenancy.md); SQLite refuses
+the last two (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
 database ([migrations](migrations.md#sql-blocks)).
 
 ### Texts In An Annotation
@@ -659,6 +660,32 @@ PostgreSQL, while SQLite computes NULL, which a check accepts. Add `d != 0` to t
 still report the division first, so the error differs, but both refuse.
 
 A literal compared with a `DateTime` or a `Decimal` follows the rules of those types, below.
+
+### Checks Written In SQL
+
+What GoodbQL cannot say is written in SQL, and says so with `language: "sql"`:
+
+```goql
+@check(issued_at <= due_at, name: "invoice_dates")
+@check("length(code) = 11", language: "sql", name: "code_length")
+@postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits")
+@postgres::check(amount > 0, name: "positive")
+entity Invoice { id: Long @primary; code: String; amount: Int; issued_at: Date; due_at: Date; }
+```
+
+- **Without `language:` the condition is GoodbQL**, which the build checks. Write it without quotes, as in the first
+  line; `@check("amount > 0")` means the same. `language:` takes `"goql"`, the default, and `"sql"` (`ORM500`).
+- **SQL is a text** (`ORM501`) and has to have a `name:` (`ORM502`). The text is written into the definition as it is,
+  with `\"` read as a quote, in parentheses. Goodb does not read it: it only refuses what would leave the parentheses, an
+  unmatched parenthesis, a `;` or a comment outside quotes, or a quoted text that is not closed (`ORM503`). It names
+  columns, not members.
+- **An SQL that the database refuses is found when the migration runs**, or when `EnsureCreated` creates the table, not by
+  the build. `@check` without a prefix gives the same text to both databases, so both have to understand it.
+- **A prefix keeps a check to one database**, whatever its language: `@postgres::check`, `@sqlite::check`. A name may be
+  written once for each database, for a rule that each spells its own way; otherwise a repeated name is `ORM032`.
+- It stands before an entity, an abstract entity or a trait, and on a member, where the SQL still has to name the column.
+  It does not stand on a `scalar` (`ORM504`), whose members have columns of different names.
+- A rename of a column leaves the SQL as it was written: see [migrations](migrations.md#checks-written-in-sql).
 
 ## DateTime
 

@@ -458,8 +458,10 @@ internal sealed partial class MigrationParser
                 members,
                 location
             ),
-            "check" when annotation.Check is null && members.Count == 0 && name is not null =>
-                new RemoveCheck(name, location),
+            "check"
+                when annotation is { Check: null, Sql: null }
+                    && members.Count == 0
+                    && name is not null => new RemoveCheck(name, annotation.Database, location),
             AnnotationCatalog.Table when annotation.Arguments.Count == 0 => new RemoveTable(
                 location
             ),

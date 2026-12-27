@@ -4,6 +4,7 @@ using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -300,7 +301,9 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         }
 
         var check = Failed(said, "CHECK") is { } name
-            ? _change.After.TableConstraints?.FirstOrDefault(x => x.Name == name)
+            ? _change.After.TableConstraints?.FirstOrDefault(x =>
+                x.Name == name && x.IsIn(DatabaseName.Sqlite)
+            )
             : null;
 
         return check is null ? null : SqliteRefusals.RowsOutside(_name, check);

@@ -52,6 +52,48 @@ public sealed class SchemaSnapshotEmitTests
         await Assert.That(src).Contains("ConstraintSnapshotKind.Unique");
     }
 
+    // Feature 061.
+    [Test]
+    public async Task A_check_of_one_database_says_it_and_holds_its_text()
+    {
+        var src = SnapshotSource(
+            """
+            module app;
+
+            @postgres::check("code ~ 'a'", language: "sql", name: "item_pg")
+            @sqlite::check("code GLOB 'a'", language: "sql", name: "item_lite")
+            entity Item { id: Int @primary; code: String; }
+            """
+        );
+
+        await Assert.That(src).Contains("code ~ 'a'");
+        await Assert.That(src).Contains("code GLOB 'a'");
+        await Assert.That(src).Contains("DialectId.PostgreSql");
+        await Assert.That(src).Contains("DialectId.Sqlite");
+    }
+
+    // Feature 061: the note reaches the build.
+    [Test]
+    public async Task A_text_that_looks_like_SQL_is_told_to_say_so_by_the_build()
+    {
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText(
+                "schema/app.goql",
+                "module app; @check(\"length(code) == 1\", name: \"c\") entity E { id: Int @primary; code: String; }"
+            )
+        );
+
+        var result = driver.RunGenerators(CSharpCompilation.Create("Tests")).GetRunResult();
+
+        await Assert
+            .That(
+                result
+                    .Diagnostics.Single()
+                    .GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+            )
+            .Contains("language: \"sql\"");
+    }
+
     [Test]
     public async Task Snapshot_emission_is_deterministic()
     {
