@@ -63,6 +63,8 @@ each spells its own way; a name written twice for one database, or once without 
   writes, or suggests, a rename of a column of a table with an SQL check. PostgreSQL goes on; SQLite, which has to build
   the table again for some changes, then finds a constraint that no migration declares and refuses the migration.
   Changing the SQL in the migration that renames, or on its own before such a change, is what lets it build the table.
+  A migration that renames or drops a column and has the table built again is refused too (`ORM249`) where a check in SQL
+  that it leaves as it was names that column: the new table would hold the rule over the column that has the name by then.
 
 - `keep` and `drop` of a member say nothing of a check in SQL that names its column, which Goodb does not read: a
   `drop` needs the `remove` of that check too.

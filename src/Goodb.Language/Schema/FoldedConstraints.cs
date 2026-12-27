@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -14,10 +15,18 @@ internal static class FoldedConstraints
     public static IReadOnlyList<ConstraintDef> KeptByPostgreSql(CreateTableStatement table) =>
         KeptByPostgreSql(table.TableConstraints ?? []);
 
-    /// <summary>Of these constraints of one table, in the order they are written, those that PostgreSQL keeps.</summary>
+    /// <summary>
+    /// Of these constraints of one table, in the order they are written, those that PostgreSQL keeps. One of another
+    /// database alone (061) is none of them.
+    /// </summary>
     public static IReadOnlyList<ConstraintDef> KeptByPostgreSql(
-        IReadOnlyList<ConstraintDef> constraints
-    ) => constraints.Where((x, i) => !constraints.Take(i).Any(y => Folds(y, x))).ToList();
+        IEnumerable<ConstraintDef> constraints
+    )
+    {
+        var given = constraints.Where(x => x.IsIn(DatabaseName.PostgreSql)).ToList();
+
+        return given.Where((x, i) => !given.Take(i).Any(y => Folds(y, x))).ToList();
+    }
 
     /// <summary>
     /// Every constraint that a <c>CREATE TABLE</c> declares, the key that a column declares among them.

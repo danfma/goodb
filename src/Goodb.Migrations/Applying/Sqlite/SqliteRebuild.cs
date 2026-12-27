@@ -45,6 +45,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
             .ConfigureAwait(false);
 
         await RenameColumnsAsync(cancellationToken).ConfigureAwait(false);
+        await RefuseMovedChecksAsync(cancellationToken).ConfigureAwait(false);
         var attached = await AttachedAsync(cancellationToken).ConfigureAwait(false);
         var sequence = await SequenceAsync(cancellationToken).ConfigureAwait(false);
 
@@ -87,6 +88,47 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
                 .ConfigureAwait(false);
         }
     }
+
+    // The new table takes a check in SQL as it is written (061), and by now SQLite has given the columns their new names
+    // in the check of the old one. Where the two differ, the text names a column that has moved: the new table would hold
+    // the rule over whichever column has that name now, or could not be made.
+    private async ValueTask RefuseMovedChecksAsync(CancellationToken cancellationToken)
+    {
+        var kept = (_change.After.TableConstraints ?? [])
+            .Where(x => x.Condition is SqlCondition && IsInBefore(x))
+            .Select(x => x.Name)
+            .ToList();
+
+        if (kept.Count == 0)
+        {
+            return;
+        }
+
+        var sql = await catalog.TableSqlAsync(_name, cancellationToken).ConfigureAwait(false);
+        var moved = SqliteTableDefinition.Of(sql!).Rules.Select(x => x.Says).ToList();
+
+        var written = SqliteTableDefinition.Of(
+            $"CREATE TABLE {New} ({Renderer.TableElements(_change.After)})"
+        );
+
+        var broken = written.Rules.FirstOrDefault(x =>
+            x.Name is { } name && kept.Contains(name) && !moved.Contains(x.Says)
+        );
+
+        if (broken is not null)
+        {
+            throw SqliteTableGuard.Lost(
+                _name,
+                $"has the check \"{broken.Name}\", whose SQL names a column that is renamed or dropped; remove it, or write "
+                    + "its new SQL, in the same migration"
+            );
+        }
+    }
+
+    private bool IsInBefore(ConstraintDef constraint) =>
+        _change.Before.TableConstraints?.Any(x =>
+            x.Name == constraint.Name && x.Condition == constraint.Condition
+        ) == true;
 
     private async ValueTask<IReadOnlyList<SqliteObject>> AttachedAsync(
         CancellationToken cancellationToken
@@ -301,9 +343,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         }
 
         var check = Failed(said, "CHECK") is { } name
-            ? _change.After.TableConstraints?.FirstOrDefault(x =>
-                x.Name == name && x.IsIn(DatabaseName.Sqlite)
-            )
+            ? _change.After.TableConstraints?.FirstOrDefault(x => x.Name == name)
             : null;
 
         return check is null ? null : SqliteRefusals.RowsOutside(_name, check);

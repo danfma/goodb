@@ -23,9 +23,7 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
         $"{where}: this 'sql' block is for SQLite alone: nothing of it runs on PostgreSQL.";
 
     public IReadOnlyList<ConstraintDef> ConstraintsKept(PhysicalTable table) =>
-        FoldedConstraints.KeptByPostgreSql([
-            .. table.Constraints.Where(x => x.IsIn(DatabaseName.PostgreSql)),
-        ]);
+        FoldedConstraints.KeptByPostgreSql(table.Constraints);
 
     public string Written(TableRef table, ConstraintDef constraint) =>
         PostgreSqlRenderer.Instance.Render(new CreateTableStatement(table, [], [constraint]));

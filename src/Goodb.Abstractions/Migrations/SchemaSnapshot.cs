@@ -102,7 +102,9 @@ public enum ConstraintSnapshotKind
     /// <summary>A (possibly composite) unique constraint.</summary>
     Unique,
 
-    /// <summary>A CHECK constraint carrying a dialect-neutral boolean expression.</summary>
+    /// <summary>
+    /// A CHECK constraint: a condition of GoodbQL as neutral SQL, or the SQL that the schema writes (061).
+    /// </summary>
     Check,
 
     /// <summary>A foreign key over one column (024), or over those of a composite key (040).</summary>
@@ -119,7 +121,7 @@ public enum ConstraintSnapshotKind
 /// <param name="Name">The deterministic / pinned constraint name.</param>
 /// <param name="Columns">The columns the constraint spans (for primary key / unique / foreign key).</param>
 /// <param name="CheckSql">
-/// The CHECK expression (neutral GoodbQL lowered to SQL, or the SQL that the schema writes, 061) of a <see cref="ConstraintSnapshotKind.Check"/>, or the pattern of a
+/// The condition of a <see cref="ConstraintSnapshotKind.Check"/>, or the pattern of a
 /// <see cref="ConstraintSnapshotKind.Regex"/>.
 /// </param>
 public sealed record ConstraintSnapshot(
@@ -135,8 +137,8 @@ public sealed record ConstraintSnapshot(
     public ForeignKeyTarget? References { get; init; }
 
     /// <summary>
-    /// The one database that holds it (061); <see langword="null"/> when every one
-    /// does.
+    /// The one database that holds it (061); <see langword="null"/> when every one does. Two constraints of a table have
+    /// one name when each is of another database.
     /// </summary>
     public DialectId? Database { get; init; }
 }

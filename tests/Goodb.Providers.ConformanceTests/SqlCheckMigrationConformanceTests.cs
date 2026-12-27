@@ -41,6 +41,13 @@ public sealed class SqlCheckMigrationConformanceTests
         }
         """;
 
+    private const string Quoted = """
+        create module moved;
+        create
+        @check("\"code\" <> ''", language: "sql", name: "item_code")
+        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; }
+        """;
+
     private const string RenameCode = "rename code to sku;";
 
     private const string SayTheNewName = """
@@ -313,6 +320,41 @@ public sealed class SqlCheckMigrationConformanceTests
         await Assert
             .That(sqlite.Refusal?.Message ?? string.Empty)
             .Contains("check item_code (length ( sku ) = 3)");
+    }
+
+    // The new table would hold the rule over the column that has the name by then, or be refused in words of SQLite.
+    [Test]
+    [Arguments("rename code to sku;")]
+    [Arguments("drop code;")]
+    [Arguments("rename code to sku; rename label to code;")]
+    public async Task SQLite_does_not_build_a_table_whose_SQL_names_a_column_that_moves_with_it(
+        string change
+    )
+    {
+        var files = new[] { Quoted, Alter(change, "alter other: Int @unique;") };
+
+        await using var database = SqliteAppliedDatabase.Create();
+        var report = await database.ApplyAsync(SqliteDirectory(files));
+
+        await Assert
+            .That(report.Refusal?.Message ?? string.Empty)
+            .Contains(
+                "the check \"item_code\", whose SQL names a column that is renamed or dropped"
+            );
+    }
+
+    [Test]
+    public async Task SQLite_builds_a_table_whose_SQL_names_no_column_that_moves_with_it()
+    {
+        var files = new[] { Quoted, Alter("rename n to number;", "alter other: Int @unique;") };
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(files), SqliteDirectory(files));
+
+        await databases.RefusesAsync(
+            "item_code",
+            "INSERT INTO ITEM (id, code, label, number, other) VALUES (1, '', 'x', 1, 1)"
+        );
     }
 
     [Test]

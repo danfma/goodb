@@ -41,7 +41,8 @@ internal sealed class RelationNames
             name,
             RelationScope.TableAndSchema,
             NameCoverage.UniqueOver(columns),
-            description
+            description,
+            database: null
         );
 
     /// <summary>
@@ -65,7 +66,8 @@ internal sealed class RelationNames
                 table.Name,
                 RelationScope.Schema,
                 NameCoverage.Table,
-                $"the table of the kept '{entity}'"
+                $"the table of the kept '{entity}'",
+                database: null
             )
         );
 
@@ -81,7 +83,8 @@ internal sealed class RelationNames
                     ConstraintNames.OfColumnKey(table.Name),
                     ScopeOf(ConstraintIrKind.PrimaryKey),
                     NameCoverage.Key,
-                    description
+                    description,
+                    database: null
                 )
             );
         }
@@ -124,7 +127,7 @@ internal sealed class RelationNames
         RelationScope scope,
         NameCoverage coverage,
         string description,
-        DatabaseName? database = null
+        DatabaseName? database
     )
     {
         var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
@@ -342,5 +345,5 @@ internal readonly record struct KeptConstraint(
     ConstraintIrKind Kind,
     string Name,
     NameCoverage Coverage,
-    DatabaseName? Database = null
+    DatabaseName? Database
 );

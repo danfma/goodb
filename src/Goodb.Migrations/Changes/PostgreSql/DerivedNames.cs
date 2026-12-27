@@ -138,9 +138,7 @@ internal static class DerivedNames
     /// Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
     /// </summary>
     public static IEnumerable<ConstraintDef> Kept(CreateTableStatement table) =>
-        FoldedConstraints.KeptByPostgreSql([
-            .. FoldedConstraints.DeclaredBy(table).Where(x => x.IsIn(DatabaseName.PostgreSql)),
-        ]);
+        FoldedConstraints.KeptByPostgreSql(FoldedConstraints.DeclaredBy(table));
 }
 
 /// <summary>A rename that waits for its turn.</summary>
