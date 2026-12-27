@@ -1,0 +1,142 @@
+using System.Data;
+using Goodb.Core.Persistence;
+using Microsoft.Data.Sqlite;
+using SQLitePCL;
+
+namespace Goodb.Provider.Sqlite;
+
+/// <summary>
+/// A connection that the application opened, with its transaction when it has one: what has to hold before anything is
+/// sent over it, and what the session puts on it.
+/// </summary>
+internal sealed class CallersConnection
+{
+    private readonly SqliteConnection _connection;
+
+    private readonly List<SqliteDataReader> _readers = [];
+
+    private bool _released;
+
+    private CallersConnection(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        _connection = connection;
+        Transaction = transaction;
+    }
+
+    public SqliteTransaction? Transaction { get; }
+
+    public TransactionOwner Owner =>
+        Transaction is null ? TransactionOwner.Session : TransactionOwner.Caller;
+
+    /// <summary>Whether the session began a transaction or a savepoint, and has not ended it.</summary>
+    public bool HasBegun { get; private set; }
+
+    /// <summary>Whether a reader of the session runs.</summary>
+    public bool IsReading => _readers.Count > 0;
+
+    /// <summary>Whether the session was disposed.</summary>
+    public bool IsReleased => Volatile.Read(ref _released);
+
+    public bool IsOpen => _connection.State == ConnectionState.Open;
+
+    private bool IsInTransaction => raw.sqlite3_get_autocommit(_connection.Handle) == 0;
+
+    public void UnitBegun() => HasBegun = true;
+
+    public void UnitEnded() => HasBegun = false;
+
+    public void ReadingStarted(SqliteDataReader reader) => _readers.Add(reader);
+
+    public void ReadingEnded(SqliteDataReader reader) => _readers.Remove(reader);
+
+    // The readers of paused enumerations would keep running on a connection that stays open.
+    public void EndReaders()
+    {
+        foreach (var reader in _readers)
+        {
+            reader.Dispose();
+        }
+
+        _readers.Clear();
+    }
+
+    public void Release() => Volatile.Write(ref _released, true);
+
+    /// <exception cref="InvalidOperationException">Nothing can be sent.</exception>
+    public void ThrowIfUnusable()
+    {
+        if (!IsOpen)
+        {
+            throw new InvalidOperationException("The connection is not open.");
+        }
+
+        if (!IsReading && ReaderProbe.IsRunning(_connection.Handle!))
+        {
+            throw new InvalidOperationException(
+                "The connection is running a reader or a command. Finish it first."
+            );
+        }
+
+        if (Transaction is null)
+        {
+            ThrowIfInAnotherTransaction();
+        }
+        else
+        {
+            ThrowIfEnded();
+        }
+    }
+
+    private void ThrowIfInAnotherTransaction()
+    {
+        if (!HasBegun && IsInTransaction)
+        {
+            throw new InvalidOperationException(
+                "The connection is in a transaction that the session was not given. Create the session with it."
+            );
+        }
+    }
+
+    private void ThrowIfEnded()
+    {
+        if (Transaction!.Connection is null)
+        {
+            throw new InvalidOperationException(
+                "The transaction of the session has ended. Dispose the session with its transaction."
+            );
+        }
+
+        // A statement run now would commit on its own, though the application holds a transaction.
+        if (!IsInTransaction)
+        {
+            throw new InvalidOperationException(
+                "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work again."
+            );
+        }
+    }
+
+    /// <summary>Takes a connection as it is, puts on it what the generated SQL needs, and leaves the rest.</summary>
+    public static CallersConnection Adopt(
+        SqliteConnection connection,
+        SqliteTransaction? transaction
+    )
+    {
+        ForeignKeys.ThrowIfRefused(connection.ConnectionString);
+
+        if (transaction?.Connection is { } other && other != connection)
+        {
+            throw new ArgumentException(
+                "The transaction is one of another connection.",
+                nameof(transaction)
+            );
+        }
+
+        var callers = new CallersConnection(connection, transaction);
+        callers.ThrowIfUnusable();
+        ForeignKeys.Enforce(connection, transaction);
+
+        ConnectionFunctions.RegisterOnce(connection);
+
+        return callers;
+    }
+}

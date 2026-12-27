@@ -1,6 +1,5 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Core.Persistence.Logging;
-using Microsoft.Extensions.Logging;
 
 namespace Goodb.Core.Persistence;
 
@@ -28,17 +27,8 @@ public static class ConfiguredDataSource
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentNullException.ThrowIfNull(options);
 
-        if (options.LoggerFactory is not { } factory)
-        {
-            return create();
-        }
-
-        var log = new SqlLog(
-            factory.CreateLogger(SqlLogEvents.Category),
-            dialect,
-            options.LogParameterValues
-        );
-
-        return new LoggedDataSource(create(), log);
+        return SqlLog.From(dialect, options) is { } log
+            ? new LoggedDataSource(create(), log)
+            : create();
     }
 }

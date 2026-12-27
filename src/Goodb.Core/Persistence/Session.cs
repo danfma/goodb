@@ -12,7 +12,11 @@ namespace Goodb.Core.Persistence;
 /// commands, which run inside the explicit transaction while one is active and commit on their own otherwise.
 /// It holds no entities: every read goes to the database. Materialized results are immutable.
 /// </summary>
-internal sealed class Session(IDbSession db, HeldValues values) : ISession
+internal sealed class Session(
+    IDbSession db,
+    HeldValues values,
+    TransactionOwner transactionOwner = TransactionOwner.Session
+) : ISession
 {
     private SessionTransaction? _transaction;
 
@@ -96,6 +100,17 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
+        // Joining it would be a promise that cannot be kept: nothing stops the caller from committing a part that was
+        // left without commit.
+        if (transactionOwner == TransactionOwner.Caller)
+        {
+            throw new InvalidOperationException(
+                "The session already has the transaction that it was created with, which its creator commits or rolls "
+                    + "back. For several calls that succeed or fail together inside it, use "
+                    + "JoinOrBeginTransactionAsync."
+            );
+        }
+
         if (_transaction is not null)
         {
             throw new InvalidOperationException(
@@ -104,16 +119,14 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
             );
         }
 
-        await db.BeginAsync(cancellationToken).ConfigureAwait(false);
-        _transaction = new SessionTransaction(this, db);
-        return _transaction;
+        return await BeginAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public ValueTask<ISessionTransaction> JoinOrBeginTransactionAsync(
         CancellationToken cancellationToken = default
     ) =>
         _transaction is null
-            ? BeginTransactionAsync(cancellationToken)
+            ? BeginAsync(cancellationToken)
             : new ValueTask<ISessionTransaction>(new JoinedTransaction(_transaction));
 
     public ValueTask DisposeAsync()
@@ -152,6 +165,15 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     /// <summary>Ties the rows to the active transaction, if any, so that a failed read forbids its commit.</summary>
     internal IAsyncEnumerable<TRow> ObserveAsync<TRow>(IAsyncEnumerable<TRow> rows) =>
         _transaction is null ? rows : _transaction.ObserveAsync(rows);
+
+    // A transaction of its own, or a savepoint of the one of the caller: the driver session knows which.
+    private async ValueTask<ISessionTransaction> BeginAsync(CancellationToken cancellationToken)
+    {
+        await db.BeginAsync(cancellationToken).ConfigureAwait(false);
+        _transaction = new SessionTransaction(this, db);
+
+        return _transaction;
+    }
 
     private async ValueTask<TRow?> FirstOrDefaultAsync<TRow>(
         PreparedStatement statement,

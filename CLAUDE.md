@@ -31,6 +31,9 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
 
+**Feature 051 – Existing Connection** (`specs/051-existing-connection/spec.md`): `CreateSession(connection, transaction)` of each
+provider leaves both to the caller; `BeginTransactionAsync` is refused there, and a unit is a savepoint (`TransactionOwner`).
+
 **Feature 050 – SQL Logging** (`specs/050-sql-logging/spec.md`): `LoggerFactory` of the options makes `Goodb.Core` wrap the
 data source and its sessions (`Persistence/Logging`); providers know nothing of logging, and values of parameters are private.
 

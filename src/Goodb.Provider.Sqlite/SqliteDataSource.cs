@@ -54,13 +54,7 @@ internal sealed class SqliteDataSource : IDataSource
 
     private void Configure(SqliteConnection connection)
     {
-        DecimalCollation.Register(connection);
-        DecimalFunctions.Register(connection);
-        DecimalAggregates.Register(connection);
-        SinglePrecision.Register(connection);
-        IntRange.Register(connection);
-        SharedPartMismatch.Register(connection);
-        ValueCollectionFunctions.Register(connection);
+        ConnectionFunctions.Register(connection);
         _configureConnection?.Invoke(connection);
     }
 
@@ -82,16 +76,9 @@ internal sealed class SqliteDataSource : IDataSource
     // the default of the SQLite build in place.
     private static string WithForeignKeys(string connectionString)
     {
+        ForeignKeys.ThrowIfRefused(connectionString);
+
         var builder = new SqliteConnectionStringBuilder(connectionString);
-
-        if (builder.ForeignKeys == false)
-        {
-            throw new ArgumentException(
-                "Goodb enforces foreign keys: remove 'Foreign Keys=False' from the connection string.",
-                nameof(connectionString)
-            );
-        }
-
         builder.ForeignKeys = true;
 
         return builder.ToString();

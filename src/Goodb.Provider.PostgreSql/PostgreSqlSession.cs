@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
@@ -10,19 +11,29 @@ using Npgsql;
 
 namespace Goodb.Provider.PostgreSql;
 
-/// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and its active transaction, if any.</summary>
+/// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and what it began on it, if anything.</summary>
+/// <param name="connection">The connection.</param>
+/// <param name="namesTimeLimit">Whether the connection string says how long a statement may take.</param>
+/// <param name="settings">The session values, sent with each statement.</param>
+/// <param name="policies">The check of the policies of the database.</param>
+/// <param name="callers">Given when the connection is of the application, and stays open.</param>
 internal sealed class PostgreSqlSession(
     NpgsqlConnection connection,
     bool namesTimeLimit,
     IReadOnlyList<SessionSetting> settings,
-    PolicyCheck policies
+    PolicyCheck policies,
+    CallersConnection? callers = null
 ) : IDbSession
 {
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(" + SchemaLockKey.Value + ")";
 
     private RunningCall _running;
 
-    private NpgsqlTransaction? _transaction;
+    private IPostgreSqlUnit? _unit;
+    private NpgsqlDataReader? _reader;
+
+    // A savepoint that was left while the connection took no rollback: its work is not to stay.
+    private IPostgreSqlUnit? _notUndone;
 
     public DialectId Dialect => DialectId.PostgreSql;
 
@@ -30,15 +41,21 @@ internal sealed class PostgreSqlSession(
 
     private bool ConnectionFell => connection.State != ConnectionState.Open;
 
+    // Npgsql runs every command in the transaction that the connection has; the property only has to agree.
+    private NpgsqlTransaction? Transaction => callers?.Transaction ?? _unit?.Transaction;
+
     // BEGIN travels with the next statement, so this call has ended before anyone could dispose the session. The one
     // that still runs on a disposed session is another, and nothing must begin beside it.
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
     {
         _running.ThrowIfDisposed();
+        await PrepareAsync(cancellationToken).ConfigureAwait(false);
 
-        _transaction = await connection
-            .BeginTransactionAsync(cancellationToken)
-            .ConfigureAwait(false);
+        _unit = callers is { Transaction: { } theirs }
+            ? await Savepoint.SetAsync(callers, theirs, cancellationToken).ConfigureAwait(false)
+            : new OwnTransaction(
+                await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+            );
     }
 
     public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)
@@ -61,7 +78,7 @@ internal sealed class PostgreSqlSession(
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is not { } transaction)
+        if (_unit is not { } unit)
         {
             // A commit that ends without an error says that something was kept.
             _running.ThrowIfDisposed();
@@ -78,7 +95,7 @@ internal sealed class PostgreSqlSession(
 
             try
             {
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -93,7 +110,7 @@ internal sealed class PostgreSqlSession(
 
     public async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is not { } transaction)
+        if (_unit is not { } unit)
         {
             return;
         }
@@ -117,7 +134,7 @@ internal sealed class PostgreSqlSession(
 
             try
             {
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                await unit.RollbackAsync(cancellationToken).ConfigureAwait(false);
             }
             catch when (!commitIsWaiting)
             {
@@ -142,6 +159,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
+            await PrepareAsync(cancellationToken).ConfigureAwait(false);
             await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
             if (settings.Count == 0)
@@ -179,6 +197,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
+            await PrepareAsync(cancellationToken).ConfigureAwait(false);
             await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
             // One of the two: a batch when settings have to go with the statement.
@@ -192,6 +211,8 @@ internal sealed class PostgreSqlSession(
                     cancellationToken
                 )
                 .ConfigureAwait(false);
+
+            _reader = reader;
 
             try
             {
@@ -243,6 +264,7 @@ internal sealed class PostgreSqlSession(
 
                 if (owns)
                 {
+                    _reader = null;
                     await reader.DisposeAsync().ConfigureAwait(false);
                 }
             }
@@ -323,11 +345,53 @@ internal sealed class PostgreSqlSession(
     {
         try
         {
+            await DisposeReaderAsync().ConfigureAwait(false);
             await EndTransactionAsync().ConfigureAwait(false);
+            await UndoAsync().ConfigureAwait(false);
         }
         finally
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            if (callers is null)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    // Closing its own connection takes the reader with it. One of the application would stay busy with the rows that an
+    // enumeration, paused when the session or its unit ended, never asks for.
+    private async ValueTask DisposeReaderAsync()
+    {
+        if (callers is null || _reader is not { } reader)
+        {
+            return;
+        }
+
+        _reader = null;
+        await reader.DisposeAsync().ConfigureAwait(false);
+    }
+
+    // The last chance for a savepoint that could not be rolled back when it was left.
+    private async ValueTask UndoAsync()
+    {
+        if (_notUndone is not { } unit || callers is { IsOpen: false })
+        {
+            return;
+        }
+
+        _notUndone = null;
+
+        try
+        {
+            await unit.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (NpgsqlOperationInProgressException exception)
+        {
+            throw NotUndone("the connection is busy with a reader of the application", exception);
+        }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException)
+        {
+            throw NotUndone("the rollback to its savepoint failed", exception);
         }
     }
 
@@ -335,20 +399,55 @@ internal sealed class PostgreSqlSession(
     // before the disposal; disposing an active transaction rolls it back.
     private async ValueTask EndTransactionAsync()
     {
-        if (_transaction is not { } transaction)
+        if (_unit is not { } unit)
         {
             return;
         }
 
-        _transaction = null;
-        await transaction.DisposeAsync().ConfigureAwait(false);
+        _unit = null;
+
+        // A transaction of a connection that the application closed is gone with it.
+        if (callers is { IsOpen: false })
+        {
+            return;
+        }
+
+        await DisposeReaderAsync().ConfigureAwait(false);
+
+        try
+        {
+            await unit.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+            when (callers is not null && exception is DbException or InvalidOperationException)
+        {
+            _notUndone = unit;
+        }
+    }
+
+    // Asked of a connection of the application only, which may have been used since the last call. A statement sent
+    // after a savepoint that was left would be undone with it later, so that one is rolled back first.
+    private async ValueTask PrepareAsync(CancellationToken cancellationToken)
+    {
+        if (callers is null)
+        {
+            return;
+        }
+
+        callers.ThrowIfUnusable(isReading: _reader is not null);
+
+        if (_notUndone is { } unit)
+        {
+            await unit.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            _notUndone = null;
+        }
     }
 
     private NpgsqlCommand CreateCommand(PreparedStatement statement)
     {
         var command = connection.CreateCommand();
         command.CommandText = statement.Sql;
-        command.Transaction = _transaction;
+        command.Transaction = Transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
 
         if (WaitsWithoutLimit(statement))
@@ -383,7 +482,7 @@ internal sealed class PostgreSqlSession(
     private NpgsqlBatch CreateBatch(PreparedStatement statement)
     {
         var batch = connection.CreateBatch();
-        batch.Transaction = _transaction;
+        batch.Transaction = Transaction;
 
         var values = new NpgsqlBatchCommand(SettingsSql());
 
@@ -439,7 +538,7 @@ internal sealed class PostgreSqlSession(
 
         return policies.EnsureHeldAsync(
             connection,
-            _transaction,
+            Transaction,
             statement.PolicedTables,
             cancellationToken
         );
@@ -455,4 +554,11 @@ internal sealed class PostgreSqlSession(
         }
         catch (Exception) { }
     }
+
+    private static InvalidOperationException NotUndone(string reason, Exception cause) =>
+        new(
+            $"The work of a unit could not be rolled back, for {reason}. Roll the transaction back: a commit could "
+                + "keep that work.",
+            cause
+        );
 }

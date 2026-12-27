@@ -4,6 +4,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Sessions;
 using Goodb.Core.Migrations;
 using Goodb.Core.Persistence;
+using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite;
 
@@ -18,6 +19,52 @@ namespace Goodb.Provider.Sqlite;
 public static class GoodbSqlite
 {
     static GoodbSqlite() => SQLitePCL.Batteries_V2.Init();
+
+    /// <summary>
+    /// A session over a connection that the application opened, in its transaction when one is given (051). Disposing the
+    /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction:
+    /// there, <see cref="ISession.BeginTransactionAsync"/> throws, and
+    /// <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a savepoint.
+    /// </summary>
+    /// <param name="connection">
+    /// The open connection. The session puts on it the functions that the generated SQL calls and turns foreign keys on;
+    /// the functions that the schema declares are the application's to register.
+    /// </param>
+    /// <param name="transaction">Its transaction, if it is in one.</param>
+    /// <returns>A session.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The connection is not open, runs a reader or is in a transaction that was not given, the transaction has ended, or
+    /// foreign keys are off inside it.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The transaction is one of another connection, or the connection string turns foreign keys off.
+    /// </exception>
+    public static ISession CreateSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction = null
+    ) => CreateSession(connection, transaction, new SqliteOptions());
+
+    /// <summary>
+    /// A session over a connection of the application, as
+    /// <see cref="CreateSession(SqliteConnection, SqliteTransaction?)"/>, with options.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction, or <see langword="null"/>.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        SqliteOptions options
+    )
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var callers = CallersConnection.Adopt(connection, transaction);
+        var session = new SqliteSession(connection, callers);
+        return ConfiguredSession.Over(session, Dialect, options, callers.Owner);
+    }
 
     /// <summary>Creates a session factory over a SQLite data source.</summary>
     /// <param name="connectionString">The SQLite connection string (e.g. <c>Data Source=app.db</c>).</param>

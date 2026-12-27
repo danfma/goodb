@@ -13,6 +13,12 @@
 
 - Tree-sitter and TextMate highlight the clause. The Zed extension pins them, as version 0.8.0.
 
+### Runtime — a session over your own connection (051)
+
+- `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take an open connection and its transaction, which stay the
+  caller's. There, `BeginTransactionAsync` throws, and a unit, as a mutation with a `with` block, is a savepoint.
+- The log has `SavepointSet`, `SavepointReleased` and `SavepointRolledBack` (1017 to 1019).
+
 ### Language — session values and policies (041)
 
 - `session tenant_id: Uuid;` declares a value that a session holds, read as `session::tenant_id` in `@default`, policies and

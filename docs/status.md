@@ -50,6 +50,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
 | Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `@postgres::policy` without isolation. See [multi-tenancy](guides/multi-tenancy.md). |
 | Logging the SQL through `Microsoft.Extensions.Logging` | **Implemented** | Category `Goodb.Sql`; values of parameters only when asked for. See [logging the SQL](guides/sessions-and-transactions.md#logging-the-sql). |
+| A session over a connection and a transaction of the application | **Implemented** | PostgreSQL and SQLite; a unit inside it is a savepoint. See [a transaction that is already open](guides/sessions-and-transactions.md#in-a-transaction-that-is-already-open). |
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
 | Migrations engine (`Goodb.Migrations`): create, apply, status, script, rebase, lock, baseline, mark | **Implemented** | `.goml` files, on PostgreSQL and SQLite, with data statements (`insert`, `update`, `delete`). Forward only. |
 | `goodb` command-line tool | **Implemented** | `create` and `status` read the schema of the compiled project; the other commands work from the migration files. See [migrations](guides/migrations.md). |

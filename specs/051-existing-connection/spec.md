@@ -1,0 +1,98 @@
+# Feature Specification: A Session Over A Connection Of The Application
+
+**Feature Branch**: `051-existing-connection`
+
+**Created**: 2026-12-26
+
+**Status**: Draft
+
+## Context
+
+An application that adopts Goodb step by step has units of work that other code opens. Goodb writes in them, on the same
+connection and in the same transaction.
+
+```csharp
+await using var session = GoodbPostgres.CreateSession(connection, transaction);
+```
+
+## Requirements
+
+### The session
+
+- **FR-001** `GoodbPostgres.CreateSession(NpgsqlConnection, NpgsqlTransaction? = null)` and
+  `GoodbSqlite.CreateSession(SqliteConnection, SqliteTransaction? = null)`, each also with the options of its
+  provider, `PostgreSqlOptions` and `SqliteOptions` (050). `SqliteOptions.ConfigureConnection` is of the connections that
+  Goodb opens, and is not run on this one.
+- **FR-002** The connection is open and stays the caller's: disposing the session neither closes nor disposes it. A given
+  transaction stays the caller's: Goodb neither commits, rolls back nor disposes it. Disposing the session ends what the
+  session began, and only that.
+- **FR-003** Sessions are used one after the other over one connection, and one call at a time.
+
+### Transactions
+
+- **FR-004** Without a transaction, the session behaves as one of a factory: each unit commits on its own, and
+  `BeginTransactionAsync` begins a transaction that the session owns.
+- **FR-005** With a transaction, `BeginTransactionAsync` throws `InvalidOperationException` saying so. Joining was not
+  chosen: `JoinedTransaction` forbids the outer commit when it is left without one, and Goodb cannot forbid the commit of a
+  transaction of the driver. A part that the code believes rolled back would be committed by the caller.
+- **FR-006** With a transaction, `JoinOrBeginTransactionAsync` (which a mutation with a `with` block uses) sets a savepoint,
+  `goodb_unit`. Its commit releases it, and leaving without commit rolls back to it. A `with` block that fails therefore
+  leaves nothing, and the caller's transaction goes on, on PostgreSQL too. Everything that runs on the connection between
+  the two, statements of the driver included, is inside the savepoint. A join inside it behaves as
+  `JoinedTransaction`. Disposing the session rolls back a savepoint that is still set, and ends the statement of an
+  enumeration of its own that is paused. On PostgreSQL, a savepoint that ends while such an enumeration is paused
+  ends it too. On SQLite, a unit rolled back while an enumeration of a write with `RETURNING` is paused is undone, but SQLite
+  keeps its empty savepoint until the transaction ends.
+- **FR-006a** PostgreSQL takes no rollback while a reader of the application runs. A unit left then stays until the
+  session is next used or disposed, which rolls it back first; disposed while the reader still runs, the session throws
+  `InvalidOperationException`, as it does when the rollback fails for another reason, such as a savepoint of the
+  application that took that of the unit with it. Until that happens the savepoint holds: what the application sends on the connection in the
+  meantime is rolled back with the unit, and a commit of the transaction keeps the work of the unit. So, after leaving a
+  unit with a reader open, close the reader and dispose the session before anything else.
+- **FR-007** A single statement that fails does what it does to the driver: PostgreSQL fails the transaction (`25P02`
+  until it is rolled back), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
+
+### What is refused, before anything is sent
+
+- **FR-008** `CreateSession` and every statement and savepoint refuse, with `InvalidOperationException`: a connection that
+  is not open; one on which a reader still runs a statement; a given transaction that has ended; on SQLite, a transaction
+  that SQLite itself rolled back, and a connection inside a transaction that the session was not given. A transaction of
+  another connection is an `ArgumentException`.
+- **FR-009** PostgreSQL gives no public way to ask whether a connection is inside a transaction, and runs every command in
+  the one that it has: give it to the session. Without it, statements run inside it, and `JoinOrBeginTransactionAsync`
+  throws what Npgsql throws for a second transaction.
+- **FR-010** Npgsql uses one transaction object per connection again and again. A session kept after its transaction ended
+  is refused, but not once the driver has begun another: dispose a session with its transaction. In the same way, when
+  SQLite rolls back a transaction of the session because of a statement of the application, and the application begins
+  its own before the session is called again, the session cannot tell the two apart.
+
+### SQLite: what the session puts on the connection
+
+- **FR-011** Once per native connection, what a factory's connection gets: the collation `goodb_decimal`, the functions of
+  Decimal, single precision, `Int` range, shared-part mismatch and value collections, all `goodb_*`; and
+  `goodb_reader_probe`, by which a running statement is found (SQLite refuses to replace a function while one runs).
+  Replacing it makes SQLite prepare the statements of the connection again.
+- **FR-012** Foreign keys are enforced: a connection string with `Foreign Keys=False` is an `ArgumentException`; a
+  connection with `foreign_keys` off has it turned on, and it stays on. Inside a transaction, where SQLite ignores the
+  pragma, that is an `InvalidOperationException`. Nothing else is changed; the functions that a schema declares are the
+  application's to register, as it opens the connection.
+- **FR-013** A write of its own on a connection without transaction waits for locks as on any session, by
+  `Default Timeout`. Inside the caller's transaction there is nothing for Goodb to wait for.
+
+### Logging
+
+- **FR-014** The options of 050 apply. A savepoint is not a transaction, so it has its own entries: `SavepointSet` (1017),
+  `SavepointReleased` (1018) and `SavepointRolledBack` (1019). A failure or cancellation of one is `TransactionFailed` or
+  `TransactionCancelled`.
+
+## Out Of Scope
+
+- A `System.Data.Common` connection of another driver, `System.Transactions`, and a factory over one connection.
+- `EnsureCreatedAsync` over a connection.
+
+## Success Criteria
+
+- Statements of the driver and of Goodb in one transaction are kept or dropped together by the caller, on both databases.
+- A session of a factory behaves as before, and a query costs what it did. A PostgreSQL transaction allocates one small
+  object more.
+- The AOT smoke test publishes with a session over a connection in use, with no warning.

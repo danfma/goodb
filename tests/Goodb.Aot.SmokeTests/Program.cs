@@ -16,6 +16,8 @@ using Goodb.Aot.SmokeTests;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+using Microsoft.Data.Sqlite;
+using Npgsql;
 
 const string LocalDatabase =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
@@ -37,6 +39,20 @@ try
     );
 
     if (!await ReadsAsExpected("PostgreSQL", factory))
+    {
+        return 1;
+    }
+
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync();
+    await using var transaction = await connection.BeginTransactionAsync();
+    await using var session = GoodbPostgres.CreateSession(
+        connection,
+        transaction,
+        new PostgreSqlOptions { LoggerFactory = log, LogParameterValues = true }
+    );
+
+    if (!Matches("PostgreSQL", "shared", await Shared(session), "kept/-"))
     {
         return 1;
     }
@@ -68,6 +84,20 @@ await using (
     await GoodbSqlite.EnsureCreatedAsync(sqliteConnectionString);
 
     if (!await ReadsAsExpected("SQLite", sqliteFactory))
+    {
+        return 1;
+    }
+
+    await using var connection = new SqliteConnection(sqliteConnectionString);
+    await connection.OpenAsync();
+    await using var transaction = connection.BeginTransaction();
+    await using var session = GoodbSqlite.CreateSession(
+        connection,
+        transaction,
+        new SqliteOptions { LoggerFactory = log, LogParameterValues = true }
+    );
+
+    if (!Matches("SQLite", "shared", await Shared(session), "kept/-"))
     {
         return 1;
     }
@@ -164,6 +194,29 @@ static bool Matches(string provider, string reading, string read, string expecte
     Console.Error.WriteLine($"Goodb AOT smoke ({provider}): {reading} should be {expected}");
 
     return false;
+}
+
+// A unit kept and one left without commit, both savepoints of a transaction of the application (051), which is rolled back
+// when this returns.
+static async Task<string> Shared(ISession session)
+{
+    var (kept, dropped) = (Guid.NewGuid(), Guid.NewGuid());
+
+    await using (var unit = await session.JoinOrBeginTransactionAsync())
+    {
+        await session.CreateItem(kept, $"kept-{kept}", 1, "{}");
+        await unit.CommitAsync();
+    }
+
+    await using (await session.JoinOrBeginTransactionAsync())
+    {
+        await session.CreateItem(dropped, $"dropped-{dropped}", 1, "{}");
+    }
+
+    var first = await session.GetAsync<Item>(kept) is null ? "-" : "kept";
+    var second = await session.GetAsync<Item>(dropped) is null ? "-" : "dropped";
+
+    return $"{first}/{second}";
 }
 
 // What one session committed, in its own transaction and in the one a unit begins, as another session reads it: by

@@ -11,18 +11,26 @@ namespace Goodb.Core.Persistence.Logging;
 /// A session that logs what it asks of another one. It holds no state of its own, so what the other session does with two
 /// calls at once, or with being disposed while one runs, is what happens.
 /// </summary>
-internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
+internal sealed class LoggedSession(
+    IDbSession session,
+    SqlLog log,
+    TransactionOwner transactionOwner = TransactionOwner.Session
+) : IDbSession
 {
     public DialectId Dialect => session.Dialect;
 
     public bool HoldsPolicies => session.HoldsPolicies;
+
+    private bool InCallersTransaction => transactionOwner == TransactionOwner.Caller;
 
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
         log.IsListening
             ? ObserveAsync(
                 session.BeginAsync,
                 "begin",
-                SqlLogMessages.TransactionBegun,
+                InCallersTransaction
+                    ? SqlLogMessages.SavepointSet
+                    : SqlLogMessages.TransactionBegun,
                 cancellationToken
             )
             : session.BeginAsync(cancellationToken);
@@ -42,7 +50,9 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             ? ObserveAsync(
                 session.CommitAsync,
                 "commit",
-                SqlLogMessages.TransactionCommitted,
+                InCallersTransaction
+                    ? SqlLogMessages.SavepointReleased
+                    : SqlLogMessages.TransactionCommitted,
                 cancellationToken
             )
             : session.CommitAsync(cancellationToken);
@@ -52,7 +62,9 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             ? ObserveAsync(
                 session.RollbackAsync,
                 "rollback",
-                SqlLogMessages.TransactionRolledBack,
+                InCallersTransaction
+                    ? SqlLogMessages.SavepointRolledBack
+                    : SqlLogMessages.TransactionRolledBack,
                 cancellationToken
             )
             : session.RollbackAsync(cancellationToken);

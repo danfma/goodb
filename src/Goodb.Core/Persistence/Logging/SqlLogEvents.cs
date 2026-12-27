@@ -69,6 +69,24 @@ public static class SqlLogEvents
     /// <summary>The name of <see cref="TransactionCancelled"/>.</summary>
     public const string TransactionCancelledName = nameof(TransactionCancelled);
 
+    /// <summary>A savepoint was set in a transaction of the application (051).</summary>
+    public const int SavepointSet = 1017;
+
+    /// <summary>The name of <see cref="SavepointSet"/>.</summary>
+    public const string SavepointSetName = nameof(SavepointSet);
+
+    /// <summary>A savepoint was released: its work is kept or dropped with the transaction of the application.</summary>
+    public const int SavepointReleased = 1018;
+
+    /// <summary>The name of <see cref="SavepointReleased"/>.</summary>
+    public const string SavepointReleasedName = nameof(SavepointReleased);
+
+    /// <summary>The work since a savepoint was undone.</summary>
+    public const int SavepointRolledBack = 1019;
+
+    /// <summary>The name of <see cref="SavepointRolledBack"/>.</summary>
+    public const string SavepointRolledBackName = nameof(SavepointRolledBack);
+
     /// <summary>The connection of a session could not be opened, or the function of the application that configures it failed.</summary>
     public const int ConnectionFailed = 1021;
 

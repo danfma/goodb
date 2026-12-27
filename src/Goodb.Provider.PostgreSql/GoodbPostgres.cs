@@ -13,6 +13,55 @@ namespace Goodb.Provider.PostgreSql;
 /// <summary>Entry point for the PostgreSQL provider adapter (spec FR-024).</summary>
 public static class GoodbPostgres
 {
+    /// <summary>
+    /// A session over a connection that the application opened, in its transaction when one is given (051). Disposing the
+    /// session closes and disposes nothing that it did not begin, and Goodb never commits nor rolls back the transaction:
+    /// there, <see cref="ISession.BeginTransactionAsync"/> throws, and
+    /// <see cref="ISession.JoinOrBeginTransactionAsync"/> sets a savepoint. Give the transaction that the connection is
+    /// in: the driver runs every command in it, and Goodb cannot ask for it.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction, if it is in one.</param>
+    /// <returns>A session.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The connection is not open or runs a reader, or the transaction has ended.
+    /// </exception>
+    /// <exception cref="ArgumentException">The transaction is one of another connection.</exception>
+    public static ISession CreateSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction = null
+    ) => CreateSession(connection, transaction, new PostgreSqlOptions());
+
+    /// <summary>
+    /// A session over a connection of the application, as
+    /// <see cref="CreateSession(NpgsqlConnection, NpgsqlTransaction?)"/>, with options.
+    /// </summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">Its transaction, or <see langword="null"/>.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>A session.</returns>
+    public static ISession CreateSession(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        PostgreSqlOptions options
+    )
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var callers = CallersConnection.Adopt(connection, transaction);
+        var namesTimeLimit = NamesTimeLimit(connection.ConnectionString);
+        var session = new PostgreSqlSession(
+            connection,
+            namesTimeLimit,
+            settings: [],
+            new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies),
+            callers
+        );
+
+        return ConfiguredSession.Over(session, Dialect, options, callers.Owner);
+    }
+
     /// <summary>Creates a session factory over an AOT-safe PostgreSQL data source.</summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
     /// <returns>A session factory.</returns>

@@ -13,17 +13,24 @@ namespace Goodb.Provider.Sqlite;
 /// wait, the start of a statement, a rollback, the close, goes through here under that lock. The close therefore
 /// waits for the one that runs. The rows that a query gives after its first step are read without it.
 /// </summary>
-/// <remarks>A struct, so that a session allocates the lock and nothing else for it. Copies share both.</remarks>
+/// <remarks>
+/// A struct, so that a session allocates the lock and nothing else for it. Copies share both. A connection of the
+/// application is not closed here, and nothing is rolled back on it that was not begun here.
+/// </remarks>
 internal readonly struct GuardedConnection
 {
     private readonly SqliteConnection _connection;
+    private readonly CallersConnection? _callers;
     private readonly Lock _use;
 
-    public GuardedConnection(SqliteConnection connection)
+    public GuardedConnection(SqliteConnection connection, CallersConnection? callers = null)
     {
         _connection = connection;
+        _callers = callers;
         _use = new Lock();
     }
+
+    private UnitSql Unit => _callers?.Transaction is null ? UnitSql.Transaction : UnitSql.Savepoint;
 
     /// <summary>The <c>Default Timeout</c> of the connection string, in seconds.</summary>
     public int DefaultTimeout => _connection.DefaultTimeout;
@@ -43,7 +50,10 @@ internal readonly struct GuardedConnection
         }
     }
 
-    private bool IsOpen => _connection.State == ConnectionState.Open;
+    /// <summary>Whether the session was disposed, which leaves a connection of the application open.</summary>
+    public bool IsReleased => _callers is { IsReleased: true };
+
+    private bool IsOpen => !IsReleased && _connection.State == ConnectionState.Open;
 
     /// <summary>
     /// Keeps the other uses out until the scope is disposed, for a caller that has to check something and run a
@@ -66,12 +76,41 @@ internal readonly struct GuardedConnection
     /// <exception cref="ObjectDisposedException">The connection is closed.</exception>
     public void ThrowIfClosed() => Hold().Dispose();
 
-    /// <summary>Makes one attempt at a SQL statement that has no parameter and gives no row.</summary>
-    public void Run(string sql)
+    /// <summary>Makes one attempt at beginning, or at committing what was begun.</summary>
+    public void Run(UnitStep step)
     {
         using var held = Hold();
+        var sql = step == UnitStep.Begin ? Unit.Begin : Unit.Commit;
         var code = raw.sqlite3_exec(_connection.Handle, sql);
         SqliteException.ThrowExceptionForRC(code, _connection.Handle);
+
+        if (step == UnitStep.Begin)
+        {
+            _callers?.UnitBegun();
+        }
+        else
+        {
+            _callers?.UnitEnded();
+        }
+    }
+
+    /// <summary>
+    /// Forgets what was begun here once SQLite ended it by itself, so that a transaction that the application begins
+    /// afterwards is not taken for it.
+    /// </summary>
+    public void ForgetRolledBackUnit()
+    {
+        lock (_use)
+        {
+            if (
+                _callers is not null
+                && IsOpen
+                && raw.sqlite3_get_autocommit(_connection.Handle) != 0
+            )
+            {
+                _callers.UnitEnded();
+            }
+        }
     }
 
     public SqliteCommand CreateCommand(PreparedStatement statement)
@@ -79,6 +118,7 @@ internal readonly struct GuardedConnection
         using var held = Hold();
         var command = _connection.CreateCommand();
         command.CommandText = statement.Sql;
+        command.Transaction = _callers?.Transaction;
         statement.BindParameters?.Invoke(new SqliteParameterWriter(command.Parameters));
 
         return command;
@@ -91,7 +131,14 @@ internal readonly struct GuardedConnection
         using var command = CreateCommand(statement);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return command.ExecuteNonQuery();
+        try
+        {
+            return command.ExecuteNonQuery();
+        }
+        finally
+        {
+            ForgetRolledBackUnit();
+        }
     }
 
     public List<TRow> ReadAll<TRow>(
@@ -103,17 +150,25 @@ internal readonly struct GuardedConnection
         using var held = Hold();
         using var command = CreateCommand(statement);
         cancellationToken.ThrowIfCancellationRequested();
-        using var reader = command.ExecuteReader();
-        var fieldReader = new SqliteFieldReader(reader);
-        var all = new List<TRow>();
 
-        while (reader.Read())
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            all.Add(materialize(fieldReader));
-        }
+            using var reader = command.ExecuteReader();
+            var fieldReader = new SqliteFieldReader(reader);
+            var all = new List<TRow>();
 
-        return all;
+            while (reader.Read())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                all.Add(materialize(fieldReader));
+            }
+
+            return all;
+        }
+        finally
+        {
+            ForgetRolledBackUnit();
+        }
     }
 
     // The first step of a statement makes all of its changes, the rows of a RETURNING included.
@@ -122,7 +177,25 @@ internal readonly struct GuardedConnection
         using var held = Hold();
         cancellationToken.ThrowIfCancellationRequested();
 
-        return command.ExecuteReader();
+        try
+        {
+            var reader = command.ExecuteReader();
+            _callers?.ReadingStarted(reader);
+
+            return reader;
+        }
+        finally
+        {
+            ForgetRolledBackUnit();
+        }
+    }
+
+    public void EndReading(SqliteDataReader reader)
+    {
+        lock (_use)
+        {
+            _callers?.ReadingEnded(reader);
+        }
     }
 
     // Some errors end the transaction by themselves, and a closed connection has nothing left to roll back. The
@@ -131,10 +204,15 @@ internal readonly struct GuardedConnection
     {
         lock (_use)
         {
-            if (IsOpen && raw.sqlite3_get_autocommit(_connection.Handle) == 0)
+            // On its own connection whatever is open goes; on one of the application, only what was begun here.
+            var isOurs = _callers is null || _callers.HasBegun;
+
+            if (isOurs && IsOpen && raw.sqlite3_get_autocommit(_connection.Handle) == 0)
             {
-                raw.sqlite3_exec(_connection.Handle, "ROLLBACK");
+                raw.sqlite3_exec(_connection.Handle, Unit.Rollback);
             }
+
+            _callers?.UnitEnded();
         }
     }
 
@@ -148,11 +226,21 @@ internal readonly struct GuardedConnection
             try
             {
                 inTransaction = false;
+
+                // First: SQLite refuses to release a savepoint while a write is pending.
+                _callers?.EndReaders();
                 RollBack();
             }
             finally
             {
-                _connection.Dispose();
+                if (_callers is null)
+                {
+                    _connection.Dispose();
+                }
+                else
+                {
+                    _callers.Release();
+                }
             }
         }
     }

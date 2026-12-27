@@ -26,8 +26,8 @@ internal sealed class LockWait(GuardedConnection connection)
 
     private bool Expired => _limit != TimeSpan.Zero && _waited >= _limit;
 
-    /// <summary>Runs one SQL statement as soon as its lock is free.</summary>
-    public async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken)
+    /// <summary>Begins or commits as soon as the lock that it needs is free.</summary>
+    public async ValueTask ExecuteAsync(UnitStep step, CancellationToken cancellationToken)
     {
         for (var pause = 1; ; pause = Math.Min(pause * 2, LongestPauseInMilliseconds))
         {
@@ -39,7 +39,7 @@ internal sealed class LockWait(GuardedConnection connection)
             {
                 // Held for one attempt only: between two, another thread can roll back or close the connection, which
                 // is how a caller gives up a waiting call.
-                connection.Run(sql);
+                connection.Run(step);
 
                 return;
             }

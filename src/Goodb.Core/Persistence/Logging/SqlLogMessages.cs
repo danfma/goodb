@@ -95,6 +95,30 @@ internal static partial class SqlLogMessages
     public static partial void TransactionRolledBack(ILogger logger, double elapsedMilliseconds);
 
     [LoggerMessage(
+        EventId = SqlLogEvents.SavepointSet,
+        EventName = SqlLogEvents.SavepointSetName,
+        Level = LogLevel.Debug,
+        Message = "Set a savepoint in {ElapsedMilliseconds} ms"
+    )]
+    public static partial void SavepointSet(ILogger logger, double elapsedMilliseconds);
+
+    [LoggerMessage(
+        EventId = SqlLogEvents.SavepointReleased,
+        EventName = SqlLogEvents.SavepointReleasedName,
+        Level = LogLevel.Debug,
+        Message = "Released a savepoint in {ElapsedMilliseconds} ms"
+    )]
+    public static partial void SavepointReleased(ILogger logger, double elapsedMilliseconds);
+
+    [LoggerMessage(
+        EventId = SqlLogEvents.SavepointRolledBack,
+        EventName = SqlLogEvents.SavepointRolledBackName,
+        Level = LogLevel.Debug,
+        Message = "Rolled back to a savepoint in {ElapsedMilliseconds} ms"
+    )]
+    public static partial void SavepointRolledBack(ILogger logger, double elapsedMilliseconds);
+
+    [LoggerMessage(
         EventId = SqlLogEvents.SchemaLocked,
         EventName = SqlLogEvents.SchemaLockedName,
         Level = LogLevel.Debug,

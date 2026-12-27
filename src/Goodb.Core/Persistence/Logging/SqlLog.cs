@@ -20,4 +20,14 @@ internal sealed class SqlLog(ILogger logger, ISqlDialect dialect, bool withValue
     /// <summary>The milliseconds since <paramref name="started"/>.</summary>
     public static double Elapsed(long started) =>
         Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+
+    /// <summary>The log that the options ask for, or none.</summary>
+    public static SqlLog? From(ISqlDialect dialect, GoodbOptions options) =>
+        options.LoggerFactory is { } factory
+            ? new SqlLog(
+                factory.CreateLogger(SqlLogEvents.Category),
+                dialect,
+                options.LogParameterValues
+            )
+            : null;
 }

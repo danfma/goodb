@@ -25,6 +25,10 @@ namespace Goodb.Abstractions.Sessions;
 /// further statement, and the call may go on: its connection is closed no later than when it ends. Whether a commit
 /// that waits goes on or is given up depends on the provider; its result says which.
 /// </para>
+/// <para>
+/// A session that a provider creates over a connection of the application leaves it open. Created with its transaction,
+/// it has no transaction of its own to begin, and <see cref="JoinOrBeginTransactionAsync"/> sets a savepoint.
+/// </para>
 /// </remarks>
 public interface ISession : IAsyncDisposable
 {
@@ -92,7 +96,9 @@ public interface ISession : IAsyncDisposable
     /// <summary>Begins an explicit transaction that every following call on this session runs inside.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The transaction; dispose it without committing to roll it back.</returns>
-    /// <exception cref="InvalidOperationException">The session already has an active transaction.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The session already has an active transaction, or was created with a transaction of the application.
+    /// </exception>
     ValueTask<ISessionTransaction> BeginTransactionAsync(
         CancellationToken cancellationToken = default
     );

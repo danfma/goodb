@@ -8,11 +8,14 @@ using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite;
 
-/// <summary>An <see cref="IDbSession"/> over a <see cref="SqliteConnection"/> and its active transaction, if any.
-/// The transaction is not one of the driver, whose BEGIN and COMMIT block the thread while they wait.</summary>
-internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
+/// <summary>An <see cref="IDbSession"/> over a <see cref="SqliteConnection"/> and what it began on it, if anything.
+/// Its transaction is not one of the driver, whose BEGIN and COMMIT block the thread while they wait.</summary>
+/// <param name="connection">The connection.</param>
+/// <param name="callers">Given when the connection is of the application, and stays open.</param>
+internal sealed class SqliteSession(SqliteConnection connection, CallersConnection? callers = null)
+    : IDbSession
 {
-    private readonly GuardedConnection _connection = new(connection);
+    private readonly GuardedConnection _connection = new(connection, callers);
 
     private bool _inTransaction;
     private int _exclusiveCallRunning;
@@ -20,6 +23,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     public DialectId Dialect => DialectId.Sqlite;
 
     public bool HoldsPolicies => false;
+
+    private bool InCallersTransaction => callers?.Transaction is not null;
 
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
     // transactions that read and then write block each other in a way no wait solves.
@@ -29,6 +34,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
         try
         {
+            ThrowIfUnusable();
+
             if (_inTransaction)
             {
                 throw new InvalidOperationException(
@@ -37,7 +44,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             }
 
             await new LockWait(_connection)
-                .ExecuteAsync("BEGIN IMMEDIATE", cancellationToken)
+                .ExecuteAsync(UnitStep.Begin, cancellationToken)
                 .ConfigureAwait(false);
 
             _inTransaction = true;
@@ -68,10 +75,11 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
         try
         {
+            ThrowIfUnusable();
             ThrowIfRolledBackBySqlite();
 
             await new LockWait(_connection)
-                .ExecuteAsync("COMMIT", cancellationToken)
+                .ExecuteAsync(UnitStep.Commit, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (SqliteException exception) when (!_inTransaction)
@@ -120,6 +128,14 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
                 .ConfigureAwait(false);
         }
 
+        // Said first: a call that writes leaves the connection in a transaction that would be taken for another one.
+        if (callers is not null)
+        {
+            ThrowIfExclusiveCallRunning();
+        }
+
+        ThrowIfUnusable();
+
         using (_connection.Hold())
         {
             ThrowIfNotItsTurn(joinsTransaction);
@@ -160,6 +176,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         if (_inTransaction && _connection.IsOpenWithoutTransaction && _inTransaction)
         {
+            _connection.ForgetRolledBackUnit();
+
             throw new InvalidOperationException(
                 "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work "
                     + "again."
@@ -170,7 +188,22 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // SQLite would commit a write outside a transaction when its statement ends, and a statement with RETURNING
     // ends when it is reset, where nothing waits for the readers. So the write gets a transaction of its own.
     private bool CommitsOnItsOwn(PreparedStatement statement) =>
-        !_inTransaction && IsWrite(statement.Sql);
+        !_inTransaction && !InCallersTransaction && IsWrite(statement.Sql);
+
+    // Asked of a connection of the application only, which may have been used since the last call. A session that was
+    // disposed says that first.
+    private void ThrowIfUnusable()
+    {
+        if (callers is null)
+        {
+            return;
+        }
+
+        ThrowIfReleased();
+        callers.ThrowIfUnusable();
+    }
+
+    private void ThrowIfReleased() => ObjectDisposedException.ThrowIf(_connection.IsReleased, this);
 
     private async ValueTask<TResult> CommitWhenFreeAsync<TResult>(
         Func<TResult> write,
@@ -181,13 +214,15 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
         try
         {
+            ThrowIfUnusable();
+
             var wait = new LockWait(_connection);
-            await wait.ExecuteAsync("BEGIN IMMEDIATE", cancellationToken).ConfigureAwait(false);
+            await wait.ExecuteAsync(UnitStep.Begin, cancellationToken).ConfigureAwait(false);
 
             try
             {
                 var result = write();
-                await wait.ExecuteAsync("COMMIT", cancellationToken).ConfigureAwait(false);
+                await wait.ExecuteAsync(UnitStep.Commit, cancellationToken).ConfigureAwait(false);
 
                 return result;
             }
@@ -265,7 +300,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        if (_inTransaction)
+        if (_inTransaction || InCallersTransaction)
         {
             var rows = StreamAsync(statement, materialize, cancellationToken);
 
@@ -297,13 +332,27 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         var joinsTransaction = _inTransaction;
         ThrowIfExclusiveCallRunning();
+        ThrowIfUnusable();
         await using var command = CreateCommand(statement);
         await using var reader = StartReading(command, joinsTransaction, cancellationToken);
         var fieldReader = new SqliteFieldReader(reader);
 
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            yield return materialize(fieldReader);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                yield return materialize(fieldReader);
+
+                // Closing its own connection ends the reader; one of the application stays open.
+                if (callers is not null)
+                {
+                    ThrowIfReleased();
+                }
+            }
+        }
+        finally
+        {
+            _connection.EndReading(reader);
         }
     }
 

@@ -105,6 +105,9 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
 | 1014 | `SchemaLocked` | Debug | `ElapsedMilliseconds` |
 | 1015 | `TransactionFailed` | Error | `Operation`, `ElapsedMilliseconds`, and the exception |
 | 1016 | `TransactionCancelled` | Debug | `Operation`, `ElapsedMilliseconds` |
+| 1017 | `SavepointSet` | Debug | `ElapsedMilliseconds` |
+| 1018 | `SavepointReleased` | Debug | `ElapsedMilliseconds` |
+| 1019 | `SavepointRolledBack` | Debug | `ElapsedMilliseconds` |
 | 1021 | `ConnectionFailed` | Error | `ElapsedMilliseconds`, and the exception |
 | 1022 | `ConnectionCancelled` | Debug | `ElapsedMilliseconds` |
 
@@ -237,6 +240,66 @@ static async Task Transfer(ISession session, Guid from, Guid to, int amount)
 
 When it joined, the commit only reports that this part is done and the outer transaction decides. Leaving without the commit makes
 the outer transaction impossible to commit.
+
+## In A Transaction That Is Already Open
+
+An application that adopts Goodb step by step has units of work that other code opens. Give the session the connection and the
+transaction, and Goodb writes in them:
+
+```csharp
+await using var connection = await dataSource.OpenConnectionAsync();
+await using var transaction = await connection.BeginTransactionAsync();
+
+await using (var session = GoodbPostgres.CreateSession(connection, transaction))
+{
+    await session.CreateOrder(orderId);
+}
+
+await using var audit = new NpgsqlCommand("INSERT INTO audit (order_id) VALUES ($1)", connection, transaction);
+audit.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = orderId });
+await audit.ExecuteNonQueryAsync();
+
+await transaction.CommitAsync(); // both, or neither
+```
+
+`GoodbSqlite.CreateSession` takes a `SqliteConnection` and a `SqliteTransaction`. Both take the options of their provider (`PostgreSqlOptions`, `SqliteOptions`), as for
+[logging the SQL](#logging-the-sql).
+
+- **The connection and the transaction stay yours.** Disposing the session closes and disposes nothing that it did not begin, and
+  Goodb never commits or rolls back your transaction. What the session wrote is kept or dropped when you end it.
+- `BeginTransactionAsync` throws `InvalidOperationException` on such a session. It could not keep its promise: nothing stops you
+  from committing a part that was left without commit.
+- `JoinOrBeginTransactionAsync`, and so every mutation with a `with` block, sets a **savepoint**. A `with` block that fails leaves
+  nothing, and your transaction goes on, on PostgreSQL too. When you use it yourself, everything that runs on the connection
+  until its commit, your own statements included, is undone if you leave it without one. End the unit after your readers:
+  PostgreSQL takes no rollback while one runs. The unit then stays until the session is used or disposed: what you send in
+  the meantime is rolled back with it, and a commit keeps its work. Close the reader and dispose the session first; disposing it while the reader still runs throws `InvalidOperationException`,
+  and you then roll your transaction back.
+- Any other statement that fails does what it does to the driver: PostgreSQL refuses every following statement until you roll
+  back (error `25P02`), SQLite undoes that statement alone, unless a conflict clause ends the transaction.
+- Settings of the transaction, as `set_config('app.tenant', 'acme', true)`, apply to the queries of Goodb, row level security
+  included.
+- Use one session after another, not two at once, and dispose a session before its transaction ends. Npgsql reuses its
+  transaction object, so a session kept longer is refused only until the connection begins the next one.
+
+Without a transaction, `CreateSession(connection)` behaves as a session of a factory over your connection: each unit commits on its
+own, and `BeginTransactionAsync` begins a transaction that the session owns. On PostgreSQL, give the transaction whenever the
+connection is in one: Npgsql runs every command in it, and Goodb has no way to ask. SQLite is asked, and refused.
+
+Before anything is sent, the session throws `InvalidOperationException` for a connection that is not open or still runs a reader,
+and for a transaction that has ended (or that SQLite itself rolled back). A transaction of another connection is an
+`ArgumentException`.
+
+### What the session puts on a SQLite connection
+
+A connection that Goodb did not open gets, once, what its own connections get:
+
+- the collation `goodb_decimal` and the `goodb_*` functions that the generated SQL calls, and `goodb_reader_probe`, by which a
+  running reader is found;
+- `PRAGMA foreign_keys = ON`, if it is off; it stays on. SQLite ignores the pragma inside a transaction, so a session over a
+  transaction of such a connection throws. A connection string with `Foreign Keys=False` is refused.
+
+The functions that your schema declares are yours to register on the connection, as `SqliteOptions.ConfigureConnection` does for a factory, which a session over your connection does not run.
 
 ## One Call At A Time
 
