@@ -892,8 +892,9 @@ A unit that writes a value that `one_of` does not list, or compares a member wit
 error (`ORM425`): the value is never stored, so it is never found. This looks at values written in the unit, not at
 parameters, and not at a column of another [type](#column-types), which may compare otherwise. `<` and `>` take any value
 of the type, and so does what a comparison falls back to by `??` or `? :`, as in `u.role == (role ?? "")`, which may be
-meant to match no row. What an assignment falls back to is written, so it has to be listed. An `external entity` is left
-out, as its table is not asked for its constraints. In a database that was taken over without the constraint, rows may
+meant to match no row. What an assignment falls back to is written, so it has to be listed. A member of an
+`external entity` is left out, as its table is not asked for its constraints, and so is one of a trait that such an
+entity extends. In a database that was taken over without the constraint, rows may
 hold another value: pass it as a parameter to find them.
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
