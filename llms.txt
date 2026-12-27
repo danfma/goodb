@@ -367,7 +367,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 - **Planned**: `group by` (`ORM140`), inserting many rows in one mutation, spatial types (`Goodb.Spatial.PostgreSql` is empty).
 - **Partial**: NuGet packages are built and verified, but not published.
 - **Deferred**: non-SQL in-memory provider.
-- **Current limits**: no `enum` type in GoodbQL; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row or condition in `on conflict ... update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no `on delete` choice on FKs (`NO ACTION`); no optional value collections, `struct` elements, separate tables, or single-item reads on value collections; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover).
+- **Current limits**: no `enum` type in GoodbQL; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row or condition in `on conflict ... update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no `on delete` choice on FKs (`NO ACTION`); no optional value collections, `struct` elements, separate tables, or single-item reads on value collections; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover, and completion in `.goql` files; no completion in `.goml` migrations).
 
 ## Guides
 
@@ -395,6 +395,6 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 - [Documentation index](https://raw.githubusercontent.com/danfma/goodb/main/docs/index.md): reading paths across all documentation pages.
 - [Architecture](https://raw.githubusercontent.com/danfma/goodb/main/docs/architecture.md): package boundaries, generation pipeline, and provider contracts.
 - [Design decisions](https://raw.githubusercontent.com/danfma/goodb/main/docs/design-decisions.md): rationale behind AOT-first, build-time SQL, flat entities, and explicit transactions.
-- [Language server in Zed](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/language-server-zed.md): building and configuring `goodb-language-server` and the Zed dev extension.
+- [Language server in Zed](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/language-server-zed.md): building and configuring `goodb-language-server` and the Zed dev extension. It diagnoses as the build does, and completes keywords, types, entity members and shapes, annotations (`@postgres::policy`, `@postgres::column_type`), collection options (`from:`, `value:`), functions and `session::` values.
 - [Editor integration](https://raw.githubusercontent.com/danfma/goodb/main/tooling/docs/editor-integration.md): TextMate/Tree-sitter scopes and GitHub `.gitattributes` highlighting.
 - [Migration guide from earlier predicate syntax](https://raw.githubusercontent.com/danfma/goodb/main/tooling/docs/migration-016-predicates.md): breaking syntax changes from earlier versions.

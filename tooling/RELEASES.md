@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Language server — completion (039)
+
+- `goodb-language-server` answers `textDocument/completion` in `.goql` files: keywords, types, entities and their members,
+  shapes, annotations, options of collections, functions, methods and values of the session. The grammars are unchanged.
+
 ### Language — column types of a function (062)
 
 - The parameters and the result of a `function` take `@postgres::column_type("…")`: a column of that type is passed as it

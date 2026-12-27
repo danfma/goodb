@@ -119,6 +119,12 @@ index of names as the tokens: the name at the position, or else the one that end
 | in the shape of a `select` or a `returning` | the members not yet chosen |
 | after a shape or a composition that is selected, and after a nested object of a shape | `into`; in a query in parentheses only where a member holds it (`name = (…)`) |
 | in the body of an `insert` or a `set` | the members not yet assigned, the required ones first; none that the database or Goodb fills |
+| the type of a session value (041) | the value types that it can hold, and the scalars and aliases of them |
+| where a unit, a policy or a `@default` takes a value, and after `session::` | the session values of the module; none in `@check` |
+| after `@` (041, 044) | `postgres::policy` beside `policy`, and `postgres::column_type`, which is only written with its database |
+| the parentheses of a collection of values (047) | `from:` and `value:`, then the options that the read takes; after them the entity, and the members that may be the value or the key |
+| the shape of an item of a map, and after `?.` on it (047) | the members of the item |
+| the type of a parameter or of the values of a list (045) | also the scalars that name a C# type |
 | in a comment or a string | nothing |
 
 - **The parser says what it expects.** The word being written (or the empty place) becomes one token of its own, and the
