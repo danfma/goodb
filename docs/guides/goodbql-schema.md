@@ -998,9 +998,9 @@ includes the tenant stops a row from pointing at a row of another tenant.
   order, and the foreign key follows the order of that constraint. Without it, `ORM352` writes the `@unique` to add.
 - **Columns.** The members not named get a column each, named as for any reference (`student_id`); the named ones use the
   column of the member of the owner. At least one column has to be the reference's own (`ORM353`).
-- **The member of the owner** has the type of the part, is required, and is neither `@generated` nor `@concurrency`
-  (`ORM351`). It may come from a trait or an `abstract entity`, several references may share it, and it may be a required
-  reference when the part is a reference to the same entity. A part that is optional cannot be shared.
+- **The member of the owner** has the type of the part, which is no `Bytes`, `Json` or `JsonText`, is required, and is neither
+  `@generated` nor `@concurrency` (`ORM351`). It may come from a trait or an `abstract entity`, several references may share it,
+  and it may be a required reference when the part is a reference to the same entity. A part that is optional cannot be shared.
 - **Optional.** The `?` follows the parentheses (`Student(tenant_id: tenant_id)?`; before them it is `ORM354`). Only the
   columns of the reference are optional. With them null there is no reference, whatever the shared member holds: what is
   read of it is null, and `is null` is true.
