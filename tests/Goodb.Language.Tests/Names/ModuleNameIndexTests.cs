@@ -80,6 +80,35 @@ public sealed class ModuleNameIndexTests
         await Assert.That(led).Contains("slug");
     }
 
+    // 072
+    [Test]
+    public async Task The_function_of_a_default_leads_to_its_declaration()
+    {
+        const string app =
+            "module app;\nentity Seat { id: Int @primary; at: Date @default(platform.today()); }";
+
+        const string platform =
+            "module platform;\nfunction today(): Date = \"public.today\";\n"
+            + "trait Dated { on: Date @default(today()); }";
+
+        var names = new NameIndex();
+
+        ProjectCheck.Run(
+            [new("/sample/app.goql", app), new("/sample/platform.goql", platform)],
+            RepositoryProjects.Settings,
+            names
+        );
+
+        await Assert.That(Led(names, "/sample/app.goql", app)).Contains("today");
+        await Assert.That(Led(names, "/sample/platform.goql", platform)).Contains("today");
+
+        static IEnumerable<string> Led(NameIndex names, string path, string source) =>
+            names
+                .Of(path)
+                .Where(x => x.Declaration?.FilePath == "/sample/platform.goql")
+                .Select(x => Text(source, x.Location.TextSpan.Start, x.Location.TextSpan.Length));
+    }
+
     private static string Text(string source, int start, int length) =>
         source.Substring(start, length);
 }

@@ -446,12 +446,15 @@ internal static class AnnotationReader
                 && tokens.Peek.Kind == TokenKind.DoubleColon
             );
 
-    // 'module.name(' (049).
+    // 'module.name(' (049), or 'module.' where a completion is asked for.
     private static bool StartsCallOfModule(TokenStream tokens) =>
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind == TokenKind.Dot
-        && tokens.PeekAt(2).Kind == TokenKind.Identifier
-        && tokens.PeekAt(3).Kind == TokenKind.LeftParen;
+        && (
+            tokens.PeekAt(2).Kind == TokenKind.Cursor
+            || tokens.PeekAt(2).Kind == TokenKind.Identifier
+                && tokens.PeekAt(3).Kind == TokenKind.LeftParen
+        );
 
     // Without a '(' it is a value of the session, and 'session::name()' is a call of no library.
     private static bool StartsSessionValue(TokenStream tokens) =>

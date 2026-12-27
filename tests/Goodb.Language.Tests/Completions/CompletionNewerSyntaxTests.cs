@@ -302,9 +302,9 @@ public sealed class CompletionNewerSyntaxTests
     private static IReadOnlyList<string> Query(string body) =>
         Asked.Labels(Shop + "query q() { " + body + " }");
 
-    // A default calls a function of the module of its entity, whichever file declares it (066).
+    // A default calls a function of the module where it is written, or one that it names (066, 072).
     [Test]
-    public async Task A_default_is_offered_the_functions_of_its_module()
+    public async Task A_default_is_offered_the_functions_of_its_module_and_those_of_others_by_name()
     {
         const string product = "module shop;\nentity Product { id: Uuid @primary @default(|); }";
 
@@ -318,7 +318,18 @@ public sealed class CompletionNewerSyntaxTests
         );
 
         await Assert.That(ofTheModule).Contains("new_id").And.Contains("std::now");
-        await Assert.That(ofAnother).DoesNotContain("new_id").And.DoesNotContain("audit::new_id");
+        await Assert.That(ofAnother).Contains("audit.new_id").And.DoesNotContain("new_id");
+    }
+
+    [Test]
+    public async Task After_a_module_a_default_is_offered_its_functions()
+    {
+        var offered = Asked.Labels(
+            "module shop;\nentity Product { id: Uuid @primary @default(audit.|); }",
+            "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+        );
+
+        await Assert.That(offered).IsEquivalentTo(["new_id"]);
     }
 
     // Its arguments are literals, so that nothing with a name is taken there.
