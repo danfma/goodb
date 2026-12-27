@@ -50,6 +50,9 @@ internal static class AnnotationCatalog
     public const string ColumnType = "column_type";
     public const string CSharp = "csharp";
 
+    /// <summary>The argument of a policy that names the roles it is for (065).</summary>
+    public const string Roles = "to";
+
     private static readonly AnnotationDefinition[] All =
     [
         new("primary", ConstraintKind.Primary),

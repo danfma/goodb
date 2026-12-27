@@ -112,8 +112,13 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     {
         var condition = CheckSqlWriter.Write(policy.Condition, PostgreSqlCheckSql.Instance);
 
+        var roles = policy.IsOfRoles
+            ? " TO " + string.Join(", ", policy.Roles.Select(x => Quote(x.Value)))
+            : "";
+
         return "CREATE POLICY "
             + PolicyTarget(table, policy)
+            + roles
             + " USING ("
             + condition
             + ") WITH CHECK ("
@@ -144,10 +149,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string RenderAddPolicy(AddPolicyStatement add) =>
         EnableRowSecurity(add.Table)
-        + "; "
-        + CreatePolicy(add.Table, add.Policy)
-        + "; "
-        + CommentOnPolicy(add.Table, add.Policy);
+        + string.Concat(
+            add.Policies.Select(x =>
+                "; " + CreatePolicy(add.Table, x) + "; " + CommentOnPolicy(add.Table, x)
+            )
+        );
 
     // PostgreSQL has a native regex match operator, so a `regex` constraint becomes a CHECK.
     protected override string RenderPattern(string column, PatternCondition pattern) =>

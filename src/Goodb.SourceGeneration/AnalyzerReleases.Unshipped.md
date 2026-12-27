@@ -176,6 +176,10 @@ ORM358  | GoodbQL | Error    | Invalid policy
 ORM359  | GoodbQL | Error    | Two names for one policy
 ORM360  | GoodbQL | Warning  | Reference that a policy does not reach
 ORM361  | GoodbQL | Warning  | Unique value across tenants
+ORM520  | GoodbQL | Error    | Invalid role of a policy
+ORM521  | GoodbQL | Error    | A policy for a role without one for every role
+ORM522  | GoodbQL | Error    | Two policies under one name
+ORM523  | GoodbQL | Error    | Role of a policy that is not in the database
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database

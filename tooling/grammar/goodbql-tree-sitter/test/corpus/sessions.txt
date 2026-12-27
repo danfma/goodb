@@ -40,3 +40,48 @@ trait Owned { owner: Uuid @default(session::tenant_id); }
             (expression
               (session_value
                 (identifier)))))))))
+
+==================
+Policies of roles, one and several (065)
+==================
+
+@postgres::policy(true, to: "dispatcher", name: "all")
+@postgres::policy(true, to: ("relay", "audit"))
+entity Message { id: Int @primary; }
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (boolean_literal)))
+        (argument
+          (identifier)
+          (string_literal))
+        (argument
+          (identifier)
+          (string_literal))))
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (boolean_literal)))
+        (argument
+          (identifier)
+          (string_list
+            (string_literal)
+            (string_literal)))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))))

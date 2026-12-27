@@ -175,6 +175,10 @@
           "named": true
         },
         {
+          "type": "string_list",
+          "named": true
+        },
+        {
           "type": "string_literal",
           "named": true
         }
@@ -1397,6 +1401,21 @@
       "types": [
         {
           "type": "dialect",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "string_list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "string_literal",
           "named": true
         }
       ]

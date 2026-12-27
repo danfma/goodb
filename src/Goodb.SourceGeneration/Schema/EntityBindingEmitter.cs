@@ -84,7 +84,7 @@ internal static class EntityBindingEmitter
             selected,
             columns,
             key,
-            createTable.Policy is null ? [] : [$"global::{@namespace}.{entity.Name}Binding"]
+            createTable.Policies.Count == 0 ? [] : [$"global::{@namespace}.{entity.Name}Binding"]
         );
 
         return writer.Close().ToString();
@@ -97,40 +97,66 @@ internal static class EntityBindingEmitter
         writer.Line();
     }
 
-    // The initializer of the table as statements find it, and the DDL of its policy.
+    // The initializer of the table as statements find it, and the DDL of its policies.
     private static void EmitPoliced(
         SourceWriter writer,
         CreateTableStatement createTable,
         string values
     )
     {
-        var policy = createTable.Policy!;
+        var general = createTable.Policies[0];
+        var ofRoles = createTable.Policies.Skip(1).ToList();
         var table = PostgreSqlRenderer.Instance.QualifyTable(createTable.Table);
+
+        var initializer =
+            ofRoles.Count == 0
+                ? ""
+                : $" {{ RolePolicies = [{string.Join(", ", ofRoles.Select(RolePolicy))}] }}";
 
         writer
             .Line(
                 $"internal static readonly {Abs}.Querying.PolicedTable Policed = new("
-                    + $"{Quote(table)}, {Quote(createTable.Entity!)}, {Quote(policy.Name)}, "
-                    + $"{(policy.HoldsEverywhere ? "true" : "false")}, typeof({values}), "
-                    + $"{Quote(PostgreSqlRenderer.PolicyComment(policy))});"
+                    + $"{Quote(table)}, {Quote(createTable.Entity!)}, {Quote(general.Name)}, "
+                    + $"{(general.HoldsEverywhere ? "true" : "false")}, typeof({values}), "
+                    + $"{Quote(PostgreSqlRenderer.PolicyComment(general))}){initializer};"
             )
-            .Line()
-            .Line($"public string AddPolicySql({DialectId} dialect) =>");
+            .Line();
+
+        if (ofRoles.Count > 0)
+        {
+            var roles = ofRoles
+                .SelectMany(x => x.Roles)
+                .Select(x => x.Value)
+                .Distinct(System.StringComparer.Ordinal);
+
+            writer
+                .Line(
+                    "public global::System.Collections.Generic.IReadOnlyList<string> PolicyRoles => "
+                        + $"[{string.Join(", ", roles.Select(Quote))}];"
+                )
+                .Line();
+        }
+
+        writer.Line($"public string AddPolicySql({DialectId} dialect) =>");
 
         DialectSwitch.WriteStatementArg(
             writer,
             "    ",
             "dialect",
-            new AddPolicyStatement(createTable.Table, policy),
+            new AddPolicyStatement(createTable.Table, createTable.Policies),
             ";"
         );
 
         writer.Line();
     }
 
+    private static string RolePolicy(PolicyDef policy) =>
+        $"new({Quote(policy.Name)}, [{string.Join(", ", policy.Roles.Select(x => Quote(x.Value)))}], "
+        + $"{Quote(PostgreSqlRenderer.PolicyComment(policy))}, {(policy.ReadsValues ? "true" : "false")})";
+
     private static void EmitCreateTableSql(SourceWriter writer, CreateTableStatement createTable)
     {
-        if (createTable.Policy is { HoldsEverywhere: true })
+        if (createTable.Policies.Any(x => x.HoldsEverywhere))
         {
             writer
                 .Open($"public string CreateTableSql({DialectId} dialect)")
@@ -183,7 +209,7 @@ internal static class EntityBindingEmitter
         }
 
         // What comes with a new table alone has to know whether it is one.
-        if (createTable.ForeignKeys is not { Count: > 0 } && createTable.Policy is null)
+        if (createTable.ForeignKeys is not { Count: > 0 } && createTable.Policies.Count == 0)
         {
             writer.Line($"public string TableExistsSql({DialectId} dialect) => \"\";").Line();
 

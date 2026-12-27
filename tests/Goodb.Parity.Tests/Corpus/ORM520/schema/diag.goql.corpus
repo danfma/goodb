@@ -1,0 +1,5 @@
+module d;
+session tenant: Int;
+@postgres::policy(tenant == session::tenant)
+@postgres::policy(true, to: "public")
+entity E { id: Int @primary; tenant: Int; }

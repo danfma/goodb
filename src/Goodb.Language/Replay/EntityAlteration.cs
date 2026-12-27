@@ -733,6 +733,7 @@ internal sealed class EntityAlteration
             x.Database == removed.Database
             && x.Condition.IsSameAs(removed.Condition)
             && removed.SqlName == x.SqlName
+            && removed.Roles == x.Roles
         );
 
         if (found is null)

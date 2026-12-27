@@ -25,8 +25,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         where TEntity : class
     {
         var binding = EntityBindings.Get<TEntity>();
-        var statement = binding.SelectByKey(db.Dialect, key);
-        RequirePolicies(statement.PolicedTables);
+        var statement = Admit(binding.SelectByKey(db.Dialect, key));
 
         return FirstOrDefaultAsync(statement, binding.Materialize, cancellationToken);
     }
@@ -34,19 +33,20 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     public TValues SessionValues<TValues>()
         where TValues : class, ISessionValues => values.RecordOf<TValues>();
 
+    // What is left to the role is judged with each statement of the unit, which carries it.
     public void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
-        values.Require(tables, db.HoldsPolicies);
+        values.Admit(tables, db.HoldsPolicies);
 
     public IAsyncEnumerable<TResult> QueryAsync<TResult>(
         CompiledQuery<TResult> query,
         CancellationToken cancellationToken = default
     )
     {
-        Require(query.Statement);
+        var statement = Admit(query.Statement);
 
         return new SessionRows<TResult>(
             this,
-            db.QueryAsync(query.Statement, query.Materialize, cancellationToken),
+            db.QueryAsync(statement, query.Materialize, cancellationToken),
             query.Statement.LocksRows
         );
     }
@@ -56,9 +56,9 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        Require(query.Statement);
+        var statement = Admit(query.Statement);
 
-        return FirstOrDefaultAsync(query.Statement, query.Materialize, cancellationToken);
+        return FirstOrDefaultAsync(statement, query.Materialize, cancellationToken);
     }
 
     // Authored write command; INSERT … RETURNING yields one row.
@@ -67,10 +67,10 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        Require(command.Statement);
+        var statement = Admit(command.Statement);
 
         await foreach (
-            var row in ReadAsync(command.Statement, command.Materialize, cancellationToken)
+            var row in ReadAsync(statement, command.Materialize, cancellationToken)
                 .ConfigureAwait(false)
         )
         {
@@ -86,9 +86,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         CancellationToken cancellationToken = default
     )
     {
-        Require(statement);
-
-        var write = db.ExecuteAsync(statement, cancellationToken);
+        var write = db.ExecuteAsync(Admit(statement), cancellationToken);
         return _transaction is null ? write : _transaction.ObserveAsync(write);
     }
 
@@ -144,15 +142,18 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         }
     }
 
-    // What has to hold before a statement is sent.
-    private void Require(PreparedStatement statement)
+    // What has to hold before a statement is sent, and the statement as it is sent: with what the database has to
+    // judge of it (065).
+    private PreparedStatement Admit(PreparedStatement statement)
     {
-        RequirePolicies(statement.PolicedTables);
+        var left = values.Admit(statement.PolicedTables, db.HoldsPolicies);
 
         if (statement.LocksRows)
         {
             RequireTransaction();
         }
+
+        return left.Count == 0 ? statement : statement.LeavingToRole(left);
     }
 
     /// <summary>Returns the session to one commit per unit after its transaction ended.</summary>

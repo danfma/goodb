@@ -94,11 +94,14 @@ module.exports = grammar({
       ')',
     ),
 
-    // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression.
+    // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression. The `to:` of a policy
+    // takes several roles in parentheses (065).
     argument: $ => choice(
-      seq(field('name', $.identifier), ':', $.string_literal),
+      seq(field('name', $.identifier), ':', choice($.string_literal, $.string_list)),
       $.expression,
     ),
+
+    string_list: $ => seq('(', $.string_literal, repeat(seq(',', $.string_literal)), optional(','), ')'),
 
     // --- Schema (.goql) ---------------------------------------------------
 

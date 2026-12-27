@@ -38,7 +38,7 @@ internal static class PolicyRules
         }
 
         var names = entity
-            .Policies.Where(x => x.SqlName is not null)
+            .Policies.Where(x => !x.IsOfRoles && x.SqlName is not null)
             .GroupBy(x => x.SqlName!, System.StringComparer.Ordinal)
             .Select(x => x.First())
             .ToList();
@@ -54,6 +54,59 @@ internal static class PolicyRules
             );
         }
 
+        // A template is no table yet: what it is used in has to have the rest.
+        if (!entity.IsTemplate)
+        {
+            problems.AddRange(ProblemsOfRoles(entity, convention));
+        }
+
         return problems;
+    }
+
+    // What the policies with 'to:' ask of the others (065).
+    private static IEnumerable<DiagnosticInfo> ProblemsOfRoles(
+        EntityModel entity,
+        NamingConvention convention
+    )
+    {
+        var ofRoles = entity.Policies.Where(x => x.IsOfRoles).ToList();
+
+        if (ofRoles.Count == 0)
+        {
+            yield break;
+        }
+
+        var general = entity.Policies.Any(x => !x.IsOfRoles);
+
+        if (!general)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.PolicyOfRolesAlone,
+                ofRoles[0].Location,
+                new EquatableArray<string>([entity.Name])
+            );
+        }
+
+        var table = EntityTables.NameOf(entity, convention);
+        var taken = new HashSet<string>(System.StringComparer.Ordinal);
+
+        if (general)
+        {
+            taken.Add(ConstraintNames.AsStored(PolicyDefinition.NameOfGeneral(entity, table)));
+        }
+
+        foreach (var policy in ofRoles)
+        {
+            var name = PolicyDefinition.NameOf(policy, table);
+
+            if (!taken.Add(ConstraintNames.AsStored(name)))
+            {
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.TwoPoliciesOfOneName,
+                    policy.Location,
+                    new EquatableArray<string>([entity.Name, name])
+                );
+            }
+        }
     }
 }

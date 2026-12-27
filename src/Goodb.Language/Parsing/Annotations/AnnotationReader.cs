@@ -212,6 +212,38 @@ internal static class AnnotationReader
         return new AnnotationArgument(name, value.Text, kind);
     }
 
+    private static bool StartsList(TokenStream tokens, string? name) =>
+        name == AnnotationCatalog.Roles && tokens.Current.Kind == TokenKind.LeftParen;
+
+    // The values in the parentheses of 'to: ("a", "b")'.
+    private static AnnotationArgument? ReadList(TokenStream tokens, string? name)
+    {
+        tokens.Advance();
+        var values = new List<AnnotationArgument>();
+
+        while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
+        {
+            if (ReadValue(tokens, name: null) is not { } value)
+            {
+                return null;
+            }
+
+            values.Add(value);
+
+            if (!tokens.Accept(TokenKind.Comma))
+            {
+                break;
+            }
+        }
+
+        return tokens.Expect(TokenKind.RightParen, "')' to close the list of 'to:'")
+            ? new AnnotationArgument(name, string.Empty, TokenKind.LeftParen)
+            {
+                Listed = new EquatableArray<AnnotationArgument>([.. values]),
+            }
+            : null;
+    }
+
     public static bool StartsAnnotation(Token token) =>
         token.Kind == TokenKind.Parameter
         || token is { Kind: TokenKind.Unknown or TokenKind.Cursor, Text: "@" };
@@ -340,7 +372,8 @@ internal static class AnnotationReader
             var location = tokens.LocationOf(tokens.Current);
 
             var read =
-                StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
+                StartsList(tokens, name) ? ReadList(tokens, name)
+                : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
                 : StartsCall(tokens) ? ReadCall(tokens, name, takesSession)
                 : ReadValue(tokens, name);
 

@@ -4,6 +4,7 @@ using Goodb.Migrations.Functions;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -43,6 +44,24 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
             .OfType<ExtensionChangeSql>()
             .Select(x => x.Need)
             .ToList();
+
+        var roles = pending
+            .SelectMany(x => x.Statements)
+            .OfType<RolePolicyChangeSql>()
+            .SelectMany(x => x.Roles)
+            .Select(x => x.Value);
+
+        var missingRole = await PolicyRoleCheck
+            .ProblemOfAsync(session, roles, "run apply again", cancellationToken)
+            .ConfigureAwait(false);
+
+        if (missingRole is not null)
+        {
+            return MigrationRefusal.Of(
+                DiagnosticDescriptors.UnknownPolicyRole,
+                missingRole + "\nNothing was applied."
+            );
+        }
 
         var problem = await new ExtensionCheck(session, ExtensionRefusals.Again)
             .ProblemOfAsync(needs, cancellationToken)

@@ -133,7 +133,7 @@ internal static class PolicyWarnings
     // The members that a policy holds to a value of the session: 'member == session::name', alone or under '&&'. What
     // stands under '||' or '!' holds a row to nothing by itself.
     private static List<(string Member, string Session)> ComparedBy(EntityModel entity) =>
-        [.. entity.Policies.SelectMany(x => Equalities(x.Condition))];
+        [.. entity.Policies.Where(x => !x.IsOfRoles).SelectMany(x => Equalities(x.Condition))];
 
     private static IEnumerable<(string Member, string Session)> Equalities(Expression condition) =>
         condition switch

@@ -11,25 +11,25 @@ internal static class PolicyComparison
 {
     public static void Write(PhysicalTable before, PhysicalTable after, OrderedChanges changes)
     {
-        var was = before.Declared.Policy;
-        var will = after.Declared.Policy;
+        var was = before.Declared.Policies;
+        var will = after.Declared.Policies;
 
-        if ((was is null && will is null) || (was == will && IsSame(before, after)))
+        if ((was.Count == 0 && will.Count == 0) || (was == will && IsSame(before, after)))
         {
             return;
         }
 
-        if (was is not null)
+        foreach (var policy in was)
         {
             changes.Add(
                 ChangePhase.DroppedPolicies,
-                new DropPolicy(before.Table, was.Name, isReplaced: will is not null)
+                new DropPolicy(before.Table, policy.Name, isReplaced: will.Count > 0)
             );
         }
 
-        if (will is not null)
+        foreach (var policy in will)
         {
-            changes.Add(ChangePhase.AddedPolicies, new AddPolicy(after.Table, will));
+            changes.Add(ChangePhase.AddedPolicies, new AddPolicy(after.Table, policy));
         }
     }
 

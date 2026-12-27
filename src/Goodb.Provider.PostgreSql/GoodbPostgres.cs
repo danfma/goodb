@@ -206,7 +206,8 @@ public static class GoodbPostgres
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the schema has been applied.</returns>
     /// <exception cref="System.InvalidOperationException">
-    /// An extension cannot be activated (<c>ORM252</c> to <c>ORM254</c>); nothing was changed.
+    /// An extension cannot be activated (<c>ORM252</c> to <c>ORM254</c>), or a role that a policy names is not in the
+    /// database (<c>ORM523</c>); nothing was changed.
     /// </exception>
     public static async ValueTask EnsureCreatedAsync(
         string connectionString,
@@ -235,7 +236,16 @@ public static class GoodbPostgres
         await using var db = await dataSource.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await SchemaInitializer
-            .EnsureCreatedAsync(db, DeclaredExtensions.ActivateAsync, cancellationToken)
+            .EnsureCreatedAsync(
+                db,
+                static async (session, token) =>
+                {
+                    // Before anything is changed.
+                    await DeclaredRoles.RequireAsync(session, token).ConfigureAwait(false);
+                    await DeclaredExtensions.ActivateAsync(session, token).ConfigureAwait(false);
+                },
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 }

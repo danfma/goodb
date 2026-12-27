@@ -15,6 +15,8 @@
     <Compile Include="..\Shared\PostgreSql\ExtensionNeed.cs" Link="Shared\ExtensionNeed.cs" />
     <Compile Include="..\Shared\PostgreSql\PostgreSqlText.cs" Link="Shared\PostgreSqlText.cs" />
     <Compile Include="..\Shared\PostgreSql\PolicyCatalog.cs" Link="Shared\PolicyCatalog.cs" />
+    <Compile Include="..\Shared\PostgreSql\TextList.cs" Link="Shared\TextList.cs" />
+    <Compile Include="..\Shared\PostgreSql\PolicyRoleCheck.cs" Link="Shared\PolicyRoleCheck.cs" />
   </ItemGroup>
 
   <ItemGroup>

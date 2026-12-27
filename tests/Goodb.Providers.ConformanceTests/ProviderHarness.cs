@@ -181,7 +181,12 @@ internal sealed class ProviderHarness : IAsyncDisposable
         );
 
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(ColumnTypesSetup.Sql, connection);
+
+        await using var command = new NpgsqlCommand(
+            ColumnTypesSetup.Sql + RolePolicyRoles.Sql,
+            connection
+        );
+
         await command.ExecuteNonQueryAsync();
     }
 

@@ -266,6 +266,12 @@ internal sealed record PolicyModel(
 
     /// <summary>Whether every database has to hold it.</summary>
     public bool HoldsEverywhere => Database is null;
+
+    /// <summary>The roles of <c>to:</c>, sorted; none for a policy for every role (065).</summary>
+    public EquatableArray<RoleName> Roles { get; init; } = new([]);
+
+    /// <summary>Whether it is for some roles alone, and adds rows to what the others give them.</summary>
+    public bool IsOfRoles { get; init; }
 }
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>

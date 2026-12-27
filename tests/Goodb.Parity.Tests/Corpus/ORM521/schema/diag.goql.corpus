@@ -1,0 +1,4 @@
+module d;
+session tenant: Int;
+@postgres::policy(true, to: "relay")
+entity E { id: Int @primary; tenant: Int; }

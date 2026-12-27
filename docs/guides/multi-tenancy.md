@@ -30,7 +30,8 @@ entity Student extending TenantOwned {
   condition is what `@check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
   policy.
 - A policy stands in front of an `entity`, an `abstract entity` or a `trait`. It governs reads and writes.
-- All the policies that an entity declares or inherits are **one** policy, joined with `AND`: a second one narrows.
+- All the policies without [`to:`](#a-role-that-serves-every-tenant) that an entity declares or inherits are **one**
+  policy, joined with `AND`: a second one narrows.
 
 ```goql
 session clearance: Int;
@@ -113,8 +114,9 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA school GRANT SELECT, INSERT, UPDATE, DELETE O
 Run `ALTER DEFAULT PRIVILEGES` as the role that will create the tables. Grant no `TRUNCATE`: policies do not apply to it.
 
 The first use of a policed entity in a data source asks the database and **throws** when the role is not held, when the
-table has no policy of the expected name, when that policy is not the one of the schema, or when another permissive
-policy of the table applies to the role (PostgreSQL would join them with `OR`). Goodb knows its own policy by the comment
+table has no policy of the expected name, when that policy is not the one of the schema, when a policy of a `to:` is
+missing or is for other roles, or when another permissive policy of the table, which the schema does not declare with
+`to:`, applies to the role (PostgreSQL would join them with `OR`). Goodb knows its own policy by the comment
 it writes on it, which holds the condition: after a change of the condition, migrate, or the program refuses to run. It
 does not compare the expression that the database holds, so an `ALTER POLICY` by hand that keeps the comment is not
 noticed. A good answer is kept for the life of the data source: a policy dropped later, or a role
@@ -127,6 +129,70 @@ var sessions = GoodbPostgres.CreateSessionFactory(
     ownerConnectionString,
     new PostgreSqlOptions { DangerouslyAllowRoleThatBypassesPolicies = true });
 ```
+
+## A Role That Serves Every Tenant
+
+A table of outgoing messages (an outbox) keeps the messages of all tenants. The application writes and reads those of its
+tenant; a dispatcher, a process that connects with a role of its own, sends them all:
+
+```goql
+module school;
+
+session tenant_id: Uuid;
+
+@postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "dispatcher", name: "dispatcher_all")
+entity Message {
+  id: Uuid @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+  body: String;
+  sent: Bool;
+}
+
+query pending_messages(count: Int) {
+  from m in Message
+  where m.sent == false
+  take count
+  for update skip locked
+  select m
+}
+```
+
+```sql
+CREATE ROLE dispatcher LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA school TO dispatcher;
+GRANT SELECT, UPDATE ON school.message TO dispatcher;
+```
+
+Goodb creates no role and gives no `GRANT`. The role has to exist before `migration apply` or `EnsureCreatedAsync`
+(`ORM523`). The dispatcher needs no session values:
+
+```csharp
+await using var session = await dispatcherSessions.OpenSessionAsync();
+await using var transaction = await session.BeginTransactionAsync();
+
+await foreach (var message in session.PendingMessages(20))
+{
+    // send it
+}
+```
+
+- `to:` names a role or several (`to: ("relay", "dispatcher")`), with `@postgres::policy` only. An entity with such a
+  policy needs one without `to:` too, or the other roles would read nothing.
+- **A policy with `to:` adds rows, and never takes one away.** PostgreSQL joins permissive policies with `OR`, and the
+  policy without `to:` is for every role. A dispatcher with `to:` `level > 2` and a session of a tenant reads the rows of
+  level 3 and above, and those of the tenant.
+- A session without values passes for a role whose `to:` policy reads no `session::`. A role whose `to:` policy reads one
+  gives its values, as the application does. What a unit reads itself as `session::x`, a `@default(session::x)` included,
+  still needs them.
+- A role has the policy when it **has the privileges** of the role of `to:`: the role itself, a role that inherits from
+  it, or a member after `SET ROLE`. **Never grant the dispatcher role to the role of the application**: the application
+  would read every tenant.
+- The role is asked for with every statement that such a session sends, in the same batch, so `SET ROLE` and `RESET ROLE`
+  on a pooled connection are followed. A held table costs no further round trip. The other checks of a table are asked
+  once for a data source, so give each role its own.
+- `create` writes a `to:` policy that is added to a table as a comment: it widens, so a person decides. A new table is
+  written with all its policies.
 
 ## Tables, References And Unique Values
 
@@ -196,6 +262,7 @@ tenants.
 ## What Is Not Protected
 
 - **The owner of the tables**, superusers and roles with `BYPASSRLS`.
+- **A role that was granted the role of a `to:` policy**, and a `to:` condition that is wider than meant.
 - **Whoever can send SQL as the application's role.** The policy trusts the value that the connection sets: that SQL can
   set any tenant. A SQL injection in your own SQL is a way to every tenant.
 - **SQL of your own** (`sql` blocks of migrations, a driver used beside Goodb): a statement that sets no value reads no

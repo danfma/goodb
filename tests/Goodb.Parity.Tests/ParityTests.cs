@@ -17,6 +17,9 @@ public sealed class ParityTests
 
     private const int LastMigrationNumber = 255;
 
+    // 065: that a role does not exist is said by what creates the database, as the lack of an extension is.
+    private const int UnknownRoleNumber = 523;
+
     // Declared, and reported by nothing.
     private static readonly string[] NeverReported = ["ORM023", "ORM027"];
 
@@ -377,6 +380,6 @@ public sealed class ParityTests
 
     private static bool IsOfMigrations(string id) =>
         int.Parse(id["ORM".Length..], System.Globalization.CultureInfo.InvariantCulture)
-            is >= FirstMigrationNumber
-                and <= LastMigrationNumber;
+            is (>= FirstMigrationNumber and <= LastMigrationNumber)
+                or UnknownRoleNumber;
 }

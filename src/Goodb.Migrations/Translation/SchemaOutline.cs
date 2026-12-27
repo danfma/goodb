@@ -93,9 +93,14 @@ internal static class SchemaOutline
             yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}";
         }
 
-        if (table.Declared.Policy is { } policy && database.Written(policy) is { } written)
+        foreach (var policy in table.Declared.Policies)
         {
-            yield return $"policy of {entity}: {policy.Name}, {written}";
+            if (database.Written(policy) is { } written)
+            {
+                var roles = policy.IsOfRoles ? $", to {string.Join(", ", policy.Roles)}" : "";
+
+                yield return $"policy of {entity}: {policy.Name}, {written}{roles}";
+            }
         }
     }
 

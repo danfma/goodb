@@ -49,10 +49,10 @@ internal static class SchemaTables
             .Distinct()
             .Concat(
                 database
-                    .Tables.Where(x => x.Policy is not null)
+                    .Tables.Where(x => x.Policies.Count > 0)
                     .Select(x =>
                         PostgreSqlRenderer.Instance.Render(
-                            new AddPolicyStatement(x.Table, x.Policy!)
+                            new AddPolicyStatement(x.Table, x.Policies)
                         )
                     )
             );

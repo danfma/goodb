@@ -113,19 +113,11 @@ internal sealed class StatementEntry
     private bool Claim() => Interlocked.Exchange(ref _written, 1) == 0;
 
     private PreparedStatement Noting(PreparedStatement statement) =>
-        new(
-            statement.Sql,
-            writer =>
-            {
-                _parameters.Clear();
-                statement.BindParameters!(new ParameterRecorder(writer, _parameters));
-            }
-        )
+        statement.BindingWith(writer =>
         {
-            MayTakeLong = statement.MayTakeLong,
-            PolicedTables = statement.PolicedTables,
-            LocksRows = statement.LocksRows,
-        };
+            _parameters.Clear();
+            statement.BindParameters!(new ParameterRecorder(writer, _parameters));
+        });
 
     // Binds once more, to nothing, when the provider did not: without debug, or when the statement failed before it
     // was bound.

@@ -32,7 +32,13 @@ internal static class PostgreSqlChangeSql
             AddPolicy x =>
             [
                 One(Renderer.EnableRowSecurity(x.Table), source),
-                One(Renderer.CreatePolicy(x.Table, x.Policy), source),
+                x.Policy.IsOfRoles
+                    ? new RolePolicyChangeSql(
+                        x.Policy.Roles,
+                        Renderer.CreatePolicy(x.Table, x.Policy),
+                        source
+                    )
+                    : One(Renderer.CreatePolicy(x.Table, x.Policy), source),
                 One(Renderer.CommentOnPolicy(x.Table, x.Policy), source),
             ],
             DropPolicy x => Drop(x, source),

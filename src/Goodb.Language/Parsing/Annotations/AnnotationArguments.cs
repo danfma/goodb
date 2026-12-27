@@ -14,6 +14,7 @@ internal static class AnnotationArguments
     // Made once: a build asks for them too.
     private static readonly string[] NameOnly = [Name];
     private static readonly string[] OfCheck = [Name, CheckLanguage.Argument];
+    private static readonly string[] OfPolicy = [Name, AnnotationCatalog.Roles];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
 
@@ -31,8 +32,8 @@ internal static class AnnotationArguments
     /// <summary>The names that the arguments of the annotation may have.</summary>
     public static IReadOnlyList<string> NamedArgumentsOf(AnnotationDefinition definition) =>
         definition.Constraint == ConstraintKind.Check ? OfCheck
-        : definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy
-            ? NameOnly
+        : definition.Name == AnnotationCatalog.Policy ? OfPolicy
+        : definition.Constraint is not null ? NameOnly
         : definition.Name == AnnotationCatalog.Table ? OfTable
         : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
         : [];
@@ -74,8 +75,8 @@ internal static class AnnotationArguments
                 return $"'{argument.Name}:' is written twice";
             }
 
-            // What 'language:' takes is judged where the condition is read.
-            if (IsLanguageOfCheck(definition, argument.Name))
+            // What 'language:' takes is judged where the condition is read, and a role by the rules of policies (ORM520).
+            if (IsRolesOfPolicy(definition, argument.Name) || IsLanguageOfCheck(definition, argument.Name))
             {
                 continue;
             }
@@ -92,6 +93,9 @@ internal static class AnnotationArguments
 
         return null;
     }
+
+    private static bool IsRolesOfPolicy(AnnotationDefinition definition, string argument) =>
+        definition.Name == AnnotationCatalog.Policy && argument == AnnotationCatalog.Roles;
 
     private static bool IsLanguageOfCheck(AnnotationDefinition definition, string argument) =>
         definition.Constraint == ConstraintKind.Check && argument == CheckLanguage.Argument;

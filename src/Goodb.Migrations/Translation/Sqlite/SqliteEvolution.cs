@@ -111,7 +111,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
     }
 
     private static bool HasPolicyOfEveryDatabase(PhysicalTable table) =>
-        table.Declared.Policy is { HoldsEverywhere: true };
+        table.Declared.Policies.Any(x => x.HoldsEverywhere);
 
     private DropSqliteTable Drop(int table)
     {

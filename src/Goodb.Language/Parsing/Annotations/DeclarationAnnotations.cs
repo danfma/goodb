@@ -57,6 +57,12 @@ internal static class DeclarationAnnotations
                         annotation.Database,
                         annotation.Location
                     )
+                    {
+                        Roles = RolesOf(tokens, annotation),
+                        IsOfRoles = annotation.Arguments.Any(x =>
+                            x.Name == AnnotationCatalog.Roles
+                        ),
+                    }
                 );
             }
             else if (definition.Name == AnnotationCatalog.Setting)
@@ -341,6 +347,62 @@ internal static class DeclarationAnnotations
 
         return definition;
     }
+
+    // Sorted, since the order in which roles are named says nothing. What is wrong with them is reported, and the
+    // policy stays one of roles, so that nothing else is said of it as of a policy for every role.
+    private static EquatableArray<RoleName> RolesOf(TokenStream tokens, Annotation annotation)
+    {
+        var argument = annotation.Arguments.FirstOrDefault(x => x.Name == AnnotationCatalog.Roles);
+
+        if (argument is null)
+        {
+            return new EquatableArray<RoleName>([]);
+        }
+
+        var written = argument.Listed is { } listed ? [.. listed] : new[] { argument };
+        var roles = new List<RoleName>();
+
+        foreach (var text in written)
+        {
+            // What is no text names no role.
+            var name =
+                text.Kind == TokenKind.String ? TextLiteral.DecodeSchema(text.Value) : string.Empty;
+
+            if (!RoleName.TryFrom(name, out var role, out var fault))
+            {
+                Refuse(tokens, annotation, fault);
+            }
+            else if (roles.Contains(role))
+            {
+                Refuse(tokens, annotation, $"the role '{name}' is named twice");
+            }
+            else
+            {
+                roles.Add(role);
+            }
+        }
+
+        if (written.Length == 0)
+        {
+            Refuse(tokens, annotation, "'to:' names at least one role");
+        }
+
+        if (annotation.Database is null)
+        {
+            Refuse(
+                tokens,
+                annotation,
+                "'to:' names a role of PostgreSQL: write '@postgres::policy(…, to: \"…\")'"
+            );
+        }
+
+        return new EquatableArray<RoleName>([
+            .. roles.OrderBy(x => x.Value, System.StringComparer.Ordinal),
+        ]);
+    }
+
+    private static void Refuse(TokenStream tokens, Annotation annotation, string fault) =>
+        tokens.Report(DiagnosticDescriptors.InvalidPolicyRole, annotation.Location, fault);
 
     private static bool IsOfOneValue(AnnotationDefinition definition) =>
         definition.Constraint is not null

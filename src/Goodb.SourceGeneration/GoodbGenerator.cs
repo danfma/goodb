@@ -252,7 +252,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             createTable,
                             targets,
                             generatorConfig.Naming,
-                            createTable.Policy is null
+                            createTable.Policies.Count == 0
                                 ? null
                                 : SessionValueAccess
                                     .Of(generatorConfig, schema.ModuleName, schema.Sessions[0])

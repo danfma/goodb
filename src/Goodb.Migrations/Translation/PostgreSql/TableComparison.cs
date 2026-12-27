@@ -78,7 +78,7 @@ internal static class TableComparison
         {
             changes.Add(ChangePhase.NewTables, new CreateTable(table.Declared));
 
-            if (table.Declared.Policy is { } policy)
+            foreach (var policy in table.Declared.Policies)
             {
                 changes.Add(ChangePhase.AddedPolicies, new AddPolicy(table.Table, policy));
             }

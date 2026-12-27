@@ -92,29 +92,45 @@ internal sealed class HeldValues
             $"The session holds no {typeof(TValues).Name}: {HowToGive(typeof(TValues))}"
         );
 
-    /// <summary>Refuses the tables whose policy the session cannot hold, before anything is sent.</summary>
-    public void Require(IReadOnlyList<PolicedTable> tables, bool holdsPolicies)
+    /// <summary>
+    /// Refuses the tables whose policy the session cannot hold, before anything is sent. Returns those that a role of
+    /// its own may reach without the values, which the database has to judge (065).
+    /// </summary>
+    public IReadOnlyList<TableLeftToRole> Admit(
+        IReadOnlyList<PolicedTable> tables,
+        bool holdsPolicies
+    )
     {
         ArgumentNullException.ThrowIfNull(tables);
 
-        foreach (var table in tables)
-        {
-            if (table.HoldsEverywhere && !holdsPolicies)
-            {
-                throw new NotSupportedException(
-                    $"'{table.Entity}' has a '@policy', which this database cannot hold. Write '@postgres::policy' "
-                        + "to run it here without the isolation."
-                );
-            }
+        return tables.Count == 0
+            ? []
+            : [.. tables.Select(x => LeftToRoleOf(x, holdsPolicies)).OfType<TableLeftToRole>()];
+    }
 
-            if (!_records.Any(x => x.GetType() == table.Values))
-            {
-                throw new InvalidOperationException(
-                    $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}: "
-                        + HowToGive(table.Values)
-                );
-            }
+    // Null for a table whose values the session holds.
+    private TableLeftToRole? LeftToRoleOf(PolicedTable table, bool holdsPolicies)
+    {
+        if (table.HoldsEverywhere && !holdsPolicies)
+        {
+            throw new NotSupportedException(
+                $"'{table.Entity}' has a '@policy', which this database cannot hold. Write '@postgres::policy' "
+                    + "to run it here without the isolation."
+            );
         }
+
+        if (_records.Any(x => x.GetType() == table.Values))
+        {
+            return null;
+        }
+
+        var refusal =
+            $"'{table.Entity}' has a policy, and the session holds no {table.Values.Name}: "
+            + HowToGive(table.Values);
+
+        return holdsPolicies && table.RolesWithoutValues.Any()
+            ? new TableLeftToRole(table, refusal)
+            : throw new InvalidOperationException(refusal);
     }
 
     private string HowToGive(Type values)

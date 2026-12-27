@@ -9,7 +9,8 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// <summary>
 /// The changes of the policies of one entity (041). A policy that is added narrows what the ones there are let through,
 /// since they are joined with <c>AND</c>, and is written to run. One that the schema no longer has is written as a
-/// comment, for a person to decide: <c>create</c> never takes a protection away, or loosens one, by itself.
+/// comment, for a person to decide, and so is one that is added with <c>to:</c>, which adds rows to those of its
+/// roles (065): <c>create</c> never takes a protection away, or loosens one, by itself.
 /// </summary>
 internal sealed class PolicyLines
 {
@@ -37,7 +38,8 @@ internal sealed class PolicyLines
 
     public IEnumerable<ChangeLine> Lines()
     {
-        foreach (var policy in _gone)
+        // A policy of roles cannot stand without that of every role: it goes before it, and comes after it.
+        foreach (var policy in _gone.OrderBy(x => x.IsOfRoles ? 0 : 1))
         {
             yield return new ChangeLine(
                 string.Empty,
@@ -52,14 +54,28 @@ internal sealed class PolicyLines
         // The database has one name for the policy of a table, so a second one cannot be added beside it.
         var names = _source
             .Policies.Concat(_added)
+            .Where(x => !x.IsOfRoles)
             .Select(x => x.SqlName)
             .OfType<string>()
             .Distinct()
             .Count();
 
-        foreach (var policy in _added)
+        foreach (var policy in _added.OrderBy(x => x.IsOfRoles ? 1 : 0))
         {
             var line = $"add {DeclarationText.OfPolicy(policy)};";
+
+            if (policy.IsOfRoles)
+            {
+                yield return new ChangeLine(
+                    string.Empty,
+                    [
+                        "This policy gives its roles more rows than they see now; decide, then write:",
+                        line,
+                    ]
+                );
+
+                continue;
+            }
 
             yield return names > 1
                 ? new ChangeLine(
@@ -76,5 +92,6 @@ internal sealed class PolicyLines
     private static bool IsSame(PolicyModel one, PolicyModel other) =>
         one.Database == other.Database
         && one.SqlName == other.SqlName
+        && one.Roles == other.Roles
         && one.Condition.IsSameAs(other.Condition);
 }

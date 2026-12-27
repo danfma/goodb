@@ -1252,3 +1252,15 @@ create entity Box { id: Int @primary; words: Map<String, String>; chosen: Keeper
 create module periods;
 create session window: String;
 create entity Stay { id: Int @primary; period: String @postgres::column_type("daterange"); note: String; }
+
+create module outbox;
+create session tenant_id: Uuid;
+create session audit_tenant: Uuid;
+create @postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
+entity Message { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); body: String; sent: Bool; }
+create @postgres::policy(tenant_id == session::tenant_id)
+@postgres::policy(kind == 1, to: "outbox_relay")
+@postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"))
+entity Event { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); kind: Int; }
+create entity Journal { id: Int @primary; note: String; }

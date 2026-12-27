@@ -83,6 +83,10 @@
           "named": true
         },
         {
+          "type": "string_list",
+          "named": true
+        },
+        {
           "type": "string_literal",
           "named": true
         }
@@ -1545,6 +1549,21 @@
         },
         {
           "type": "trait_definition",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "string_list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "string_literal",
           "named": true
         }
       ]

@@ -132,11 +132,12 @@ public interface ISession : IAsyncDisposable
 
     /// <summary>
     /// Refuses, before anything is sent, a unit whose tables have policies that the session cannot hold (041).
-    /// Generated units use it.
+    /// Generated units use it. A table that a role of its own may reach without the values (065) passes here: only the
+    /// database knows the role, so each statement over it is refused there instead, for any other role.
     /// </summary>
     /// <param name="tables">The policed tables of the unit.</param>
     /// <exception cref="InvalidOperationException">
-    /// The session was opened without the values that a policy reads.
+    /// The session was opened without the values that a policy reads, and no role goes without them.
     /// </exception>
     void RequirePolicies(IReadOnlyList<PolicedTable> tables);
 }

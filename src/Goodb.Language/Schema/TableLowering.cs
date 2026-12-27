@@ -69,7 +69,7 @@ internal static class TableLowering
             ForeignKeys.Of(entity, targets, schema, convention)
         )
         {
-            Policy = PolicyDefinition.Of(entity, tableRef.Name, members, convention, sessions),
+            Policies = PolicyDefinition.Of(entity, tableRef.Name, members, convention, sessions),
         };
 
         return TableConstraints.Declare(table);

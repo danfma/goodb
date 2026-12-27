@@ -48,6 +48,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + "AND p.polname = $3::name AND c.relrowsecurity "
         + $"AND {PolicyCatalog.IsWritten("$4")}";
 
+    private static readonly string RolePolicy = $"{Policy} AND {PolicyCatalog.IsFor("$5")}";
+
     /// <inheritdoc/>
     public async ValueTask<TableFindings> LookForAsync(
         PhysicalTable table,
@@ -181,26 +183,42 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         return notes;
     }
 
-    // A policy of another condition, or that Goodb did not write, is not that of the schema.
+    // A policy of another condition, or that Goodb did not write, is not that of the schema; nor is one of a role that
+    // is for other roles (065).
     private async ValueTask<IReadOnlyList<LackingPolicy>> PolicyLackingAsync(
         LookedTable table,
         PhysicalTable expected,
         CancellationToken cancellationToken
     )
     {
-        if (expected.Declared.Policy is not { } policy)
+        var lacking = new List<LackingPolicy>();
+
+        foreach (var policy in expected.Declared.Policies)
         {
-            return [];
+            var names = new[]
+            {
+                table.Schema,
+                table.Name,
+                policy.Name,
+                PostgreSqlRenderer.PolicyComment(policy),
+            };
+
+            var found = policy.IsOfRoles
+                ? await FoundAsync(
+                        RolePolicy,
+                        [.. names, TextList.OfInner(policy.Roles.Select(x => x.Value))],
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false)
+                : await FoundAsync(Policy, names, cancellationToken).ConfigureAwait(false);
+
+            if (found.Count == 0)
+            {
+                lacking.Add(new LackingPolicy(table.ToString(), policy.Name));
+            }
         }
 
-        var found = await FoundAsync(
-                Policy,
-                [table.Schema, table.Name, policy.Name, PostgreSqlRenderer.PolicyComment(policy)],
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-
-        return found.Count == 0 ? [new LackingPolicy(table.ToString(), policy.Name)] : [];
+        return lacking;
     }
 
     private async ValueTask<IReadOnlyList<string>> FoundAsync(

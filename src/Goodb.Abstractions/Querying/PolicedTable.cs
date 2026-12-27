@@ -16,4 +16,14 @@ public sealed record PolicedTable(
     bool HoldsEverywhere,
     Type Values,
     string Comment
-);
+)
+{
+    /// <summary>The policies of the table for some roles, beside that of every role (065).</summary>
+    public IReadOnlyList<RolePolicy> RolePolicies { get; init; } = [];
+
+    /// <summary>
+    /// The roles that may use the table without its session values: those of a policy that reads none (065).
+    /// </summary>
+    public IEnumerable<string> RolesWithoutValues =>
+        RolePolicies.Where(x => !x.ReadsValues).SelectMany(x => x.Roles);
+}

@@ -36,8 +36,38 @@ public sealed class PreparedStatement
     public IReadOnlyList<PolicedTable> PolicedTables { get; init; } = [];
 
     /// <summary>
+    /// Those of <see cref="PolicedTables"/> whose values the session that sends the statement does not hold, and
+    /// which the role of the connection may reach without them (065). A provider whose database holds policies has to
+    /// refuse the statement there for any other role.
+    /// </summary>
+    public IReadOnlyList<TableLeftToRole> TablesLeftToRole { get; init; } = [];
+
+    /// <summary>
     /// Whether the statement locks the rows that it reads until the transaction ends (059). A session refuses it
     /// outside a transaction, where the lock would end with the statement.
     /// </summary>
     public bool LocksRows { get; init; }
+
+    /// <summary>The statement with what the role of the connection has to be asked for (065).</summary>
+    /// <param name="tables">The tables of <see cref="TablesLeftToRole"/>.</param>
+    public PreparedStatement LeavingToRole(IReadOnlyList<TableLeftToRole> tables) =>
+        Copy(BindParameters, tables);
+
+    /// <summary>The statement with another binder of its parameters, and all else as it is.</summary>
+    /// <param name="bindParameters">The binder.</param>
+    public PreparedStatement BindingWith(Action<IParameterWriter>? bindParameters) =>
+        Copy(bindParameters, TablesLeftToRole);
+
+    // The one copy, so that nothing a statement carries is lost on the way to the provider.
+    private PreparedStatement Copy(
+        Action<IParameterWriter>? bindParameters,
+        IReadOnlyList<TableLeftToRole> left
+    ) =>
+        new(Sql, bindParameters)
+        {
+            MayTakeLong = MayTakeLong,
+            PolicedTables = PolicedTables,
+            TablesLeftToRole = left,
+            LocksRows = LocksRows,
+        };
 }

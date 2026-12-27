@@ -13,26 +13,7 @@ namespace Goodb.Provider.PostgreSql;
 /// <param name="allowsRoleThatBypasses">Whether a role that no policy holds is let through.</param>
 internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
 {
-    // row_security_active is false for a superuser, a role with BYPASSRLS and, without FORCE, the owner. Permissive
-    // policies are joined with OR, so another one that applies to the role would widen what Goodb's allows.
-    private static readonly string Question = $"""
-        SELECT current_user::text,
-               c.relrowsecurity,
-               row_security_active(c.oid),
-               EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = $2),
-               (SELECT string_agg(p.polname::text, ', ') FROM pg_policy p
-                 WHERE p.polrelid = c.oid AND p.polname <> $2 AND p.polpermissive
-                   AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
-                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'MEMBER') END)),
-               EXISTS (SELECT 1 FROM pg_policy p
-                 WHERE p.polrelid = c.oid AND p.polname = $2 AND {PolicyCatalog.IsWritten("$3")}
-                   AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
-                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'USAGE') END))
-          FROM pg_class c
-         WHERE c.oid = to_regclass($1)
-        """;
-
-    private readonly ConcurrentDictionary<(string Table, string Comment), bool> _held = new();
+    private readonly ConcurrentDictionary<PolicedTable, bool> _held = new();
 
     public async ValueTask EnsureHeldAsync(
         NpgsqlConnection connection,
@@ -43,13 +24,27 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
     {
         foreach (var table in tables)
         {
-            if (_held.ContainsKey((table.Table, table.Comment)))
+            // By the table as a unit finds it, which is one instance for each build of a schema.
+            if (_held.ContainsKey(table))
             {
                 continue;
             }
 
             await AskAsync(connection, transaction, table, cancellationToken).ConfigureAwait(false);
-            _held[(table.Table, table.Comment)] = true;
+            _held[table] = true;
+        }
+    }
+
+    private static void AddRolePolicies(NpgsqlCommand command, IReadOnlyList<RolePolicy> declared)
+    {
+        foreach (var policy in declared)
+        {
+            foreach (
+                var text in new[] { policy.Name, policy.Comment, TextList.OfInner(policy.Roles) }
+            )
+            {
+                command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = text });
+            }
         }
     }
 
@@ -60,10 +55,16 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
         CancellationToken cancellationToken
     )
     {
-        await using var command = new NpgsqlCommand(Question, connection, transaction);
+        await using var command = new NpgsqlCommand(
+            QuestionOf(table.RolePolicies.Count),
+            connection,
+            transaction
+        );
+
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Table });
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Policy });
         command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = table.Comment });
+        AddRolePolicies(command, table.RolePolicies);
 
         await using var reader = await command
             .ExecuteReaderAsync(cancellationToken)
@@ -96,12 +97,23 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
             );
         }
 
+        if (!await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException(
+                $"The policy {reader.GetString(6)} of {table.Table} is not the one of this schema: it is missing, "
+                    + "or is not permissive, for every command, with the comment of Goodb and for exactly the roles "
+                    + "of its 'to:'. A table that exists is not changed by applying the schema: migrate it, or drop "
+                    + "the policy and create it again."
+            );
+        }
+
         if (!await reader.IsDBNullAsync(4, cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException(
                 $"The table {table.Table} of '{table.Entity}' has other permissive policies that apply to the role "
                     + $"'{role}' ({reader.GetString(4)}). PostgreSQL joins them with OR, which would widen the policy "
-                    + $"\"{table.Policy}\". Drop them, or make them restrictive."
+                    + $"\"{table.Policy}\". Drop them, make them restrictive, or declare the policy of the role with "
+                    + $"'@postgres::policy(…, to: \"{role}\", name: \"…\")'."
             );
         }
 
@@ -115,4 +127,43 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
             );
         }
     }
+
+    // row_security_active is false for a superuser, a role with BYPASSRLS and, without FORCE, the owner. Permissive
+    // policies are joined with OR, so another one that applies to the role would widen what Goodb's allows.
+    // Each name, comment and list of roles is a parameter of its own: a name and a condition are free texts, which no
+    // character could divide, and a data source of a caller may send no arrays.
+    private static string QuestionOf(int rolePolicies)
+    {
+        var names = ArrayOf(rolePolicies, first: 4);
+        var comments = ArrayOf(rolePolicies, first: 5);
+        var roles = ArrayOf(rolePolicies, first: 6);
+
+        return $"""
+        SELECT current_user::text,
+               c.relrowsecurity,
+               row_security_active(c.oid),
+               EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = $2),
+               (SELECT string_agg(p.polname::text, ', ') FROM pg_policy p
+                 WHERE p.polrelid = c.oid AND p.polname <> $2 AND p.polpermissive
+                   AND p.polname <> ALL (SELECT d.name::name FROM unnest({names}) AS d(name))
+                   AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
+                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'MEMBER') END)),
+               EXISTS (SELECT 1 FROM pg_policy p
+                 WHERE p.polrelid = c.oid AND p.polname = $2 AND {PolicyCatalog.IsWritten("$3")}
+                   AND EXISTS (SELECT 1 FROM unnest(p.polroles) AS r
+                                WHERE CASE WHEN r = 0 THEN true ELSE pg_has_role(r, 'USAGE') END)),
+               (SELECT string_agg(d.name, ', ') FROM unnest({names}, {comments}, {roles}) AS d(name, comment, roles)
+                 WHERE NOT EXISTS (SELECT 1 FROM pg_policy p
+                    WHERE p.polrelid = c.oid AND p.polname = d.name::name AND {PolicyCatalog.IsWritten(
+            "d.comment"
+        )}
+                      AND {PolicyCatalog.IsFor("d.roles")}))
+          FROM pg_class c
+         WHERE c.oid = to_regclass($1)
+        """;
+    }
+
+    // Three parameters for each policy of roles, in the order in which they are added.
+    private static string ArrayOf(int rolePolicies, int first) =>
+        $"ARRAY[{string.Join(", ", Enumerable.Range(0, rolePolicies).Select(x => $"${(3 * x) + first}"))}]::text[]";
 }

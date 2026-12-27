@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Grammar — a list of roles (065)
+
+- Tree-sitter reads `to: ("a", "b")`. The Zed extension pins it, as version 0.11.0.
+
+### Language — a policy for a role (065)
+
+- `@postgres::policy(condition, to: "role")`, or `to: ("a", "b")`, beside the policy without `to:`. Its condition may read
+  no session value, as `true`. New diagnostics: `ORM520` to `ORM523`.
+- A role whose `to:` policy reads no session value may use the table without values. `migration apply` and
+  `EnsureCreatedAsync` refuse a database without the role. `PolicedTable.RolePolicies`, `RolePolicy`,
+  `TableLeftToRole`, `PreparedStatement.TablesLeftToRole` and `IEntityBinding.PolicyRoles` are new.
+
 ### Language server — completion (039)
 
 - `goodb-language-server` answers `textDocument/completion` in `.goql` files: keywords, types, entities and their members,

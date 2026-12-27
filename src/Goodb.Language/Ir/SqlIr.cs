@@ -217,7 +217,8 @@ internal sealed record RowlessSelectStatement(IReadOnlyList<SqlExpr> Values) : S
 /// Turns on the row level security of a new table and creates its policy (041). Renders to nothing for a dialect
 /// without policies.
 /// </summary>
-internal sealed record AddPolicyStatement(TableRef Table, PolicyDef Policy) : SqlStatement;
+internal sealed record AddPolicyStatement(TableRef Table, EquatableArray<PolicyDef> Policies)
+    : SqlStatement;
 
 /// <summary>A <c>CREATE TABLE IF NOT EXISTS</c> with column definitions and optional table-level
 /// constraints (FR-020/FR-045; constraints from Feature 012).</summary>
@@ -230,8 +231,8 @@ internal sealed record CreateTableStatement(
     string? Entity = null
 ) : SqlStatement
 {
-    /// <summary>The row level security of the table (041).</summary>
-    public PolicyDef? Policy { get; init; }
+    /// <summary>The policies of the table (041): that of every role first, then those of roles (065).</summary>
+    public EquatableArray<PolicyDef> Policies { get; init; } = new([]);
 }
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
@@ -322,7 +323,17 @@ internal sealed record SessionExpr(string Setting, GoodbType Type) : SqlExpr;
 /// The row level security of a table (041): one policy, which <paramref name="Condition"/> holds every read and write
 /// to. <paramref name="HoldsEverywhere"/> says that a database without policies must refuse the table.
 /// </summary>
-internal sealed record PolicyDef(string Name, SqlExpr Condition, bool HoldsEverywhere);
+internal sealed record PolicyDef(string Name, SqlExpr Condition, bool HoldsEverywhere)
+{
+    /// <summary>Whether its condition reads a value of the session.</summary>
+    public bool ReadsValues { get; init; }
+
+    /// <summary>The roles it is for, sorted; none for the policy of every role (065).</summary>
+    public EquatableArray<RoleName> Roles { get; init; } = new([]);
+
+    /// <summary>Whether it is for some roles only.</summary>
+    public bool IsOfRoles => Roles.Count > 0;
+}
 
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>
 internal sealed record OneExpr(GoodbType Type) : SqlExpr;

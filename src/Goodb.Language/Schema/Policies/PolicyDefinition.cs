@@ -10,15 +10,16 @@ using Goodb.SourceGeneration.Parsing.Sessions;
 namespace Goodb.SourceGeneration.Schema.Policies;
 
 /// <summary>
-/// The one policy of an entity in the database (041): all that it declares and inherits, joined with <c>AND</c>, since
-/// PostgreSQL would join separate permissive policies with <c>OR</c>.
+/// The policies of an entity in the database. All that it declares and inherits without <c>to:</c> is one, joined with
+/// <c>AND</c>, since PostgreSQL would join separate permissive policies with <c>OR</c> (041). Each one with
+/// <c>to:</c> is a policy of its own, whose rows PostgreSQL adds for its roles (065).
 /// </summary>
 internal static class PolicyDefinition
 {
     private const string Suffix = "policy";
 
-    /// <summary>The policy of an entity of a validated schema, or null without one.</summary>
-    public static PolicyDef? Of(
+    /// <summary>The policies of an entity of a validated schema, that of every role first.</summary>
+    public static EquatableArray<PolicyDef> Of(
         EntityModel entity,
         string table,
         IReadOnlyList<PropertyModel> members,
@@ -26,34 +27,62 @@ internal static class PolicyDefinition
         IReadOnlyList<SessionValueModel> sessions
     )
     {
-        if (entity.Policies.Count == 0)
+        var general = entity.Policies.Where(x => !x.IsOfRoles).ToList();
+        var policies = new List<PolicyDef>();
+
+        if (general.Count > 0)
         {
-            return null;
+            var conditions = general
+                .Select(x => Built(x, entity, members, convention, sessions))
+                .ToList();
+
+            var condition =
+                conditions.Count == 1
+                    ? conditions[0]
+                    : conditions
+                        .Select(x => (SqlExpr)new GroupExpr(x))
+                        .Aggregate((all, next) => new LogicalExpr(LogicalOperator.And, all, next));
+
+            policies.Add(
+                new PolicyDef(
+                    NameOfGeneral(entity, table),
+                    condition,
+                    general.Any(x => x.HoldsEverywhere)
+                )
+                {
+                    ReadsValues = true,
+                }
+            );
         }
 
-        var conditions = entity
-            .Policies.Select(x =>
-                Condition(x, entity.Name, members, convention, sessions, [])
-                ?? throw new System.InvalidOperationException(
-                    $"A policy of entity '{entity.Name}' reached the emitters without a valid condition."
+        policies.AddRange(
+            entity
+                .Policies.Where(x => x.IsOfRoles)
+                .Select(x => new PolicyDef(
+                    NameOf(x, table),
+                    Built(x, entity, members, convention, sessions),
+                    HoldsEverywhere: false
                 )
-            )
-            .ToList();
-
-        var condition =
-            conditions.Count == 1
-                ? conditions[0]
-                : conditions
-                    .Select(x => (SqlExpr)new GroupExpr(x))
-                    .Aggregate((all, next) => new LogicalExpr(LogicalOperator.And, all, next));
-
-        return new PolicyDef(
-            entity.Policies.Select(x => x.SqlName).FirstOrDefault(x => x is not null)
-                ?? ConstraintNames.Of(table, Suffix),
-            condition,
-            entity.Policies.Any(x => x.HoldsEverywhere)
+                {
+                    Roles = x.Roles,
+                    ReadsValues = Reads(x),
+                })
         );
+
+        return new EquatableArray<PolicyDef>([.. policies]);
     }
+
+    /// <summary>The name in the database of the one policy that those without <c>to:</c> are.</summary>
+    public static string NameOfGeneral(EntityModel entity, string table) =>
+        entity
+            .Policies.Where(x => !x.IsOfRoles)
+            .Select(x => x.SqlName)
+            .FirstOrDefault(x => x is not null)
+        ?? ConstraintNames.Of(table, Suffix);
+
+    /// <summary>The name in the database of a policy with <c>to:</c>.</summary>
+    public static string NameOf(PolicyModel policy, string table) =>
+        policy.SqlName ?? ConstraintNames.Of($"{table}_{string.Join("_", policy.Roles)}", Suffix);
 
     /// <summary>
     /// The typed condition of one <c>@policy</c>, or <see langword="null"/> after adding to
@@ -68,13 +97,13 @@ internal static class PolicyDefinition
         List<DiagnosticInfo> diagnostics
     )
     {
-        if (!policy.Condition.DescendantsAndSelf().OfType<SessionExpression>().Any())
+        if (!policy.IsOfRoles && !Reads(policy))
         {
             diagnostics.Add(
                 Invalid(
                     policy.Location,
                     $"the policy of '{entity}' reads no session value; a session without values could not be "
-                        + "refused, so write it with 'session::name', or as a '@check'"
+                        + "refused, so write it with 'session::name', as a '@check', or for a role with 'to:'"
                 )
             );
 
@@ -93,6 +122,21 @@ internal static class PolicyDefinition
 
     public static DiagnosticInfo Invalid(LocationInfo location, string message) =>
         new(DiagnosticDescriptors.InvalidPolicy, location, new EquatableArray<string>([message]));
+
+    private static bool Reads(PolicyModel policy) =>
+        policy.Condition.DescendantsAndSelf().OfType<SessionExpression>().Any();
+
+    private static SqlExpr Built(
+        PolicyModel policy,
+        EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
+    ) =>
+        Condition(policy, entity.Name, members, convention, sessions, [])
+        ?? throw new System.InvalidOperationException(
+            $"A policy of entity '{entity.Name}' reached the emitters without a valid condition."
+        );
 
     private static Operand? Read(
         SessionExpression value,

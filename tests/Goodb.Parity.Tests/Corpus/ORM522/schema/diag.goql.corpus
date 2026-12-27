@@ -1,0 +1,6 @@
+module d;
+session tenant: Int;
+@postgres::policy(tenant == session::tenant)
+@postgres::policy(true, to: "relay", name: "x")
+@postgres::policy(true, to: "audit", name: "x")
+entity E { id: Int @primary; tenant: Int; }

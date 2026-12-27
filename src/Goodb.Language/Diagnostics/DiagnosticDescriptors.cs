@@ -1407,6 +1407,46 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Invalid role of a policy (065).</summary>
+    public static readonly DiagnosticDescriptor InvalidPolicyRole = new(
+        id: "ORM520",
+        title: "Invalid role of a policy",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A policy for a role without one for every role (065).</summary>
+    public static readonly DiagnosticDescriptor PolicyOfRolesAlone = new(
+        id: "ORM521",
+        title: "A policy for a role without one for every role",
+        messageFormat: "Entity '{0}' has a policy 'to:' a role and none for every role, so every other role would read no rows, in silence; write '@postgres::policy(…)' without 'to:' as well",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two policies under one name (065).</summary>
+    public static readonly DiagnosticDescriptor TwoPoliciesOfOneName = new(
+        id: "ORM522",
+        title: "Two policies under one name",
+        messageFormat: "Two policies of entity '{0}' are named '{1}'; give one another 'name:'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Role of a policy that is not in the database (065).</summary>
+    public static readonly DiagnosticDescriptor UnknownPolicyRole = new(
+        id: "ORM523",
+        title: "Role of a policy that is not in the database",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration could not be parsed (031).</summary>
     public static readonly DiagnosticDescriptor MigrationSyntaxError = new(
         id: "ORM230",

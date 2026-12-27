@@ -49,6 +49,9 @@ public interface IEntityBinding
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The DDL, or empty when not applicable.</returns>
     string AddPolicySql(DialectId dialect) => "";
+
+    /// <summary>The roles that the policies of this table name, which the database has to have (065).</summary>
+    IReadOnlyList<string> PolicyRoles => [];
 }
 
 /// <summary>

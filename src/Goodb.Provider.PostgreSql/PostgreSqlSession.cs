@@ -158,20 +158,29 @@ internal sealed class PostgreSqlSession(
         try
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
-            await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+            var gate = await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
-            if (settings.Count == 0)
+            if (settings.Count == 0 && gate is null)
             {
                 await using var command = CreateCommand(statement);
 
                 return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await using var batch = CreateBatch(statement);
-            await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await using var batch = CreateBatch(statement, gate, out var own);
 
-            // The rows of the statement alone: the settings before it read one.
-            return (int)batch.BatchCommands[1].RecordsAffected;
+            try
+            {
+                await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException x) when (gate?.RefusalOf(x) is { } refusal)
+            {
+                await gate.UndoAsync(connection, Transaction).ConfigureAwait(false);
+                throw refusal;
+            }
+
+            // The rows of the statement alone: what stands before it reads rows of its own.
+            return (int)own.RecordsAffected;
         }
         catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
@@ -196,34 +205,22 @@ internal sealed class PostgreSqlSession(
         try
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
-            await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+            var gate = await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
-            // One of the two: a batch when settings have to go with the statement.
-            await using var command = settings.Count == 0 ? CreateCommand(statement) : null;
-            await using var batch = settings.Count == 0 ? null : CreateBatch(statement);
+            var isAlone = settings.Count == 0 && gate is null;
 
-            var reader = await NamingMismatchAsync(
-                    (command, batch),
-                    static (x, token) =>
-                        x.command?.ExecuteReaderAsync(token) ?? x.batch!.ExecuteReaderAsync(token),
-                    cancellationToken
-                )
+            // One of the two: a batch when settings or the question of the role have to go with the statement.
+            await using var command = isAlone ? CreateCommand(statement) : null;
+            await using var batch = isAlone ? null : CreateBatch(statement, gate, out _);
+
+            var reader = await OpenReaderAsync(command, batch, gate, cancellationToken)
                 .ConfigureAwait(false);
 
             var reading = _reading.Start(reader);
 
             try
             {
-                if (batch is not null)
-                {
-                    // Past what set_config returns.
-                    await NamingMismatchAsync(
-                            reader,
-                            static (x, token) => x.NextResultAsync(token),
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                }
+                await SkipToRowsAsync(reader, gate, cancellationToken).ConfigureAwait(false);
 
                 var fieldReader = new PostgreSqlFieldReader(reader);
 
@@ -454,25 +451,38 @@ internal sealed class PostgreSqlSession(
 
     // The settings and the statement go in one round trip, and in one transaction: the explicit one, or that which the
     // batch is by itself, which lasts until its rows have been read. So the values end with it, on a pooled connection
-    // too, and no state is left that a cancelled or failed call could get wrong.
-    private NpgsqlBatch CreateBatch(PreparedStatement statement)
+    // too, and no state is left that a cancelled or failed call could get wrong. The question of the role goes the same
+    // way (065).
+    private NpgsqlBatch CreateBatch(
+        PreparedStatement statement,
+        RoleGate? gate,
+        out NpgsqlBatchCommand own
+    )
     {
         var batch = connection.CreateBatch();
         batch.Transaction = Transaction;
+        gate?.AddBefore(batch);
 
-        var values = new NpgsqlBatchCommand(SettingsSql());
-
-        foreach (var setting in settings)
+        if (settings.Count > 0)
         {
-            values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Name });
-            values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Value });
+            var values = new NpgsqlBatchCommand(SettingsSql());
+
+            foreach (var setting in settings)
+            {
+                values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Name });
+                values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Value });
+            }
+
+            batch.BatchCommands.Add(values);
         }
 
-        var command = new NpgsqlBatchCommand(statement.Sql);
-        statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
+        gate?.AddQuestion(batch);
 
-        batch.BatchCommands.Add(values);
-        batch.BatchCommands.Add(command);
+        own = new NpgsqlBatchCommand(statement.Sql);
+        statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(own.Parameters));
+
+        batch.BatchCommands.Add(own);
+        gate?.AddAfter(batch);
 
         if (WaitsWithoutLimit(statement))
         {
@@ -480,6 +490,71 @@ internal sealed class PostgreSqlSession(
         }
 
         return batch;
+    }
+
+    private ValueTask<NpgsqlDataReader> OpenReaderAsync(
+        NpgsqlCommand? command,
+        NpgsqlBatch? batch,
+        RoleGate? gate,
+        CancellationToken cancellationToken
+    ) =>
+        RefusingAsync(
+            gate,
+            () =>
+                NamingMismatchAsync(
+                    (command, batch),
+                    static (x, token) =>
+                        x.command?.ExecuteReaderAsync(token) ?? x.batch!.ExecuteReaderAsync(token),
+                    cancellationToken
+                )
+        );
+
+    // Past what set_config and the question of the role return in a batch.
+    private async ValueTask SkipToRowsAsync(
+        NpgsqlDataReader reader,
+        RoleGate? gate,
+        CancellationToken cancellationToken
+    )
+    {
+        var before = (settings.Count == 0 ? 0 : 1) + (gate is null ? 0 : RoleGate.Results);
+
+        for (var i = 0; i < before; i++)
+        {
+            await RefusingAsync(
+                    gate,
+                    () =>
+                        NamingMismatchAsync(
+                            reader,
+                            static (x, token) => x.NextResultAsync(token),
+                            cancellationToken
+                        ),
+                    reader
+                )
+                .ConfigureAwait(false);
+        }
+    }
+
+    // A refusal of the role (065) puts the transaction back, for which the reader has to be out of the way.
+    private async ValueTask<TAnswer> RefusingAsync<TAnswer>(
+        RoleGate? gate,
+        Func<ValueTask<TAnswer>> ask,
+        NpgsqlDataReader? reader = null
+    )
+    {
+        try
+        {
+            return await ask().ConfigureAwait(false);
+        }
+        catch (PostgresException x) when (gate?.RefusalOf(x) is { } refusal)
+        {
+            if (reader is not null)
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
+
+            await gate.UndoAsync(connection, Transaction).ConfigureAwait(false);
+            throw refusal;
+        }
     }
 
     private bool WaitsWithoutLimit(PreparedStatement statement) =>
@@ -494,31 +569,52 @@ internal sealed class PostgreSqlSession(
                 .Select(x => $"set_config(${(2 * x) + 1}, ${(2 * x) + 2}, true)")
         );
 
-    private ValueTask CheckPoliciesAsync(
+    // What the database is asked before a statement over a table with a policy, and what has to be asked with it.
+    private async ValueTask<RoleGate?> CheckPoliciesAsync(
         PreparedStatement statement,
         CancellationToken cancellationToken
     )
     {
         if (statement.PolicedTables.Count == 0)
         {
-            return ValueTask.CompletedTask;
+            return null;
         }
 
-        if (settings.Count == 0)
-        {
-            throw new InvalidOperationException(
-                $"'{statement.PolicedTables[0].Entity}' has a policy, and the session holds no values: open it "
-                    + "with OpenSessionAsync(values)."
-            );
-        }
+        var left = LeftToRole(statement);
 
-        return policies.EnsureHeldAsync(
-            connection,
-            Transaction,
-            statement.PolicedTables,
-            cancellationToken
-        );
+        await policies
+            .EnsureHeldAsync(connection, Transaction, statement.PolicedTables, cancellationToken)
+            .ConfigureAwait(false);
+
+        // A transaction of the application has to outlive a refusal. One of Goodb is not committed after it.
+        return left.Count == 0 ? null : new RoleGate(left, callers?.Transaction is not null);
     }
+
+    // Those that the session of Goodb said it holds no values of, or, for a session without any that is used
+    // directly, every one of them.
+    private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
+    {
+        if (statement.TablesLeftToRole.Count > 0 || settings.Count > 0)
+        {
+            return statement.TablesLeftToRole;
+        }
+
+        ThrowIfNoRoleGoesWithoutValues(statement.PolicedTables);
+
+        return [.. statement.PolicedTables.Select(x => new TableLeftToRole(x, RefusalWithout(x)))];
+    }
+
+    private static void ThrowIfNoRoleGoesWithoutValues(IReadOnlyList<PolicedTable> tables)
+    {
+        if (tables.FirstOrDefault(x => !x.RolesWithoutValues.Any()) is { } held)
+        {
+            throw new InvalidOperationException(RefusalWithout(held));
+        }
+    }
+
+    private static string RefusalWithout(PolicedTable table) =>
+        $"'{table.Entity}' has a policy, and the session holds no values: open it with "
+        + "OpenSessionAsync(values).";
 
     // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,
     // a commit above all, not how the cleaning after it did.
