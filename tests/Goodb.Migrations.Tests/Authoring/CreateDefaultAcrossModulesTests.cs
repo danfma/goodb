@@ -148,6 +148,20 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         await Assert.That(text).Contains($"// keep module {of};");
     }
 
+    // What the plan restores brings its default back, on a column that stays.
+    [Test]
+    public async Task A_module_that_a_restored_entity_calls_is_not_kept_by_create()
+    {
+        var first = Created([], Platform, App);
+        var kept = "module m;\nkeep entity Seat;";
+
+        var text = Created([first, kept], "module m;\nentity Seat { id: Int @primary; }");
+
+        await Assert.That(text).Contains("restore entity Seat;");
+        await Assert.That(text).Contains($"// keep module {of};");
+        await Assert.That(() => Replayed(first, kept, text)).ThrowsNothing();
+    }
+
     [Test]
     [Arguments(true)]
     [Arguments(false)]

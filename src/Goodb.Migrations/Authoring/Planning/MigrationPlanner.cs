@@ -536,6 +536,11 @@ internal sealed class MigrationPlanner
     private bool StaysCalled(string module) =>
         _replayed
             .CallersOf(module)
+            .Concat(
+                Writable
+                    .Where(x => x.IsRestored)
+                    .SelectMany(x => _replayed.CallersOf(module, x.Kept!))
+            )
             .Any(caller =>
                 caller.Entity.Module != module
                 && _leaving.All(x => x.QualifiedName != caller.Entity)
@@ -554,7 +559,7 @@ internal sealed class MigrationPlanner
         new(
             string.Empty,
             [
-                "A column that stays calls a function of this module in its default.",
+                "A default that stays calls a function of this module.",
                 "After the change that ends that, write:",
                 $"keep module {module};",
             ]

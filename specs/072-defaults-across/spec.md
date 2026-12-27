@@ -33,6 +33,11 @@ entity Menu extending platform.Identified { name: String; }
    `rename module` changes the calls.
 5. Renaming a module without changing its functions gives no migration of the defaults beyond the rename.
 
+`migration create` follows the same rules: while a default that stays calls a function of a module that left the schema,
+`keep module` is written as a comment for a person to order, and a restored entity whose defaults call a kept module
+restores it first. A column that stays may call it for good, and then each `create` writes that comment again, as it does
+for a function that the schema no longer declares.
+
 The physical `DEFAULT` of a column is the same text as before.
 
 ## Outside this feature

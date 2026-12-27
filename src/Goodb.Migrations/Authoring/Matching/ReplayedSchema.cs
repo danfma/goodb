@@ -65,21 +65,48 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             );
 
     /// <summary>The members and kept columns of live entities whose default calls a function of that module (072).</summary>
-    public IEnumerable<FunctionCaller> CallersOf(string module) =>
-        LiveDefaults()
+    public IEnumerable<FunctionCaller> CallersOf(string module) => Calling(module, LiveDefaults());
+
+    /// <summary>Those that restoring a kept entity brings back.</summary>
+    public IEnumerable<FunctionCaller> CallersOf(string module, KeptEntity restored) =>
+        Calling(module, DefaultsOf(restored));
+
+    /// <summary>The modules whose functions the defaults of a kept entity call, which its restoring needs.</summary>
+    public IEnumerable<string> ModulesCalledBy(KeptEntity kept) =>
+        DefaultsOf(kept)
+            .Where(x => x.Default?.Function is not null)
+            .Select(x => x.Default!.FunctionModule(kept.Module));
+
+    private static IEnumerable<FunctionCaller> Calling(
+        string module,
+        IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> defaults
+    ) =>
+        defaults
             .Where(x =>
                 x.Default?.Function is not null
                 && x.Default.FunctionModule(x.Caller.Entity.Module) == module
             )
             .Select(x => x.Caller);
 
-    /// <summary>The modules whose functions the defaults of a kept entity call, which its restoring needs.</summary>
-    public IEnumerable<string> ModulesCalledBy(KeptEntity kept) =>
-        kept
-            .Entity.Properties.Select(x => x.Default)
-            .Concat(KeptColumnsOf(kept.Module, kept.Entity.Name).Select(x => x.Default))
-            .Where(x => x?.Function is not null)
-            .Select(x => x!.FunctionModule(kept.Module));
+    // A kept entity has its members, and the columns that stayed of those that had left before.
+    private IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> DefaultsOf(KeptEntity kept)
+    {
+        var entity = QualifiedEntityName.From(kept.Module, kept.Entity.Name);
+
+        return kept
+            .Entity.Properties.Select(x =>
+                (new FunctionCaller(entity, x.Name, IsKeptColumn: false), x.Default)
+            )
+            .Concat(
+                KeptColumnsOf(kept.Module, kept.Entity.Name)
+                    .Select(x =>
+                        (
+                            new FunctionCaller(entity, x.Member, IsKeptColumn: true),
+                            (MemberDefault?)x.Default
+                        )
+                    )
+            );
+    }
 
     // The defaults that the live entities have, on their members and on the columns that stay of members that left.
     private IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> LiveDefaults() =>
