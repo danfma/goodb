@@ -141,8 +141,9 @@ internal sealed class MigrationPlanner
     {
         var called = _project.FunctionsCalledByDefaults;
 
-        // A module that declares nothing but functions that others call has its statements too (072).
         var restored = ModulesToRestore();
+
+        // A module that declares nothing but functions that others call has its statements too (072).
         var written = _project
             .Modules.Where(x =>
                 x.Entities.Count > 0
@@ -185,9 +186,6 @@ internal sealed class MigrationPlanner
                 .Where(_replayed.IsKeptModule)
                 .Distinct(),
         ];
-
-    private static ChangeLine Restoring(string module) =>
-        new($"restore module {module};", ["The database schema that was kept comes back."]);
 
     // Before the entities, whose policies and defaults read them.
     private void WriteSessions()
@@ -533,20 +531,24 @@ internal sealed class MigrationPlanner
         }
     }
 
-    // A column that stays keeps its default. A member that the schema still declares has it altered before.
+    // A column that stays keeps its default. A member that the schema still declares has it altered before, unless
+    // nothing is written for its entity yet.
     private bool StaysCalled(string module) =>
         _replayed
             .CallersOf(module)
             .Any(caller =>
                 caller.Entity.Module != module
                 && _leaving.All(x => x.QualifiedName != caller.Entity)
-                && (caller.IsKeptColumn || !IsDeclared(caller))
+                && (caller.IsKeptColumn || _blockage.Holds(caller.Entity) || !IsDeclared(caller))
             );
 
     private bool IsDeclared(FunctionCaller caller) =>
         _project
             .Entity(caller.Entity.Module, caller.Entity.Entity)
             ?.Members.Any(x => x.Name == caller.Member) == true;
+
+    private static ChangeLine Restoring(string module) =>
+        new($"restore module {module};", ["The database schema that was kept comes back."]);
 
     private static ChangeLine KeepingLater(string module) =>
         new(

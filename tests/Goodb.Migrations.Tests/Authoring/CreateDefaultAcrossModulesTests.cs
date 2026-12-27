@@ -127,6 +127,26 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         await Assert.That(() => Replayed(first, text)).ThrowsNothing();
     }
 
+    // Nothing is written for a blocked entity, so its default keeps calling.
+    [Test]
+    public async Task A_module_that_a_blocked_entity_calls_is_not_kept_by_create()
+    {
+        var first = Created(
+            [],
+            Platform,
+            App + "\n@table(\"shared\") entity Old { id: Int @primary; }"
+        );
+        var kept = "module m;\nkeep entity Old;";
+
+        var text = Created(
+            [first, kept],
+            "module m;\n@table(\"shared\") entity Seat { id: Int @primary; at: Date; }"
+        );
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains($"// keep module {of};");
+    }
+
     [Test]
     [Arguments(true)]
     [Arguments(false)]

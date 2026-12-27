@@ -52,30 +52,43 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
 
     /// <summary>Whether a default of any module, live or kept, calls the function of that one (066, 072).</summary>
     public bool Calls(string module, string function) =>
-        state
-            .Modules.SelectMany(x =>
-                x.Entities.SelectMany(e => e.Properties)
-                    .Select(p => (Owner: x.ModuleName, p.Default))
-            )
+        LiveDefaults()
+            .Select(x => (x.Caller.Entity.Module, x.Default))
             .Concat(
                 state.Entities.SelectMany(x =>
-                    x.Entity.Properties.Select(p => (Owner: x.Module, p.Default))
+                    x.Entity.Properties.Select(p => (x.Module, p.Default))
                 )
             )
-            .Concat(state.Columns.Select(x => (Owner: x.Module, x.Default)))
+            .Concat(state.Columns.Select(x => (x.Module, x.Default)))
             .Any(x =>
-                x.Default?.Function == function && x.Default.FunctionModule(x.Owner) == module
+                x.Default?.Function == function && x.Default.FunctionModule(x.Module) == module
             );
 
     /// <summary>The members and kept columns of live entities whose default calls a function of that module (072).</summary>
     public IEnumerable<FunctionCaller> CallersOf(string module) =>
+        LiveDefaults()
+            .Where(x =>
+                x.Default?.Function is not null
+                && x.Default.FunctionModule(x.Caller.Entity.Module) == module
+            )
+            .Select(x => x.Caller);
+
+    /// <summary>The modules whose functions the defaults of a kept entity call, which its restoring needs.</summary>
+    public IEnumerable<string> ModulesCalledBy(KeptEntity kept) =>
+        kept
+            .Entity.Properties.Select(x => x.Default)
+            .Concat(KeptColumnsOf(kept.Module, kept.Entity.Name).Select(x => x.Default))
+            .Where(x => x?.Function is not null)
+            .Select(x => x!.FunctionModule(kept.Module));
+
+    // The defaults that the live entities have, on their members and on the columns that stay of members that left.
+    private IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> LiveDefaults() =>
         state
             .Modules.SelectMany(x =>
                 x.Entities.SelectMany(entity =>
                     entity.Properties.Select(member =>
                         (
-                            Owner: x.ModuleName,
-                            Caller: new FunctionCaller(
+                            new FunctionCaller(
                                 QualifiedEntityName.From(x.ModuleName, entity.Name),
                                 member.Name,
                                 IsKeptColumn: false
@@ -90,28 +103,15 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
                     .Columns.Where(x => Live.Entity(x.Module, x.Entity) is not null)
                     .Select(x =>
                         (
-                            Owner: x.Module,
-                            Caller: new FunctionCaller(
+                            new FunctionCaller(
                                 QualifiedEntityName.From(x.Module, x.Entity),
                                 x.Member,
                                 IsKeptColumn: true
                             ),
-                            x.Default
+                            (MemberDefault?)x.Default
                         )
                     )
-            )
-            .Where(x =>
-                x.Default?.Function is not null && x.Default.FunctionModule(x.Owner) == module
-            )
-            .Select(x => x.Caller);
-
-    /// <summary>The modules whose functions the defaults of a kept entity call, which its restoring needs.</summary>
-    public IEnumerable<string> ModulesCalledBy(KeptEntity kept) =>
-        kept
-            .Entity.Properties.Select(x => x.Default)
-            .Concat(KeptColumnsOf(kept.Module, kept.Entity.Name).Select(x => x.Default))
-            .Where(x => x?.Function is not null)
-            .Select(x => x!.FunctionModule(kept.Module));
+            );
 
     /// <summary>Whether a live entity or a kept one of the module reads the session value.</summary>
     public bool Reads(string module, string session) => OwnOf(module).Any(x => x.Reads(session));
