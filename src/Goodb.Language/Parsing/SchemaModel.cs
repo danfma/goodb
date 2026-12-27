@@ -304,6 +304,9 @@ internal sealed record ReferenceModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Whether what it leads to are rows; the values that an entity holds (047) are none.</summary>
+    public bool LeadsToRows => Storage is not EntityMemberStorage;
+
     /// <summary>The trait that declares it, or null (035).</summary>
     public string? Trait { get; init; }
 

@@ -1027,10 +1027,12 @@ internal sealed class ExpressionParser(
     {
         var first = Current;
 
-        if (ReadsSession && AsksSessionValue())
+        if (AsksSessionValue())
         {
             Position += 2; // 'session' and '::'
-            cursor?.Takes(new ExpectedSessionValue(IsAfterPrefix: true));
+            cursor?.Takes(
+                ReadsSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
+            );
 
             return Fail(Current, "expected the name of a session value");
         }
@@ -1152,9 +1154,6 @@ internal sealed class ExpressionParser(
 
         cursor?.Takes(
             new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
-            {
-                IsExpression = true,
-            }
         );
 
         return Fail(Current, "expected a member, a parameter or a literal");

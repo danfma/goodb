@@ -151,7 +151,7 @@ internal static class CheckConditionReader
 
         var check = tokens.ReadCheck(
             $"'@{name}'",
-            readsSession: name == AnnotationCatalog.Policy
+            readsSession: AnnotationCatalog.Find(name)?.ReadsSession == true
         );
 
         if (check is null)

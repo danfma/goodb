@@ -25,6 +25,9 @@ internal sealed record AnnotationDefinition(
 
     /// <summary>Whether it is said of one database alone, and so is written with its prefix.</summary>
     public bool RequiresDatabase { get; init; }
+
+    /// <summary>Whether what it says may read a value of the session (041).</summary>
+    public bool ReadsSession { get; init; }
 }
 
 /// <summary>The error of an annotation that is written for a database which has no such thing.</summary>
@@ -63,7 +66,7 @@ internal static class AnnotationCatalog
         new(Table, null),
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
-        new(Default, null, IsArgumentRequired: true),
+        new(Default, null, IsArgumentRequired: true) { ReadsSession = true },
         new(
             Policy,
             null,
@@ -72,7 +75,10 @@ internal static class AnnotationCatalog
                 DiagnosticDescriptors.InvalidPolicy,
                 "'@sqlite::policy' is refused: SQLite has no policy; write '@postgres::policy' to run on SQLite without the isolation"
             )
-        ),
+        )
+        {
+            ReadsSession = true,
+        },
         new(Setting, null, IsArgumentRequired: true),
         new(
             ColumnType,

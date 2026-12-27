@@ -305,13 +305,18 @@ public sealed class CompletionTenantAndValuesTests
 
     // Only a condition of a policy and a default read the session among the annotations.
     [Test]
-    public async Task No_session_value_is_offered_in_another_annotation()
+    public async Task Nothing_is_offered_after_the_word_session_where_it_is_not_read()
     {
-        var labels = Asked.Labels(
+        var inColumn = Asked.Labels(
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session::|); }"
         );
+        var inCheck = Asked.Labels(
+            Tenant
+                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|); }"
+        );
 
-        await Assert.That(labels).DoesNotContain("tenant_id");
+        await Assert.That(inColumn).IsEmpty();
+        await Assert.That(inCheck).IsEmpty();
     }
 
     [Test]
@@ -345,12 +350,31 @@ public sealed class CompletionTenantAndValuesTests
         await Assert.That(afterDot).Contains("labels").And.DoesNotContain("locales");
     }
 
+    // A member of a composition without a name is a path, and a query without 'from' has none.
+    [Test]
+    public async Task Nothing_is_offered_for_the_name_of_a_member_of_a_query_that_reads_no_table()
+    {
+        var labels = Asked.Labels(Tenant + "query q() { select { | } }");
+
+        await Assert.That(labels).IsEmpty();
+    }
+
     [Test]
     public async Task A_session_value_takes_a_scalar_of_another_file_of_the_module()
     {
         var labels = Asked.Labels(
             "module shop;\nsession tenant_id: |",
             "module shop;\nscalar Code extending String;"
+        );
+
+        await Assert.That(labels).Contains("Code");
+    }
+
+    [Test]
+    public async Task A_session_value_takes_a_scalar_that_extends_an_alias()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nalias Text = String;\nscalar Code extending Text;\nsession tenant_id: |"
         );
 
         await Assert.That(labels).Contains("Code");

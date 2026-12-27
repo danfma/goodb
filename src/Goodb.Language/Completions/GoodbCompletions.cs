@@ -143,15 +143,7 @@ internal static class GoodbCompletions
             ExpectedSharedPart shared => SharedPartItems.Of(shared, subject),
             ExpectedMemberName member => SchemaItems.MemberNames(member, subject),
             ExpectedSource source => UnitItems.Sources(source, subject),
-            ExpectedMember member => MemberItems
-                .Of(
-                    new ScopeTypes(member.Scope, subject.Catalog, subject.Module).Of(
-                        member.Receiver
-                    ),
-                    subject
-                )
-                // Only what refers to rows leads to a collection of them.
-                .Where(x => !member.IsOfSource || x.Kind == CompletionKind.Reference),
+            ExpectedMember member => MembersOf(member, subject),
             ExpectedValue value => UnitItems.Values(value, subject),
             ExpectedFunction function => FunctionItems.Functions(function.Module, subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
@@ -159,4 +151,17 @@ internal static class GoodbCompletions
             ExpectedInsertBody body => RowMemberItems.InsertBody(body, subject),
             _ => [],
         };
+
+    private static IEnumerable<Completion> MembersOf(
+        ExpectedMember expected,
+        CompletionSubject subject
+    )
+    {
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+        var receiver = types.Of(expected.Receiver);
+
+        return expected.IsOfSource
+            ? MemberItems.StepsToRows(receiver, subject)
+            : MemberItems.Of(receiver, subject);
+    }
 }

@@ -287,7 +287,7 @@ internal static class AnnotationReader
                     tokens,
                     arguments,
                     RemovedAnnotationNames.TakesDirection(name.Text),
-                    takesSession: name.Text == AnnotationCatalog.Default
+                    takesSession: AnnotationCatalog.Find(name.Text)?.ReadsSession == true
                 );
 
             endsInComma =
@@ -430,9 +430,12 @@ internal static class AnnotationReader
             return RefuseDatabaseCall(tokens, library, library.Text + "::" + tokens.Current.Text);
         }
 
-        if (takesSession && tokens.IsAtCursor && library.Text == SessionExpression.Library)
+        // After 'session::' nothing else may be written, and nothing at all where the session is not read.
+        if (tokens.IsAtCursor && library.Text == SessionExpression.Library)
         {
-            tokens.Asked?.Takes(new ExpectedSessionValue(IsAfterPrefix: true));
+            tokens.Asked?.Takes(
+                takesSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
+            );
         }
 
         if (tokens.Current.Kind != TokenKind.Identifier)

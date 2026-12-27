@@ -186,10 +186,12 @@ internal static class SessionResolution
             .Select(x => x.Base)
             .FirstOrDefault();
 
-        return scalar is null ? named
-            : names.Resolve(scalar) is AliasMeaning.OfType of ? of.Type
-            : scalar;
+        return scalar is null ? named : BaseOfScalar(scalar, names);
     }
+
+    /// <summary>The value type that the written base of a scalar stands for, which may be an alias.</summary>
+    public static string BaseOfScalar(string written, ModuleNames names) =>
+        names.Resolve(written) is AliasMeaning.OfType alias ? alias.Type : written;
 
     private static string FolderOf(string path)
     {

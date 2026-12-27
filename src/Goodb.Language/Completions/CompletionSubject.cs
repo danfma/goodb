@@ -45,7 +45,7 @@ internal sealed class CompletionSubject(
             .. files
                 .Where(x => x.ModuleName == module)
                 .SelectMany(x => x.Scalars)
-                .Where(x => bases.Contains(x.Base))
+                .Where(x => bases.Contains(SessionResolution.BaseOfScalar(x.Base, names)))
                 .Select(x => x.Name),
         ];
 

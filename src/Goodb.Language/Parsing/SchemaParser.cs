@@ -476,9 +476,7 @@ internal sealed class SchemaParser
     {
         var session = SessionSyntax.Read(
             _tokens,
-            _tokens.Asked is null
-                ? null
-                : new ExpectedType(TypePlace.SessionValue, [.. _scalars.Values])
+            _tokens.Asked is null ? null : new ExpectedType(TypePlace.SessionValue, [])
         );
 
         if (session is not null)

@@ -40,15 +40,7 @@ internal static class UnitItems
             return parameters;
         }
 
-        // Where only a name is taken, what calls or reads the session starts no name: that is where one is in scope.
-        var takesCalls =
-            !expected.IsNameOnly
-            && (
-                expected.IsExpression
-                || scope.Names.Count + scope.Parameters.Count + scope.Bindings.Count > 0
-            );
-
-        var functions = takesCalls
+        var functions = !expected.IsNameOnly
             ? FunctionItems
                 .Functions(subject.Module, subject)
                 .Concat(FunctionItems.QualifiedFunctions(subject))
@@ -176,11 +168,7 @@ internal static class UnitItems
 
             foreach (var reference in MemberItems.References(entity, subject))
             {
-                // What leads to no rows is no source of a query.
-                if (
-                    reference.Kind == CompletionKind.Reference
-                    && IsCollection(entity, reference.Label)
-                )
+                if (IsCollection(entity, reference.Label) && LeadsToRows(entity, reference.Label))
                 {
                     yield return reference with
                     {
@@ -191,6 +179,10 @@ internal static class UnitItems
             }
         }
     }
+
+    // What leads to no rows is no source of a query.
+    private static bool LeadsToRows(CatalogEntity entity, string reference) =>
+        entity.Model.References.Any(x => x.Name == reference && x.LeadsToRows);
 
     private static bool IsCollection(CatalogEntity entity, string reference) =>
         entity.Model.References.Any(x => x.Name == reference && x.Kind != ReferenceKind.Ref);

@@ -27,8 +27,7 @@ internal static class TypeItems
         });
 
         var declared =
-            place == TypePlace.SessionValue ? subject.ScalarsOfModule(accepted)
-            : taken.TakesScalars ? ScalarsAt(expected, place, subject)
+            taken.TakesScalars ? ScalarsAt(expected, place, subject)
             : taken.TakesCSharpScalars ? subject.CSharpScalarsOfModule()
             : [];
         var scalars = declared.Select(x => Named(x, CompletionKind.Scalar, "scalar", subject));
@@ -79,9 +78,14 @@ internal static class TypeItems
         TypePlace held,
         CompletionSubject subject
     ) =>
-        expected.Place is TypePlace.AliasType or TypePlace.AliasElement or TypePlace.AliasKey
-            ? subject.ScalarsOfModule()
-            : [.. expected.Scalars.Where(x => Holds(held, x)).Select(x => x.Name)];
+        expected.Place switch
+        {
+            TypePlace.AliasType or TypePlace.AliasElement or TypePlace.AliasKey =>
+                subject.ScalarsOfModule(),
+            // As the validator, which takes a scalar of any file of the module over a type that a session holds.
+            TypePlace.SessionValue => subject.ScalarsOfModule(AcceptedTypes.At(held).Values),
+            _ => [.. expected.Scalars.Where(x => Holds(held, x)).Select(x => x.Name)],
+        };
 
     private static bool Holds(TypePlace place, ScalarTypeModel scalar) =>
         place switch
