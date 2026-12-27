@@ -37,7 +37,7 @@ internal sealed partial class PostgreSqlRenderer
         }
 
         var index = membership.List.Index;
-        var placeholder = numbered ? Placeholder(index) : Marked(index);
+        var placeholder = numbered ? Bound(index) : Marked(index);
 
         return RenderExpr(membership.Operand, numbered)
             + (membership.Negated ? " <> ALL(" : " = ANY(")
@@ -50,7 +50,7 @@ internal sealed partial class PostgreSqlRenderer
     protected override string RenderValue(SqlValue value) =>
         value switch
         {
-            ParamValue { Cast: { } cast } x => Placeholder(x.Index) + "::" + cast.Sql,
+            ParamValue { Cast: { } cast } x => Bound(x.Index) + "::" + cast.Sql,
             ComputedValue { Cast: { } cast } x => Stored(x.Expr, cast),
             FilledValue { Cast: { } cast } x => PostgreSqlColumnCasts.LiteralFor(
                 cast.Type,
