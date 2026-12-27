@@ -29,6 +29,12 @@ internal static class DeclarationText
         return arguments.Count == 0 ? null : $"@table({string.Join(", ", arguments)})";
     }
 
+    /// <summary>The statement that gives the entity, by <paramref name="name"/>, the table that it is declared with.</summary>
+    public static string Retabling(EntityModel entity, string name) =>
+        Table(entity) is { } table
+            ? $"alter {table} entity {name};"
+            : $"alter entity {name} {{ remove @table; }}";
+
     public static string? Schema(string? schema) =>
         schema is null ? null : $"@schema({GoodbqlText.Quoted(schema)})";
 

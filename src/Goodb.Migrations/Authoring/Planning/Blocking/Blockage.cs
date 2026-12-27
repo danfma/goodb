@@ -9,6 +9,7 @@ internal sealed class Blockage
     private readonly Dictionary<QualifiedEntityName, List<string>> _entities = [];
     private readonly Dictionary<string, List<string>> _modules = [];
     private readonly HashSet<string> _unmovedModules = [];
+    private readonly HashSet<string> _once = [];
 
     /// <summary>The comments of each blocked entity.</summary>
     public IReadOnlyDictionary<QualifiedEntityName, List<string>> Entities => _entities;
@@ -23,6 +24,18 @@ internal sealed class Blockage
 
     public void Block(QualifiedEntityName entity, string comment) =>
         Add(_entities, entity, comment);
+
+    /// <summary>
+    /// The same with a statement that works once in a file: it is written at the first entity alone that asks for it.
+    /// </summary>
+    public void BlockOnce(QualifiedEntityName entity, string statement)
+    {
+        _once.Add(statement);
+        Block(entity, statement);
+    }
+
+    /// <summary>Whether the comment is a statement that a file has once.</summary>
+    public bool IsOnce(string comment) => _once.Contains(comment);
 
     public void LeaveInPlace(string module) => _unmovedModules.Add(module);
 

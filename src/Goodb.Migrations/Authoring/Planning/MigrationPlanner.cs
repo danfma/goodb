@@ -241,9 +241,7 @@ internal sealed class MigrationPlanner
         _migration.Add(pair.Module, Retabling(pair, pair.Name));
 
     private static ChangeLine Retabling(EntityPair pair, string name) =>
-        DeclarationText.Table(pair.Target.Model) is { } table
-            ? new ChangeLine($"alter {table} entity {name};")
-            : new ChangeLine($"alter entity {name} {{ remove @table; }}");
+        new(DeclarationText.Retabling(pair.Target.Model, name));
 
     // The new entities that a reference of the 'declare' points to, and those that they need, of the ones that wait for
     // it: their tables have to be there when its foreign keys are made, which is before the 'run'.
@@ -428,9 +426,12 @@ internal sealed class MigrationPlanner
             _migration.Add(module, new ChangeLine("todo;", comments));
         }
 
+        var written = new HashSet<string>();
+
         foreach (var (entity, comments) in _blockage.Entities)
         {
-            _migration.Add(entity.Module, new ChangeLine("todo;", comments));
+            var said = comments.Where(x => !_blockage.IsOnce(x) || written.Add(x)).ToList();
+            _migration.Add(entity.Module, new ChangeLine("todo;", said));
         }
     }
 

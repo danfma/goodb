@@ -543,6 +543,7 @@ public class CreateTests
 
                 // `Thing` has the table of `Item`: if it is the same entity, write this instead.
                 // rename entity Item to Thing;
+                // alter @table("item") entity Thing;
                 todo;
 
                 // `Line` waits for `Thing`, which is not written yet.

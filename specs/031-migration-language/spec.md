@@ -835,7 +835,7 @@ checked at its statement: [`drop entity`](#what-can-still-stop-a-drop-entity) wh
 | `@default` or `@concurrency` added, changed, removed | As it is | `alter` of the member |
 | `@generated` added or removed on a member that exists | **Cannot write**: `declare` skeleton | |
 | Only the `name:` of a constraint changed | As it is | `alter` of the member, or `remove` and `add` in one block |
-| One entity gone and one added over the same table | `todo` and a commented `rename` | `rename entity A to B;` |
+| One entity gone and one added over the same table | `todo` and a commented `rename`, with the module of the new name when it is another, and the `@table` that it needs to keep its table; a kept one is restored first, with its module | `rename entity a.A to b.B;` |
 | A member over the column of another that left | `todo` | `rename`, or another column |
 | New `@unique` required member on an entity that exists; optional → required with `@unique` | With `todo` | add or keep it optional, fill, require |
 | Type that does not widen; key added, removed or changed | **Cannot write**: `declare` skeleton with `todo` | every statement that depends on it is **inside** the same `declare` |

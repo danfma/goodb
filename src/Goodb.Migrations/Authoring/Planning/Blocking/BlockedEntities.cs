@@ -46,7 +46,7 @@ internal static class BlockedEntities
         while (known < blockage.Entities.Count)
         {
             known = blockage.Entities.Count;
-            SharedTableRule.Apply(match, blockage);
+            SharedTableRule.Apply(match, replayed, blockage);
             HeldNameRule.Apply(match, replayed, blockage);
             WaitingReferenceRule.Apply(match, blockage);
             HeldKeyRule.Apply(match, blockage);

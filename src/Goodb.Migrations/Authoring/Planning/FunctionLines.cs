@@ -46,10 +46,18 @@ internal sealed class FunctionLines(
         {
             yield return new ChangeLine(
                 string.Empty,
-                [
-                    "The schema no longer declares this function. To remove it, write:",
-                    $"drop function {function.Name};",
-                ]
+                isCalled(function.Name)
+                    ?
+                    [
+                        "The schema no longer declares this function, which a default still calls.",
+                        "After the change that ends that, write:",
+                        $"drop function {function.Name};",
+                    ]
+                    :
+                    [
+                        "The schema no longer declares this function. To remove it, write:",
+                        $"drop function {function.Name};",
+                    ]
             );
         }
     }
