@@ -1036,7 +1036,6 @@ module that declares it. The module that extends it declares nothing, and a func
 nothing:
 
 ```goql
-# platform.goql
 module platform;
 
 function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
@@ -1044,12 +1043,8 @@ function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
 trait Identified { id: Uuid @primary @default(new_id()); }
 ```
 
-```goql
-# academic.goql
-module academic;
-
-entity Menu extending platform.Identified { name: String; }
-```
+In another module, `entity Menu extending platform.Identified { name: String; }` is all there is to write: the `id` of a
+`Menu` is filled by `platform.new_id()`.
 
 `platform::new_id()` is `ORM156`: a module takes a `.`.
 
