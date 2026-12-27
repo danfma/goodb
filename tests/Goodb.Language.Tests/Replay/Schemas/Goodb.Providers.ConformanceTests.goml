@@ -1248,3 +1248,7 @@ entity Enrolment { id: Int @primary; tenant_id: Uuid @default(session::tenant); 
 create @unique(box, locale)
 entity Label { id: Int @primary; box: Box; locale: String; text: String; }
 create entity Box { id: Int @primary; words: Map<String, String>; chosen: Keeper?; text: String?; }
+
+create module periods;
+create session window: String;
+create entity Stay { id: Int @primary; period: String @postgres::column_type("daterange"); note: String; }

@@ -21,6 +21,9 @@ internal enum DeclarationKind
 
     /// <summary>A <c>session</c> value (041).</summary>
     SessionValue,
+
+    /// <summary>A parameter or the result of a function of the database (062).</summary>
+    FunctionValue,
 }
 
 /// <summary>The declaration that annotations are of.</summary>

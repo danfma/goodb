@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -70,8 +71,21 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     // PostgreSQL picks a function by the types of its arguments. A parameter is bound with its type; anything else may be
     // of another type than the declared one, a column of a derived table included.
-    protected override string RenderArgument(string sql, SqlExpr argument, string dslType) =>
-        IsParameter(argument) ? sql : "CAST(" + sql + " AS " + TypeName(dslType) + ")";
+    protected override string RenderArgument(
+        string sql,
+        SqlExpr argument,
+        FunctionParameter parameter
+    )
+    {
+        if (parameter.ColumnType is { } columnType)
+        {
+            return OfColumnType(sql, argument, columnType, GoodbType.From(parameter.DslType));
+        }
+
+        return IsParameter(argument)
+            ? sql
+            : "CAST(" + sql + " AS " + TypeName(parameter.DslType) + ")";
+    }
 
     private static bool IsParameter(SqlExpr argument) =>
         argument switch

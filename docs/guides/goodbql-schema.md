@@ -1438,6 +1438,28 @@ identifier**: nothing of it is SQL.
 `nullif`, `coalesce` and `greatest` (like `least`) are syntax of PostgreSQL and no functions of it: a name is written quoted,
 so a declaration of one of them builds and fails when a unit that calls it runs there. GoodbQL writes `coalesce` as `??`.
 
+### Column Types Of A Function
+
+On PostgreSQL an argument that is not a parameter is cast to the declared type, so a `daterange` column of a `String`
+member would reach `upper_inf` as `text`, which has no such function. A parameter and the result take
+[`@postgres::column_type`](#column-types), after the type and its `?`:
+
+```goql
+function is_open(period: String @postgres::column_type("daterange")): Bool = postgres::"pg_catalog.upper_inf";
+function hull(one: String @postgres::column_type("daterange"), other: String @postgres::column_type("daterange")):
+  String @postgres::column_type("daterange") = postgres::"pg_catalog.range_merge";
+```
+
+- The rules are those of a member: only a `String` or a `Uuid`, and `ORM390` to `ORM393`. Any other annotation is
+  `ORM036`, and a collection takes no column type.
+- A column of that very type is passed as it is. Everything else is cast to the type: a column of another type, a
+  `String` column, a C# parameter, a session value, a literal and what is computed. A text type is cast to without its
+  length, so nothing is cut.
+- A result with a column type is a value of that type, as a column of it: it is read as the GoodbQL type, a value that is
+  compared with it is cast to the type, and it goes to another function of the same type as it is.
+- On SQLite the annotation changes nothing. [`migration status`](migrations.md#functions-that-are-missing) asks for the
+  function with these types; it does not ask what it returns.
+
 ### Creating The Function
 
 Goodb does not create the function and does not compare it. A function of an extension comes with the

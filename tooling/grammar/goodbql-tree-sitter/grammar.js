@@ -206,7 +206,7 @@ module.exports = grammar({
     ),
 
     // A function of the database (042): `function name(value: String?): String? = "schema.name";`, or one name for each
-    // database, `postgres::"…", sqlite::"…"`.
+    // database, `postgres::"…", sqlite::"…"`. A parameter and the result take `@postgres::column_type("…")` (062).
     function_definition: $ => seq(
       'function',
       field('name', $.identifier),
@@ -216,6 +216,7 @@ module.exports = grammar({
       ':',
       $.type_expression,
       optional('?'),
+      optional($._annotations),
       '=',
       $.function_target,
       repeat(seq(',', $.function_target)),
@@ -227,6 +228,7 @@ module.exports = grammar({
       ':',
       $.type_expression,
       optional('?'),
+      optional($._annotations),
     ),
 
     function_target: $ => seq(

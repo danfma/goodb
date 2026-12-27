@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -1046,8 +1047,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             : Quote(name.Schema) + "." + Quote(name.Name);
 
         var arguments = call.Arguments.Select(
-            (x, i) =>
-                RenderArgument(RenderExpr(x, numbered), x, call.Function.Parameters[i].DslType)
+            (x, i) => RenderArgument(RenderExpr(x, numbered), x, call.Function.Parameters[i])
         );
 
         return written + "(" + string.Join(", ", arguments) + ")";
@@ -1062,7 +1062,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         RenderExpr(branch, numbered);
 
     /// <summary>Writes an argument of a function of the database, already written.</summary>
-    protected virtual string RenderArgument(string sql, SqlExpr argument, string dslType) => sql;
+    protected virtual string RenderArgument(
+        string sql,
+        SqlExpr argument,
+        FunctionParameter parameter
+    ) => sql;
 
     /// <summary>Writes a value that the schema fills in, given as PostgreSQL reads it.</summary>
     protected virtual string RenderFilled(string literal) => literal;

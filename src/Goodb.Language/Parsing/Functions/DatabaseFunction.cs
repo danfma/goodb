@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Functions;
 
@@ -7,7 +8,13 @@ namespace Goodb.SourceGeneration.Parsing.Functions;
 /// <param name="Name">How a message names it.</param>
 /// <param name="DslType">The value type, or the collection of values, that it takes.</param>
 /// <param name="TakesNull">Whether it was declared with <c>?</c>.</param>
-internal sealed record FunctionParameter(string Name, string DslType, bool TakesNull);
+/// <param name="ColumnType">The PostgreSQL type that <c>@postgres::column_type</c> gives it (062), or null.</param>
+internal sealed record FunctionParameter(
+    string Name,
+    string DslType,
+    bool TakesNull,
+    DatabaseColumnType? ColumnType
+);
 
 /// <summary>One name of a function, and the database that has it; no database for one that every database has.</summary>
 internal sealed record FunctionTarget(DatabaseName? Database, DatabaseFunctionName Name);
@@ -30,6 +37,9 @@ internal sealed record DatabaseFunction(
 {
     /// <summary>Whether the declaration was refused: its calls then say nothing more.</summary>
     public bool IsBroken { get; init; }
+
+    /// <summary>The PostgreSQL type that <c>@postgres::column_type</c> gives the result (062), or null.</summary>
+    public DatabaseColumnType? ResultColumnType { get; init; }
 
     /// <summary>The name in <paramref name="database"/>, or null when none is given for it.</summary>
     public DatabaseFunctionName? NameIn(DatabaseName database) =>

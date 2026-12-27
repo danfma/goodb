@@ -4,14 +4,16 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Functions;
 
 /// <summary>
-/// Reads <c>function := 'function' name '(' parameters? ')' ':' type '?'? '=' target (',' target)* ';'</c> (042), and
-/// reports what cannot be used of it.
+/// Reads <c>function := 'function' name '(' parameters? ')' ':' type '?'? columnType? '=' target (',' target)* ';'</c>
+/// (042), where a parameter is <c>name ':' type '?'? columnType?</c> and <c>columnType</c> is
+/// <c>@postgres::column_type("…")</c> (062), and reports what cannot be used of it.
 /// </summary>
 internal sealed class FunctionSyntax
 {
@@ -54,7 +56,11 @@ internal sealed class FunctionSyntax
 
         var parameters = new List<FunctionParameter>();
         var targets = new List<FunctionTarget>();
-        var result = (DslType: string.Empty, CanBeNull: false);
+        var result = (
+            DslType: string.Empty,
+            CanBeNull: false,
+            ColumnType: (DatabaseColumnType?)null
+        );
 
         if (ReadParameters(parameters) && ReadResult(out result))
         {
@@ -78,6 +84,7 @@ internal sealed class FunctionSyntax
         )
         {
             IsBroken = _isBroken,
+            ResultColumnType = result.ColumnType,
         };
     }
 
@@ -127,6 +134,12 @@ internal sealed class FunctionSyntax
                 return false;
             }
 
+            var columnType = ReadColumnType(
+                name.Text,
+                type,
+                $"Parameter '{name.Text}' of function '{_function}'"
+            );
+
             _tokens.Covered(name, name);
             _tokens.Said?.Describe(name, takesNull ? type + "?" : type);
 
@@ -135,7 +148,7 @@ internal sealed class FunctionSyntax
                 Refuse(_tokens.LocationOf(name), $"parameter '{name.Text}' is declared twice");
             }
 
-            parameters.Add(new FunctionParameter(name.Text, type, takesNull));
+            parameters.Add(new FunctionParameter(name.Text, type, takesNull, columnType));
 
             if (!_tokens.Accept(TokenKind.Comma) && _tokens.Current.Kind != TokenKind.RightParen)
             {
@@ -147,9 +160,11 @@ internal sealed class FunctionSyntax
         return true;
     }
 
-    private bool ReadResult(out (string DslType, bool CanBeNull) result)
+    private bool ReadResult(
+        out (string DslType, bool CanBeNull, DatabaseColumnType? ColumnType) result
+    )
     {
-        result = (string.Empty, false);
+        result = (string.Empty, false, null);
 
         if (
             !_tokens.Expect(TokenKind.Colon, "':' and the type of the result")
@@ -159,9 +174,30 @@ internal sealed class FunctionSyntax
             return false;
         }
 
-        result = (type, canBeNull);
+        var columnType = ReadColumnType(_function, type, $"The result of function '{_function}'");
+
+        result = (type, canBeNull, columnType);
 
         return true;
+    }
+
+    // The '@postgres::column_type' after the type of a parameter or of the result, with the rules of a member (044).
+    private DatabaseColumnType? ReadColumnType(string declaration, string dslType, string holder)
+    {
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (annotations.Count == 0)
+        {
+            return null;
+        }
+
+        var target = new AnnotationTarget(DeclarationKind.FunctionValue, declaration);
+        var declared = DeclarationAnnotations.Read(_tokens, annotations, target);
+
+        // A type that is no type has been refused, and says nothing of the column.
+        return TypeMap.TryMap(dslType, out _) || ValueCollectionType.Of(dslType) is not null
+            ? ColumnTypes.Held(_tokens, declared.ColumnType, dslType, holder)
+            : null;
     }
 
     // Null when the text cannot be read further; a type that cannot be used is refused and read past.

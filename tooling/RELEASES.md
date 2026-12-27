@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Language — column types of a function (062)
+
+- The parameters and the result of a `function` take `@postgres::column_type("…")`: a column of that type is passed as it
+  is, and everything else is cast to it. `migration status --check` asks for the function with these types.
+
+### Grammar — column types of a function (062)
+
+- Tree-sitter and TextMate read the annotation there.
+
 ### Language — the tenant in a key (062)
 
 - A member of a key of several members takes `@default(session::x)`, so an `insert` leaves the tenant to the session.

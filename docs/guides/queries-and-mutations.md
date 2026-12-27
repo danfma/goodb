@@ -959,6 +959,9 @@ In a query over rows, how many times the database calls a function is for it to 
 time, as the next number of a sequence, may give one number for all the rows on one database and one for each on the other. Call
 it in an `insert`, or in a query without `from`.
 
+A parameter or a result may name the PostgreSQL type of its value, so that a column of that type is passed as it is and
+everything else is cast to it: see [column types of a function](goodbql-schema.md#column-types-of-a-function).
+
 A `@check` or a `@default` does not call a function (`ORM374`): the database asks there that it give the same result every
 time, which the declaration does not say.
 

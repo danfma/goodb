@@ -1102,6 +1102,9 @@
           "include": "#comment"
         },
         {
+          "include": "#annotation"
+        },
+        {
           "include": "#string"
         },
         {

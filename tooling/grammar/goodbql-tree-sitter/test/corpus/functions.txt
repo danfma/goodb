@@ -57,3 +57,26 @@ query next(seq: String) {
           (shape_field
             (identifier)
             (expression (function_call (identifier) (identifier) (expression (identifier))))))))))
+
+==================
+A function whose parameters and result take a column type
+==================
+
+function hull(one: String @postgres::column_type("daterange"), other: String? @postgres::column_type("daterange")): String? @postgres::column_type("daterange") = "public.hull";
+
+---
+
+(source_file
+  (function_definition
+    (identifier)
+    (function_parameter
+      (identifier)
+      (type_expression (primitive_type))
+      (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))
+    (function_parameter
+      (identifier)
+      (type_expression (primitive_type))
+      (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))
+    (type_expression (primitive_type))
+    (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal)))))
+    (function_target (string_literal))))

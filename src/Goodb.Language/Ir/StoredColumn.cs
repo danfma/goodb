@@ -5,7 +5,7 @@ namespace Goodb.SourceGeneration.Ir;
 /// <summary>
 /// The column whose value an expression reads as it is stored, and so has the type of (044): the column itself, what a
 /// subquery, <c>Min</c>, <c>Max</c>, a fallback or a choice takes from one. What is computed from a column has no such
-/// type.
+/// type, save the result of a function of the database that declares one (062).
 /// </summary>
 /// <param name="ColumnType">The type that <c>@postgres::column_type</c> gave the column, or null.</param>
 /// <param name="ValueType">The GoodbQL type of its value.</param>
@@ -30,6 +30,9 @@ internal sealed record StoredColumn(
             } => Of(value) is { } column ? column with { Key = KeyStanding.None } : null,
             CoalesceExpr x => FirstTyped(Of(x.Value), Of(x.Fallback)),
             CaseExpr x => FirstTyped(Of(x.Then), Of(x.Otherwise)),
+            // Without the annotation a result has no column type, and is compared as any value.
+            DatabaseCallExpr { Function: { ResultColumnType: { } type } function } =>
+                new StoredColumn(type, GoodbType.From(function.ResultType), KeyStanding.None),
             _ => null,
         };
 

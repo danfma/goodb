@@ -28,6 +28,10 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 062 – Tenant Keys** (`specs/062-tenant-keys/spec.md`): a member of a key of several parts takes
+`@default(session::x)` (`ORM156` for any other default on a key), and a `function` takes `@postgres::column_type` on its
+parameters and result: a column of the type is passed as it is, all else is cast, and a typed result is a `StoredColumn`.
+
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
 

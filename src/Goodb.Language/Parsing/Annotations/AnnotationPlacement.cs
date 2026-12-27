@@ -23,6 +23,15 @@ internal static class AnnotationPlacement
             return $"'@{definition.Name}' does not go on an extension, which takes '@schema(\"…\")'";
         }
 
+        if (
+            target.Kind == DeclarationKind.FunctionValue
+            && definition.Name != AnnotationCatalog.ColumnType
+        )
+        {
+            return $"'@{definition.Name}' does not go on a function, whose parameters and result take "
+                + "'@postgres::column_type(\"…\")'";
+        }
+
         if (definition.Name == AnnotationCatalog.Setting)
         {
             return target.Kind == DeclarationKind.SessionValue

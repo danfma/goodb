@@ -1,0 +1,90 @@
+# Feature 062: the column types of the parameters and of the result of a function of the database.
+module periods;
+
+session window: String;
+
+function open_ended(period: String @postgres::column_type("daterange")): Bool = postgres::"pg_catalog.upper_inf", sqlite::"goodb_open_ended";
+function first_day(period: String @postgres::column_type("daterange")): Date? = postgres::"pg_catalog.lower", sqlite::"goodb_first_day";
+function hull(one: String @postgres::column_type("daterange"), other: String @postgres::column_type("daterange")): String @postgres::column_type("daterange") = postgres::"pg_catalog.range_merge", sqlite::"goodb_hull";
+# A Uuid that is kept as text.
+function written_length(value: Uuid @postgres::column_type("varchar(36)")): Int = postgres::"pg_catalog.length";
+
+entity Stay {
+  id: Int @primary;
+  period: String @postgres::column_type("daterange");
+  note: String;
+}
+
+mutation add_stay(id: Int, period: String, note: String) {
+  insert Stay s { s.id = id, s.period = period, s.note = note }
+}
+
+# A column of the type of the parameter is passed as it is.
+query open_stays() {
+  from s in Stay
+  where open_ended(s.period)
+  order by s.id
+  select s
+}
+
+# A String column, a parameter, a value of the session and a literal are cast.
+query stays_open_by_note() {
+  from s in Stay
+  where open_ended(s.note)
+  order by s.id
+  select s
+}
+
+query is_open_period(period: String) {
+  select {
+    parameter = open_ended(period),
+    session_value = open_ended(session::window),
+    literal = open_ended("[2024-01-01,)")
+  }
+}
+
+query stay_hulls(other: String) {
+  from s in Stay
+  let wide = hull(s.period, other)
+  order by s.id
+  select { id = s.id, hull = hull(s.period, other), wide = wide, open = open_ended(wide), first = first_day(hull(wide, s.period)) }
+}
+
+# What the result meets is cast to its type.
+query stays_that_cover(other: String) {
+  from s in Stay
+  where hull(s.period, other) == s.period
+  order by s.id
+  select s
+}
+
+mutation widen_stay(id: Int, other: String) {
+  update Stay s
+  where s.id == id
+  set { s.period = hull(s.period, other), s.note = hull(s.period, other) }
+}
+
+query uuid_length(value: Uuid) {
+  select { length = written_length(value) }
+}
+
+# The column keeps its type through a join, a 'let', a fallback and a choice.
+query open_joined_stays() {
+  from s in Stay
+  join o in Stay on o.id == s.id
+  let period = o.period
+  where open_ended(period) && open_ended(o.period ?? s.note) && open_ended(s.id > 0 ? o.period : s.note)
+  order by s.id
+  select s
+}
+
+query stays_with_hull(other: String, hulls: List<String>) {
+  from s in Stay
+  where hull(s.period, other) in hulls && hull(s.period, other).Contains("2024")
+  order by s.id
+  select s
+}
+
+mutation add_hull_stay(id: Int, one: String, other: String) {
+  insert Stay s { s.id = id, s.period = hull(one, other), s.note = hull(one, other) }
+}

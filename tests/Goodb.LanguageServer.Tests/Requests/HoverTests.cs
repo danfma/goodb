@@ -139,6 +139,30 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_function_shows_the_column_types_of_its_parameters_and_result()
+    {
+        await using var session = await Open("plaintext");
+        const string range = "@postgres::column_type(\"daterange\")";
+
+        session.Send(
+            "units.goql",
+            $"module shop;\nfunction whole(period: String {range}): String {range} = \"hull\";\n"
+                + "query fold(text: String) { select shop::whole(text) }\n"
+        );
+
+        var (_, function, _) = await Shown(session, "whole(text)");
+        var (_, parameter, _) = await Shown(session, "period");
+
+        await Assert
+            .That(function)
+            .IsEqualTo(
+                $"function whole(period: String {range}): String {range} = \"hull\";\n\nfunction of the database"
+            );
+
+        await Assert.That(parameter).StartsWith($"period: String {range}\n\nparameter");
+    }
+
+    [Test]
     public async Task Where_there_is_nothing_to_show_the_answer_is_null()
     {
         await using var session = await Open("markdown");
