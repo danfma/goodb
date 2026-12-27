@@ -325,6 +325,128 @@ public sealed class SharedPartMismatchConformanceTests
         );
     }
 
+    // Nothing is sent, so PostgreSQL does not end the transaction, as it does for a statement that fails.
+    [Test]
+    public async Task A_key_refused_by_what_the_where_fixes_leaves_the_transaction_of_the_caller_usable()
+    {
+        await Expect(
+            async session =>
+            {
+                await using var transaction = await session.BeginTransactionAsync();
+
+                return
+                [
+                    await Outcome(async () => await session.MoveInTenant(2, 1, Carl)),
+                    await Outcome(async () => await session.MoveInFirstTenant(2, Carl)),
+                    await Outcome(async () => await session.MoveOfStudent(Bea, Carl)),
+                    await Enrollments(session),
+                    await Outcome(async () => await session.MoveInTenant(2, 1, Ana)),
+                    await Enrollments(session),
+                    await Outcome(async () => await transaction.CommitAsync()),
+                ];
+            },
+            "tenancy.Enrollment.student.tenant_id",
+            "tenancy.Enrollment.student.tenant_id",
+            "tenancy.Enrollment.student.tenant_id",
+            Untouched,
+            "accepted",
+            "1:1.1:-,2:1.1:-,3:2.1:-",
+            "accepted"
+        );
+    }
+
+    [Test]
+    public async Task A_tenant_that_the_where_reads_from_a_reference_is_compared_before_the_statement()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.AddTenant(1);
+                await session.AddTenant(2);
+                await session.AddLocker(2, 1);
+                await session.AddKeyring(1, 1);
+
+                await using var transaction = await session.BeginTransactionAsync();
+
+                return
+                [
+                    await Outcome(async () => await session.TakeLocker(1, 1, new LockerKey(2, 1))),
+                    await Outcome(async () => await transaction.CommitAsync()),
+                ];
+            },
+            "tenancy.Keyring.locker.holder",
+            "accepted"
+        );
+    }
+
+    // The comparison comes first, as in an insert: it does not ask whether there is a row.
+    [Test]
+    public async Task A_key_is_compared_with_what_the_where_fixes_also_where_no_row_is_reached()
+    {
+        await Expect(
+            async session =>
+                [
+                    await Outcome(async () => await session.MoveInTenant(99, 1, Carl)),
+                    await Outcome(async () => await session.MoveInTenant(3, 1, Carl)),
+                    await Outcome(async () => await session.MoveInTenant(99, 1, Ana)),
+                    await Enrollments(session),
+                ],
+            "tenancy.Enrollment.student.tenant_id",
+            "tenancy.Enrollment.student.tenant_id",
+            "accepted",
+            Untouched
+        );
+    }
+
+    // Only the database knows which rows an '||' reaches.
+    [Test]
+    public async Task A_where_that_does_not_fix_the_tenant_leaves_the_comparison_to_the_statement()
+    {
+        await Expect(
+            async session =>
+            {
+                await using var transaction = await session.BeginTransactionAsync();
+
+                return
+                [
+                    await Outcome(async () => await session.MoveEither(2, 9, Carl)),
+                    await Outcome(async () => await transaction.CommitAsync()),
+                ];
+            },
+            "tenancy.Enrollment.student.tenant_id",
+            "no commit"
+        );
+    }
+
+    [Test]
+    public async Task A_key_refused_by_the_conflict_key_of_an_upsert_leaves_the_transaction_usable()
+    {
+        await Expect(
+            async session =>
+            {
+                await session.GiveLanyard(1, 1, Ana, Ana);
+                await using var transaction = await session.BeginTransactionAsync();
+
+                return
+                [
+                    await Outcome(async () => await session.GiveLanyard(1, 1, Ana, Carl)),
+                    // No row conflicts: the comparison comes first all the same.
+                    await Outcome(async () => await session.GiveLanyard(2, 1, Ana, Carl)),
+                    await Outcome(async () => await session.GiveLanyard(1, 1, Ana, Bea)),
+                    Listed(
+                        (await session.Lanyards().ToListAsync()).Select(x => $"{x.Id}:{x.Student}")
+                    ),
+                    await Outcome(async () => await transaction.CommitAsync()),
+                ];
+            },
+            "tenancy.Lanyard.student.tenant_id",
+            "tenancy.Lanyard.student.tenant_id",
+            "accepted",
+            "1:2",
+            "accepted"
+        );
+    }
+
     private static async Task Expect(Func<ISession, Task<string[]>> read, params string[] expected)
     {
         var (postgres, sqlite) = await BothProviders.Observe(async harness =>

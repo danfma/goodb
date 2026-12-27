@@ -354,6 +354,25 @@ public sealed class PolicyReachConformanceTests
     }
 
     [Test]
+    public async Task A_key_of_another_tenant_than_the_session_of_the_where_sends_nothing()
+    {
+        await using var school = await SeededAsync();
+        var before = await SouthAsync(school);
+        await using var session = await school.OpenAsync(North);
+        await using var transaction = await session.BeginTransactionAsync();
+
+        await Assert
+            .That(async () => await session.ReachMoveParcelOfSession(1, CrateOf(South, level: 2)))
+            .Throws<SharedPartMismatchException>();
+
+        var moved = await session.ReachMoveParcelOfSession(1, CrateOf(North, level: 2));
+        await transaction.CommitAsync();
+
+        await Assert.That(moved).IsEqualTo(1);
+        await AssertSouthUntouchedAsync(school, before);
+    }
+
+    [Test]
     public async Task An_upsert_changes_the_row_of_the_tenant_and_not_the_one_of_another()
     {
         await using var school = await SeededAsync();

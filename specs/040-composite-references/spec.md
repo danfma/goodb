@@ -124,9 +124,12 @@ another tenant.
   written: not by an `insert`, an `update` of several rows or the `update` of a conflict, inside a transaction or out of
   one. This holds for a parameter, a `with` binding and a key copied from another reference. The one of an optional
   reference that is missing is not compared, nor is a key copied from a reference that shares the same member.
-  - When the caller gives the part and the member (parameters, literals, the key of a binding), C# compares them before
-    the statement, as the database would hold them (a date and time to the microsecond), whether or not a row would
-    have been written.
+  - When the caller gives the part and the member (parameters, literals, session values, the key of a binding), C#
+    compares them before the statement, as the database would hold them (a date and time to the microsecond), whether or
+    not a row would have been written. The caller gives the member by assigning it, by comparing it with `==` in the
+    `where` of an `update` (alone or joined by `&&`, also through the key of a reference), or, for the `update` of a
+    conflict, by inserting it where the conflict key holds it. A nullable `with` binding and a `String` in a column of
+    another type do not count.
   - Otherwise the statement compares them, in one round trip: PostgreSQL fails on a text that is no boolean, SQLite in a
     function of the provider, and each provider recognizes its failure.
   - A shared member that is beside the primary key of the target (under its `@unique`) is not in the key, so there is

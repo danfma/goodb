@@ -67,6 +67,131 @@ public sealed class SharedPartComparisonTests
         await Assert.That(generated).DoesNotContain(Check);
     }
 
+    // A 'where' that fixes the shared part with '==' gives the value that the row holds, so C# has both.
+    [Test]
+    [Arguments("t: Int", "u.tenant_id == t")]
+    [Arguments("t: Int", "u.id == 1 && u.tenant_id == t")]
+    [Arguments("t: Int", "t == u.tenant_id")]
+    [Arguments("t: Int", "(u.id == 1 && (u.tenant_id == t))")]
+    public async Task A_shared_part_that_the_where_fixes_is_compared_before_the_statement(
+        string parameters,
+        string condition
+    )
+    {
+        var generated = Generated(
+            $"mutation m({parameters}, p: Pair) {{ update U u where {condition} set {{ u.p = p }} }}"
+        );
+
+        await ComparedInCSharp(generated, "p.TenantId != t");
+    }
+
+    [Test]
+    [Arguments("mutation m(p: Pair) { update U u where u.tenant_id == 7 set { u.p = p } }", "7")]
+    [Arguments(
+        "mutation m(p: Pair, s: Pair) { update U u where u.p == s set { u.q = p } }",
+        "s.TenantId"
+    )]
+    [Arguments(
+        "session tenant: Int;\nmutation m(p: Pair) { update U u where u.tenant_id == session::tenant set { u.p = p } }",
+        "__appSessionValues.Tenant"
+    )]
+    [Arguments(
+        "mutation m(p: Pair, t: Int) { update U u where u.id == 1 where u.tenant_id == t set { u.p = p } returning u }",
+        "t"
+    )]
+    public async Task A_value_that_the_where_takes_from_the_caller_is_known(
+        string unit,
+        string fixedValue
+    )
+    {
+        var generated = Generated(unit);
+
+        await ComparedInCSharp(generated, $"p.TenantId != {fixedValue}");
+    }
+
+    [Test]
+    public async Task A_shared_reference_that_the_where_fixes_by_its_key_is_known()
+    {
+        var generated = Generated(
+            "entity Tenant { id: Int @primary; }\n"
+                + "@primary(holder, id) entity Locker { holder: Tenant; id: Int; }\n"
+                + "entity K { id: Int @primary; holder: Tenant; locker: Locker(holder: holder); }\n"
+                + "mutation m(t: Int, l: Locker) { update K k where k.holder.id == t && k.id == 1 set { k.locker = l } }"
+        );
+
+        await ComparedInCSharp(generated, "l.HolderId != t");
+    }
+
+    [Test]
+    [Arguments("t: Int", "u.id == 1 || u.tenant_id == t")]
+    [Arguments("t: Int", "u.tenant_id != t")]
+    [Arguments("t: Int", "u.tenant_id >= t")]
+    [Arguments("t: Int", "u.tenant_id == t + 0")]
+    [Arguments("t: Long", "u.tenant_id == t")]
+    [Arguments("t: Int", "u.id == t")]
+    public async Task A_where_that_does_not_fix_the_shared_part_leaves_it_to_the_statement(
+        string parameters,
+        string condition
+    )
+    {
+        var generated = Generated(
+            $"mutation m({parameters}, p: Pair) {{ update U u where {condition} set {{ u.p = p }} }}"
+        );
+
+        await LeftToTheStatement(generated);
+    }
+
+    // SQL finds no row for a NULL, where C# would call it another tenant.
+    [Test]
+    public async Task A_binding_that_may_be_null_does_not_make_the_value_known()
+    {
+        var generated = Generated(
+            "entity N { id: Int @primary; tenant: Int?; }\n"
+                + "mutation m(p: Pair) { with held = (update N n where n.id == 1 set { n.tenant = n.tenant } returning n.tenant) "
+                + "update U u where u.tenant_id == held set { u.p = p } }"
+        );
+
+        await LeftToTheStatement(generated);
+    }
+
+    // The column compares as its type does, and 'citext' finds what C# calls another text.
+    [Test]
+    public async Task A_text_in_a_column_of_another_type_is_left_to_the_database()
+    {
+        var generated = Generated(
+            "@primary(code, id) entity Shelf { code: String @postgres::column_type(\"public.citext\"); id: Int; }\n"
+                + "entity Item { id: Int @primary; code: String @postgres::column_type(\"public.citext\"); shelf: Shelf(code: code); }\n"
+                + "mutation m(c: String, s: Shelf) { update Item i where i.code == c set { i.shelf = s } }"
+        );
+
+        await LeftToTheStatement(generated);
+    }
+
+    // The row that conflicts holds, in every column of the conflict key, what the insert writes there.
+    [Test]
+    public async Task A_shared_part_in_the_conflict_key_is_compared_before_the_statement()
+    {
+        var generated = Generated(
+            "@unique(tenant_id, id) entity A { id: Int @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); }\n"
+                + "mutation m(t: Int, p: Pair, other: Pair) { insert A a { a.id = 1, a.tenant_id = t, a.p = p } "
+                + "on conflict (a.tenant_id, a.id) update { a.p = other } }"
+        );
+
+        await ComparedInCSharp(generated, "other.TenantId != t");
+    }
+
+    [Test]
+    public async Task A_shared_part_outside_the_conflict_key_is_compared_by_the_statement()
+    {
+        var generated = Generated(
+            "mutation m(t: Int, p: Pair, other: Pair) { insert U u { u.id = 1, u.tenant_id = t, u.p = p } "
+                + "on conflict (u.id) update { u.p = other } }"
+        );
+
+        await Assert.That(generated).Contains("goodb-shared-part");
+        await Assert.That(generated).DoesNotContain("if (other.TenantId != t)");
+    }
+
     [Test]
     public async Task A_key_of_a_binding_is_compared_after_it_and_what_the_caller_gives_before_it()
     {
@@ -186,6 +311,23 @@ public sealed class SharedPartComparisonTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
+    private static async Task ComparedInCSharp(string generated, string difference)
+    {
+        await Assert.That(generated).Contains($"if ({difference})");
+        await Assert
+            .That(generated.IndexOf($"if ({difference})", StringComparison.Ordinal))
+            .IsLessThan(generated.IndexOf("PreparedStatement(", StringComparison.Ordinal));
+
+        await Assert.That(generated).DoesNotContain("goodb-shared-part");
+        await Assert.That(generated).DoesNotContain("CASE");
+    }
+
+    private static async Task LeftToTheStatement(string generated)
+    {
+        await Assert.That(generated).Contains("goodb-shared-part");
+        await Assert.That(generated).DoesNotContain(Check);
     }
 
     private static string Generated(string units)

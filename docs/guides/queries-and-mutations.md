@@ -206,12 +206,23 @@ catch (SharedPartMismatchException mismatch)
 No row is written, also by an `update` that reaches several rows of which one differs. The exception names no value, and
 is not how "no row was found" looks: that stays a count of 0 or a null result.
 
-- When you give both values (parameters, literals, the key of a `with` binding), they are compared before the statement
-  is sent. A date and time is compared to the microsecond, as it is stored. A transaction of yours stays able to commit,
-  since nothing ran. The call throws also where the statement would have written nothing: an `update` that finds no row,
-  or the `update` of a conflict that does not happen.
-- When the value is only in the row, the statement compares it, without another round trip. It fails as any statement
-  does: [the transaction cannot be committed](sessions-and-transactions.md#after-an-error), and PostgreSQL logs the error.
+- When the statement gives both values, they are compared before anything is sent, so a transaction of yours stays able
+  to commit. A date and time is compared to the microsecond, as it is stored. Parameters, literals, session values and
+  the key of a `with` binding are values it gives, and the statement gives the shared member by one of:
+  - assigning it (`e.tenant_id = tenant`);
+  - in the `where` of an `update`, comparing it with `==`, alone or joined by `&&`
+    (`where e.tenant_id == tenant && e.id == id`, or by the key of a reference, `e.holder.id == holder`);
+  - for the `update` of a conflict, writing it in the insert where the conflict key holds it
+    (`on conflict (e.tenant_id, e.id)`).
+- As in an `insert`, the comparison comes first: the call throws also where the statement would have written nothing, such
+  as an `update` that finds no row, or the `update` of a conflict that does not happen. It does not tell you whether there
+  is such a row.
+- Where only the database knows the value, the statement compares it, without another round trip: the `where` does not
+  fix it (`||`, `!=`, a range, a calculation, a value of another type), the value is a `with` binding that may be null, or
+  it is a `String` in a column of another [type](goodbql-schema.md#column-types), which may compare otherwise than C#. It
+  fails as any statement does: **the transaction is over**, and
+  [cannot be committed](sessions-and-transactions.md#after-an-error). PostgreSQL logs the failure as an invalid boolean
+  (`22P02`), with a text that names the member.
 - After a `with` binding has run, a mismatch also forbids the commit of the transaction the mutation ran in.
 
 ## Predicates

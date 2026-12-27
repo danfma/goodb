@@ -466,3 +466,72 @@ mutation book_new_desk(id: Int, tenant: Int, desk_tenant: Int) {
   with created = (insert Desk d { d.floor = 9, d.number = 9, d.tenant_id = desk_tenant })
   insert Booking b { b.id = id, b.tenant_id = tenant, b.desk = created }
 }
+
+# The 'where' says what the tenant of the row is, so the key is compared with it before anything is sent.
+mutation move_in_tenant(id: Int, tenant: Int, student: Student) {
+  update Enrollment e
+  where e.tenant_id == tenant && e.id == id
+  set { e.student = student }
+}
+
+mutation move_in_first_tenant(id: Int, student: Student) {
+  update Enrollment e
+  where e.tenant_id == 1 && e.id == id
+  set { e.student = student }
+}
+
+mutation move_of_student(current: Student, student: Student) {
+  update Enrollment e
+  where e.student == current
+  set { e.student = student }
+  returning e.id
+}
+
+mutation move_either(id: Int, tenant: Int, student: Student) {
+  update Enrollment e
+  where e.tenant_id == tenant || e.id == id
+  set { e.student = student }
+}
+
+# The conflict is on a key that holds the tenant, so the row that conflicts is of the tenant that the insert gives.
+@primary(tenant_id, id)
+entity Lanyard {
+  id: Int;
+  tenant_id: Int;
+  student: Student(tenant_id: tenant_id);
+}
+
+mutation give_lanyard(id: Int, tenant: Int, student: Student, other: Student) {
+  insert Lanyard b { b.id = id, b.tenant_id = tenant, b.student = student }
+  on conflict (b.tenant_id, b.id) update { b.student = other }
+  returning b.id
+}
+
+query lanyards() {
+  from b in Lanyard
+  order by b.id
+  select { id = b.id, student = b.student.id }
+}
+
+# The tenant is a reference, which the 'where' reads by its key.
+@primary(holder, id)
+entity Locker {
+  holder: Tenant;
+  id: Int;
+}
+
+entity Keyring {
+  id: Int @primary;
+  holder: Tenant;
+  locker: Locker(holder: holder)?;
+}
+
+mutation add_locker(holder: Int, id: Int) { insert Locker l { l.holder = holder, l.id = id } }
+
+mutation add_keyring(id: Int, holder: Int) { insert Keyring k { k.id = id, k.holder = holder } }
+
+mutation take_locker(id: Int, holder: Int, locker: Locker) {
+  update Keyring k
+  where k.holder.id == holder && k.id == id
+  set { k.locker = locker }
+}

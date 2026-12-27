@@ -71,9 +71,10 @@ A tenant may be kept in a column of [another type](goodbql-schema.md#column-type
 and Goodb casts it where it meets the column.
 
 An `insert` that leaves out a member with `@default(session::name)` writes the value of the session. A key of another tenant,
-given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent. An `update` that
-does not say the tenant can only compare the key with the row: the statement throws the same exception, and
-[its transaction cannot be committed](queries-and-mutations.md#a-key-of-another-owner).
+given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent. So does an
+`update` whose `where` says the tenant (`where p.tenant_id == session::tenant_id && p.id == id`). A policy does not count:
+an `update` that does not say the tenant can only compare the key with the row, so the statement throws the same
+exception, and [its transaction is over](queries-and-mutations.md#a-key-of-another-owner).
 
 ## The Roles
 

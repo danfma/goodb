@@ -371,6 +371,12 @@ mutation reach_move_parcel_silently(id: Int, crate: Crate) {
   set { p.crate = crate }
 }
 
+mutation reach_move_parcel_of_session(id: Int, crate: Crate) {
+  update Parcel p
+  where p.tenant_id == session::tenant_id && p.id == id
+  set { p.crate = crate }
+}
+
 mutation reach_remove_parcels(crate: Crate) {
   delete Parcel p
   where p.crate == crate

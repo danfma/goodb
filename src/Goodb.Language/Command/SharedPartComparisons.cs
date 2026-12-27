@@ -46,14 +46,13 @@ internal sealed record SharedPartCheck(SharedMemberName Name, SqlBind Claimed, S
 
 /// <summary>The row that exists when a statement changes it.</summary>
 /// <param name="Alias">What names its columns; null where they are written bare.</param>
-internal sealed record StoredRow(string? Alias)
-{
-    public static StoredRow Bare { get; } = new(Alias: null);
-}
+/// <param name="Fixed">The columns that the statement holds to a value it binds.</param>
+internal sealed record StoredRow(string? Alias, FixedColumns Fixed);
 
 /// <summary>
 /// Decides where each shared part of a key is compared with the member of the row (040): in C# when the caller gives
-/// both, and otherwise in the statement itself, which then fails before it writes a row.
+/// both, as an assignment or as what a <c>where</c> or a conflict key fixes, and otherwise in the statement itself,
+/// which then fails before it writes a row.
 /// </summary>
 internal sealed class SharedPartComparisons(UnitScope scope)
 {
@@ -108,11 +107,9 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     {
         var given = written.FirstOrDefault(x => x.Column == claim.Column)?.Value;
 
-        // Every parameter of a command that is assigned as it is comes from the caller: itself, a binding, a literal or a
-        // value of the session (041), which is how a key of another tenant is refused.
-        if (claim.Input is { } input && given is ParamValue parameter)
+        if (claim.Input is { } input && KnownValue(claim, given, stored) is { } held)
         {
-            LeaveToCSharp(claim, input, parameter);
+            LeaveToCSharp(claim, input, held);
 
             return null;
         }
@@ -128,14 +125,36 @@ internal sealed class SharedPartComparisons(UnitScope scope)
         return given is null && stored is null ? null : InStatement(claim, given, stored);
     }
 
-    private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, ParamValue held) =>
-        _checks.Add(
-            new SharedPartCheck(
-                claim.Name,
-                new SqlBind(input, claim.Type, []),
-                scope.Binds[held.Index - 1]
-            )
-        );
+    // What C# has for the column as the row holds it once written, or null where only the database knows. Every
+    // parameter of a command comes from the caller: itself, a binding, a literal or a value of the session (041), which
+    // is how a key of another tenant is refused.
+    private SqlBind? KnownValue(SharedPartClaim claim, SqlValue? given, StoredRow? stored) =>
+        given switch
+        {
+            ParamValue x => scope.Binds[x.Index - 1],
+            null => stored
+                ?.Fixed.ParametersOf(claim.Column)
+                .Select(x => scope.Binds[x - 1])
+                .FirstOrDefault(x => ComparesAsInCSharp(claim, x)),
+            _ => null,
+        };
+
+    // Whether a row that the database finds equal to the value holds what C# finds equal to it.
+    private bool ComparesAsInCSharp(SharedPartClaim claim, SqlBind value)
+    {
+        // A column of another type (044) may find texts equal that C# tells apart, as 'citext' and 'char(n)' do.
+        var isTextOfAnotherType = claim.Type == GoodbType.String && claim.Stored.Column is not null;
+
+        // A NULL finds no row, which is not another tenant.
+        var mayBeNull =
+            value.Input is BindingInput { Part: null } binding
+            && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
+
+        return value.Type == claim.Type && !isTextOfAnotherType && !mayBeNull;
+    }
+
+    private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, SqlBind held) =>
+        _checks.Add(new SharedPartCheck(claim.Name, new SqlBind(input, claim.Type, []), held));
 
     private SharedPartTest InStatement(SharedPartClaim claim, SqlValue? given, StoredRow? stored)
     {

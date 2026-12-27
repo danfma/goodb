@@ -108,11 +108,7 @@ internal static class CommandStatements
             return null;
         }
 
-        // A column that references share is one, however many of the names bring it.
-        var key = conflict
-            .Key.SelectMany(x => ColumnsOf(x, root, entities, convention))
-            .Distinct()
-            .ToList();
+        var key = ConflictKey(conflict, root, entities, convention);
 
         var update = conflict.IsIgnore
             ? null
@@ -126,6 +122,16 @@ internal static class CommandStatements
 
         return new ConflictResolution(key, update);
     }
+
+    /// <summary>The columns of the key of an <c>on conflict</c>.</summary>
+    public static IReadOnlyList<string> ConflictKey(
+        ConflictClause conflict,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention
+    ) =>
+        // A column that references share is one, however many of the names bring it.
+        [.. conflict.Key.SelectMany(x => ColumnsOf(x, root, entities, convention)).Distinct()];
 
     private static IEnumerable<string> ColumnsOf(
         string name,
