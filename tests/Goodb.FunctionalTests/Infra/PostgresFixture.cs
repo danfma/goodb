@@ -50,14 +50,14 @@ public static class PostgresFixture
     [After(Assembly)]
     public static async Task StopAsync()
     {
-        if (_factory is not null)
-        {
-            await _factory.DisposeAsync();
-        }
-
-        // Before the server that they are in goes.
         try
         {
+            if (_factory is not null)
+            {
+                await _factory.DisposeAsync();
+            }
+
+            // Before the server that they are in goes.
             await Databases.StopAsync();
         }
         finally
