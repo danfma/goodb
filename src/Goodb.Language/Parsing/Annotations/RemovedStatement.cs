@@ -107,10 +107,11 @@ internal sealed record RemovedStatement(
                 ? new ConstraintModel(
                     kind,
                     new EquatableArray<ConstraintArg>([
-                        .. arguments.Select(x => new ConstraintArg(
-                            TextLiteral.DecodeSchema(x.Value),
-                            x.Kind == TokenKind.String
-                        )),
+                        .. InBoundOrder(name.Text, arguments)
+                            .Select(x => new ConstraintArg(
+                                TextLiteral.DecodeSchema(x.Value),
+                                x.Kind == TokenKind.String
+                            )),
                     ]),
                     new EquatableArray<string>([.. targets]),
                     expression,
@@ -198,12 +199,12 @@ internal sealed record RemovedStatement(
     private static IEnumerable<string> ValuesAsWritten(
         string name,
         List<AnnotationArgument> arguments
-    ) =>
-        (
-            name == "range"
-                ? arguments.OrderBy(x => x.Name == "max" ? 1 : 0)
-                : arguments.AsEnumerable()
-        ).Select(Source);
+    ) => InBoundOrder(name, arguments).Select(Source);
+
+    private static IEnumerable<AnnotationArgument> InBoundOrder(
+        string name,
+        List<AnnotationArgument> arguments
+    ) => name == "range" ? arguments.OrderBy(x => x.Name == "max" ? 1 : 0) : arguments;
 
     private static string Source(AnnotationArgument argument) =>
         argument.Kind == TokenKind.String ? $"\"{argument.Value}\"" : argument.Value;

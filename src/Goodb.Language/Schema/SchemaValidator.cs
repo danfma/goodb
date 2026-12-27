@@ -268,7 +268,7 @@ internal static class SchemaValidator
     /// <summary>Whether a member takes a constraint: its kind, and the values written in it.</summary>
     public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
         AppliesTo(constraint.Kind, GoodbType.From(member.DslType))
-        && !ArgumentProblems(constraint, member).Any();
+        && ArgumentProblems(constraint, member).Count == 0;
 
     /// <summary>
     /// Whether the entity takes a constraint about its members: the rules of an entity find nothing with it that they
@@ -345,11 +345,12 @@ internal static class SchemaValidator
             .Concat(TableShapeRules.Problems(entity));
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
-    private static IEnumerable<DiagnosticInfo> ArgumentProblems(
+    private static List<DiagnosticInfo> ArgumentProblems(
         ConstraintModel constraint,
         PropertyModel member
-    ) =>
-        ConstraintArguments
+    )
+    {
+        var written = ConstraintArguments
             .ValueProblems(constraint, member)
             .Concat(
                 constraint
@@ -357,7 +358,14 @@ internal static class SchemaValidator
                         ConstraintArguments.TextProblem(x, member, constraint.Location)
                     )
                     .OfType<DiagnosticInfo>()
-            );
+            )
+            .ToList();
+
+        // The order of bounds that are not values of the member says nothing.
+        return written.Count == 0 && ConstraintArguments.OrderProblem(constraint) is { } reversed
+            ? [reversed]
+            : written;
+    }
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static List<DiagnosticInfo> ConstraintProblems(

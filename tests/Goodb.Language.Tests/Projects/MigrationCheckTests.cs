@@ -71,6 +71,19 @@ public sealed class MigrationCheckTests
     }
 
     [Test]
+    [Arguments("x: Int @range(5, 1);")]
+    [Arguments("x: Date @range(\"2025-01-01\", \"2024-01-01\");")]
+    public async Task Refuses_a_range_that_no_row_can_hold(string member)
+    {
+        var text =
+            "create module shop;\n\ncreate entity Item { id: Int @primary; " + member + " }\n";
+
+        await Assert
+            .That(Said([Migration("0001_first", text), Lock(("first", text))]))
+            .IsEqualTo("ORM118");
+    }
+
+    [Test]
     public async Task Reads_a_file_that_is_listed_twice_once()
     {
         var first = Migration("0001_first", Create);

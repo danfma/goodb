@@ -26,6 +26,20 @@ internal static class ConstraintArguments
             );
     }
 
+    /// <summary>ORM118 for a <c>@range</c> whose least is over its most, which no row could hold, or null.</summary>
+    public static DiagnosticInfo? OrderProblem(ConstraintModel constraint) =>
+        constraint.Kind == ConstraintKind.Range
+        && RangeBounds.AreReversed(constraint.Args[0].Value, constraint.Args[1].Value)
+            ? new DiagnosticInfo(
+                DiagnosticDescriptors.ConstraintArgumentsMismatch,
+                constraint.Location,
+                new EquatableArray<string>([
+                    SchemaValidator.KindName(constraint.Kind),
+                    "takes the least and then the most, such as @range(0, 10)",
+                ])
+            )
+            : null;
+
     /// <summary>
     /// ORM058 for each bound or allowed value that is not written as one of the member's type is, and for each allowed
     /// value that the type cannot hold, which no row could have. The other arguments are not values of the member.

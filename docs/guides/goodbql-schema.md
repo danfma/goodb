@@ -249,7 +249,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@unique` | a member or scalar; an entity, with members | No two rows alike |
 | `@check(expression)` | a member, scalar or entity | A condition each row meets ([or SQL](#checks-written-in-sql)) |
 | `@one_of(a, b, …)` | a member or scalar | One of these values |
-| `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included |
+| `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included; a `range` whose least is over its most is `ORM118` |
 | `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
 | `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length: characters of a `String`, bytes of a `Bytes` |
 | `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint |

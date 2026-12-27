@@ -22,6 +22,11 @@
 
 - `for:` is offered after `to:` in a policy, and its four values after it. The grammars are unchanged.
 
+### Language — a `@range` that no row can hold (`ORM118`)
+
+- `@range(5, 1)` was taken without a word. A least over the most, by value (numbers, dates and times; equal is right), is now
+  an error, in a member, a `scalar` and a migration. Fix the schema, and the migration that declares it.
+
 ### Language — a carriage return in a text (`ORM530`)
 
 - A text in a `.goql` or `.goml` file that has a carriage return written in it is a warning: Git may change it. Add
