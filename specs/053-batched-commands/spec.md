@@ -38,7 +38,7 @@ sent still is.
 
 ## What does not change
 
-All-or-nothing, outside and inside a transaction; the result; which exception is thrown, with its constraint and table;
+All-or-nothing, outside and inside a transaction, save for the two failures under [Limits](#limits); the result; which exception is thrown, with its constraint and table;
 the version check of `@concurrency`; cancellation; what a second call at once gets.
 
 ## The port
@@ -81,7 +81,8 @@ undo the whole mutation no longer do, as they never did for a mutation of one st
 - an `insert` that a trigger or a rule of the database makes give no row;
 - a failure of C# while it reads a returned row, as a converter (045) that throws.
 
-The exception is thrown as before, and what the statements wrote is kept. A transaction of the caller undoes both.
+The exception is thrown as before, also when a later statement fails in the database, and then nothing is kept. Otherwise
+what the statements wrote is kept. A transaction of the caller undoes both.
 The log (050) ends at the statement that failed: those after it in the batch ran, and have no entry.
 
 Inside a transaction, the statements after such an `insert` have run: when one of them fails too, as for want of the

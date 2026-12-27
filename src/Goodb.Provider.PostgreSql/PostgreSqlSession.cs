@@ -164,6 +164,7 @@ internal sealed class PostgreSqlSession(
         try
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
+
             var gate = await CheckSessionAsync([statement], cancellationToken)
                 .ConfigureAwait(false);
 
@@ -229,6 +230,7 @@ internal sealed class PostgreSqlSession(
         try
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
+
             var gate = await CheckSessionAsync([statement], cancellationToken)
                 .ConfigureAwait(false);
 

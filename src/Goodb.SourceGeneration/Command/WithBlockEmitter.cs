@@ -36,6 +36,7 @@ internal static class WithBlockEmitter
         var w = MutationMethods.Open(mutation);
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+
         MutationMethods.Require(
             w,
             [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal],

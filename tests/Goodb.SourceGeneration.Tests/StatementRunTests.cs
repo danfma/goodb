@@ -16,7 +16,9 @@ public sealed class StatementRunTests
         + "@primary(a, b) entity Pair { a: Int; b: Uuid; }\n"
         + "entity Item { id: Uuid @primary; owner: Owner; at: DateTime; text: String; }\n"
         + "entity Line { id: Uuid @primary; number: Int; }\n"
-        + "entity Slot { id: Uuid @primary; pair: Pair; }\n";
+        + "entity Slot { id: Uuid @primary; pair: Pair; }\n"
+        + "session who: String;\n"
+        + "entity Entry { id: Uuid @primary; by: String @default(session::who); nick: String?; }\n";
 
     private const string Batch = "ExecuteBatchAsync(";
     private const string Transaction = "JoinOrBeginTransactionAsync(";
@@ -119,6 +121,33 @@ public sealed class StatementRunTests
 
         await Assert.That(generated).Contains(Batch);
         await Assert.That(generated).DoesNotContain(Transaction);
+    }
+
+    // The value of the session is the caller's too, and is bound again.
+    [Test]
+    public async Task A_value_of_the_session_is_bound_again_and_not_waited_for()
+    {
+        var generated = Generated(
+            "mutation m(id: Uuid, other: Uuid) { with who = (insert Entry e { e.id = id } returning e.by) "
+                + "insert Entry f { f.id = other, f.by = who } }"
+        );
+
+        await Assert.That(generated).Contains(Batch);
+        await Assert.That(generated).DoesNotContain(Transaction);
+    }
+
+    // What the binding holds is read as the type of the column, which the value of the caller is not (052).
+    [Test]
+    public async Task A_value_that_may_be_missing_is_waited_for()
+    {
+        var generated = Generated(
+            "mutation m(id: Uuid, other: Uuid, nick: String?) { "
+                + "with n = (insert Entry e { e.id = id, e.nick = nick } returning e.nick) "
+                + "insert Entry f { f.id = other, f.nick = n } }"
+        );
+
+        await Assert.That(generated).Contains(Transaction);
+        await Assert.That(generated).DoesNotContain(Batch);
     }
 
     private static string Generated(string unit)

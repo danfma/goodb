@@ -661,6 +661,86 @@ public sealed class BatchedMutationConformanceTests
         await Assert.That((await session.Notes().ToListAsync()).Count).IsEqualTo(kept);
     }
 
+    // The row is the first failure; the reader would throw that of the later statement over it when it is disposed.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_row_that_C_sharp_cannot_read_is_the_failure_although_a_later_statement_fails_too(
+        bool inTransaction
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var batch = new StatementBatch();
+
+        batch.AddRow<int>(
+            new PreparedStatement(
+                """INSERT INTO "batches"."note" ("id", "number", "text") VALUES (gen_random_uuid(), 1, 'a') RETURNING "number" """
+            ),
+            _ => throw new FormatException("unreadable")
+        );
+
+        batch.AddCount(new PreparedStatement("""UPDATE "batches"."note" SET "number" = 1 / 0"""));
+
+        await using (var transaction = inTransaction ? await session.BeginTransactionAsync() : null)
+        {
+            await Assert
+                .That(async () => await session.ExecuteBatchAsync(batch))
+                .Throws<FormatException>();
+        }
+
+        await Assert.That((await session.Notes().ToListAsync()).Count).IsEqualTo(0);
+    }
+
+    // A count may have a result set, with rows or without, which is not that of the row after it.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Each_row_is_that_of_its_own_statement(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var batch = new StatementBatch();
+
+        batch.AddCount(new PreparedStatement("SELECT 1"));
+        batch.AddCount(new PreparedStatement("SELECT 1 WHERE 1 = 0"));
+        var two = batch.AddRow(new PreparedStatement("SELECT 2"), x => x.GetValue<int>(0));
+
+        var none = batch.AddRow(
+            new PreparedStatement("SELECT 3 WHERE 1 = 0"),
+            x => x.GetValue<int>(0),
+            mayGiveNoRow: true
+        );
+
+        batch.AddCount(new PreparedStatement("SELECT 4 UNION ALL SELECT 5"));
+        var six = batch.AddRow(new PreparedStatement("SELECT 6"), x => x.GetValue<int>(0));
+        batch.AddCount(new PreparedStatement("SELECT 7"));
+
+        await session.ExecuteBatchAsync(batch);
+
+        await Assert.That((two.Value, none.Value, six.Value)).IsEqualTo((2, 0, 6));
+        await Assert.That((two.RowsAffected, none.RowsAffected)).IsEqualTo((1, 0));
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_statement_that_has_no_result_lacks_its_row(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var batch = new StatementBatch();
+        var table = provider == "postgres" ? "batches.note" : "\"batches.note\"";
+
+        batch.AddRow(new PreparedStatement($"DELETE FROM {table}"), x => x.GetValue<int>(0));
+        batch.AddRow(new PreparedStatement("SELECT 2"), x => x.GetValue<int>(0));
+
+        await Assert
+            .That(async () => await session.ExecuteBatchAsync(batch))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("returned no row");
+    }
+
     // Its answers are those of the first run, and would be taken for those of the second.
     [Test]
     [Arguments("postgres")]

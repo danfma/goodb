@@ -3,6 +3,12 @@ using Goodb.Abstractions.Querying;
 namespace Goodb.Abstractions.Providers;
 
 /// <summary>The statements of a batch (053) one after the other, as a provider without batches runs them.</summary>
+/// <remarks>
+/// Each is checked when its turn comes. A provider that refuses a statement for what the database holds, as one whose
+/// <see cref="IDbSession.HoldsPolicies"/> is true, first looks at the
+/// <see cref="PreparedStatement.TablesLeftToRole"/> of every statement, and at whether any
+/// <see cref="PreparedStatement.DependsOnSessionValues"/>, so that none is run when one is refused.
+/// </remarks>
 public static class StatementsInTurn
 {
     /// <summary>

@@ -2,7 +2,9 @@ namespace Goodb.Abstractions.Querying;
 
 /// <summary>
 /// Statements that need nothing from the database between them, so that they can travel together (053). They run in
-/// the order added, and after one that fails none is kept. Generated units build one; it runs once.
+/// the order added, and after one that fails none is kept. Generated units build one; it runs once,
+/// save where it was refused before anything ran. After another failure, build a new one: outside a transaction, what the
+/// statements wrote may have been kept.
 /// </summary>
 public sealed class StatementBatch
 {
