@@ -197,7 +197,8 @@ entity Customer {
   says so: `create` writes a `todo;` for it, as for a collection that leaves (FR-027) and for a change that the rows cannot
   follow. A required member added to a `struct` is one. There is no `keep` of a collection table.
 - **FR-026b**: A member of a `struct` that changes its name over the same column is one that leaves and one that comes. When
-  nothing else changed, `create` leaves a `todo;` with the `declare` that keeps the values.
+  nothing else changed, `create` leaves a `todo;` with the `declare` that keeps the values. A `@check` that names the
+  member is something else that changed.
 - **FR-026a**: A member that takes the table of another, and an entity that takes that of another of its kind of table,
   are left as a `rename` for a person to write. Any other name that a table still has, of an entity or of a collection,
   is left as a `todo;`: it is renamed or dropped in a migration before, or another name is taken.

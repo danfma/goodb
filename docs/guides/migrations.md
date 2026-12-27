@@ -270,9 +270,10 @@ alter entity Customer {
   `keep` for a collection.
 - A change that the rows cannot follow (another kind, a narrower type, values to `struct`, a required member of a `struct`)
   is a `todo;` too: write it with `declare`, or move the rows with `sql`.
-- **A renamed member of a `struct`** is one that leaves and one that is new. Where its column stays (`@column` names it),
-  `create` leaves a `todo;` with the `declare` that keeps the values. Where the column is renamed too, rename it in the
-  `run` of that `declare`: `sql { ALTER TABLE shop.box_sides RENAME COLUMN lo TO low }`.
+- **A renamed member of a `struct`** is one that leaves and one that is new. Keep its column with `@column`: when nothing
+  else changed, `create` leaves a `todo;` with the `declare` that keeps the values. A `@check` that names the member counts
+  as a change, and the `todo;` then says what the `declare` has to be about. To rename the column too, the `run` of the
+  `declare` renames it and, on PostgreSQL, each constraint that is named after it (`ALTER TABLE … RENAME CONSTRAINT`).
 - Turning a column into a table, or back, moves data: `create` writes nothing (`ORM418`). Write a migration with
   `create --empty`: add the member under another name, copy the values with `sql`, drop the old one and rename the new one.
 - `keep entity` of the owner leaves its tables where they are, and `drop entity` drops them with it.
