@@ -65,13 +65,13 @@ answer. Neither is a cast away from the other.
 - `StatementBatch.AddRow` and `AddCount` return `BatchedRow<T>` (`Value`, `RowsAffected`) and `BatchedCount`
   (`RowsAffected`): structs over the one object that each statement makes, so they cost no allocation of their own.
 - That object is a `Goodb.Abstractions.Providers.BatchedStatement`, which only `IDbSession` is given: `Statement`,
-  `ReadsRow`, `Read`, `Answer`, `IsAnswered`, `RowsAffected`, `LacksRow`; what wraps a provider reads the last three. `StatementBatch` gives no public way to it; `Goodb.Core`, which
-  runs the batch, sees it.
+  `ReadsRow`, `Read`, `Answer`, `IsAnswered`, `RowsAffected`, `LacksRow`; what wraps a provider reads the last three.
+  `StatementBatch` gives no public way to it; `Goodb.Core`, which runs the batch, sees it.
 - A statement reaches `IDbSession` as an `AdmittedStatement`: what the build produced (`Prepared`), and what the database
   still has to judge of it (065). It is a struct, so that admitting allocates nothing.
 
-A batch is **sent once**, whatever the answer, also when two sessions are given it at once: also when its first row was not read, or the database refused it. A new
-one has to be built. What the session refuses before it sends anything (a lock outside a transaction) leaves the batch
+A batch is **sent once**, whatever the answer: also when its first row was not read, when the database refused it, or
+when two sessions are given it at once. A new one has to be built. What the session refuses before it sends anything (a lock outside a transaction) leaves the batch
 to be run. A refusal of the provider counts as sent, one that stopped short of the database included (067): the session
 cannot tell it from a failure after the send.
 
