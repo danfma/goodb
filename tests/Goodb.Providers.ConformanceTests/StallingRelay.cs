@@ -73,7 +73,8 @@ internal sealed class StallingRelay : IAsyncDisposable
     {
         while (_clients.TryTake(out var client))
         {
-            client.Client.Close(0);
+            // A link that has ended disposed its client, which has no socket left.
+            client.Client?.Close(0);
         }
 
         var stall = _stall;
@@ -135,7 +136,16 @@ internal sealed class StallingRelay : IAsyncDisposable
                 PumpAsync(far.GetStream(), near.GetStream(), turn, stalls: true)
             );
         }
-        catch (OperationCanceledException) { }
+        catch (Exception exception)
+            when (exception
+                    is OperationCanceledException
+                        or SocketException
+                        or IOException
+                        or InvalidOperationException
+            )
+        {
+            // The server refused it, or it was cut while it was made: there is no link.
+        }
     }
 
     private async Task PumpAsync(NetworkStream from, NetworkStream to, Turn turn, bool stalls)

@@ -49,8 +49,8 @@ public sealed class HistorySchemaRuleTests
     {
         const int changes = 500;
 
-        var overFew = Allocated(Parsed(500, changes)) - Allocated(Parsed(500, 0));
-        var overMany = Allocated(Parsed(4000, changes)) - Allocated(Parsed(4000, 0));
+        var overFew = OfTheChanges(500, changes);
+        var overMany = OfTheChanges(4000, changes);
 
         await Assert.That(overMany).IsLessThan(overFew * 3 / 2);
     }
@@ -72,10 +72,25 @@ public sealed class HistorySchemaRuleTests
                 )
         );
 
-    // The least of some runs: what the runtime itself allocates once, in the first run or after a collection, is not
-    // the cost of the replay.
-    private static long Allocated(MigrationFile file) =>
-        Enumerable.Range(0, 3).Min(_ => AllocatedOnce(file));
+    // What the changes allocate: the replay with them less the replay without. The runtime compiles the replay again
+    // while it runs, in optimized code that allocates less for each entity, which over thousands of them is as much as
+    // the changes themselves cost. So the two are run in turns, the least of each is taken, and the one without goes
+    // first: what is compiled between the two can then only make the changes cost less, not more.
+    private static long OfTheChanges(int entities, int changes)
+    {
+        var created = Parsed(entities, 0);
+        var changed = Parsed(entities, changes);
+        var without = long.MaxValue;
+        var with = long.MaxValue;
+
+        for (var round = 0; round < 4; round++)
+        {
+            without = Math.Min(without, AllocatedOnce(created));
+            with = Math.Min(with, AllocatedOnce(changed));
+        }
+
+        return with - without;
+    }
 
     private static long AllocatedOnce(MigrationFile file)
     {
