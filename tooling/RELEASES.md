@@ -11,7 +11,7 @@
 
 ### Grammar — row locks (059)
 
-- Tree-sitter and TextMate highlight the clause.
+- Tree-sitter and TextMate highlight the clause. The Zed extension pins them, as version 0.8.0.
 
 ### Language — session values and policies (041)
 
