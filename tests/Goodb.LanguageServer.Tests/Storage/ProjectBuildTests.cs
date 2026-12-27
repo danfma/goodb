@@ -12,6 +12,8 @@ namespace Goodb.LanguageServer.Tests.Storage;
 // the root namespace are those that `dotnet msbuild -getProperty` shows for each SDK.
 public sealed class ProjectBuildTests : IDisposable
 {
+    private const string Sqlite = "<PackageReference Include=\"Goodb.Provider.Sqlite\" />";
+
     private readonly SampleProject _project = new(hasProjectFile: false);
     private readonly ToldDiagnostics _log = new();
 
@@ -189,6 +191,12 @@ public sealed class ProjectBuildTests : IDisposable
     )]
     [Arguments("<PackageReference Remove=\"Goodb.Provider.Sqlite\" />")]
     [Arguments("<PackageReference Update=\"Goodb.Provider.Sqlite\" ExcludeAssets=\"compile\" />")]
+    [Arguments(
+        "<Reference Include=\"Data\"><HintPath>lib/Goodb.Provider.PostgreSql.dll</HintPath></Reference>"
+    )]
+    [Arguments(
+        "</ItemGroup><ItemDefinitionGroup><PackageReference><ExcludeAssets>compile</ExcludeAssets></PackageReference></ItemDefinitionGroup><ItemGroup>"
+    )]
     [Arguments("</ItemGroup><Sdk Name=\"Company.Sdk\" /><ItemGroup>")]
     public async Task A_reference_beside_that_of_SQLite_that_is_not_plain_leaves_it_open(
         string other
@@ -235,6 +243,27 @@ public sealed class ProjectBuildTests : IDisposable
         await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
     }
 
+    [Test]
+    [Arguments("Directory.Build.props")]
+    [Arguments("Directory.Build.targets")]
+    public async Task A_file_that_cannot_be_read_leaves_the_provider_open(string name)
+    {
+        // Only there can the permission to read be taken away.
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        _project.Save("Shop.csproj", ItemsOf(Sqlite));
+        _project.Save(name, "<Project />");
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsTrue();
+
+        File.SetUnixFileMode(_project.PathOf(name), UnixFileMode.None);
+
+        await Assert.That(Build().Settings.RunsOnSqliteAlone).IsFalse();
+    }
+
     // The build imports it by its name, after the project file.
     [Test]
     [Arguments("<PackageReference Include=\"Goodb.Provider.PostgreSql\" />", false)]
@@ -248,8 +277,6 @@ public sealed class ProjectBuildTests : IDisposable
         await Assert.That(Build().Settings.RunsOnSqliteAlone).IsEqualTo(isSqliteAlone);
         await Assert.That(Build().IsSetBy(_project.PathOf("Directory.Build.targets"))).IsTrue();
     }
-
-    private const string Sqlite = "<PackageReference Include=\"Goodb.Provider.Sqlite\" />";
 
     private static string ItemsOf(string items, string sdk = "") =>
         $"<Project{sdk}><ItemGroup>{items}</ItemGroup></Project>";

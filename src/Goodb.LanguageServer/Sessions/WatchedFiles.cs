@@ -42,15 +42,17 @@ internal static class WatchedFiles
     public static void AskForProject(MessageWriter client, string id, string folder) =>
         Register(client, id, json => WritePatterns(json, DocumentUri.OfFile(folder)));
 
-    /// <summary>Asks for the shared file of a folder that is not among those that the client has open.</summary>
-    public static void AskForSharedFile(MessageWriter client, string id, string folder) =>
+    /// <summary>Asks for the shared files of a folder that is not among those that the client has open.</summary>
+    public static void AskForSharedFiles(MessageWriter client, string id, string folder) =>
         Register(
             client,
             id,
             json =>
             {
                 json.WriteStartArray("watchers"u8);
-                WriteWatcher(json, ProjectBuild.SharedFileName, DocumentUri.OfFile(folder));
+                var baseUri = DocumentUri.OfFile(folder);
+                WriteWatcher(json, ProjectBuild.SharedPropertiesFileName, baseUri);
+                WriteWatcher(json, ProjectBuild.SharedTargetsFileName, baseUri);
                 json.WriteEndArray();
             }
         );

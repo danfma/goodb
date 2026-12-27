@@ -14,7 +14,7 @@ internal static class WatchedNames
         "*" + MigrationFileName.FormerExtension,
         MigrationLock.FileName,
         ProjectBuild.ProjectFilePattern,
-        ProjectBuild.SharedFileName,
+        ProjectBuild.SharedPropertiesFileName,
         ProjectBuild.SharedTargetsFileName,
     ];
 

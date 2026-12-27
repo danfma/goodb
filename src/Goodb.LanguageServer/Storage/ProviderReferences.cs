@@ -37,9 +37,10 @@ internal static partial class ProviderReferences
             && ReferencedProviders.AreSqliteAlone(read.SelectMany(CertainIn));
     }
 
-    // An import, or an SDK that is not one of .NET, brings what is not read here.
+    // An import, an SDK that is not one of .NET, what every reference is given, or the path of an assembly of Goodb says
+    // what is not read here.
     private static bool TakesFromElsewhere(string text) =>
-        Import().IsMatch(text)
+        Elsewhere().IsMatch(text)
         || ProjectSdks()
             .Matches(text)
             .SelectMany(x => x.Groups["sdks"].Value.Split(';'))
@@ -79,11 +80,11 @@ internal static partial class ProviderReferences
 
         return PlainReference()
             .Matches(always)
-            .Where(x => IsInPlainGroup(always[..x.Index]))
+            .Where(x => IsInPlainGroup(always.AsSpan(0, x.Index)))
             .Select(x => NameOf(x.Groups["include"].Value));
     }
 
-    private static bool IsInPlainGroup(string before)
+    private static bool IsInPlainGroup(ReadOnlySpan<char> before)
     {
         var start = before.LastIndexOf(ItemGroup, StringComparison.OrdinalIgnoreCase);
 
@@ -128,8 +129,11 @@ internal static partial class ProviderReferences
     )]
     private static partial Regex Target();
 
-    [GeneratedRegex("""<(?:Import|Sdk)\s""", RegexOptions.IgnoreCase)]
-    private static partial Regex Import();
+    [GeneratedRegex(
+        """<(?:Import|Sdk|ItemDefinitionGroup)[\s>]|<HintPath>[^<]*Goodb\.""",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex Elsewhere();
 
     [GeneratedRegex(
         """<Project\s[^>]*?\bSdk\s*=\s*["'](?<sdks>[^"']*)["']""",

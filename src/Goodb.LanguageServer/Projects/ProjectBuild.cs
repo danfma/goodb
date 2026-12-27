@@ -16,7 +16,7 @@ namespace Goodb.LanguageServer.Projects;
 /// <param name="HasWebAssets">
 /// Whether its SDK is one of those of the web, which pass over the folders of front-end packages too.
 /// </param>
-/// <param name="SharedFile">The path of the file with what is shared, when there is one above.</param>
+/// <param name="SharedPropertiesFile">The path of the file with what is shared, when there is one above.</param>
 /// <param name="TakesDefaultItems">
 /// Whether the build takes the files of the folder by itself. One that does not lists them, which is not read.
 /// </param>
@@ -26,7 +26,7 @@ internal sealed record ProjectBuild(
     bool ChecksMigrations,
     string RootNamespace,
     bool HasWebAssets,
-    string? SharedFile,
+    string? SharedPropertiesFile,
     bool TakesDefaultItems
 )
 {
@@ -34,7 +34,7 @@ internal sealed record ProjectBuild(
     public const string ProjectFilePattern = "*.csproj";
 
     /// <summary>The file with what the projects below its folder share; the nearest one above counts.</summary>
-    public const string SharedFileName = "Directory.Build.props";
+    public const string SharedPropertiesFileName = "Directory.Build.props";
 
     /// <summary>The same for what is read after the project file, of which only the references are looked at.</summary>
     public const string SharedTargetsFileName = "Directory.Build.targets";
@@ -46,6 +46,9 @@ internal sealed record ProjectBuild(
 
     /// <summary>Whether the project references the provider of SQLite and not that of PostgreSQL (059).</summary>
     public bool RunsOnSqliteAlone { get; init; }
+
+    /// <summary>The path of the file with what is shared and read after the project file, when there is one above.</summary>
+    public string? SharedTargetsFile { get; init; }
 
     /// <summary>What the rules are told of the project.</summary>
     public ProjectSettings Settings =>
@@ -87,7 +90,7 @@ internal sealed record ProjectBuild(
             return folder == Folder.Path;
         }
 
-        return Path.GetFileName(path) is SharedFileName or SharedTargetsFileName
+        return Path.GetFileName(path) is SharedPropertiesFileName or SharedTargetsFileName
             && folder is not null
             && (Folder.Path + Path.DirectorySeparatorChar).StartsWith(
                 folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,

@@ -6,6 +6,6 @@ internal interface IOutsideWatch
     /// <summary>The files of a project, and what comes and goes below its folder.</summary>
     void WatchProject(string folder);
 
-    /// <summary>The file with what the projects below a folder share.</summary>
-    void WatchSharedFile(string folder);
+    /// <summary>The files with what the projects below a folder share.</summary>
+    void WatchSharedFiles(string folder);
 }

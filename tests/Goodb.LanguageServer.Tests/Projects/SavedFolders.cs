@@ -51,7 +51,7 @@ internal sealed class SavedFolders : IProjectStore
             ChecksMigrations: true,
             RootNamespace: "Shop",
             HasWebAssets: false,
-            SharedFile: null,
+            SharedPropertiesFile: null,
             TakesDefaultItems: true
         );
 

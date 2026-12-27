@@ -105,6 +105,36 @@ public sealed class OutsideTheFolderTests
     }
 
     [Test]
+    [Arguments("Directory.Build.props")]
+    [Arguments("Directory.Build.targets")]
+    public async Task A_client_with_relative_patterns_is_asked_to_watch_a_shared_file_above(
+        string name
+    )
+    {
+        var project = new SampleProject(hasProjectFile: false);
+        project.Save(name, "<Project />");
+        project.Save("shop/Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+        await using var session = await EditorSession.Open(
+            project,
+            root: "shop",
+            relativePatterns: true
+        );
+
+        await session.OpenDocument("shop/schema.goql", Samples.Schema);
+
+        var patterns = session
+            .Client.Taken.Where(x => x["method"]?.ToString() == "client/registerCapability")
+            .SelectMany(Watchers)
+            .Select(x => x["globPattern"])
+            .OfType<JsonObject>()
+            .Select(x => $"{x["baseUri"]} {x["pattern"]}")
+            .ToList();
+
+        await Assert.That(patterns).Contains($"{new Uri(project.Folder).AbsoluteUri} {name}");
+    }
+
+    [Test]
     public async Task A_project_within_the_folder_asks_for_nothing_more()
     {
         var project = new SampleProject();

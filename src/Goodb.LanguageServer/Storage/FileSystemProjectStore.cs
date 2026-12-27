@@ -41,16 +41,13 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
     {
         var projectFiles = ProjectFilesOf(folder).Order(StringComparer.Ordinal).ToList();
         var projectFile = projectFiles.FirstOrDefault();
-        var projectText = projectFile is null ? null : Read(projectFile).Text;
-        var sharedFile = NearestAbove(folder, ProjectBuild.SharedFileName);
-        var sharedText = sharedFile is null ? null : Read(sharedFile).Text;
-        var projectName = Path.GetFileNameWithoutExtension(projectFile) ?? string.Empty;
-
+        var project = ReadIfAny(projectFile);
+        var sharedFile = NearestAbove(folder, ProjectBuild.SharedPropertiesFileName);
+        var shared = ReadIfAny(sharedFile);
         var targetsFile = NearestAbove(folder, ProjectBuild.SharedTargetsFileName);
-        var targetsText = targetsFile is null ? null : Read(targetsFile).Text;
-
-        var texts = new[] { sharedText, projectText }.OfType<string>().ToList();
-        var properties = BuildProperties.Of(texts, projectName);
+        var targets = ReadIfAny(targetsFile);
+        var projectName = Path.GetFileNameWithoutExtension(projectFile) ?? string.Empty;
+        var properties = BuildProperties.Of(TextsOf(shared, project), projectName);
 
         // As the targets have it: the one of GoodbQL follows that of the SDK when it is not set.
         var takesDefaultItems = !string.Equals(
@@ -67,14 +64,17 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             NamingConventions.Parse(properties.ValueOf("GoodbNamingConvention")),
             MigrationCheckSetting.Parse(properties.ValueOf(MigrationCheckSetting.PropertyName)),
             properties.ValueOf("RootNamespace") ?? projectName.Replace(' ', '_'),
-            ProjectSdk.HasWebAssets(projectText ?? string.Empty),
+            ProjectSdk.HasWebAssets(project.Text ?? string.Empty),
             sharedFile,
             takesDefaultItems
         )
         {
-            RunsOnSqliteAlone = ProviderReferences.NameSqliteAlone(
-                targetsText is null ? texts : [.. texts, targetsText]
-            ),
+            SharedTargetsFile = targetsFile,
+
+            // A file that cannot be read may say otherwise.
+            RunsOnSqliteAlone =
+                !(shared.IsUnreadable || project.IsUnreadable || targets.IsUnreadable)
+                && ProviderReferences.NameSqliteAlone(TextsOf(shared, project, targets)),
         };
     }
 
@@ -185,6 +185,23 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
         _said[folder] = said;
         limits.ForEach(log.Write);
+    }
+
+    private SavedFile ReadIfAny(string? path) => path is null ? SavedFile.Absent : Read(path);
+
+    private static List<string> TextsOf(params ReadOnlySpan<SavedFile> files)
+    {
+        var texts = new List<string>();
+
+        foreach (var file in files)
+        {
+            if (file.Text is { } text)
+            {
+                texts.Add(text);
+            }
+        }
+
+        return texts;
     }
 
     // As MSBuild looks for a file that projects share: the first one, from the folder up.

@@ -21,16 +21,19 @@ internal sealed class DiskSight(WatchedArea area, IOutsideWatch? outside)
     {
         var isProjectSeen = IsSeen(project.Folder, _askedProjects, x => outside!.WatchProject(x));
 
-        var isSharedSeen =
-            project.SharedFile is not { } shared
-            || IsSeen(
-                Path.GetDirectoryName(shared)!,
-                _askedSharedFolders,
-                x => outside!.WatchSharedFile(x)
-            );
+        var arePropertiesSeen = IsSharedSeen(project.SharedPropertiesFile);
+        var areTargetsSeen = IsSharedSeen(project.SharedTargetsFile);
 
-        return isProjectSeen && isSharedSeen;
+        return isProjectSeen && arePropertiesSeen && areTargetsSeen;
     }
+
+    private bool IsSharedSeen(string? file) =>
+        file is null
+        || IsSeen(
+            Path.GetDirectoryName(file)!,
+            _askedSharedFolders,
+            x => outside!.WatchSharedFiles(x)
+        );
 
     private bool IsSeen(string folder, HashSet<string> asked, Action<string> ask)
     {
