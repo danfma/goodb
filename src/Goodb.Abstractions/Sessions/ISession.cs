@@ -180,6 +180,17 @@ public interface ISession : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The session has no transaction.</exception>
     void RequireTransactionForCheckpoint();
 
+    /// <summary>
+    /// Forbids the commit of the active transaction, for a unit that fails in C# after a statement of it ran (070): what
+    /// that statement wrote is part of a mutation that throws. Generated units use it.
+    /// </summary>
+    /// <remarks>
+    /// The commit then throws, as after a call that the database failed; a savepoint of
+    /// <see cref="BeginCheckpointAsync"/> that is rolled back allows it again. Without a transaction that the session
+    /// began it does nothing: the commit of one of the application (051) is not the session's to forbid.
+    /// </remarks>
+    void ForbidCommit();
+
     /// <summary>The values of one module that the session was opened with (041). Generated units use it.</summary>
     /// <typeparam name="TValues">The generated record of the module.</typeparam>
     /// <returns>The values.</returns>

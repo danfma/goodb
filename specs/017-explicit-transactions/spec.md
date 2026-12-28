@@ -28,7 +28,8 @@ and Dapper was given a transaction too.
 - **FR-006**: After a statement fails inside a transaction, committing it MUST throw, on every provider. PostgreSQL answers such a
   `COMMIT` with a rollback that the driver reports as success, so the caller would otherwise believe the work was saved.
 - **FR-007**: A unit with several statements (a `with` block) MUST stay all-or-nothing: it joins the active transaction or
-  runs in one of its own (`JoinOrBeginTransactionAsync`).
+  runs in one of its own (`JoinOrBeginTransactionAsync`). (Amended by [070](../070-atomic-blocks/spec.md): that holds for
+  one command, and for the commands of an `atomic` block. Several commands outside of one are committed one by one.)
 - **FR-008**: Leaving a joined transaction without committing it MUST make the outer transaction impossible to commit, and
   committing a joined transaction whose outer one can no longer be committed MUST throw.
 - **FR-009**: A session MUST NOT cache entities: every read goes to the database, so a session never serves a row older than

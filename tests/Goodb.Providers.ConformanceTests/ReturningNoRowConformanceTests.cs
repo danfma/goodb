@@ -126,6 +126,33 @@ public sealed class ReturningNoRowConformanceTests
         await Assert.That(await Stored(session)).IsEmpty();
     }
 
+    // As in a batch: how the statements are grouped is of Goodb.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_binding_without_a_block_that_finds_no_row_forbids_the_commit(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var transaction = await session.BeginTransactionAsync())
+        {
+            await session.AddTally(1, 1);
+
+            await Assert
+                .That(async () => await session.BumpAndCopy(9, 2))
+                .Throws<InvalidOperationException>();
+
+            await Assert
+                .That(async () => await transaction.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(await Stored(session)).IsEmpty();
+    }
+
     [Test]
     [Arguments("postgres", false)]
     [Arguments("postgres", true)]
@@ -184,7 +211,7 @@ public sealed class ReturningNoRowConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task An_insert_that_a_trigger_suppresses_throws_and_leaves_the_transaction(
+    public async Task An_insert_that_a_trigger_suppresses_throws_and_forbids_the_commit(
         string provider
     )
     {
@@ -212,10 +239,12 @@ public sealed class ReturningNoRowConformanceTests
                 .That(async () => await session.AddTally(9, 9))
                 .Throws<InvalidOperationException>();
 
-            await transaction.CommitAsync();
+            await Assert
+                .That(async () => await transaction.CommitAsync())
+                .Throws<InvalidOperationException>();
         }
 
-        await Assert.That(await Stored(session)).IsEquivalentTo(["1 1"]);
+        await Assert.That(await Stored(session)).IsEmpty();
     }
 
     private static async Task<List<string>> Stored(ISession session) =>

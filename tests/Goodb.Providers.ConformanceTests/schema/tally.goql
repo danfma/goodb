@@ -96,3 +96,10 @@ query tallies_in_order() {
   order by t.id
   select t
 }
+
+# Feature 070: a binding that finds no row, sent by itself and outside of a block.
+mutation bump_and_copy(source: Int, copy: Int) {
+  with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
+  insert Tally t { t.id = copy t.n = bumped t.label = "copy" }
+  returning t.n
+}

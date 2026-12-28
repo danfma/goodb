@@ -122,6 +122,13 @@ mutation add_product_without_a_block(id: Int, name: String, steps: List<String>)
   insert Product p { p.id = id, p.name = name, p.steps = steps }
 }
 
+# Two commands, each all or nothing by itself, and not the two.
+mutation add_two_products(first: Int, first_steps: List<String>, second: Int, second_steps: List<String>) {
+  insert Product p { p.id = first, p.name = "first", p.steps = first_steps }
+  with other = (insert Product q { q.id = second, q.name = "second", q.steps = second_steps })
+  update Product r where r.id == other set { r.tags += "both" }
+}
+
 # Feature 053: what a binding gives beside its collections, and the items of several owners.
 mutation copy_product(id: Int, name: String, tags: Set<String>, other: Int) {
   with given = (insert Product p { p.id = id, p.name = name, p.tags = tags } returning p.name)
@@ -130,7 +137,7 @@ mutation copy_product(id: Int, name: String, tags: Set<String>, other: Int) {
 }
 
 mutation restock_products(name: String, tags: Set<String>, step: String) {
-  atomic { update Product p where p.name == name set { p.tags = tags, p.steps += step } }
+  update Product p where p.name == name set { p.tags = tags, p.steps += step }
 }
 
 mutation add_customer(id: Long) {
@@ -157,11 +164,11 @@ query customers_on(street: String) {
 }
 
 mutation add_full_customer(id: Long, addresses: List<Address>, places: Map<String, Address>) {
-  atomic { insert Customer c { c.id = id, c.addresses = addresses, c.places = places } }
+  insert Customer c { c.id = id, c.addresses = addresses, c.places = places }
 }
 
 mutation set_addresses(id: Long, addresses: List<Address>) {
-  atomic { update Customer c where c.id == id set { c.addresses = addresses } }
+  update Customer c where c.id == id set { c.addresses = addresses }
 }
 
 mutation add_address(id: Long, address: Address) {

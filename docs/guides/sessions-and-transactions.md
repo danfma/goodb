@@ -197,6 +197,10 @@ sends no `BEGIN` and sets no savepoint outside of an `atomic` block, on either d
 one round trip: **what a command wrote before another failed may stay** when there is no transaction. A transaction of yours
 undoes it, as it does for any two calls.
 
+One command is always all or nothing, also when Goodb makes several statements of it, as of one that changes a
+[collection with a table of its own](goodbql-schema.md#collections-with-a-table-of-their-own): it joins your transaction or
+its block, or sends a `BEGIN` and a `COMMIT` of its own, one round trip more.
+
 A `StatementBatch` that you build yourself and run with `ExecuteBatchAsync` is sent once: after a failure, outside a
 transaction its statements may have written, so build a new one. Once a call took it, it takes no other statement.
 
@@ -218,12 +222,10 @@ nothing), a [converter](goodbql-schema.md) of yours that throws and a cancellati
   not failed.
 - `COMMIT` and `RELEASE` are a round trip after the answers. Without a transaction a block takes one round trip more than its
   statements; a `"checkpoint"` takes one more too.
-- What stands outside of the block is not undone by it, and follows the rules above. Inside your transaction, a statement
-  there that the database refuses forbids the commit, a `"checkpoint"` block that already ran included. **What C# refuses
-  between two commands outside of a block does not**: an `update` or a `delete` with `returning` in a `with` that matches
-  no row, an `insert` that a trigger turned into nothing, or a key of another owner in a binding. The
-  call throws, and a commit after it keeps what the commands before wrote. Do not commit after an exception, or write the
-  block.
+- What stands outside of the block is not undone by it, and follows the rules above. Inside your transaction, a failure
+  there forbids the commit, a `"checkpoint"` block that already ran included, whether the database refused a statement or
+  C# found it after one ran: an `update` or a `delete` with `returning` in a `with` that matches no row, an `insert` that a
+  trigger turned into nothing, or a key of another owner in a binding.
 - In a [transaction of your application](#in-a-transaction-that-is-already-open) Goodb cannot forbid the commit, so both
   modes set a savepoint: a failure undoes the block, and your transaction goes on.
 - A savepoint that cannot be rolled back keeps nothing: the commit stays forbidden, and a transaction of your application
@@ -246,10 +248,10 @@ await transaction.CommitAsync();
 - Without `CommitAsync`, disposing the transaction or the session rolls everything back.
 - If a call fails inside the transaction, `CommitAsync` throws. Dispose the transaction and run the whole unit of work again.
   The exception is a failure inside an [`atomic(mode: "checkpoint")`](#all-or-nothing-atomic) block, which is undone alone.
-- A few calls throw without a statement having failed, and leave the transaction as it was, able to commit: a negative `skip`
-  or `take`; a date and time of the wrong kind passed to a mutation of several commands, which is checked before its first
-  statement; and, outside an `atomic` block, a command sent by itself that does not give the row it has to, as an `insert`
-  that a trigger of the database turns into nothing. In a mutation of several commands, those before it have written.
+- A few calls throw before anything is sent, and leave the transaction as it was, able to commit: a negative `skip` or
+  `take`, and a date and time of the wrong kind passed to a mutation of several commands, which is checked before its first
+  statement. A mutation that throws after a statement of it ran forbids the commit, also when no statement failed: an
+  `insert` that a trigger of the database turns into nothing lacks the row it has to give.
 - A `returning` that finds no row is not a failure: it gives `null` ([Returning](queries-and-mutations.md#returning)).
 - After the transaction ends, the session goes back to one commit per unit, and can begin another transaction.
 - The units of a [group](queries-and-mutations.md#groups) take part like any other: `session.Todos.Create(…)` and
@@ -322,8 +324,9 @@ await transaction.CommitAsync(); // both, or neither
   from committing a part that was left without commit.
 - A query that [locks rows](queries-and-mutations.md) locks them in your transaction, until you end it.
 - `JoinOrBeginTransactionAsync`, and so every [`atomic`](#all-or-nothing-atomic) block, sets a **savepoint**. A block that fails
-  leaves nothing, and your transaction goes on, on PostgreSQL too. A statement outside of a block sets none. When you use it yourself, everything that runs on the connection
-  until its commit, your own statements included, is undone if you leave it without one.
+  leaves nothing, and your transaction goes on, on PostgreSQL too. A command outside of a block sets none, unless Goodb
+  makes several statements of it. When you use it yourself, everything that runs on the connection until its commit,
+  your own statements included, is undone if you leave it without one.
 - **End a unit after your readers.** PostgreSQL takes no rollback while one runs, and a commit of yours would then keep the
   work of the unit. So Goodb **closes your connection** when a unit is left, or committed, while a reader of yours runs:
   nothing of the transaction is saved, and your next statement or commit throws. The same happens when a savepoint of yours

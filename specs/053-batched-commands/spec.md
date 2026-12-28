@@ -38,8 +38,9 @@ sent still is.
 
 ## What does not change
 
-All-or-nothing, outside and inside a transaction, save for the two failures under [Limits](#limits); the result; which exception is thrown, with its constraint and table;
-the version check of `@concurrency`; cancellation; what a second call at once gets.
+The result; which exception is thrown, with its constraint and table; the version check of `@concurrency`; cancellation;
+what a second call at once gets. (Amended by [070](../070-atomic-blocks/spec.md): a mutation of several commands was all or
+nothing here, save for the two failures under [Limits](#limits), and now is so only in an `atomic` block.)
 
 ## The port
 
@@ -53,8 +54,8 @@ batches calls.
   first in the same batch.
 - **SQLite** runs them one after the other, in the transaction of before.
 
-`ISession.ExecuteBatchAsync` is what generated code calls. In a transaction, one of the application included (051), it
-joins or sets a savepoint as before. The log (050) still has one entry for each statement; in a batch, the time of each
+`ISession.ExecuteBatchAsync` is what generated code calls. It begins nothing and sets no savepoint: a block, or a command
+of several statements, does so around it (070). The log (050) still has one entry for each statement; in a batch, the time of each
 is that of the batch.
 
 ## Who holds what

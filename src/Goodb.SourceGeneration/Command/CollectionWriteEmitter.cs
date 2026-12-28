@@ -10,8 +10,8 @@ namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
 /// Writes a step of a mutation that changes collections with a table (048): its statement, which gives the rows of the
-/// owner, and then the statements over the tables, of all those rows, in one batch (053). It opens nothing: what makes
-/// both all or nothing is a block <c>atomic</c> (070).
+/// owner, and then the statements over the tables, of all those rows, in one batch (053). It opens nothing: who
+/// calls it holds a transaction around both.
 /// </summary>
 internal sealed class CollectionWriteEmitter(
     SourceWriter writer,

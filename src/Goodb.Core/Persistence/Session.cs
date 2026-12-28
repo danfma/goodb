@@ -80,6 +80,9 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
             return row;
         }
 
+        // The statement ran, so what the mutation wrote before it, or in it, is part of one that failed (070).
+        ForbidCommit();
+
         throw NoRow();
     }
 
@@ -131,6 +134,8 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
         RequireRows(batch);
     }
+
+    public void ForbidCommit() => _transaction?.ForbidCommit();
 
     public async ValueTask<ISessionTransaction> BeginTransactionAsync(
         CancellationToken cancellationToken = default

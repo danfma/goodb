@@ -137,6 +137,49 @@ public sealed class SharedPartMismatchConformanceTests
         );
     }
 
+    // C# finds it after the student was written.
+    [Test]
+    public async Task A_key_of_a_binding_refused_outside_of_a_block_forbids_the_commit()
+    {
+        await Expect(
+            async session =>
+            {
+                await using var transaction = await session.BeginTransactionAsync();
+
+                return
+                [
+                    await Outcome(async () =>
+                        await session.EnrollNewStudentWithoutABlock(8, 1, 2, 9)
+                    ),
+                    await Outcome(async () => await transaction.CommitAsync()),
+                ];
+            },
+            "tenancy.Enrollment.student.tenant_id",
+            "no commit"
+        );
+    }
+
+    [Test]
+    public async Task A_key_of_a_binding_refused_at_a_checkpoint_undoes_the_checkpoint_alone()
+    {
+        await Expect(
+            async session =>
+            {
+                await using var transaction = await session.BeginTransactionAsync();
+
+                return
+                [
+                    await Outcome(async () =>
+                        await session.EnrollNewStudentAtACheckpoint(8, 1, 2, 9)
+                    ),
+                    await Outcome(async () => await transaction.CommitAsync()),
+                ];
+            },
+            "tenancy.Enrollment.student.tenant_id",
+            "accepted"
+        );
+    }
+
     [Test]
     public async Task A_refused_write_of_a_joined_transaction_keeps_nothing_of_the_outer_one()
     {

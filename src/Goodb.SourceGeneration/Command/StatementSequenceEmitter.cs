@@ -9,15 +9,22 @@ namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
 /// Emits the method of a mutation of several statements, or with a block <c>atomic</c> (070): its statements, in the
-/// runs that <see cref="StatementRuns"/> cuts, and what each block opens and commits around its own.
+/// runs that <see cref="StatementRuns"/> cuts, and what each block, and each command that takes several statements by
+/// itself (048), opens and commits around its own.
 /// </summary>
 internal static class StatementSequenceEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
+    private const string JoinOrBegin = "JoinOrBeginTransactionAsync";
+
+    // In front of the suffix of a command, so that what it opens has not the name of what a block does.
+    private const string OfCommand = "_command";
+
     // 003 FR-021/FR-022: each command is a statement of its own, and the last one produces the unit result. The
     // statements of a run that need nothing from the database between them travel in one batch (053). Nothing is opened
-    // but for a block (070). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
+    // around several commands but for a block (070). `with`-bound names flow into later commands as locals (e.g. a
+    // parent id into a child FK).
     internal static string Emit(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
@@ -76,7 +83,7 @@ internal static class StatementSequenceEmitter
 
             if (block is not null && IsFirstOfItsBlock(runs, i))
             {
-                OpenBlock(w, block, cancellationToken);
+                Open(w, OpeningOf(block), SuffixOf(block), cancellationToken);
             }
 
             var batched = runs[i]
@@ -87,7 +94,7 @@ internal static class StatementSequenceEmitter
 
             if (block is not null && IsLastOfItsBlock(runs, i))
             {
-                CommitBlock(w, block, cancellationToken);
+                Commit(w, SuffixOf(block), cancellationToken);
             }
         }
 
@@ -104,7 +111,8 @@ internal static class StatementSequenceEmitter
         return w.ToString().TrimEnd('\n');
     }
 
-    // The statement of an owner, and those over the items of its collections (048).
+    // The statement of an owner, and those over the items of its collections (048). They are one command for who wrote it,
+    // so outside of a block they are all or nothing by themselves (070). A block of the caller holds them already.
     private static void EmitWithCollections(
         SourceWriter w,
         string cancellationToken,
@@ -115,6 +123,13 @@ internal static class StatementSequenceEmitter
     )
     {
         var (binding, planned) = step.Run;
+        var isByItself = planned.Command.Block is null;
+        var suffix = OfCommand + step.Suffix;
+
+        if (isByItself)
+        {
+            Open(w, JoinOrBegin, suffix, cancellationToken);
+        }
 
         new CollectionWriteEmitter(
             w,
@@ -129,6 +144,11 @@ internal static class StatementSequenceEmitter
             step.Target,
             mayReturnNoRow: binding is null && planned.Command.MayReturnNoRow
         );
+
+        if (isByItself)
+        {
+            Commit(w, suffix, cancellationToken);
+        }
     }
 
     private static bool IsFirstOfItsBlock(IReadOnlyList<IReadOnlyList<RunStep>> runs, int index) =>
@@ -138,9 +158,9 @@ internal static class StatementSequenceEmitter
         index == runs.Count - 1
         || StatementRuns.BlockOf(runs[index + 1]) != StatementRuns.BlockOf(runs[index]);
 
-    private static void CommitBlock(SourceWriter w, AtomicBlock block, string cancellationToken) =>
+    private static void Commit(SourceWriter w, string suffix, string cancellationToken) =>
         w.Line(
-            $"await {TransactionOf(block)}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
+            $"await {MethodScope.Transaction + suffix}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
         );
 
     private static void EmitRun(
@@ -186,28 +206,28 @@ internal static class StatementSequenceEmitter
         }
     }
 
-    // What a block opens: disposing it without a commit, as on a failure, undoes the block.
-    private static void OpenBlock(SourceWriter w, AtomicBlock block, string cancellationToken)
+    // Disposing what is opened without a commit, as on a failure, undoes what ran in it.
+    private static void Open(
+        SourceWriter w,
+        string opening,
+        string suffix,
+        string cancellationToken
+    )
     {
-        var open =
-            block.Mode == AtomicMode.Checkpoint
-                ? "BeginCheckpointAsync"
-                : "JoinOrBeginTransactionAsync";
-
-        var transaction = TransactionOf(block);
+        var transaction = MethodScope.Transaction + suffix;
 
         w.Line(
-            $"var {transaction} = await {UnitWriter.SessionName}.{open}({cancellationToken}).ConfigureAwait(false);"
+            $"var {transaction} = await {UnitWriter.SessionName}.{opening}({cancellationToken}).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
         w.Line(
-            $"await using var {MethodScope.Disposal + SuffixOf(block)} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({transaction}, false);"
+            $"await using var {MethodScope.Disposal + suffix} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({transaction}, false);"
         );
     }
 
-    private static string TransactionOf(AtomicBlock block) =>
-        MethodScope.Transaction + SuffixOf(block);
+    private static string OpeningOf(AtomicBlock block) =>
+        block.Mode == AtomicMode.Checkpoint ? "BeginCheckpointAsync" : JoinOrBegin;
 
     private static string SuffixOf(AtomicBlock block) =>
         block.Ordinal == 0
@@ -362,7 +382,10 @@ internal static class StatementSequenceEmitter
     }
 
     private static void EmitChecksOfBindings(SourceWriter w, PlannedCommand step) =>
-        SharedPartCheckWriter.Write(w, [.. step.Checks.Where(x => x.WaitsForABinding)]);
+        SharedPartCheckWriter.WriteAfterAStatement(
+            w,
+            [.. step.Checks.Where(x => x.WaitsForABinding)]
+        );
 
     // A statement of a mutation with what it gives, and the names of its locals.
     private sealed record StepToWrite(RunStep Run, StepResult Result, string Suffix, bool IsLast)

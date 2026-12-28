@@ -14,6 +14,27 @@ entity Tally {
   total: Int;
 }
 
+# A volume is on a shelf of its own owner.
+@primary(owner, id)
+entity Shelf {
+  owner: Label;
+  id: Int;
+}
+
+entity Volume {
+  id: Int @primary;
+  owner: Label;
+  shelf: Shelf(owner: owner);
+}
+
+# The owner of the shelf that was made is compared with the other one in C#, after the shelf was written.
+mutation shelve(shelf: Int, holder: Label, volume: Int, owner: Label) {
+  with made = (insert Shelf s { s.owner = holder s.id = shelf })
+  insert Volume v { v.id = volume v.owner = owner v.shelf = made }
+}
+
+query shelves() { from s in Shelf order by s.id select { s.id } }
+
 # A statement before the block, three in it and one after it. Those in the block read their label back.
 mutation place(before: Label, first: Label, middle: Label, last: Label, after: Label) {
   insert Entry b { b.label = before }

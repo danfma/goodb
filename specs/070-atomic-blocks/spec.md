@@ -44,12 +44,21 @@ mutation place_order(id: Uuid, item: Uuid, note: String) {
 
 ## What runs
 
-Outside of a block nothing is opened: no `begin` and no savepoint, on both databases, however many round trips a `with`
-takes. What a statement wrote before another failed may stay when there is no transaction. A transaction of the caller
-undoes it, as it does for any two calls.
+Outside of a block nothing is opened around several commands: no `begin` and no savepoint, on both databases, however many
+round trips a `with` takes. What a statement wrote before another failed may stay when there is no transaction. A
+transaction of the caller undoes it, as it does for any two calls.
 
-The same holds for one command that takes several statements, as one that changes a collection with a table of its own
-(048): the row of the owner and its items are all or nothing in a block or in a transaction, and not otherwise.
+**One command is all or nothing by itself**, however many statements Goodb makes of it. One `insert` or `update` that
+changes a collection with a table of its own (048) takes several, which is of Goodb and not of who wrote it. It joins the
+transaction of the session or of its block, where nothing more is sent, or else has one of its own: `BEGIN` with its first
+statement and `COMMIT` after the last. In a transaction of the application it is a savepoint. Among several commands
+outside of a block, each such command has its own. A command of one statement opens nothing.
+
+**In a transaction of the session, a mutation that throws for what C# finds after a statement of it ran forbids the
+commit**, in a block or not, and however its statements were grouped: a command that lacks the row it has to give, a
+binding without its row, a key of another owner, a converter that throws while that key is compared. What throws before
+anything was sent, as a negative `skip`, leaves the transaction able to commit; so does an `update … returning` that gives `null`, which is
+no failure, and a query without `from` that refuses the rows of a function (056). A `"checkpoint"` undoes itself alone.
 
 | Mode | No transaction | Transaction of the session | Transaction of the application (051) |
 |---|---|---|---|
@@ -71,6 +80,7 @@ The same holds for one command that takes several statements, as one that change
 
 - `ISession.RequireTransactionForCheckpoint()` refuses a session without one. `ISession.BeginCheckpointAsync()` sets a savepoint in
   the active transaction, as an `ISessionTransaction` whose commit releases it and whose disposal rolls back to it.
+- `ISession.ForbidCommit()` is what a generated unit calls before it throws for what it found after a statement ran.
 - `IDbSession.SetCheckpointAsync()` gives an `IDbCheckpoint`: a savepoint inside what was begun.
 - `ISession.ExecuteBatchAsync` begins nothing. Outside a transaction each statement commits on its own, save for a
   provider whose batch is one transaction by itself (PostgreSQL), of which nothing is promised.

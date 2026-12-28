@@ -36,9 +36,10 @@ await using var session = GoodbPostgres.CreateSession(connection, transaction);
 - **FR-005** With a transaction, `BeginTransactionAsync` throws `InvalidOperationException` saying so. Joining was not
   chosen: `JoinedTransaction` forbids the outer commit when it is left without one, and Goodb cannot forbid the commit of a
   transaction of the driver. A part that the code believes rolled back would be committed by the caller.
-- **FR-006** With a transaction, `JoinOrBeginTransactionAsync` (which a mutation with a `with` block uses) sets a savepoint,
+- **FR-006** With a transaction, `JoinOrBeginTransactionAsync` (which an `atomic` block uses, and a command of several
+  statements, [070](../070-atomic-blocks/spec.md); it was every mutation with a `with` block) sets a savepoint,
   `goodb_unit_1`, `goodb_unit_2`, … for the units of a connection. Its commit releases it, and leaving without commit rolls
-  back to it. A `with` block that fails therefore leaves nothing, and the caller's transaction goes on, on PostgreSQL too.
+  back to it. An `atomic` block that fails therefore leaves nothing, and the caller's transaction goes on, on PostgreSQL too.
   Everything that runs on the connection between the two, statements of the driver included, is inside the savepoint. A
   join inside it behaves as `JoinedTransaction`. Disposing the session rolls back a savepoint that is still set, and ends
   the statement of an enumeration of its own that is paused. On PostgreSQL, a savepoint that ends while such an

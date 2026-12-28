@@ -273,7 +273,8 @@ is not how "no row was found" looks: that stays a count of 0 or a null result.
   [cannot be committed](sessions-and-transactions.md#after-an-error). PostgreSQL logs the failure as an invalid boolean
   (`22P02`), with a text that names the member.
 - After a `with` binding has run, a mismatch undoes the block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic)
-  that holds the two commands. Without a block, what the binding wrote stays, or stays in your transaction.
+  that holds the two commands. Without a block, what the binding wrote stays; in a transaction of the session, the
+  transaction can no longer be committed.
 
 ## Predicates
 
@@ -1127,11 +1128,10 @@ query living_at(zip: String) {
 }
 ```
 
-- A command that changes such a table runs **several statements**: one over the owner, then those over the items. As with
-  several commands, they are all or nothing only in a block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) or
-  in a transaction of yours. **Write the block**: without it, an owner may be saved without its items, and the lock of the
-  owner, which lets two appends to one `List` both stay, ends before the items are written. On PostgreSQL the statements
-  over the items of all the owners are one round trip.
+- A command that changes such a table runs several statements in **one transaction**: its own, or that of the session or of
+  the block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) that holds it. The first locks the rows of the
+  owner, so that two appends to one `List` both stay. On PostgreSQL the statements over the items of all the owners are one
+  round trip.
 - `=` deletes the items that are not in the new collection and inserts or updates the rest.
 - Two keys of a `Map` that are stored as one (a date and time or a time of day, to the microsecond) throw before anything is
   written.
@@ -1297,8 +1297,8 @@ A list of one row costs more than a plain insert, about twice on either database
 A mutation runs its commands in the order they are written, and gives what the last one gives. A command before the last
 that no `with` binds runs, and what it returns is dropped.
 
-**Commands are not all or nothing by themselves.** Outside a transaction, what one of them wrote may stay when a later one
-fails. `atomic { … }` says which commands are all or nothing:
+**Several commands are not all or nothing by themselves.** Outside a transaction, what one of them wrote may stay when a
+later one fails. `atomic { … }` says which commands are all or nothing:
 
 ```goql
 mutation place_order(id: Uuid, item: Uuid, note: String) {
@@ -1369,7 +1369,7 @@ so `a.id` is not a value: write `returning x.id` in the binding.
 
 A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
 the method throws `InvalidOperationException`, and the block around it is undone. Without a block, what the commands before
-it wrote stays, or stays in your transaction, which can still be committed. The last statement of the
+it wrote stays; in a transaction of the session, the transaction can no longer be committed. The last statement of the
 mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
 
 ## Groups

@@ -43,6 +43,8 @@ create entity Parcel { id: Int @primary; aisle: Int; bin: Bin(aisle: aisle); pic
 create module atomics;
 create entity Entry { id: Int @primary @generated; label: String @unique; }
 create entity Tally { id: Uuid @primary; total: Int; }
+create @primary(owner, id) entity Shelf { owner: String; id: Int; }
+create entity Volume { id: Int @primary; owner: String; shelf: Shelf(owner: owner); }
 
 create module attachments;
 create entity Folder { id: Int @primary; seal: Bytes?; }

@@ -7,7 +7,7 @@ namespace Goodb.Providers.ConformanceTests;
 public readonly record struct Label(string Text);
 
 /// <summary>
-/// Fails to read a label that starts with <c>unreadable</c>, and does what a test asked for when it reads one that the
+/// Fails to read a label that starts with <c>unreadable</c> and to write one that starts with <c>unwritable</c>, and does what a test asked for when it reads one that the
 /// test named.
 /// </summary>
 public sealed class LabelConverter : IDatabaseConverter<Label, string>
@@ -29,5 +29,8 @@ public sealed class LabelConverter : IDatabaseConverter<Label, string>
         return new Label(value);
     }
 
-    public static string ToDatabase(Label value) => value.Text;
+    public static string ToDatabase(Label value) =>
+        value.Text.StartsWith("unwritable", StringComparison.Ordinal)
+            ? throw new FormatException("The label cannot be written.")
+            : value.Text;
 }

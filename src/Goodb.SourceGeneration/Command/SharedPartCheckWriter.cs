@@ -12,6 +12,7 @@ internal static class SharedPartCheckWriter
         "global::Goodb.Abstractions.Sessions.SharedPartMismatchException";
     private const string Instant = "global::Goodb.Abstractions.Mapping.UtcInstant";
 
+    /// <summary>The comparisons that are made before anything is sent.</summary>
     public static void Write(SourceWriter writer, IReadOnlyList<SharedPartCheck> checks)
     {
         foreach (var check in checks)
@@ -28,6 +29,29 @@ internal static class SharedPartCheckWriter
         }
     }
 
+    /// <summary>
+    /// The comparisons of what a statement gave. What it wrote is part of a mutation that throws, for a mismatch or for a
+    /// converter that fails (045), so the transaction of the session is not to be committed (070).
+    /// </summary>
+    public static void WriteAfterAStatement(
+        SourceWriter writer,
+        IReadOnlyList<SharedPartCheck> checks
+    )
+    {
+        if (checks.Count == 0)
+        {
+            return;
+        }
+
+        writer.Open("try");
+        Write(writer, checks);
+        writer.Close();
+        writer.Open("catch");
+        writer.Line($"{UnitWriter.SessionName}.ForbidCommit();");
+        writer.Line("throw;");
+        writer.Close();
+    }
+
     // The part of a key that is missing (052) is not compared.
     private static string Compared(SourceWriter writer, SharedPartCheck check)
     {
@@ -38,7 +62,7 @@ internal static class SharedPartCheckWriter
             return Differs(check, claimed);
         }
 
-        // What a pattern declares stays in the scope of the method, which checks before and between its statements.
+        // What a pattern declares may stay in the scope of the method, which checks before and between its statements.
         var present = writer.Local("__claimed");
 
         return $"{claimed} is {{ }} {present} && {Differs(check, present)}";

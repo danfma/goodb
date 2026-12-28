@@ -567,3 +567,16 @@ mutation take_locker(id: Int, holder: Int, locker: Locker) {
   where k.holder.id == holder && k.id == id
   set { k.locker = locker }
 }
+
+# Feature 070: what C# finds after a statement ran, outside of a block.
+mutation enroll_new_student_without_a_block(id: Int, tenant: Int, other: Int, student: Int) {
+  with created = (insert Student s { s.tenant_id = other, s.id = student, s.name = "new" })
+  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+}
+
+mutation enroll_new_student_at_a_checkpoint(id: Int, tenant: Int, other: Int, student: Int) {
+  atomic(mode: "checkpoint") {
+    with created = (insert Student s { s.tenant_id = other, s.id = student, s.name = "new" })
+    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+  }
+}

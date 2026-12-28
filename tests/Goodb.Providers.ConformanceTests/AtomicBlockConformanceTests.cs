@@ -255,6 +255,33 @@ public sealed class AtomicBlockConformanceTests
         await Assert.That(await KeptAsync(harness)).IsEqualTo(expected);
     }
 
+    // The converter is asked for the first time by the comparison, once the shelf is written.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_converter_that_fails_between_two_commands_forbids_the_commit(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var transaction = await session.BeginTransactionAsync())
+        {
+            await Assert
+                .That(async () =>
+                    await session.Shelve(1, new Label("ada"), 1, new Label("unwritable"))
+                )
+                .Throws<FormatException>();
+
+            await Assert
+                .That(async () => await transaction.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(await session.Shelves().ToListAsync()).IsEmpty();
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
@@ -560,9 +587,9 @@ public sealed class AtomicBlockConformanceTests
             (Caller.Session, true) when mode == Checkpoint => ("done", [.. written, "more"]),
             (Caller.Session, true) => ("refused", Array.Empty<string>()),
             (Caller.Application, true) => ("done", [.. written, "more"]),
-            // A statement outside of a block: PostgreSQL lets nothing more be done after one that the database
-            // refused, and Goodb forbids the commit of a transaction of its own.
-            (Caller.Session, false) when kind == "duplicate" => ("refused", []),
+            // A statement outside of a block: Goodb forbids the commit of a transaction of the session, whoever found the
+            // failure, and PostgreSQL lets nothing more be done after one that the database refused.
+            (Caller.Session, false) => ("refused", []),
             (Caller.Application, false) when kind == "duplicate" && provider == "postgres" => (
                 "refused",
                 []
