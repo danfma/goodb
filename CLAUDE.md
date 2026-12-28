@@ -28,6 +28,8 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 083 – `matched by … else`** (`specs/083-matched-by/spec.md`): replaces `on conflict` (`ORM105`; `tooling/convert-annotations` rewrites it) with `insert … [matched by … [where …]] { … } else keep | discard | update [same [except …]] [if …] [{ … }] [else keep | discard]` and `update … matched by … { … } else insert [same [except …]] [{ … }]` (both one `INSERT … ON CONFLICT` statement). `SameAssignmentExpander` copies model assignments preserving diagnostic positions; `PostgreSqlRenderer` counts duplicate keys in conditional lists (`ORM590`–`594`). Contextual keywords (`matched`, `same`, `except`, `keep`, `discard`) stay free as names.
+
 **Feature 080 – Insert Results** (`specs/080-insert-results/spec.md`): `returning … order by row` guarantees list order on PostgreSQL (materialized CTE join or `@generated` key order, no `nextval`; unmatched row aborts server-side and throws `InvalidOperationException`) and SQLite (per-item in a transaction/savepoint with duplicate-target pre-check; `ORM578`–`580`, `ORM582`).
 
 **Feature 055 – Records** (`specs/055-records/spec.md`): `record Name [extending Trait] { … }` is a type with members and no

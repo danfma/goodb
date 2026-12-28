@@ -95,7 +95,7 @@ entity Operation {
 ```
 
 An `insert` writes `id` and `name`; the tenant is that of the session, and one that the unit writes wins. What the
-mutation returns, and a `with` binding of it, hold the whole key. `on conflict (o.tenant_id, o.id)` finds the row of the
+mutation returns, and a `with` binding of it, hold the whole key. `matched by o.tenant_id, o.id` finds the row of the
 tenant, and a reference that shares the part (`operation: Operation(tenant_id: tenant_id)`) compares its key with the
 session. `GetAsync` takes the whole key from the caller: `new OperationKey(tenant, id)`. A key of one member takes no
 session value (`ORM156`), since every row of a session would have it.
@@ -323,8 +323,8 @@ mutation forget_message(id: Uuid) {
 | --- | --- |
 | a query, `GetAsync` | `select` |
 | `for update`, `for share` and the other locks, on the tables that are locked | `select`, `update` |
-| `insert`, also with `on conflict … ignore` | `insert`, `select` (the row is returned) |
-| `insert … on conflict … update` | `insert`, `select`, `update`, also when no row conflicts |
+| `insert`, also with `else discard` or `else keep` | `insert`, `select` (the row is returned) |
+| `insert … else update` and `update … matched by … else insert` | `insert`, `select`, `update`, also when no row conflicts |
 | `update` | `update`, `select` (its `where` reads) |
 | `delete` | `delete`, `select` |
 | a table that a unit reads and does not write | `select` |

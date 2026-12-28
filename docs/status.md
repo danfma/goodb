@@ -38,7 +38,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
 | Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/queries-and-mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
-| Upsert (`on conflict … update \| ignore`, and `on conflict ignore` without a target) | **Implemented** | |
+| Upsert (`insert … matched by … else update \| keep \| discard`, `same`/`except`, `if`, and `update … matched by … else insert`) | **Implemented** | |
 | Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
 | Queries without `from` (several results or a single value in one round trip) | **Implemented** | Returns `ValueTask<T>` (`ValueTask<{Unit}Result>` or the value) from one SQL statement and one snapshot, with `let`, `into`, optional filters, `group`, `session::` and policies. See [several results without `from`](guides/queries-and-mutations.md#several-results-without-from). |

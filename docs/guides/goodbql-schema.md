@@ -102,7 +102,7 @@ external entity Operator {
   nothing extends an external entity (`ORM431`).
 - It takes no `@postgres::policy`, its own or inherited (`ORM433`): row level security of the table is its owner's.
 - It takes no `@index` and no `@postgres::index`, its own or inherited (`ORM551`): Goodb makes nothing in its table. It
-  takes a partial `@unique(…, where: …)`, which says that the table has that unique index: `on conflict` may name it, and
+  takes a partial `@unique(…, where: …)`, which says that the table has that unique index: `matched by` may name it, and
   `apply` does not look for it.
 - One project may not declare an entity of one name both ways (`ORM432`).
 - See [migrations](migrations.md#external-entities) for what `apply` looks for in the database.
@@ -689,7 +689,7 @@ public sealed class UserIdConverter : IDatabaseConverter<Domain.UserId, long>
   `returning u.id` gives the `Domain.UserId` alone.
 - A `with` binding holds the generated key, which a later `insert` takes:
   `with user = (insert User u { u.name = name }) insert Badge b { b.owner = user }`.
-- `on conflict` and `returning` work as with a key of the language.
+- `matched by … else` and `returning` work as with a key of the language.
 - `session.GetAsync<User>(id)` takes a `Domain.UserId`. The number itself throws `InvalidCastException`.
 - `overwrite` writes a key that exists already. On PostgreSQL it does not move the sequence:
   [see what to do after an import](queries-and-mutations.md#writing-over-a-filled-value).
@@ -973,7 +973,7 @@ entity Ticket {
 no foreign key, `Map` key or `GetAsync` relies on it. It takes no `desc`, its derived name ends in `_key`, and `@primary`
 takes no `where:`.
 
-An [upsert](queries-and-mutations.md#upsert) may name its members after `on conflict`; the build writes the condition of
+An [upsert](queries-and-mutations.md#upsert-matched-by--else) may name its members after `matched by`; the build writes the condition of
 the index.
 
 ### What Only PostgreSQL Has
@@ -1182,7 +1182,7 @@ In another module, `entity Menu extending platform.Identified { name: String; }`
   that was written; a `with` binding holds it. Assign the member to write your own value: no `overwrite` is needed, as
   the member is not `@generated`.
 - The column has the call as its `DEFAULT`, so a row that another program inserts gets a value too.
-- An `on conflict` over a key that is such a member, which the insert does not assign, can meet no row (`ORM526`). Over
+- A `matched by` over a key that is such a member, which the insert does not assign, can meet no row (`ORM526`). Over
   a `@unique` member it is accepted: a function such as the user of the session gives the same value to several rows.
 - A [shared part](#references-that-share-members-of-the-owner) of a key that a function fills is compared by calling the
   function again, so a function that gives another value each time cannot fill one: assign it.
@@ -1400,7 +1400,7 @@ entity Sheet {
 ```
 
 - `enrollment.id` is the column that the reference holds for the part `id`, and no other. It is written the same in
-  `@unique`, `@primary`, the target of `on conflict` (`on conflict (s.tenant_id, s.enrollment.id, s.sheet_date)`) and
+  `@unique`, `@primary`, `matched by` (`matched by s.tenant_id, s.enrollment.id, s.sheet_date`) and
   `.goml`. One step only: `a.b.c` and a part that the reference does not have are refused. A part that is a composite
   reference itself has the columns of its own: one that it shares is named by the member that holds it
   (`@unique(grade.tenant_id, grade.enrollment)`).

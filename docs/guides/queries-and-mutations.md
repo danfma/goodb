@@ -195,7 +195,7 @@ query by_slot(slot: Slot) {
 | `is null`, `is not null` | as for any optional member |
 | `r.slot.row` | read from the row itself, without a join |
 | `r.slot.label` | one join, on every column |
-| shapes, `join`, `let`, `order by` (in the order of the key), `on conflict`, collections | every column |
+| shapes, `join`, `let`, `order by` (in the order of the key), `matched by`, collections | every column |
 
 **A parameter** whose type is an entity with a composite key holds a key of it: `slot: Slot` is a `SlotKey` in C#, and
 `optional Slot` is one that may be missing. An entity with a key of one member is no type of a parameter (`ORM553`, which
@@ -264,8 +264,8 @@ list, or when the database found the mismatch, `Position` is `null`.
   - assigning it (`e.tenant_id = tenant`);
   - in the `where` of an `update`, comparing it with `==`, alone or joined by `&&`
     (`where e.tenant_id == tenant && e.id == id`, or by the key of a reference, `e.holder.id == holder`);
-  - for the `update` of a conflict, writing it in the insert where the conflict key holds it
-    (`on conflict (e.tenant_id, e.id)`).
+  - for `else update`, writing it in the insert where `matched by` holds it
+    (`matched by e.tenant_id, e.id`).
 - As in an `insert`, the comparison comes first, whatever rows are there. An `update` that would reach no row throws
   instead of answering 0 or null. An upsert whose `update` of the conflict is given a key of another owner throws too when
   there is no conflict, although its insert alone would have been accepted: nothing is inserted.
@@ -875,7 +875,7 @@ mutation touch_lease(id: Uuid, note: String?) {
 ```
 
 `a.x ??= b` is `a.x = a.x ?? b`, with the same rules, types and SQL; `b` is all that follows, a `? :` included. It goes
-in `set`, in the `update` of `on conflict` and in the data statements of migrations, and not in an `insert` or an
+in `set`, in `else update` (and `update … matched by`) and in the data statements of migrations, and not in an `insert` or an
 `overwrite`. The member on the left may be missing, or is a `String`. A reference, an item of a `Map` and a collection
 take none, and `??= null` is refused.
 
@@ -917,7 +917,7 @@ Both branches `null` is refused. In a condition, a comparison, a selection or un
 `ORM001`, and a required member refuses such a value as it refuses `null` (`ORM065`). A reference to a composite key takes a
 whole key, which a `? :` is not.
 
-`null` is written in `insert`, `set`, `overwrite`, the `update` of `on conflict` and a data statement of a migration. It goes,
+`null` is written in `insert`, `set`, `overwrite`, `else update` and a data statement of a migration. It goes,
 as a `Type?` parameter does, to an optional member or an optional reference, all columns of its own for a composite one; a
 member that a reference shares is not written. Assigning either to a required member is a build error (`ORM065`); a collection
 of values is always required, and holds nothing as an empty collection. A `@default` member is written as missing, not as the
@@ -1021,7 +1021,7 @@ On an `update` or a `delete`, the row may not be there:
 - When several rows match, all of them change, and the method returns the first one the database sends, which is not a
   chosen one.
 
-An `insert`, without `on conflict` or with `on conflict … update`, always gives a row, so its result is not nullable.
+An `insert`, without `else`, with `else keep`, or with an unconditional `else update`, always gives a row, so its result is not nullable.
 
 ## Functions Of The Database
 
@@ -1166,73 +1166,128 @@ query living_at(zip: String) {
 - When the owner has `@concurrency`, the command adds 1 to its version, whether or not an item changed.
 - The result of an `update` is the number of rows of the owner that it matched.
 - The key of an owner that has items cannot change: the foreign key of the items refuses it, as that of a reference does.
-- An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `on conflict`
+- An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `else update`
   with such an assignment fail the build.
 - `Any`, `All`, `Count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. In the lambda, `a` is the value, or the
   item of a `record` with its members.
 
-## Upsert
+## Upsert (`matched by … else`)
 
-An `insert` can say what to do when a row with one of its keys already exists:
+A write by a key comes from one of two sides: an `insert` that may meet a row, or an `update` that may meet none. The
+command says what is tried, `matched by` how a row is recognised, and `else` what happens otherwise:
 
 ```goodbql
-mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
-  insert Product p matched by p.id {
+# An insert that may meet a row: count the visit and keep the first one.
+mutation visit_page(id: Int, path: String, at: DateTime) {
+  insert Page p matched by p.path {
     p.id = id
-    p.name = name
-    p.unit_price = unit_price
-    p.units_in_stock = quantity
+    p.path = path
+    p.first_visit = at
+    p.last_visit = at
+    p.visits = 1
+  } else update same except p.first_visit {
+    p.visits += 1
   }
-  else update {
-    p.unit_price = unit_price
-    p.units_in_stock += quantity
+  returning p
+}
+
+# Only what is newer; otherwise the stored row comes back untouched.
+mutation record_reading(id: Int, seen_at: DateTime, value: Decimal) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.value = value
+  } else update same if r.seen_at <= seen_at
+    else keep
+  returning r
+}
+
+# An update that may meet none.
+mutation touch_page(id: Int, path: String, at: DateTime) {
+  update Page p matched by p.path == path {
+    p.last_visit = at
+    p.visits += 1
+  } else insert same {
+    p.id = id
+    p.first_visit = at
+    p.visits = 1
   }
   returning p
 }
 ```
 
-It is one statement (`INSERT … ON CONFLICT`), so two sessions that run it for the same key do not lose each other's changes.
-On an entity with one key, neither gets an error. Nothing is read before the write.
+Both sides compile to **one statement** (`INSERT … ON CONFLICT … DO UPDATE` / `DO NOTHING`), atomic, in one round trip —
+never an `update` followed by an `insert` — so two sessions over the same key do not lose each other's changes or race
+between statements. Nothing is read before the write.
 
-With a second `unique` constraint, two sessions that insert the **same new row** together can fail on PostgreSQL with a unique
-violation (`23505`) on the other key, because `ON CONFLICT` watches only the key it names. This happens with `update` and with
-`ignore`. Run the call again: the row is there by then, and the call succeeds. Inside a transaction of yours, dispose it and run
-the whole unit of work again. Goodb does not retry by itself. `on conflict ignore`, without a target, watches every key.
+With a second `unique` constraint, two sessions that insert the **same new row** together can fail on PostgreSQL with a
+unique violation (`23505`) on the other key, because `ON CONFLICT` watches only the key `matched by` names. Run the call
+again: the row is there by then, and the call succeeds. Inside a transaction of yours, dispose it and run the whole unit
+of work again. Goodb does not retry by itself. `insert … { … } else discard`, without `matched by`, watches every key.
 
-- The members after `on conflict`, its target, are the primary key, one `unique` constraint of the entity or the members of a
+### What may meet a row (`insert … matched by … else`)
+
+- **Key (`matched by`)**: names the primary key, one `@unique` constraint, or the members of a
   [partial unique index](goodbql-schema.md#partial-unique-indexes), in any order; a reference stands for its foreign key
-  (`ORM090`). The columns that the members give are what has to be a key: where `venue` holds `buffet`,
-  `(s.venue, s.name)` is `@unique(buffet, venue, name)`.
-- `where` after the target names one of two partial unique indexes over the same members (`ORM512`). It is the condition of
-  the index (`ORM511`), and a target that is a key takes none (`ORM514`). With one index, leave it out: the build writes it.
-  `where` never picks an index whose condition is SQL, which is the target only when it is the one key over its members. An index over the one `Int`
-  or `Long` key with other members is no target (`ORM093`), as SQLite cannot find it; a project for
-  [PostgreSQL alone](goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) takes it.
-- The insert half fills what a plain `insert` fills, and takes `overwrite`. The `update` half adds 1 to the version of
-  the row that exists, takes no `overwrite` and no assignment of a `@generated` or `@concurrency` member, and keeps the
-  value of a `@default` member that it does not assign. `ignore` changes nothing.
-- A conflict on a `@generated` key that the insert does not `overwrite` can never meet a row, and is `ORM160`. On another
-  unique key it works as usual, and `returning` gives the key of the row that exists. On PostgreSQL, a row that conflicts
-  still uses a number of the sequence.
-- With `update`, the row cannot be called `excluded` (`ORM093`); the database uses that name.
-- In `update`, `=` takes what it takes in `set`, `+=` and `-=` change the stored value and `??=` fills a missing one. A member on the right side is the stored
-  one. The block cannot assign a column of the key (`ORM091`) and cannot be empty.
-- `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
-- `on conflict ignore`, without a target, does the same when **any** unique key conflicts: the primary key, a `unique`
-  constraint or a partial unique index. On PostgreSQL it also covers a non-deferrable exclusion constraint (such as
-  `EXCLUDE USING gist`, added in `postgres::sql`), returning `null` and leaving the transaction usable; a deferrable
-  exclusion constraint still fails. A violation of anything else (`NOT NULL`, a check, a foreign key) still fails.
-- `update` needs a target (`ORM513`): the database may find a row for more than one key.
-- A conflict on a unique key that the target does not name is an error of the database.
+  (`ORM090`). `matched by` is written also for the primary key. Only `else discard` goes without it, and then means any
+  unique key; `else keep` or `else update` without `matched by`, and `matched by` without `else`, are `ORM590`.
+- **`where` after `matched by`**: picks between two partial unique indexes over the same members (`ORM512`). It matches
+  the condition of the index (`ORM511`), and a non-partial key takes none (`ORM514`). With one partial index, leave it
+  out: the build writes it. An index over the one `Int` or `Long` key with other members is no target (`ORM093`) on
+  SQLite; a project for [PostgreSQL alone](goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) takes it.
+- **`else discard`**: leaves the existing row untouched and returns `null` (or omits the row in a list). Without
+  `matched by`, it watches any unique key (and on PostgreSQL, any non-deferrable exclusion constraint such as
+  `EXCLUDE USING gist` added in `postgres::sql`, though not a deferrable one). Violations of `NOT NULL`, checks, or
+  foreign keys still fail.
+- **`else keep`**: leaves the existing row untouched and returns it (the second statement of the batch, in the same round
+  trip). Requires `returning` or a `with` binding (`ORM581`). Does not increment `@concurrency`. Over a list, optional
+  target members and partial unique indexes are refused (`ORM582`).
+- **`else update`**: every block is whole. Write `same` to copy the `insert` assignments (excluding primary key members,
+  `matched by` members, and `overwrite` assignments); an assignment in `{ … }` wins over the copied one, and
+  `except alias.member, …` leaves a copied member out (`ORM591` for a member not copied or assigned in the block). Neither
+  `same` nor `{ … }`, or a `same` that leaves nothing, is `ORM059`.
+- **In `else update` and `if`**: the alias is the **stored** row; parameters and the list item are what comes. `=` takes
+  what it takes in `set`, `+=` and `-=` change the stored value, and `??=` fills a missing one. Assigning a `matched by`
+  member is `ORM091`; assigning a primary key member is `ORM592`. Defaults do not touch the row; a counted `@concurrency`
+  member gets 1 more; `overwrite` and `@generated` are refused; the alias cannot be `excluded` (`ORM093`).
+- **Condition (`if`)**: takes members of the row, parameters, list item members, `session::x`, and literals — no other
+  entity, no subquery, no aggregate (`ORM093`), and it must read the stored row (`ORM594`). When `if` does not hold, the
+  row stays completely untouched: no value changes, no `@concurrency` bump, no `UPDATE` trigger fires. **A comparison with
+  a missing (`NULL`) value does not hold**; write `r.seen_at is null || r.seen_at <= seen_at` if a missing stored value
+  should be replaced. What the method returns when refused is chosen by the trailing `else keep` or `else discard`
+  (default: `else discard`).
+- **Generated keys**: `matched by` on a `@generated` primary key without `overwrite` can never meet a row (`ORM160`). On
+  another unique key it works as usual and `returning` gives the stored key (on PostgreSQL a conflicting row still
+  consumes a sequence value).
+- **Rights and locking (PostgreSQL)**: both `insert … else update` and `update … else insert` execute
+  `INSERT … ON CONFLICT DO UPDATE`, so the database role needs **both `INSERT` and `UPDATE` rights** (and `for: "insert"`
+  and `for: "update"` policies both apply), even when the row already exists. When `if` does not hold, PostgreSQL still
+  locks the conflicting row for the duration of the transaction.
 
-| Clause | The method returns |
-| --- | --- |
-| `update` | What a plain `insert` returns, read from the row as stored |
-| `ignore` | The same, nullable |
+### What may meet none (`update … matched by … else insert`)
 
-In a `with` binding, `update` works like `insert`, and `ignore`, with a target or without one, is a build error (`ORM092`).
-The previous row (`old`) and a condition on the update are not supported (`ORM093`). Over a list, see
-[an insert from a list](#an-insert-from-a-list). See [the specification](../../specs/023-upsert/spec.md).
+- `matched by` gives the key values with `==` alone (`p.path == path, …`, plus optional `where` for a partial index); the
+  new row gets its key from there. `update … matched by` without `else insert`, or over a list, is `ORM590`.
+- `else insert same` copies the `=` assignments of the `update` block. A `+=`, `-=`, `??=`, map-key update, or value
+  reading the stored row has no meaning in a new row (`ORM593`) until `{ … }` assigns it or `except` names it.
+- Every required member without a default must have a value for the new row, **even when the row nearly always exists**:
+  both PostgreSQL and SQLite validate the proposed new row first.
+- `else insert` takes no `if`, `keep`, or `discard` (`ORM594`); write conditional updates from the `insert` side.
+
+### What the method gives
+
+| When the row exists | The row | One row (`returning`) | A list (`returning`) |
+| --- | --- | --- | --- |
+| `else keep` | stays | stored row | stored row |
+| `else discard` | stays | `null` | omitted |
+| `else update` / `update … else insert` | changes | changed row | changed row |
+| `else update if …`, refused | stays | by trailing `else` (`null` or stored row) | by trailing `else` (omitted or stored row) |
+
+Without `returning`, the result is that of a plain `insert` or `update`; a row that stayed is not counted. What may be
+`null` is refused in a `with` binding (`ORM092`) and for `returning` of a single optional member (`ORM093`). The previous
+row (`old`) is not available (`ORM093`). The new words (`matched`, `same`, `except`, `keep`, `discard`) are keywords only
+in these clauses and stay usable as names of members, parameters, and aliases. See
+[the specification](../../specs/083-matched-by/spec.md).
 
 ## Records As Parameters
 
@@ -1307,11 +1362,11 @@ every row is written or none.
   - Only the bare alias of the item is accepted — no member, direction, or second item (`ORM578`). `order by` without
     `from … in` or without `returning` is `ORM579`; an entity without a primary key is `ORM580`.
   - Goodb matches rows to items using the primary key (computed once in a materialized CTE for defaults, ordered by the
-    identity column for `@generated` without calling `nextval`), or by the conflict target for `on conflict … update`,
+    identity column for `@generated` without calling `nextval`), or by the `matched by` target for `else update` / `else keep`,
     without requiring the key in `returning`. On SQLite, `order by row` inserts one row at a time inside a transaction or
     savepoint so the order holds by construction and a failure at any item leaves nothing.
-  - With `on conflict … ignore` and `order by row`, ignored items produce no row and the remaining rows keep their relative
-    order (position *i* of the result is no longer item *i*).
+  - With `else discard` (or `else update … if …` without `else keep`) and `order by row`, discarded items produce no row
+    and the remaining rows keep their relative order (position *i* of the result is no longer item *i*).
   - If a trigger replaces the key so that a written row matches no input item, the method throws `InvalidOperationException`
     and forbids committing an active session transaction.
   - The statement runs once when the call is awaited — ignoring the returned list still writes the rows, and enumerating
@@ -1322,11 +1377,12 @@ every row is written or none.
   position refuses the second, whole.
 - A reference that shares members of the row and gets a key of another owner refuses the whole statement
   (`SharedPartMismatchException`).
-- `on conflict … ignore` and `update` apply to each item. In the `update` block, `row.name` is the value that the item would
-  have written, so the insert has to assign that member as it is to a column of its type, and a reference that shares members of the row is not
-  read (`ORM445`). One key twice in the list with `update` fails
-  on both databases, and writes nothing. With `update` and `order by row`, a target with an optional member or a partial
-  unique index is refused (`ORM582`).
+- `matched by … else` (`else discard`, `else keep`, `else update`) applies to each item. In `else update`, `row.name` is
+  the value that the item would have written, so the insert has to assign that member as it is to a column of its type,
+  and a reference that shares members of the row is not read (`ORM445`). One key twice in the list with `else update`
+  fails on both databases and writes nothing — with `if` too, because the statement counts items per key itself. With
+  `else keep`, or with `else update` and `order by row`, a target with an optional member or a partial unique index is
+  refused (`ORM582`).
 - After a `with` binding, a list is inserted after its parent. A binding does not hold many rows (`ORM443`). Before the last
   command of a mutation, what the list returns is dropped.
 - `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is
@@ -1713,9 +1769,10 @@ than what an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
 | `limit`, `offset` | `take`, `skip` |
 | `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
 | `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
+| `on conflict (…) update \| ignore \| keep` | `matched by … { … } else update \| discard \| keep` |
 
 Words that are written apart are refused when joined, in any casing, with the spelling to use: `orderby` (`order by`), `orderByDescending`
-(`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `onconflict` (`on conflict`), `notin` (`not in`), `isnull`,
+(`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `matchedby` (`matched by`), `notin` (`not in`), `isnull`,
 `isnot` and `isnotnull` (`is null`, `is not`, `is not null`). The error is `ORM020`. As names, these words stay free.
 
 See the [migration note](../../tooling/docs/migration-016-predicates.md).

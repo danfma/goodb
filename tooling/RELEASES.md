@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Break — `matched by … else`, in place of `on conflict` (083)
+
+- **Break:** `on conflict` is removed (`ORM105`, which shows the new form). Run `tooling/convert-annotations` over your
+  `.goql`, `.goml`, and test files to rewrite existing clauses automatically (preserving comments and shortening repeated
+  assignments with `same` where it means the same; generated SQL stays byte-for-byte identical):
+
+  | Old | New |
+  | --- | --- |
+  | `insert E a { … } on conflict ignore` | `insert E a { … } else discard` |
+  | `insert E a { … } on conflict (a.k) ignore` | `insert E a matched by a.k { … } else discard` |
+  | `insert E a { … } on conflict (a.k) keep` | `insert E a matched by a.k { … } else keep` |
+  | `insert E a { … } on conflict (a.k) where cond update { … }` | `insert E a matched by a.k where cond { … } else update { … }` |
+  | `insert E a { … } on conflict (a.k) update { a.v = v }` | `insert E a matched by a.k { … } else update same` |
+
+- **`else keep`** (engine of 080, now announced): leaves the existing row untouched and returns it in the same round trip
+  (requires `returning` or a `with` binding, `ORM581`; in lists, optional target or partial index is `ORM582`).
+- **`same` and `except`**: `else update same [except a.m, …] [{ … }]` copies the `insert` assignments except primary key,
+  `matched by`, and `overwrite` members; block assignments override copied ones (`ORM591` for invalid `except`).
+- **Conditional `else update`**: `if condition` updates only when the condition holds (reading the stored row, `ORM594`;
+  no subquery/aggregate/other entity, `ORM093`), leaving value, `@concurrency`, and `UPDATE` triggers untouched otherwise
+  and returning by the trailing `else keep` or `else discard` (default `discard`). Comparisons with `NULL` do not hold;
+  duplicate keys in a list fail cleanly on both PostgreSQL and SQLite even when `if` refuses items.
+- **`update … matched by … else insert`**: an update that may meet no row (`update E a matched by a.k == v { … } else insert [same [except …]] [{ … }]`),
+  compiled to one atomic `INSERT … ON CONFLICT DO UPDATE` statement in one round trip. `else insert same` copies `=`
+  assignments (`ORM593` for `+=`/`-=`/`??=` or stored-row reads unless overridden or excepted).
+- New diagnostics: `ORM590` (missing/invalid `matched by` or `else`), `ORM591` (`except` of a member not copied),
+  `ORM592` (primary key assigned in `else update`), `ORM593` (stored-row change copied into `else insert`), `ORM594`
+  (`if` not reading stored row, or misplaced `if`/`else`).
+- Editors: both tree-sitter grammars (`goodbql`, `goml`), TextMate grammars, completion, hover, and semantic tokens
+  support `matched by … else` and `update … matched by … else insert`. The words `matched`, `same`, `except`, `keep`,
+  and `discard` stay usable as names of members, parameters, and aliases.
+
 ### Language — warning for a mutation that may stay half written (070)
 
 - **`ORM585` (warning):** the build and `goodb-language-server` now warn when a mutation has more than one write command,
