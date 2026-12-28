@@ -1,0 +1,17 @@
+module app;
+
+entity Keyless {
+  name: String;
+}
+
+record NewKeyless {
+  name: String;
+}
+
+mutation add_keyless(items: List<NewKeyless>) {
+  insert Keyless k from row in items {
+    k.name = row.name
+  }
+  returning k
+  order by row
+}

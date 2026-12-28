@@ -1,0 +1,20 @@
+module app;
+
+entity Item {
+  id: Int @primary;
+  name: String;
+}
+
+record NewItem {
+  id: Int;
+  name: String;
+}
+
+mutation add_items(items: List<NewItem>) {
+  insert Item i from row in items {
+    i.id = row.id
+    i.name = row.name
+  }
+  returning i
+  order by row.name
+}

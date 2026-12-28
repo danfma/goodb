@@ -50,6 +50,7 @@ public sealed class NameIndexRepositoryTests
         "overwrite",
         "conflict",
         "ignore",
+        "keep",
         "is",
         "not",
         "null",

@@ -260,3 +260,8 @@ ORM555  | GoodbQL | Error    | List parameter of an entity
 ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase
 ORM574  | GoodbQL | Error    | Index of the database differs
 ORM575  | GoodbQL | Error    | Adopted index differs
+ORM578  | GoodbQL | Error    | Ordered insert takes its item alone
+ORM579  | GoodbQL | Error    | 'order by' without an insert from a list and 'returning'
+ORM580  | GoodbQL | Error    | Ordered insert into an entity without a primary key
+ORM581  | GoodbQL | Error    | 'on conflict … keep' without 'returning'
+ORM582  | GoodbQL | Error    | Conflict target cannot match every item of a list

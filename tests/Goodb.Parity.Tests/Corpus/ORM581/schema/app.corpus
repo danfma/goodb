@@ -1,0 +1,14 @@
+module app;
+
+entity Tag {
+  id: Int @primary;
+  name: String @unique;
+}
+
+mutation keep_tag(id: Int, name: String) {
+  insert Tag t {
+    t.id = id
+    t.name = name
+  }
+  on conflict (t.name) keep
+}

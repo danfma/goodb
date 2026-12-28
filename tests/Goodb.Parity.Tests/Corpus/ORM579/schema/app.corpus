@@ -1,0 +1,15 @@
+module app;
+
+entity Item {
+  id: Int @primary;
+  name: String;
+}
+
+mutation add_item(id: Int, name: String) {
+  insert Item i {
+    i.id = id
+    i.name = name
+  }
+  returning i
+  order by i
+}

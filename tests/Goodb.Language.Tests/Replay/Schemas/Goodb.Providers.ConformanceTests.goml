@@ -1781,7 +1781,6 @@ entity Venue {
   tenant_id: Int;
   id: Int;
   name: String;
-  shifts: List<Shift>(owner: venue, index: position);
 }
 create entity Shift {
   id: Int @primary;

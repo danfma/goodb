@@ -1,0 +1,20 @@
+module app;
+
+entity Tag {
+  id: Int @primary;
+  code: String? @unique;
+}
+
+record NewTag {
+  id: Int;
+  code: String?;
+}
+
+mutation keep_tags(tags: List<NewTag>) {
+  insert Tag t from row in tags {
+    t.id = row.id
+    t.code = row.code
+  }
+  on conflict (t.code) keep
+  returning t
+}
