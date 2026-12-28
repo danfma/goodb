@@ -32,15 +32,10 @@ internal static class PostgreSqlChangeSql
             AddPolicy x =>
             [
                 One(Renderer.EnableRowSecurity(x.Table), source),
-                x.Policy.IsOfRoles
-                    ? new RolePolicyChangeSql(
-                        x.Policy.Roles,
-                        Renderer.CreatePolicy(x.Table, x.Policy),
-                        source
-                    )
-                    : One(Renderer.CreatePolicy(x.Table, x.Policy), source),
+                Making(x.Policy, Renderer.CreatePolicy(x.Table, x.Policy), source),
                 One(Renderer.CommentOnPolicy(x.Table, x.Policy), source),
             ],
+            RestatePolicy x => [Restate(x, source)],
             DropPolicy x => Drop(x, source),
             DropTable x => [One($"DROP TABLE {Renderer.QualifyTable(x.Table)}", source)],
             MoveTable x => [One($"{Alter(x.Table)} SET SCHEMA {Renderer.Quote(x.Schema)}", source)],
@@ -69,6 +64,45 @@ internal static class PostgreSqlChangeSql
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
+
+    private static ChangeSql Restate(RestatePolicy change, StatementSource source)
+    {
+        var (table, policy) = (change.Policy.Table, change.Policy.Policy);
+        var comment = Renderer.CommentOnPolicy(table, policy);
+
+        var found =
+            $"SELECT 1 FROM pg_policy p WHERE p.polrelid = {PostgreSqlText.Literal(Renderer.QualifyTable(table))}::regclass "
+            + $"AND p.polname = {PostgreSqlText.Literal(policy.Name)}";
+
+        var wrote = PolicyCatalog.IsWritten(
+            PostgreSqlText.Literal(PostgreSqlRenderer.PolicyComment(change.Was)),
+            PostgreSqlText.Literal(PolicyCatalog.CommandOf(change.Was.Commands()))
+        );
+
+        return Making(
+            policy,
+            PostgreSqlText.Block(
+                $"""
+                BEGIN
+                    IF NOT EXISTS ({found}) THEN
+                        {Renderer.EnableRowSecurity(table)};
+                        {Renderer.CreatePolicy(table, policy)};
+                        {comment};
+                    ELSIF EXISTS ({found} AND {wrote}) THEN
+                        {comment};
+                    END IF;
+                END
+                """
+            ),
+            source
+        );
+    }
+
+    // A statement that makes a policy: one of roles is refused, before anything runs, while a role is not there.
+    private static ChangeSql Making(PolicyDef policy, string statement, StatementSource source) =>
+        policy.IsOfRoles
+            ? new RolePolicyChangeSql(policy.Roles, statement, source)
+            : One(statement, source);
 
     private static IEnumerable<ChangeSql> Drop(DropPolicy change, StatementSource source)
     {

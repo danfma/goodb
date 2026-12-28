@@ -60,9 +60,15 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
                 )
             )
             .Concat(state.Columns.Select(x => (x.Module, x.Default)))
-            .Any(x =>
-                x.Default?.Function == function && x.Default.FunctionModule(x.Module) == module
-            );
+            .Any(x => IsCallOf(x.Default, x.Module, module, function));
+
+    /// <summary>Whether a default of a member of a live entity calls that function.</summary>
+    public bool IsCalledByLiveMember(string module, string function) =>
+        LiveDefaults().Any(x => IsMemberCallOf(x, module, function));
+
+    /// <summary>Whether restoring a kept entity brings back a member whose default calls it.</summary>
+    public bool IsCalledByMember(KeptEntity restored, string module, string function) =>
+        DefaultsOf(restored).Any(x => IsMemberCallOf(x, module, function));
 
     /// <summary>The members and kept columns of live entities whose default calls a function of that module (072).</summary>
     public IEnumerable<FunctionCaller> CallersOf(string module) => Calling(module, LiveDefaults());
@@ -76,6 +82,21 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         DefaultsOf(kept)
             .Where(x => x.Default?.Function is not null)
             .Select(x => x.Default!.FunctionModule(kept.Module));
+
+    private static bool IsCallOf(
+        MemberDefault? given,
+        string caller,
+        string module,
+        string function
+    ) => given?.Function == function && given.FunctionModule(caller) == module;
+
+    private static bool IsMemberCallOf(
+        (FunctionCaller Caller, MemberDefault? Default) declared,
+        string module,
+        string function
+    ) =>
+        !declared.Caller.IsKeptColumn
+        && IsCallOf(declared.Default, declared.Caller.Entity.Module, module, function);
 
     private static IEnumerable<FunctionCaller> Calling(
         string module,

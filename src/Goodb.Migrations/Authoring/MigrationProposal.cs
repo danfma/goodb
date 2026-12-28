@@ -108,30 +108,18 @@ internal sealed record MigrationProposal(
             return new MigrationProposal(problems, null) { Unwritten = unwritten };
         }
 
-        var fileName = MigrationFileName.Of(number, MigrationName.From(name)!.Value);
-
-        var oldLock = files
-            .Where(x => MigrationDirectoryFile.IsLock(x.Path))
-            .Select(x => x.Text)
-            .FirstOrDefault();
-
-        var lockText = LockText.WithLine(oldLock, convention, fileName.Name, text);
+        var next = new NextMigration(files, MigrationName.From(name)!.Value, number, convention);
+        var proposed = next.With(text);
+        var fileName = proposed.FileName;
 
         // What is to be written is read back first, and held to everything that the directory was held to.
-        var after = ReplayedDirectory.Read(
-            [
-                .. files.Where(x => !MigrationDirectoryFile.IsLock(x.Path)),
-                new MigrationDirectoryFile(fileName.FileName, text),
-                new MigrationDirectoryFile(MigrationLock.FileName, lockText),
-            ],
-            convention
-        );
+        var after = next.ReadWith(proposed);
 
         var broken = after.Diagnostics.Where(x => x.IsErrorBesidesTodo).ToList();
 
         return broken.Count > 0
             ? new MigrationProposal(broken, null)
-            : new MigrationProposal(problems, new ProposedFile(fileName, text, lockText))
+            : new MigrationProposal(problems, proposed)
             {
                 Unwritten = unwritten,
                 Undecided = UndecidedIn(after, fileName),
@@ -158,7 +146,8 @@ internal sealed record MigrationProposal(
     ) =>
         request.IsEmpty
             ? null
-            : MigrationPlanner.Plan(
+            : ClosedPlan.Of(
+                [.. replayed.Migrations.Select(x => x.File)],
                 replayed.Replay.Final,
                 SchemaShape.Of(project.Modules, convention),
                 convention,

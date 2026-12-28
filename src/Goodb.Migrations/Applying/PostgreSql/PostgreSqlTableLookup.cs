@@ -1,6 +1,7 @@
 using System.Globalization;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
@@ -349,7 +350,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                         [
                             .. names,
                             TextList.OfInner(policy.Roles.Select(x => x.Value)),
-                            PolicyCatalog.CommandOf(CommandsOf(policy)),
+                            PolicyCatalog.CommandOf(policy.Commands()),
                         ],
                         cancellationToken
                     )
@@ -388,17 +389,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             )
             .ConfigureAwait(false);
     }
-
-    private static PolicyCommands CommandsOf(PolicyDef policy) =>
-        policy.Command switch
-        {
-            PolicyCommand.Select => PolicyCommands.Select,
-            PolicyCommand.Insert => PolicyCommands.Insert,
-            PolicyCommand.Update => PolicyCommands.Update,
-            PolicyCommand.Delete => PolicyCommands.Delete,
-            null => PolicyCommands.All,
-            var other => throw new InvalidOperationException($"'{other}' is no command."),
-        };
 
     private static string PolicyNamed(string command) =>
         "SELECT p.polname::text FROM pg_catalog.pg_policy p "

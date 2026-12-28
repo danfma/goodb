@@ -14,6 +14,7 @@ internal static class TableComparison
         IReadOnlyList<PhysicalTable> before,
         IReadOnlyList<PhysicalTable> after,
         MemberOrigins origins,
+        IReadOnlySet<int> elsewhere,
         ForeignKeysInDatabase foreignKeys,
         OrderedChanges changes
     )
@@ -72,7 +73,7 @@ internal static class TableComparison
 
         foreach (var (from, to) in matched)
         {
-            PolicyComparison.Write(from, to, changes);
+            PolicyComparison.Write(from, to, columns[to.Id], elsewhere.Contains(to.Id), changes);
         }
 
         var indexes = new IndexComparison(

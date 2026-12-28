@@ -1,5 +1,6 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Status;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -22,6 +23,21 @@ public sealed class PolicyMigrationConformanceTests
         create session tenant_id: Uuid;
         create @postgres::policy(tenant_id == session::tenant_id)
         entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); level: Int; }
+        """;
+
+    private const string Keyed = """
+        create module app;
+        create session tenant_id: Uuid;
+        create function make_id(): Uuid = "public.make_id";
+        postgres::sql { CREATE FUNCTION public.make_id() RETURNS uuid LANGUAGE sql AS 'SELECT gen_random_uuid()' }
+        create @postgres::policy(tenant_id == session::tenant_id)
+        entity Note {
+          id: Uuid @primary @default(make_id());
+          tenant_id: Uuid;
+          rank: Byte;
+          title: String?;
+          body: String @default("none");
+        }
         """;
 
     private const string Rows =
@@ -142,6 +158,92 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(await SeenAsync(database, "school.memo", "school", South)).IsEqualTo("3");
 
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("memo.memo_policy");
+    }
+
+    [Test]
+    [Arguments(
+        "create module shared; create function make_id(): Uuid = \"public.make_id\"; "
+            + "module app; alter entity Note { alter id: Uuid @primary @default(shared.make_id()); } "
+            + "drop function make_id;"
+    )]
+    [Arguments("module app; alter entity Note { alter body: String @default(\"other\"); }")]
+    [Arguments("module app; alter entity Note { alter body: String; }")]
+    [Arguments("module app; alter entity Note { alter body: String? @default(\"none\"); }")]
+    [Arguments("module app; alter entity Note { alter title: String @default(\"\"); }")]
+    [Arguments("module app; alter entity Note { alter rank: Long; }")]
+    [Arguments("module app; alter entity Note { rename title to heading; }")]
+    [Arguments("module app; alter entity Note { add extra: Int?; }")]
+    [Arguments("module app; alter entity Note { drop title; }")]
+    [Arguments("module app; alter entity Note { rename tenant_id to owner_id; }")]
+    [Arguments("module app; alter entity Note { add @postgres::policy(true, to: \"postgres\"); }")]
+    public async Task A_policy_stays_through_a_change_that_PostgreSQL_takes_under_it(string change)
+    {
+        await using var database = await AppliedAsync(allowDestructive: true, Keyed);
+        var before = await OidAsync(database, "note_policy");
+
+        await ApplyAsync(database, Keyed, change);
+
+        await Assert.That(await OidAsync(database, "note_policy")).IsEqualTo(before);
+    }
+
+    [Test]
+    public async Task A_policy_is_made_again_around_a_change_of_the_type_that_it_reads()
+    {
+        string[] created =
+        [
+            "create module app; create session level: Int; "
+                + "create @postgres::policy(rank <= session::level) entity Note { id: Int @primary; rank: Int; }",
+            "sql { INSERT INTO app.note VALUES (1, 1), (2, 5); }",
+        ];
+
+        await using var database = await AppliedAsync(allowDestructive: false, created);
+        var before = await OidAsync(database, "note_policy");
+
+        await ApplyAsync(
+            database,
+            [.. created, "module app; alter entity Note { alter rank: Long; }"]
+        );
+
+        await Assert.That(await OidAsync(database, "note_policy")).IsNotEqualTo(before);
+        await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
+    }
+
+    // The comment is what says that a policy of the database is the one of the schema.
+    [Test]
+    public async Task A_policy_that_stays_over_a_renamed_column_says_the_new_name()
+    {
+        await using var database = await AppliedAsync(
+            allowDestructive: false,
+            Created,
+            Rows,
+            "module app; alter entity Note { rename tenant_id to owner_id; }"
+        );
+
+        var comments = await database.RowsAsync(
+            "SELECT obj_description(oid, 'pg_policy') FROM pg_policy"
+        );
+
+        await Assert.That(comments[0]).StartsWith("goodb: \"owner_id\" = ");
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2");
+    }
+
+    // As a database that 'baseline' took over may be.
+    [Test]
+    public async Task A_rename_under_a_policy_that_the_database_does_not_have_makes_it()
+    {
+        await using var database = await AppliedAsync(allowDestructive: false, Created, Rows);
+        await database.ExecuteAsync(
+            "DROP POLICY note_policy ON app.note; ALTER TABLE app.note DISABLE ROW LEVEL SECURITY;"
+        );
+
+        await ApplyAsync(
+            database,
+            Created,
+            Rows,
+            "module app; alter entity Note { rename tenant_id to owner_id; }"
+        );
+
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2");
     }
 
     [Test]
@@ -357,6 +459,149 @@ public sealed class PolicyMigrationConformanceTests
             .WithMessageContaining("tenant_id");
     }
 
+    // What says which policy of Goodb it is, is trusted: a policy that a person wrote is not given it.
+    [Test]
+    public async Task A_rename_leaves_a_policy_of_the_same_name_that_a_person_wrote_to_be_told()
+    {
+        string[] texts =
+        [
+            Created,
+            Rows,
+            "module app; alter entity Note { rename tenant_id to owner_id; }",
+        ];
+        await using var database = await AppliedAsync(allowDestructive: false, Created, Rows);
+
+        await database.ExecuteAsync(
+            "DROP POLICY note_policy ON app.note; CREATE POLICY note_policy ON app.note USING (true);"
+        );
+
+        await ApplyAsync(database, texts);
+
+        var status = await new MigrationStatusReader(
+            Directory(texts).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert.That(status.Divergences.Select(x => x.Code)).Contains("ORM554");
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2,3");
+    }
+
+    [Test]
+    public async Task A_missing_role_of_a_policy_that_a_rename_may_make_refuses_before_anything_runs()
+    {
+        var role = $"gone_{Guid.NewGuid():N}";
+
+        var created =
+            "create module app; create session least: Int; "
+            + $"create @postgres::policy(level >= session::least) @postgres::policy(level > 0, to: \"{role}\") entity Note {{ id: Int @primary; level: Int; }}";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await database.ExecuteAsync($"CREATE ROLE {role}");
+        await ApplyAsync(database, created);
+        await database.ExecuteAsync(
+            $"DROP POLICY note_{role}_policy ON app.note; DROP ROLE {role};"
+        );
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(
+                created,
+                "module app; alter entity Note { add extra: String?; }",
+                "module app; alter entity Note { rename level to rank; }"
+            ),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM523");
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT 1 FROM information_schema.columns WHERE table_name = 'note' AND column_name = 'extra'"
+                )
+            )
+            .IsEmpty();
+    }
+
+    // The migration that moved the table is the script of its policy, which stays under it.
+    [Test]
+    public async Task A_policy_that_is_missing_after_its_table_moved_is_told_with_its_migration()
+    {
+        const string created =
+            "create module app; create session tenant_id: Uuid; "
+            + "create @postgres::policy(tenant_id == session::tenant_id, name: \"own\") "
+            + "entity Note { id: Int @primary; tenant_id: Uuid; }";
+
+        string[] texts = [created, "module app; alter @table(\"memo\") entity Note;"];
+        await using var database = await AppliedAsync(allowDestructive: false, texts);
+
+        await database.ExecuteAsync("DROP POLICY own ON app.memo");
+
+        var status = await new MigrationStatusReader(
+            Directory(texts).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        var said = string.Join('\n', status.Divergences.Select(x => x.Message));
+
+        await Assert.That(said).Contains("--from 2 --to 2");
+        await Assert.That(said).DoesNotContain("No script has the policy");
+    }
+
+    // Row security that goes on with the policy of a role alone would show every other role nothing.
+    [Test]
+    public async Task A_policy_added_to_a_table_that_lacks_those_of_the_schema_brings_them_too()
+    {
+        var role = $"dispatcher_{Guid.NewGuid():N}";
+
+        await using var database = await AppliedAsync(allowDestructive: false, Created, Rows);
+
+        await database.ExecuteAsync(
+            $"CREATE ROLE {role}; DROP POLICY note_policy ON app.note; "
+                + "ALTER TABLE app.note DISABLE ROW LEVEL SECURITY;"
+        );
+
+        await ApplyAsync(
+            database,
+            Created,
+            Rows,
+            "module app; alter entity Note { add @postgres::policy(true, to: \""
+                + role
+                + "\", name: \"dispatch\"); }"
+        );
+
+        await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2");
+    }
+
+    // The policy of the role says the same before and after, in a schema of another name.
+    [Test]
+    public async Task A_policy_that_is_missing_after_its_module_was_renamed_is_told_with_that_migration()
+    {
+        var role = $"dispatcher_{Guid.NewGuid():N}";
+
+        var created =
+            "create module app; create session tenant_id: Uuid; "
+            + "create @postgres::policy(tenant_id == session::tenant_id) "
+            + $"@postgres::policy(true, to: \"{role}\", name: \"dispatch\") "
+            + "entity Note { id: Int @primary; tenant_id: Uuid; }";
+
+        string[] texts = [created, "rename module app to core;"];
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await database.ExecuteAsync($"CREATE ROLE {role}");
+        await ApplyAsync(database, texts);
+        await database.ExecuteAsync("DROP POLICY dispatch ON core.note");
+
+        var status = await new MigrationStatusReader(
+            Directory(texts).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        var said = string.Join('\n', status.Divergences.Select(x => x.Message));
+
+        await Assert.That(said).Contains("\"dispatch\"");
+        await Assert.That(said).Contains("--from 2 --to 2");
+    }
+
     private static string[] Lines(params string[] values) => values;
 
     private static async Task<AppliedDatabase> AppliedAsync(
@@ -375,6 +620,21 @@ public sealed class PolicyMigrationConformanceTests
 
         return database;
     }
+
+    private static async Task ApplyAsync(AppliedDatabase database, params string[] texts)
+    {
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts),
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+    }
+
+    private static async Task<string> OidAsync(AppliedDatabase database, string policy) =>
+        (await database.RowsAsync($"SELECT oid::text FROM pg_policy WHERE polname = '{policy}'"))[
+            0
+        ];
 
     private static async Task<string> PoliciesAsync(AppliedDatabase database) =>
         string.Join(

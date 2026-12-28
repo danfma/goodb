@@ -30,6 +30,7 @@ internal sealed class MigrationPlanner
     private readonly DeclareBlock _declare = new();
     private readonly HashSet<EntityPair> _declared = [];
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
+    private readonly List<MovedFunction> _moved = [];
 
     private MigrationPlanner(
         ReplayedSchema replayed,
@@ -76,6 +77,7 @@ internal sealed class MigrationPlanner
         )
         {
             Refused = [.. planner._changed.SelectMany(x => x.Changes.Refused)],
+            MovedFunctions = planner._moved,
         };
     }
 
@@ -220,8 +222,15 @@ internal sealed class MigrationPlanner
     {
         foreach (var module in modules)
         {
+            var moved = MovedFrom(module);
+            _moved.AddRange(moved);
+
             var lines = new FunctionLines(
-                _replayed.FunctionsOf(module.Name),
+                [
+                    .. _replayed
+                        .FunctionsOf(module.Name)
+                        .Where(x => moved.All(y => y.Name != x.Name)),
+                ],
                 x => _replayed.Calls(module.Name, x)
             );
 
@@ -236,6 +245,38 @@ internal sealed class MigrationPlanner
             }
         }
     }
+
+    // Those of the module that the schema declares in another one, as the same functions of the database.
+    private IReadOnlyList<MovedFunction> MovedFrom(ModuleShape module)
+    {
+        var elsewhere = _project
+            .Modules.Where(x => x.Name != module.Name)
+            .SelectMany(x => x.Functions)
+            .Select(FunctionText.InDatabase)
+            .ToHashSet();
+
+        return
+        [
+            .. _replayed
+                .FunctionsOf(module.Name)
+                .Where(x =>
+                    module.Functions.All(y => y.Name != x.Name)
+                    && elsewhere.Contains(FunctionText.InDatabase(x))
+                )
+                .Select(x => new MovedFunction(
+                    module.Name,
+                    x.Name,
+                    WasCalledByMember(module.Name, x.Name)
+                )),
+        ];
+    }
+
+    // By a member of a live entity, or of one that the migration brings back.
+    private bool WasCalledByMember(string module, string function) =>
+        _replayed.IsCalledByLiveMember(module, function)
+        || Writable
+            .Where(x => x.IsRestored)
+            .Any(x => _replayed.IsCalledByMember(x.Kept!, module, function));
 
     // Before what may refer to them.
     private void WriteExternals()

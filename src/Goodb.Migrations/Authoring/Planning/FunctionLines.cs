@@ -15,7 +15,8 @@ internal sealed class FunctionLines(
 {
     /// <summary>
     /// What takes them to those of the schema. A function comes into the migrations with the first default that calls
-    /// it, and goes only as a person writes it.
+    /// it, and goes only as a person writes it, but for one that moved to another module, which
+    /// <see cref="MovedFunctionClosing"/> ends.
     /// </summary>
     /// <param name="declared">The functions that the schema declares.</param>
     /// <param name="called">The names of those that a default of the schema calls.</param>

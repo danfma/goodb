@@ -51,9 +51,17 @@ internal static class Schemas
 
         var before = migrations.ToList();
 
-        var text = MigrationPlanner
-            .Plan(
-                Replayed([.. before]),
+        // What 'create' would refuse is no history to plan over.
+        var given = Replayed([.. before]);
+
+        var text = ClosedPlan
+            .Of(
+                [
+                    .. before.Select(
+                        (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", x)
+                    ),
+                ],
+                given,
                 SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
                 NamingConvention.SnakeCase,
                 project.Extensions

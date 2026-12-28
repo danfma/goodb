@@ -7,13 +7,17 @@ namespace Goodb.Migrations.Authoring.Writing;
 /// <summary>A function of the database as a migration declares it (066), which is as a schema does.</summary>
 internal static class FunctionText
 {
-    public static string Of(DatabaseFunction function)
+    public static string Of(DatabaseFunction function) =>
+        $"function {function.Name}{InDatabase(function)}";
+
+    /// <summary>What the function is to the database, whatever name the schema gives it.</summary>
+    public static string InDatabase(DatabaseFunction function)
     {
         var targets = function
             .Targets.OrderBy(x => x.Database?.Value, System.StringComparer.Ordinal)
             .Select(Target);
 
-        return $"function {function.Name}{Signature(function)} = {string.Join(", ", targets)}";
+        return $"{Signature(function)} = {string.Join(", ", targets)}";
     }
 
     /// <summary>What a call of the function is held to: its parameters and its result.</summary>

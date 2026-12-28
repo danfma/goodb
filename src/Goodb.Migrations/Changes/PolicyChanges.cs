@@ -22,6 +22,32 @@ internal sealed class AddPolicy : DatabaseChange
 }
 
 /// <summary>
+/// A policy that stays while what it says takes another name, which PostgreSQL follows, while its table changes name or
+/// schema, or while another policy of the table comes, goes or is made again: what says which policy of Goodb it is is
+/// written anew, where the database has what said it before. A database taken over by 'baseline' or 'mark' may be
+/// without the policy, and gets it. One of that name that a person wrote is left as it is, to be told.
+/// </summary>
+internal sealed class RestatePolicy : DatabaseChange
+{
+    public RestatePolicy(AddPolicy policy, PolicyDef was)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(was);
+
+        Policy = policy;
+        Was = was;
+    }
+
+    /// <summary>The change that would make it.</summary>
+    public AddPolicy Policy { get; }
+
+    /// <summary>The policy as the database was last given it.</summary>
+    public PolicyDef Was { get; }
+
+    public override IEnumerable<string> Schemas => Policy.Schemas;
+}
+
+/// <summary>
 /// Drops the policy of a table. It comes back under another form in the same migration, or the table is left without
 /// one, and then its row security goes too: a table with row security and no policy gives no row to anybody.
 /// </summary>

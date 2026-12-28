@@ -74,7 +74,7 @@ internal static class IndexPairs
         {
             null => string.Empty,
             SqlCondition sql => condition(sql),
-            { } said => ConstraintPairs.WithNames(condition(said), renamed),
+            { } said => QuotedNames.Renamed(condition(said), renamed),
         };
 
         return IndexDefinitions.Said(index, x => ConstraintPairs.Renamed(renamed, x), written);

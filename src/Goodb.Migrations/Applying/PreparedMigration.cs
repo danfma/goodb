@@ -95,12 +95,22 @@ internal sealed class PreparedMigration
             Notes = notes ?? [],
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
-                .Select(x => (x.Change as StatedPolicy)?.Policy ?? x.Change as AddPolicy)
+                .Select(x => PolicyOf(x.Change))
                 .OfType<AddPolicy>()
                 .Select(x => (x.Table, x.Policy.Name))
                 .ToHashSet(),
         };
     }
+
+    // What makes a policy, says one that is there already (049), or makes one that a table lacks.
+    private static AddPolicy? PolicyOf(DatabaseChange change) =>
+        change switch
+        {
+            AddPolicy x => x,
+            StatedPolicy x => x.Policy,
+            RestatePolicy x => x.Policy,
+            _ => null,
+        };
 
     private static IEnumerable<UnmadePolicy> UnmadeOf(
         IReadOnlyList<SourcedChange> changes,

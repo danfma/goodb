@@ -33,6 +33,26 @@
   the build does. The Zed extension pins them, as version 0.18.0. The language server offers `atomic`, `mode:` and its
   values, and describes a block on hover.
 
+### Migrations — `create` ends the declaration of a function that moved (072)
+
+- A function that moved to another module, the same one in the database, left `status` in drift, and each `create` wrote a
+  file of comments until somebody wrote `drop function` by hand. `create` now writes it where nothing calls the former
+  declaration. The migration that takes the last member off it, leaving only a kept column or a kept entity to call it,
+  asks once with `todo;`; where only what is kept called it already, nothing is written until nothing does.
+
+### Migrations — a policy stays while nothing of it changes (041)
+
+- A migration dropped and created again every policy of a table that changed at all, such as a default that started to
+  name its function in another module. A policy is now dropped only when PostgreSQL changes the type of a column that it
+  reads, or when the policy itself changes. A rename of a column that a policy reads writes the comment of the policy
+  again, and creates the policy if the database does not have it. A policy of that name whose comment is not the one
+  Goodb gave it is left as it is, and `status` says it. A table that changes name or schema has the comment written again
+  too, so that `status` names the script of that migration.
+- A database that `baseline` or `mark` took over without a policy no longer gets it from an unrelated change of the
+  table: `status` says it (`ORM554`), with the script to run. It still gets it, since it is the protection that the
+  schema declares, from a migration that moves the table to another name or schema, renames a column that the policy
+  reads, changes its type, or adds or removes a policy of the table.
+
 ### Language — several results without `from` (056)
 
 - A query without `from` may select parenthesized queries (collections or aggregates), declared functions, parameters, `let`

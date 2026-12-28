@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring;
+using Goodb.SourceGeneration.Migrations.Files;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -19,6 +23,26 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         + "trait Dated { at: Date @default(today()); }";
 
     private string App => $"module m;\nentity Seat extending {of}.Dated {{ id: Int @primary; }}";
+
+    // The module of the caller declares the function itself.
+    private static MigrationProposal Proposed(
+        IReadOnlyList<ProposedFile> files,
+        params string[] schema
+    ) =>
+        MigrationProposal.Of(
+            files.Count == 0
+                ? []
+                :
+                [
+                    .. files.Select(x => new MigrationDirectoryFile(x.FileName.FileName, x.Text)),
+                    new MigrationDirectoryFile(MigrationLock.FileName, files[^1].LockText),
+                ],
+            new MigrationRequest(Schemas.Sources(schema))
+        );
+
+    private static string Before =>
+        "module m;\nfunction today(): Date = \"public.today\";\n"
+        + "entity Seat { at: Date @default(today()); id: Int @primary; }";
 
     private string Own =>
         $"{Platform}\nentity Log {{ id: Int @primary; at: Date @default(today()); }}";
@@ -48,6 +72,118 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         await Assert.That(text).Contains("alter function today()");
         await Assert.That(text).DoesNotContain("alter entity");
         await Assert.That(Created([first, text], changed, App)).IsEqualTo(string.Empty);
+    }
+
+    // The function is the same one in the database: the declaration of the former module says nothing any more.
+    [Test]
+    public async Task A_function_that_moves_to_another_module_leaves_nothing_behind()
+    {
+        var first = Created([], Before);
+
+        var text = Created([first], Platform, App);
+
+        await Assert.That(text).Contains("\nmodule m;\n\ndrop function today;\n");
+        await Assert.That(text).DoesNotContain("todo;");
+        await Assert.That(Created([first, text], Platform, App)).IsEqualTo(string.Empty);
+    }
+
+    // As a project is left by a migration that did not drop it.
+    [Test]
+    public async Task A_former_declaration_that_nothing_calls_is_dropped()
+    {
+        var first = Created([], Before);
+
+        var moved =
+            $"create module {of};\nmodule {of};\ncreate function today(): Date = \"public.today\";\n"
+            + $"module m;\nalter entity Seat {{ alter at: Date @default({of}.today()); }}";
+
+        var text = Created([first, moved], Platform, App);
+
+        await Assert.That(text).IsEqualTo("module m;\n\ndrop function today;\n");
+        await Assert.That(Created([first, moved, text], Platform, App)).IsEqualTo(string.Empty);
+    }
+
+    // The column that stays calls it, so it is for a person to close, and is asked for once.
+    [Test]
+    public async Task A_former_declaration_that_a_kept_column_calls_is_asked_for_once()
+    {
+        var first = Created([], Before);
+        var seat = "module m;\nentity Seat { id: Int @primary; }";
+
+        var text = Created([first], Platform, seat);
+
+        await Assert.That(text).Contains("// drop function today;\ntodo;");
+        await Assert.That(text).DoesNotContain("\ndrop function");
+
+        var decided = text.Replace("todo;", string.Empty, StringComparison.Ordinal);
+
+        await Assert.That(Created([first, decided], Platform, seat)).IsEqualTo(string.Empty);
+    }
+
+    // Nothing is written for a blocked entity, so there is nothing to say of the function until it can change.
+    [Test]
+    public async Task A_former_declaration_that_a_blocked_entity_calls_is_not_asked_about()
+    {
+        var first = Created([], Before + "\n@table(\"held\") entity Old { id: Int @primary; }");
+        var kept = "module m;\nkeep entity Old;";
+
+        var text = Created(
+            [first, kept],
+            Platform,
+            $"module m;\n@table(\"held\") entity Seat extending {of}.Dated {{ id: Int @primary; }}"
+        );
+
+        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).DoesNotContain("drop function today;");
+    }
+
+    // The member calls it again once the entity is back, and leaves it to a column that stays.
+    [Test]
+    public async Task A_former_declaration_that_a_restored_entity_leaves_to_a_column_is_asked_for()
+    {
+        var first = Created([], Before);
+        var kept = "module m;\nkeep entity Seat;";
+
+        var text = Created([first, kept], Platform, "module m;\nentity Seat { id: Int @primary; }");
+
+        await Assert.That(text).Contains("restore entity Seat;");
+        await Assert.That(text).Contains("// drop function today;\ntodo;");
+    }
+
+    // Another function in the database is not the one that moved.
+    [Test]
+    public async Task A_function_that_the_schema_only_removes_is_not_dropped()
+    {
+        var first = Created([], Before);
+        var other = Platform.Replace("public.today", "public.later", StringComparison.Ordinal);
+
+        var text = Created([first], other, App);
+
+        await Assert.That(text).Contains("// drop function today;");
+        await Assert.That(text).DoesNotContain("\ndrop function");
+    }
+
+    // What 'create' writes and 'status' tells as drift.
+    [Test]
+    public async Task The_proposal_ends_the_former_declaration_and_then_finds_no_drift()
+    {
+        var first = Proposed([], Before).File!;
+        var second = Proposed([first], Platform, App).File!;
+
+        await Assert.That(second.Text).EndsWith("module m;\n\ndrop function today;\n");
+        await Assert.That(Proposed([first, second], Platform, App).File).IsNull();
+    }
+
+    [Test]
+    public async Task A_proposal_that_asks_about_a_former_declaration_is_undecided()
+    {
+        var first = Proposed([], Before).File!;
+        var seat = "module m;\nentity Seat { id: Int @primary; }";
+
+        var asked = Proposed([first], Platform, seat);
+
+        await Assert.That(asked.Undecided.Count).IsEqualTo(1);
+        await Assert.That(Proposed([first, asked.File!], Platform, seat).File).IsNull();
     }
 
     [Test]

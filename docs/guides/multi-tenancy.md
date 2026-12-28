@@ -359,6 +359,8 @@ The `goodb migration` command writes and applies session values and policies:
 - `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies of the tables that the applied migrations
   give. A table that its policy does not hold is a warning of `apply` and `baseline`, and `Diverged` in `status`
   (`ORM554`), which then exits with 1. `mark` looks at nothing. Such a table is refused at the first use of the entity.
+  A policy written by hand that reads a column that a migration drops or retypes makes `apply` fail with the error of
+  PostgreSQL: Goodb drops policies only by the names of those of the schema.
 - The three also name each other permissive policy of such a table, with its roles: PostgreSQL joins them with `OR`.
 - `create` makes the policy of a table that is adopted, and does not only say it:
   [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).

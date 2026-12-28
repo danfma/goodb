@@ -61,7 +61,8 @@ drop function uuidv7;
 
 - `create` writes `create function` before the first default that calls it, and `alter function` when the declaration
   changes. It removes none by itself: one that the schema no longer declares is a `drop function` in a comment, and a
-  new signature of one that a default calls is a comment too.
+  new signature of one that a default calls is a comment too. A function that moved to another module (072) is the
+  exception, as nothing is lost with its former declaration.
 - A default that calls a function which no statement declared is refused, and so is `drop function` of one that is read.
 - The function has to be in the database when the column is made. A `postgres::sql { … }` block written before the
   statement that uses it may create it.

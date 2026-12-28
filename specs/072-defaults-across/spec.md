@@ -38,6 +38,13 @@ entity Menu extending platform.Identified { name: String; }
 restores it first, and keeps it again at the end when no default calls it any more. A column that stays may call it for good, and then each `create` writes that comment again, as it does
 for a function that the schema no longer declares.
 
+A function that moved is one that a module declares no more while another module of the schema declares it with the same
+signature and database names. `create` ends the former declaration, which runs no SQL: it writes `drop function` at the
+end of the migration where no default that the migrations give calls it any more. Where only what is kept
+does, the migration that takes the last member of a live entity off it asks once, with `todo;` and the statement in a
+comment. `create` writes nothing while a member calls it, as that of a blocked entity, or afterwards while only what is
+kept calls it, and writes the `drop function` once nothing does.
+
 The physical `DEFAULT` of a column is the same text as before.
 
 ## Outside this feature

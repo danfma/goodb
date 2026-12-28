@@ -39,7 +39,7 @@ internal sealed class CreateRounds
     public string? Create(DeclaredSchema project)
     {
         var target = SchemaShape.Of(project.Modules, NamingConvention.SnakeCase);
-        var plan = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase, []);
+        var plan = Planned(target);
 
         if (plan.Text.Length == 0)
         {
@@ -48,14 +48,7 @@ internal sealed class CreateRounds
 
         _migrations.Add(plan.Text);
 
-        var replay = MigrationReplay.Run(
-            [
-                .. _migrations.Select(
-                    (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m.goml", x)
-                ),
-            ],
-            NamingConvention.SnakeCase
-        );
+        var replay = MigrationReplay.Run(History(), NamingConvention.SnakeCase);
 
         var errors = replay.Diagnostics.Where(x => x.Descriptor.Id != "ORM237").ToList();
 
@@ -66,7 +59,7 @@ internal sealed class CreateRounds
 
         _state = replay.Final;
 
-        var again = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase, []);
+        var again = Planned(target);
 
         // A file that leaves nothing out leaves nothing for a second create. One with a 'todo;' is refused until a
         // person has written what it says, and what was blocked may then be written.
@@ -77,6 +70,16 @@ internal sealed class CreateRounds
 
         return Left(project, target, plan);
     }
+
+    private MigrationPlan Planned(SchemaShape target) =>
+        ClosedPlan.Of(History(), _state, target, NamingConvention.SnakeCase, []);
+
+    private IReadOnlyList<MigrationFile> History() =>
+        [
+            .. _migrations.Select(
+                (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m.goml", x)
+            ),
+        ];
 
     private string? Left(DeclaredSchema project, SchemaShape target, MigrationPlan plan)
     {

@@ -26,7 +26,14 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
         var kept = Kept(after);
         var was = _schemas.Follow(unit, Kept(before), kept, changes);
         var origins = MemberOrigins.Of(unit);
-        var problem = TableComparison.Write(was, kept, origins, _foreignKeys, changes);
+
+        // A renamed schema took its tables with it above, so only the tables as they came in say that one moved.
+        var elsewhere = before
+            .Where(x => after.Any(y => y.Id == x.Id && y.Table != x.Table))
+            .Select(x => x.Id)
+            .ToHashSet();
+
+        var problem = TableComparison.Write(was, kept, origins, elsewhere, _foreignKeys, changes);
         var tables = was.ToDictionary(x => x.Id, x => x.Table);
 
         // A schema is asked for by a table that is new or that goes to it.

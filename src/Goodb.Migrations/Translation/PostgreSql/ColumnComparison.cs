@@ -41,6 +41,17 @@ internal sealed class ColumnComparison
     public IEnumerable<string> Retyped =>
         _pairs.Where(IsRetyped).Select(x => x.After.Definition.Name);
 
+    /// <summary>
+    /// The name, as it was, of each column whose type PostgreSQL changes, which it refuses under a policy that reads it.
+    /// </summary>
+    public IEnumerable<string> RetypedInDatabase =>
+        _pairs
+            .Where(x =>
+                PostgreSqlRenderer.Instance.ColumnTypeName(x.Before.Definition)
+                != PostgreSqlRenderer.Instance.ColumnTypeName(x.After.Definition)
+            )
+            .Select(x => x.Before.Definition.Name);
+
     /// <summary>Writes the changes of the columns, or says which of them has no SQL.</summary>
     public string? Write(OrderedChanges changes)
     {

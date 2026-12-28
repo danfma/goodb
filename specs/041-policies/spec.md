@@ -142,8 +142,16 @@ In the engine of the Goodb Migration Language (031):
   `remove @policy(…);` in `alter entity`. A policy is removed by its database prefix, its condition and its `name:`, each as it was declared.
 - Replay holds at every statement that what a policy or a default reads is there: a member or a value that one reads is
   not kept, dropped or retyped before it, and the value of `session::` keeps its type while something reads it.
-- `apply` turns row security on and creates the policy in the transaction of its migration. A table that changes has
-  its policy dropped and created again around the change, in that transaction, which holds the table locked.
+- `apply` turns row security on and creates the policy in the transaction of its migration. A policy is dropped and
+  created again, in that transaction, which holds the table locked, only when PostgreSQL changes the type of a column
+  that it reads or when the policy itself changes. Any other change of the table leaves it: PostgreSQL follows a
+  rename by itself, and a policy whose column was renamed only has its comment written again, where the policy found
+  has the comment that Goodb gave it, and the command and permissiveness that go with it. The comment is written again
+  too when the table changes name or schema, and when another policy of the table is added, removed or made again. In
+  each of these a database that lacks a policy gets it, since it is the protection that the schema declares; a policy
+  of that name that a person wrote is left as it is, and `status` says it. The policy of a collection table (048) is the exception to the
+  rename: it reads its owner by name, so it is dropped and made again when such a column of the owner, its key
+  included, is renamed, and when the table of the owner moves.
 - A table whose last policy is removed has row security turned off, unless a policy that Goodb did not write is left.
   A `remove @policy` has to be allowed as a `drop` is (`allowDestructive`).
 - `declare` is refused when it changes the policy or the session defaults of a table, or makes a table with one: its

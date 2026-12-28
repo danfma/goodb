@@ -141,17 +141,14 @@ public sealed class SuggestionAcrossModulesTests
     [Arguments(
         "session t: Int;",
         "@postgres::policy(t == session::t) entity Visit { id: Int @primary; t: Int; }",
-        "drop session t;"
-    )]
-    [Arguments(
-        "function next(): String = \"next\";",
-        "entity Visit { id: Int @primary; t: String @default(next()); }",
-        "drop function next;"
+        "drop session t;",
+        "module a; drop session t;"
     )]
     public async Task What_an_entity_that_goes_still_reads_is_dropped_once_it_does_not(
         string declared,
         string visit,
-        string drop
+        string drop,
+        string later
     )
     {
         var made =
@@ -164,10 +161,30 @@ public sealed class SuggestionAcrossModulesTests
         await Assert.That(at).IsGreaterThan(0);
         await Assert.That(lines[at - 1]).IsEqualTo("// After the change that ends that, write:");
 
-        // A file after this one may drop it, as it says.
+        // A file after this one may drop the value, as it says.
+        await Assert.That(() => Replayed(made, TakenSuggestions.Of(text), later)).ThrowsNothing();
+    }
+
+    // The entity that still calls it has a change to come, so nothing is said of the function until it can go.
+    [Test]
+    public async Task What_a_blocked_entity_still_calls_is_dropped_by_the_create_after_it()
+    {
+        const string function = "function next(): String = \"next\";";
+        const string visit = "entity Visit { id: Int @primary; t: String @default(next()); }";
+
+        var made =
+            $"create module a @schema(\"public\"); create {function} create {Keep} create {visit}";
+
+        var asked = Created([made], A + Keep, B + function + visit);
+        var taken = TakenSuggestions.Of(asked);
+        var closing = Created([made, taken], A + Keep, B + function + visit);
+
+        await Assert.That(asked).DoesNotContain("drop function");
+        await Assert.That(closing).Contains("drop function next;");
+
         await Assert
-            .That(() => Replayed(made, TakenSuggestions.Of(text), "module a; " + drop))
-            .ThrowsNothing();
+            .That(Created([made, taken, closing], A + Keep, B + function + visit))
+            .IsEqualTo(string.Empty);
     }
 
     // The next 'create' has nothing to write but that a module without entities is kept.

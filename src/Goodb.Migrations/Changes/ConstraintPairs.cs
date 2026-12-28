@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.Migrations.Changes;
@@ -10,12 +9,6 @@ namespace Goodb.Migrations.Changes;
 /// </summary>
 internal static class ConstraintPairs
 {
-    private static readonly Regex QuotedName = new(
-        "\"([^\"]*)\"",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(1)
-    );
-
     private static readonly Dictionary<string, string> NoRenames = [];
 
     /// <summary>
@@ -97,29 +90,10 @@ internal static class ConstraintPairs
         var written = constraint.Condition is null ? string.Empty : condition(constraint);
 
         // The SQL of a check is written as it is, whatever its columns are called (061).
-        var said = constraint.Condition is SqlCondition ? written : WithNames(written, renamed);
+        var said =
+            constraint.Condition is SqlCondition ? written : QuotedNames.Renamed(written, renamed);
 
         return $"{constraint.Kind}|{string.Join(",", constraint.Columns)}|{said}";
-    }
-
-    /// <summary>A text of SQL with the columns that it names under their new names.</summary>
-    // A text of SQL has its quote doubled inside, so every other piece between quotes is outside of one.
-    public static string WithNames(string sql, IReadOnlyDictionary<string, string> renamed)
-    {
-        var pieces = sql.Split('\'');
-
-        for (var i = 0; i < pieces.Length; i += 2)
-        {
-            pieces[i] = QuotedName.Replace(
-                pieces[i],
-                x =>
-                    renamed.TryGetValue(x.Groups[1].Value, out var name)
-                        ? "\"" + name + "\""
-                        : x.Value
-            );
-        }
-
-        return string.Join("'", pieces);
     }
 }
 

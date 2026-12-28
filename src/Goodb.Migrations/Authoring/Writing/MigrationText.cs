@@ -41,6 +41,19 @@ internal sealed class MigrationText
         _statements.Add(string.Join("\n", lines));
     }
 
+    /// <summary>A text of statements with these after its own.</summary>
+    public string Following(string text)
+    {
+        var written = ToString();
+
+        if (written.Length == 0)
+        {
+            return text;
+        }
+
+        return text.Length == 0 ? written : text + "\n" + written;
+    }
+
     public override string ToString()
     {
         var text = new StringBuilder();
