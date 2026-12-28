@@ -1143,6 +1143,10 @@ public sealed class AnnotationConverterTests
         "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  on conflict (t.id) update { t.name = row.name }\n}\n",
         "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update same\n}\n"
     )]
+    [Arguments(
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update /* keep comment */ { t.name = name }\n}\n",
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update /* keep comment */ { t.name = name }\n}\n"
+    )]
     public async Task Rewrites_on_conflict_to_matched_by_and_else_preserving_comments(
         string before,
         string expected

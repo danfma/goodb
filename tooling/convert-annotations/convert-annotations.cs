@@ -2882,6 +2882,7 @@ internal sealed class OnConflictRewriter
             action == "else update"
             && targetText is not null
             && _code.Is(cursor + 1, "{")
+            && !_code.Comments(_code[cursor].End, _code[cursor + 1].Start, []).Any()
             && TryShortenUpdateWithSame(
                 openBrace,
                 onIndex - 1,

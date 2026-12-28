@@ -689,6 +689,30 @@ public sealed class MatchedByTests
         await Assert.That(diagnostics[0]).StartsWith("ORM594 ");
     }
 
+    [Test]
+    public async Task Subquery_in_conditional_if_reports_ORM093_with_mutation_name()
+    {
+        var diagnostics = Diagnostics(
+            """
+            mutation guarded(id: Int, code: String, name: String, stock: Int) {
+              insert Item i matched by i.code {
+                i.id = id
+                i.code = code
+                i.name = name
+                i.stock = stock
+              } else update same if (from o in Owner select o).Any()
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert
+            .That(diagnostics[0])
+            .StartsWith(
+                "ORM093 Mutation 'guarded': 'if' in 'else update' cannot contain a subquery"
+            );
+    }
+
     private static string[] Diagnostics(string unit) =>
         [
             .. Driver(unit)

@@ -480,7 +480,10 @@ internal sealed partial class UnitParser
                 var condStart = _pos;
 
                 updateCondition = ParseExpression(
-                    subqueryRefusal: DiagnosticDescriptors.UnsupportedUpsert
+                    subqueryRefusal: (
+                        DiagnosticDescriptors.UnsupportedUpsert,
+                        $"Mutation '{mutation}': 'if' in 'else update' cannot contain a subquery"
+                    )
                 );
 
                 if (updateCondition is null || RefusePreviousRow(alias, condStart, _pos))

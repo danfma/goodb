@@ -4605,7 +4605,7 @@ internal sealed partial class UnitParser
     private Expression? ParseExpression(
         ExpectedNull? assignedNull = null,
         AssignedMember? assignedTo = null,
-        DiagnosticDescriptor? subqueryRefusal = null
+        (DiagnosticDescriptor Descriptor, string Message)? subqueryRefusal = null
     )
     {
         var from = Current.Start;
@@ -4629,7 +4629,7 @@ internal sealed partial class UnitParser
     private ExpressionParser NewExpressionParser(
         ExpectedNull? assignedNull = null,
         AssignedMember? assignedTo = null,
-        DiagnosticDescriptor? subqueryRefusal = null
+        (DiagnosticDescriptor Descriptor, string Message)? subqueryRefusal = null
     ) =>
         new(
             _filePath,

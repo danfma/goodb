@@ -313,7 +313,7 @@ internal static class SameAssignmentExpander
             assignment.Value is { Kind: CommandValueKind.Computed, Tree: { } tree }
             && tree.DescendantsAndSelf()
                 .OfType<NameExpression>()
-                .Any(n => n.Segments[0].Text == alias)
+                .Any(n => n.Segments.Count > 1 && n.Segments[0].Text == alias)
         );
 
     private static string ReasonNotCopied(
