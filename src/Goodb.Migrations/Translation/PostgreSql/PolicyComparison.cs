@@ -34,6 +34,13 @@ internal static class PolicyComparison
 
         var gone = was.Where(x => pairs.All(y => y.Before != x)).ToList();
         var isRewritten = isElsewhere || gone.Count > 0 || pairs.Any(x => x.Before is null);
+        var wasForced = was.Any(x => x.IsForced);
+        var willForced = will.Any(x => x.IsForced);
+
+        if (wasForced && !willForced)
+        {
+            changes.Add(ChangePhase.DroppedPolicies, new UnforceRowSecurity(before.Table));
+        }
 
         foreach (var policy in gone)
         {
@@ -59,6 +66,11 @@ internal static class PolicyComparison
                     new RestatePolicy(new AddPolicy(after.Table, policy), old)
                 );
             }
+        }
+
+        if (!wasForced && willForced && !pairs.Any(x => x.Before is null && x.After.IsForced))
+        {
+            changes.Add(ChangePhase.AddedPolicies, new ForceRowSecurity(after.Table));
         }
     }
 

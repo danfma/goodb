@@ -70,6 +70,11 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND k.contype = 'f' AND a.attname = $3::name";
 
+    private const string TableForce =
+        "SELECT c.relforcerowsecurity::text FROM pg_catalog.pg_class c "
+        + OfTable
+        + "AND c.relkind IN ('r', 'p', 'f')";
+
     // With the roles it is for; the role 0 is PUBLIC.
     private const string PermissivePolicy =
         "SELECT '\"' || p.polname::text || '\" for ' || CASE WHEN 0 = ANY (p.polroles) THEN 'PUBLIC' ELSE "
@@ -146,6 +151,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     )
     {
         var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+        var expectedForce = table.Declared.Policies.Any(x => x.IsForced);
+        var forced = await IsForcedAsync(looked, cancellationToken).ConfigureAwait(false);
 
         return new PolicyFindings(looked.ToString())
         {
@@ -153,6 +160,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 .ConfigureAwait(false),
             Others = await OtherPoliciesAsync(looked, table, cancellationToken)
                 .ConfigureAwait(false),
+            LacksForce = expectedForce && forced == false,
+            UnexpectedForce = !expectedForce && forced == true,
         };
     }
 
@@ -228,6 +237,17 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         }
 
         return name;
+    }
+
+    private async ValueTask<bool?> IsForcedAsync(
+        LookedTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var found = await FoundAsync(TableForce, [table.Schema, table.Name], cancellationToken)
+            .ConfigureAwait(false);
+
+        return found.Count == 0 ? null : found[0] == "true";
     }
 
     private async ValueTask<bool> IsThereAsync(

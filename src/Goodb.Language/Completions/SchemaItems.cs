@@ -56,6 +56,9 @@ internal static class SchemaItems
             Written = $"\"{PolicyCommandWords.WordOf(x)}\"",
         });
 
+    public static IEnumerable<Completion> PolicyForce() =>
+        [new Completion("true", CompletionKind.Option)];
+
     // How it may be written: after 'database::' only by those that are written for that database, and otherwise both
     // ways by those that take a database without requiring it.
     private static IEnumerable<string> NamesOf(AnnotationDefinition definition, string? database)

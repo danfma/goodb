@@ -22,6 +22,7 @@ internal static class AnnotationArguments
         Name,
         AnnotationCatalog.Roles,
         AnnotationCatalog.Command,
+        AnnotationCatalog.Force,
     ];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
@@ -131,8 +132,8 @@ internal static class AnnotationArguments
                 return "'language:' says what 'where:' is written in, and there is no 'where:'";
             }
 
-            // What 'language:' takes is judged where the condition is read, and 'to:' and 'for:' by the rules of
-            // policies (ORM520, ORM535).
+            // What 'language:' takes is judged where the condition is read, and 'to:', 'for:' and 'force:' by the rules
+            // of policies (ORM520, ORM535, ORM583).
             if (
                 IsJudgedByPolicies(definition, argument.Name)
                 || IsLanguageOfCheck(definition, argument.Name)
@@ -156,7 +157,10 @@ internal static class AnnotationArguments
 
     private static bool IsJudgedByPolicies(AnnotationDefinition definition, string argument) =>
         definition.Name == AnnotationCatalog.Policy
-        && argument is AnnotationCatalog.Roles or AnnotationCatalog.Command;
+        && argument
+            is AnnotationCatalog.Roles
+                or AnnotationCatalog.Command
+                or AnnotationCatalog.Force;
 
     private static bool IsLanguageOfCheck(AnnotationDefinition definition, string argument) =>
         (definition.Constraint == ConstraintKind.Check || IsOfAnIndex(definition))

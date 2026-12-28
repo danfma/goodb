@@ -194,13 +194,23 @@ internal sealed class ColumnComparison
             changes.Add(ChangePhase.AlteredColumns, new MakeColumnOptional(table, after.Name));
         }
 
+        var isForced =
+            _before.Declared.Policies.Any(x => x.IsForced)
+            && _after.Declared.Policies.Any(x => x.IsForced);
+
         if (!wasRequired && isRequired)
         {
-            changes.Add(ChangePhase.FilledColumns, new RequireColumn(table, after.Name, fill));
+            changes.Add(
+                ChangePhase.FilledColumns,
+                new RequireColumn(table, after.Name, fill) { IsForced = isForced }
+            );
         }
         else if (!wasRequired && fill is { } value)
         {
-            changes.Add(ChangePhase.FilledColumns, new FillColumn(table, after.Name, value));
+            changes.Add(
+                ChangePhase.FilledColumns,
+                new FillColumn(table, after.Name, value) { IsForced = isForced }
+            );
         }
     }
 

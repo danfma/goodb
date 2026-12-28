@@ -51,6 +51,7 @@ internal static class PolicyDefinition
                 )
                 {
                     ReadsValues = true,
+                    IsForced = general.Any(x => x.IsForced),
                 }
             );
         }
@@ -111,6 +112,7 @@ internal static class PolicyDefinition
         )
         {
             ReadsValues = true,
+            IsForced = items.OwnerPolicies.Any(x => x.IsForced),
         };
 
         // One for each set of roles, whatever the number of the policies of the owner that are for it.

@@ -15,4 +15,10 @@ internal sealed record PolicyFindings(string Table)
 
     /// <summary>Why the database has no way to hold the policy of its entity, or null.</summary>
     public string? Unholdable { get; init; }
+
+    /// <summary>Whether the schema declares <c>force: true</c> and <c>relforcerowsecurity</c> is false (082).</summary>
+    public bool LacksForce { get; init; }
+
+    /// <summary>Whether <c>relforcerowsecurity</c> is true although the schema does not declare <c>force: true</c> (082).</summary>
+    public bool UnexpectedForce { get; init; }
 }

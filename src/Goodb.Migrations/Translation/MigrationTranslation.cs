@@ -2,6 +2,7 @@ using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
+using MigrationAddPolicy = Goodb.SourceGeneration.Parsing.Migrations.AddPolicy;
 
 namespace Goodb.Migrations.Translation;
 
@@ -270,7 +271,7 @@ internal sealed class MigrationTranslation
 
         migration.Add(
             data.Written,
-            [new WriteRows(data.Plan.Statement, data.Plan.Binds)],
+            [_evolution.WriteRows(data.Plan.Statement, data.Plan.Binds, _tables)],
             _tables,
             _tables
         );
@@ -329,14 +330,63 @@ internal sealed class MigrationTranslation
         migration.AddPutOff(_evolution.PutOff(_tables), _tables);
 
     // A policy that a statement removes is allowed to go as a table is that it drops: what it kept apart is open.
-    // Every statement of the unit counts, since one of those taken together may remove it.
+    // Gaining 'force: true' alone (replacing an unforced policy with the same forced policy) narrows and is not
+    // destructive; losing 'force: true' widens and needs --allow-destructive (082).
     private static IEnumerable<DropStated> PoliciesRemovedBy(ReplayUnit unit) =>
         unit
             .Steps.Select(x => x.Statement)
             .Distinct(ReferenceEqualityComparer.Instance)
             .OfType<AlterEntity>()
-            .Where(x => x.Changes.Any(y => y is RemovePolicy))
-            .Select(x => new DropStated($"a policy of entity {x.Entity.Module}.{x.Entity.Name}"));
+            .Select(PolicyDropOf)
+            .OfType<DropStated>();
+
+    private static DropStated? PolicyDropOf(AlterEntity alter)
+    {
+        var removed = alter.Changes.OfType<RemovePolicy>().ToList();
+
+        if (removed.Count == 0)
+        {
+            return null;
+        }
+
+        var remaining = alter.Changes.OfType<MigrationAddPolicy>().ToList();
+        var classifications = removed.Select(x => ClassifyRemoval(x, remaining)).ToList();
+        var entity = $"{alter.Entity.Module}.{alter.Entity.Name}";
+
+        return classifications.Contains(PolicyRemovalKind.Policy)
+                ? new DropStated($"a policy of entity {entity}")
+            : classifications.Contains(PolicyRemovalKind.Force)
+                ? new DropStated($"FORCE ROW LEVEL SECURITY of entity {entity}")
+            : null;
+    }
+
+    private static PolicyRemovalKind ClassifyRemoval(
+        RemovePolicy removal,
+        List<MigrationAddPolicy> remaining
+    )
+    {
+        var replacement = remaining.FirstOrDefault(x =>
+            removal.Policy.IsSameWithoutForce(x.Policy)
+        );
+
+        if (replacement is null)
+        {
+            return PolicyRemovalKind.Policy;
+        }
+
+        remaining.Remove(replacement);
+
+        return removal.Policy.IsForced && !replacement.Policy.IsForced
+            ? PolicyRemovalKind.Force
+            : PolicyRemovalKind.ForceAdded;
+    }
+
+    private enum PolicyRemovalKind
+    {
+        ForceAdded,
+        Force,
+        Policy,
+    }
 
     // What a 'declare' takes away: a person wrote the SQL that does it.
     private static IEnumerable<string> DropsOf(

@@ -15,14 +15,54 @@ namespace Goodb.Migrations.Authoring.Planning;
 internal sealed class PolicyLines
 {
     private readonly EntityModel _source;
+    private readonly IReadOnlyList<(PolicyModel Old, PolicyModel Now)> _forced;
+    private readonly IReadOnlyList<(PolicyModel Old, PolicyModel Now)> _unforced;
     private readonly IReadOnlyList<PolicyModel> _added;
     private readonly IReadOnlyList<PolicyModel> _gone;
 
     private PolicyLines(EntityModel source, EntityModel target)
     {
         _source = source;
-        _added = [.. target.Policies.Where(x => !source.Policies.Any(y => IsSame(x, y)))];
-        _gone = [.. source.Policies.Where(x => !target.Policies.Any(y => IsSame(x, y)))];
+
+        var unmatchedOld = source
+            .Policies.Where(x => !target.Policies.Any(y => x.IsSameAs(y)))
+            .ToList();
+
+        var unmatchedNew = target
+            .Policies.Where(x => !source.Policies.Any(y => x.IsSameAs(y)))
+            .ToList();
+
+        var forced = new List<(PolicyModel Old, PolicyModel Now)>();
+        var unforced = new List<(PolicyModel Old, PolicyModel Now)>();
+        var gone = new List<PolicyModel>();
+
+        foreach (var old in unmatchedOld)
+        {
+            var match = unmatchedNew.FirstOrDefault(now => old.IsSameWithoutForce(now));
+
+            if (match is null)
+            {
+                gone.Add(old);
+
+                continue;
+            }
+
+            unmatchedNew.Remove(match);
+
+            if (!old.IsForced && match.IsForced)
+            {
+                forced.Add((old, match));
+            }
+            else
+            {
+                unforced.Add((old, match));
+            }
+        }
+
+        _forced = forced;
+        _unforced = unforced;
+        _added = unmatchedNew;
+        _gone = gone;
     }
 
     public static PolicyLines Between(EntityModel source, EntityModel target) =>
@@ -30,11 +70,13 @@ internal sealed class PolicyLines
 
     /// <summary>Whether a policy that stays in the database reads the member, which then cannot leave.</summary>
     public bool Holds(string member) =>
-        _gone.Any(x =>
-            x.Condition.DescendantsAndSelf()
-                .OfType<NameExpression>()
-                .Any(y => y.Segments[0].Text == member)
-        );
+        _gone
+            .Concat(_unforced.Select(x => x.Old))
+            .Any(x =>
+                x.Condition.DescendantsAndSelf()
+                    .OfType<NameExpression>()
+                    .Any(y => y.Segments[0].Text == member)
+            );
 
     public IEnumerable<ChangeLine> Lines()
     {
@@ -49,6 +91,25 @@ internal sealed class PolicyLines
                     $"remove {DeclarationText.OfPolicy(policy)};",
                 ]
             );
+        }
+
+        foreach (var (old, now) in _unforced)
+        {
+            yield return new ChangeLine(
+                string.Empty,
+                [
+                    "The schema no longer forces this policy on the owner of the table. Taking 'force: true' off lets",
+                    "the owner read every row, so it stays. To remove it, write:",
+                    $"remove {DeclarationText.OfPolicy(old)};",
+                    $"add {DeclarationText.OfPolicy(now)};",
+                ]
+            );
+        }
+
+        foreach (var (old, now) in _forced)
+        {
+            yield return new ChangeLine($"remove {DeclarationText.OfPolicy(old)};");
+            yield return new ChangeLine($"add {DeclarationText.OfPolicy(now)};");
         }
 
         // The database has one name for the policy of a table, so a second one cannot be added beside it.
@@ -91,11 +152,4 @@ internal sealed class PolicyLines
                 : new ChangeLine(line);
         }
     }
-
-    private static bool IsSame(PolicyModel one, PolicyModel other) =>
-        one.Database == other.Database
-        && one.SqlName == other.SqlName
-        && one.Roles == other.Roles
-        && one.Command == other.Command
-        && one.Condition.IsSameAs(other.Condition);
 }

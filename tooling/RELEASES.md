@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Policies — holding the owner of the table too (`force: true`, 082)
+
+- `@postgres::policy(…, force: true)` emits `ALTER TABLE … FORCE ROW LEVEL SECURITY` so a non-superuser table owner
+  without `BYPASSRLS` is also held by the policy and accepted by Goodb's session. Belongs to `@postgres::policy` without
+  `to:` (`ORM583` on `@policy`, with `to:`, or with any value other than `true`), inherited from `abstract entity` /
+  `trait` and by collection tables; a child cannot take it off. Without `force: true`, output is unchanged.
+- Migrations: `create` writes gaining `force: true` as an active `alter` and losing it as a comment requiring
+  `--allow-destructive`; neither recreates the policy. `status`, `apply` and `baseline` check `relforcerowsecurity`
+  (`ORM554` when lacking; undeclared `FORCE` is left untouched with a remark). Migrations of a database with forced
+  tables run with `SET LOCAL row_security = off` (or `SET row_security = off` without a transaction) so `sql` blocks fail
+  loudly instead of silently filtering, and wrap Goodb's own fills, foreign-key additions and data statements in
+  `NO FORCE` / `FORCE` inside the transaction.
+- Completion offers `force:` and `true`, and the tree-sitter grammars accept boolean literals as named annotation
+  arguments. The Zed extension pins them, as version 0.21.0.
+
 ### Language server — what stands between the parentheses of an index (039, 063)
 
 - Over an entity, `@index(`, `@unique(` and `@primary(` are offered the members first, and `where:`, `name:` and the

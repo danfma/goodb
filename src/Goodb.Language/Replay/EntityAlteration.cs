@@ -834,13 +834,7 @@ internal sealed class EntityAlteration
     {
         var removed = change.Policy;
 
-        var found = Model.Policies.FirstOrDefault(x =>
-            x.Database == removed.Database
-            && x.Condition.IsSameAs(removed.Condition)
-            && removed.SqlName == x.SqlName
-            && removed.Roles == x.Roles
-            && removed.Command == x.Command
-        );
+        var found = Model.Policies.FirstOrDefault(x => x.IsSameAs(removed));
 
         if (found is null)
         {

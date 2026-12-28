@@ -225,6 +225,7 @@ internal static class GoodbCompletions
             ExpectedAnnotation annotation => SchemaItems.Annotations(annotation),
             ExpectedOption option => SchemaItems.Options(option, subject),
             ExpectedPolicyCommand => SchemaItems.PolicyCommands(),
+            ExpectedPolicyForce => SchemaItems.PolicyForce(),
             ExpectedReadSource => SchemaItems.ReadSources(subject),
             ExpectedReadValue value => SchemaItems.ReadValueMembers(value, subject),
             ExpectedSessionValue session => SessionItems.Of(session, subject),

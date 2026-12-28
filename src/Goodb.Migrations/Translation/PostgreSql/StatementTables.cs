@@ -1,0 +1,378 @@
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.Migrations.Translation.PostgreSql;
+
+/// <summary>Collects every table referenced anywhere in a <see cref="SqlStatement"/> IR tree (082).</summary>
+internal static class StatementTables
+{
+    public static IReadOnlySet<TableRef> Of(SqlStatement statement)
+    {
+        var tables = new HashSet<TableRef>();
+        VisitStatement(statement, tables);
+
+        return tables;
+    }
+
+    private static void VisitStatement(SqlStatement statement, HashSet<TableRef> tables)
+    {
+        switch (statement)
+        {
+            case InsertStatement insert:
+                tables.Add(insert.Table);
+
+                foreach (var value in insert.Values)
+                {
+                    VisitValue(value, tables);
+                }
+
+                if (insert.OnConflict?.Update is { } conflictUpdate)
+                {
+                    foreach (var assignment in conflictUpdate.Assignments)
+                    {
+                        VisitValue(assignment.Value, tables);
+                    }
+                }
+
+                break;
+
+            case UpdateStatement update:
+                tables.Add(update.Table);
+
+                foreach (var assignment in update.Assignments)
+                {
+                    VisitValue(assignment.Value, tables);
+                }
+
+                foreach (var condition in update.Where)
+                {
+                    VisitExpr(condition, tables);
+                }
+
+                break;
+
+            case DeleteStatement delete:
+                tables.Add(delete.Table);
+
+                foreach (var condition in delete.Where)
+                {
+                    VisitExpr(condition, tables);
+                }
+
+                break;
+
+            case SelectBlock block:
+                VisitBlock(block, tables);
+                break;
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported statement for table collection: {statement.GetType().Name}"
+                );
+        }
+    }
+
+    private static void VisitBlock(SelectBlock block, HashSet<TableRef> tables)
+    {
+        VisitSource(block.From, tables);
+
+        foreach (var join in block.Joins)
+        {
+            VisitJoin(join, tables);
+        }
+
+        foreach (var condition in block.Where)
+        {
+            VisitExpr(condition, tables);
+        }
+
+        foreach (var item in block.Items)
+        {
+            switch (item)
+            {
+                case ExpressionItem expr:
+                    VisitExpr(expr.Expr, tables);
+                    break;
+                case CollectionItem collection:
+                    VisitBlock(collection.Rows, tables);
+                    break;
+            }
+        }
+
+        foreach (var term in block.OrderBy)
+        {
+            VisitExpr(term.Expr, tables);
+        }
+    }
+
+    private static void VisitSource(RowSource source, HashSet<TableRef> tables)
+    {
+        switch (source)
+        {
+            case TableSource table:
+                tables.Add(table.Table);
+                break;
+            case BlockSource block:
+                VisitBlock(block.Block, tables);
+                break;
+        }
+    }
+
+    private static void VisitJoin(SqlJoinClause join, HashSet<TableRef> tables)
+    {
+        switch (join)
+        {
+            case SqlJoin sqlJoin:
+                VisitSource(sqlJoin.Target, tables);
+                VisitExpr(sqlJoin.On, tables);
+                break;
+
+            case ComputeJoin compute:
+                VisitExpr(compute.Value, tables);
+
+                foreach (var after in compute.After)
+                {
+                    VisitExpr(after, tables);
+                }
+
+                break;
+        }
+    }
+
+    private static void VisitValue(SqlValue value, HashSet<TableRef> tables)
+    {
+        switch (value)
+        {
+            case ComputedValue computed:
+                VisitExpr(computed.Expr, tables);
+                break;
+
+            case NextPositionValue next:
+                tables.Add(next.Table);
+                VisitExpr(next.OfOwner, tables);
+
+                if (next.PartitionedBy is { } partitioned)
+                {
+                    foreach (var expr in partitioned)
+                    {
+                        VisitExpr(expr, tables);
+                    }
+                }
+
+                break;
+
+            case SharedPartValue shared:
+                VisitValue(shared.Value, tables);
+
+                foreach (var test in shared.Tests)
+                {
+                    VisitExpr(test.Claimed, tables);
+                    VisitExpr(test.Held, tables);
+                }
+
+                break;
+        }
+    }
+
+    private static void VisitExpr(SqlExpr expr, HashSet<TableRef> tables)
+    {
+        switch (expr)
+        {
+            case ComparisonExpr c:
+                VisitExpr(c.Left, tables);
+                VisitExpr(c.Right, tables);
+                break;
+
+            case ComparedWholeExpr c:
+                VisitExpr(c.Operand, tables);
+                break;
+
+            case LogicalExpr l:
+                VisitExpr(l.Left, tables);
+                VisitExpr(l.Right, tables);
+                break;
+
+            case NotExpr n:
+                VisitExpr(n.Operand, tables);
+                break;
+
+            case ConditionalExpr c:
+                VisitExpr(c.Condition, tables);
+                break;
+
+            case InExpr x:
+                VisitExpr(x.Operand, tables);
+
+                foreach (var item in x.Items)
+                {
+                    VisitExpr(item, tables);
+                }
+
+                break;
+
+            case InListExpr x:
+                VisitExpr(x.Operand, tables);
+                break;
+
+            case ExistsExpr x:
+                foreach (var join in x.Joins)
+                {
+                    VisitJoin(join, tables);
+                }
+
+                foreach (var condition in x.Conditions)
+                {
+                    VisitExpr(condition, tables);
+                }
+
+                break;
+
+            case GroupExpr g:
+                VisitExpr(g.Inner, tables);
+                break;
+
+            case IsNullExpr n:
+                VisitExpr(n.Operand, tables);
+                break;
+
+            case ArithmeticExpr a:
+                VisitExpr(a.Left, tables);
+                VisitExpr(a.Right, tables);
+                break;
+
+            case NegateExpr n:
+                VisitExpr(n.Operand, tables);
+                break;
+
+            case BitExpr b:
+                VisitExpr(b.Left, tables);
+                VisitExpr(b.Right, tables);
+                break;
+
+            case ComplementExpr c:
+                VisitExpr(c.Operand, tables);
+                break;
+
+            case CastExpr c:
+                VisitExpr(c.Operand, tables);
+                break;
+
+            case CollectionTextExpr c:
+                VisitExpr(c.Operand, tables);
+                break;
+
+            case MapItemExpr c:
+                VisitExpr(c.Map, tables);
+                VisitExpr(c.Key, tables);
+                break;
+
+            case KeyTextExpr c:
+                VisitExpr(c.Value, tables);
+                break;
+
+            case CollectionQuestionExpr c:
+                VisitExpr(c.Column, tables);
+
+                if (c.Sought is not null)
+                {
+                    VisitExpr(c.Sought, tables);
+                }
+
+                break;
+
+            case CollectionChangeExpr c:
+                VisitExpr(c.Column, tables);
+                VisitExpr(c.Operand, tables);
+
+                if (c.Value is not null)
+                {
+                    VisitExpr(c.Value, tables);
+                }
+
+                break;
+
+            case FitExpr f:
+                VisitExpr(f.Operand, tables);
+                break;
+
+            case ByteRangeExpr b:
+                VisitExpr(b.Operand, tables);
+                break;
+
+            case ConcatExpr c:
+                VisitExpr(c.Left, tables);
+                VisitExpr(c.Right, tables);
+                break;
+
+            case TextFunctionExpr t:
+                VisitExpr(t.Text, tables);
+
+                if (t.Argument is not null)
+                {
+                    VisitExpr(t.Argument, tables);
+                }
+
+                break;
+
+            case LikeExpr l:
+                VisitExpr(l.Text, tables);
+                break;
+
+            case CaseExpr c:
+                VisitExpr(c.Condition, tables);
+                VisitExpr(c.Then, tables);
+                VisitExpr(c.Otherwise, tables);
+                break;
+
+            case CoalesceExpr c:
+                VisitExpr(c.Value, tables);
+                VisitExpr(c.Fallback, tables);
+                break;
+
+            case DatabaseCallExpr c:
+                foreach (var arg in c.Arguments)
+                {
+                    VisitExpr(arg, tables);
+                }
+
+                break;
+
+            case GuardedExpr g:
+                VisitExpr(g.Guard, tables);
+                VisitExpr(g.Value, tables);
+                break;
+
+            case ScalarExpr s:
+                VisitBlock(s.Block, tables);
+                break;
+
+            case ExistsBlockExpr e:
+                VisitBlock(e.Block, tables);
+                break;
+
+            case AggregateExpr a when a.Value is not null:
+                VisitExpr(a.Value, tables);
+                break;
+
+            case NotTrueExpr n:
+                VisitExpr(n.Condition, tables);
+                break;
+
+            case RowNumberExpr r:
+                foreach (var term in r.OrderBy)
+                {
+                    VisitExpr(term.Expr, tables);
+                }
+
+                break;
+
+            case NextPositionExpr n:
+                VisitValue(n.Next, tables);
+                break;
+
+            case OwnerRowExpr o:
+                tables.Add(o.Owner);
+                tables.Add(o.Items);
+                break;
+        }
+    }
+}

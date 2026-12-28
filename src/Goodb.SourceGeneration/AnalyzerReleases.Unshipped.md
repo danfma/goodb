@@ -265,3 +265,4 @@ ORM579  | GoodbQL | Error    | 'order by' without an insert from a list and 'ret
 ORM580  | GoodbQL | Error    | Ordered insert into an entity without a primary key
 ORM581  | GoodbQL | Error    | 'on conflict … keep' without 'returning'
 ORM582  | GoodbQL | Error    | Conflict target cannot match every item of a list
+ORM583  | GoodbQL | Error    | Invalid 'force:' of a policy

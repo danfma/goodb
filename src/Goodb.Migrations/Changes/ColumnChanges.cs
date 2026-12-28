@@ -140,6 +140,9 @@ internal sealed class FillColumn : ColumnChange
         : base(table, column) => ExistingRows = existingRows;
 
     public ColumnLiteral ExistingRows { get; }
+
+    /// <summary>Whether the table has <c>FORCE ROW LEVEL SECURITY</c> when the fill runs (082).</summary>
+    public bool IsForced { get; init; }
 }
 
 /// <summary>Makes a column required, after filling its <c>NULL</c>s with <see cref="ExistingRows"/> if it is given.</summary>
@@ -149,6 +152,9 @@ internal sealed class RequireColumn : ColumnChange
         : base(table, column) => ExistingRows = existingRows;
 
     public ColumnLiteral? ExistingRows { get; }
+
+    /// <summary>Whether the table has <c>FORCE ROW LEVEL SECURITY</c> when the fill runs (082).</summary>
+    public bool IsForced { get; init; }
 }
 
 internal sealed class MakeColumnOptional(TableRef table, string column)

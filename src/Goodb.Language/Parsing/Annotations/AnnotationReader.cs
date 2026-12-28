@@ -214,7 +214,7 @@ internal static class AnnotationReader
     }
 
     private static bool StartsList(TokenStream tokens, string? name) =>
-        name is AnnotationCatalog.Roles or AnnotationCatalog.Command
+        name is AnnotationCatalog.Roles or AnnotationCatalog.Command or AnnotationCatalog.Force
         && tokens.Current.Kind == TokenKind.LeftParen;
 
     // The values in the parentheses of 'to: ("a", "b")'.
@@ -416,10 +416,10 @@ internal static class AnnotationReader
         {
             var name = ReadArgumentName(tokens);
 
-            // Kept, so that what stands after 'for:' can be asked for (069). A build never has it.
+            // Kept, so that what stands after 'for:' or 'force:' can be asked for (069, 082). A build never has it.
             if (
                 forms.Annotation == AnnotationCatalog.Policy
-                && name == AnnotationCatalog.Command
+                && name is AnnotationCatalog.Command or AnnotationCatalog.Force
                 && tokens.IsAtCursor
             )
             {

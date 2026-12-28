@@ -1512,6 +1512,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Invalid <c>force:</c> argument of a policy (082).</summary>
+    public static readonly DiagnosticDescriptor InvalidPolicyForce = new(
+        id: "ORM583",
+        title: "Invalid 'force:' of a policy",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration could not be parsed (031).</summary>
     public static readonly DiagnosticDescriptor MigrationSyntaxError = new(
         id: "ORM230",

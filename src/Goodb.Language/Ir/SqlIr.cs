@@ -525,6 +525,9 @@ internal sealed record PolicyDef(string Name, SqlExpr Condition, bool HoldsEvery
 
     /// <summary>The one command that it is for; null for every command (069).</summary>
     public PolicyCommand? Command { get; init; }
+
+    /// <summary>Whether the table has <c>FORCE ROW LEVEL SECURITY</c> so its owner is held too (082).</summary>
+    public bool IsForced { get; init; }
 }
 
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>

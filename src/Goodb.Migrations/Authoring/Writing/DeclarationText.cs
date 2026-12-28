@@ -58,11 +58,13 @@ internal static class DeclarationText
             ? $", for: {GoodbqlText.Quoted(PolicyCommandWords.WordOf(one))}"
             : string.Empty;
 
+        var force = policy.IsForced ? ", force: true" : string.Empty;
+
         var name = policy.SqlName is null
             ? string.Empty
             : $", name: {GoodbqlText.Quoted(policy.SqlName)}";
 
-        return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{command}{name})";
+        return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{command}{force}{name})";
     }
 
     /// <summary>An index (063), as it stands before <c>entity</c> or after <c>add</c>.</summary>

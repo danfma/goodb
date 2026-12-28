@@ -19,6 +19,9 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
 
     public IStatementExecution ExecutionOfAMigration() => new PostgreSqlStatementExecution();
 
+    public IStatementExecution ExecutionOfAMigration(PreparedMigration migration) =>
+        new PostgreSqlStatementExecution(disableRowSecurity: migration.HasForcedTables);
+
     public IDatabaseTranslation Translation => PostgreSqlTranslation.Instance;
 
     public IChangeWriter Changes => PostgreSqlChangeWriter.Instance;

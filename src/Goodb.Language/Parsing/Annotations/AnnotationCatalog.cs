@@ -61,6 +61,9 @@ internal static class AnnotationCatalog
     /// <summary>The argument of a policy that names the one command it is for (069).</summary>
     public const string Command = "for";
 
+    /// <summary>The argument of a policy that holds the owner of the table too (082).</summary>
+    public const string Force = "force";
+
     private static readonly AnnotationDefinition[] All =
     [
         new("primary", ConstraintKind.Primary),

@@ -98,6 +98,13 @@ internal interface IDatabaseEvolution
     /// Takes the table of that entity out of those of the project, without dropping it: it is of another one (049).
     /// </summary>
     void Forget(int entity);
+
+    /// <summary>The change that runs a data statement of a migration over <paramref name="tables"/>.</summary>
+    WriteRows WriteRows(
+        SqlStatement statement,
+        IReadOnlyList<SqlBind> binds,
+        IReadOnlyList<PhysicalTable> tables
+    ) => new(statement, binds);
 }
 
 /// <summary>The changes of one unit, in the order they run, or why there is no SQL for one of them.</summary>

@@ -391,6 +391,10 @@
                 {
                   "type": "SYMBOL",
                   "name": "string_list"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "boolean_literal"
                 }
               ]
             }

@@ -79,6 +79,10 @@
       "required": true,
       "types": [
         {
+          "type": "boolean_literal",
+          "named": true
+        },
+        {
           "type": "expression",
           "named": true
         },

@@ -189,6 +189,38 @@ var sessions = GoodbPostgres.CreateSessionFactory(
     new PostgreSqlOptions { DangerouslyAllowRoleThatBypassesPolicies = true });
 ```
 
+### Holding The Owner Too (`force: true`)
+
+Where the application connects as the owner of its tables (a role with `NOSUPERUSER NOBYPASSRLS`), or where defense in
+depth requires the owner to be held by the policy too, add `force: true` to a general `@postgres::policy`:
+
+```goql
+@postgres::policy(tenant_id == session::tenant_id, force: true)
+entity Venue {
+  id: Uuid @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+  name: String;
+}
+```
+
+- Goodb emits `ALTER TABLE … FORCE ROW LEVEL SECURITY` together with `ENABLE ROW LEVEL SECURITY`. PostgreSQL then holds
+  the table owner to the policy, and Goodb's session accepts that owner (without `DangerouslyAllowRoleThatBypassesPolicies`).
+- Superusers and roles with `BYPASSRLS` are still never held and are still refused.
+- `force:` takes `true` alone, on `@postgres::policy` without `to:` (`ORM583` on `@policy`, with `to:`, or with any
+  other value such as `false`).
+- It is inherited from an `abstract entity` or `trait` and by the table of a collection (`table:`), just as the policy is.
+  A child cannot take it off. `status`, `apply` and `baseline` check `FORCE ROW LEVEL SECURITY` on each table of a
+  collection of a forced entity too, naming every table whose `FORCE` is off.
+- `to:` and `for:` policies may stand beside a forced general policy: because the general policy is `FOR ALL`, the owner
+  with session values keeps all four commands (`select`, `insert`, `update`, `delete`), while without session values it is
+  governed per command by any `to:` role whose privileges it holds.
+- Foreign keys and unique constraints are still checked by PostgreSQL across every row, bypassing RLS.
+- On SQLite, `force: true` does nothing, as with every `@postgres::policy`.
+- During migrations of a database with any forced table, Goodb runs with `SET LOCAL row_security = off` (or
+  `SET row_security = off` in a `without transaction` migration), so a `sql` block touching a forced table fails loudly
+  (`42501`) instead of silently seeing zero rows; Goodb's own fills and `.goml` data statements temporarily lift `FORCE`
+  inside the migration's transaction (`NO FORCE` / `FORCE`), keeping the table forced on commit and on rollback.
+
 ## A Role That Serves Every Tenant
 
 A table of outgoing messages (an outbox) keeps the messages of all tenants. The application writes and reads those of its
@@ -352,13 +384,18 @@ alone or joined by `&&`, counts as comparing a member.
 
 The `goodb migration` command writes and applies session values and policies:
 
-- `create` writes what narrows: a new table with its policy, a policy added to an entity.
-- `create` never removes or changes a policy by itself. It writes that as a comment for you to decide.
-- `remove @postgres::policy(…);` is destructive: `apply` needs `--allow-destructive`.
+- `create` writes what narrows: a new table with its policy, a policy added to an entity, or `force: true` gained on an
+  existing policy.
+- `create` never removes or changes a policy, or takes `force: true` off, by itself. It writes that as a comment for you
+  to decide.
+- `remove @postgres::policy(…);` (other than purely gaining `force: true`) is destructive: `apply` needs
+  `--allow-destructive`. Gaining or losing `force: true` emits only `FORCE` / `NO FORCE` without recreating the policy.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
-- `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies of the tables that the applied migrations
-  give. A table that its policy does not hold is a warning of `apply` and `baseline`, and `Diverged` in `status`
-  (`ORM554`), which then exits with 1. `mark` looks at nothing. Such a table is refused at the first use of the entity.
+- `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies and `relforcerowsecurity` of the tables
+  that the applied migrations give. A table that lacks its policy or its declared `FORCE ROW LEVEL SECURITY` is a warning
+  of `apply` and `baseline`, and `Diverged` in `status` (`ORM554`), which then exits with 1 (as does `status --strict`).
+  A table with `FORCE` that the schema does not declare is neither touched nor removed, and is reported as a warning remark.
+  `mark` looks at nothing. Such a table is refused at the first use of the entity.
   A policy written by hand that reads a column that a migration drops or retypes makes `apply` fail with the error of
   PostgreSQL: Goodb drops policies only by the names of those of the schema.
 - The three also name each other permissive policy of such a table, with its roles: PostgreSQL joins them with `OR`.
@@ -381,7 +418,7 @@ tenants.
 
 ## What Is Not Protected
 
-- **The owner of the tables**, superusers and roles with `BYPASSRLS`.
+- **The owner of the tables** (unless `force: true` is declared), superusers and roles with `BYPASSRLS`.
 - **A role that was granted the role of a `to:` policy**, and a `to:` condition that is wider than meant.
 - **Whoever can send SQL as the application's role.** The policy trusts the value that the connection sets: that SQL can
   set any tenant. A SQL injection in your own SQL is a way to every tenant.

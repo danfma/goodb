@@ -91,3 +91,33 @@ internal sealed class StatedPolicy : DatabaseChange
     // Nothing of it runs.
     public override IEnumerable<string> Schemas => [];
 }
+
+/// <summary>Turns <c>FORCE ROW LEVEL SECURITY</c> on for a table whose policy stays (082).</summary>
+internal sealed class ForceRowSecurity : DatabaseChange
+{
+    public ForceRowSecurity(TableRef table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+
+        Table = table;
+    }
+
+    public TableRef Table { get; }
+
+    public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
+}
+
+/// <summary>Turns <c>FORCE ROW LEVEL SECURITY</c> off for a table that no longer declares <c>force: true</c> (082).</summary>
+internal sealed class UnforceRowSecurity : DatabaseChange
+{
+    public UnforceRowSecurity(TableRef table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+
+        Table = table;
+    }
+
+    public TableRef Table { get; }
+
+    public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
+}

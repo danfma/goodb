@@ -94,6 +94,11 @@ for the index before its migration (`ORM575`), and `AdoptionRules` refuses one t
 (`TargetDatabase`, never taken from the packages) lifts what is told only for SQLite, and writes no SQL of it (ask
 `SourceWriter.Renderers`, not `DialectRenderers.All`); migrations alone that only PostgreSQL holds are read for it.
 
+**Feature 082 – Forced Policies** (`specs/082-forced-policies/spec.md`): `@postgres::policy(…, force: true)` emits
+`FORCE ROW LEVEL SECURITY` (`ORM583` on `@policy`, `to:`, or non-`true`; inherited by children and collection tables; losing it
+needs `--allow-destructive`, without recreating the policy; `PolicyReview` checks `relforcerowsecurity` as `ORM554`). Migrations
+with forced tables run with `row_security = off` (so `sql` blocks fail loudly) and wrap Goodb's fills and `WriteRows` in `NO FORCE`/`FORCE`.
+
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.
 

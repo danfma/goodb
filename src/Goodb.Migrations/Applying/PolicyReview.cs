@@ -54,9 +54,26 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
                 }
             }
 
+            if (found.LacksForce)
+            {
+                lacking.Add(
+                    $"{found.Table} does not force row level security on its owner: run "
+                        + $"'ALTER TABLE {found.Table} FORCE ROW LEVEL SECURITY;'."
+                );
+            }
+
             if (found.Others.Count > 0)
             {
                 warnings.Add(Widening(found));
+            }
+
+            if (found.UnexpectedForce)
+            {
+                warnings.Add(
+                    $"{found.Table} has FORCE ROW LEVEL SECURITY, which the schema does not declare: "
+                        + "migrations will not lift it around data statements; add 'force: true' to its policy "
+                        + "if Goodb should manage it."
+                );
             }
 
             if (found.Unholdable is not null)

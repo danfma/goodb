@@ -77,6 +77,7 @@ internal static class DeclarationAnnotations
                         IsOfRoles = annotation.Arguments.Any(x =>
                             x.Name == AnnotationCatalog.Roles
                         ),
+                        IsForced = ForceOf(tokens, annotation),
                     }
                 );
             }
@@ -234,6 +235,15 @@ internal static class DeclarationAnnotations
             };
         }
 
+        if (annotation.Arguments is [.., { Name: AnnotationCatalog.Force, Kind: TokenKind.Cursor }])
+        {
+            return
+                annotation.Database is not null
+                && !annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles)
+                ? new ExpectedPolicyForce()
+                : new ExpectedMemberName(entity) { IsNamed = true };
+        }
+
         if (annotation.Arguments is [.., { Kind: TokenKind.Cursor }])
         {
             return new ExpectedPolicyCommand();
@@ -286,7 +296,8 @@ internal static class DeclarationAnnotations
         };
     }
 
-    // 'where:' is written once, 'using:' and 'include:' are of an index of PostgreSQL alone, and 'for:' needs 'to:' (069).
+    // 'where:' is written once, 'using:' and 'include:' are of an index of PostgreSQL alone, 'for:' needs 'to:' (069),
+    // and 'force:' belongs to a general '@postgres::policy' without 'to:' (082).
     private static bool IsStillOffered(
         string argument,
         Annotation annotation,
@@ -297,7 +308,10 @@ internal static class DeclarationAnnotations
             AnnotationArguments.Where => !annotation.IsConditional,
             AnnotationArguments.Using or AnnotationArguments.Include => annotation.Database
                 is not null,
+            AnnotationCatalog.Roles => !written.Any(x => x.Name == AnnotationCatalog.Force),
             AnnotationCatalog.Command => written.Any(x => x.Name == AnnotationCatalog.Roles),
+            AnnotationCatalog.Force => annotation.Database is not null
+                && !written.Any(x => x.Name == AnnotationCatalog.Roles),
             _ => true,
         };
 
@@ -551,6 +565,57 @@ internal static class DeclarationAnnotations
         tokens.Report(DiagnosticDescriptors.InvalidPolicyCommand, annotation.Location, fault);
 
         return null;
+    }
+
+    // True when 'force: true' is written on a general '@postgres::policy'; false once what is wrong is reported (082).
+    private static bool ForceOf(TokenStream tokens, Annotation annotation)
+    {
+        var argument = annotation.Arguments.FirstOrDefault(x => x.Name == AnnotationCatalog.Force);
+
+        if (argument is null)
+        {
+            return false;
+        }
+
+        if (
+            argument.Listed is not null
+            || argument.Kind != TokenKind.Identifier
+            || argument.Value != "true"
+        )
+        {
+            return RefuseForce(
+                tokens,
+                annotation,
+                "'force:' takes 'true'; leave it out for a table whose owner is not held"
+            );
+        }
+
+        if (annotation.Database is null)
+        {
+            return RefuseForce(
+                tokens,
+                annotation,
+                "'force:' belongs to PostgreSQL alone: write '@postgres::policy(…, force: true)'"
+            );
+        }
+
+        if (annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles))
+        {
+            return RefuseForce(
+                tokens,
+                annotation,
+                "'force:' belongs to a policy for every role, not one with 'to:'"
+            );
+        }
+
+        return true;
+    }
+
+    private static bool RefuseForce(TokenStream tokens, Annotation annotation, string fault)
+    {
+        tokens.Report(DiagnosticDescriptors.InvalidPolicyForce, annotation.Location, fault);
+
+        return false;
     }
 
     private static bool IsOfOneValue(AnnotationDefinition definition) =>

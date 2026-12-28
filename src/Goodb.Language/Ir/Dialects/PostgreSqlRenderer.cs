@@ -380,9 +380,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return "DO " + DollarQuote(body);
     }
 
-    // Without FORCE, so that the owner, who runs the migrations, sees every row.
+    // Without FORCE, so that the owner, who runs the migrations, sees every row; ForceRowSecurity adds FORCE (082).
     public string EnableRowSecurity(TableRef table) =>
         "ALTER TABLE " + QualifyTable(table) + " ENABLE ROW LEVEL SECURITY";
+
+    /// <summary>Holds the owner of the table to its row level security policies too (082).</summary>
+    public string ForceRowSecurity(TableRef table) =>
+        "ALTER TABLE " + QualifyTable(table) + " FORCE ROW LEVEL SECURITY";
+
+    /// <summary>Lifts <c>FORCE ROW LEVEL SECURITY</c> so the owner sees every row again (082).</summary>
+    public string UnforceRowSecurity(TableRef table) =>
+        "ALTER TABLE " + QualifyTable(table) + " NO FORCE ROW LEVEL SECURITY";
 
     public string CreatePolicy(TableRef table, PolicyDef policy)
     {
@@ -429,6 +437,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string RenderAddPolicy(AddPolicyStatement add) =>
         EnableRowSecurity(add.Table)
+        + (add.Policies.Any(x => x.IsForced) ? "; " + ForceRowSecurity(add.Table) : "")
         + string.Concat(
             add.Policies.Select(x =>
                 "; " + CreatePolicy(add.Table, x) + "; " + CommentOnPolicy(add.Table, x)

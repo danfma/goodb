@@ -15,6 +15,12 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
     private const string SetStringsAsStandard =
         "SET " + PostgreSqlStatementExecution.ReadStringsAsStandard + ";";
 
+    private const string SetRowSecurityOff =
+        "SET " + PostgreSqlStatementExecution.DisableRowSecurity + ";";
+
+    private const string SetLocalRowSecurityOff =
+        "SET LOCAL " + PostgreSqlStatementExecution.DisableRowSecurity + ";";
+
     private static readonly Regex LineEnd = new("\r\n|\r|\n", RegexOptions.CultureInvariant);
 
     public string Write(IReadOnlyList<ScriptedMigration> migrations, string toolVersion)
@@ -71,9 +77,19 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
         if (migration.RunsInTransaction)
         {
             Line(script, "BEGIN;");
+
+            if (migration.HasForcedTables)
+            {
+                Line(script, SetLocalRowSecurityOff);
+            }
         }
         else
         {
+            if (migration.HasForcedTables)
+            {
+                Line(script, SetRowSecurityOff);
+            }
+
             Line(
                 script,
                 "-- Without a transaction: stop at the first error (psql -v ON_ERROR_STOP=1), or the statements below"
@@ -112,6 +128,14 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
             if (statement.IsAsWritten)
             {
                 Line(script, SetStringsAsStandard);
+
+                if (migration.HasForcedTables)
+                {
+                    Line(
+                        script,
+                        migration.RunsInTransaction ? SetLocalRowSecurityOff : SetRowSecurityOff
+                    );
+                }
             }
         }
 

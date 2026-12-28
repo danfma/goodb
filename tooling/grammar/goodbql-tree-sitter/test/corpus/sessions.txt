@@ -120,3 +120,38 @@ entity Message { id: Int @primary; }
         (primitive_type))
       (annotation
         (identifier)))))
+
+==================
+A policy that holds the owner of the table too (082)
+==================
+
+@postgres::policy(tenant_id == session::tenant_id, force: true)
+entity Venue { id: Int @primary; }
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (binary_expression
+              (expression
+                (identifier))
+              (binary_operator)
+              (expression
+                (session_value
+                  (identifier))))))
+        (argument
+          (identifier)
+          (boolean_literal))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))))

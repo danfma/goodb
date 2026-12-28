@@ -57,6 +57,9 @@ internal sealed class PreparedMigration
     /// <summary>False for a migration that starts with <c>without transaction</c>.</summary>
     public bool RunsInTransaction { get; }
 
+    /// <summary>Whether the database has a forced table during this migration (082).</summary>
+    public bool HasForcedTables { get; private init; }
+
     /// <summary>What it deletes, with its data.</summary>
     public IReadOnlyList<string> Drops { get; }
 
@@ -83,7 +86,8 @@ internal sealed class PreparedMigration
         bool withoutTransaction = false,
         MigrationRefusal? unwritable = null,
         IReadOnlyList<string>? notes = null,
-        MigrationRefusal? unnamedCall = null
+        MigrationRefusal? unnamedCall = null,
+        bool hasForcedTables = false
     )
     {
         var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
@@ -111,6 +115,7 @@ internal sealed class PreparedMigration
         {
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
+            HasForcedTables = hasForcedTables,
             Notes = [.. notes ?? [], .. NotesOf(adopted)],
             Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],

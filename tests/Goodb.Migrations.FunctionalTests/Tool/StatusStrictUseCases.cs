@@ -95,6 +95,58 @@ public sealed class StatusStrictUseCases
     }
 
     [Test]
+    public async Task Strict_fails_with_ORM554_when_FORCE_is_removed_by_hand_and_passes_once_restored()
+    {
+        const string forced = """
+            module app;
+
+            session tenant_id: Uuid;
+
+            @postgres::policy(tenant_id == session::tenant_id, force: true)
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid;
+            }
+            """;
+
+        using var solution = new UserSolution();
+        solution.AddProject("App", forced);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, database);
+
+        await run.RunAsync("create", "--name", "init");
+        await run.ApplyAsync();
+
+        await database.ExecuteAsync("ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;");
+
+        var strict = await run.GoodbAsync(
+            "status",
+            "--strict",
+            "--no-build",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await Assert.That(strict.ExitCode).IsEqualTo(1).Because(strict.Transcript);
+        await Assert.That(strict.Output).Contains("State: Diverged");
+        await Assert.That(strict.Error).Contains("ORM554").And.Contains("FORCE ROW LEVEL SECURITY");
+
+        await database.ExecuteAsync("ALTER TABLE app.venue FORCE ROW LEVEL SECURITY;");
+
+        var restored = await run.GoodbAsync(
+            "status",
+            "--strict",
+            "--no-build",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await Assert.That(restored.ExitCode).IsEqualTo(0).Because(restored.Transcript);
+        await Assert.That(restored.Output).Contains("State: UpToDate");
+        await Assert.That(restored.Error.Trim()).IsEmpty();
+    }
+
+    [Test]
     public async Task Strict_fails_on_a_stale_migration_hash_warning()
     {
         using var solution = new UserSolution();

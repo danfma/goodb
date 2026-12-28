@@ -69,3 +69,50 @@ alter entity Message {
           (argument
             (identifier)
             (string_literal)))))))
+
+==================
+A forced policy is added and removed (082)
+==================
+
+alter entity Venue {
+  remove @postgres::policy(tenant_id == session::tenant_id);
+  add @postgres::policy(tenant_id == session::tenant_id, force: true);
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (remove_change
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (session_value
+                    (identifier)))))))))
+    (add_change
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (session_value
+                    (identifier))))))
+          (argument
+            (identifier)
+            (boolean_literal)))))))

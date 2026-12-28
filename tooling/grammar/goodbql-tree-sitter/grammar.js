@@ -95,11 +95,11 @@ module.exports = grammar({
       ')',
     ),
 
-    // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression. The `to:` of a policy
-    // takes several roles in parentheses (065). `@index` (063) orders a member, takes its condition after `where:`,
-    // and its other columns in `include: a` or `include: (a, b)`.
+    // Positional or named (`name: "…"`, `force: true`); the expression of `@check` is a (binary) expression. The `to:`
+    // of a policy takes several roles in parentheses (065). `@index` (063) orders a member, takes its condition after
+    // `where:`, and its other columns in `include: a` or `include: (a, b)`.
     argument: $ => choice(
-      seq(field('name', $.identifier), ':', choice($.string_literal, $.string_list)),
+      seq(field('name', $.identifier), ':', choice($.string_literal, $.string_list, $.boolean_literal)),
       seq('where', ':', $.expression),
       seq('include', ':', choice(
         $.identifier,

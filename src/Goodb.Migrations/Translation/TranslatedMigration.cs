@@ -40,4 +40,14 @@ internal sealed record TranslatedMigration(
 
     /// <summary>Every change of the migration, in order.</summary>
     public IReadOnlyList<SourcedChange> Changes => [.. Units.SelectMany(x => x.Changes)];
+
+    /// <summary>
+    /// Whether any table of the database before or after a unit of this migration has
+    /// <c>FORCE ROW LEVEL SECURITY</c> (082).
+    /// </summary>
+    public bool HasForcedTables =>
+        Units.Any(u =>
+            u.Before.Any(t => t.Declared.Policies.Any(p => p.IsForced))
+            || u.After.Any(t => t.Declared.Policies.Any(p => p.IsForced))
+        );
 }

@@ -29,14 +29,11 @@ internal static class PostgreSqlChangeSql
                 ),
             ],
             CreateTable x => [Create(x, source)],
-            AddPolicy x =>
-            [
-                One(Renderer.EnableRowSecurity(x.Table), source),
-                Making(x.Policy, Renderer.CreatePolicy(x.Table, x.Policy), source),
-                One(Renderer.CommentOnPolicy(x.Table, x.Policy), source),
-            ],
+            AddPolicy x => Add(x, source),
             RestatePolicy x => [Restate(x, source)],
             DropPolicy x => Drop(x, source),
+            ForceRowSecurity x => [One(Renderer.ForceRowSecurity(x.Table), source)],
+            UnforceRowSecurity x => [One(Renderer.UnforceRowSecurity(x.Table), source)],
             DropTable x => [One($"DROP TABLE {Renderer.QualifyTable(x.Table)}", source)],
             MoveTable x => [One($"{Alter(x.Table)} SET SCHEMA {Renderer.Quote(x.Schema)}", source)],
             RenameTable x => [One($"{Alter(x.Table)} RENAME TO {Renderer.Quote(x.Name)}", source)],
@@ -45,21 +42,12 @@ internal static class PostgreSqlChangeSql
             DropConstraint x => [ConstraintSql.Drop(x, source)],
             DropConstraintByName x => [ConstraintSql.Drop(x, source)],
             RenameConstraint x => [ConstraintSql.Rename(x, source)],
-            AddForeignKey x => [ConstraintSql.Add(x, source)],
+            AddForeignKey x => AddKey(x, source),
             DropForeignKey x => [ConstraintSql.Drop(x, source)],
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
             RunSql x => AsWritten(x, source),
             IndexChange x => [IndexSql.Of(x, source)],
-            WriteRows x =>
-            [
-                new DataSql(
-                    Renderer.RenderWritten(
-                        x.Statement,
-                        y => PostgreSqlBoundLiteral.Of(x.Binds[y - 1])
-                    ),
-                    source
-                ),
-            ],
+            WriteRows x => Write(x, source),
             DropStated or StatedPolicy or StatedIndex => [],
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
@@ -79,13 +67,15 @@ internal static class PostgreSqlChangeSql
             PostgreSqlText.Literal(PolicyCatalog.CommandOf(change.Was.Commands()))
         );
 
+        var force = policy.IsForced ? $"\n        {Renderer.ForceRowSecurity(table)};" : "";
+
         return Making(
             policy,
             PostgreSqlText.Block(
                 $"""
                 BEGIN
                     IF NOT EXISTS ({found}) THEN
-                        {Renderer.EnableRowSecurity(table)};
+                        {Renderer.EnableRowSecurity(table)};{force}
                         {Renderer.CreatePolicy(table, policy)};
                         {comment};
                     ELSIF EXISTS ({found} AND {wrote}) THEN
@@ -96,6 +86,59 @@ internal static class PostgreSqlChangeSql
             ),
             source
         );
+    }
+
+    private static IEnumerable<ChangeSql> Add(AddPolicy change, StatementSource source)
+    {
+        yield return One(Renderer.EnableRowSecurity(change.Table), source);
+
+        if (change.Policy.IsForced)
+        {
+            yield return One(Renderer.ForceRowSecurity(change.Table), source);
+        }
+
+        yield return Making(
+            change.Policy,
+            Renderer.CreatePolicy(change.Table, change.Policy),
+            source
+        );
+
+        yield return One(Renderer.CommentOnPolicy(change.Table, change.Policy), source);
+    }
+
+    private static IEnumerable<ChangeSql> AddKey(AddForeignKey change, StatementSource source) =>
+        WithoutForce(change.ForcedTables, source, ConstraintSql.Add(change, source));
+
+    private static IEnumerable<ChangeSql> Write(WriteRows change, StatementSource source) =>
+        WithoutForce(
+            change.ForcedTables,
+            source,
+            new DataSql(
+                Renderer.RenderWritten(
+                    change.Statement,
+                    y => PostgreSqlBoundLiteral.Of(change.Binds[y - 1])
+                ),
+                source
+            )
+        );
+
+    private static IEnumerable<ChangeSql> WithoutForce(
+        IReadOnlyList<TableRef> tables,
+        StatementSource source,
+        ChangeSql statement
+    )
+    {
+        foreach (var table in tables)
+        {
+            yield return One(Renderer.UnforceRowSecurity(table), source);
+        }
+
+        yield return statement;
+
+        foreach (var table in tables)
+        {
+            yield return One(Renderer.ForceRowSecurity(table), source);
+        }
     }
 
     // A statement that makes a policy: one of roles is refused, before anything runs, while a role is not there.
@@ -179,7 +222,7 @@ internal static class PostgreSqlChangeSql
             ],
             ChangeStandingDefault x => [One(StandingDefault(alterColumn, x.Definition), source)],
             RequireColumn x => Require(x, source),
-            FillColumn x => [Fill(change, x.ExistingRows, source)],
+            FillColumn x => Fill(x, x.ExistingRows, x.IsForced, source),
             MakeColumnOptional => [One($"{alterColumn} DROP NOT NULL", source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
@@ -274,7 +317,10 @@ internal static class PostgreSqlChangeSql
 
         if (change.ExistingRows is { } value)
         {
-            yield return Fill(change, value, source);
+            foreach (var statement in Fill(change, value, change.IsForced, source))
+            {
+                yield return statement;
+            }
         }
 
         yield return new ChangeSql(
@@ -288,15 +334,22 @@ internal static class PostgreSqlChangeSql
         );
     }
 
-    private static ChangeSql Fill(ColumnChange change, ColumnLiteral value, StatementSource source)
+    private static IEnumerable<ChangeSql> Fill(
+        ColumnChange change,
+        ColumnLiteral value,
+        bool isForced,
+        StatementSource source
+    )
     {
         var column = Renderer.Quote(change.Column);
 
-        return One(
+        var update = One(
             $"UPDATE {Renderer.QualifyTable(change.Table)} SET {column} = {Renderer.DefaultExpression(value)} "
                 + $"WHERE {column} IS NULL",
             source
         );
+
+        return WithoutForce(isForced ? [change.Table] : [], source, update);
     }
 
     // One statement at a time, each as written: a driver sends one, and PostgreSQL takes no more of one that it binds.

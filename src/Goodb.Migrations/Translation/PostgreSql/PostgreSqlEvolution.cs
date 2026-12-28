@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using AddPolicy = Goodb.Migrations.Changes.AddPolicy;
@@ -82,6 +83,32 @@ internal sealed class PostgreSqlEvolution(NamingConvention convention) : IDataba
     }
 
     public void Forget(int entity) => _foreignKeys.Forget(entity);
+
+    public WriteRows WriteRows(
+        SqlStatement statement,
+        IReadOnlyList<SqlBind> binds,
+        IReadOnlyList<PhysicalTable> tables
+    )
+    {
+        var forced = tables
+            .Where(x => x.Declared.Policies.Any(p => p.IsForced))
+            .Select(x => x.Table)
+            .ToHashSet();
+
+        if (forced.Count == 0)
+        {
+            return new WriteRows(statement, binds);
+        }
+
+        var touched = StatementTables
+            .Of(statement)
+            .Where(forced.Contains)
+            .OrderBy(x => x.Schema, StringComparer.Ordinal)
+            .ThenBy(x => x.Name, StringComparer.Ordinal)
+            .ToList();
+
+        return new WriteRows(statement, binds) { ForcedTables = touched };
+    }
 
     // The tables with the constraints that PostgreSQL has of those they are declared with.
     private static IReadOnlyList<PhysicalTable> Kept(IReadOnlyList<PhysicalTable> tables) =>

@@ -9,9 +9,14 @@ using Goodb.SourceGeneration.Parsing.Migrations;
 namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <inheritdoc cref="IStatementExecution"/>
-internal sealed class PostgreSqlStatementExecution : IStatementExecution
+internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = false)
+    : IStatementExecution
 {
     public const string ReadStringsAsStandard = "standard_conforming_strings = on";
+
+    public const string DisableRowSecurity = "row_security = off";
+
+    private bool _forTransactionOnly = true;
 
     public async ValueTask PrepareSessionAsync(
         IDbSession session,
@@ -19,6 +24,7 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
         CancellationToken cancellationToken
     )
     {
+        _forTransactionOnly = forTransactionOnly;
         var set = forTransactionOnly ? "SET LOCAL " : "SET ";
 
         await session
@@ -27,6 +33,16 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
                 cancellationToken
             )
             .ConfigureAwait(false);
+
+        if (disableRowSecurity)
+        {
+            await session
+                .ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement(set + DisableRowSecurity)),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
     }
 
     public async ValueTask<Execution> ExecuteAsync(
@@ -38,7 +54,13 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
         // A block before it may have set how a string literal is read, and a data statement holds some.
         if (statement is DataSql)
         {
-            await PrepareSessionAsync(session, forTransactionOnly: true, cancellationToken)
+            await session
+                .ExecuteAsync(
+                    new AdmittedStatement(
+                        new PreparedStatement("SET LOCAL " + ReadStringsAsStandard)
+                    ),
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
 
@@ -48,6 +70,19 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
                 cancellationToken
             )
             .ConfigureAwait(false);
+
+        // A sql block may have turned row_security back on for itself; restore row_security = off before the next one.
+        if (statement.IsAsWritten && disableRowSecurity)
+        {
+            var set = _forTransactionOnly ? "SET LOCAL " : "SET ";
+
+            await session
+                .ExecuteAsync(
+                    new AdmittedStatement(new PreparedStatement(set + DisableRowSecurity)),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
 
         return statement is DataSql ? new Execution(Rows: rows) : new Execution();
     }

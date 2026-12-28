@@ -15,6 +15,10 @@ internal interface IMigrationDatabase
     /// <summary>Runs the statements of one migration: it may remember what it did in it.</summary>
     IStatementExecution ExecutionOfAMigration();
 
+    /// <summary>Runs the statements of <paramref name="migration"/>, with what the database needs for it.</summary>
+    IStatementExecution ExecutionOfAMigration(PreparedMigration migration) =>
+        ExecutionOfAMigration();
+
     /// <summary>What it decides of the translation of migrations.</summary>
     IDatabaseTranslation Translation { get; }
 

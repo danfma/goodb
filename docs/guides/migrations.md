@@ -499,8 +499,21 @@ entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }
 | `alter entity E { add @postgres::policy(…); }` | Joins the condition to the policy of the table with `AND` |
 | `alter entity E { remove @postgres::policy(…); }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
 
-`create` writes by itself only what narrows. A policy that leaves the schema or changes is a comment in the file, for you to
-decide. SQLite passes over `@postgres::policy`, and refuses the migration that brings a `@policy`.
+`create` writes by itself only what narrows — including gaining `force: true` on an existing policy (`remove` + `add`). A
+policy that leaves the schema, changes, or loses `force: true` is a comment in the file for you to decide, and applying
+its removal requires `--allow-destructive`. Neither gaining nor losing `force: true` drops or recreates the policy:
+PostgreSQL receives only `ALTER TABLE … FORCE ROW LEVEL SECURITY` or `NO FORCE ROW LEVEL SECURITY`. `status`, `apply`
+and `baseline` also check `relforcerowsecurity` where the schema declares `force: true`, reporting its lack as `ORM554`
+(and leaving an undeclared `FORCE` untouched with a remark).
+
+When a database has any forced table, migrations run with `SET LOCAL row_security = off` (or `SET row_security = off`
+for `without transaction` migrations, reset afterwards) in both `apply` and `script`, so a raw `sql` block touching a
+forced table as a non-superuser owner fails loudly (`42501`) instead of silently touching zero rows, while DDL such as
+`CREATE INDEX CONCURRENTLY` still succeeds. Goodb's own column fills (`alter c: T = value;`), foreign key additions, and `.goml` data statements (`update`,
+`insert`, `delete`) over a forced table wrap the statement in `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` and
+`FORCE ROW LEVEL SECURITY` inside the migration's transaction, so every row is reached and a failure rolls back with the
+table still forced. SQLite passes over `@postgres::policy` (with or without `force: true`), and refuses the migration
+that brings a `@policy`.
 
 ## Functions That Defaults Call
 

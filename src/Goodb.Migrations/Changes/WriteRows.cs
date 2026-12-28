@@ -35,5 +35,8 @@ internal sealed class WriteRows : DatabaseChange
     /// <summary>The value of each parameter of the statement, the first one that of parameter 1.</summary>
     public IReadOnlyList<SqlBind> Binds { get; }
 
+    /// <summary>The forced tables that the statement reads or writes, whose <c>FORCE</c> is lifted around it (082).</summary>
+    public IReadOnlyList<TableRef> ForcedTables { get; init; } = [];
+
     public override IEnumerable<string> Schemas => _table.Schema is { } schema ? [schema] : [];
 }

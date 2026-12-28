@@ -371,6 +371,61 @@ public sealed class CompletionTenantAndValuesTests
             .IsEquivalentTo(["\"delete\"", "\"insert\"", "\"select\"", "\"update\""]);
     }
 
+    // Feature 082.
+    [Test]
+    public async Task Force_is_offered_on_general_postgres_policy_and_not_with_to_or_on_plain_policy()
+    {
+        const string entity = "entity Venue { id: Int @primary; tenant: Uuid; }";
+
+        var general = Asked.Labels(
+            Tenant + "@postgres::policy(tenant == session::tenant_id, |)\n" + entity
+        );
+
+        var plain = Asked.Labels(Tenant + "@policy(tenant == session::tenant_id, |)\n" + entity);
+
+        var withRole = Asked.Labels(
+            Tenant + "@postgres::policy(true, to: \"janitor\", |)\n" + entity
+        );
+
+        var afterForce = Asked.Labels(
+            Tenant + "@postgres::policy(tenant == session::tenant_id, force: true, |)\n" + entity
+        );
+
+        await Assert.That(general).IsEquivalentTo(["force", "name", "to"]);
+        await Assert.That(plain).DoesNotContain("force");
+        await Assert.That(withRole).DoesNotContain("force");
+        await Assert.That(afterForce).IsEquivalentTo(["name"]);
+    }
+
+    [Test]
+    [Arguments("force: |")]
+    [Arguments("force: tr|")]
+    public async Task True_is_offered_after_force(string argument)
+    {
+        var list = Asked.At(
+            Tenant
+                + $"@postgres::policy(tenant == session::tenant_id, {argument})\n"
+                + "entity Venue { id: Int @primary; tenant: Uuid; }"
+        );
+
+        await Assert.That(list.Items.Select(x => x.Text)).IsEquivalentTo(["true"]);
+
+        var onPlain = Asked.Labels(
+            Tenant
+                + $"@policy(tenant == session::tenant_id, {argument})\n"
+                + "entity Venue { id: Int @primary; tenant: Uuid; }"
+        );
+
+        var withRole = Asked.Labels(
+            Tenant
+                + $"@postgres::policy(true, to: \"janitor\", {argument})\n"
+                + "entity Venue { id: Int @primary; tenant: Uuid; }"
+        );
+
+        await Assert.That(onPlain).IsEmpty();
+        await Assert.That(withRole).IsEmpty();
+    }
+
     // Only a policy takes 'for:'.
     [Test]
     [Arguments("@check(id > 1, for: |)")]

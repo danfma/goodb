@@ -122,6 +122,12 @@ internal sealed class AddForeignKey : ConstraintChange
     }
 
     public ForeignKeyDef ForeignKey { get; }
+
+    /// <summary>
+    /// The forced tables among the referencing and referenced tables whose <c>FORCE</c> is lifted around the
+    /// validation scan inside the migration transaction (082).
+    /// </summary>
+    public IReadOnlyList<TableRef> ForcedTables { get; init; } = [];
 }
 
 /// <summary>Removes a foreign key, if it is there.</summary>

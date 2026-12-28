@@ -209,7 +209,7 @@ internal sealed class MigrationApplier(
             var run = new MigrationRun(
                 held,
                 history,
-                database.ExecutionOfAMigration(),
+                database.ExecutionOfAMigration(migration),
                 migration,
                 applied,
                 toolVersion

@@ -72,13 +72,29 @@ internal sealed class ForeignKeysInDatabase
     /// <summary>The additions of the keys that the tables are to have and the database does not.</summary>
     public IEnumerable<DatabaseChange> Missing(IEnumerable<PhysicalTable> tables)
     {
-        foreach (var table in tables)
+        var all = tables.ToList();
+
+        var forced = all.Where(x => x.Declared.Policies.Any(p => p.IsForced))
+            .Select(x => x.Table)
+            .ToHashSet();
+
+        foreach (var table in all)
         {
             foreach (var key in table.ForeignKeys)
             {
                 if (_keys.TryAdd(new(table.Id, key.Member), key))
                 {
-                    yield return new AddForeignKey(table.Table, key.Definition);
+                    var forcedTables = new[] { table.Table, key.Definition.References }
+                        .Where(forced.Contains)
+                        .Distinct()
+                        .OrderBy(x => x.Schema, StringComparer.Ordinal)
+                        .ThenBy(x => x.Name, StringComparer.Ordinal)
+                        .ToList();
+
+                    yield return new AddForeignKey(table.Table, key.Definition)
+                    {
+                        ForcedTables = forcedTables,
+                    };
                 }
             }
         }

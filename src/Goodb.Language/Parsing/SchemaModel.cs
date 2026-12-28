@@ -387,6 +387,21 @@ internal sealed record PolicyModel(
 
     /// <summary>The one command of <c>for:</c>; null for a policy of every command (069).</summary>
     public PolicyCommand? Command { get; init; }
+
+    /// <summary>Whether <c>force: true</c> holds the owner of the table to the policy too (082).</summary>
+    public bool IsForced { get; init; }
+
+    /// <summary>Whether two policies declare the same database, name, roles, command, condition and <c>force:</c>.</summary>
+    public bool IsSameAs(PolicyModel other) =>
+        IsSameWithoutForce(other) && IsForced == other.IsForced;
+
+    /// <summary>Whether two policies agree on everything except <c>force:</c> (082).</summary>
+    public bool IsSameWithoutForce(PolicyModel other) =>
+        Database == other.Database
+        && SqlName == other.SqlName
+        && Roles == other.Roles
+        && Command == other.Command
+        && Condition.IsSameAs(other.Condition);
 }
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>
