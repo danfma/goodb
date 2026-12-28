@@ -341,6 +341,24 @@ internal static class ListInsertEmitter
     {
         var insert = (InsertStatement)step.Statement;
 
+        if (!w.Renderers.Any(x => x.Database == DatabaseName.Sqlite))
+        {
+            WriteOrderedPostgreSql(
+                w,
+                rows,
+                step,
+                result,
+                materializer,
+                suffix,
+                local,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+
+            return;
+        }
+
         w.Open($"if ({UnitWriter.SessionName}.Dialect == {DialectId}.Sqlite)");
 
         WriteOrderedSqlite(

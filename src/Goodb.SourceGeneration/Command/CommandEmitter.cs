@@ -98,7 +98,7 @@ internal static class CommandEmitter
 
         if (step.Kept is not null)
         {
-            return KeepInsertEmitter.EmitPlain(mutation, policed, out projection);
+            return KeepInsertEmitter.EmitPlain(mutation, policed, database, out projection);
         }
 
         return step.Result is { } shape

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
@@ -24,6 +25,7 @@ internal static class KeepInsertEmitter
     public static string EmitPlain(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database,
         out RecordDeclaration? projection
     )
     {
@@ -34,7 +36,7 @@ internal static class KeepInsertEmitter
 
         projection = result.Projection;
 
-        var w = MutationMethods.Open(mutation);
+        var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);
@@ -234,7 +236,7 @@ internal static class KeepInsertEmitter
         string missingMessage
     )
     {
-        if (!ownsTransaction)
+        if (!ownsTransaction || !w.Renderers.Any(x => x.Database == DatabaseName.Sqlite))
         {
             w.Line(
                 $"await {UnitWriter.SessionName}.ExecuteBatchAsync({batch}, {cancellationToken}).ConfigureAwait(false);"
