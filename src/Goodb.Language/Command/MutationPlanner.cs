@@ -90,6 +90,14 @@ internal static class MutationPlanner
                         ? EntityKeyProperties.Of(root.Model, entities.KeyOf(root, convention))
                         : null,
                 Checks = translated.Checks,
+                Kept = CommandStatements.KeepLookupOf(
+                    command,
+                    root,
+                    entities,
+                    convention,
+                    result,
+                    translated
+                ),
             };
         }
 
@@ -511,7 +519,7 @@ internal static class MutationPlanner
         IReadOnlyList<SqlAssignment> written
     )
     {
-        if (command.Conflict is not { IsIgnore: false } conflict)
+        if (command.Conflict is not { IsUpdate: true } conflict)
         {
             return ([], []);
         }

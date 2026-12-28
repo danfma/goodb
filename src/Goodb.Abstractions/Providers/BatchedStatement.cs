@@ -21,6 +21,9 @@ public abstract class BatchedStatement
     /// <summary>Whether a row of the statement is read; if not, only how many rows it changed is counted.</summary>
     public abstract bool ReadsRow { get; }
 
+    /// <summary>Whether every row of the statement is read (080); otherwise only the first row is taken.</summary>
+    public virtual bool ReadsAllRows => false;
+
     /// <summary>The rows that the statement changed, or gave where one is read. Zero until it is answered.</summary>
     public int RowsAffected { get; private set; }
 

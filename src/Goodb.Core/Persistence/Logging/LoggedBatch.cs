@@ -52,10 +52,10 @@ internal sealed class LoggedBatch
         }
     }
 
-    // As a statement of its own does: the one whose row is taken stops there.
+    // As a statement of its own does: the one whose first row is taken stops there.
     private static void Answered(BatchedStatement batched, StatementEntry entry)
     {
-        if (batched.ReadsRow && batched.RowsAffected > 0)
+        if (batched.ReadsRow && !batched.ReadsAllRows && batched.RowsAffected > 0)
         {
             entry.Stopped(batched.RowsAffected);
 

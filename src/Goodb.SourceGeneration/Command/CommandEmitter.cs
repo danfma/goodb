@@ -96,6 +96,11 @@ internal static class CommandEmitter
             return ListInsertEmitter.Emit(mutation, policed, database, out projection);
         }
 
+        if (step.Kept is not null)
+        {
+            return KeepInsertEmitter.EmitPlain(mutation, policed, out projection);
+        }
+
         return step.Result is { } shape
             ? EmitShapedMethod(mutation, shape, policed, database, out projection)
             : EmitWriteMethod(mutation, policed, database);

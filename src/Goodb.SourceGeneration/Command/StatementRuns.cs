@@ -38,7 +38,8 @@ internal static class StatementRuns
             // A comparison that waits for a binding comes after every statement before its own, as when each went alone.
             var compares = step.Checks.Any(x => x.WaitsForABinding);
 
-            var isByItself = step.Collections.Count > 0 || step.ReturnsRowsFromList;
+            var isByItself =
+                step.Collections.Count > 0 || step.ReturnsRowsFromList || step.Kept is not null;
 
             var crossesBlock =
                 runs.Count > 0 && step.Command.Block != BlockOf(runs[runs.Count - 1]);
@@ -77,7 +78,8 @@ internal static class StatementRuns
     /// <summary>The bindings whose values a statement takes.</summary>
     public static IEnumerable<string> Needed(PlannedCommand step) =>
         step
-            .Binds.Concat(step.Checks.SelectMany(x => new[] { x.Claimed, x.Held }))
+            .Binds.Concat(step.Kept?.Binds ?? [])
+            .Concat(step.Checks.SelectMany(x => new[] { x.Claimed, x.Held }))
             .Select(x => x.Input)
             .Concat(
                 step.Collections.SelectMany(x => x.Statements)

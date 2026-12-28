@@ -48,7 +48,16 @@ internal sealed record PlannedCommand(
 
     /// <summary>Whether the command inserts from a list and returns its written rows (055).</summary>
     public bool ReturnsRowsFromList => Command.Rows is not null && Result is not null;
+
+    /// <summary>
+    /// The second statement of <c>on conflict (…) keep</c> (080), which selects the row(s) by the conflict target;
+    /// null for every other command.
+    /// </summary>
+    public KeptLookup? Kept { get; init; }
 }
+
+/// <summary>The follow-up SELECT of <c>on conflict (…) keep</c> and the values it binds (080).</summary>
+internal sealed record KeptLookup(SqlStatement Statement, IReadOnlyList<SqlBind> Binds);
 
 /// <summary>A statement that runs before the last one, and the name of <c>with</c> that holds its result, if any.</summary>
 internal sealed record PlannedStep(string? Binding, PlannedCommand Step);

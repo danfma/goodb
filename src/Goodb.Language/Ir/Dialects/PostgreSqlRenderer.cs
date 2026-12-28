@@ -33,6 +33,13 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         );
     }
 
+    protected override string RenderKeptKeyValue(SqlValue value, ColumnExpr column)
+    {
+        var sqlType = ColumnCast.Of(column.Stored)?.Sql ?? TypeName(column.Stored.Value.Name);
+
+        return $"CAST({RenderValue(value)} AS {sqlType})";
+    }
+
     protected override string RenderInsert(InsertStatement insert)
     {
         if (

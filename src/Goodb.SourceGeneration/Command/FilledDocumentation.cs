@@ -50,7 +50,7 @@ internal static class FilledDocumentation
                     )
                 );
 
-                if (command.Conflict is { IsIgnore: false })
+                if (command.Conflict is { IsUpdate: true })
                 {
                     onConflict.AddRange(versions.Select(x => Name(entity, x)));
                 }

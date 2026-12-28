@@ -14,16 +14,17 @@ internal sealed partial class UnitParser
 
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
 
-    // conflict := 'on' 'conflict' (target ('where' condition)?)? ('update' block | 'ignore')
+    // conflict := 'on' 'conflict' (target ('where' condition)?)? ('update' block | 'ignore' | 'keep')
     // target := '(' member (',' member)* ')'
-    // An 'update' without a target is read here too, so that it is refused for what it is.
+    // An 'update' or 'keep' without a target is read here too, so that it is refused for what it is.
     // Returns null after reporting why the clause cannot be read.
     private ConflictClause? ParseConflict(string alias, IReadOnlyList<string> overwritten)
     {
         var location = LocationOf(Current);
         _pos += 2; // 'on' 'conflict'
 
-        var isForAnyKey = IsKeyword("ignore") || IsKeyword("update") || IsKeyword("where");
+        var isForAnyKey =
+            IsKeyword("ignore") || IsKeyword("update") || IsKeyword("keep") || IsKeyword("where");
 
         if (isForAnyKey && RefuseConditionWithoutTarget())
         {
@@ -43,11 +44,19 @@ internal sealed partial class UnitParser
         }
 
         var assignments = new List<Assignment>();
-        ExpectAtCursor("update", "ignore");
-        var isIgnore = ConsumeKeyword("ignore");
+        ExpectAtCursor(["update", "ignore", "keep"]);
+
+        var action =
+            ConsumeKeyword("ignore") ? ConflictAction.Ignore
+            : ConsumeKeyword("keep") ? ConflictAction.Keep
+            : ConflictAction.Update;
+
         var isWhole = true;
 
-        if (!isIgnore && !ParseConflictUpdate(alias, key, assignments, out isWhole))
+        if (
+            action == ConflictAction.Update
+            && !ParseConflictUpdate(alias, key, assignments, out isWhole)
+        )
         {
             return null;
         }
@@ -56,7 +65,7 @@ internal sealed partial class UnitParser
             ? null
             : new ConflictClause(
                 new EquatableArray<string>([.. key]),
-                isIgnore,
+                action,
                 new EquatableArray<Assignment>([.. assignments]),
                 location
             )
@@ -184,7 +193,7 @@ internal sealed partial class UnitParser
 
         if (!ConsumeKeyword("update"))
         {
-            Error($"expected 'update' or 'ignore' but found '{Describe(Current)}'");
+            Error($"expected 'update', 'ignore', or 'keep' but found '{Describe(Current)}'");
             return false;
         }
 

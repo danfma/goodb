@@ -43,6 +43,12 @@ internal sealed class CallerValues
         {
             Binds = [.. step.Binds.Select(Replace)],
             Checks = [.. step.Checks.Where(x => !ComparesOneValue(x))],
+            Kept = step.Kept is { } kept
+                ? kept with
+                {
+                    Binds = [.. kept.Binds.Select(Replace)],
+                }
+                : null,
         };
 
     private bool ComparesOneValue(SharedPartCheck check) =>

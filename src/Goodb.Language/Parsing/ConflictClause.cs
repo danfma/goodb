@@ -3,18 +3,40 @@ using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>The <c>on conflict</c> of an insert (023), with a target or without one (063).</summary>
+/// <summary>What <c>on conflict</c> does when a conflicting row exists (023, 080).</summary>
+internal enum ConflictAction
+{
+    /// <summary><c>ignore</c> — leave the existing row and return nothing for it.</summary>
+    Ignore,
+
+    /// <summary><c>update { … }</c> — update the existing row.</summary>
+    Update,
+
+    /// <summary><c>keep</c> — leave the existing row untouched and return it (080).</summary>
+    Keep,
+}
+
+/// <summary>The <c>on conflict</c> of an insert (023, 080), with a target or without one (063).</summary>
 /// <param name="Key">The members of the conflict key, in the order written; empty without a target.</param>
-/// <param name="IsIgnore">Whether the existing row is left as it is (<c>ignore</c>).</param>
-/// <param name="Assignments">What the <c>update</c> block writes to the existing row; empty for <c>ignore</c>.</param>
+/// <param name="Action">What the insert does when a conflicting row exists.</param>
+/// <param name="Assignments">What the <c>update</c> block writes to the existing row; empty for <c>ignore</c> and <c>keep</c>.</param>
 /// <param name="Location">Where <c>on</c> is.</param>
 internal sealed record ConflictClause(
     EquatableArray<string> Key,
-    bool IsIgnore,
+    ConflictAction Action,
     EquatableArray<Assignment> Assignments,
     LocationInfo Location
 )
 {
+    /// <summary>Whether the existing row is left as it is and omitted from the result (<c>ignore</c>).</summary>
+    public bool IsIgnore => Action == ConflictAction.Ignore;
+
+    /// <summary>Whether the existing row is updated (<c>update { … }</c>).</summary>
+    public bool IsUpdate => Action == ConflictAction.Update;
+
+    /// <summary>Whether the existing row is left untouched and returned (<c>keep</c>, 080).</summary>
+    public bool IsKeep => Action == ConflictAction.Keep;
+
     /// <summary>Whether no target is written, so that a conflict on any unique key counts (063).</summary>
     public bool IsForAnyKey { get; init; }
 

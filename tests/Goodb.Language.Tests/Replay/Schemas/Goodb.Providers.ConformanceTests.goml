@@ -1812,3 +1812,43 @@ create entity CaseTag {
   code: String @unique @postgres::column_type("public.citext");
   label: String;
 }
+
+create module conflict_keep;
+create session tenant: Int;
+create session clearance: Int;
+create entity Tag {
+  id: Int @primary;
+  name: String @unique;
+  note: String?;
+  code: String? @unique;
+  version: Int @concurrency;
+}
+create @unique(code, where: active)
+entity LiveTag {
+  id: Int @primary;
+  code: String;
+  active: Bool;
+}
+create entity Link {
+  id: Int @primary;
+  tag: Tag;
+  label: String;
+}
+create @postgres::policy(tenant_id == session::tenant)
+@postgres::policy(level <= session::clearance)
+@unique(tenant_id, name)
+entity SecretTag {
+  id: Int @primary;
+  tenant_id: Int @default(session::tenant);
+  name: String;
+  level: Int;
+}
+create entity CaseTag {
+  id: Int @primary;
+  code: String @unique @postgres::column_type("public.citext");
+  label: String;
+}
+create entity GenTag {
+  id: Long @primary @generated;
+  name: String @unique;
+}

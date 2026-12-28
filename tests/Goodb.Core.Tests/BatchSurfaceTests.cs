@@ -11,7 +11,7 @@ namespace Goodb.Core.Tests;
 public sealed class BatchSurfaceTests
 {
     [Test]
-    [Arguments(typeof(StatementBatch), "AddCount,AddRow")]
+    [Arguments(typeof(StatementBatch), "AddCount,AddRow,AddRows")]
     [Arguments(typeof(BatchedRow<>), "RowsAffected,Value")]
     [Arguments(typeof(BatchedCount), "RowsAffected")]
     [Arguments(

@@ -10,7 +10,8 @@ namespace Goodb.SourceGeneration.Ir;
 /// </summary>
 internal sealed class SqlRewriter(
     Func<ColumnExpr, SqlExpr> replace,
-    Func<RowValueExpr, SqlExpr>? replaceRow = null
+    Func<RowValueExpr, SqlExpr>? replaceRow = null,
+    Func<ParamExpr, SqlExpr>? replaceParam = null
 )
 {
     private static readonly IReadOnlyCollection<string> None = [];
@@ -99,7 +100,8 @@ internal sealed class SqlRewriter(
             NotTrueExpr n => n with { Condition = Next(n.Condition) },
             RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
             RowValueExpr r => replaceRow is not null ? replaceRow(r) : r,
-            ParamExpr
+            ParamExpr p => replaceParam is not null ? replaceParam(p) : p,
+            CheckConditionExpr
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr

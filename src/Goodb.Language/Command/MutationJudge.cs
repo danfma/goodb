@@ -200,7 +200,16 @@ internal static class MutationJudge
                 Name = command.Name,
             };
 
-            if (!Validate(bound, boundRoot, entities, convention, diagnostics))
+            if (
+                !Validate(
+                    bound,
+                    boundRoot,
+                    entities,
+                    convention,
+                    diagnostics,
+                    isBound: preceding.Binding is not null
+                )
+            )
             {
                 bindingsOk = false;
             }
@@ -216,11 +225,12 @@ internal static class MutationJudge
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        bool isBound = false
     )
     {
         var ok = ValidateValues(command, root, entities, diagnostics);
-        ok &= ValidateConflict(command, root, entities, convention, diagnostics);
+        ok &= ValidateConflict(command, root, entities, convention, diagnostics, isBound);
 
         var overruled = new FilledMemberValidator(command, root, entities, convention).Problems();
         diagnostics.AddRange(overruled);
@@ -247,7 +257,8 @@ internal static class MutationJudge
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        bool isBound
     )
     {
         if (command.Conflict is not { } conflict)
@@ -255,7 +266,14 @@ internal static class MutationJudge
             return true;
         }
 
-        var clause = new ConflictClauseValidator(command, conflict, root, entities, convention);
+        var clause = new ConflictClauseValidator(
+            command,
+            conflict,
+            root,
+            entities,
+            convention,
+            isBound
+        );
         var problems = clause.Problems();
         diagnostics.AddRange(problems);
 

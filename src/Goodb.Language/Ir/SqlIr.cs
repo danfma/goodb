@@ -136,6 +136,19 @@ internal sealed record InsertStatement(
 /// <param name="JoinKey">The columns that match each written row to its item (primary key or conflict target); empty when <paramref name="GeneratedKey"/> is set.</param>
 internal sealed record OrderedInsert(string? GeneratedKey, EquatableArray<ColumnExpr> JoinKey);
 
+/// <summary>
+/// Selects one row per item of a list after <c>INSERT … ON CONFLICT (target) DO NOTHING</c> (080 FR-021),
+/// joining the items to <paramref name="Table"/> by <paramref name="Key"/>.
+/// </summary>
+internal sealed record SelectKeptRowsStatement(
+    TableRef Table,
+    InsertedRows Rows,
+    EquatableArray<ColumnExpr> Returning,
+    EquatableArray<ColumnExpr> Key,
+    EquatableArray<SqlValue> KeyValues,
+    bool OrderByItem
+) : SqlStatement;
+
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
 /// <param name="Key">The columns of the primary key, of one unique constraint or of a partial unique index; none
 /// for <c>on conflict ignore</c> without a target.</param>
@@ -448,6 +461,9 @@ internal sealed record RowValueExpr(int Column, StoredType Stored) : SqlExpr;
 /// <summary>The lists that an insert writes a row for each item of (055).</summary>
 /// <param name="Binds">The one-based parameter of each column, in the order of the columns.</param>
 internal sealed record InsertedRows(EquatableArray<int> Binds);
+
+/// <summary>A check or partial-index condition embedded directly in a <c>WHERE</c> clause (080).</summary>
+internal sealed record CheckConditionExpr(CheckCondition Condition) : SqlExpr;
 
 /// <summary>A one-based positional bound parameter of type <paramref name="Type"/>.</summary>
 internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;

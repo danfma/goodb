@@ -193,6 +193,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         statement switch
         {
             InsertStatement insert => RenderInsert(insert),
+            SelectKeptRowsStatement kept => RenderSelectKeptRows(kept),
             InsertItemsStatement items => RenderInsertItems(items),
             DeleteItemsStatement items => RenderDeleteItems(items),
             SelectBlock block => RenderFixedSelect(block),
@@ -268,6 +269,39 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + "ORDER BY "
         + ItemOrder
         + ") - 1";
+
+    protected virtual string RenderSelectKeptRows(SelectKeptRowsStatement kept)
+    {
+        var returned = kept.Returning.Select(x =>
+            RenderRead("__t." + Quote(x.Column), x) ?? ("__t." + Quote(x.Column))
+        );
+
+        var predicates = kept.Key.Select(
+            (col, i) => $"__t.{Quote(col.Column)} = {RenderKeptKeyValue(kept.KeyValues[i], col)}"
+        );
+
+        var sql = new StringBuilder();
+
+        sql.Append("SELECT ")
+            .Append(string.Join(", ", returned))
+            .Append(" FROM ")
+            .Append(InsertedItems(kept.Rows.Binds))
+            .Append(" JOIN ")
+            .Append(QualifyTable(kept.Table))
+            .Append(" AS __t ON ")
+            .Append(string.Join(" AND ", predicates));
+
+        if (kept.OrderByItem)
+        {
+            sql.Append(" ORDER BY ").Append(ItemOrder);
+        }
+
+        return sql.ToString();
+    }
+
+    /// <summary>Renders one conflict-key value in the join predicate of <see cref="SelectKeptRowsStatement"/>.</summary>
+    protected virtual string RenderKeptKeyValue(SqlValue value, ColumnExpr column) =>
+        RenderValue(value);
 
     protected virtual string RenderInsert(InsertStatement insert)
     {
@@ -1442,6 +1476,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             InListExpr x => RenderMembership(x, numbered),
             IsNullExpr n => RenderExpr(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
+            CheckConditionExpr c => "(" + IndexCondition(c.Condition) + ")",
             _ => RenderOverRows(expr, numbered),
         };
 

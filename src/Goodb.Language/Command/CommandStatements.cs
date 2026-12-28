@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
@@ -57,9 +58,11 @@ internal static class CommandStatements
         {
             var written = translated.Assignments.Concat(translated.Filled).ToList();
 
-            // An insert from a list counts its rows where none is returned (055).
+            // An insert from a list counts its rows where none is returned (055). With 'keep' over a list (080),
+            // statement 1 inserts with DO NOTHING and statement 2 selects one row per item.
             var returned =
-                shape is not null ? ReturningColumns(shape, root, entities, convention)
+                cmd.Rows is not null && cmd.Conflict is { IsKeep: true } ? []
+                : shape is not null ? ReturningColumns(shape, root, entities, convention)
                 : cmd.Rows is not null ? []
                 : throw new System.InvalidOperationException(
                     "An insert returns a row, so its plan has a shape."
@@ -199,15 +202,15 @@ internal static class CommandStatements
             return null;
         }
 
-        var update = conflict.IsIgnore
-            ? null
-            : new ConflictUpdate(
+        var update = conflict.IsUpdate
+            ? new ConflictUpdate(
                 command.Alias,
                 [
                     .. translated.OnConflict,
                     .. SchemaFill.OfUpdate(entity, convention, command.Alias),
                 ]
-            );
+            )
+            : null;
 
         var primaryKey = EntityColumns.SingleKey(entity) is { } single
             ? new PrimaryKeyColumn(EntityColumns.ValueColumn(single, convention), single.DslType)
@@ -294,6 +297,192 @@ internal static class CommandStatements
             (_, column) => new ColumnExpr(Alias: null, column.Column, column.Stored)
         );
 
+    /// <summary>
+    /// The follow-up SELECT statement of <c>on conflict (…) keep</c> (080) with only the binds it references,
+    /// or null for every other command.
+    /// </summary>
+    public static KeptLookup? KeepLookupOf(
+        CommandModel cmd,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        ReturningShape? shape,
+        TranslatedCommand translated
+    )
+    {
+        if (cmd.Kind != CommandKind.Insert || cmd.Conflict is not { IsKeep: true } || shape is null)
+        {
+            return null;
+        }
+
+        var table = EntityTables.Of(root.Model, root.DefaultSchema, convention);
+        var written = translated.Assignments.Concat(translated.Filled).ToList();
+
+        var tableColumns = ColumnsOfTheTable(root, entities, convention)
+            .ToDictionary(x => x.Column, StringComparer.Ordinal);
+
+        var conflictCols = translated.ConflictKey.Select(x => tableColumns[x]).ToList();
+        var returned = ReturningColumns(shape, root, entities, convention);
+
+        return cmd.Rows is null
+            ? PlainKeepLookup(
+                cmd,
+                root,
+                entities,
+                convention,
+                table,
+                written,
+                conflictCols,
+                returned,
+                translated
+            )
+            : ListKeepLookup(cmd, table, written, conflictCols, returned, translated);
+    }
+
+    private static KeptLookup PlainKeepLookup(
+        CommandModel cmd,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        TableRef table,
+        IReadOnlyList<SqlAssignment> written,
+        IReadOnlyList<ColumnExpr> conflictCols,
+        IReadOnlyList<ColumnExpr> returned,
+        TranslatedCommand translated
+    )
+    {
+        var predicates = new List<SqlExpr>();
+
+        foreach (var col in conflictCols)
+        {
+            var given = written.FirstOrDefault(x => x.Column == col.Column)?.Value;
+            var unwrapped = given is null ? null : UnwrapSharedPart(given);
+
+            var rhs = unwrapped is null
+                ? new NullExpr()
+                : SchemaFill.Expression(unwrapped, col.Type);
+
+            predicates.Add(new ComparisonExpr(col, ComparisonOperator.Equal, rhs, col.Type));
+        }
+
+        if (IndexCondition(cmd, cmd.Conflict!, root, entities, convention) is { } condition)
+        {
+            predicates.Add(new CheckConditionExpr(condition));
+        }
+
+        var paramMap = new Dictionary<int, int>();
+        var selectBinds = new List<SqlBind>();
+
+        var rewriter = new SqlRewriter(
+            static x => x,
+            replaceParam: p =>
+            {
+                if (!paramMap.TryGetValue(p.Index, out var mapped))
+                {
+                    mapped = selectBinds.Count + 1;
+                    paramMap[p.Index] = mapped;
+                    selectBinds.Add(translated.Binds[p.Index - 1]);
+                }
+
+                return p with
+                {
+                    Index = mapped,
+                };
+            }
+        );
+
+        var renumbered = predicates.Select(rewriter.Rewrite).ToList();
+        var selectItems = returned.Select(x => (SqlSelectItem)new ExpressionItem(x)).ToList();
+
+        var select = new SelectBlock(new TableSource(table, Alias: null), [.. selectItems])
+        {
+            Where = [.. renumbered],
+        };
+
+        return new KeptLookup(select, selectBinds);
+    }
+
+    private static KeptLookup ListKeepLookup(
+        CommandModel cmd,
+        TableRef table,
+        IReadOnlyList<SqlAssignment> written,
+        IReadOnlyList<ColumnExpr> conflictCols,
+        IReadOnlyList<ColumnExpr> returned,
+        TranslatedCommand translated
+    )
+    {
+        var rows = translated.Rows!;
+        var paramMap = new Dictionary<int, int>();
+        var rowColMap = new Dictionary<int, int>();
+        var selectBinds = new List<SqlBind>();
+        var subsetRowBinds = new List<int>();
+
+        int MapBind(int oldIndex)
+        {
+            if (!paramMap.TryGetValue(oldIndex, out var mapped))
+            {
+                mapped = selectBinds.Count + 1;
+                paramMap[oldIndex] = mapped;
+                selectBinds.Add(translated.Binds[oldIndex - 1]);
+            }
+
+            return mapped;
+        }
+
+        var rewriter = new SqlRewriter(
+            static x => x,
+            replaceRow: r =>
+            {
+                if (!rowColMap.TryGetValue(r.Column, out var newCol))
+                {
+                    var newBind = MapBind(rows.Binds[r.Column]);
+                    newCol = subsetRowBinds.Count;
+                    rowColMap[r.Column] = newCol;
+                    subsetRowBinds.Add(newBind);
+                }
+
+                return r with
+                {
+                    Column = newCol,
+                };
+            },
+            replaceParam: p => p with { Index = MapBind(p.Index) }
+        );
+
+        SqlValue RewriteValue(SqlValue value) =>
+            UnwrapSharedPart(value) switch
+            {
+                ParamValue p => p with { Index = MapBind(p.Index) },
+                ComputedValue c => c with { Expr = rewriter.Rewrite(c.Expr) },
+                NextPositionValue n => n with { OfOwner = rewriter.Rewrite(n.OfOwner) },
+                var other => other,
+            };
+
+        var keyValues = conflictCols
+            .Select(col => RewriteValue(written.First(x => x.Column == col.Column).Value))
+            .ToList();
+
+        // A conflict target with no member of the item still needs one list to produce list.Count rows.
+        if (subsetRowBinds.Count == 0)
+        {
+            subsetRowBinds.Add(MapBind(rows.Binds[0]));
+        }
+
+        var select = new SelectKeptRowsStatement(
+            table,
+            new InsertedRows(new EquatableArray<int>([.. subsetRowBinds])),
+            new EquatableArray<ColumnExpr>([.. returned]),
+            new EquatableArray<ColumnExpr>([.. conflictCols]),
+            new EquatableArray<SqlValue>([.. keyValues]),
+            cmd.OrderByItem is not null
+        );
+
+        return new KeptLookup(select, selectBinds);
+    }
+
+    private static SqlValue UnwrapSharedPart(SqlValue value) =>
+        value is SharedPartValue shared ? UnwrapSharedPart(shared.Value) : value;
+
     private static OrderedInsert? OrderByItemOf(
         CommandModel command,
         CatalogEntity root,
@@ -305,7 +494,7 @@ internal static class CommandStatements
         bool overridesGeneratedKey
     )
     {
-        if (command.OrderByItem is null || shape is null)
+        if (command.OrderByItem is null || shape is null || command.Conflict is { IsKeep: true })
         {
             return null;
         }
@@ -318,7 +507,7 @@ internal static class CommandStatements
         var tableColumns = ColumnsOfTheTable(root, entities, convention)
             .ToDictionary(x => x.Column, StringComparer.Ordinal);
 
-        if (command.Conflict is { IsIgnore: false })
+        if (command.Conflict is { IsUpdate: true })
         {
             var conflictCols = translated.ConflictKey.Select(x => tableColumns[x]).ToList();
 

@@ -40,8 +40,10 @@ public static class StatementsInTurn
                 continue;
             }
 
-            var rows = await ReadFirstRowAsync(session, batched, cancellationToken)
-                .ConfigureAwait(false);
+            var rows = batched.ReadsAllRows
+                ? await ReadAllRowsAsync(session, batched, cancellationToken).ConfigureAwait(false)
+                : await ReadFirstRowAsync(session, batched, cancellationToken)
+                    .ConfigureAwait(false);
 
             batched.Answer(rows);
 
@@ -69,5 +71,26 @@ public static class StatementsInTurn
         }
 
         return 0;
+    }
+
+    // Every row of the statement, in the order the database gives them.
+    private static async ValueTask<int> ReadAllRowsAsync(
+        IDbSession session,
+        BatchedStatement batched,
+        CancellationToken cancellationToken
+    )
+    {
+        var count = 0;
+
+        await foreach (
+            var _ in session
+                .QueryAsync<bool>(batched.Statement, batched.Read, cancellationToken)
+                .ConfigureAwait(false)
+        )
+        {
+            count++;
+        }
+
+        return count;
     }
 }

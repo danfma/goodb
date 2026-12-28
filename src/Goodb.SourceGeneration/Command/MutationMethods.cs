@@ -20,6 +20,9 @@ internal static class MutationMethods
             w,
             [
                 .. steps.Select(x => (x.Statement, x.Binds)),
+                .. steps
+                    .Where(x => x.Kept is not null)
+                    .Select(x => (x.Kept!.Statement, x.Kept.Binds)),
                 // A table of a collection (048) has a policy of its own, and binds no value of the session.
                 .. steps
                     .SelectMany(x => x.Collections)

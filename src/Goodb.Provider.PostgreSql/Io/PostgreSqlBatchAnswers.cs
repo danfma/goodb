@@ -52,6 +52,26 @@ internal sealed class PostgreSqlBatchAnswers(
                 continue;
             }
 
+            if (statement.ReadsAllRows)
+            {
+                var count = 0;
+
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    if (FailureToRead(statement, fieldReader) is { } readFailure)
+                    {
+                        await IgnoreRestAsync(reader, cancellationToken).ConfigureAwait(false);
+                        readFailure.Throw();
+                    }
+
+                    count++;
+                }
+
+                statement.Answer(count);
+
+                continue;
+            }
+
             var hasRow = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
 
             if (hasRow && FailureToRead(statement, fieldReader) is { } failure)

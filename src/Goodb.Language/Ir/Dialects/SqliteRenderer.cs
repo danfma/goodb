@@ -138,6 +138,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return $"(SELECT {string.Join(", ", columns)} FROM {source}) AS {QualifyTable(insert.Table)}";
     }
 
+    protected override string RenderKeptKeyValue(SqlValue value, ColumnExpr column) =>
+        AsStored(RenderValue(value), column.Stored);
+
     private string AsStored(string value, StoredType type) =>
         type.Value == GoodbType.Decimal
             ? $"CAST({value} AS TEXT) COLLATE {DecimalCollation}"

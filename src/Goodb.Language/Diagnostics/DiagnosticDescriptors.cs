@@ -2639,11 +2639,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM513 — 'on conflict update' without a target (063).</summary>
+    /// <summary>ORM513 — 'on conflict update' or 'keep' without a target (063, 080).</summary>
     public static readonly DiagnosticDescriptor ConflictUpdateWithoutTarget = new(
         id: "ORM513",
-        title: "'on conflict update' without a target",
-        messageFormat: "Mutation '{0}': 'on conflict update' says which row to update; write 'on conflict (…) update', since the database may find a row for more than one key",
+        title: "'on conflict' without a target",
+        messageFormat: "Mutation '{0}': 'on conflict {1}' needs a target; write 'on conflict (…) {1}', since the database may find a row for more than one key",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2774,6 +2774,16 @@ internal static class DiagnosticDescriptors
         id: "ORM580",
         title: "Ordered insert into an entity without a primary key",
         messageFormat: "Mutation '{0}': 'order by' the item needs a primary key on '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM581 — <c>on conflict (…) keep</c> without <c>returning</c> (080).</summary>
+    public static readonly DiagnosticDescriptor ConflictKeepWithoutReturning = new(
+        id: "ORM581",
+        title: "'on conflict … keep' without 'returning'",
+        messageFormat: "Mutation '{0}': 'on conflict … keep' requires 'returning'; without it, write 'ignore'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

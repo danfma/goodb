@@ -47,6 +47,27 @@ internal static class ListInsertEmitter
 
         var readsValues = SessionRequirements.ReadsValues([step.Binds]);
 
+        if (step.Kept is not null && result.Materializer is { } keptMaterializer)
+        {
+            KeepInsertEmitter.WriteList(
+                w,
+                command.Rows!,
+                step,
+                result,
+                keptMaterializer,
+                suffix: string.Empty,
+                local: null,
+                ownsTransaction: true,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+
+            w.Close();
+
+            return w.ToString().TrimEnd('\n');
+        }
+
         if (command.OrderByItem is not null && result.Materializer is { } orderedMaterializer)
         {
             WriteOrdered(
@@ -248,6 +269,27 @@ internal static class ListInsertEmitter
         );
 
         w.Open($"if ({list}.Count > 0)");
+
+        if (step.Kept is not null)
+        {
+            KeepInsertEmitter.WriteList(
+                w,
+                rows,
+                step,
+                result,
+                materializer,
+                suffix,
+                local,
+                ownsTransaction: step.Command.Block is null,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+
+            w.Close();
+
+            return;
+        }
 
         if (step.Command.OrderByItem is not null)
         {

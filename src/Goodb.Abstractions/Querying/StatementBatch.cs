@@ -43,6 +43,27 @@ public sealed class StatementBatch
         return new BatchedRow<TRow>(row);
     }
 
+    /// <summary>Adds a statement whose rows are all read into a list once the batch runs (080).</summary>
+    /// <typeparam name="TRow">The type of each row.</typeparam>
+    /// <param name="statement">The statement.</param>
+    /// <param name="materialize">The generated row materializer.</param>
+    /// <param name="capacity">Optional initial capacity of the list.</param>
+    /// <returns>The list that holds the rows once the batch ran.</returns>
+    /// <exception cref="InvalidOperationException">The batch was sent, or a call is sending it or adding to it.</exception>
+    public IReadOnlyList<TRow> AddRows<TRow>(
+        PreparedStatement statement,
+        RowMaterializer<TRow> materialize,
+        int capacity = 0
+    )
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+
+        var rows = new RowsStatement<TRow>(statement, materialize, capacity);
+        Add(rows);
+
+        return rows.Rows;
+    }
+
     /// <summary>Adds a statement whose changed rows are counted.</summary>
     /// <param name="statement">The statement.</param>
     /// <returns>What gives the count once the batch ran.</returns>

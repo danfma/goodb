@@ -16,14 +16,22 @@ internal sealed class ConflictClauseValidator(
     ConflictClause conflict,
     CatalogEntity root,
     EntityCatalog entities,
-    NamingConvention convention
+    NamingConvention convention,
+    bool isBound = false
 )
 {
     private readonly EntityModel _entity = root.Model;
 
     public IReadOnlyList<DiagnosticInfo> Problems() =>
         conflict is { IsForAnyKey: true, IsIgnore: false }
-            ? [Report(DiagnosticDescriptors.ConflictUpdateWithoutTarget, command.Name)]
+            ?
+            [
+                Report(
+                    DiagnosticDescriptors.ConflictUpdateWithoutTarget,
+                    command.Name,
+                    conflict.IsKeep ? "keep" : "update"
+                ),
+            ]
             : OfReadableClause();
 
     private List<DiagnosticInfo> OfReadableClause() =>
@@ -31,13 +39,18 @@ internal sealed class ConflictClauseValidator(
             .. RowName(),
             .. Target(),
             .. PositionLeftOut(),
-            .. conflict.IsIgnore ? Ignored() : Updated(),
+            .. conflict.Action switch
+            {
+                ConflictAction.Ignore => Ignored(),
+                ConflictAction.Keep => Kept(),
+                _ => Updated(),
+            },
         ];
 
     // The database calls the row an insert proposed 'excluded'.
     private IEnumerable<DiagnosticInfo> RowName()
     {
-        if (!conflict.IsIgnore && command.Alias == "excluded")
+        if (conflict.IsUpdate && command.Alias == "excluded")
         {
             yield return Unsupported("an upsert cannot call its row 'excluded'");
         }
@@ -112,6 +125,38 @@ internal sealed class ConflictClauseValidator(
             yield return Unsupported(
                 $"'returning' of the optional member '{member.Name}' after 'ignore' could not tell a missing value from a row that existed; return the row or a projection"
             );
+        }
+    }
+
+    // 'keep' returns the row that exists without changing it (080).
+    private IEnumerable<DiagnosticInfo> Kept()
+    {
+        if (!isBound && command.Returning is null)
+        {
+            yield return Report(DiagnosticDescriptors.ConflictKeepWithoutReturning, command.Name);
+        }
+
+        if (command.Rows is not null)
+        {
+            foreach (var problem in UnreliableTargetInList())
+            {
+                yield return problem;
+            }
+        }
+
+        if (!command.LeavesAssignmentsOut)
+        {
+            var generated = InsertOmissions
+                .Of(command, _entity, entities.PositionsOf(root))
+                .ByDatabase.Select(x => x.Name)
+                .FirstOrDefault(conflict.Key.Contains);
+
+            if (generated is not null)
+            {
+                yield return Unsupported(
+                    $"'on conflict … keep' cannot target '@generated' member '{generated}' unless it is assigned with 'overwrite'"
+                );
+            }
         }
     }
 

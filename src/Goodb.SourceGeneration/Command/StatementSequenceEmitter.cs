@@ -190,6 +190,19 @@ internal static class StatementSequenceEmitter
                 readsValues
             );
         }
+        else if (steps is [{ Run.Step.Kept: not null }])
+        {
+            KeepInsertEmitter.WritePlainStep(
+                w,
+                steps[0].Run.Step,
+                steps[0].Result,
+                steps[0].Suffix,
+                steps[0].Local,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+        }
         else if (steps.Count == 1)
         {
             EmitAlone(w, cancellationToken, steps[0], policed, readsValues);
