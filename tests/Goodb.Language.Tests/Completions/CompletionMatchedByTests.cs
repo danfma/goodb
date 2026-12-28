@@ -155,6 +155,21 @@ public sealed class CompletionMatchedByTests
         await Assert.That(valueLabels).Contains("discard");
     }
 
+    [Test]
+    public async Task A_lambda_parameter_declaration_is_offered_nothing()
+    {
+        var source =
+            Schema
+            + """
+                query q(id: Int) {
+                    from p in Page
+                    select { total = (from q in Page select q).Sum(|x => x.visits) }
+                }
+                """;
+
+        await Assert.That(Labels(source)).IsEmpty();
+    }
+
     private static IReadOnlyList<string> Mutation(string body) =>
         Labels(
             Schema

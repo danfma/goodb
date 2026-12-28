@@ -769,7 +769,7 @@ internal sealed class ExpressionParser(
     }
 
     private bool StartsLambda() =>
-        Current.Kind == TokenKind.Identifier && Next.Kind == TokenKind.FatArrow;
+        Current.Kind is TokenKind.Identifier or TokenKind.Cursor && Next.Kind == TokenKind.FatArrow;
 
     private Expression? ParseLambda(Expression? over)
     {
