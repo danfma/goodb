@@ -49,7 +49,7 @@ internal static class StatementSequenceEmitter
         MutationMethods.Require(w, [.. mutation.Statements], policed);
 
         // Before the first statement, also one outside of the block: nothing is sent of a mutation that is refused.
-        if (mutation.Statements.Any(x => x.Command.Block is { Mode: AtomicMode.Checkpoint }))
+        if (mutation.RequiresTransaction)
         {
             w.Line($"{UnitWriter.SessionName}.RequireTransactionForCheckpoint();");
         }

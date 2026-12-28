@@ -20,7 +20,7 @@ internal static class PartialWriteWarning
     {
         var writes = mutation.Statements.Where(x => Writes(x.Command)).ToList();
 
-        if (writes.Count < 2 || AllInOneBlock(writes) || RequiresTransaction(mutation))
+        if (writes.Count < 2 || AllInOneBlock(writes) || mutation.RequiresTransaction)
         {
             return null;
         }
@@ -47,10 +47,6 @@ internal static class PartialWriteWarning
 
         return block is not null && writes.All(x => x.Command.Block == block);
     }
-
-    // A checkpoint block refuses running outside a transaction before the first statement is sent (070).
-    private static bool RequiresTransaction(PlannedMutation mutation) =>
-        mutation.Statements.Any(x => x.Command.Block is { Mode: AtomicMode.Checkpoint });
 
     private static bool Writes(CommandModel command) =>
         command.Kind is CommandKind.Insert or CommandKind.Update or CommandKind.Delete;

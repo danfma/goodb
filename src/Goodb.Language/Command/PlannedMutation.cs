@@ -73,4 +73,10 @@ internal sealed record PlannedMutation(
 
     /// <summary>Every statement, in the order they run.</summary>
     public IEnumerable<PlannedCommand> Statements => Preceding.Select(x => x.Step).Append(Terminal);
+
+    /// <summary>
+    /// Whether the mutation requires an active transaction before sending its first statement (070: a checkpoint block).
+    /// </summary>
+    public bool RequiresTransaction =>
+        Statements.Any(x => x.Command.Block is { Mode: AtomicMode.Checkpoint });
 }

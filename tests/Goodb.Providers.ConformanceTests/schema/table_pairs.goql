@@ -147,12 +147,10 @@ mutation add_binder(name: String, tags: Set<String>, steps: List<String>) {
 }
 
 mutation add_tagged_binder(name: String, tag: String) {
-  atomic {
-    with made = (insert Binder b { b.name = name })
-    update Binder b
-    where b.id == made
-    set { b.tags += tag, b.steps += tag }
-  }
+  with made = (insert Binder b { b.name = name })
+  update Binder b
+  where b.id == made
+  set { b.tags += tag, b.steps += tag }
 }
 
 mutation tag_binder(id: BinderId, tag: String) {

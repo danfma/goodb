@@ -27,7 +27,7 @@ public sealed class PartialWriteWarningTests
 
         entity CallerParent {
           id: Uuid @primary;
-          name: String;
+          name: String @unique;
         }
 
         entity Child {
@@ -228,6 +228,43 @@ public sealed class PartialWriteWarningTests
     }
 
     [Test]
+    public async Task Warns_when_on_conflict_keep_is_bound_without_atomic()
+    {
+        const string Unit = """
+            mutation ensure_and_add_child(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
+              with p = (insert CallerParent x { x.id = parent_id, x.name = name } on conflict (x.name) keep)
+              insert Child c { c.id = child_id, c.parent = p, c.label = label }
+            }
+            """;
+
+        var diagnostics = Run(Unit).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM585"]);
+
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("'insert CallerParent x'");
+    }
+
+    [Test]
+    public async Task Does_not_warn_when_an_unused_generated_binding_travels_in_one_batch_on_PostgreSQL()
+    {
+        const string Unit = """
+            mutation create_pair_unused(name: String, entry_id: Uuid, note: String) {
+              with p = (insert GeneratedParent x { x.name = name })
+              insert Entry e { e.id = entry_id, e.parent_id = 1, e.note = note }
+            }
+            """;
+
+        await Assert.That(Run(Unit).Diagnostics).IsEmpty();
+        await Assert.That(Run(Unit, "Goodb.Provider.PostgreSql").Diagnostics).IsEmpty();
+
+        var sqlite = Run(Unit, "Goodb.Provider.Sqlite").Diagnostics;
+
+        await Assert.That(sqlite.Select(x => x.Id)).IsEquivalentTo(["ORM585"]);
+    }
+
+    [Test]
     public async Task Does_not_warn_when_caller_keys_go_in_one_batch_on_PostgreSQL()
     {
         const string Unit = """
@@ -301,6 +338,14 @@ public sealed class PartialWriteWarningTests
               atomic(mode: "checkpoint") {
                 insert CallerParent b { b.id = other, b.name = name }
               }
+            }
+
+            mutation checkpoint_then_generated(name: String, entry_id: Uuid, note: String) {
+              atomic(mode: "checkpoint") {
+                with p = (insert GeneratedParent x { x.name = name })
+                insert Entry e { e.id = entry_id, e.parent_id = p, e.note = note }
+              }
+              insert GeneratedParent y { y.name = name }
             }
             """;
 

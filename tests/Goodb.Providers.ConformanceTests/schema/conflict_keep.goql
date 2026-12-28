@@ -93,11 +93,9 @@ mutation keep_live_tag(id: Int, code: String, active: Bool) {
 }
 
 mutation ensure_tag_and_link(tag_id: Int, name: String, link_id: Int, label: String) {
-  atomic {
-    with tag = (insert Tag t { t.id = tag_id t.name = name } on conflict (t.name) keep)
-    insert Link l { l.id = link_id l.tag = tag l.label = label }
-    returning l
-  }
+  with tag = (insert Tag t { t.id = tag_id t.name = name } on conflict (t.name) keep)
+  insert Link l { l.id = link_id l.tag = tag l.label = label }
+  returning l
 }
 
 mutation ensure_tag_atomic(id: Int, name: String) {
