@@ -140,6 +140,9 @@ npm run build && npm run preview  # the built site, as CI makes it
 npm test && npm run check         # keeps the translations with their English pages
 ```
 
+The build fails on a link to a page or to an anchor that does not exist. A new page of `docs/` needs one entry in
+`docs/.vitepress/sidebar.mjs`, which the tests ask for.
+
 `npm run check` fails when a translation changes a code block, and only warns when its English page changed after it was
 translated. After translating or updating `docs/pt/<page>`, run `npm run record -- <page>`.
 
