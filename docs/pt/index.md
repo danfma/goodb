@@ -2,7 +2,7 @@
 
 Esta documentação é para quem está avaliando, experimentando ou contribuindo com o Goodb. Ela é Markdown simples, então pode ser lida no repositório e no GitHub como está; o [README](../../README.md#documentation-site) explica como gerar o site, em inglês e em português do Brasil.
 
-Por enquanto, só esta página e [Primeiros passos](getting-started.md) estão em português. As demais estão em inglês.
+As páginas marcadas com "(em inglês)" ainda não têm tradução.
 
 ## Roteiros de leitura
 

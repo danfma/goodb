@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { checkTranslations, recordTranslation } from './translations.mjs';
+import { checkTranslations, dropStaleRecords, recordTranslation } from './translations.mjs';
 
 const ENGLISH = '# Title\n\nText.\n\n```sh\nrun it\n```\n';
 const PORTUGUESE = '# Título\n\nTexto.\n\n```sh\nrun it\n```\n';
@@ -77,20 +77,52 @@ test('a translation needs an English page and a record', () => {
   write('other.md', 'b');
   write('pt/other.md', 'b');
 
-  assert.deepEqual(findings().errors, [
-    'pt/alone.md has no English page alone.md',
-    'pt/other.md is not in pt/translations.json: run "npm run record -- other.md"',
-  ]);
+  const [alone, other] = findings().errors;
+
+  assert.match(alone, /^pt\/alone\.md has no English page alone\.md: if it was renamed, move this page/);
+  assert.match(other, /^pt\/other\.md is not in pt\/translations\.json: .*npm run record -- other\.md/);
 });
 
 test('a record without a translation is an error', () => {
   rmSync(join(docs, 'pt/page.md'));
 
-  assert.deepEqual(findings().errors, ['pt/translations.json records page.md, which has no translation']);
+  assert.match(findings().errors[0], /^pt\/translations\.json records page\.md.*rename the key.*npm run record/);
 });
 
 test('nothing is recorded while the code differs', () => {
   write('pt/page.md', '# Título\n');
 
   assert.throws(() => recordTranslation(docs, 'page.md'), /nothing was recorded/);
+});
+
+test('record drops the records of pages that are gone, in either language', () => {
+  write('gone.md', 'a');
+  write('pt/gone.md', 'a');
+  recordTranslation(docs, 'gone.md');
+  rmSync(join(docs, 'gone.md'));
+  rmSync(join(docs, 'pt/page.md'));
+
+  assert.deepEqual(dropStaleRecords(docs), ['gone.md', 'page.md']);
+  assert.deepEqual(dropStaleRecords(docs), []);
+});
+
+test('a renamed page keeps its record when the translation and the key move with it', () => {
+  renameSync(join(docs, 'page.md'), join(docs, 'renamed.md'));
+  renameSync(join(docs, 'pt/page.md'), join(docs, 'pt/renamed.md'));
+  const manifest = join(docs, 'pt/translations.json');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('"page.md"', '"renamed.md"'));
+
+  assert.deepEqual(findings(), { errors: [], warnings: [] });
+});
+
+test('a link to an English page that has a translation is a warning', () => {
+  write('other.md', 'a');
+  write('pt/other.md', 'a');
+  recordTranslation(docs, 'other.md');
+  write('pt/page.md', `${PORTUGUESE}\n[a](../other.md#x) [b](other.md) [c](../missing.md)\n`);
+
+  assert.deepEqual(findings(), {
+    errors: [],
+    warnings: ['pt/page.md links to the English other.md, which has a translation: link to pt/other.md'],
+  });
 });

@@ -1,5 +1,6 @@
-// The sidebar follows the reading paths of `docs/index.md`. The two locales have the same pages in the
-// same order; a page without a translation links to the English one and says so.
+// The sidebar groups the pages in the manner of the reading paths of `docs/index.md`, as Start, Guides,
+// Reference and Project, and not in the order that page lists them. The two locales have the same pages;
+// in the Portuguese one, a page without a translation links to the English one and says so.
 
 const GROUPS = [
   { title: 'start', pages: ['getting-started', 'status'] },

@@ -4,10 +4,12 @@
 // that it was translated from and the hash of the code blocks of that page. With the two, a code block
 // that the translation changed (an error) is told apart from an English page that moved on (a warning:
 // a change to a guide is never blocked by its translation).
+//
+// Whoever renames, splits or removes an English page corrects the paths in `pt/`, without translating.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { codeBlocks, LOCALE, readPage, translatedPages } from '../markdown/pages.mjs';
+import { join, posix } from 'node:path';
+import { codeBlocks, linkTargets, LOCALE, readPage, translatedPages } from '../markdown/pages.mjs';
 
 const MANIFEST = 'translations.json';
 
@@ -22,20 +24,33 @@ export function checkTranslations(docs) {
     const name = `${LOCALE}/${page}`;
 
     if (!existsSync(join(docs, page))) {
-      errors.push({ page: name, message: `has no English page ${page}` });
+      errors.push({
+        page: name,
+        message:
+          `has no English page ${page}: if it was renamed, move this page and its key in ${LOCALE}/${MANIFEST} ` +
+          'to the new path; if it was removed, delete this page and run "npm run record"',
+      });
       continue;
     }
 
+    const translation = readPage(docs, name);
     const record = manifest[page];
 
+    warnings.push(...linksToEnglish(translation, page, pages).map((message) => ({ page: name, message })));
+
     if (record === undefined) {
-      errors.push({ page: name, message: `is not in ${LOCALE}/${MANIFEST}: run "npm run record -- ${page}"` });
+      errors.push({
+        page: name,
+        message:
+          `is not in ${LOCALE}/${MANIFEST}: if the page was renamed, rename its key there; ` +
+          `if the translation is new, run "npm run record -- ${page}"`,
+      });
       continue;
     }
 
     const english = readPage(docs, page);
     const englishCode = codeBlocks(english);
-    const translatedCode = codeBlocks(readPage(docs, name));
+    const translatedCode = codeBlocks(translation);
     const outdated = record.source !== hash(english);
     const difference = firstDifference(englishCode, translatedCode);
 
@@ -50,7 +65,12 @@ export function checkTranslations(docs) {
   }
 
   for (const page of Object.keys(manifest).filter((recorded) => !pages.includes(recorded))) {
-    errors.push({ page: `${LOCALE}/${MANIFEST}`, message: `records ${page}, which has no translation` });
+    errors.push({
+      page: `${LOCALE}/${MANIFEST}`,
+      message:
+        `records ${page}, which has no translation: after a rename, rename the key to the new path; ` +
+        'otherwise "npm run record" drops it',
+    });
   }
 
   return { errors, warnings, pages: pages.length };
@@ -66,7 +86,34 @@ export function recordTranslation(docs, page) {
     throw new Error(`${LOCALE}/${page}: ${difference}; nothing was recorded`);
   }
 
-  const records = { ...readManifest(docs), [page]: { source: hash(english), code: hashBlocks(code) } };
+  writeManifest(docs, { ...readManifest(docs), [page]: { source: hash(english), code: hashBlocks(code) } });
+}
+
+/** Drops the records of pages that are gone, in English or in the translation, and returns their names. */
+export function dropStaleRecords(docs) {
+  const manifest = readManifest(docs);
+  const stale = Object.keys(manifest).filter(
+    (page) => !existsSync(join(docs, page)) || !existsSync(join(docs, LOCALE, page)),
+  );
+
+  if (stale.length > 0) {
+    writeManifest(docs, Object.fromEntries(Object.entries(manifest).filter(([page]) => !stale.includes(page))));
+  }
+
+  return stale;
+}
+
+/** The links of a translation that lead to an English page although that page is translated. */
+function linksToEnglish(translation, page, translated) {
+  return linkTargets(translation)
+    .filter((href) => !/^([a-z][a-z0-9+.-]*:|#)/i.test(href))
+    .map((href) => decodeURIComponent(href.split('#')[0]))
+    .map((path) => (path.startsWith('/') ? path.slice(1) : posix.join(LOCALE, posix.dirname(page), path)))
+    .filter((target) => translated.includes(target))
+    .map((target) => `links to the English ${target}, which has a translation: link to ${LOCALE}/${target}`);
+}
+
+function writeManifest(docs, records) {
   const sorted = Object.fromEntries(Object.entries(records).sort(([a], [b]) => a.localeCompare(b)));
 
   writeFileSync(join(docs, LOCALE, MANIFEST), `${JSON.stringify(sorted, null, 2)}\n`);

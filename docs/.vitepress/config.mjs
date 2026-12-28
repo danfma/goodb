@@ -1,18 +1,19 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
+import { translatedPages } from '../markdown/pages.mjs';
 import { githubAnchor, linksOutsideDocs } from './markdown-links.mjs';
-import { english, portuguese } from './locales.mjs';
+import { english, portuguese, portugueseSearch } from './locales.mjs';
 
 const repository = {
   repositoryRoot: fileURLToPath(new URL('../..', import.meta.url)),
   repositoryUrl: 'https://github.com/danfma/goodb',
 };
 
+const docs = fileURLToPath(new URL('..', import.meta.url));
+
 // The pages that `docs/pt/` has, as the sidebar names them.
-const translated = readdirSync(new URL('../pt', import.meta.url), { recursive: true })
-  .filter((file) => file.endsWith('.md'))
-  .map((file) => file.replaceAll('\\', '/').replace(/\.md$/, ''));
+const translated = translatedPages(docs).map((page) => page.replace(/\.md$/, ''));
 
 /** A language of Shiki from a TextMate grammar of `tooling/grammar/`. */
 function grammar(file, name, aliases) {
@@ -43,24 +44,3 @@ export default defineConfig({
     },
   },
 });
-
-function portugueseSearch() {
-  return {
-    button: { buttonText: 'Pesquisar', buttonAriaLabel: 'Pesquisar' },
-    modal: {
-      displayDetails: 'Mostrar a lista detalhada',
-      resetButtonTitle: 'Limpar a pesquisa',
-      backButtonTitle: 'Fechar a pesquisa',
-      noResultsText: 'Nenhum resultado para',
-      footer: {
-        selectText: 'selecionar',
-        selectKeyAriaLabel: 'enter',
-        navigateText: 'navegar',
-        navigateUpKeyAriaLabel: 'seta para cima',
-        navigateDownKeyAriaLabel: 'seta para baixo',
-        closeText: 'fechar',
-        closeKeyAriaLabel: 'esc',
-      },
-    },
-  };
-}

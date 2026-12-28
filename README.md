@@ -143,6 +143,15 @@ npm test && npm run check         # keeps the translations with their English pa
 `npm run check` fails when a translation changes a code block, and only warns when its English page changed after it was
 translated. After translating or updating `docs/pt/<page>`, run `npm run record -- <page>`.
 
+Whoever renames, splits or removes a page of `docs/` corrects the paths in `docs/pt/`, without translating anything:
+
+- Renamed: move `docs/pt/<page>` to the new path and rename its key in `docs/pt/translations.json`, so it keeps the
+  version that it was translated from.
+- Split: the translation stays with the page that keeps the name, or follows the part that it translates, as for a rename.
+- Removed: delete `docs/pt/<page>` and run `npm run record`, which drops the records of pages that are gone.
+
+Then correct the links of the other pages of `docs/pt/` to it; the build names the dead ones.
+
 ## Where To Go Next
 
 - [Documentation index](docs/index.md)

@@ -80,6 +80,27 @@ export function portuguese(repository, translated) {
   };
 }
 
+export function portugueseSearch() {
+  return {
+    button: { buttonText: 'Pesquisar', buttonAriaLabel: 'Pesquisar' },
+    modal: {
+      displayDetails: 'Mostrar a lista detalhada',
+      resetButtonTitle: 'Limpar a pesquisa',
+      backButtonTitle: 'Fechar a pesquisa',
+      noResultsText: 'Nenhum resultado para',
+      footer: {
+        selectText: 'selecionar',
+        selectKeyAriaLabel: 'enter',
+        navigateText: 'navegar',
+        navigateUpKeyAriaLabel: 'seta para cima',
+        navigateDownKeyAriaLabel: 'seta para baixo',
+        closeText: 'fechar',
+        closeKeyAriaLabel: 'esc',
+      },
+    },
+  };
+}
+
 function editLink(repository, text) {
   return { pattern: `${repository.repositoryUrl}/edit/main/docs/:path`, text };
 }
