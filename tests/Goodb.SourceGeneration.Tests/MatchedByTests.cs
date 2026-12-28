@@ -498,7 +498,7 @@ public sealed class MatchedByTests
             $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock returning i.note }}";
 
         var withKeep =
-            $"mutation m({Parameters}) {{ with x = (insert Item i matched by i.id {Block} else update same if i.stock < stock else keep) insert Owner o {{ o.id = owner o.name = name }} }}";
+            $"mutation m({Parameters}) {{ atomic {{ with x = (insert Item i matched by i.id {Block} else update same if i.stock < stock else keep) insert Owner o {{ o.id = owner o.name = name }} }} }}";
 
         await Assert
             .That(Diagnostics(bound).Select(x => x.Split(' ')[0]))
