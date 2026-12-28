@@ -19,12 +19,13 @@ public sealed class TotalReplayTests
 {
     // The cost of a replay is set against itself and not against a clock: one migration of all the statements, against
     // the same statements in migrations of an eighth each. A replay that is linear does both in about the same time,
-    // so that a busy machine slows both alike; a quadratic one takes about eight times longer over the one migration.
+    // so that a busy machine slows both alike; a quadratic one takes about eight times longer over the one migration. What is
+    // held at once is larger over the one migration, and costs the collector: a linear shape measures from 1 to 3.
     private const int Parts = 8;
     private const int Rounds = 5;
 
     // For a shape whose statements each cost the same: many of them, so that a quadratic part soon outweighs the rest.
-    private static readonly Cost PerStatement = new(Statements: 6400, Bound: 3);
+    private static readonly Cost PerStatement = new(Statements: 6400, Bound: 4);
 
     // For a shape whose statements each cost what they touch, which grows with the file: the members of the one entity
     // they alter, or the entities of the module they rename. It grows with the square, and only more than that fails: a
@@ -153,7 +154,12 @@ public sealed class TotalReplayTests
     {
         foreach (var shape in Shapes)
         {
-            await Assert.That(Growth(shape)).IsLessThan(shape.Cost.Bound).Because(shape.Name);
+            var (growth, rounds) = Growth(shape);
+
+            await Assert
+                .That(growth)
+                .IsLessThan(shape.Cost.Bound)
+                .Because($"{shape.Name}, whole over parts in ms: {rounds}");
         }
     }
 
@@ -195,13 +201,14 @@ public sealed class TotalReplayTests
 
     // What one migration of all the statements takes over what the same statements take in parts. The best of each
     // over the rounds, which stop once the bound is met.
-    private static double Growth(Shape shape)
+    private static (double Growth, string Rounds) Growth(Shape shape)
     {
         var whole = shape.Migration(shape.Cost.Statements);
         var part = shape.Migration(shape.Cost.Statements / Parts);
         var bestWhole = TimeSpan.MaxValue;
         var bestParts = TimeSpan.MaxValue;
         var growth = double.MaxValue;
+        var rounds = new List<string>();
         Time(part, 1);
 
         for (var round = 0; round < Rounds && growth >= shape.Cost.Bound; round++)
@@ -212,9 +219,10 @@ public sealed class TotalReplayTests
             bestWhole = one < bestWhole ? one : bestWhole;
             bestParts = parts < bestParts ? parts : bestParts;
             growth = bestWhole / bestParts;
+            rounds.Add($"{one.TotalMilliseconds:F0}/{parts.TotalMilliseconds:F0}");
         }
 
-        return growth;
+        return (growth, string.Join(", ", rounds));
     }
 
     private static TimeSpan Time(MigrationFile file, int times)

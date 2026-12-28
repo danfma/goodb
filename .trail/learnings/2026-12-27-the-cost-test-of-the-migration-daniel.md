@@ -27,7 +27,7 @@ A module rename rewrites only the references whose written text changes. Making 
 - Filtering referrers before sorting them: a small further gain, not worth a new overload.
 
 ## Watch out
-A constant-factor regression in the quadratic shapes passes.
+A regression that makes everything slower by one factor passes in every shape: both sides of the ratio grow. A linear shape measures from 1 to 3, not 1: what is held at once costs the collector.
 
 In the code:
 - tests/Goodb.Language.Tests/Replay/TotalReplayTests.cs: Costs_no_more_than_the_length_of_the_migrations
