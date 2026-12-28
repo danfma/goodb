@@ -31,8 +31,8 @@
   `ORM592` (primary key assigned in `else update`), `ORM593` (stored-row change copied into `else insert`), `ORM594`
   (`if` not reading stored row, or misplaced `if`/`else`).
 - Editors: both tree-sitter grammars (`goodbql`, `goml`), TextMate grammars, completion, hover, and semantic tokens
-  support `matched by … else` and `update … matched by … else insert`. The words `matched`, `same`, `except`, `keep`,
-  and `discard` stay usable as names of members, parameters, and aliases.
+  support `matched by … else` and `update … matched by … else insert`. The Zed extension pins them, as version 0.22.0.
+  The words `matched`, `same`, `except`, `keep`, and `discard` stay usable as names of members, parameters, and aliases.
 
 ### Language — warning for a mutation that may stay half written (070)
 
