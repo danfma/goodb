@@ -126,6 +126,23 @@ GoodbQL has dedicated editor tooling, for `.goql` files and for the Goodb Migrat
 
 All grammars and extensions are maintained under `tooling/`. See the [Editor Integration Guide](tooling/docs/editor-integration.md) for installation and usage details.
 
+## Documentation Site
+
+`docs/` also builds as a static site with [VitePress](https://vitepress.dev), with search, in English and in Brazilian
+Portuguese (`docs/pt/`). It needs Node.js 22 or later and is published nowhere yet: CI builds it and keeps the files as an
+artifact of the run.
+
+```sh
+cd docs
+npm ci
+npm run dev                       # http://localhost:5173, reloads while you write
+npm run build && npm run preview  # the built site, as CI makes it
+npm test && npm run check         # keeps the translations with their English pages
+```
+
+`npm run check` fails when a translation changes a code block, and only warns when its English page changed after it was
+translated. After translating or updating `docs/pt/<page>`, run `npm run record -- <page>`.
+
 ## Where To Go Next
 
 - [Documentation index](docs/index.md)

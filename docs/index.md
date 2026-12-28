@@ -1,6 +1,6 @@
 # Goodb Documentation
 
-This documentation is for developers evaluating, trying, or contributing to Goodb. It is intentionally plain Markdown so it works in the repository and on GitHub without a documentation-site build step.
+This documentation is for developers evaluating, trying, or contributing to Goodb. It is plain Markdown, so it reads in the repository and on GitHub as it is; the [README](../README.md#documentation-site) says how to build it as a site, in English and Brazilian Portuguese.
 
 ## Reading Paths
 
