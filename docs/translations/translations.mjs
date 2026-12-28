@@ -5,40 +5,11 @@
 // that the translation changed (an error) is told apart from an English page that moved on (a warning:
 // a change to a guide is never blocked by its translation).
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { codeBlocks, LOCALE, readPage, translatedPages } from '../markdown/pages.mjs';
 
-export const LOCALE = 'pt';
 const MANIFEST = 'translations.json';
-
-/**
- * The fenced code blocks of a page, also those inside lists and quotes: the info string and the
- * content, without the indentation of the opening fence. Indented code blocks are not read.
- */
-export function codeBlocks(markdown) {
-  const blocks = [];
-  const lines = markdown.replaceAll('\r\n', '\n').split('\n');
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const opening = /^([ \t>]*)(`{3,}|~{3,})\s*(.*)$/.exec(lines[index]);
-
-    if (opening === null || (opening[2].startsWith('`') && opening[3].includes('`'))) {
-      continue;
-    }
-
-    const [, indent, fence, info] = opening;
-    const closing = new RegExp(`^[ \\t>]*${fence[0]}{${fence.length},}\\s*$`);
-    const content = [];
-
-    for (index += 1; index < lines.length && !closing.test(lines[index]); index += 1) {
-      content.push(withoutIndent(lines[index], indent));
-    }
-
-    blocks.push({ info: info.trim(), content: content.join('\n') });
-  }
-
-  return blocks;
-}
 
 /** Compares every translated page with its English page and the manifest. */
 export function checkTranslations(docs) {
@@ -62,9 +33,9 @@ export function checkTranslations(docs) {
       continue;
     }
 
-    const english = read(docs, page);
+    const english = readPage(docs, page);
     const englishCode = codeBlocks(english);
-    const translatedCode = codeBlocks(read(docs, name));
+    const translatedCode = codeBlocks(readPage(docs, name));
     const outdated = record.source !== hash(english);
     const difference = firstDifference(englishCode, translatedCode);
 
@@ -87,9 +58,9 @@ export function checkTranslations(docs) {
 
 /** Records that the translation of `page` is of the English page as it is now. */
 export function recordTranslation(docs, page) {
-  const english = read(docs, page);
+  const english = readPage(docs, page);
   const code = codeBlocks(english);
-  const difference = firstDifference(code, codeBlocks(read(docs, `${LOCALE}/${page}`)));
+  const difference = firstDifference(code, codeBlocks(readPage(docs, `${LOCALE}/${page}`)));
 
   if (difference !== null) {
     throw new Error(`${LOCALE}/${page}: ${difference}; nothing was recorded`);
@@ -101,21 +72,10 @@ export function recordTranslation(docs, page) {
   writeFileSync(join(docs, LOCALE, MANIFEST), `${JSON.stringify(sorted, null, 2)}\n`);
 }
 
-function translatedPages(docs) {
-  return readdirSync(join(docs, LOCALE), { recursive: true })
-    .filter((file) => file.endsWith('.md'))
-    .map((file) => file.replaceAll('\\', '/'))
-    .sort();
-}
-
 function readManifest(docs) {
   const path = join(docs, LOCALE, MANIFEST);
 
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-}
-
-function read(docs, page) {
-  return readFileSync(join(docs, page), 'utf8').replaceAll('\r\n', '\n');
 }
 
 function hash(text) {
@@ -136,14 +96,4 @@ function firstDifference(english, translated) {
   );
 
   return index === -1 ? null : `code block ${index + 1} differs`;
-}
-
-function withoutIndent(line, indent) {
-  let at = 0;
-
-  while (at < indent.length && line[at] === indent[at]) {
-    at += 1;
-  }
-
-  return line.slice(at);
 }

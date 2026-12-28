@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { checkTranslations, codeBlocks, recordTranslation } from './translations.mjs';
+import { checkTranslations, recordTranslation } from './translations.mjs';
 
 const ENGLISH = '# Title\n\nText.\n\n```sh\nrun it\n```\n';
 const PORTUGUESE = '# Título\n\nTexto.\n\n```sh\nrun it\n```\n';
@@ -93,14 +93,4 @@ test('nothing is recorded while the code differs', () => {
   write('pt/page.md', '# Título\n');
 
   assert.throws(() => recordTranslation(docs, 'page.md'), /nothing was recorded/);
-});
-
-test('code blocks are read in lists and quotes, and a longer fence holds a shorter one', () => {
-  const markdown = '- item\n\n  ```goql\n  a\n    b\n  ```\n\n> ~~~\n> c\n> ~~~\n\n````md\n```\nx\n```\n````\n';
-
-  assert.deepEqual(codeBlocks(markdown), [
-    { info: 'goql', content: 'a\n  b' },
-    { info: '', content: 'c' },
-    { info: 'md', content: '```\nx\n```' },
-  ]);
 });
