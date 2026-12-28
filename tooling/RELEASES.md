@@ -10,8 +10,8 @@
   stays unpromised and generated code is unchanged. New diagnostics: `ORM578` (only the bare item alias), `ORM579` (`order by`
   without `from … in` and `returning`), `ORM580` (entity without a primary key), and `ORM582` (optional target member or
   partial unique index on a list with `update` and `order by row`).
-- Editors: tree-sitter and TextMate grammars support `order by` on mutations; completion offers `order by`, `by`, and the
-  item alias.
+- Editors: tree-sitter and TextMate grammars support `order by` on mutations. The Zed extension pins them, as version
+  0.20.0. Completion offers `order by`, `by`, and the item alias.
 
 ### Language server — references, highlights and symbols (039)
 
