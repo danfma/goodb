@@ -232,7 +232,7 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation ensure_and_add_child(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
-              with p = (insert CallerParent x { x.id = parent_id, x.name = name } on conflict (x.name) keep)
+              with p = (insert CallerParent x matched by x.name { x.id = parent_id, x.name = name } else keep)
               insert Child c { c.id = child_id, c.parent = p, c.label = label }
             }
             """;
