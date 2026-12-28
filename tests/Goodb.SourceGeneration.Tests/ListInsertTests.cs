@@ -101,6 +101,42 @@ public sealed class ListInsertTests
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
     }
 
+    // A member of the item is read as the row that was proposed, whatever its type.
+    [Test]
+    [Arguments("String")]
+    [Arguments("Char")]
+    [Arguments("Byte")]
+    [Arguments("Short")]
+    [Arguments("Int")]
+    [Arguments("Long")]
+    [Arguments("Float")]
+    [Arguments("Double")]
+    [Arguments("Decimal")]
+    [Arguments("Decimal?")]
+    [Arguments("Money")]
+    [Arguments("Bool")]
+    [Arguments("Uuid")]
+    [Arguments("DateTime")]
+    [Arguments("LocalDateTime")]
+    [Arguments("Date")]
+    [Arguments("Time")]
+    [Arguments("Bytes")]
+    [Arguments("Json")]
+    [Arguments("JsonText")]
+    public async Task The_update_of_a_conflict_reads_a_member_of_every_type(string type)
+    {
+        var schema =
+            "module app; scalar Money extending Decimal; "
+            + $"entity Line {{ id: Int @primary; held: {type}; }} record NewLine {{ id: Int; held: {type}; }}";
+
+        const string Unit =
+            "mutation m(lines: List<NewLine>) { insert Line l from row in lines { l.id = row.id l.held = row.held } "
+            + "on conflict (l.id) update { l.held = row.held } }";
+
+        await Assert.That(Filled.Diagnostics(schema, Unit)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(schema, Unit)).IsEmpty();
+    }
+
     [Test]
     [Arguments("insert Step s from row in missing { s.label = row.label }", "ORM442")]
     [Arguments("insert Step s from row in names { s.label = row }", "ORM442")]

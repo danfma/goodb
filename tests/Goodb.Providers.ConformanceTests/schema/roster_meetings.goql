@@ -212,3 +212,17 @@ query offers() {
   order by o.id
   select o
 }
+
+mutation reprice_offers(offers: List<NewOffer>) {
+  insert Offer o from row in offers {
+    o.id = row.id
+    o.code = row.own
+    o.tag = row.own
+    o.slot = row.own
+    o.shelf = row.own
+    o.rack = row.own
+    o.note = row.key
+    o.price = row.price
+  }
+  on conflict (o.id) update { o.price = row.price }
+}

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using System.Globalization;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Roster;
@@ -167,6 +168,39 @@ public sealed class ListInsertScaleConformanceTests
         await Assert
             .That(await CardsAsync(session))
             .IsEqualTo("1 first,2 first,3 second,4 second,6 second");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_list_changes_the_amounts_of_the_rows_that_are_there(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.RepriceOffers([
+            new(1, "kept", "a", 1.25m, null),
+            new(2, "kept", "b", 2m, null),
+        ]);
+
+        await session.RepriceOffers([
+            new(1, "new", "a", 79228162514264.5937m, null),
+            new(2, "new", "b", null, null),
+            new(3, "new", "c", 0.5m, null),
+        ]);
+
+        var offers = await session.Offers().ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    ",",
+                    offers.Select(x =>
+                        string.Create(CultureInfo.InvariantCulture, $"{x.Note} {x.Price}")
+                    )
+                )
+            )
+            .IsEqualTo("kept 79228162514264.5937,kept ,new 0.5");
     }
 
     // Two items of one key: in the index they are refused, and outside it both are written.

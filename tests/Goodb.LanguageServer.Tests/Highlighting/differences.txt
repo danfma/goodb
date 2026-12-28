@@ -28,3 +28,9 @@ tests/Goodb.Providers.ConformanceTests/schema/items.goql | label | variable.spec
 
 # A 'let' that names the item of a map of entities is a row, written alone as in 'where title is not null'.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | variable.special
+
+# A parameter that is a record, before one of its members: by its syntax it is the alias of a row.
+tests/Goodb.Aot.SmokeTests/schema/smoke.goql | crate | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/roster.goql | sample | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/roster.goql | shift | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql | venue | variable.special | variable

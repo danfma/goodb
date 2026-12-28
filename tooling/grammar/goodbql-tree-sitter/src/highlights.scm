@@ -211,6 +211,7 @@
 ; Names of values where they are not an expression: declared, or in a place that takes nothing else.
 (parameter name: (identifier) @variable.parameter @variable.special)
 (let_clause name: (identifier) @variable.parameter @variable.special)
+(row_source list: (identifier) @variable.parameter @variable.special)
 (with_clause "with" . (identifier) @variable.parameter @variable.special)
 (when_clause (identifier) @variable.parameter @variable.special)
 (page_bound (identifier) @variable.parameter @variable.special)

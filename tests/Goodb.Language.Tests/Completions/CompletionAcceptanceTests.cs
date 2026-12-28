@@ -40,6 +40,7 @@ public sealed partial class CompletionAcceptanceTests
         "is held by",
         "is not a condition",
         "is a row",
+        "is a record, which is no value; write one of its members",
         "is a relationship",
         "is a collection",
         "is a list",
