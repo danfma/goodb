@@ -22,6 +22,7 @@ public sealed class TotalReplayTests
     // so that a busy machine slows both alike; a quadratic one takes about eight times longer over the one migration. What is
     // held at once is larger over the one migration, and costs the collector: a linear shape measures from 1 to 3.
     private const int Parts = 8;
+    private const int MinRounds = 2;
     private const int Rounds = 5;
 
     // For a shape whose statements each cost the same: many of them, so that a quadratic part soon outweighs the rest.
@@ -67,6 +68,19 @@ public sealed class TotalReplayTests
             PerStatement,
             A + " create entity R0 { id: Int @primary; a: A; }",
             i => $"rename entity R{i} to R{i + 1};"
+        ),
+        new(
+            "renamed entities",
+            PerStatement,
+            A,
+            i => $"create entity E{i} {{ id: Int @primary; a: A?; }} rename entity E{i} to F{i};"
+        ),
+        new(
+            "kept columns",
+            PerStatement,
+            A,
+            i =>
+                $"create entity E{i} {{ id: Int @primary; a: A?; }} alter entity E{i} {{ keep a; }}"
         ),
         new(
             "referrers",
@@ -152,15 +166,21 @@ public sealed class TotalReplayTests
     [NotInParallel]
     public async Task Costs_no_more_than_the_length_of_the_migrations()
     {
+        var failures = new List<string>();
+
         foreach (var shape in Shapes)
         {
             var (growth, rounds) = Growth(shape);
 
-            await Assert
-                .That(growth)
-                .IsLessThan(shape.Cost.Bound)
-                .Because($"{shape.Name}, whole over parts in ms: {rounds}");
+            if (growth >= shape.Cost.Bound)
+            {
+                failures.Add(
+                    $"{shape.Name}: {growth:F2} >= {shape.Cost.Bound} (whole/parts ms: {rounds})"
+                );
+            }
         }
+
+        await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
     }
 
     private static void Compare(
@@ -200,7 +220,7 @@ public sealed class TotalReplayTests
     }
 
     // What one migration of all the statements takes over what the same statements take in parts. The best of each
-    // over the rounds, which stop once the bound is met.
+    // over the rounds, which run at least twice so a single pause during the parts cannot pass a quadratic shape.
     private static (double Growth, string Rounds) Growth(Shape shape)
     {
         var whole = shape.Migration(shape.Cost.Statements);
@@ -211,7 +231,11 @@ public sealed class TotalReplayTests
         var rounds = new List<string>();
         Time(part, 1);
 
-        for (var round = 0; round < Rounds && growth >= shape.Cost.Bound; round++)
+        for (
+            var round = 0;
+            round < Rounds && (round < MinRounds || growth >= shape.Cost.Bound);
+            round++
+        )
         {
             // The whole first: what is not compiled yet costs it and not the parts, and another round mends that.
             var one = Time(whole, 1);
