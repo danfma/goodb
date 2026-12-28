@@ -92,7 +92,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
         return ordered.GeneratedKey is { } generatedKey
             ? RenderOrderedByGeneratedKey(insert, rows, returning, generatedKey)
-            : RenderOrderedByJoinKey(insert, rows, returning, ordered.JoinKey);
+            : RenderOrderedByJoinKey(insert, rows, returning, ordered);
     }
 
     private string RenderOrderedByGeneratedKey(
@@ -142,9 +142,10 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         InsertStatement insert,
         InsertedRows rows,
         IReadOnlyList<ColumnExpr> returning,
-        EquatableArray<ColumnExpr> joinKey
+        OrderedInsert ordered
     )
     {
+        var joinKey = ordered.JoinKey.Concat(ordered.ToldApartBy).ToList();
         var values = ValuesOf(insert);
         var keyPositions = new Dictionary<int, int>();
 
@@ -217,9 +218,16 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         var keyAliases = Enumerable.Range(0, joinKey.Count).Select(i => $"__k{i}").ToList();
         var keyList = string.Join(", ", keyAliases);
 
+        // PostgreSQL has no hash for 'IS NOT DISTINCT FROM': the key, no part of which is missing, is compared with '=',
+        // or every row would be compared with every item. What only tells the items apart may be missing.
         var joinPredicate = string.Join(
             " AND ",
-            keyAliases.Select(k => $"__written.{k} IS NOT DISTINCT FROM __items.{k}")
+            keyAliases.Select(
+                (k, i) =>
+                    i < ordered.JoinKey.Count
+                        ? $"__written.{k} = __items.{k}"
+                        : $"__written.{k} IS NOT DISTINCT FROM __items.{k}"
+            )
         );
 
         sql.Append(" RETURNING ")

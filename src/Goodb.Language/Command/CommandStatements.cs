@@ -532,6 +532,8 @@ internal static class CommandStatements
             .Columns.Select(x => new ColumnExpr(Alias: null, x.Column, x.Stored))
             .ToList();
 
+        var toldApartBy = new List<ColumnExpr>();
+
         if (command.Conflict is { IsIgnore: true } ignore)
         {
             var seen = new HashSet<string>(keyCols.Select(x => x.Column), StringComparer.Ordinal);
@@ -553,12 +555,15 @@ internal static class CommandStatements
                     && seen.Add(colName)
                 )
                 {
-                    keyCols.Add(column);
+                    toldApartBy.Add(column);
                 }
             }
         }
 
-        return new OrderedInsert(GeneratedKey: null, new EquatableArray<ColumnExpr>([.. keyCols]));
+        return new OrderedInsert(GeneratedKey: null, new EquatableArray<ColumnExpr>([.. keyCols]))
+        {
+            ToldApartBy = new EquatableArray<ColumnExpr>([.. toldApartBy]),
+        };
     }
 
     // An earlier item ignored on another unique key (or partial unique index condition) must not lend its ordinality

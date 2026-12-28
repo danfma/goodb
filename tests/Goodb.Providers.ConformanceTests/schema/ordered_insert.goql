@@ -54,6 +54,14 @@ entity Tagged {
   active: Bool;
 }
 
+@unique(code, where: closed is null)
+entity Ticket {
+  id: Int @primary;
+  nick: String? @unique;
+  code: String;
+  closed: Int?;
+}
+
 record NewShift {
   id: Int;
   code: String;
@@ -84,6 +92,13 @@ record NewCaseTag {
   id: Int;
   code: String;
   label: String;
+}
+
+record NewTicket {
+  id: Int;
+  nick: String?;
+  code: String;
+  closed: Int?;
 }
 
 record NewTagged {
@@ -238,6 +253,20 @@ mutation upsert_case_tags_ordered(tags: List<NewCaseTag>) {
 mutation ignore_tagged_by_code_ordered(tags: List<NewTagged>) {
   insert Tagged t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
   on conflict (t.code) ignore
+  returning t
+  order by row
+}
+
+mutation ignore_tickets_any_ordered(tickets: List<NewTicket>) {
+  insert Ticket t from row in tickets { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
+  on conflict ignore
+  returning t
+  order by row
+}
+
+mutation ignore_tickets_by_nick_ordered(tickets: List<NewTicket>) {
+  insert Ticket t from row in tickets { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
+  on conflict (t.nick) ignore
   returning t
   order by row
 }

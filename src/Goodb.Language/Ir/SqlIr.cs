@@ -133,8 +133,14 @@ internal sealed record InsertStatement(
 
 /// <summary>How an insert from a list orders its returned rows by their input items (080).</summary>
 /// <param name="GeneratedKey">The <c>@generated</c> primary key column to order by when the database numbers it; null when joining back to the items.</param>
-/// <param name="JoinKey">The columns that match each written row to its item (primary key or conflict target); empty when <paramref name="GeneratedKey"/> is set.</param>
-internal sealed record OrderedInsert(string? GeneratedKey, EquatableArray<ColumnExpr> JoinKey);
+/// <param name="JoinKey">The columns that match each written row to its item (primary key or conflict target), none of which may be missing; empty when <paramref name="GeneratedKey"/> is set.</param>
+internal sealed record OrderedInsert(string? GeneratedKey, EquatableArray<ColumnExpr> JoinKey)
+{
+    /// <summary>
+    /// What else tells the items of one key apart where a conflict is ignored; unlike the key, a value may be missing.
+    /// </summary>
+    public EquatableArray<ColumnExpr> ToldApartBy { get; init; } = new([]);
+}
 
 /// <summary>
 /// Selects one row per item of a list after <c>INSERT … ON CONFLICT (target) DO NOTHING</c> (080 FR-021),

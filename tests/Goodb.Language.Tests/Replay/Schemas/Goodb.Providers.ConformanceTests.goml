@@ -1817,6 +1817,13 @@ entity Tagged {
   code: String;
   active: Bool;
 }
+create @unique(code, where: closed is null)
+entity Ticket {
+  id: Int @primary;
+  nick: String? @unique;
+  code: String;
+  closed: Int?;
+}
 
 create module conflict_keep;
 create session tenant: Int;

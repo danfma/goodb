@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed — `order by row` compared each row with every item on PostgreSQL (080)
+
+- The time of an `insert` from a list with `returning … order by row` grew with the square of the list. The rows meet the
+  items by a hash join now. Recompile: the SQL is in the generated code.
+
 ### Language — ordered list inserts (080)
 
 - `returning … order by row` after `insert E s from row in list { … }` guarantees the returned rows follow the order of

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -38,6 +39,53 @@ public sealed class OrderedInsertConformanceTests
         await Assert
             .That(returned.Select(x => x.Name).SequenceEqual(input.Select(x => x.Name)))
             .IsTrue();
+    }
+
+    [Test]
+    [NotInParallel("explaining-postgres")]
+    public async Task The_written_rows_are_not_compared_with_every_item_of_the_list()
+    {
+        await using var harness = await ProviderHarness.CreateExplainingPostgresAsync();
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddVenue(1, 10, "hall");
+
+        var input = Shuffled(2500)
+            .Select((id, i) => new NewShift(id, $"plan-{id}", $"n-{i}"))
+            .ToList();
+
+        await session.AddShiftsOrdered(1, Hall, input);
+
+        var join = await JoinOfTheWrittenRowsAsync(harness);
+
+        await Assert.That(join).Contains("Hash Cond");
+    }
+
+    [Test]
+    [Arguments("postgres", true)]
+    [Arguments("postgres", false)]
+    [Arguments("sqlite", true)]
+    [Arguments("sqlite", false)]
+    public async Task Ignore_finds_the_item_of_a_row_whose_unique_members_are_missing(
+        string provider,
+        bool isForAnyKey
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        List<NewTicket> input =
+        [
+            new(3, null, "a", null),
+            new(1, "ada", "b", null),
+            new(4, "ada", "c", 7),
+            new(2, null, "d", 7),
+        ];
+
+        var returned = isForAnyKey
+            ? await session.IgnoreTicketsAnyOrdered(input)
+            : await session.IgnoreTicketsByNickOrdered(input);
+
+        await Assert.That(string.Join(",", returned.Select(x => x.Id))).IsEqualTo("3,1,2");
     }
 
     [Test]
@@ -591,6 +639,29 @@ public sealed class OrderedInsertConformanceTests
             .Throws<InvalidOperationException>();
 
         await Assert.That(await session.AllShifts().ToListAsync()).IsEmpty();
+    }
+
+    // The line of the plan that says how the rows written meet the items: 'Hash Cond', or the 'Join Filter' of a loop.
+    private static async Task<string> JoinOfTheWrittenRowsAsync(ProviderHarness harness)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var log = await harness.ServerLogAsync();
+
+            var join = Regex.Match(
+                log,
+                @"(Hash Cond|Merge Cond|Join Filter): [^\n]*__written\.__k0[^\n]*"
+            );
+
+            if (join.Success)
+            {
+                return join.Value;
+            }
+
+            await Task.Delay(100);
+        }
+
+        return "no plan logged";
     }
 
     private static async Task<ProviderHarness> WithVenue(string provider)
