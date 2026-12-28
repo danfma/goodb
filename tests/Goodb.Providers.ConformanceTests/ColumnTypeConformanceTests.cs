@@ -604,6 +604,28 @@ public sealed class ColumnTypeConformanceTests
         await Assert.That(grace.Feeling).IsNull();
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_update_of_a_list_reads_columns_of_another_type(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.PutAccounts([new NewAccount(Ada, "ada@example.org", null, null, null, null)]);
+
+        await session.PutAccounts([
+            new NewAccount(Grace, "ada@example.org", "10.0.0.1", "calm", Legacy, null),
+        ]);
+
+        var ada = await session.AccountById(Ada).SingleAsync();
+
+        await Assert.That(ada.BackupEmail).IsEqualTo("ada@example.org");
+        await Assert.That(ada.Feeling).IsEqualTo("calm");
+        await Assert.That(ada.Legacy).IsEqualTo(Legacy);
+        await Assert.That(ada.Native).IsEqualTo(Legacy);
+        await Assert.That(ada.Address).IsNotNull();
+    }
+
     // The array of a parameter has a type before any of its values has one.
     [Test]
     [Arguments("postgres")]

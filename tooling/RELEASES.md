@@ -13,6 +13,7 @@
 ### Language server — values that a member takes (055)
 
 - A member that has to have a value is no longer offered a parameter that may be missing, nor a session value before `is null`.
+- No entity is offered as the element of a collection with `table:`, which holds none.
 
 ### Build — a long chain of arithmetic (055)
 

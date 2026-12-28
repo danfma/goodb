@@ -517,3 +517,22 @@ mutation add_accounts(accounts: List<NewAccount>) {
     a.nickname = row.nickname
   }
 }
+
+# The update of the conflict reads each from the column that the insert proposed, of whichever type that is.
+mutation put_accounts(accounts: List<NewAccount>) {
+  insert Account a from row in accounts {
+    a.id = row.id
+    a.email = row.email
+    a.address = row.address
+    a.feeling = row.feeling
+    a.legacy = row.legacy
+    a.nickname = row.nickname
+  }
+  on conflict (a.email) update {
+    a.backup_email = row.email
+    a.address = row.address
+    a.feeling = row.feeling
+    a.legacy = row.legacy
+    a.native = row.legacy
+  }
+}

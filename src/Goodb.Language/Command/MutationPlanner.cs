@@ -466,7 +466,11 @@ internal static class MutationPlanner
 
         if (command.Rows is not null)
         {
-            scope.Proposed = ProposedColumns(written, scope);
+            scope.Proposed = ProposedColumns(
+                written,
+                CommandStatements.ColumnsOfTheTable(root, entities, convention),
+                scope
+            );
         }
 
         var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
@@ -478,9 +482,11 @@ internal static class MutationPlanner
     }
 
     // The columns that the insert assigns a member of the item as it is, which the update of its conflict reads from the
-    // row that was proposed. By the path of the value, as the lists are named.
+    // row that was proposed. By the path of the value, as the lists are named. A column of another type holds another
+    // value, as a 'Float' does of an 'Int', so it is not read; of several, one of the very type in the database comes first.
     private static Dictionary<string, ColumnExpr> ProposedColumns(
         IReadOnlyList<SqlAssignment> written,
+        IReadOnlyList<ColumnExpr> columns,
         UnitScope scope
     )
     {
@@ -488,13 +494,20 @@ internal static class MutationPlanner
 
         foreach (var assignment in written)
         {
-            if (assignment.Value is ComputedValue { Expr: RowValueExpr value })
+            if (
+                assignment.Value is not ComputedValue { Expr: RowValueExpr value }
+                || columns.FirstOrDefault(x => x.Column == assignment.Column) is not { } column
+                || column.Type != value.Stored.Value
+            )
             {
-                proposed[scope.PathOfRowColumn(value.Column)] = new ColumnExpr(
-                    "excluded",
-                    assignment.Column,
-                    value.Stored
-                );
+                continue;
+            }
+
+            var path = scope.PathOfRowColumn(value.Column);
+
+            if (!proposed.ContainsKey(path) || column.Stored == value.Stored)
+            {
+                proposed[path] = column with { Alias = "excluded" };
             }
         }
 

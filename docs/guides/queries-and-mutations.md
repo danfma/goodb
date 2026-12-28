@@ -1239,7 +1239,7 @@ every row is written or none.
 - A reference that shares members of the row and gets a key of another owner refuses the whole statement
   (`SharedPartMismatchException`).
 - `on conflict … ignore` and `update` apply to each item. In the `update` block, `row.name` is the value that the item would
-  have written, so the insert has to assign that member as it is, and a reference that shares members of the row is not
+  have written, so the insert has to assign that member as it is to a column of its type, and a reference that shares members of the row is not
   read (`ORM445`). One key twice in the list with `update` fails
   on both databases, and writes nothing.
 - After a `with` binding, it is the last statement, so a list is inserted after its parent. A binding does not hold many

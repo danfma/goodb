@@ -203,6 +203,23 @@ public sealed class ListInsertScaleConformanceTests
             .IsEqualTo("kept 79228162514264.5937,kept ,new 0.5");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_update_reads_the_member_from_the_column_of_its_type(string provider)
+    {
+        const long Odd = 9_007_199_254_740_993;
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.SaveTallies([new(1, 1)]);
+
+        await session.SaveTallies([new(1, Odd), new(2, Odd)]);
+
+        var tallies = await session.Tallies().ToListAsync();
+
+        await Assert.That(string.Join(",", tallies.Select(x => x.Wide))).IsEqualTo($"{Odd},{Odd}");
+    }
+
     // Two items of one key: in the index they are refused, and outside it both are written.
     [Test]
     [Arguments("code", 5, null, true)]

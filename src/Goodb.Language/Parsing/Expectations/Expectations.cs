@@ -44,6 +44,12 @@ internal sealed record ExpectedType(TypePlace Place, IReadOnlyList<ScalarTypeMod
     /// <summary>At <see cref="TypePlace.MemberElement"/>, whether a record may be the element (048).</summary>
     public bool TakesRecord { get; init; }
 
+    /// <summary>
+    /// At <see cref="TypePlace.MemberElement"/>, whether the collection is given a table of its own, which holds no
+    /// entity (048).
+    /// </summary>
+    public bool HasTable { get; init; }
+
     /// <summary>The member whose type it is, at <see cref="TypePlace.Member"/>.</summary>
     public WrittenMember? Member { get; init; }
 }

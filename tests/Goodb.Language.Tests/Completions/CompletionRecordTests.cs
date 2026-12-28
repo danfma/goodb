@@ -144,6 +144,24 @@ public sealed class CompletionRecordTests
         await Assert.That(labels.Contains("NewShift")).IsEqualTo(isOffered);
     }
 
+    // A table of its own holds no entity, which the collection of one may be until 'table:' is written.
+    [Test]
+    [Arguments("legs: List<|", true)]
+    [Arguments("legs: Set<|>(key: id); }", true)]
+    [Arguments("legs: List<|>(table: \"legs\"); }", false)]
+    [Arguments("legs: Set<|>(table: \"legs\"); }", false)]
+    public async Task An_entity_is_not_offered_as_the_element_of_a_collection_with_a_table(
+        string member,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(
+            Shop + "entity Leg { id: Int @primary; } entity Route { id: Int @primary; " + member
+        );
+
+        await Assert.That(labels.Contains("Leg")).IsEqualTo(isOffered);
+    }
+
     // The name means the entity of this module, so the record of the other is not written by it.
     [Test]
     public async Task A_record_of_another_module_is_not_offered_under_a_name_that_means_something_here()

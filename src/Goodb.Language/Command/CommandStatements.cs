@@ -277,7 +277,8 @@ internal static class CommandStatements
                 .ToList(),
         };
 
-    private static List<ColumnExpr> ColumnsOfTheTable(
+    /// <summary>Every column of the table of an entity, with its type.</summary>
+    public static List<ColumnExpr> ColumnsOfTheTable(
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention

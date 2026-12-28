@@ -156,17 +156,24 @@ internal sealed record CollectionSyntax(
             return tokens.Peek.Kind == TokenKind.EndOfFile;
         }
 
-        var options = Enumerable
-            .Range(2, int.MaxValue - 2)
-            .Select(tokens.PeekAt)
-            .TakeWhile(x =>
-                x.Kind is not (TokenKind.RightParen or TokenKind.Semicolon or TokenKind.EndOfFile)
-            )
-            .Select(x => x.Text)
-            .ToList();
+        var options = OptionsAfter(tokens);
 
         return options.Contains("table") && !options.Contains("value");
     }
+
+    // The words in the parentheses after the element at the cursor, once its type is closed.
+    private static List<string> OptionsAfter(TokenStream tokens) =>
+        tokens.Peek.Kind != TokenKind.RightAngle
+            ? []
+            : Enumerable
+                .Range(2, int.MaxValue - 2)
+                .Select(tokens.PeekAt)
+                .TakeWhile(x =>
+                    x.Kind
+                        is not (TokenKind.RightParen or TokenKind.Semicolon or TokenKind.EndOfFile)
+                )
+                .Select(x => x.Text)
+                .ToList();
 
     // A name inside of the angle brackets, or null after reporting that there is none.
     private static (Token Name, bool IsOptional)? ReadName(
@@ -184,6 +191,8 @@ internal sealed record CollectionSyntax(
                 {
                     Element = ElementAfter(tokens),
                     TakesRecord = place == TypePlace.MemberElement && MayHoldRecord(tokens),
+                    HasTable =
+                        place == TypePlace.MemberElement && OptionsAfter(tokens).Contains("table"),
                 }
             );
         }

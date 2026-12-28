@@ -226,3 +226,26 @@ mutation reprice_offers(offers: List<NewOffer>) {
   }
   on conflict (o.id) update { o.price = row.price }
 }
+
+# One member in two columns, of which the last is of another type and rounds it.
+entity Tally {
+  id: Int @primary;
+  wide: Long;
+  ratio: Double;
+}
+
+record NewTally {
+  id: Int;
+  count: Long;
+}
+
+mutation save_tallies(tallies: List<NewTally>) {
+  insert Tally t from row in tallies { t.id = row.id t.wide = row.count t.ratio = row.count }
+  on conflict (t.id) update { t.wide = row.count }
+}
+
+query tallies() {
+  from t in Tally
+  order by t.id
+  select t
+}

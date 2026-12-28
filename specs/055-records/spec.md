@@ -100,7 +100,7 @@ mutation add_shift(venue: Venue, shift: NewShift) {
 - **FR-016**: A shared part of a key (040) that differs from what the row holds refuses the whole statement, and no row
   is written, as for a plain insert (`SharedPartMismatchException`).
 - **FR-017**: `on conflict (…) ignore` and `update` apply to each item. In the `update` block `row.member` is the value
-  that the item would have written (`excluded`), so the member MUST be one that the insert assigns as it is
+  that the item would have written (`excluded`), so the member MUST be one that the insert assigns as it is, to a column of its type,
   (`s.name = row.name`), else `ORM445`; a reference that shares members of the row (040) is not read there. Parameters and the stored row are read as in a plain insert.
 - **FR-018**: One key twice in the list with `update` is refused: PostgreSQL by itself (`21000`), and SQLite by a test
   in the statement that counts the items of each conflict key, of those in the index where it is partial (063). Both write no row. With `ignore` the first item that is

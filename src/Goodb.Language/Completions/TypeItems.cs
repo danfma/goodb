@@ -46,15 +46,16 @@ internal static class TypeItems
             )
             .Select(x => Named(x.Name, CompletionKind.Alias, "alias", subject));
 
-        var entities = taken.TakesEntities
-            ? subject
-                .Entities.VisibleFrom(subject.Module)
-                .Where(x =>
-                    MayType(place, x, expected.Member, subject)
-                    && !index.Meant(x.Model.Name, subject.Module).IsAmbiguous
-                )
-                .Select(x => Of(x, subject))
-            : [];
+        var entities =
+            taken.TakesEntities && !expected.HasTable
+                ? subject
+                    .Entities.VisibleFrom(subject.Module)
+                    .Where(x =>
+                        MayType(place, x, expected.Member, subject)
+                        && !index.Meant(x.Model.Name, subject.Module).IsAmbiguous
+                    )
+                    .Select(x => Of(x, subject))
+                : [];
 
         var collections = taken.TakesCollections ? CollectionSyntax.Words.Select(CollectionOf) : [];
 

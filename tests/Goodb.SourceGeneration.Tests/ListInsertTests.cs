@@ -137,6 +137,31 @@ public sealed class ListInsertTests
         await Assert.That(Filled.CompileErrors(schema, Unit)).IsEmpty();
     }
 
+    // A column of another type holds another value, so the one of its own type is read, wherever it is assigned.
+    [Test]
+    [Arguments("l.wide = row.n l.ratio = row.n", "excluded\".\"wide")]
+    [Arguments("l.ratio = row.n l.wide = row.n", "excluded\".\"wide")]
+    [Arguments("l.ratio = row.n", "ORM445")]
+    public async Task The_update_of_a_conflict_reads_a_column_of_the_type_of_the_member(
+        string assigned,
+        string expected
+    )
+    {
+        const string Declared =
+            "module app; entity Line { id: Int @primary; wide: Long?; ratio: Double?; kept: Long?; } "
+            + "record NewLine { id: Int; n: Long; }";
+
+        var unit =
+            $"mutation m(lines: List<NewLine>) {{ insert Line l from row in lines {{ l.id = row.id {assigned} }} "
+            + "on conflict (l.id) update { l.kept = row.n } }";
+
+        var said = string.Join('\n', Filled.Diagnostics(Declared, unit));
+
+        await Assert
+            .That(expected == "ORM445" ? said : said + Filled.Generated(Declared, unit))
+            .Contains(expected);
+    }
+
     [Test]
     [Arguments("insert Step s from row in missing { s.label = row.label }", "ORM442")]
     [Arguments("insert Step s from row in names { s.label = row }", "ORM442")]
