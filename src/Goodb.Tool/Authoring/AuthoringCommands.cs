@@ -47,6 +47,7 @@ internal static class AuthoringCommands
         folder.WarnOfEarlierMigrations();
         var author = new MigrationAuthor(folder.ForWriting());
         cancellationToken.ThrowIfCancellationRequested();
+
         var result = author.Create(
             new MigrationRequest(sources, name, empty) { Target = built.Database }
         );

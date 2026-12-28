@@ -74,7 +74,14 @@ internal sealed class ConflictClauseValidator(
         var targeted = conflict.IsForAnyKey ? MembersOfUniqueKeys() : conflict.Key;
 
         var computed = targeted.FirstOrDefault(name =>
-            leftOut.Any(x => EntityColumns.IsNamedBy(_entity, x, name))
+            leftOut.Any(x =>
+                EntityColumns.IsNamedBy(
+                    _entity,
+                    x,
+                    name,
+                    r => entities.ColumnsOf(root, r, convention)
+                )
+            )
         );
 
         if (computed is not null)

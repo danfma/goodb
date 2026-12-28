@@ -17,11 +17,11 @@ namespace Goodb.SourceGeneration.Replay;
 /// </summary>
 internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSchemaRules rules)
 {
-    // Kept while nothing changes the schema, which a run of data statements does not.
-    private ProjectEntities? _entities;
-
     // Whether each entity asked about is complete, in the schema as it is: what one lacks is told once.
     private readonly Dictionary<ReplayedEntity, bool> _complete = new();
+
+    // Kept while nothing changes the schema, which a run of data statements does not.
+    private ProjectEntities? _entities;
 
     public void SchemaChanged()
     {
@@ -219,9 +219,6 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
 
     private static PropertyModel? DefaultLeftToTheSession(PlannedCommand planned) =>
         planned.Omitted.BySchema.FirstOrDefault(x => x.Default?.Session is not null);
-
-    private static bool HasMember(EntityModel entity, string name) =>
-        entity.Properties.Any(x => x.Name == name) || entity.References.Any(x => x.Name == name);
 
     // A collection with a table (048) takes statements of its own for each row, which a migration does not run.
     private static bool WritesCollectionTables(

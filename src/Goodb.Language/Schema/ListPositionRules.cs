@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 
@@ -13,7 +15,12 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class ListPositionRules
 {
     /// <summary>What is wrong with the options of one list, over the entity of its elements.</summary>
-    public static IEnumerable<DiagnosticInfo> Problems(ReferenceModel list, EntityModel element)
+    public static IEnumerable<DiagnosticInfo> Problems(
+        ReferenceModel list,
+        EntityModel element,
+        ReferenceTargets? targets = null,
+        NamingConvention convention = NamingConvention.SnakeCase
+    )
     {
         if (list.Index is not { } index)
         {
@@ -39,7 +46,11 @@ internal static class ListPositionRules
             );
         }
 
-        if (PositionMember.Problem(index.Member, element) is { } problem)
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = targets is null
+            ? null
+            : r => targets.ColumnsOf(element, r, convention);
+
+        if (PositionMember.Problem(index.Member, element, columnsOf) is { } problem)
         {
             yield return Report(
                 DiagnosticDescriptors.UnusableIndexMember,

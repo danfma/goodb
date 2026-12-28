@@ -1,9 +1,9 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Goodb.Migrations.Applying;
-using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.Tool.CommandLine;
 using Goodb.Tool.Presentation;
 using Goodb.Tool.Projects;
@@ -32,7 +32,7 @@ internal static class SqliteAdmission
         CancellationToken cancellationToken
     )
     {
-        if (database is not SqliteMigrationDatabase)
+        if (database.Translation.Database == DatabaseName.PostgreSql)
         {
             return;
         }
@@ -41,7 +41,7 @@ internal static class SqliteAdmission
         {
             throw new CommandFailedException(
                 "The migrations declare what only PostgreSQL can hold, so their schema runs on PostgreSQL alone "
-                    + $"({TargetDatabases.PropertyName}). Nothing was run on SQLite."
+                    + $"({TargetDatabases.PropertyName}). Nothing was run on {database.Translation.DialectName}."
             );
         }
 
@@ -51,7 +51,7 @@ internal static class SqliteAdmission
         {
             throw new CommandFailedException(
                 $"The project says that its schema runs on PostgreSQL alone ({TargetDatabases.PropertyName}). "
-                    + "Nothing was run on SQLite."
+                    + $"Nothing was run on {database.Translation.DialectName}."
             );
         }
     }

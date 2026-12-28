@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -10,7 +11,12 @@ namespace Goodb.SourceGeneration.Command;
 /// Checks that a command writes nothing that the database or Goodb fills, unless an insert says <c>overwrite</c>, and
 /// that its <c>on conflict</c> can happen (029).
 /// </summary>
-internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity root)
+internal sealed class FilledMemberValidator(
+    CommandModel command,
+    CatalogEntity root,
+    EntityCatalog entities,
+    NamingConvention convention
+)
 {
     private readonly EntityModel _entity = root.Model;
 
@@ -104,7 +110,14 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
             command.Conflict is not { } conflict
             || command.LeavesAssignmentsOut
             || EntityColumns.SingleKey(_entity) is not { Default.Call: { } call } key
-            || !conflict.Key.Any(x => EntityColumns.IsNamedBy(_entity, key.Name, x))
+            || !conflict.Key.Any(x =>
+                EntityColumns.IsNamedBy(
+                    _entity,
+                    key.Name,
+                    x,
+                    r => entities.ColumnsOf(root, r, convention)
+                )
+            )
             || command.Assignments.Any(x => x.Column == key.Name)
         )
         {

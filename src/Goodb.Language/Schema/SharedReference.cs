@@ -63,7 +63,7 @@ internal sealed class SharedReference<TEntity>(
             deferred = ProblemOf(
                 SharedProblemKind.NoUnique,
                 reference.Shared[0].Location,
-                UniqueToAdd(referredModel, reference)
+                UniqueToAdd(referred, referredModel, reference)
             ) with
             {
                 HoldsColumns = true,
@@ -141,16 +141,26 @@ internal sealed class SharedReference<TEntity>(
             UniqueKeys.Columns(members, x => ColumnsOfMember(referred, referredModel, x));
     }
 
-    private static string UniqueToAdd(EntityModel referred, ReferenceModel reference)
+    private string UniqueToAdd(
+        TEntity referred,
+        EntityModel referredModel,
+        ReferenceModel reference
+    )
     {
-        var key = EntityColumns.KeyNames(referred);
+        var key = EntityColumns.KeyNames(referredModel);
         var added = reference.Shared.Select(x => x.Part).Where(x => !key.Contains(x)).ToList();
 
         // A member that is added may have the column of a part that the key names, which no key says twice.
         var named = added.Concat(key).ToList();
 
+        var columns = TableShapeRules.ColumnNames(
+            referredModel,
+            named,
+            x => resolution.ColumnsOf(referred, x, target(referred, x)).Columns
+        );
+
         var members = named
-            .Zip(TableShapeRules.ColumnNames(referred, named), (name, column) => (name, column))
+            .Zip(columns, (name, column) => (name, column))
             .GroupBy(x => x.column, StringComparer.Ordinal)
             .Select(x => x.First().name);
 

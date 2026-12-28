@@ -85,7 +85,9 @@ internal sealed class CheckSqlWriter
         };
 
     private string AsText(SqlExpr operand) =>
-        operand is ColumnExpr column ? _dialect.AsText(column, Text(column)) : Text(operand);
+        Unwrapped(operand) is ColumnExpr column
+            ? _dialect.AsText(column, Text(operand))
+            : Text(operand);
 
     private static string Stated(string? type, string sql) =>
         type is null ? sql : "CAST(" + sql + " AS " + type + ")";

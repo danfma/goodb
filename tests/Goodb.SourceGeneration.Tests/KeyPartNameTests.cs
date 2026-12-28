@@ -407,6 +407,60 @@ public sealed class KeyPartNameTests
         await Assert.That(errors).Contains(x => x.Contains("GradeKey"));
     }
 
+    [Test]
+    public async Task A_transitively_shared_part_cannot_be_named_twice_nor_take_a_key_default()
+    {
+        const string duplicate = """
+            module school;
+
+            @primary(tenant_id, id)
+            entity School { tenant_id: Int; id: Int; }
+
+            @unique(tenant_id, school, id)
+            @primary(tenant_id, id)
+            entity Student {
+              tenant_id: Int;
+              id: Int;
+              school: School(tenant_id: tenant_id);
+            }
+
+            @unique(tenant_id, student.tenant_id)
+            entity Seat {
+              id: Int @primary;
+              tenant_id: Int;
+              school: School(tenant_id: tenant_id);
+              student: Student(school: school);
+            }
+            """;
+
+        await Assert.That(GeneratedOutput.Ids(Run(duplicate))).Contains("ORM036");
+
+        const string withDefault = """
+            module school;
+
+            @primary(tenant_id, id)
+            entity School { tenant_id: Int; id: Int; }
+
+            @unique(tenant_id, school, id)
+            @primary(tenant_id, id)
+            entity Student {
+              tenant_id: Int;
+              id: Int;
+              school: School(tenant_id: tenant_id);
+            }
+
+            @primary(student.tenant_id, id)
+            entity Seat {
+              id: Int;
+              tenant_id: Int @default(1);
+              school: School(tenant_id: tenant_id);
+              student: Student(school: school);
+            }
+            """;
+
+        await Assert.That(GeneratedOutput.Ids(Run(withDefault))).Contains("ORM156");
+    }
+
     private static string Sheet(string key, string members = Members) =>
         $"{Enrollment}{key}\nentity Sheet {{ {members} }}";
 

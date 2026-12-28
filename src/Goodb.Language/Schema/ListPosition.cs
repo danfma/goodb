@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -22,6 +23,7 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
     )> IndexedLists(IEnumerable<EntityModel> entities)
     {
         var tables = entities.Where(x => !x.IsTemplate).ToList();
+        var targets = ReferenceTargets.Of(tables);
 
         var lists =
             from owner in tables
@@ -29,7 +31,12 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
             where list.Index is not null
             from element in tables
             where list.Means(element)
-            where PositionMember.CanKeep(list.Index!.Member, element)
+            where
+                PositionMember.CanKeep(
+                    list.Index!.Member,
+                    element,
+                    r => targets.ColumnsOf(element, r, NamingConvention.SnakeCase)
+                )
             select (owner, list, element);
 
         return lists;

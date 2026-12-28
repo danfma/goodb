@@ -268,7 +268,10 @@ internal static class DeclarationAnnotations
             IsDefaultValue = isDefault,
             DefaultValueType = isDefault ? target?.ValueType : null,
             IsDefaultNullable = isDefault && target?.IsNullable == true,
-            IsOfKey = definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
+            IsOfKey =
+                !isInCondition
+                && !annotation.IsConditional
+                && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
         };
     }
 

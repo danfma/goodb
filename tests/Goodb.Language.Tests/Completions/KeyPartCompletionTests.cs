@@ -45,4 +45,12 @@ public sealed class KeyPartCompletionTests
         await Assert.That(labels).Contains("s.enrollment.id");
         await Assert.That(labels).DoesNotContain("s.enrollment");
     }
+
+    [Test]
+    public async Task A_partial_unique_where_condition_is_not_offered_a_reference_part()
+    {
+        var labels = Asked.Labels(School + "@unique(tenant_id, where: |)\nentity Sheet " + Members);
+
+        await Assert.That(labels).DoesNotContain("enrollment.id");
+    }
 }

@@ -44,6 +44,7 @@ public sealed class PostgreSqlAloneTests
     {
         const string billing =
             "module billing;\n@table(\"invoices\") entity Invoice { id: Int @primary; }";
+
         const string sales =
             "module sales;\n@table(\"invoices\") entity Invoice { id: Int @primary; }";
 
@@ -59,6 +60,7 @@ public sealed class PostgreSqlAloneTests
     {
         const string first =
             "module a @schema(\"s\");\n@table(\"t\") entity A { id: Int @primary; }";
+
         const string second =
             "module b @schema(\"s\");\n@table(\"t\") entity B { id: Int @primary; }";
 
@@ -75,6 +77,7 @@ public sealed class PostgreSqlAloneTests
     {
         const string billing =
             "module billing;\nentity Invoice { id: Int @primary; tags: Set<String>(table: \"tags\"); }";
+
         const string sales =
             "module sales;\nentity Order { id: Int @primary; tags: Set<String>(table: \"tags\"); }";
 
@@ -91,6 +94,7 @@ public sealed class PostgreSqlAloneTests
     {
         const string billing =
             "module billing;\n@index(n, name: \"by_n\") entity Invoice { id: Int @primary; n: Int; }";
+
         const string sales =
             "module sales;\n@index(n, name: \"by_n\") entity Order { id: Int @primary; n: Int; }";
 
@@ -106,6 +110,7 @@ public sealed class PostgreSqlAloneTests
     {
         const string upper =
             "module a @schema(\"s\");\n@table(\"Item\") {0} entity A {{ id: Int @primary; n: Int; }}";
+
         const string lower =
             "module b @schema(\"s\");\n@table(\"item\") {0} entity B {{ id: Int @primary; n: Int; }}";
 
@@ -352,9 +357,11 @@ public sealed class PostgreSqlAloneTests
             """;
 
         var result = Run("PostgreSql", [new TestAdditionalText("schema/s.goql", schema)]);
+
         var commands = result
             .GeneratedTrees.Select(x => x.ToString())
             .Single(x => x.Contains("class AppCommands", StringComparison.Ordinal));
+
         var queries = result
             .GeneratedTrees.Select(x => x.ToString())
             .Single(x => x.Contains("class AppQueries", StringComparison.Ordinal));
@@ -381,6 +388,31 @@ public sealed class PostgreSqlAloneTests
         );
 
         await Assert.That(string.Join('\n', errors)).IsEqualTo("");
+    }
+
+    // 044 + 077: a parenthesized column with a non-text PostgreSQL type still casts to text in concatenation.
+    [Test]
+    public async Task A_parenthesized_column_type_casts_to_text_in_a_check_concatenation()
+    {
+        const string schema = """
+            module app;
+
+            @check((a) + "-" == b)
+            entity Tag {
+              id: Int @primary;
+              a: String @postgres::column_type("varchar(10)");
+              b: String;
+            }
+            """;
+
+        var result = Run("PostgreSql", [new TestAdditionalText("schema/s.goql", schema)]);
+
+        var binding = result
+            .GeneratedTrees.Select(x => x.ToString())
+            .Single(x => x.Contains("CreateTableSql", StringComparison.Ordinal));
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(binding).Contains("( \"a\" )::text || '-'");
     }
 
     private static async Task AssertRefusalComesBeforeAsync(

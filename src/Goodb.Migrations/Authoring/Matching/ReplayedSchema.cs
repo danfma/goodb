@@ -88,32 +88,6 @@ internal sealed class ReplayedSchema(
             .Where(x => x.Default?.Function is not null)
             .Select(x => x.Default!.FunctionModule(kept.Module));
 
-    private static bool IsCallOf(
-        MemberDefault? given,
-        string caller,
-        string module,
-        string function
-    ) => given?.Function == function && given.FunctionModule(caller) == module;
-
-    private static bool IsMemberCallOf(
-        (FunctionCaller Caller, MemberDefault? Default) declared,
-        string module,
-        string function
-    ) =>
-        !declared.Caller.IsKeptColumn
-        && IsCallOf(declared.Default, declared.Caller.Entity.Module, module, function);
-
-    private static IEnumerable<FunctionCaller> Calling(
-        string module,
-        IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> defaults
-    ) =>
-        defaults
-            .Where(x =>
-                x.Default?.Function is not null
-                && x.Default.FunctionModule(x.Caller.Entity.Module) == module
-            )
-            .Select(x => x.Caller);
-
     // A kept entity has its members, and the columns that stayed of those that had left before.
     private IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> DefaultsOf(KeptEntity kept)
     {
@@ -329,4 +303,30 @@ internal sealed class ReplayedSchema(
             ]),
         };
     }
+
+    private static bool IsCallOf(
+        MemberDefault? given,
+        string caller,
+        string module,
+        string function
+    ) => given?.Function == function && given.FunctionModule(caller) == module;
+
+    private static bool IsMemberCallOf(
+        (FunctionCaller Caller, MemberDefault? Default) declared,
+        string module,
+        string function
+    ) =>
+        !declared.Caller.IsKeptColumn
+        && IsCallOf(declared.Default, declared.Caller.Entity.Module, module, function);
+
+    private static IEnumerable<FunctionCaller> Calling(
+        string module,
+        IEnumerable<(FunctionCaller Caller, MemberDefault? Default)> defaults
+    ) =>
+        defaults
+            .Where(x =>
+                x.Default?.Function is not null
+                && x.Default.FunctionModule(x.Caller.Entity.Module) == module
+            )
+            .Select(x => x.Caller);
 }

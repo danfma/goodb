@@ -51,7 +51,10 @@ internal static class SchemaValidator
         );
 
         diagnostics.AddRange(
-            InheritedProblems.ToldOnce(entities, x => FilledMemberRules.Problems(x, sessions))
+            InheritedProblems.ToldOnce(
+                entities,
+                x => FilledMemberRules.Problems(x, sessions, referred, convention)
+            )
         );
 
         diagnostics.AddRange(
@@ -75,7 +78,7 @@ internal static class SchemaValidator
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(
                 entities.Where(x => !x.IsTemplate),
-                x => TableShapeRules.Problems(x, database)
+                x => TableShapeRules.Problems(x, database, referred, convention)
             )
         );
 
@@ -106,7 +109,7 @@ internal static class SchemaValidator
             collectionTables
                 .SelectMany(x =>
                     ConstraintProblems(x, referred, database)
-                        .Concat(TableShapeRules.Problems(x, database))
+                        .Concat(TableShapeRules.Problems(x, database, referred, convention))
                 )
                 .Distinct()
         );
@@ -389,8 +392,8 @@ internal static class SchemaValidator
         ReferenceTargets referred
     ) =>
         ConstraintProblems(entity, referred, TargetDatabase.Every)
-            .Concat(FilledMemberRules.Problems(entity, sessions: null))
-            .Concat(TableShapeRules.Problems(entity, TargetDatabase.Every));
+            .Concat(FilledMemberRules.Problems(entity, sessions: null, referred))
+            .Concat(TableShapeRules.Problems(entity, TargetDatabase.Every, referred));
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
     private static List<DiagnosticInfo> ArgumentProblems(

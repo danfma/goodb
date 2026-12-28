@@ -14,9 +14,6 @@ internal sealed class SqliteFile : IAsyncDisposable
 
     public string ConnectionString => $"Data Source={_path};Pooling=False";
 
-    public static SqliteFile Create() =>
-        new(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".db"));
-
     /// <summary>The tables of one module, from its bindings: the whole schema is refused here.</summary>
     public async Task CreateTablesAsync(string module)
     {
@@ -60,4 +57,7 @@ internal sealed class SqliteFile : IAsyncDisposable
 
         return ValueTask.CompletedTask;
     }
+
+    public static SqliteFile Create() =>
+        new(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".db"));
 }

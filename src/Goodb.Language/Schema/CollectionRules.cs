@@ -105,7 +105,7 @@ internal static class CollectionRules
 
             if (collection.Kind == ReferenceKind.List)
             {
-                foreach (var problem in ListProblems(collection, element))
+                foreach (var problem in ListProblems(collection, element, targets, convention))
                 {
                     yield return problem;
                 }
@@ -199,10 +199,14 @@ internal static class CollectionRules
 
     private static IEnumerable<DiagnosticInfo> ListProblems(
         ReferenceModel collection,
-        EntityModel element
+        EntityModel element,
+        ReferenceTargets? targets = null,
+        NamingConvention convention = NamingConvention.SnakeCase
     )
     {
-        foreach (var problem in ListPositionRules.Problems(collection, element))
+        foreach (
+            var problem in ListPositionRules.Problems(collection, element, targets, convention)
+        )
         {
             yield return problem;
         }

@@ -222,7 +222,10 @@ internal static class HistoryCommands
         CancellationToken cancellationToken
     )
     {
-        var read = folder.ReadWithProblems();
+        var replayTarget =
+            said is { } value && value.IsPostgreSqlAlone() ? value : (TargetDatabase?)null;
+
+        var read = folder.ReadWithProblems(replayTarget);
         var schema = HistoryLocation.Of(historySchema);
 
         // What is said of the files alone is the same for every database.

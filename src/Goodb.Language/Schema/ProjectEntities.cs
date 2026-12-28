@@ -297,10 +297,14 @@ internal sealed class ProjectEntities
             return [];
         }
 
+        var targets = ReferenceTargets.Of([
+            .. _tables.Values.SelectMany(x => x.Values).Select(x => x.Model),
+        ]);
+
         return
         [
             .. positions
-                .Where(x => IsOf(x, counted.Model))
+                .Where(x => IsOf(x, counted.Model, targets))
                 .GroupBy(x => x.Member, System.StringComparer.Ordinal)
                 .Select(x => x.First()),
         ];
@@ -319,8 +323,16 @@ internal sealed class ProjectEntities
     }
 
     // A list whose elements the declaration that is ignored refers to, and not this one, fills nothing of this one.
-    private static bool IsOf(ListPosition position, EntityModel counted) =>
-        PositionMember.CanKeep(position.Member, counted)
+    private static bool IsOf(
+        ListPosition position,
+        EntityModel counted,
+        ReferenceTargets targets
+    ) =>
+        PositionMember.CanKeep(
+            position.Member,
+            counted,
+            r => targets.ColumnsOf(counted, r, NamingConvention.SnakeCase)
+        )
         && counted.References.Any(x =>
             x.Name == position.Owner.Name && x.TargetEntity == position.Owner.TargetEntity
         );

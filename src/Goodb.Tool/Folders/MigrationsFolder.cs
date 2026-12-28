@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.Migrations.Files;
+using Goodb.SourceGeneration.Emit;
 using Goodb.Tool.CommandLine;
 using Goodb.Tool.Presentation;
 
@@ -44,10 +45,10 @@ internal sealed class MigrationsFolder
     /// The migrations and the lock, read; what is wrong with them is said, and whether anything was.
     /// </summary>
     /// <exception cref="CommandFailedException">Something is wrong with the files.</exception>
-    public FolderReading ReadWithProblems()
+    public FolderReading ReadWithProblems(TargetDatabase? target = null)
     {
         var hasEarlier = WarnOfEarlierMigrations();
-        var reading = ReadableDirectory.Read(Path);
+        var reading = ReadableDirectory.Read(Path, target);
         ProblemPresenter.Show(reading.Diagnostics);
 
         var directory =

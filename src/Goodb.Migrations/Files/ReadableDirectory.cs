@@ -60,12 +60,15 @@ internal sealed class ReadableDirectory
         MigrationReplay.Run([.. order.Select(x => x.File)], Convention, Target);
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
-    public static DirectoryReading Read(string directory) =>
-        From(new MigrationDirectory(directory).Read());
+    public static DirectoryReading Read(string directory, TargetDatabase? target = null) =>
+        From(new MigrationDirectory(directory).Read(), target);
 
-    public static DirectoryReading From(IReadOnlyList<MigrationDirectoryFile> given)
+    public static DirectoryReading From(
+        IReadOnlyList<MigrationDirectoryFile> given,
+        TargetDatabase? target = null
+    )
     {
-        var replayed = ReplayedDirectory.Read(given);
+        var replayed = ReplayedDirectory.Read(given, target: target);
 
         return replayed.Diagnostics.Any(x => x.IsErrorBesidesTodo)
             ? new DirectoryReading(null, replayed.Diagnostics)

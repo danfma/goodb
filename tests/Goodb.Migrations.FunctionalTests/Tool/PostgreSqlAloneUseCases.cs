@@ -26,7 +26,6 @@ public sealed class PostgreSqlAloneUseCases
         using var solution = new UserSolution();
         solution.AddProject("App", OnlyOnPostgreSql, database: "PostgreSql");
         await using var postgres = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
-        await using var sqlite = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
         var run = new ProjectRun(solution, postgres);
 
         await run.RunAsync("create", "--name", "init");
@@ -142,6 +141,39 @@ public sealed class PostgreSqlAloneUseCases
         var unknown = await run.GoodbAsync("script", "--provider", "sqlite");
         await Assert.That(unknown.ExitCode).IsEqualTo(0).Because(unknown.Transcript);
         await Assert.That(unknown.Error).Contains("ORM564").Because(unknown.Transcript);
+    }
+
+    // 031 (--strict) + 077: a SQLite-only warning (ORM066) in a migration data statement is suppressed under PostgreSql.
+    [Test]
+    public async Task Status_strict_ignores_SQLite_only_warnings_in_a_PostgreSQL_alone_project()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks, database: "PostgreSql");
+        await using var postgres = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, postgres);
+
+        await run.RunAsync("create", "--name", "init");
+
+        await run.RunAsync("create", "--name", "normalize", "--empty");
+
+        await File.WriteAllTextAsync(
+            solution.PathOf("App", "migrations/0002_normalize.goml"),
+            "module todo;\nupdate Task t where t.title != \"\" set { t.title = t.title.ToLower() }\n"
+        );
+
+        await run.RunAsync("lock");
+        await run.ApplyAsync();
+
+        var strict = await run.GoodbAsync(
+            "status",
+            "--check",
+            "--strict",
+            "-c",
+            postgres.ConnectionString
+        );
+
+        await Assert.That(strict.ExitCode).IsEqualTo(0).Because(strict.Transcript);
+        await Assert.That(strict.Error).DoesNotContain("ORM066").Because(strict.Transcript);
     }
 
     // No argument here holds a space but the connection string, which is written with a '_'.

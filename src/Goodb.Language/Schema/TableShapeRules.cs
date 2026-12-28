@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
@@ -14,10 +15,12 @@ internal static class TableShapeRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
-        TargetDatabase database
+        TargetDatabase database,
+        ReferenceTargets? referred = null,
+        NamingConvention convention = NamingConvention.SnakeCase
     ) =>
         Columns(entity, database)
-            .Concat(RepeatedTargets(entity))
+            .Concat(RepeatedTargets(entity, referred, convention))
             .Concat(Keys(entity))
             .Concat(Names(entity));
 
@@ -35,8 +38,20 @@ internal static class TableShapeRules
         }
     }
 
-    private static IEnumerable<DiagnosticInfo> RepeatedTargets(EntityModel entity) =>
-        entity.Constraints.SelectMany(x => RepeatedTargets(x).Concat(NamedByTwoNames(entity, x)));
+    private static IEnumerable<DiagnosticInfo> RepeatedTargets(
+        EntityModel entity,
+        ReferenceTargets? referred,
+        NamingConvention convention
+    )
+    {
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = referred is null
+            ? null
+            : r => referred.ColumnsOf(entity, r, convention);
+
+        return entity.Constraints.SelectMany(x =>
+            RepeatedTargets(x).Concat(NamedByTwoNames(entity, x, columnsOf))
+        );
+    }
 
     /// <summary>ORM036 for each member that a constraint of an entity names twice: no database takes it.</summary>
     public static IEnumerable<DiagnosticInfo> RepeatedTargets(ConstraintModel constraint) =>
@@ -48,12 +63,13 @@ internal static class TableShapeRules
     // 'reference.part' is the column of the whole reference too, and of the member that holds a shared part (040).
     private static IEnumerable<DiagnosticInfo> NamedByTwoNames(
         EntityModel entity,
-        ConstraintModel constraint
+        ConstraintModel constraint,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
     )
     {
         var targets = constraint.Targets.Distinct(System.StringComparer.Ordinal).ToList();
 
-        return ColumnNames(entity, targets)
+        return ColumnNames(entity, targets, columnsOf)
             .GroupBy(x => x, System.StringComparer.Ordinal)
             .Where(x => x.Count() > 1)
             .Select(x => Invalid(constraint.Location, $"'{x.Key}' is named more than once"));
@@ -64,10 +80,11 @@ internal static class TableShapeRules
     /// </summary>
     public static IReadOnlyList<string> ColumnNames(
         EntityModel entity,
-        IReadOnlyList<string> targets
+        IReadOnlyList<string> targets,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
     )
     {
-        var names = targets.Select(x => ColumnName(entity, x, targets)).ToList();
+        var names = targets.Select(x => ColumnName(entity, x, targets, columnsOf)).ToList();
 
         // A shared part may be held by a whole reference, which has the column of each of its own parts.
         return
@@ -77,7 +94,12 @@ internal static class TableShapeRules
     }
 
     // The one name under which a column is counted among those of a key.
-    private static string ColumnName(EntityModel entity, string name, IReadOnlyList<string> targets)
+    private static string ColumnName(
+        EntityModel entity,
+        string name,
+        IReadOnlyList<string> targets,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+    )
     {
         if (PartName.PartOf(name) is not { } part)
         {
@@ -92,12 +114,36 @@ internal static class TableShapeRules
             return member;
         }
 
-        var holder = entity
-            .References.FirstOrDefault(x => x.Name == member)
-            ?.Shared.FirstOrDefault(x => x.Part == part)
-            ?.Member;
+        var reference = entity.References.FirstOrDefault(x => x.Name == member);
 
-        return holder ?? name;
+        if (reference is null)
+        {
+            return name;
+        }
+
+        var direct = reference.Shared.FirstOrDefault(x => x.Part == part)?.Member;
+
+        if (direct is not null)
+        {
+            return direct;
+        }
+
+        if (columnsOf is not null)
+        {
+            var holders = PartName
+                .Named(name, columnsOf(reference))
+                .Select(x => x.Holder)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (holders is [var only])
+            {
+                return only;
+            }
+        }
+
+        return name;
     }
 
     private static IEnumerable<DiagnosticInfo> Keys(EntityModel entity)

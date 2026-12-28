@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
@@ -39,9 +40,9 @@ internal static class OrphanQuery
 
         var named = string.Join(", ", pairs.Select(x => $"\"{x.Column}\""));
 
-        string[] onSqlite = child.SqliteTable is null
-            ? []
-            : ["SQLite:     " + Query(SqliteRenderer.Instance, child.Table, parent.Table)];
+        var onSqlite = child.SqliteTable is null
+            ? Array.Empty<string>()
+            : new[] { "SQLite:     " + Query(SqliteRenderer.Instance, child.Table, parent.Table) };
 
         return
         [

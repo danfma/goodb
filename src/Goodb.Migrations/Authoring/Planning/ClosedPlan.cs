@@ -33,7 +33,7 @@ internal static class ClosedPlan
     {
         var plan = MigrationPlanner.Plan(given, project, convention, extensions, target);
 
-        if (plan.MovedFunctions.Count == 0)
+        if (plan.Refused.Count > 0 || plan.MovedFunctions.Count == 0)
         {
             return plan;
         }

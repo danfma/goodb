@@ -71,7 +71,7 @@ internal sealed record ReplayedDirectory(
         }
 
         var migrations = set.Files.Select(ReadMigration.Of).ToList();
-        IReadOnlyList<MigrationFile> read = [.. migrations.Select(x => x.File)];
+        var read = migrations.Select(x => x.File).ToList();
 
         // A project says where its files run; without one, the files do.
         var (replay, held) = target is { } said

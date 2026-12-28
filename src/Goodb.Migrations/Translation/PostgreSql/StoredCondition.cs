@@ -14,10 +14,10 @@ internal readonly record struct StoredCondition
     /// <summary>Every name that it reads, the columns of its table among them.</summary>
     public IEnumerable<string> Names => QuotedNames.In(Sql);
 
-    public static StoredCondition Of(PolicyDef policy) =>
-        new(CheckSqlWriter.Write(policy.Condition, PostgreSqlCheckSql.Instance));
-
     /// <summary>The condition as PostgreSQL holds it once its columns have their new names.</summary>
     public StoredCondition Renamed(IReadOnlyDictionary<string, string> columns) =>
         new(QuotedNames.Renamed(Sql, columns));
+
+    public static StoredCondition Of(PolicyDef policy) =>
+        new(CheckSqlWriter.Write(policy.Condition, PostgreSqlCheckSql.Instance));
 }

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
 
@@ -7,10 +9,18 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class PositionMember
 {
     /// <summary>Whether the member of <paramref name="element"/> of this name can.</summary>
-    public static bool CanKeep(string name, EntityModel element) => Problem(name, element) is null;
+    public static bool CanKeep(
+        string name,
+        EntityModel element,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
+    ) => Problem(name, element, columnsOf) is null;
 
     /// <summary>Why it cannot, or null when it can.</summary>
-    public static string? Problem(string name, EntityModel element)
+    public static string? Problem(
+        string name,
+        EntityModel element,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
+    )
     {
         if (element.Properties.FirstOrDefault(x => x.Name == name) is not { } member)
         {
@@ -34,7 +44,9 @@ internal static class PositionMember
             return $"'{name}' is already filled, by its {FillerOf(member)}";
         }
 
-        return EntityColumns.KeyNames(element).Any(x => EntityColumns.IsNamedBy(element, name, x))
+        return EntityColumns
+            .KeyNames(element)
+            .Any(x => EntityColumns.IsNamedBy(element, name, x, columnsOf))
             ? $"'{name}' is part of the primary key, which does not change"
             : null;
     }

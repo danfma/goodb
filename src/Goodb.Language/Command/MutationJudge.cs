@@ -222,7 +222,7 @@ internal static class MutationJudge
         var ok = ValidateValues(command, root, entities, diagnostics);
         ok &= ValidateConflict(command, root, entities, convention, diagnostics);
 
-        var overruled = new FilledMemberValidator(command, root).Problems();
+        var overruled = new FilledMemberValidator(command, root, entities, convention).Problems();
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 

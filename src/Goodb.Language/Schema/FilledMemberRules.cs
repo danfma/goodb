@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Sessions;
@@ -18,15 +20,25 @@ internal static class FilledMemberRules
     /// <param name="sessions">
     /// The session values of the module; null where only the old forms are judged, which have no session value.
     /// </param>
+    /// <param name="referred">The entities that references of the entity may reach, for transitive shared parts.</param>
+    /// <param name="convention">The naming convention of the project.</param>
     public static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
-        IReadOnlyList<SessionValueModel>? sessions
-    ) =>
-        entity.Properties.SelectMany(x =>
+        IReadOnlyList<SessionValueModel>? sessions,
+        ReferenceTargets? referred = null,
+        NamingConvention convention = NamingConvention.SnakeCase
+    )
+    {
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = referred is null
+            ? null
+            : r => referred.ColumnsOf(entity, r, convention);
+
+        return entity.Properties.SelectMany(x =>
             Generated(entity, x)
-                .Concat(Version(entity, x))
-                .Concat(Default(entity, x, sessions ?? []))
+                .Concat(Version(entity, x, columnsOf))
+                .Concat(Default(entity, x, sessions ?? [], columnsOf))
         );
+    }
 
     /// <summary>Whether a member of the type may have the clock as its <c>@default</c>.</summary>
     public static bool TakesTheClock(string memberType) =>
@@ -61,7 +73,11 @@ internal static class FilledMemberRules
     }
 
     // Each update adds one to it, which has to change it.
-    private static IEnumerable<DiagnosticInfo> Version(EntityModel entity, PropertyModel member)
+    private static IEnumerable<DiagnosticInfo> Version(
+        EntityModel entity,
+        PropertyModel member,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+    )
     {
         if (!member.IsConcurrency)
         {
@@ -71,7 +87,7 @@ internal static class FilledMemberRules
         var problem =
             member.IsNullable
                 ? "NULL plus 1 is still NULL, so no update would change it; remove the '?'"
-            : IsPartOfKey(entity, member) ? "a key does not change"
+            : IsPartOfKey(entity, member, columnsOf) ? "a key does not change"
             : null;
 
         if (problem is not null)
@@ -89,7 +105,8 @@ internal static class FilledMemberRules
     private static IEnumerable<DiagnosticInfo> Default(
         EntityModel entity,
         PropertyModel member,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
     )
     {
         if (member.Default is not { } value)
@@ -113,7 +130,7 @@ internal static class FilledMemberRules
         var problem =
             member.IsGenerated ? "the database fills it"
             : member.IsConcurrency ? "it starts at 0 and Goodb counts it"
-            : RefusedInKey(entity, member, value) is { } refused ? refused
+            : RefusedInKey(entity, member, value, columnsOf) is { } refused ? refused
             // A default takes no conversion: the column holds what the database computes for it.
             : value.IsNow && !TakesTheClock(member.DslType)
                 ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
@@ -143,10 +160,11 @@ internal static class FilledMemberRules
     private static string? RefusedInKey(
         EntityModel entity,
         PropertyModel member,
-        MemberDefault value
+        MemberDefault value,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
     )
     {
-        if (!IsPartOfKey(entity, member))
+        if (!IsPartOfKey(entity, member, columnsOf))
         {
             return null;
         }
@@ -166,11 +184,15 @@ internal static class FilledMemberRules
             : null;
     }
 
-    private static bool IsPartOfKey(EntityModel entity, PropertyModel member) =>
+    private static bool IsPartOfKey(
+        EntityModel entity,
+        PropertyModel member,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+    ) =>
         member.IsPrimary
         || entity.Constraints.Any(x =>
             x.Kind == ConstraintKind.Primary
-            && x.Targets.Any(y => EntityColumns.IsNamedBy(entity, member.Name, y))
+            && x.Targets.Any(y => EntityColumns.IsNamedBy(entity, member.Name, y, columnsOf))
         );
 
     private static DiagnosticInfo Report(

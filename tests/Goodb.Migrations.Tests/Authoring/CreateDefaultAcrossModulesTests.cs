@@ -27,22 +27,6 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
     private string App => $"module m;\nentity Seat extending {of}.Dated {{ id: Int @primary; }}";
 
-    // The module of the caller declares the function itself.
-    private static MigrationProposal Proposed(
-        IReadOnlyList<ProposedFile> files,
-        params string[] schema
-    ) =>
-        MigrationProposal.Of(
-            files.Count == 0
-                ? []
-                :
-                [
-                    .. files.Select(x => new MigrationDirectoryFile(x.FileName.FileName, x.Text)),
-                    new MigrationDirectoryFile(MigrationLock.FileName, files[^1].LockText),
-                ],
-            new MigrationRequest(Schemas.Sources(schema))
-        );
-
     private static string Before =>
         "module m;\nfunction today(): Date = \"public.today\";\n"
         + "entity Seat { at: Date @default(today()); id: Int @primary; }";
@@ -452,11 +436,11 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Proposal([], [new SchemaSource("m.goql", initial, "snake_case")], "init");
         await Assert.That(first.File).IsNotNull();
 
-        IReadOnlyList<MigrationDirectoryFile> history =
-        [
+        var history = new MigrationDirectoryFile[]
+        {
             new(first.File!.FileName.FileName, first.File.Text),
             new("migrations.lock", first.File.LockText),
-        ];
+        };
 
         var second = Proposal(
             history,
@@ -472,16 +456,6 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         await Assert.That(second.File!.Text).Contains("drop function today;");
     }
 
-    private static MigrationProposal Proposal(
-        IReadOnlyList<MigrationDirectoryFile> files,
-        IReadOnlyList<SchemaSource> sources,
-        string name
-    ) =>
-        MigrationProposal.Of(
-            files,
-            new MigrationRequest(sources, name) { Target = TargetDatabase.PostgreSql }
-        );
-
     [Test]
     public async Task A_new_signature_is_held_to_the_callers_of_every_module()
     {
@@ -494,4 +468,30 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             .Throws<InvalidOperationException>()
             .WithMessageContaining("'m.Seat' calls 'today' in a default");
     }
+
+    // The module of the caller declares the function itself.
+    private static MigrationProposal Proposed(
+        IReadOnlyList<ProposedFile> files,
+        params string[] schema
+    ) =>
+        MigrationProposal.Of(
+            files.Count == 0
+                ? []
+                :
+                [
+                    .. files.Select(x => new MigrationDirectoryFile(x.FileName.FileName, x.Text)),
+                    new MigrationDirectoryFile(MigrationLock.FileName, files[^1].LockText),
+                ],
+            new MigrationRequest(Schemas.Sources(schema))
+        );
+
+    private static MigrationProposal Proposal(
+        IReadOnlyList<MigrationDirectoryFile> files,
+        IReadOnlyList<SchemaSource> sources,
+        string name
+    ) =>
+        MigrationProposal.Of(
+            files,
+            new MigrationRequest(sources, name) { Target = TargetDatabase.PostgreSql }
+        );
 }
