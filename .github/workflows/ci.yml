@@ -118,6 +118,80 @@ jobs:
           path: '**/TestResults/**'
           if-no-files-found: ignore
 
+  npgsql:
+    # The package is built against the lowest version of Npgsql that it takes, and the build job runs on that one. An
+    # application may bring a later one: what reaches the driver is built and run on each here.
+    name: npgsql (${{ matrix.npgsql }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        npgsql: [ '10.0.4', '11.0.0' ]
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_DB: goodb_test
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: Host=localhost;Port=5432;Database=goodb_test;Username=postgres;Password=password
+      # MSBuild reads it as the property of Directory.Packages.props, in every command of the job.
+      NpgsqlVersion: ${{ matrix.npgsql }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Build
+        run: dotnet build Goodb.slnx -c Release
+
+      - name: Check that the tests have this version
+        run: grep -F "\"Npgsql/${NpgsqlVersion}\"" tests/Goodb.Providers.ConformanceTests/bin/Release/net10.0/Goodb.Providers.ConformanceTests.deps.json
+
+      - name: Run the tests that reach PostgreSQL
+        # A new test project that references the PostgreSQL provider belongs in this list.
+        run: |
+          failed=0
+          for project in \
+            Goodb.Provider.PostgreSql.Tests \
+            Goodb.Spatial.PostgreSql.Tests \
+            Goodb.PostgreSqlAlone.Tests \
+            Goodb.FunctionalTests \
+            Goodb.Providers.ConformanceTests \
+            Goodb.Migrations.FunctionalTests
+          do
+            dotnet test --project "tests/$project" -c Release --no-build || failed=1
+          done
+          exit $failed
+
+      - name: Publish AOT Smoke Tests
+        run: dotnet publish tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj -r linux-x64 -c Release -o ./publish-aot
+
+      - name: Run AOT Smoke Tests
+        run: ./publish-aot/Goodb.Aot.SmokeTests
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-npgsql-${{ matrix.npgsql }}
+          path: '**/TestResults/**'
+          if-no-files-found: ignore
+
   packages:
     # Feature 032: packs into a local folder and uses it as the only source of Goodb for projects outside of the
     # repository: build, run, Native AOT publish without a warning, and a migration by the installed tool.
