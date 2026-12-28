@@ -336,11 +336,11 @@ public sealed class ValueCollectionWriteConformanceTests
         await session.AddCrate(1, 1);
         const string Half = "a\uD800b";
 
-        await Refused(async () => await session.AddImage(1, Half));
-        await Refused(async () => await session.TagCrate(1, Half));
-        await Refused(async () => await session.TitleCrate(1, "k", Half));
-        await Refused(async () => await session.TitleCrate(1, Half, "v"));
-        await Refused(async () => await session.ReplaceTags(1, new HashSet<string> { Half }));
+        await NotEncoded(async () => await session.AddImage(1, Half));
+        await NotEncoded(async () => await session.TagCrate(1, Half));
+        await NotEncoded(async () => await session.TitleCrate(1, "k", Half));
+        await NotEncoded(async () => await session.TitleCrate(1, Half, "v"));
+        await NotEncoded(async () => await session.ReplaceTags(1, new HashSet<string> { Half }));
     }
 
     // PostgreSQL has no such character in a text, and says so; SQLite keeps it in every place of a collection.
@@ -396,6 +396,9 @@ public sealed class ValueCollectionWriteConformanceTests
 
         await Assert.That(crate.Tags.Count).IsEqualTo(0);
     }
+
+    private static Task NotEncoded(Func<Task> write) =>
+        UnencodableText.IsRefusedAsync<ArgumentException>(write);
 
     private static async Task Refused(Func<Task> write) =>
         await Assert.That(write).Throws<ArgumentException>();

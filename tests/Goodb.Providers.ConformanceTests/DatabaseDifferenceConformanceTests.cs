@@ -66,9 +66,9 @@ public sealed class DatabaseDifferenceConformanceTests
         await using var refusing = await postgres.Factory.OpenSessionAsync();
         await using var replacing = await sqlite.Factory.OpenSessionAsync();
 
-        await Assert
-            .That(async () => await refusing.AddReading(1, Unpaired, 0f, 0d, 0m))
-            .Throws<EncoderFallbackException>();
+        await UnencodableText.IsRefusedAsync<EncoderFallbackException>(async () =>
+            await refusing.AddReading(1, Unpaired, 0f, 0d, 0m)
+        );
 
         await replacing.AddReading(1, Unpaired, 0f, 0d, 0m);
 
