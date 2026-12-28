@@ -31,10 +31,10 @@ public sealed class ReferenceComparisonTests
     [Arguments("query q(owner: Long) { from s in Stamp where s.badge.owner == owner select s }")]
     [Arguments("mutation m(owner: Long) { delete Badge b where b.owner == owner }")]
     [Arguments(
-        "mutation m(id: Long) { with user = (delete Badge x where x.id == id returning x.id) delete Badge b where b.owner == user }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id) delete Badge b where b.owner == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { with user = (delete Badge x where x.id == id returning x.id) delete Badge b where b.owner != user }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id) delete Badge b where b.owner != user } }"
     )]
     public async Task A_value_of_the_key_is_compared_with_the_reference(string unit)
     {

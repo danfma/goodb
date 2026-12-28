@@ -87,7 +87,7 @@ public sealed class ReturningNoRowTests
     public async Task A_binding_may_hold_one_optional_member()
     {
         var diagnostics = Driver(
-            "mutation m(id: Int) { with a = (delete Item i where i.id == id returning i.note) update Item i where i.id == id set { i.note = a } }"
+            "mutation m(id: Int) { atomic { with a = (delete Item i where i.id == id returning i.note) update Item i where i.id == id set { i.note = a } } }"
         ).Diagnostics;
 
         await Assert.That(diagnostics).IsEmpty();

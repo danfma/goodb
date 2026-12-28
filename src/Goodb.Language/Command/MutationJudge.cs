@@ -72,7 +72,7 @@ internal static class MutationJudge
                 IsWhole: !x.WritesLessThanWritten
             ),
             (command, root, diagnostics) =>
-                Plan(command, root, file.ModuleName, entities, settings.Naming, diagnostics, names),
+                Plan(command, root, file.ModuleName, entities, settings, diagnostics, names),
             cancellationToken
         );
 
@@ -89,11 +89,12 @@ internal static class MutationJudge
         CatalogEntity root,
         string module,
         EntityCatalog entities,
-        NamingConvention convention,
+        ProjectSettings settings,
         List<DiagnosticInfo> diagnostics,
         NameIndex? names
     )
     {
+        var convention = settings.Naming;
         var misplaced = RecordParameterRules.Problems(command);
 
         if (misplaced.Count > 0)
@@ -139,6 +140,15 @@ internal static class MutationJudge
         var planned = ValidateBindings(command, root, module, entities, convention, diagnostics)
             ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
             : null;
+
+        if (
+            planned is not null
+            && !command.WritesLessThanWritten
+            && PartialWriteWarning.Of(planned, settings.RunsOnSqliteAlone) is { } partialWrite
+        )
+        {
+            diagnostics.Add(partialWrite);
+        }
 
         if (
             planned is not null

@@ -122,7 +122,7 @@ public sealed class ForgottenAliasTests
         "mutation m(n: Int) { delete Article a where !(n > a.words) && a.writer.name == \"x\" }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { with d = (delete Tag t where t.id == id) delete Article a where a.id == id && a.words > d }"
+        "mutation m(id: Uuid) { atomic { with d = (delete Tag t where t.id == id) delete Article a where a.id == id && a.words > d } }"
     )]
     public async Task A_parameter_may_widen_a_condition_that_reads_a_member(string unit)
     {

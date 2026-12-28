@@ -210,6 +210,14 @@ The statements that need no value from the database between them are sent togeth
 that you give, take one round trip on PostgreSQL. You write nothing for it, and neither that nor what PostgreSQL undoes by
 itself when such a batch fails is a promise of the language.
 
+When a mutation writes in more than one command, not all in one `atomic` block, and those commands cannot travel in one round
+trip on PostgreSQL (for example because a later command needs a `@generated` or `@default(f())` key bound by `with`), or in
+any multi-command mutation of a project that references the SQLite provider alone, the build and `goodb-language-server` warn
+with **`ORM585`**, naming the first command that would stay. The build cannot see a transaction opened by the caller, so the
+warning still appears if you always call the mutation inside one: wrap the commands in `atomic { … }` (which costs nothing
+inside a transaction of the session), or silence the warning on purpose in the `.csproj` with
+`<NoWarn>$(NoWarn);ORM585</NoWarn>`.
+
 ## All Or Nothing: `atomic`
 
 A block is never half saved: a failure of the database, a row that does not come (a trigger that turns an `insert` into

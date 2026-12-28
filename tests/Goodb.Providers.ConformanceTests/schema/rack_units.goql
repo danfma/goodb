@@ -105,8 +105,10 @@ mutation log_bay(shop: Int, code: String, entry: Int) {
 }
 
 mutation stock_product(id: Int, name: String, tag: String) {
-  with added = (insert Product p { p.id = id, p.name = name })
-  update Product p where p.id == id set { p.tags += tag }
+  atomic {
+    with added = (insert Product p { p.id = id, p.name = name })
+    update Product p where p.id == id set { p.tags += tag }
+  }
 }
 
 # Feature 070: the owner and its items, all or nothing.
@@ -131,9 +133,11 @@ mutation add_two_products(first: Int, first_steps: List<String>, second: Int, se
 
 # Feature 053: what a binding gives beside its collections, and the items of several owners.
 mutation copy_product(id: Int, name: String, tags: Set<String>, other: Int) {
-  with given = (insert Product p { p.id = id, p.name = name, p.tags = tags } returning p.name)
-  with second = (insert Product p { p.id = other, p.name = given, p.tags = tags })
-  update Product p where p.id == other set { p.tags += given, p.steps += given }
+  atomic {
+    with given = (insert Product p { p.id = id, p.name = name, p.tags = tags } returning p.name)
+    with second = (insert Product p { p.id = other, p.name = given, p.tags = tags })
+    update Product p where p.id == other set { p.tags += given, p.steps += given }
+  }
 }
 
 mutation restock_products(name: String, tags: Set<String>, step: String) {

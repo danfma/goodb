@@ -95,6 +95,60 @@ public sealed class DiagnosingTests
     }
 
     [Test]
+    public async Task Warns_of_a_mutation_that_may_stay_half_written()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+
+        const string text =
+            "module shop;\n"
+            + "entity Order { id: Int @primary @generated; note: String; }\n"
+            + "entity Line { id: Uuid @primary; order: Order; }\n"
+            + "mutation place_order(note: String, line_id: Uuid) {\n"
+            + "  with o = (insert Order x { x.note = note })\n"
+            + "  insert Line l { l.id = line_id, l.order = o }\n"
+            + "}\n";
+
+        var found = await session.OpenDocument("shop.goql", text);
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM585");
+        await Assert.That(diagnostic["severity"]!.GetValue<int>()).IsEqualTo(2);
+        await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("'insert Order x'");
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("3:9-3:20");
+    }
+
+    [Test]
+    public async Task Warns_of_a_multi_command_mutation_with_caller_keys_on_SQLite_alone()
+    {
+        var project = new SampleProject();
+
+        project.Save(
+            "Shop.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>"
+                + "<PackageReference Include=\"Goodb.Provider.Sqlite\" />"
+                + "</ItemGroup></Project>"
+        );
+
+        await using var session = await EditorSession.Open(project);
+
+        const string text =
+            "module shop;\n"
+            + "entity Order { id: Uuid @primary; note: String; }\n"
+            + "entity Line { id: Uuid @primary; order: Order; }\n"
+            + "mutation place_order(order_id: Uuid, note: String, line_id: Uuid) {\n"
+            + "  with o = (insert Order x { x.id = order_id, x.note = note })\n"
+            + "  insert Line l { l.id = line_id, l.order = o }\n"
+            + "}\n";
+
+        var found = await session.OpenDocument("shop.goql", text);
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM585");
+        await Assert.That(diagnostic["severity"]!.GetValue<int>()).IsEqualTo(2);
+        await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("SQLite");
+    }
+
+    [Test]
     public async Task A_file_that_closes_leaves_what_the_disk_has()
     {
         var project = new SampleProject();

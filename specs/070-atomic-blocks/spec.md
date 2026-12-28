@@ -41,6 +41,26 @@ mutation place_order(id: Uuid, item: Uuid, note: String) {
 | `ORM541` | A block in a block |
 | `ORM542` | A block in a query |
 | `ORM543` | A block that does not end in a command |
+| `ORM585` | Warning: a mutation with more than one write command, not all in one `atomic` block, that cannot travel in one round trip (or any multi-command write mutation in a project of the SQLite provider alone) |
+
+## Warning: a mutation that may stay half written (`ORM585`)
+
+`ORM585` is a **warning** reported by the build and by `goodb-language-server` (through `ProjectCheck.Run`):
+
+- **When:** a mutation has more than one command that writes, they are not all in one `atomic` block, and they cannot be
+  sent in one round trip on PostgreSQL (as decided by the batching of 053: e.g. a later command needs a value from the
+  database such as a `@generated` or `@default(f())` key bound by `with`, follows a binding that may return no row,
+  compares a shared part against a binding, writes a table-backed collection or returns rows from a list insert, or
+  crosses an `atomic` block boundary). Outside a transaction, the first command stays written when a later one fails,
+  whereas the same mutation with caller-supplied keys travels in one batch on PostgreSQL and leaves nothing. In a project
+  that references the SQLite provider alone, every mutation with more than one write command not all in one `atomic` block
+  warns, because nothing is sent together on SQLite.
+- **When not:** a mutation of one command (including one of which Goodb makes several statements, such as a table-backed
+  collection or an ordered list insert); commands that only read; a mutation whose write commands are all inside one
+  `atomic` block.
+- **Message:** names the mutation and the first command that would stay, notes that the build cannot see a transaction
+  opened by the caller, and states that `atomic { … }` costs nothing inside a transaction of the session.
+- **Opting out:** no new syntax; silence it in the project file with `<NoWarn>$(NoWarn);ORM585</NoWarn>`.
 
 ## What runs
 

@@ -313,7 +313,7 @@ public sealed class UpsertTests
     public async Task A_name_of_the_generator_is_a_binding_before_an_upsert(string name)
     {
         var source = $$"""
-            mutation m({{Parameters}}) { with {{name}} = (insert Owner o { o.id = owner o.name = name } on conflict (o.id) update { o.name = name }) insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.owner = {{name}} i.shelf = 1 } on conflict (i.id) update { i.stock += {{name}} } returning i.stock }
+            mutation m({{Parameters}}) { atomic { with {{name}} = (insert Owner o { o.id = owner o.name = name } on conflict (o.id) update { o.name = name }) insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.owner = {{name}} i.shelf = 1 } on conflict (i.id) update { i.stock += {{name}} } returning i.stock } }
             """;
 
         await Assert.That(Run(source)).IsEmpty();

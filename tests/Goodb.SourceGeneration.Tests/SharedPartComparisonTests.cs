@@ -147,8 +147,8 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "entity N { id: Int @primary; tenant: Int?; }\n"
-                + "mutation m(p: Pair) { with held = (update N n where n.id == 1 set { n.tenant = n.tenant } returning n.tenant) "
-                + "update U u where u.tenant_id == held set { u.p = p } }"
+                + "mutation m(p: Pair) { atomic { with held = (update N n where n.id == 1 set { n.tenant = n.tenant } returning n.tenant) "
+                + "update U u where u.tenant_id == held set { u.p = p } } }"
         );
 
         await LeftToTheStatement(generated);
@@ -254,10 +254,10 @@ public sealed class SharedPartComparisonTests
     public async Task A_comparison_that_waits_is_not_made_before_the_statements_it_followed()
     {
         var generated = Generated(
-            "mutation m(s: Int, t: Int, t2: Int) { "
+            "mutation m(s: Int, t: Int, t2: Int) { atomic { "
                 + "with made = (insert Pair x { x.tenant_id = s, x.id = 1 }) "
                 + "with first = (insert U u { u.id = 1, u.tenant_id = t, u.p = made }) "
-                + "insert U u { u.id = 2, u.tenant_id = t2, u.p = made } }"
+                + "insert U u { u.id = 2, u.tenant_id = t2, u.p = made } } }"
         );
 
         await Assert.That(generated).DoesNotContain("ExecuteBatchAsync(");
@@ -529,15 +529,15 @@ public sealed class SharedPartComparisonTests
     // When a shared part of a record or list item waits for a binding, the check runs after the statement and forbids commit (070).
     [Test]
     [Arguments(
-        "mutation m(t: Int, r: R) { "
+        "mutation m(t: Int, r: R) { atomic { "
             + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
-            + "insert U u { u.id = 1, u.tenant_id = r.t, u.p = made } }",
+            + "insert U u { u.id = 1, u.tenant_id = r.t, u.p = made } } }",
         "if (made.TenantId != r.T)"
     )]
     [Arguments(
-        "mutation m(t: Int, rows: List<R>) { "
+        "mutation m(t: Int, rows: List<R>) { atomic { "
             + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
-            + "insert U u from row in rows { u.id = row.t, u.tenant_id = row.t, u.p = made } }",
+            + "insert U u from row in rows { u.id = row.t, u.tenant_id = row.t, u.p = made } } }",
         "if (made.TenantId != __item.T)"
     )]
     public async Task A_member_of_a_record_compared_with_a_binding_forbids_commit_after_the_statement(
@@ -578,9 +578,9 @@ public sealed class SharedPartComparisonTests
         "@params"
     )]
     [Arguments(
-        "mutation m(t: Int, rows: List<R>) { "
+        "mutation m(t: Int, rows: List<R>) { atomic { "
             + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
-            + "insert U u from row in rows { u.id = row.t, u.tenant_id = row.t, u.p = made } }",
+            + "insert U u from row in rows { u.id = row.t, u.tenant_id = row.t, u.p = made } } }",
         "rows"
     )]
     public async Task A_list_item_comparison_passes_its_position_and_parameter(

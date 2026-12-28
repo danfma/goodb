@@ -2808,6 +2808,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM585 — a mutation of more than one write command that may stay half written without one <c>atomic</c> block (070).</summary>
+    public static readonly DiagnosticDescriptor MutationMayStayHalfWritten = new(
+        id: "ORM585",
+        title: "Mutation that may stay half written",
+        messageFormat: "Mutation '{0}': '{1}' stays written if a later command fails outside a transaction, because these commands are not all in one 'atomic' block{2}. Wrap them in 'atomic {{ ... }}' (which costs nothing inside a transaction of the session); the build cannot see a transaction opened by the caller",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

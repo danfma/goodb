@@ -125,7 +125,7 @@ public sealed class AtomicBlockTests
     [Arguments("mutation m(atomic: Uuid) { atomic { delete Tag t where t.id == atomic } }")]
     [Arguments("mutation atomic(id: Uuid) { delete Tag atomic where atomic.id == id }")]
     [Arguments(
-        "mutation m(id: Uuid) { with atomic = (delete Tag t where t.id == id) update Article a where a.id == id set { a.words = atomic } }"
+        "mutation m(id: Uuid) { atomic { with atomic = (delete Tag t where t.id == id) update Article a where a.id == id set { a.words = atomic } } }"
     )]
     [Arguments("query q() { from atomic in Tag order by atomic.label select atomic }")]
     public async Task A_name_that_is_atomic_keeps_working(string unit) =>
@@ -226,16 +226,21 @@ public sealed class AtomicBlockTests
     [Test]
     public async Task Two_commands_use_the_same_alias()
     {
-        var diagnostics = UnitRun.Diagnostics(
-            "mutation m(id: Uuid) { delete Tag t where t.id == id atomic { delete Tag t where t.id == id } }"
-        );
+        var diagnostics = UnitRun
+            .Diagnostics(
+                "mutation m(id: Uuid) { delete Tag t where t.id == id atomic { delete Tag t where t.id == id } }"
+            )
+            .Where(x => !x.StartsWith("ORM585 ", StringComparison.Ordinal));
 
         await Assert.That(diagnostics).IsEmpty();
     }
 
     private static string Generated(string unit)
     {
-        var problems = UnitRun.Diagnostics(unit);
+        var problems = UnitRun
+            .Diagnostics(unit)
+            .Where(x => !x.StartsWith("ORM585 ", StringComparison.Ordinal))
+            .ToArray();
 
         if (problems.Length > 0)
         {

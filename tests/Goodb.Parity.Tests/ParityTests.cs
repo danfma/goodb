@@ -77,6 +77,46 @@ public sealed class ParityTests
     }
 
     [Test]
+    public async Task Both_say_the_same_of_ORM585_on_SQLite_alone()
+    {
+        var files = new List<(string, string)>
+        {
+            (
+                "schema/app.goql",
+                """
+                module app;
+
+                entity Order {
+                  id: Uuid @primary;
+                  note: String;
+                }
+
+                entity Line {
+                  id: Uuid @primary;
+                  order: Order;
+                }
+
+                mutation place_order(order_id: Uuid, note: String, line_id: Uuid) {
+                  with o = (insert Order x { x.id = order_id, x.note = note })
+                  insert Line l { l.id = line_id, l.order = o }
+                }
+                """
+            ),
+        };
+
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
+        {
+            RunsOnSqliteAlone = true,
+        };
+
+        await Assert
+            .That(Reports.OfTheLibrary(files, settings).Select(Id))
+            .IsEquivalentTo(["ORM585"]);
+
+        await AssertSame(files, settings);
+    }
+
+    [Test]
     public async Task Every_rule_of_a_schema_or_a_unit_has_a_project()
     {
         var reported = typeof(DiagnosticDescriptors)

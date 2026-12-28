@@ -293,7 +293,14 @@ public sealed class ReferencesAcrossFeaturesTests
         var (project, names) = Check(atomicUnits);
 
         await Assert
-            .That(string.Join("\n", project.Diagnostics.Select(x => x.ToString())))
+            .That(
+                string.Join(
+                    "\n",
+                    project
+                        .Diagnostics.Where(x => x.Descriptor.Id != "ORM585")
+                        .Select(x => x.ToString())
+                )
+            )
             .IsEqualTo(string.Empty);
 
         var paths = files.Select(x => x.Path).ToList();

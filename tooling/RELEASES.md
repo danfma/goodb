@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language — warning for a mutation that may stay half written (070)
+
+- **`ORM585` (warning):** the build and `goodb-language-server` now warn when a mutation has more than one write command,
+  they are not all in one `atomic` block, and they cannot be sent in one round trip on PostgreSQL (such as a `@generated`
+  or `@default(f())` key bound by `with`, a binding that may return no row, a table-backed collection, or commands split
+  across a block boundary). In a project that references the SQLite provider alone, every mutation with more than one write
+  command not all in one `atomic` block warns, because nothing is sent together there. One command never warns, even when
+  Goodb makes several statements of it.
+- **Break:** a project with warnings as errors stops at `ORM585`. Wrap the commands in `atomic { … }` (which costs nothing
+  inside a transaction of the session), or silence it on purpose with `<NoWarn>$(NoWarn);ORM585</NoWarn>` (or keep it a
+  warning with `<WarningsNotAsErrors>ORM585</WarningsNotAsErrors>`).
+
 ### Policies — holding the owner of the table too (`force: true`, 082)
 
 - `@postgres::policy(…, force: true)` emits `ALTER TABLE … FORCE ROW LEVEL SECURITY` so a non-superuser table owner

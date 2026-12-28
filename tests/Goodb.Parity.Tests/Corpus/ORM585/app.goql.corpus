@@ -1,0 +1,16 @@
+module app;
+
+entity Order {
+  id: Int @primary @generated;
+  note: String;
+}
+
+entity Line {
+  id: Uuid @primary;
+  order: Order;
+}
+
+mutation place_order(note: String, line_id: Uuid) {
+  with o = (insert Order x { x.note = note })
+  insert Line l { l.id = line_id, l.order = o }
+}

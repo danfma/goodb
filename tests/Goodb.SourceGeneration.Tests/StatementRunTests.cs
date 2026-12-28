@@ -144,7 +144,11 @@ public sealed class StatementRunTests
     private static string Generated(string unit)
     {
         var result = GeneratedOutput.Run(Schema + unit);
-        var problems = GeneratedOutput.Messages(result);
+
+        var problems = result
+            .Diagnostics.Where(x => x.Id != "ORM585")
+            .Select(x => x.ToString())
+            .ToList();
 
         if (problems.Count > 0)
         {
