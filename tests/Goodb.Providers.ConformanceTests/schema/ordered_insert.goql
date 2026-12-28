@@ -259,14 +259,14 @@ mutation ignore_tagged_by_code_ordered(tags: List<NewTagged>) {
 
 mutation ignore_tickets_any_ordered(tickets: List<NewTicket>) {
   insert Ticket t from row in tickets { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
-  on conflict ignore
+  else discard
   returning t
   order by row
 }
 
 mutation ignore_tickets_by_nick_ordered(tickets: List<NewTicket>) {
-  insert Ticket t from row in tickets { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
-  on conflict (t.nick) ignore
+  insert Ticket t from row in tickets matched by t.nick { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
+  else discard
   returning t
   order by row
 }
