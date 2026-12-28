@@ -25,6 +25,9 @@ internal static class RowMemberItems
         var members = expected.Use switch
         {
             RowMemberUse.Selection => MemberItems.Properties(entity, subject),
+            RowMemberUse.LoneSelection => MemberItems
+                .Properties(entity, subject)
+                .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable),
             RowMemberUse.ConflictKey => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.References(entity, subject))

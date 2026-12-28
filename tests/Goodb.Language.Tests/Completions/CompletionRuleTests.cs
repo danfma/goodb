@@ -15,6 +15,7 @@ public sealed class CompletionRuleTests
             id: Int @primary @generated;
             code: String @unique;
             label: String;
+            note: String?;
             version: Int @concurrency;
             stamp: DateTime @default(std::now());
         }
@@ -57,6 +58,37 @@ public sealed class CompletionRuleTests
         await Assert.That(chosen).Contains("i.code");
         await Assert.That(chosen).DoesNotContain("i.id").And.DoesNotContain("i.label");
         await Assert.That(written).Contains("i.id");
+    }
+
+    [Test]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.| }")]
+    [Arguments(
+        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i.| }"
+    )]
+    [Arguments(
+        "mutation m() { insert Item i { i.code = \"a\" i.label = \"b\" } on conflict (i.code) ignore returning i.| }"
+    )]
+    public async Task An_optional_member_alone_is_not_offered_where_there_may_be_no_row(
+        string mutation
+    )
+    {
+        var labels = Labels(mutation);
+
+        await Assert.That(labels).Contains("label");
+        await Assert.That(labels).DoesNotContain("note");
+    }
+
+    [Test]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning { i.| } }")]
+    [Arguments("mutation m() { insert Item i { i.code = \"a\" i.label = \"b\" } returning i.| }")]
+    [Arguments(
+        "mutation m() { with gone = (delete Item i where i.id == 1 returning i.|) insert Item j { j.code = \"a\" j.label = \"b\" } }"
+    )]
+    public async Task An_optional_member_is_offered_where_it_can_be_told_from_no_row(
+        string mutation
+    )
+    {
+        await Assert.That(Labels(mutation)).Contains("note");
     }
 
     [Test]

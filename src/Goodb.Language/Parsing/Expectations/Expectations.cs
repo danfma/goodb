@@ -253,6 +253,9 @@ internal sealed record ExpectedShapeMember(
 internal enum RowMemberUse
 {
     Selection,
+
+    /// <summary>The one member that a <c>returning</c> gives where there may be no row, which is not an optional one.</summary>
+    LoneSelection,
     Insert,
     Update,
     ConflictKey,

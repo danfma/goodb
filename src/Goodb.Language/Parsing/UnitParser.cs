@@ -2176,7 +2176,13 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            returning = ParseReturning(alias);
+            returning = ParseReturning(
+                alias,
+                mayGiveNoRow: kind == CommandKind.Insert
+                    ? rows is null && conflict is { IsIgnore: true }
+                    : _declaringBinding is null
+            );
+
             if (returning is null)
             {
                 return null;
@@ -3355,11 +3361,7 @@ internal sealed partial class UnitParser
 
         var first = Current.Text;
 
-        if (
-            first == subjectAlias
-            && Peek().Kind == TokenKind.Dot
-            && _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)].Kind == TokenKind.Cursor
-        )
+        if (IsAtMemberOf(subjectAlias))
         {
             _cursor?.Takes(
                 new ExpectedRowMember(
@@ -3430,11 +3432,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        var isQualified =
-            Current.Kind == TokenKind.Identifier
-            && Current.Text == alias
-            && Peek().Kind == TokenKind.Dot
-            && _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)].Kind == TokenKind.Cursor;
+        var isQualified = IsAtMemberOf(alias);
 
         if (!IsAtCursor && !isQualified)
         {
@@ -4133,7 +4131,7 @@ internal sealed partial class UnitParser
     }
 
     // returning := alias | '{' member (','? member)* '}' | alias '.' member  (mirrors select + a scalar form)
-    private ReturningShape? ParseReturning(string alias)
+    private ReturningShape? ParseReturning(string alias, bool mayGiveNoRow)
     {
         if (IsAtCursor)
         {
@@ -4186,6 +4184,11 @@ internal sealed partial class UnitParser
         // `returning alias.member` → scalar; `returning alias` → full entity.
         if (Peek().Kind == TokenKind.Dot)
         {
+            if (mayGiveNoRow && IsAtMemberOf(alias))
+            {
+                ExpectRequiredMember(alias);
+            }
+
             var member = ParseSelectedMember(alias);
             return member is null
                 ? null
@@ -4206,6 +4209,25 @@ internal sealed partial class UnitParser
 
         return new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
     }
+
+    // Whether `alias.` is written and the cursor stands where its member goes.
+    private bool IsAtMemberOf(string alias) =>
+        Current.Kind == TokenKind.Identifier
+        && Current.Text == alias
+        && Peek().Kind == TokenKind.Dot
+        && _tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)].Kind == TokenKind.Cursor;
+
+    // The value of an optional member alone could not be told from no row (ORM150).
+    private void ExpectRequiredMember(string alias) =>
+        _cursor?.Takes(
+            new ExpectedRowMember(
+                _cursor.CurrentScope,
+                alias,
+                RowMemberUse.LoneSelection,
+                IsQualified: true,
+                []
+            )
+        );
 
     // The member named by `alias.member`, placed where the member itself is written.
     private SelectedMember? ParseSelectedMember(string alias)
