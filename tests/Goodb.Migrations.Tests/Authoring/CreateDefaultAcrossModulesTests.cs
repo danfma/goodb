@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.Abstractions.Migrations;
 using Goodb.Migrations.Authoring;
+using Goodb.Migrations.Authoring.Files;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -417,6 +420,67 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             .Throws<InvalidOperationException>()
             .WithMessageContaining($"module '{of}' is kept");
     }
+
+    // 072 + 077: closing a moved function replays the planned migration under TargetDatabase.PostgreSql.
+    [Test]
+    public async Task A_moved_function_in_a_PostgreSQL_alone_schema_is_dropped_by_create()
+    {
+        const string initial = """
+            module m;
+
+            function today(): Date = "public.today";
+
+            @check(price * 2 > 0)
+            entity Seat {
+              id: Int @primary;
+              price: Decimal;
+              at: Date @default(today());
+            }
+            """;
+
+        var moved = $$"""
+            module m;
+
+            @check(price * 2 > 0)
+            entity Seat {
+              id: Int @primary;
+              price: Decimal;
+              at: Date @default({{of}}.today());
+            }
+            """;
+
+        var first = Proposal([], [new SchemaSource("m.goql", initial, "snake_case")], "init");
+        await Assert.That(first.File).IsNotNull();
+
+        IReadOnlyList<MigrationDirectoryFile> history =
+        [
+            new(first.File!.FileName.FileName, first.File.Text),
+            new("migrations.lock", first.File.LockText),
+        ];
+
+        var second = Proposal(
+            history,
+            [
+                new SchemaSource("p.goql", Platform, "snake_case"),
+                new SchemaSource("m.goql", moved, "snake_case"),
+            ],
+            "move_today"
+        );
+
+        await Assert.That(second.Diagnostics.Where(x => x.IsError)).IsEmpty();
+        await Assert.That(second.File).IsNotNull();
+        await Assert.That(second.File!.Text).Contains("drop function today;");
+    }
+
+    private static MigrationProposal Proposal(
+        IReadOnlyList<MigrationDirectoryFile> files,
+        IReadOnlyList<SchemaSource> sources,
+        string name
+    ) =>
+        MigrationProposal.Of(
+            files,
+            new MigrationRequest(sources, name) { Target = TargetDatabase.PostgreSql }
+        );
 
     [Test]
     public async Task A_new_signature_is_held_to_the_callers_of_every_module()

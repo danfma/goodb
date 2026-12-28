@@ -30,6 +30,27 @@ mutation add_two_parcels(first_id: Int, second_id: Int, code: String) {
   insert Parcel p { p.id = second_id p.code = code }
 }
 
+mutation add_two_parcels_atomically(first_id: Int, second_id: Int, code: String) {
+  atomic {
+    with first = (insert Parcel p { p.id = first_id p.code = code } returning p.code)
+    insert Parcel p { p.id = second_id p.code = first }
+  }
+}
+
+mutation add_two_parcels_checkpoint(first_id: Int, second_id: Int, code: String) {
+  atomic(mode: "checkpoint") {
+    insert Parcel p { p.id = first_id p.code = code }
+    insert Parcel p { p.id = second_id p.code = code }
+  }
+}
+
+mutation add_parcels_atomically(rows: List<ParcelRow>) {
+  atomic {
+    insert Parcel p from row in rows { p.id = row.id p.code = row.code }
+    returning p
+  }
+}
+
 query parcel_codes() {
   from p in Parcel
   order by p.id
@@ -38,4 +59,12 @@ query parcel_codes() {
 
 query parcel_count() {
   select { total = (from p in Parcel select p).Count() }
+}
+
+query parcel_overview() {
+  select {
+    items = (from p in Parcel order by p.id select { p.id, p.code }),
+    total = (from p in Parcel select p).Count(),
+    has_any = (from p in Parcel select p).Any()
+  }
 }

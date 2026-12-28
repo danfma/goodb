@@ -320,6 +320,85 @@ public sealed class PostgreSqlAloneTests
         await Assert.That(string.Join('\n', errors)).IsEqualTo("");
     }
 
+    // 070 + 053 + 056 + 077: every new path refuses SQLite before opening a transaction, checkpoint, batch or query.
+    [Test]
+    public async Task Atomic_batch_and_several_results_refuse_SQLite_before_any_session_work()
+    {
+        const string schema = """
+            module app;
+            entity Parcel { id: Int @primary; code: String; }
+            mutation in_batch(a: Int, b: Int, code: String) {
+              insert Parcel p { p.id = a p.code = code }
+              insert Parcel p { p.id = b p.code = code }
+            }
+            mutation in_atomic(a: Int, b: Int, code: String) {
+              atomic {
+                with first = (insert Parcel p { p.id = a p.code = code } returning p.code)
+                insert Parcel p { p.id = b p.code = first }
+              }
+            }
+            mutation in_checkpoint(a: Int, b: Int, code: String) {
+              atomic(mode: "checkpoint") {
+                insert Parcel p { p.id = a p.code = code }
+                insert Parcel p { p.id = b p.code = code }
+              }
+            }
+            query overview() {
+              select {
+                items = (from p in Parcel order by p.id select { p.id, p.code }),
+                total = (from p in Parcel select p).Count()
+              }
+            }
+            """;
+
+        var result = Run("PostgreSql", [new TestAdditionalText("schema/s.goql", schema)]);
+        var commands = result
+            .GeneratedTrees.Select(x => x.ToString())
+            .Single(x => x.Contains("class AppCommands", StringComparison.Ordinal));
+        var queries = result
+            .GeneratedTrees.Select(x => x.ToString())
+            .Single(x => x.Contains("class AppQueries", StringComparison.Ordinal));
+
+        await Assert.That(commands).DoesNotContain("DialectId.Sqlite");
+        await Assert.That(queries).DoesNotContain("DialectId.Sqlite");
+
+        await AssertRefusalComesBeforeAsync(commands, "InBatch", "ExecuteBatchAsync");
+        await AssertRefusalComesBeforeAsync(commands, "InAtomic", "JoinOrBeginTransactionAsync");
+
+        await AssertRefusalComesBeforeAsync(
+            commands,
+            "InCheckpoint",
+            "RequireTransactionForCheckpoint"
+        );
+
+        await AssertRefusalComesBeforeAsync(commands, "InCheckpoint", "BeginCheckpointAsync");
+        await AssertRefusalComesBeforeAsync(queries, "Overview", "QueryAsync");
+
+        var errors = GeneratedCodeCompilation.Errors(
+            [new TestAdditionalText("schema/s.goql", schema)],
+            "",
+            new Dictionary<string, string> { [Property] = "PostgreSql" }
+        );
+
+        await Assert.That(string.Join('\n', errors)).IsEqualTo("");
+    }
+
+    private static async Task AssertRefusalComesBeforeAsync(
+        string generated,
+        string method,
+        string action
+    )
+    {
+        var start = generated.IndexOf($" {method}(", StringComparison.Ordinal);
+        await Assert.That(start).IsGreaterThan(-1).Because(method);
+
+        var refusal = generated.IndexOf("GoodbDatabase", start, StringComparison.Ordinal);
+        var call = generated.IndexOf(action, start, StringComparison.Ordinal);
+
+        await Assert.That(refusal).IsGreaterThan(start).Because(method);
+        await Assert.That(call).IsGreaterThan(refusal).Because($"{method} -> {action}");
+    }
+
     private static List<string> CheckDiagnostics(string? value, string check) =>
         Diagnostics(
             value,

@@ -34,11 +34,30 @@ public sealed class PostgreSqlAloneRunTests
         var returned = await session.AddParcelReturning(2, "CD");
         await session.AddParcels([new ParcelRow(3, "EF")]);
         await session.AddTwoParcels(4, 5, "GH");
+        await session.AddTwoParcelsAtomically(6, 7, "IJ");
+
+        await using (var transaction = await session.BeginTransactionAsync())
+        {
+            await session.AddTwoParcelsCheckpoint(8, 9, "KL");
+            await transaction.CommitAsync();
+        }
+
+        var streamed = await StreamedAsync(session, [new ParcelRow(10, "MN")]);
         await session.AddEmptySheet(1);
 
+        var overview = await session.ParcelOverview();
+
         await Assert.That(returned.Code).IsEqualTo("CD");
-        await Assert.That((await session.ParcelCount()).Total).IsEqualTo(5);
-        await Assert.That(await CodesAsync(session)).IsEquivalentTo(["ab", "cd", "ef", "gh", "gh"]);
+        await Assert.That(streamed.Select(x => x.Code)).IsEquivalentTo(["MN"]);
+        await Assert.That((await session.ParcelCount()).Total).IsEqualTo(10);
+        await Assert.That(overview.Total).IsEqualTo(10);
+        await Assert.That(overview.HasAny).IsTrue();
+        await Assert.That(overview.Items.Count).IsEqualTo(10);
+
+        await Assert
+            .That(await CodesAsync(session))
+            .IsEquivalentTo(["ab", "cd", "ef", "gh", "gh", "ij", "ij", "kl", "kl", "mn"]);
+
         await Assert.That((await session.GetAsync<Parcel>(1))!.Code).IsEqualTo("AB");
         await Assert.That(await session.GetAsync<Sheet>(1)).IsNotNull();
     }
@@ -88,12 +107,27 @@ public sealed class PostgreSqlAloneRunTests
         await RefusesAsync(async () => await session.AddParcels([]));
         await RefusesAsync(async () => await session.AddParcels([new ParcelRow(1, "AB")]));
         await RefusesAsync(async () => await session.AddTwoParcels(1, 2, "AB"));
+        await RefusesAsync(async () => await session.AddTwoParcelsAtomically(1, 2, "AB"));
+        await RefusesAsync(async () => await session.AddTwoParcelsCheckpoint(1, 2, "AB"));
+        await RefusesAsync(async () => await StreamedAsync(session, []));
+        await RefusesAsync(async () => await StreamedAsync(session, [new ParcelRow(1, "AB")]));
         await RefusesAsync(async () => await session.ParcelCount());
+        await RefusesAsync(async () => await session.ParcelOverview());
         await RefusesAsync(async () => await CodesAsync(session));
         await RefusesAsync(async () => await session.GetAsync<Parcel>(1));
 
         // Not a single SQL statement was sent to SQLite for any of the refused calls above.
         await Assert.That(log.Statements).IsEqualTo(0);
+
+        await using (var transaction = await session.BeginTransactionAsync())
+        {
+            var before = log.Statements;
+
+            await RefusesAsync(async () => await session.AddTwoParcelsAtomically(1, 2, "AB"));
+            await RefusesAsync(async () => await session.AddTwoParcelsCheckpoint(1, 2, "AB"));
+
+            await Assert.That(log.Statements).IsEqualTo(before);
+        }
 
         await session.AddEmptySheet(1);
         await Assert.That(await session.GetAsync<Sheet>(1)).IsNotNull();
@@ -117,6 +151,18 @@ public sealed class PostgreSqlAloneRunTests
         }
 
         return codes;
+    }
+
+    private static async Task<List<Parcel>> StreamedAsync(ISession session, List<ParcelRow> rows)
+    {
+        var items = new List<Parcel>();
+
+        await foreach (var row in session.AddParcelsAtomically(rows))
+        {
+            items.Add(row);
+        }
+
+        return items;
     }
 
     private sealed class SqlLog : ILoggerFactory, ILogger
