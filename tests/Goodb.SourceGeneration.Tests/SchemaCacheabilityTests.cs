@@ -135,6 +135,95 @@ public sealed class SchemaCacheabilityTests
         await Assert.That(LinkedFirst(driver)).IsEqualTo(before);
     }
 
+    // 049, 055: an edit in a file that a record does not depend on does not regenerate the record's file.
+    [Test]
+    public async Task Editing_an_unrelated_file_does_not_regenerate_a_record_that_refers_to_another_file()
+    {
+        const string recordFile = "module app;\nrecord NewShift { venue: Venue; }";
+        const string venueFile = "module app;\n@primary(t, id) entity Venue { t: Int; id: Int; }";
+        const string unrelatedFile =
+            "module other;\nentity Note { id: Int @primary; text: String; }";
+
+        var compilation = CSharpCompilation.Create("Tests");
+        var unrelated = new TestAdditionalText("schema/unrelated.goql", unrelatedFile);
+
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText("schema/records.goql", recordFile),
+            new TestAdditionalText("schema/venues.goql", venueFile),
+            unrelated
+        );
+
+        driver = driver.RunGenerators(compilation);
+        var before = LinkedFirst(driver);
+
+        driver = driver.ReplaceAdditionalText(
+            unrelated,
+            new TestAdditionalText(
+                "schema/unrelated.goql",
+                unrelatedFile + "\nentity Extra { id: Int @primary; }"
+            )
+        );
+
+        driver = driver.RunGenerators(compilation);
+        var result = driver.GetRunResult();
+
+        var firstStep = result.Results[0].TrackedSteps["FirstDeclarations"];
+        var recordStep = firstStep.SelectMany(x => x.Outputs).First().Reason;
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(LinkedFirst(driver)).IsEqualTo(before);
+        await Assert
+            .That(
+                recordStep is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
+            )
+            .IsTrue();
+    }
+
+    // 049, 055: moving a line in the entity's file does not regenerate the record's file either.
+    [Test]
+    public async Task Moving_a_line_above_the_target_entity_does_not_regenerate_a_record_file()
+    {
+        const string recordFile = "module app;\nrecord NewShift { venue: Venue; }";
+        const string venueFile = "module app;\n@primary(t, id) entity Venue { t: Int; id: Int; }";
+
+        var compilation = CSharpCompilation.Create("Tests");
+        var venues = new TestAdditionalText("schema/venues.goql", venueFile);
+
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText("schema/records.goql", recordFile),
+            venues
+        );
+
+        driver = driver.RunGenerators(compilation);
+        var before = LinkedFirst(driver);
+
+        driver = driver.ReplaceAdditionalText(
+            venues,
+            new TestAdditionalText(
+                "schema/venues.goql",
+                venueFile.Replace("@primary", "# moved\n@primary")
+            )
+        );
+
+        driver = driver.RunGenerators(compilation);
+        var result = driver.GetRunResult();
+
+        var recordStep = result
+            .Results[0]
+            .TrackedSteps["FirstDeclarations"]
+            .SelectMany(x => x.Outputs)
+            .First()
+            .Reason;
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(LinkedFirst(driver)).IsEqualTo(before);
+        await Assert
+            .That(
+                recordStep is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
+            )
+            .IsTrue();
+    }
+
     private static object LinkedFirst(GeneratorDriver driver) =>
         (
             (System.Collections.IEnumerable)

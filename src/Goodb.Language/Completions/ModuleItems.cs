@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -9,7 +10,8 @@ internal static class ModuleItems
     public static IEnumerable<Completion> Of(
         string module,
         IReadOnlyCollection<CompletionKind> taken,
-        CompletionSubject subject
+        CompletionSubject subject,
+        ExpectedType? typeExpected = null
     )
     {
         var declarations = subject.Files.Where(x => x.ModuleName == module).ToList();
@@ -17,11 +19,17 @@ internal static class ModuleItems
         var declared = declarations
             .SelectMany(x => x.Named)
             .Select(x => (x.Name, Kind: KindOf(x.Kind), x.Location))
-            .Where(x => taken.Contains(x.Kind))
+            .Where(x =>
+                taken.Contains(x.Kind)
+                && (
+                    x.Kind != CompletionKind.Entity
+                    || AcceptsEntity(module, x.Name, typeExpected, subject)
+                )
+            )
             .Concat(
                 declarations
                     .SelectMany(x => x.Aliases)
-                    .Where(x => IsTaken(x, declarations, taken))
+                    .Where(x => IsTaken(x, module, declarations, taken, typeExpected, subject))
                     .Select(x => (x.Name, Kind: CompletionKind.Alias, x.Location))
             );
 
@@ -40,8 +48,11 @@ internal static class ModuleItems
     // An alias stands where what it names does, whether or not the file that is asked about has an alias of its own.
     private static bool IsTaken(
         AliasDeclaration alias,
+        string module,
         IReadOnlyList<FileDeclarations> declarations,
-        IReadOnlyCollection<CompletionKind> taken
+        IReadOnlyCollection<CompletionKind> taken,
+        ExpectedType? typeExpected,
+        CompletionSubject subject
     )
     {
         if (alias.Type is not { } type)
@@ -64,8 +75,27 @@ internal static class ModuleItems
             .Where(x => x.Name == type.Name)
             .Select(x => KindOf(x.Kind));
 
-        return named.Any(taken.Contains);
+        return named.Any(kind =>
+            taken.Contains(kind)
+            && (
+                kind != CompletionKind.Entity
+                || AcceptsEntity(module, type.Name, typeExpected, subject)
+            )
+        );
     }
+
+    private static bool AcceptsEntity(
+        string module,
+        string name,
+        ExpectedType? typeExpected,
+        CompletionSubject subject
+    ) =>
+        typeExpected is null
+        || (
+            subject.Entities.Meant(QualifiedTypeName.Join(module, name), subject.Module)
+                is { } entity
+            && TypeItems.MayType(typeExpected.Place, entity, typeExpected.Member, subject)
+        );
 
     private static CompletionKind KindOf(DeclaredName declared) =>
         declared switch

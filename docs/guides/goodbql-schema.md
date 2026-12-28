@@ -1766,7 +1766,8 @@ alone, are refused (`ORM548`): rename one.
 
 **`record`.** A record belongs to its module, over all its files, and its name is one in it (`ORM131`), and none of a value type.
 `record Name extending Trait, … { … }` takes the members of a `trait` of the same file, as an entity does. A member is a
-value, or a reference to an entity of the file with a composite key, which is that key; it takes the annotations of values
+value (a value type, a scalar or an alias), or a reference to an entity with a composite key (resolved in its module over
+all its files, then in the project, with `module.Name` where needed, `ORM043`), which is that key; it takes the annotations of values
 that those of an entity take (`@column`, `@max_length`, `@check`, `?`), and not `@primary`, `@unique`, `@generated`,
 `@concurrency`, `@default`, another reference, a collection or another `record` (`ORM413`). In C# it is a
 `sealed partial record` (`public`, or as `GoodbAccessibility` says) with a constructor in the order of its members. A mutation takes it as a

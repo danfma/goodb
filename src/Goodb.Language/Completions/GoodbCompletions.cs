@@ -33,9 +33,9 @@ internal static class GoodbCompletions
 {
     public static CompletionList At(CompletionQuestion question, int offset)
     {
-        var (asked, isOfAFunction) = AsWritten(question, offset);
+        var (asked, expected) = AsWritten(question, offset);
 
-        return asked.Items.Count > 0 || isOfAFunction
+        return asked.Items.Count > 0 || expected.Any(x => x is ExpectedFunction)
             ? asked
             : AfterModule(question, offset) ?? asked;
     }
@@ -55,7 +55,7 @@ internal static class GoodbCompletions
             return null;
         }
 
-        var (unqualified, _) = AsWritten(
+        var (unqualified, expected) = AsWritten(
             question with
             {
                 Text = before.Unqualified(question.Text),
@@ -64,21 +64,37 @@ internal static class GoodbCompletions
         );
 
         var taken = new HashSet<CompletionKind>(unqualified.Items.Select(x => x.Kind));
+        var typeExpected = expected.OfType<ExpectedType>().FirstOrDefault();
+
+        if (typeExpected is not null)
+        {
+            var accepted = AcceptedTypes.At(typeExpected.Place);
+
+            if (accepted.TakesEntities && !typeExpected.HasTable)
+            {
+                taken.Add(CompletionKind.Entity);
+            }
+
+            if (accepted.TakesScalars || accepted.TakesScalarsOfUnits)
+            {
+                taken.Add(CompletionKind.Scalar);
+            }
+        }
 
         return taken.Count == 0
             ? null
             : new CompletionList(
                 [
                     .. ModuleItems
-                        .Of(before.Module, taken, subject)
+                        .Of(before.Module, taken, subject, typeExpected)
                         .OrderBy(x => x.Label, System.StringComparer.Ordinal),
                 ],
                 new TextSpan(before.Word, offset - before.Word)
             );
     }
 
-    // Whether the function of a module is asked for tells that none fits from that the parsers say nothing.
-    private static (CompletionList List, bool IsOfAFunction) AsWritten(
+    // The expectations are kept so 'AfterModule' knows what a type place accepts even when every visible candidate is ambiguous.
+    private static (CompletionList List, IReadOnlyList<Expectation> Expected) AsWritten(
         CompletionQuestion question,
         int offset
     )
@@ -103,7 +119,7 @@ internal static class GoodbCompletions
             cursor.Expected.Count == 0 ? new TextSpan(offset, 0) : new TextSpan(start, length)
         );
 
-        return (list, cursor.Expected.Any(x => x is ExpectedFunction));
+        return (list, cursor.Expected);
     }
 
     // The schema of the file as it is now, beside what the other files declared when they were last checked. A declaration

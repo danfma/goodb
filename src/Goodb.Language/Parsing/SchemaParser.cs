@@ -217,6 +217,18 @@ internal sealed class SchemaParser
             };
         }
 
+        for (var i = 0; i < _records.Count; i++)
+        {
+            var record = _records[i];
+
+            _records[i] = record with
+            {
+                References = new EquatableArray<ReferenceModel>([
+                    .. record.References.Select(Refused),
+                ]),
+            };
+        }
+
         ReferenceModel Refused(ReferenceModel reference)
         {
             var ambiguous = _imports.Ambiguous.FirstOrDefault(x =>

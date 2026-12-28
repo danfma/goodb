@@ -165,7 +165,7 @@ internal static class TypeItems
 
     // A member refers to an entity of any file (049). A parameter that an entity types holds its key, which has a
     // type of its own only when it is composite (040).
-    private static bool MayType(
+    internal static bool MayType(
         TypePlace place,
         ProjectEntity entity,
         WrittenMember? member,
@@ -173,10 +173,9 @@ internal static class TypeItems
     ) =>
         place switch
         {
-            // A record holds the composite key of an entity of its file (055).
+            // A record holds the composite key of an entity (049, 055).
             TypePlace.Member when member is not null && subject.IsRecordOfFile(member.Entity) =>
-                entity.Model.NameLocation?.FilePath == subject.Path
-                    && EntityColumns.HasCompositeKey(entity.Model),
+                EntityColumns.HasCompositeKey(entity.Model),
             // What is held by one member refers to a key.
             TypePlace.Member => EntityColumns.KeyMemberNames(entity.Model).Count > 0
                 && !ClosesACircle(member, entity, subject),

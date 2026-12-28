@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema.Policies;
 
@@ -17,6 +18,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal sealed class SchemaLinker
 {
     private readonly DeclarationIndex _index;
+    private readonly DeclarationIndex _records;
     private readonly HashSet<string> _recordNames;
 
     private readonly ILookup<
@@ -47,6 +49,10 @@ internal sealed class SchemaLinker
         );
 
         _index = new DeclarationIndex(declarations.Select(x => (x.Module, x.Entity.Name)));
+
+        _records = new DeclarationIndex(
+            ordered.SelectMany(x => x.Records, (file, record) => (file.ModuleName, record.Name))
+        );
 
         _moduleSchemas = ordered
             .GroupBy(x => x.ModuleName, System.StringComparer.Ordinal)
@@ -107,10 +113,13 @@ internal sealed class SchemaLinker
             .Entities.Select(x => Resolved(x, file.ModuleName, ambiguities))
             .ToList();
 
+        var records = file.Records.Select(x => Resolved(x, file.ModuleName, ambiguities)).ToList();
+
         var linked = file with
         {
             Entities = new EquatableArray<EntityModel>([.. entities]),
-            Reached = new EquatableArray<EntityModel>([.. ReachedBy(entities)]),
+            Records = new EquatableArray<RecordModel>([.. records]),
+            Reached = new EquatableArray<EntityModel>([.. ReachedBy(entities, records)]),
         };
 
         return file.Unvalidated is { } pending
@@ -121,7 +130,8 @@ internal sealed class SchemaLinker
                 convention,
                 database,
                 x => IsDeclared(x, file.ModuleName),
-                _recordNames.Contains
+                _recordNames.Contains,
+                x => IsRecord(x, file.ModuleName)
             )
             : linked;
     }
@@ -133,7 +143,8 @@ internal sealed class SchemaLinker
         NamingConvention convention,
         TargetDatabase database,
         System.Func<string, bool> isEntity,
-        System.Func<string, bool> isRecord
+        System.Func<string, bool> isRecord,
+        System.Func<ReferenceModel, bool> isRecordReference
     )
     {
         var diagnostics = new List<DiagnosticInfo>(file.Diagnostics);
@@ -154,8 +165,17 @@ internal sealed class SchemaLinker
                     isRecord
                 )
             );
+
             diagnostics.AddRange(EntityMemberNames.Problems(file.Records, convention));
-            diagnostics.AddRange(RecordReferenceRules.Problems(file.Records, file.Entities));
+
+            diagnostics.AddRange(
+                RecordReferenceRules.Problems(
+                    file.Records,
+                    file.Reachable,
+                    pending.Traits,
+                    isRecordReference
+                )
+            );
         }
 
         var namesCollide =
@@ -182,6 +202,53 @@ internal sealed class SchemaLinker
         var meant = _index.Meant(written, module);
 
         return meant.Module is not null || meant.IsAmbiguous;
+    }
+
+    // Whether an unresolved member of a record names another record, of its module or of another (049, 055).
+    private bool IsRecord(ReferenceModel reference, string module) =>
+        reference.TargetModule is null
+        && _records.Meant(reference.TargetEntity, module).Module is not null;
+
+    private RecordModel Resolved(
+        RecordModel record,
+        string module,
+        List<DiagnosticInfo> ambiguities
+    )
+    {
+        var from = record.Module.Length > 0 ? record.Module : module;
+
+        return record with
+        {
+            References = new EquatableArray<ReferenceModel>([
+                .. record.References.Select(x => ResolvedForRecord(x, from, ambiguities)),
+            ]),
+        };
+    }
+
+    // A record of the writer's own module takes precedence over an entity of another module with the same name.
+    private ReferenceModel ResolvedForRecord(
+        ReferenceModel reference,
+        string module,
+        List<DiagnosticInfo> ambiguities
+    )
+    {
+        if (reference.IsAmbiguous || reference.TargetModule is not null)
+        {
+            return reference;
+        }
+
+        var written = QualifiedTypeName.Parse(reference.TargetEntity);
+
+        if (
+            written.Module is null
+            && _records.Declares(module, written.Name)
+            && !_index.Declares(module, written.Name)
+        )
+        {
+            return reference;
+        }
+
+        return Resolved(reference, module, ambiguities);
     }
 
     private EntityModel Resolved(
@@ -240,11 +307,17 @@ internal sealed class SchemaLinker
 
     // The entities of other files that the references lead to, and then those that the to-one references of these lead
     // to, which is as far as a key or a shared part is read.
-    private IReadOnlyCollection<EntityModel> ReachedBy(IReadOnlyList<EntityModel> own)
+    private IReadOnlyCollection<EntityModel> ReachedBy(
+        IReadOnlyList<EntityModel> own,
+        IReadOnlyList<RecordModel> records
+    )
     {
         var declaredHere = new HashSet<(string?, string)>(own.Select(x => (x.Module, x.Name)));
         var reached = new SortedDictionary<(string Module, string Name), EntityModel>();
-        var pending = new Queue<ReferenceModel>(own.SelectMany(x => x.References));
+
+        var pending = new Queue<ReferenceModel>(
+            own.SelectMany(x => x.References).Concat(records.SelectMany(x => x.References))
+        );
 
         while (pending.Count > 0)
         {
@@ -262,7 +335,13 @@ internal sealed class SchemaLinker
                 continue;
             }
 
-            var entity = Placeless(Resolved(_declared[key].First().Entity, module, []));
+            var first = _declared[key].First();
+
+            var entity = Placeless(Resolved(first.Entity, module, [])) with
+            {
+                DeclaredIn = first.File,
+            };
+
             reached.Add(key, entity);
 
             foreach (var further in entity.References.Where(x => x.Kind == ReferenceKind.Ref))

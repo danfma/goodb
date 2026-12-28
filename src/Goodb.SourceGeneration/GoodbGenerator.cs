@@ -333,7 +333,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                     productionContext.AddSource(
                         SourceFile.Record(@namespace, item.Name, schema.FilePath).HintName(shared),
-                        RecordEmitter.Emit(@namespace, item, generatorConfig.Accessibility)
+                        RecordEmitter.Emit(
+                            @namespace,
+                            item,
+                            targets,
+                            generatorConfig,
+                            schema.ModuleName
+                        )
                     );
                 }
 

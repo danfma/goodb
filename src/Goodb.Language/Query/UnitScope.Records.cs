@@ -172,8 +172,10 @@ internal sealed partial class UnitScope
     // The parts of the key that the member holds, each bound by itself.
     private Operand? KeyOfRecord(RecordSource source, ReferenceModel reference)
     {
-        // As the module of the record writes it, which may not be that of the unit.
-        if (unit.Entities.Find(reference.TargetEntity, source.Record.Module) is not { } target)
+        // The module that the reference was linked to, or that of the record when nothing linked it.
+        var module = reference.TargetModule ?? source.Record.Module;
+
+        if (unit.Entities.Find(reference.TargetEntity, module) is not { } target)
         {
             return null;
         }

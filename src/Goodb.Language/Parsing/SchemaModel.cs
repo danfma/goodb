@@ -196,6 +196,12 @@ internal sealed record EntityModel(
     /// <summary>The database schema that <c>@schema</c> gives its module, or none.</summary>
     public string? ModuleSchema { get; init; }
 
+    /// <summary>
+    /// The file that declares it, kept on entities reached from another file so a <c>record</c> may name their key type
+    /// in its namespace (049, 055); null elsewhere.
+    /// </summary>
+    public string? DeclaredIn { get; init; }
+
     /// <summary>Whether its table is of another project, so that nothing creates, alters or drops it (049).</summary>
     public bool IsExternal { get; init; }
 

@@ -401,6 +401,68 @@ public sealed class ParityTests
         await AssertSame(files, settings);
     }
 
+    // 049, 055: records referring to types in other files and modules say the same in the build and ProjectCheck.Run.
+    [Test]
+    [Arguments(
+        "module app; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "module other; @primary(t, id) entity Room { t: Int; id: Int; }",
+        "module app; record R { venue: Venue; room: other.Room; }",
+        ""
+    )]
+    [Arguments(
+        "module app; entity Person { id: Int @primary; }",
+        "module other; entity Ignored { id: Int @primary; }",
+        "module app; record R { p: Person; }",
+        "ORM413"
+    )]
+    [Arguments(
+        "module app; record Inner { x: Int; }",
+        "module other; entity Ignored { id: Int @primary; }",
+        "module app; record R { i: Inner; }",
+        "ORM413"
+    )]
+    [Arguments(
+        "module one; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "module two; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "module app; record R { v: Venue; }",
+        "ORM043"
+    )]
+    [Arguments(
+        "module one; trait Named { name: String; }",
+        "module two; abstract entity Base { id: Int @primary; }",
+        "module app; record R { a: one.Named; b: two.Base; c: Missing; }",
+        "ORM324"
+    )]
+    public async Task Both_say_the_same_of_a_record_referring_to_types_in_other_files(
+        string first,
+        string second,
+        string records,
+        string expectedId
+    )
+    {
+        var files = new List<(string, string)>
+        {
+            ("schema/first.goql", first),
+            ("schema/second.goql", second),
+            ("schema/records.goql", records),
+        };
+
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
+
+        if (expectedId.Length == 0)
+        {
+            await Assert.That(Reports.OfTheLibrary(files, settings)).IsEmpty();
+        }
+        else
+        {
+            await Assert
+                .That(Reports.OfTheLibrary(files, settings).Select(Id))
+                .Contains(expectedId);
+        }
+
+        await AssertSame(files, settings);
+    }
+
     private static async Task AssertSame(
         IReadOnlyList<(string Path, string Text)> files,
         ProjectSettings settings

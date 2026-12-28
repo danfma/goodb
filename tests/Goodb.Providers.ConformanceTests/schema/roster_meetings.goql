@@ -263,3 +263,22 @@ query tallies() {
   order by t.id
   select t
 }
+
+# A record in another file of the same module referring to an entity with a composite key (049, 055).
+record RemotePlacedShift {
+  id: Int;
+  name: String;
+  starts_at: Time;
+  venue: Venue?;
+}
+
+mutation place_remote_shifts_returning(tenant_id: Int, shifts: List<RemotePlacedShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = row.venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  returning s
+}

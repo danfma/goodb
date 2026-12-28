@@ -199,4 +199,25 @@ public sealed class CreateAcrossModulesTests(string of)
 
         await Assert.That(text).Contains("\nalter function next(): Int = \"next\";");
     }
+
+    // 049, 055: a record in another file referring to composite-key entities of its module and another module
+    // builds cleanly for 'create' and leaves no drift on replay.
+    [Test]
+    public async Task A_record_referring_to_entities_of_other_files_creates_and_replays_cleanly()
+    {
+        var remote = $"module {of}; @primary(t, id) entity Venue {{ t: Int; id: Int; }}";
+        var local = "module m; @primary(t, id) entity Room { t: Int; id: Int; }";
+        var records = $"module m; record Booking {{ room: Room; venue: {of}.Venue?; }}";
+
+        var created = Created([], remote, local, records);
+
+        await Assert.That(created).Contains($"create module {of};");
+        await Assert.That(created).Contains("create @primary(t, id) entity Venue");
+        await Assert.That(created).Contains("create @primary(t, id) entity Room");
+
+        // Replaying the created migration against the same three files produces no further changes.
+        var after = Created([created], remote, local, records);
+
+        await Assert.That(after).IsEqualTo(string.Empty);
+    }
 }

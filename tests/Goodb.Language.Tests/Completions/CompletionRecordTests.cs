@@ -190,11 +190,36 @@ public sealed class CompletionRecordTests
 
         var labels = Asked.Labels(
             File,
-            "module shop;\n@primary(tenant, id) entity Room { tenant: Int; id: Int; }"
+            "module shop;\n@primary(tenant, id) entity Room { tenant: Int; id: Int; }",
+            "module other;\n@primary(tenant, id) entity Wing { tenant: Int; id: Int; }\nentity Desk { id: Int @primary; }",
+            "module one;\n@primary(tenant, id) entity Bay { tenant: Int; id: Int; }",
+            "module two;\n@primary(tenant, id) entity Bay { tenant: Int; id: Int; }"
         );
 
-        await Assert.That(labels).Contains("Venue");
-        await Assert.That(labels).DoesNotContain("Hall").And.DoesNotContain("Room");
+        await Assert.That(labels).Contains("Venue").And.Contains("Room").And.Contains("Wing");
+        await Assert
+            .That(labels)
+            .DoesNotContain("Hall")
+            .And.DoesNotContain("Desk")
+            .And.DoesNotContain("Bay");
+    }
+
+    [Test]
+    public async Task After_a_module_a_record_member_is_offered_composite_key_entities_and_scalars_alone()
+    {
+        const string File = "module shop;\nrecord Booking { at: one.| }";
+
+        var labels = Asked.Labels(
+            File,
+            "module one;\nscalar Code extending String;\n"
+                + "@primary(t, id) entity Bay { t: Int; id: Int; }\n"
+                + "entity Hall { id: Int @primary; }\n"
+                + "record Note { text: String; }\n"
+                + "trait Named { name: String; }",
+            "module two;\nscalar Code extending String;\n@primary(t, id) entity Bay { t: Int; id: Int; }"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(["Bay", "Code"]);
     }
 
     [Test]

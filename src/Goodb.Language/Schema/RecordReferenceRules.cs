@@ -7,21 +7,25 @@ using Goodb.SourceGeneration.Parsing.Records;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// What a reference of a record can be (055 FR-004): the composite key of an entity of its file, as a reference of an
-/// entity reaches only those (ORM002).
+/// What a reference of a record can be (049, 055 FR-004): the composite key of an entity in its module or project,
+/// resolved as any other reference.
 /// </summary>
 internal static class RecordReferenceRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<RecordModel> records,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        IReadOnlyList<string> traits,
+        System.Func<ReferenceModel, bool> isRecord
     )
     {
         var targets = ReferenceTargets.Of(entities);
 
         return records.SelectMany(record =>
             record
-                .References.Select(reference => Problem(record, reference, targets))
+                .References.Select(reference =>
+                    Problem(record, reference, entities, targets, traits, isRecord)
+                )
                 .OfType<DiagnosticInfo>()
         );
     }
@@ -29,11 +33,40 @@ internal static class RecordReferenceRules
     private static DiagnosticInfo? Problem(
         RecordModel record,
         ReferenceModel reference,
-        ReferenceTargets targets
+        IReadOnlyList<EntityModel> entities,
+        ReferenceTargets targets,
+        IReadOnlyList<string> traits,
+        System.Func<ReferenceModel, bool> isRecord
     )
     {
+        if (reference.IsAmbiguous)
+        {
+            return null;
+        }
+
+        if (isRecord(reference))
+        {
+            return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidRecord,
+                reference.NameLocation ?? record.Location,
+                new EquatableArray<string>([
+                    $"'{reference.Name}' of '{record.Name}' is a record; a record holds values and composite keys only",
+                ])
+            );
+        }
+
         if (targets.Target(reference) is not { } target)
         {
+            if (entities.FirstOrDefault(x => x.IsTemplate && reference.Means(x)) is { } template)
+            {
+                return template.Kind.RefusedAsTarget(reference);
+            }
+
+            if (reference.TargetModule is null && traits.Contains(reference.TargetEntity))
+            {
+                return EntityKind.Trait.RefusedAsTarget(reference);
+            }
+
             return new DiagnosticInfo(
                 DiagnosticDescriptors.UndefinedLinkTarget,
                 reference.TargetLocation,

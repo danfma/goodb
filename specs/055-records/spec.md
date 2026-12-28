@@ -52,10 +52,11 @@ mutation add_shift(venue: Venue, shift: NewShift) {
   the same file, and a member that two bring is `ORM034`. A record extends traits only, and nothing extends a record.
 - **FR-004**: A member is a value (a value type or a scalar, `@csharp` and `@postgres::column_type` included, `?` for
   one that may be absent), or a reference to an entity **with a composite key**, which holds that key
-  (`venue: Venue` is a `VenueKey`, `Venue?` a `VenueKey?`). The entity is one of the file of the record, as that of a
-  reference of an entity is (`ORM002`). A reference to an entity with one key member is `ORM413`: it is written as that
-  value (`venue_id: Uuid`). A collection, a value collection, another record, `@primary`, `@unique`, `@generated`,
-  `@concurrency` and `@default` are `ORM413`.
+  (`venue: Venue` is a `VenueKey`, `Venue?` a `VenueKey?`). The name is resolved as every other name since 049: in its
+  own module first over all its files, then in the project, with `module.Name` where needed (`ORM043` when ambiguous,
+  `ORM002` when nowhere). A reference to an entity with one key member is `ORM413`: it is written as that value
+  (`venue_id: Uuid`). A collection, a value collection, another record, `@primary`, `@unique`, `@generated`,
+  `@concurrency` and `@default` are `ORM413`; a `trait` is `ORM324` and an `abstract entity` is `ORM096`.
 - **FR-005**: `@column`, `@max_length`, `@check` and the other constraints say what a column is. They apply where a record
   is stored (048) and say nothing of a parameter: the constraints of the entity that is written apply.
 - **FR-006**: A record that holds a reference cannot be the item of a collection with `table:` (`ORM414`): that table
@@ -131,6 +132,19 @@ PostgreSQL 0.50/0.22 ms (1 row), 0.99/12 ms (100), 46/1 121 ms (10 000); SQLite 
 | ORM443 | An insert from a list that cannot be: in a binding, in a migration, with a collection with `table:`, or of too many columns |
 | ORM444 | A record has no such member |
 | ORM445 | A member of an item read by `on conflict … update` that the insert does not assign as it is |
+
+## Cross-file and cross-module resolution (049)
+
+A member of a `record` resolves its type across files and modules through `SchemaLinker` just like a member of an
+entity:
+
+- In its own module first (over all files of the module), then in the project; `module.Name` qualifies a target when
+  needed, and an ambiguous name reports `ORM043` (never a trailing `ORM002`).
+- File order does not matter, and files whose records and entities refer to each other compile cleanly.
+- In C#, a composite-key member emits the bare `<Entity>Key` when the entity is in the same namespace (keeping
+  single-file output byte-identical) and `global::<Namespace>.<Entity>Key` when the entity is in another namespace.
+- Incremental cacheability is preserved: entities reached by a record carry only their declaring file path (not source
+  spans), so edits in unrelated files or line moves above a referenced entity do not regenerate the record's file.
 
 ## Out of scope
 

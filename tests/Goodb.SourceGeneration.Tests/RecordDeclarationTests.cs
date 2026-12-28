@@ -169,4 +169,256 @@ public sealed class RecordDeclarationTests
         await Assert.That(Filled.Diagnostics(schema, unit)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, unit)).IsEmpty();
     }
+
+    // 049, 055: a record in one file refers to an entity in another file of its module, in either file order.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_record_refers_to_a_composite_key_entity_in_another_file_in_either_order(
+        bool reversed
+    )
+    {
+        var a = (
+            "schema/a.goql",
+            "module app; record NewShift { venue: Venue; other: Venue?; } "
+                + "entity Slot { id: Int @primary; venue: Venue; } "
+                + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1 s.venue = row.venue } }"
+        );
+
+        var b = (
+            "schema/b.goql",
+            "module app; @primary(tenant_id, id) entity Venue { tenant_id: Uuid; id: Uuid; }"
+        );
+
+        (string, string)[] files = reversed ? [b, a] : [a, b];
+
+        await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
+        await Assert.That(CompileErrors(files)).IsEmpty();
+        await Assert
+            .That(Filled.GeneratedOfSchemas(files))
+            .Contains("record NewShift(VenueKey Venue, VenueKey? Other)");
+    }
+
+    // Same module in different folders (different C# namespaces) qualifies the key type so C# compiles.
+    [Test]
+    public async Task A_record_in_another_folder_qualifies_the_key_type_of_its_module()
+    {
+        (string, string)[] files =
+        [
+            ("schema/records/a.goql", "module app; record NewShift { venue: Venue; }"),
+            (
+                "schema/venues/b.goql",
+                "module app; @primary(t, id) entity Venue { t: Int; id: Int; }"
+            ),
+        ];
+
+        await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
+        await Assert.That(CompileErrors(files)).IsEmpty();
+        await Assert
+            .That(Filled.GeneratedOfSchemas(files))
+            .Contains("record NewShift(global::Schema.Venues.App.VenueKey Venue)");
+    }
+
+    // 049: a record refers to an entity of another module, with and without 'module.'.
+    [Test]
+    [Arguments("other.Venue")]
+    [Arguments("Venue")]
+    public async Task A_record_refers_to_an_entity_of_another_module(string written)
+    {
+        (string, string)[] files =
+        [
+            (
+                "schema/other.goql",
+                "module other; @primary(tenant_id, id) entity Venue { tenant_id: Int; id: Int; }"
+            ),
+            (
+                "schema/app.goql",
+                $"module app; record NewShift {{ venue: {written}; }} "
+                    + "entity Slot { id: Int @primary; venue: other.Venue; } "
+                    + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1 s.venue = row.venue } }"
+            ),
+        ];
+
+        await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
+        await Assert.That(CompileErrors(files)).IsEmpty();
+        await Assert
+            .That(Filled.GeneratedOfSchemas(files))
+            .Contains("record NewShift(global::Schema.Other.VenueKey Venue)")
+            .And.Contains("x.Venue.TenantId")
+            .And.Contains("x.Venue.Id");
+    }
+
+    // 049: a trait-backed entity, a scalar with converter, and a key with converter in other files all work.
+    [Test]
+    public async Task A_record_refers_to_a_trait_backed_entity_and_a_converted_key_in_other_files()
+    {
+        (string, string)[] files =
+        [
+            (
+                "schema/types.goql",
+                "module shared; "
+                    + "scalar TenantId extending Uuid @csharp(\"Domain.TenantId\", converter: \"App.TenantIdConverter\"); "
+                    + "scalar Label extending String @max_length(40); "
+                    + "trait Scoped { tenant_id: TenantId; }"
+            ),
+            (
+                "schema/venues.goql",
+                "module app; @primary(tenant_id, id) entity Venue extending shared.Scoped { id: Int; }"
+            ),
+            (
+                "schema/records.goql",
+                "module app; record NewShift { label: shared.Label; venue: Venue; } "
+                    + "entity Slot { id: Int @primary; label: shared.Label; venue: Venue; } "
+                    + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1 s.label = row.label s.venue = row.venue } }"
+            ),
+        ];
+
+        var generated = Filled.GeneratedOfSchemas(files);
+
+        await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
+        await Assert
+            .That(generated)
+            .Contains("record NewShift(string Label, VenueKey Venue)")
+            .And.Contains("global::App.TenantIdConverter.ToDatabase");
+    }
+
+    // 049: an ambiguous entity or scalar of two other modules is ORM043, never ORM002.
+    [Test]
+    [Arguments(
+        "module one; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "module two; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "venue: Venue;",
+        "venue: two.Venue;"
+    )]
+    [Arguments(
+        "module one; scalar Code extending String;",
+        "module two; scalar Code extending String @max_length(3);",
+        "code: Code;",
+        "code: two.Code;"
+    )]
+    public async Task An_ambiguous_type_in_a_record_member_is_ORM043_and_qualification_resolves_it(
+        string one,
+        string two,
+        string ambiguous,
+        string qualified
+    )
+    {
+        var problems = Filled.DiagnosticsOfSchemas(
+            ("schema/one.goql", one),
+            ("schema/two.goql", two),
+            ("schema/app.goql", $"module app; record R {{ {ambiguous} }}")
+        );
+
+        await Assert.That(problems.Count).IsEqualTo(1);
+        await Assert.That(problems[0]).Contains("ORM043").And.DoesNotContain("ORM002");
+
+        var resolved = Filled.DiagnosticsOfSchemas(
+            ("schema/one.goql", one),
+            ("schema/two.goql", two),
+            ("schema/app.goql", $"module app; record R {{ {qualified} }}")
+        );
+
+        await Assert.That(resolved).IsEmpty();
+    }
+
+    // An entity with one key member in another file (same or other module) is ORM413, not ORM002.
+    [Test]
+    [Arguments("module app; entity Person { id: Uuid @primary; }", "owner: Person;", "ORM413")]
+    [Arguments(
+        "module other; entity Person { id: Uuid @primary; }",
+        "owner: other.Person;",
+        "ORM413"
+    )]
+    [Arguments("module other; entity Person { id: Uuid @primary; }", "owner: Person;", "ORM413")]
+    [Arguments("module app; record Inner { x: Int; }", "inner: Inner;", "ORM413")]
+    [Arguments("module other; record Inner { x: Int; }", "inner: other.Inner;", "ORM413")]
+    [Arguments("module other; record Inner { x: Int; }", "inner: Inner;", "ORM413")]
+    [Arguments("module app; trait Named { name: String; }", "named: Named;", "ORM324")]
+    [Arguments("module other; trait Named { name: String; }", "named: other.Named;", "ORM324")]
+    [Arguments("module app; abstract entity Base { id: Int @primary; }", "item: Base;", "ORM096")]
+    [Arguments(
+        "module other; abstract entity Base { id: Int @primary; }",
+        "item: other.Base;",
+        "ORM096"
+    )]
+    public async Task A_refused_target_in_another_file_gets_its_own_diagnostic_instead_of_ORM002(
+        string otherFile,
+        string member,
+        string expectedId
+    )
+    {
+        var problems = Filled.DiagnosticsOfSchemas(
+            ("schema/other.goql", otherFile),
+            ("schema/app.goql", $"module app; record R {{ {member} }}")
+        );
+
+        await Assert.That(problems.Count).IsEqualTo(1);
+        await Assert.That(problems[0]).Contains(expectedId).And.DoesNotContain("ORM002");
+    }
+
+    // Own module's record takes precedence over an entity of another module with the same name.
+    [Test]
+    public async Task A_record_of_the_same_module_shadows_an_entity_of_another_module()
+    {
+        var problems = Filled.DiagnosticsOfSchemas(
+            ("schema/other.goql", "module other; @primary(t, id) entity Note { t: Int; id: Int; }"),
+            ("schema/a.goql", "module app; record Note { text: String; }"),
+            ("schema/b.goql", "module app; record Holder { note: Note; }")
+        );
+
+        await Assert.That(problems.Count).IsEqualTo(1);
+        await Assert.That(problems[0]).Contains("ORM413");
+    }
+
+    // A name that is nowhere stays ORM002, once, at the name.
+    [Test]
+    [Arguments("Missing")]
+    [Arguments("other.Missing")]
+    public async Task A_name_that_does_not_exist_stays_ORM002_once(string missing)
+    {
+        var problems = Filled.DiagnosticsOfSchemas(
+            (
+                "schema/other.goql",
+                "module other; @primary(t, id) entity Venue { t: Int; id: Int; }"
+            ),
+            ("schema/app.goql", $"module app; record R {{ item: {missing}; }}")
+        );
+
+        await Assert.That(problems.Count).IsEqualTo(1);
+        await Assert.That(problems[0]).Contains("ORM002").And.Contains(missing);
+    }
+
+    // Two files whose records and entities refer to each other work in either order.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Two_files_whose_records_and_entities_refer_to_each_other_build(bool reversed)
+    {
+        var alpha = (
+            "schema/alpha.goql",
+            "module alpha; "
+                + "@primary(t, id) entity A { t: Int; id: Int; b: beta.B?; } "
+                + "record ForB { b: beta.B; }"
+        );
+
+        var beta = (
+            "schema/beta.goql",
+            "module beta; "
+                + "@primary(t, id) entity B { t: Int; id: Int; a: alpha.A?; } "
+                + "record ForA { a: alpha.A; }"
+        );
+
+        (string, string)[] files = reversed ? [beta, alpha] : [alpha, beta];
+
+        await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
+        await Assert.That(CompileErrors(files)).IsEmpty();
+    }
+
+    private static IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> CompileErrors(
+        (string Path, string Text)[] files
+    ) =>
+        GeneratedCodeCompilation.Errors(
+            [.. files.Select(x => new TestAdditionalText(x.Path, x.Text))],
+            string.Empty
+        );
 }

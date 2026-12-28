@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language — records referring to types in other files and modules (049, 055)
+
+- A `record` member now resolves entities, scalars and aliases across all files of its module and across modules
+  (`module.Name` when needed, `ORM043` when ambiguous), matching entity references since feature 049. File order does
+  not matter, and mutual references between files work.
+- Generated C# keeps bare `<Entity>Key` in the same namespace and emits `global::<Namespace>.<Entity>Key` across
+  namespaces; single-file output is unchanged.
+- Non-composite-key entities and other records in another file now report `ORM413` (and traits/abstract entities report
+  `ORM324`/`ORM096`) instead of `ORM002`; unknown names stay `ORM002`.
+- Completion, go-to-definition, find references, `ProjectCheck.Run` parity and `migration create` all follow the same
+  resolution.
+
 ### Break — `matched by … else`, in place of `on conflict` (083)
 
 - **Break:** `on conflict` is removed (`ORM105`, which shows the new form). Run `tooling/convert-annotations` over your

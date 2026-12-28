@@ -15,3 +15,19 @@ function swapped(text: String, old: String, by: String): String = postgres::"pg_
 trait Coded {
   code: String @default(swapped("a-b", "-", "+"));
 }
+
+# A record referring to a composite-key entity of another module (049, 055).
+record NewOperator {
+  id: Int;
+  name: String;
+  home: academic.ClassGroup?;
+}
+
+mutation add_operators(operators: List<NewOperator>) {
+  insert Operator o from row in operators {
+    o.id = row.id
+    o.name = row.name
+    o.home = row.home
+  }
+  returning o
+}
