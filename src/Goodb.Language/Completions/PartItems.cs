@@ -23,19 +23,26 @@ internal static class PartItems
     public static IEnumerable<Completion> OfSharedReferences(
         CatalogEntity entity,
         CompletionSubject subject
-    ) =>
-        EntityColumns
+    )
+    {
+        var naming = subject.Entities.Settings.Naming;
+
+        return EntityColumns
             .ToOne(entity.Model)
             .Where(x => x.Shared.Count > 0)
             .SelectMany(reference =>
-                subject
-                    .Catalog.ColumnsOf(entity, reference, subject.Entities.Settings.Naming)
-                    .Own()
-                    .Select(x => x.Part)
-                    .OfType<string>()
-                    .Distinct()
-                    .Select(part => Item(PartName.Of(reference.Name, part)))
+                subject.Catalog.Target(entity, reference) is { } target
+                && subject.Catalog.KeyOf(target, naming).Problem == KeyProblem.None
+                    ? subject
+                        .Catalog.ColumnsOf(entity, reference, naming)
+                        .Own()
+                        .Select(x => x.Part)
+                        .OfType<string>()
+                        .Distinct()
+                        .Select(part => Item(PartName.Of(reference.Name, part)))
+                    : []
             );
+    }
 
     private static Completion Item(string name) => new(name, CompletionKind.Member);
 }

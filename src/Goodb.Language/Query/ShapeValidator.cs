@@ -188,7 +188,7 @@ internal sealed class ShapeValidator(
                 reference,
                 target.Model,
                 x => entities.Target(target, x) is not null,
-                x => entities.ColumnsOf(target, x, NamingConvention.SnakeCase)
+                x => entities.ColumnsOf(target, x, entities.Naming)
             )
         )
         {

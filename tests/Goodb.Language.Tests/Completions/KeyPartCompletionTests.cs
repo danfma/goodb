@@ -85,4 +85,27 @@ public sealed class KeyPartCompletionTests
         await Assert.That(labels).Contains("student.id");
         await Assert.That(labels).DoesNotContain("student.tenant_id");
     }
+
+    [Test]
+    public async Task A_reference_without_a_valid_keyed_target_offers_no_synthetic_part()
+    {
+        const string broken = """
+            module school;
+
+            entity Keyless { code: String; }
+
+            @unique(tenant_id, |)
+            entity Seat {
+              id: Int @primary;
+              tenant_id: Int;
+              missing: Missing(tenant_id: tenant_id);
+              keyless: Keyless(code: code);
+            }
+            """;
+
+        var labels = Asked.Labels(broken);
+
+        await Assert.That(labels).DoesNotContain("missing.id");
+        await Assert.That(labels).DoesNotContain("keyless.id");
+    }
 }

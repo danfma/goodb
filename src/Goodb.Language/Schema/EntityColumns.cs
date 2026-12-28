@@ -85,7 +85,7 @@ internal static class EntityColumns
             return true;
         }
 
-        var reference = entity.References.FirstOrDefault(x => x.Name == PartName.MemberOf(name));
+        var reference = ToOne(entity).FirstOrDefault(x => x.Name == PartName.MemberOf(name));
 
         if (reference is null)
         {

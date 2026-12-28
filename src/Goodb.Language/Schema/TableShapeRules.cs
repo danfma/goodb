@@ -112,7 +112,7 @@ internal static class TableShapeRules
             return member;
         }
 
-        var reference = entity.References.FirstOrDefault(x => x.Name == member);
+        var reference = EntityColumns.ToOne(entity).FirstOrDefault(x => x.Name == member);
 
         if (reference is null)
         {

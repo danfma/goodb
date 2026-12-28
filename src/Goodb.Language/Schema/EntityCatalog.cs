@@ -71,6 +71,18 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>The databases that the project says its schema runs on (077).</summary>
     public TargetDatabase Database => project.Settings.Database;
 
+    /// <summary>The naming convention of the project.</summary>
+    public NamingConvention Naming => project.Settings.Naming;
+
+    /// <summary>The functions of every module (042).</summary>
+    public ProjectFunctions Functions => project.Functions;
+
+    /// <summary>Where the <c>@default</c> of a member left out finds its function.</summary>
+    public FunctionLookup DefaultFunctions => project.DefaultFunctions;
+
+    /// <summary>Whether no statement planned here has a session (031).</summary>
+    public bool HasNoSession => project.HasNoSession;
+
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
     {
@@ -91,15 +103,6 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     public string? ItemRecord(string name, string module) => Record(name, module)?.ClrName;
 
     public ProjectRecord? Record(string name, string module) => project.Record(module, name);
-
-    /// <summary>The functions of every module (042).</summary>
-    public ProjectFunctions Functions => project.Functions;
-
-    /// <summary>Where the <c>@default</c> of a member left out finds its function.</summary>
-    public FunctionLookup DefaultFunctions => project.DefaultFunctions;
-
-    /// <summary>Whether no statement planned here has a session (031).</summary>
-    public bool HasNoSession => project.HasNoSession;
 
     /// <summary>Whether the table that holds the member may lack the constraints that the member declares (049).</summary>
     public bool IsOfAnExternalEntity(PropertyModel member) => project.IsOfAnExternalEntity(member);
