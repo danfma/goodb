@@ -15,8 +15,9 @@ export function outsideDocsUrl(href, page, { repositoryRoot, repositoryUrl }) {
     return null;
   }
 
+  // markdown-it percent-encodes the address; the file on disk has its name as it is.
   const [path, ...fragment] = href.split('#');
-  const target = posix.join(DOCS, posix.dirname(page), path);
+  const target = posix.join(DOCS, posix.dirname(page), decodeURIComponent(path));
 
   if (target === DOCS || target.startsWith(`${DOCS}/`)) {
     return null;
@@ -31,7 +32,7 @@ export function outsideDocsUrl(href, page, { repositoryRoot, repositoryUrl }) {
   const view = statSync(file).isDirectory() ? 'tree' : 'blob';
   const anchor = fragment.length === 0 ? '' : `#${fragment.join('#')}`;
 
-  return `${repositoryUrl}/${view}/main/${target}${anchor}`;
+  return `${repositoryUrl}/${view}/main/${encodeURI(target)}${anchor}`;
 }
 
 /** A markdown-it plugin that applies {@link outsideDocsUrl} to every link of a page. */

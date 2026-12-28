@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { githubAnchor, outsideDocsUrl } from './markdown-links.mjs';
@@ -20,7 +23,18 @@ test('the anchor stays and a folder is a tree', () => {
     outsideDocsUrl('../README.md#license', 'index.md', repository),
     'https://example.test/repo/blob/main/README.md#license',
   );
+
   assert.equal(outsideDocsUrl('../../tooling', 'pt/index.md', repository), 'https://example.test/repo/tree/main/tooling');
+});
+
+test('a name with a space or an accent is found on disk and stays encoded in the address', () => {
+  const root = mkdtempSync(join(tmpdir(), 'links-'));
+  writeFileSync(join(root, 'Uma ação.txt'), '');
+
+  const url = outsideDocsUrl('../Uma%20a%C3%A7%C3%A3o.txt', 'index.md', { ...repository, repositoryRoot: root });
+  rmSync(root, { recursive: true });
+
+  assert.equal(url, 'https://example.test/repo/blob/main/Uma%20a%C3%A7%C3%A3o.txt');
 });
 
 test('links inside docs, to the web and to the same page are left alone', () => {
