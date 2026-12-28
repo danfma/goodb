@@ -537,9 +537,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         if (!value.CanBeNull && value.Type != GoodbType.String)
         {
+            var written = coalesce.IsAssignment ? "??=" : "??";
+
             scope.Invalid(
                 coalesce.Location,
-                $"'??' takes a value that can be null on its left, and this {value.TypeName} cannot"
+                $"'{written}' takes a value that can be null on its left, and this {value.TypeName} cannot"
             );
 
             return null;
@@ -550,9 +552,26 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
+        var refused =
+            !scope.TakesFallbackOf(value.Type) ? value.Type
+            : !scope.TakesFallbackOf(fallback.Type) ? fallback.Type
+            : !scope.TakesFallbackOf(type) ? type
+            : (GoodbType?)null;
+
+        if (refused is { } unsupported)
+        {
+            scope.Invalid(
+                coalesce.Location,
+                $"'??' over a {unsupported.Name} is not computed in the same way by both databases"
+            );
+
+            return null;
+        }
+
         var sql = new CoalesceExpr(
             ArithmeticTranslator.Widened(value, type),
-            ArithmeticTranslator.Widened(fallback, type)
+            ArithmeticTranslator.Widened(fallback, type),
+            type
         );
 
         return new Operand(sql, type)

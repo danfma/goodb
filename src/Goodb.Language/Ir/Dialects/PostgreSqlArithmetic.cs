@@ -91,6 +91,8 @@ internal static class PostgreSqlArithmetic
                 return OfBits(x.Operator, Computed(x.Left), Computed(x.Right));
             case ArithmeticExpr x:
                 return After(Natural(x), x.Type);
+            case CoalesceExpr x:
+                return OfEither(Computed(x.Value), Computed(x.Fallback));
             case NegateExpr x:
                 var negated = Natural(x);
 
@@ -113,6 +115,20 @@ internal static class PostgreSqlArithmetic
             : computed.Natural;
 
         return (number, computed.Range.Within(Whole(number)));
+    }
+
+    // COALESCE is taken to be computed in the wider type of the two, and has a value of either of them.
+    private static (PostgreSqlNumber, Range) OfEither(
+        (PostgreSqlNumber Number, Range Range) value,
+        (PostgreSqlNumber Number, Range Range) fallback
+    )
+    {
+        var range = new Range(
+            Math.Min(value.Range.Low, fallback.Range.Low),
+            Math.Max(value.Range.High, fallback.Range.High)
+        );
+
+        return (Combined(value.Number, fallback.Number), range);
     }
 
     private static SqlExpr Unwrapped(SqlExpr expression) =>

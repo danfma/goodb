@@ -26,6 +26,9 @@ internal interface ICheckSqlDialect
     /// <summary>Two operands, already written, as they meet in a comparison (044).</summary>
     (string Left, string Right) Sides(SqlExpr left, string leftSql, SqlExpr right, string rightSql);
 
+    /// <summary>A <c>COALESCE</c>, already written, as a value of its type (078).</summary>
+    string Coalesced(string sql, Schema.GoodbType type);
+
     string Instant(long utcTicks);
 
     string WallClock(long ticks);

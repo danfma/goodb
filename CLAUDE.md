@@ -121,6 +121,9 @@ only, so it identifies nothing (`GoodbType.CanIdentify`); in a collection of a s
 (`PreparedStatement.LocksRows`), a SQLite session throws, and only a project of the SQLite provider alone is a build error
 (`ORM490`–`494`). `skip` is refused with it, as PostgreSQL locks what `OFFSET` passes over.
 
+**Feature 078 – `??=`** (`specs/078-coalesce-assignment/spec.md`): `a.x ??= v` is read by the parser as `a.x = a.x ?? v`
+(`Assignment.IsCoalescing` for the messages); `??` in `@check`/policies is `COALESCE`, refused in a check over `Decimal`/`Float`.
+
 **Line ends (`ORM530`)**: a text of a `.goql`/`.goml` file keeps those of its file; `LineEndWarnings` warns of a CRLF,
 outside the models (any diagnostic there leaves a file unread), and `migration create` reads CRLF as LF, as the hash does.
 

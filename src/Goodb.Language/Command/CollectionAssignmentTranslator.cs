@@ -60,6 +60,14 @@ internal sealed class CollectionAssignmentTranslator(
             );
         }
 
+        if (assignment.IsCoalescing)
+        {
+            return Refuse(
+                assignment.Location,
+                "an item of a Map is set with '=', and takes no '??='"
+            );
+        }
+
         if (assignment.Operator != AssignmentOperator.Replace)
         {
             return Refuse(assignment.Location, "an item of a Map is set with '='");

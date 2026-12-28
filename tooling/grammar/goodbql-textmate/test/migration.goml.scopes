@@ -103,3 +103,8 @@ create entity Enrollment {
 //^ variable.other.property
 //           ^ storage.type
 }
+update Enrollment e where e.tenant_id == e.tenant_id set { e.tenant_id ??= "none" }
+//                                                           ^ variable.other.property
+//                                                                     ^ keyword.operator
+//                                                                       ^ keyword.operator
+//                                                                         ^ string.quoted.double

@@ -1,0 +1,110 @@
+# Feature 078: '??=' in a mutation, and '??' in the conditions of the schema, which both databases compute alike.
+module coalescing;
+
+session reader: String;
+
+@check((level ?? 0) <= 5, name: "fallback_int")
+@check((ratio ?? 0.5) <= 1.0, name: "fallback_double")
+@check((score ?? level ?? 0) <= 100, name: "fallback_chain")
+@check((note ?? "none") != "", name: "fallback_text")
+@check((mail ?? "a@b.c") != "nobody", name: "fallback_column_type")
+@check((due ?? "2024-01-01") >= "2024-01-01", name: "fallback_date")
+@check((seen ?? "2024-01-01T00:00:00Z") >= "2020-01-01T00:00:00Z", name: "fallback_instant")
+@check(open ?? true, name: "fallback_condition")
+// A whole number that stands for a Double is one in both databases, so it is not divided as a whole number.
+@check(ratio is not null || (ratio ?? 3) / 2 > 1.2, name: "fallback_whole_literal")
+@check(level != 3 || (level ?? ratio) / 2 > 1.2, name: "fallback_whole_column")
+entity Fallbacks {
+  id: Int @primary;
+  level: Int?;
+  ratio: Double?;
+  score: Long?;
+  note: String?;
+  mail: String? @postgres::column_type("public.citext");
+  due: Date?;
+  seen: DateTime?;
+  open: Bool?;
+}
+
+@postgres::policy((owner ?? "nobody") == session::reader)
+entity Shelf {
+  id: Int @primary;
+  owner: String?;
+}
+
+entity Lease {
+  id: Int @primary;
+  note: String?;
+  touched_at: DateTime?;
+  level: Int?;
+  title: String;
+  version: Int @concurrency;
+}
+
+// The condition of the index and that of the conflict have to be one, or SQLite finds no index for the target.
+@unique(code, where: (weight ?? 3) / 2 > 1.2, name: "slot_heavy")
+entity Slot {
+  id: Int @primary @generated;
+  code: String;
+  weight: Double?;
+  amount: Int?;
+}
+
+record NewSlot {
+  code: String;
+  weight: Double?;
+  amount: Int?;
+}
+
+mutation save_slots(rows: List<NewSlot>) {
+  insert Slot s from row in rows { s.code = row.code s.weight = row.weight s.amount = row.amount }
+  on conflict (s.code) update { s.amount ??= row.amount }
+}
+
+query slots() { from s in Slot order by s.id ascending select s }
+
+mutation add_fallbacks(id: Int, level: Int?, ratio: Double?, score: Long?, note: String?, mail: String?, due: Date?, seen: DateTime?, open: Bool?) {
+  insert Fallbacks f {
+    f.id = id f.level = level f.ratio = ratio f.score = score f.note = note f.mail = mail f.due = due
+    f.seen = seen f.open = open
+  }
+}
+
+query fallback_ids() { from f in Fallbacks order by f.id ascending select f }
+
+mutation add_shelf(id: Int, owner: String?) { insert Shelf s { s.id = id s.owner = owner } }
+
+query shelves() { from s in Shelf order by s.id ascending select s }
+
+mutation add_lease(id: Int, note: String?, title: String) {
+  insert Lease l { l.id = id l.note = note l.title = title }
+}
+
+mutation touch_lease(id: Int, note: String?) {
+  update Lease l where l.id == id set {
+    l.touched_at ??= std::now(),
+    l.note ??= note ?? "none",
+    l.level ??= l.id + 1,
+    l.title ??= "unused"
+  }
+}
+
+mutation put_lease(id: Int, note: String?) {
+  insert Lease l { l.id = id l.title = "new" l.note = note }
+  on conflict (l.id) update { l.note ??= note ?? "kept" }
+}
+
+query lease_by_id(id: Int) { from l in Lease where l.id == id select l }
+
+query lease_note_or_default(note: String?) {
+  select note ?? "none"
+}
+
+query lease_fallback_summary(note: String?) {
+  let label = note ?? "none"
+  select {
+    label = label,
+    highest = (from l in Lease select l.level).Max() ?? 0,
+    titles = (from l in Lease where (l.note ?? "none") == label order by l.id ascending select l.title)
+  }
+}

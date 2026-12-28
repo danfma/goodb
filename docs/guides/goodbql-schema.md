@@ -754,9 +754,15 @@ accepted.
 A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`. `&` and `|` bind between
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
-number with a fraction, `+` of two texts, a condition that is not one, and calls, `like`, `??` and `? :`. A text that does
+number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. A text that does
 not parse is a syntax error (`ORM001`, `ORM020`). A
 [schema that runs on PostgreSQL alone](#a-schema-that-runs-on-postgresql-alone) computes more.
+
+A check passes where its condition is unknown, which is what a missing value makes of a comparison: a row without a
+`level` passes `@check(level <= 5)`. `??` says what a missing value counts as, with the rule of
+[`??`](queries-and-mutations.md#choices): `@check((level ?? 0) <= 5)`. A `??` over a `Decimal` or a `Float` is `ORM132`,
+as SQLite would compare it in another way than the column; a policy of `@postgres::policy` and a schema of PostgreSQL
+alone take it.
 
 A check computes in the types C# gives, so `b * b` over two `Byte` or `Short` columns is an `Int` and `n + 0.5` over a `Long`
 is a `Double`. Where PostgreSQL would compute in a narrower type, or exactly, the definition states the type

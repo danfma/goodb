@@ -140,10 +140,20 @@ internal static class CheckDefinition
         /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>
         public string? Alias { get; init; }
 
+        private bool IsPolicy => sessions is not null;
+
         private string Expression =>
             IsOfAnIndex ? "the condition of an index" : "a check expression";
 
         public override bool IsForPostgreSqlAlone => database.IsPostgreSqlAlone();
+
+        // Under a function SQLite loses how the column of a Decimal compares, and reads a Float as a Double (078).
+        // A policy and a project of PostgreSQL alone (077) have no SQLite to agree with.
+        public override bool TakesFallbackOf(GoodbType type) =>
+            IsPolicy
+            || IsForPostgreSqlAlone
+            || !type.IsNumeric
+            || ArithmeticTranslator.ComputesAlike(type);
 
         public override Operand? Session(SessionExpression value) =>
             sessions is null ? base.Session(value) : sessions(value);
@@ -210,7 +220,7 @@ internal static class CheckDefinition
 
             var read = new ColumnExpr(null, column, member.Stored);
 
-            return new Operand(read, type, member);
+            return new Operand(read, type, member) { Absence = Absence.If(member.IsNullable) };
         }
 
         // A reference of one column is the key that a path through it is most often written for.

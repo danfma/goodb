@@ -493,7 +493,7 @@ module.exports = grammar({
       choice($.member_expression, $.identifier),
       // The key of one item of a map (037): `p.titles[language] = title`.
       optional(seq('[', field('key', $.expression), ']')),
-      choice('=', '+=', '-='),
+      choice('=', '+=', '-=', '??='),
       // 'null' is a value only where one is assigned (052).
       choice($.expression, $.null_literal),
     ),

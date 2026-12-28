@@ -4308,12 +4308,15 @@ internal sealed partial class UnitParser
                 return false;
             }
 
+            var aliasToken = Current;
             var column = ParseMemberRef(alias);
+
             if (column is null)
             {
                 return false;
             }
 
+            var aliasLocation = LocationOf(aliasToken);
             written?.Add(column);
             var columnLocation = LocationOf(_tokens[_pos - 1]);
 
@@ -4330,25 +4333,35 @@ internal sealed partial class UnitParser
                 return false;
             }
 
-            if (ParseAssignmentOperator() is not var (operation, location))
+            if (ParseAssignmentOperator() is not var (operation, coalesces, location))
             {
                 return false;
             }
 
-            if (operation == AssignmentOperator.Replace && key is null)
+            var takesNull = operation == AssignmentOperator.Replace && !coalesces && key is null;
+
+            if (takesNull)
             {
                 CursorHere?.Expects(new ExpectedNull(_cursor!.CurrentScope, alias, column));
             }
 
-            var value = ParseValue(
-                operation == AssignmentOperator.Replace && key is null && _cursor is not null
-                    ? new ExpectedNull(_cursor.CurrentScope, alias, column)
-                    : null,
-                new AssignedMember(alias, column)
-                {
-                    IsTakenAway = operation == AssignmentOperator.Subtract,
-                }
-            );
+            var assignedTo = new AssignedMember(alias, column)
+            {
+                IsTakenAway = operation == AssignmentOperator.Subtract,
+            };
+
+            var value = coalesces
+                ? ParseFallbackValue(
+                    Member(alias, aliasLocation, column, columnLocation),
+                    location,
+                    assignedTo
+                )
+                : ParseValue(
+                    takesNull && _cursor is not null
+                        ? new ExpectedNull(_cursor.CurrentScope, alias, column)
+                        : null,
+                    assignedTo
+                );
 
             isWhole &= value is not null;
 
@@ -4363,6 +4376,7 @@ internal sealed partial class UnitParser
                 assignments.Add(
                     new Assignment(column, value, operation, location)
                     {
+                        IsCoalescing = coalesces,
                         Key = key,
                         Overwrite = overwrite,
                         ColumnLocation = columnLocation,
@@ -4422,13 +4436,18 @@ internal sealed partial class UnitParser
         var parser = NewExpressionParser(assignedNull, assignedTo);
         var expression = parser.Parse();
         _pos = parser.Position;
+        NoteCutShort(expression, from);
 
+        return expression;
+    }
+
+    // What the text ends right after may still be made part of a longer expression (036).
+    private void NoteCutShort(Expression? expression, int from)
+    {
         if (expression is not null && Current.Kind == TokenKind.EndOfFile)
         {
             _end = CutShortEnd.Of(expression, from);
         }
-
-        return expression;
     }
 
     private ExpressionParser NewExpressionParser(
@@ -4456,7 +4475,32 @@ internal sealed partial class UnitParser
             AssignedTo = assignedTo,
         };
 
-    private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
+    // 'member ??= value' is read as 'member = member ?? value' (078); the rest of the build asks how it was written only
+    // to refuse it. A 'null' alone is kept, for the translator to refuse.
+    private CommandValue? ParseFallbackValue(
+        NameExpression member,
+        LocationInfo location,
+        AssignedMember assignedTo
+    )
+    {
+        if (IsKeyword("null") && ValueEnd.IsAfter(_tokens, _pos))
+        {
+            return ParseValue(assignedNull: null, assignedTo);
+        }
+
+        var parser = NewExpressionParser(assignedTo: assignedTo);
+        var value = parser.ParseCoalescedValue(member, location);
+        _pos = parser.Position;
+        NoteCutShort(value, location.TextSpan.Start);
+
+        return value is null ? null : Computed(value);
+    }
+
+    private (
+        AssignmentOperator Operator,
+        bool Coalesces,
+        LocationInfo Location
+    )? ParseAssignmentOperator()
     {
         var location = LocationOf(Current);
 
@@ -4464,16 +4508,19 @@ internal sealed partial class UnitParser
         {
             case TokenKind.PlusEquals:
                 _pos++;
-                return (AssignmentOperator.Add, location);
+                return (AssignmentOperator.Add, false, location);
             case TokenKind.MinusEquals:
                 _pos++;
-                return (AssignmentOperator.Subtract, location);
+                return (AssignmentOperator.Subtract, false, location);
+            case TokenKind.QuestionQuestionEquals:
+                _pos++;
+                return (AssignmentOperator.Replace, true, location);
             default:
                 return Expect(
                     TokenKind.Equals,
-                    "'=', '+=' or '-=' between the member and its value"
+                    "'=', '+=', '-=' or '??=' between the member and its value"
                 )
-                    ? (AssignmentOperator.Replace, location)
+                    ? (AssignmentOperator.Replace, false, location)
                     : null;
         }
     }
@@ -4694,6 +4741,20 @@ internal sealed partial class UnitParser
     ) => new(descriptor, LocationOf(token), new EquatableArray<string>(args));
 
     private LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
+
+    private static NameExpression Member(
+        string alias,
+        LocationInfo aliasLocation,
+        string column,
+        LocationInfo columnLocation
+    ) =>
+        new(
+            new EquatableArray<NameSegment>([
+                new NameSegment(alias, aliasLocation),
+                new NameSegment(column, columnLocation),
+            ]),
+            columnLocation
+        );
 
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;

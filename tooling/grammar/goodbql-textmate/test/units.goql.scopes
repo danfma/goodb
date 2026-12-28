@@ -218,7 +218,6 @@ mutation reopen(id: Uuid, last_day: Date?) {
   set { m.valid_to = null }
 #                    ^ constant.language.null
 }
-
 mutation reserve(atomic: Uuid) {
 # ^ keyword.control
 #                ^ variable.parameter
@@ -244,4 +243,12 @@ mutation release(id: Uuid) {
 #             ^ variable.other
 #                          ^ variable.other
 #                                       ^ variable.parameter
+}
+
+mutation fill(id: Uuid, note: String) {
+# <- keyword.control
+  update Lease l where l.id == id set { l.note ??= note }
+#                                         ^ variable.other.property
+#                                              ^ keyword.operator
+#                                                  ^ variable.parameter
 }

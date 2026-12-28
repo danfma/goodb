@@ -96,6 +96,29 @@ public sealed class SemanticTokensTests
         await Assert.That(tokens).EndsWith("title=property atomic=parameter");
     }
 
+    // '??=' is read as the long form (078), and gives no token of its own to a name that is not written.
+    [Test]
+    public async Task A_fallback_assignment_has_the_tokens_of_its_names_alone()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+
+        session.Send(
+            "units.goql",
+            "module shop;\n\nmutation name(id: Uuid, to: String) { update Book b where b.id == id set { b.title ??= to } }\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .IsEqualTo(
+                "shop=namespace name=function id=parameter Uuid=type.defaultLibrary to=parameter "
+                    + "String=type.defaultLibrary Book=type b=variable b=variable id=property id=parameter "
+                    + "b=variable title=property to=parameter"
+            );
+    }
+
     [Test]
     [Arguments("utf-8")]
     [Arguments("utf-16")]

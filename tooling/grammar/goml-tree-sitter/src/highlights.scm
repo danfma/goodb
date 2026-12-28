@@ -15,7 +15,7 @@
   (#eq? @property "Length"))
 (member_expression (expression) (identifier) @property)
 (qualified_identifier (identifier) (identifier) @property)
-(assignment (identifier) @property . ["=" "+=" "-="])
+(assignment (identifier) @property . ["=" "+=" "-=" "??="])
 
 ; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use.
 (argument (expression (identifier) @property))
@@ -87,6 +87,7 @@
 "!" @operator
 "=" @operator
 "+=" @operator
+"??=" @operator
 "-=" @operator
 "=>" @operator
 "?." @operator

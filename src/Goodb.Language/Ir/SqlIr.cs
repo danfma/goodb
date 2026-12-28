@@ -693,7 +693,8 @@ internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;
 /// <summary><c>CASE WHEN condition THEN then ELSE otherwise END</c>.</summary>
 internal sealed record CaseExpr(SqlExpr Condition, SqlExpr Then, SqlExpr Otherwise) : SqlExpr;
 
-internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
+/// <summary><c>COALESCE(value, fallback)</c>, and the type of what it is, which a literal on a side does not say.</summary>
+internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback, GoodbType Type) : SqlExpr;
 
 /// <summary>A call of a function of the database (042); the renderer writes the name it has there.</summary>
 internal sealed record DatabaseCallExpr(

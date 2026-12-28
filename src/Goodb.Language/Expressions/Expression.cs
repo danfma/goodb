@@ -386,6 +386,9 @@ internal sealed record ChoiceExpression(
 internal sealed record CoalesceExpression(Expression Left, Expression Right, LocationInfo Location)
     : Expression(Location)
 {
+    /// <summary>Whether it was written as <c>??=</c> rather than <c>??</c> (078).</summary>
+    public bool IsAssignment { get; init; }
+
     protected override string Detail => string.Empty;
 
     public override IEnumerable<Expression> Children => [Left, Right];

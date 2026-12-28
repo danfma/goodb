@@ -332,7 +332,8 @@ lets it run. A new database, or a check that is added again later, gets the old 
 ## Data Statements
 
 A migration writes rows with the `insert`, `update` and `delete` of a
-[mutation](queries-and-mutations.md), with literals and `std::now()`:
+[mutation](queries-and-mutations.md), with literals and `std::now()`; `set` takes `+=`, `-=` and
+[`??=`](queries-and-mutations.md#assigning-only-what-is-missing):
 
 ```goodbql
 insert Plan p { p.id = 1 p.name = "free" }

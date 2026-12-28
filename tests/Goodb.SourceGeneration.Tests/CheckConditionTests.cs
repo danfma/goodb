@@ -12,6 +12,7 @@ public sealed class CheckConditionTests
     private const string Members = """
         id: Int @primary;
           n: Int; m: Int; d: Double; price: Decimal; s: String; t: String; b: Bool; day: Date;
+          o: Int?; od: Double?; t2: String?; ob: Bool?; od2: Date?; op: Decimal?; of: Float?;
         """;
 
     [Test]
@@ -113,6 +114,41 @@ public sealed class CheckConditionTests
     public async Task What_does_not_parse_is_a_syntax_error(string check)
     {
         await Assert.That(Ids(check)).Contains("ORM001");
+    }
+
+    // '??' is COALESCE in both databases (078), and takes what '??' takes anywhere else (025, FR-014).
+    [Test]
+    [Arguments("(o ?? 0) <= 5")]
+    [Arguments("(o ?? o ?? 0) <= 5")]
+    [Arguments("(o ?? n) > m")]
+    [Arguments("(o ?? 0) * 2 - -(o ?? 1) > 0")]
+    [Arguments("(o ?? 0) + 1 > 0")]
+    [Arguments("(od ?? n) > 0.5")]
+    [Arguments("(t2 ?? s) == s")]
+    [Arguments("(s ?? \"\") != \"\"")]
+    [Arguments("ob ?? true")]
+    [Arguments("b && (ob ?? false)")]
+    [Arguments("(od2 ?? \"2024-01-01\") > \"2000-01-01\"")]
+    public async Task A_fallback_both_databases_compute_is_accepted(string check)
+    {
+        await Assert.That(Ids(check)).IsEmpty();
+    }
+
+    // A required member that is no String has nothing to fall back from, and what is computed is no condition. A
+    // Decimal or a Float under COALESCE loses in SQLite the way its column compares.
+    [Test]
+    [Arguments("(n ?? 0) > 0")]
+    [Arguments("o ?? 0")]
+    [Arguments("(o ?? s) == s")]
+    [Arguments("(op ?? price) > 0")]
+    [Arguments("(op ?? 0) < 5")]
+    [Arguments("(of ?? 0) < 5")]
+    [Arguments("(of ?? od) <= 0.1")]
+    [Arguments("(od ?? of) <= 0.1")]
+    [Arguments("(o ?? price) > 0")]
+    public async Task A_fallback_that_is_not_one_of_the_rule_is_refused(string check)
+    {
+        await Assert.That(Ids(check)).Contains("ORM132");
     }
 
     private static IEnumerable<string> Ids(string check) =>

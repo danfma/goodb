@@ -38,6 +38,7 @@ internal static class GoodbqlText
                 x.Right
             ),
             BitExpression x => Between(x.Left, ArithmeticTranslator.Symbol(x.Operator), x.Right),
+            CoalesceExpression x => Between(x.Left, "??", x.Right),
             GroupedExpression x => $"({Of(x.Inner)})",
             NotExpression x => "!" + Of(x.Operand),
             NegationExpression x => Signed("-", Of(x.Operand)),

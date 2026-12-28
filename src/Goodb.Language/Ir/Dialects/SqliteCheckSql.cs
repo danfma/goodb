@@ -58,6 +58,10 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     public override string Session(SessionExpr value) =>
         throw new NotSupportedException("SQLite has no settings of a session.");
 
+    // A whole number that stands for a Double, a literal or a column, stays whole here, and would divide as one.
+    public override string Coalesced(string sql, GoodbType type) =>
+        type == GoodbType.Double ? "CAST( " + sql + " AS REAL )" : sql;
+
     public override string Instant(long utcTicks) =>
         SqliteRenderer.BareLiterals(base.Instant(utcTicks));
 

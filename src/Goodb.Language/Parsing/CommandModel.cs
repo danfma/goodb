@@ -215,6 +215,11 @@ internal sealed record Assignment(
     LocationInfo Location
 )
 {
+    /// <summary>
+    /// Whether it was written with <c>??=</c> (078): an assignment with '=' of the member, or else the value.
+    /// </summary>
+    public bool IsCoalescing { get; init; }
+
     /// <summary>The key of <c>alias.map[key] = value</c> (037); null without one.</summary>
     public CommandValue? Key { get; init; }
 

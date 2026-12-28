@@ -354,7 +354,8 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
     private static string Written(decimal value) => value.ToString(CultureInfo.InvariantCulture);
 
     // SQLite computes a Decimal, which it stores as text, in floating point, and a Float in double precision.
-    private static bool ComputesAlike(GoodbType type) => type.IsInteger || type == GoodbType.Double;
+    internal static bool ComputesAlike(GoodbType type) =>
+        type.IsInteger || type == GoodbType.Double;
 
     // PostgreSQL alone computes every number of a definition as C# does, except a Float with anything else than a
     // Float, which it computes in double precision.

@@ -74,6 +74,8 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
         string rightSql
     ) => PostgreSqlColumnCasts.Sides(left, leftSql, right, rightSql);
 
+    public virtual string Coalesced(string sql, GoodbType type) => sql;
+
     public virtual string Instant(long utcTicks) => InstantLiteral.Sql(utcTicks);
 
     public virtual string WallClock(long ticks) => LocalDateTimeLiteral.Sql(ticks);

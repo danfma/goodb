@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Language — `??=`, and `??` in checks and policies (078)
+
+- `a.x ??= value` in `set`, `on conflict ... update` and the data statements of migrations is `a.x = a.x ?? value`, with
+  the same SQL. No new diagnostic.
+- `??` is written in `@check`, in the `where:` of an index and in policies (`ORM132` for a `Decimal` or a `Float` in the
+  first two, except on PostgreSQL alone). Nothing changes in a schema that builds today.
+- Completion and the tree-sitter and TextMate grammars know `??=`.
+
 ### Tool — indexes that a database lacks or has as another one (063)
 
 - **Break:** `goodb migration status` answers `Diverged`, and exits with 1, for an index of the applied migrations that is

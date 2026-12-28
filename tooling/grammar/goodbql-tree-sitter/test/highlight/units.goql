@@ -223,7 +223,6 @@ mutation reopen(id: Uuid, last_day: Date?) {
 #         ^ property
 #                    ^ constant.builtin
 }
-
 mutation reserve(atomic: Uuid) {
 # ^ keyword
 #                ^ variable.special
@@ -249,4 +248,12 @@ mutation release(id: Uuid) {
 #             ^ variable
 #                          ^ variable
 #                                       ^ variable.special
+}
+
+mutation fill(id: Uuid, note: String) {
+# <- keyword
+  update Lease l where l.id == id set { l.note ??= note }
+#                                         ^ property
+#                                              ^ operator
+#                                                  ^ variable.special
 }

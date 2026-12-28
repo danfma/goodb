@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Parsing;
 /// Parses the expressions of units and of <c>check</c> (016 FR-001 to FR-008, 025 FR-001). From the tightest:
 /// <c>.name(…)</c>, <c>! -</c>, <c>* / %</c>, <c>+ -</c>, comparison, <c>&amp;&amp;</c>, <c>||</c>, <c>??</c>,
 /// <c>?:</c>. Comparisons do not chain. The expression ends at the first token that cannot continue it, which the
-/// caller reads next. A <c>check</c> has no calls, <c>like</c>, <c>??</c> or <c>?:</c>, so <paramref name="inCheck"/>
+/// caller reads next. A <c>check</c> has no calls, <c>like</c> or <c>?:</c>, so <paramref name="inCheck"/>
 /// says so. It alone has <c>&amp; |</c>, which bind between comparison and <c>+ -</c> as in both databases, and
 /// the prefixes <c>~</c> and <c>+</c>.
 /// <para>
@@ -70,16 +70,25 @@ internal sealed class ExpressionParser(
     private Token Next => tokens[System.Math.Min(Position + 1, tokens.Count - 1)];
 
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
-    public Expression? Parse()
+    public Expression? Parse() => Bounded(ParseWhole);
+
+    private Expression? Bounded(System.Func<Expression?> parse)
     {
         var start = Current;
-        var expression = ParseWhole();
+        var expression = parse();
 
         // What is written around a chain adds levels to it that no link counts.
         return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh(start);
     }
 
-    private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice(isWholeValue: true);
+    /// <summary>
+    /// The value that <c>member ??= …</c> assigns: <c>member ?? fallback</c>, where the fallback is all that follows, read
+    /// as in parentheses, which takes no <c>null</c> in a branch.
+    /// </summary>
+    public Expression? ParseCoalescedValue(Expression member, LocationInfo location) =>
+        Bounded(() => Coalesced(member, ParseOtherChoice(), location));
+
+    private Expression? ParseWhole() => inCheck ? ParseCoalesce() : ParseChoice(isWholeValue: true);
 
     private Expression? TooHigh(Token at) =>
         Fail(
@@ -1391,6 +1400,27 @@ internal sealed class ExpressionParser(
             TokenKind.GreaterEqual => ComparisonOperator.GreaterOrEqual,
             _ => null,
         };
+
+    // The 'member ?? fallback' that 'member ??= fallback' stands for (078). A '?:' is the fallback as a whole, as the
+    // long form says in parentheses.
+    private static CoalesceExpression? Coalesced(
+        Expression member,
+        Expression? fallback,
+        LocationInfo location
+    )
+    {
+        if (fallback is null)
+        {
+            return null;
+        }
+
+        var operand =
+            fallback is ChoiceExpression
+                ? new GroupedExpression(fallback, fallback.Location)
+                : fallback;
+
+        return new CoalesceExpression(member, operand, location) { IsAssignment = true };
+    }
 
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;

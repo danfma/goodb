@@ -204,6 +204,30 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(labels).DoesNotContain("null");
     }
 
+    // 'a.x ??= value' takes what the long form takes after its '??' (078), and no 'null'.
+    [Test]
+    [Arguments("|")]
+    [Arguments("b.|")]
+    [Arguments("name ?? |")]
+    public async Task The_value_after_a_fallback_assignment_is_completed_as_a_fallback_is(
+        string typed
+    )
+    {
+        var shorthand = Asked.Labels(
+            Shop
+                + $"mutation m(name: String) {{ update Book b where b.id == 1 set {{ b.title ??= {typed} }} }}"
+        );
+
+        var longForm = Asked.Labels(
+            Shop
+                + $"mutation m(name: String) {{ update Book b where b.id == 1 set {{ b.title = b.title ?? {typed} }} }}"
+        );
+
+        await Assert.That(shorthand).IsNotEmpty();
+        await Assert.That(shorthand).IsEquivalentTo(longForm);
+        await Assert.That(shorthand).DoesNotContain("null");
+    }
+
     [Test]
     [Arguments("query q(sku: |) { from b in Book select b }")]
     [Arguments("query q(sku: optional |) { from b in Book select b }")]

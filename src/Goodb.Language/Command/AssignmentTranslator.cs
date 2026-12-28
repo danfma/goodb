@@ -57,6 +57,11 @@ internal sealed class AssignmentTranslator(
             return Missing(assignment);
         }
 
+        if (ReportsFallbackOfReference(assignment))
+        {
+            return [];
+        }
+
         var composite = root.Model.References.FirstOrDefault(x =>
             x.Kind == ReferenceKind.Ref && x.Name == assignment.Column && TakesAKey(assignment, x)
         );
@@ -88,10 +93,42 @@ internal sealed class AssignmentTranslator(
                 or CommandValueKind.NumberLiteral
                 or CommandValueKind.Computed;
 
+    // 'row.reference ?? value' is no value in the language, and a key of several columns falls back whole or not at all:
+    // one COALESCE for each column would mix two keys (078).
+    private bool ReportsFallbackOfReference(Assignment assignment)
+    {
+        if (
+            !assignment.IsCoalescing
+            || !root.Model.References.Any(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == assignment.Column
+            )
+        )
+        {
+            return false;
+        }
+
+        scope.Invalid(
+            assignment.Location,
+            $"'{assignment.Column}' is a reference, and takes no '??='; replace it with '='"
+        );
+
+        return true;
+    }
+
     // 'null' is assigned with '=' alone, and neither it nor a parameter that may be missing is taken by what a row
     // cannot be without (052). A key of an item is refused where the collection is written.
     private bool ReportsMissingWhereNoneIsTaken(Assignment assignment)
     {
+        if (assignment.IsCoalescing && assignment.Value.Kind == CommandValueKind.Null)
+        {
+            scope.Invalid(
+                assignment.Value.Location,
+                "'??=' takes no 'null': a missing value would stay missing"
+            );
+
+            return true;
+        }
+
         var isNull =
             assignment.Value.Kind == CommandValueKind.Null
             || assignment.Value.Tree?.YieldsNull == true;
@@ -573,7 +610,9 @@ internal sealed class AssignmentTranslator(
 
         scope.Invalid(
             assignment.Location,
-            "an insert has no row to read, so it takes neither its members nor '+=' and '-='"
+            assignment.IsCoalescing
+                ? "an insert has no row to read, so it takes no '??='"
+                : "an insert has no row to read, so it takes neither its members nor '+=' and '-='"
         );
 
         return false;

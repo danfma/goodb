@@ -484,7 +484,9 @@ Concatenation follows SQL: if **either side is missing, the result is missing**.
 ## Choices
 
 `c ? a : b` takes a `Bool` condition and two values of one type, or numbers of which one converts implicitly to the other. A missing
-condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be able to be missing unless it is a `String`.
+condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be able to be missing unless it is a `String`. It is also
+written in a [check and a policy](goodbql-schema.md#check-constraints), and `a.x ??= b` assigns it
+([below](#assigning-only-what-is-missing)).
 
 ## Optional Filters
 
@@ -858,6 +860,26 @@ twice (`ORM028`), a function of the standard library other than `std::now()` (`O
 reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
 declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
 
+## Assigning Only What Is Missing
+
+`??=` writes a value where none is stored, and leaves the one that is:
+
+```goql
+mutation touch_lease(id: Uuid, note: String?) {
+  update Lease l where l.id == id
+  set { l.touched_at ??= std::now(), l.note ??= note ?? "none" }
+}
+```
+
+`a.x ??= b` is `a.x = a.x ?? b`, with the same rules, types and SQL; `b` is all that follows, a `? :` included. It goes
+in `set`, in the `update` of `on conflict` and in the data statements of migrations, and not in an `insert` or an
+`overwrite`. The member on the left may be missing, or is a `String`. A reference, an item of a `Map` and a collection
+take none, and `??= null` is refused.
+
+- The row counts as updated, and its `@concurrency` member counts, even where each value was already there.
+- In an upsert the left side is the stored row, not the one that the `insert` proposes.
+- It is one statement, so two that run at the same time do not overwrite one another.
+
 ## Writing A Missing Value
 
 A parameter written `name: Type?` may have no value, and `null` is that value where one is assigned:
@@ -1190,7 +1212,7 @@ the whole unit of work again. Goodb does not retry by itself. `on conflict ignor
   unique key it works as usual, and `returning` gives the key of the row that exists. On PostgreSQL, a row that conflicts
   still uses a number of the sequence.
 - With `update`, the row cannot be called `excluded` (`ORM093`); the database uses that name.
-- In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
+- In `update`, `=` takes what it takes in `set`, `+=` and `-=` change the stored value and `??=` fills a missing one. A member on the right side is the stored
   one. The block cannot assign a column of the key (`ORM091`) and cannot be empty.
 - `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
 - `on conflict ignore`, without a target, does the same when **any** unique key conflicts: the primary key, a `unique`

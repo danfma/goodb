@@ -51,6 +51,7 @@ internal enum TokenKind
     Arrow,
     Question,
     QuestionQuestion,
+    QuestionQuestionEquals,
     QuestionDot,
     FatArrow,
     Plus,
@@ -264,6 +265,21 @@ internal static class Lexer
                     tokens.Add(
                         new Token(TokenKind.RightBrace, "}", start, 1, startLine, startColumn)
                     );
+                    continue;
+                case '?' when i + 2 < text.Length && text[i + 1] == '?' && text[i + 2] == '=':
+                    Advance(3);
+
+                    tokens.Add(
+                        new Token(
+                            TokenKind.QuestionQuestionEquals,
+                            "??=",
+                            start,
+                            3,
+                            startLine,
+                            startColumn
+                        )
+                    );
+
                     continue;
                 case '?' when i + 1 < text.Length && text[i + 1] == '?':
                     Advance(2);

@@ -35,6 +35,7 @@ internal sealed class CheckSqlWriter
             OwnerRowExpr x => _dialect.OwnerRow(x),
             GroupExpr x => "( " + Text(x.Inner) + " )",
             ComparedWholeExpr x => ComparedWhole(x),
+            CoalesceExpr x => Fallback(x),
             NotExpr x => "NOT " + Text(x.Operand),
             ArithmeticExpr x => Stated(_dialect.StatedType(x), Arithmetic(x.Left))
                 + " "
@@ -91,6 +92,14 @@ internal sealed class CheckSqlWriter
 
     private static string Stated(string? type, string sql) =>
         type is null ? sql : "CAST(" + sql + " AS " + type + ")";
+
+    // The two values meet as those of a comparison do, so that what a '@postgres::column_type' column takes is cast.
+    private string Fallback(CoalesceExpr coalesce)
+    {
+        var (value, fallback) = Sides(coalesce.Value, coalesce.Fallback, Text);
+
+        return _dialect.Coalesced("COALESCE( " + value + " , " + fallback + " )", coalesce.Type);
+    }
 
     private string ComparedWhole(ComparedWholeExpr whole) =>
         _dialect.ComparedWhole(Text(whole.Operand), whole);

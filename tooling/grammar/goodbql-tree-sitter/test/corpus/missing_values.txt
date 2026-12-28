@@ -85,3 +85,77 @@ mutation m(keep: Bool) {
               (null_literal)
               (expression
                 (number_literal)))))))))
+
+==================
+A fallback assignment, and '??' in a check
+==================
+
+module app;
+
+@check((level ?? 0) <= 5)
+entity Lease {
+  note: String?;
+}
+
+mutation fill(id: Uuid) {
+  update Lease l where l.id == id set { l.note ??= "none" }
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (binary_expression
+              (expression
+                (parenthesized_expression
+                  (expression
+                    (binary_expression
+                      (expression
+                        (identifier))
+                      (binary_operator)
+                      (expression
+                        (number_literal))))))
+              (binary_operator)
+              (expression
+                (number_literal)))))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (identifier)))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (string_literal)))))))

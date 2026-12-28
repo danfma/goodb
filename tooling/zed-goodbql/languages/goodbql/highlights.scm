@@ -39,7 +39,7 @@
 (qualified_identifier (identifier) (identifier) @property)
 (shape_field . (expression (identifier) @property) .)
 (shape_field member: (qualified_identifier (identifier) @property))
-(assignment (identifier) @property . ["=" "+=" "-="])
+(assignment (identifier) @property . ["=" "+=" "-=" "??="])
 
 ; Keywords
 [
@@ -139,6 +139,7 @@
 "!" @operator
 "=" @operator
 "+=" @operator
+"??=" @operator
 "=>" @operator
 "?." @operator
 "-=" @operator
