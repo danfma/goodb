@@ -1368,8 +1368,9 @@ affected-row count or the key of another entity than the one the reference point
 so `a.id` is not a value: write `returning x.id` in the binding.
 
 A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
-the method throws `InvalidOperationException`, and what a block or a transaction around it wrote is undone. The last statement
-of the mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
+the method throws `InvalidOperationException`, and the block around it is undone. Without a block, what the commands before
+it wrote stays, or stays in your transaction, which can still be committed. The last statement of the
+mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
 
 ## Groups
 

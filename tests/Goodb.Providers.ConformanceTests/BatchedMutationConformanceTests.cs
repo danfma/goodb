@@ -605,7 +605,6 @@ public sealed class BatchedMutationConformanceTests
             .IsEqualTo($"{SqlLogEvents.StatementExecuted}:1,{SqlLogEvents.StatementFailed}:0");
     }
 
-    // Decided with the one round trip: what the database does not take for a failure is committed with the batch.
     // A block is never half saved, with a transaction of the caller or without one (070).
     [Test]
     [Arguments(false)]

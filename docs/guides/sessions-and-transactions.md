@@ -220,9 +220,10 @@ nothing), a [converter](goodbql-schema.md) of yours that throws and a cancellati
   statements; a `"checkpoint"` takes one more too.
 - What stands outside of the block is not undone by it, and follows the rules above. Inside your transaction, a statement
   there that the database refuses forbids the commit, a `"checkpoint"` block that already ran included. **What C# refuses
-  between two commands outside of a block does not**: an `insert` that a trigger turned into nothing, or a key of another
-  owner in a binding. The call throws, and a commit after it keeps what the commands before wrote. Do not commit after an
-  exception, or write the block.
+  between two commands outside of a block does not**: an `update` or a `delete` with `returning` in a `with` that matches
+  no row, an `insert` that a trigger turned into nothing, or a key of another owner in a binding. The
+  call throws, and a commit after it keeps what the commands before wrote. Do not commit after an exception, or write the
+  block.
 - In a [transaction of your application](#in-a-transaction-that-is-already-open) Goodb cannot forbid the commit, so both
   modes set a savepoint: a failure undoes the block, and your transaction goes on.
 - A savepoint that cannot be rolled back keeps nothing: the commit stays forbidden, and a transaction of your application
@@ -247,7 +248,8 @@ await transaction.CommitAsync();
   The exception is a failure inside an [`atomic(mode: "checkpoint")`](#all-or-nothing-atomic) block, which is undone alone.
 - A few calls throw without a statement having failed, and leave the transaction as it was, able to commit: a negative `skip`
   or `take`; a date and time of the wrong kind passed to a mutation of several commands, which is checked before its first
-  statement; and an `insert` of its own, outside an `atomic` block, that a trigger of the database turns into nothing.
+  statement; and, outside an `atomic` block, a command sent by itself that does not give the row it has to, as an `insert`
+  that a trigger of the database turns into nothing. In a mutation of several commands, those before it have written.
 - A `returning` that finds no row is not a failure: it gives `null` ([Returning](queries-and-mutations.md#returning)).
 - After the transaction ends, the session goes back to one commit per unit, and can begin another transaction.
 - The units of a [group](queries-and-mutations.md#groups) take part like any other: `session.Todos.Create(…)` and
