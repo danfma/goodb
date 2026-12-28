@@ -249,11 +249,14 @@ try
 catch (SharedPartMismatchException mismatch)
 {
     // mismatch.Entity "school.Enrollment", mismatch.Reference "student", mismatch.Member "tenant_id"
+    // mismatch.Position is the 0-based index in an insert from a list, or null otherwise
 }
 ```
 
 No row is written, also by an `update` that reaches several rows of which one differs. The exception names no value, and
-is not how "no row was found" looks: that stays a count of 0 or a null result.
+is not how "no row was found" looks: that stays a count of 0 or a null result. For an item of an `insert` from a list,
+`Position` gives the zero-based index of the item and the message also names the index and the list parameter; without a
+list, or when the database found the mismatch, `Position` is `null`.
 
 - When the statement gives both values, they are compared before anything is sent, so a transaction of yours stays able
   to commit. A date and time is compared to the microsecond, as it is stored. Parameters, members of a

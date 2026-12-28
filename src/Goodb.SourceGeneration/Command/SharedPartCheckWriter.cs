@@ -18,7 +18,7 @@ internal static class SharedPartCheckWriter
     {
         foreach (var check in checks.Where(x => !x.IsOfItems))
         {
-            WriteOne(writer, check);
+            WriteOne(writer, check, listParameter: null);
         }
 
         // The items are looked at once, whatever is compared of each (055).
@@ -28,7 +28,7 @@ internal static class SharedPartCheckWriter
 
             foreach (var check in ofList)
             {
-                WriteOne(writer, check);
+                WriteOne(writer, check, ofList.Key);
             }
 
             writer.Close();
@@ -58,14 +58,18 @@ internal static class SharedPartCheckWriter
         writer.Close();
     }
 
-    private static void WriteOne(SourceWriter writer, SharedPartCheck check)
+    private static void WriteOne(SourceWriter writer, SharedPartCheck check, string? listParameter)
     {
         var name = check.Name;
+
+        var location = listParameter is null
+            ? string.Empty
+            : $", {ItemLoop.Position}, nameof({MethodScope.Identifier(listParameter)})";
 
         writer.Open($"if ({Compared(writer, check)})");
 
         writer.Line(
-            $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
+            $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)}{location});"
         );
 
         writer.Close();

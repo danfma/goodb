@@ -559,6 +559,59 @@ public sealed class SharedPartComparisonTests
             .IsGreaterThan(generated.IndexOf(condition, StringComparison.Ordinal));
     }
 
+    // A list item check passes its zero-based position and list parameter; non-item checks keep the plain constructor.
+    [Test]
+    [Arguments(
+        "mutation m(t: Int, rows: List<R>) { insert U u from row in rows { u.id = row.t, u.tenant_id = t, u.p = row.p } }",
+        "rows"
+    )]
+    [Arguments(
+        "mutation m(p: Pair, rows: List<R>) { insert U u from row in rows { u.id = 1, u.tenant_id = row.t, u.p = p } }",
+        "rows"
+    )]
+    [Arguments(
+        "mutation m(rows: List<R>) { insert U u from row in rows { u.id = 1, u.tenant_id = row.t, u.p = row.p } }",
+        "rows"
+    )]
+    [Arguments(
+        "mutation m(t: Int, params: List<R>) { insert U u from row in params { u.id = row.t, u.tenant_id = t, u.p = row.p } }",
+        "@params"
+    )]
+    [Arguments(
+        "mutation m(t: Int, rows: List<R>) { "
+            + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
+            + "insert U u from row in rows { u.id = row.t, u.tenant_id = row.t, u.p = made } }",
+        "rows"
+    )]
+    public async Task A_list_item_comparison_passes_its_position_and_parameter(
+        string unit,
+        string parameterIdentifier
+    )
+    {
+        var goql = Schema + "record R { t: Int; p: Pair; }\n" + unit;
+        var generated = Generated("record R { t: Int; p: Pair; }\n" + unit);
+
+        await Assert
+            .That(generated)
+            .Contains(
+                Check + $"\"app.U\", \"p\", \"tenant_id\", __at, nameof({parameterIdentifier}));"
+            );
+
+        await Assert.That(GeneratedCodeCompilation.Errors(goql, string.Empty)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_list_insert_whose_shared_part_is_not_of_the_items_keeps_the_plain_exception()
+    {
+        var generated = Generated(
+            "record R { t: Int; }\n"
+                + "mutation m(t: Int, p: Pair, rows: List<R>) { insert U u from row in rows { u.id = row.t, u.tenant_id = t, u.p = p } }"
+        );
+
+        await Assert.That(generated).Contains(Check + "\"app.U\", \"p\", \"tenant_id\");");
+        await Assert.That(generated).DoesNotContain(Check + "\"app.U\", \"p\", \"tenant_id\",");
+    }
+
     private static async Task ComparedInCSharp(string generated, string difference)
     {
         await Assert.That(generated).Contains($"if ({difference})");

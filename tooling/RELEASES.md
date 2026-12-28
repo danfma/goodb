@@ -147,6 +147,8 @@
   `SharedPartMismatchException` before anything is sent, as one of a parameter does, so the transaction can still be
   committed. It therefore throws also where an `update` would reach no row, or an upsert would find no conflict.
 - A null item of a list says its position in the `ArgumentNullException`, which names the parameter.
+- `SharedPartMismatchException` for an item of a list sets `Position` (zero-based) and names the position and list
+  parameter in its message.
 
 ### Language server — values that a member takes (055)
 

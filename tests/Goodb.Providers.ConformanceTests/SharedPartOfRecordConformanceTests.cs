@@ -149,6 +149,118 @@ public sealed class SharedPartOfRecordConformanceTests
     }
 
     [Test]
+    [Arguments("postgres", 0)]
+    [Arguments("postgres", 1)]
+    [Arguments("postgres", 2)]
+    [Arguments("sqlite", 0)]
+    [Arguments("sqlite", 1)]
+    [Arguments("sqlite", 2)]
+    public async Task A_refused_item_of_a_list_says_its_position_and_parameter_and_no_value(
+        string provider,
+        int badIndex
+    )
+    {
+        await using var harness = await WithVenuesAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var wrongVenue = new VenueKey(987654, 456789);
+        var placed = new PlacedShift[3];
+        var withTenants = new TenantShift[3];
+        var gathered = new TenantShift[3];
+
+        for (var i = 0; i < 3; i++)
+        {
+            placed[i] = new PlacedShift(
+                100 + i,
+                i == badIndex ? "secret-shift-name" : $"good-{i}",
+                new TimeOnly(8, 0),
+                i == badIndex ? wrongVenue : Hall
+            );
+
+            withTenants[i] = new TenantShift(
+                1,
+                200 + i,
+                i == badIndex ? "secret-shift-name" : $"good-{i}",
+                new TimeOnly(8, 0),
+                i == badIndex ? wrongVenue : Hall
+            );
+
+            gathered[i] = new TenantShift(
+                i == badIndex ? 987654 : 1,
+                300 + i,
+                i == badIndex ? "secret-shift-name" : $"good-{i}",
+                new TimeOnly(8, 0),
+                null
+            );
+        }
+
+        var expectedMessage =
+            $"The key given to 'venue' of 'roster.Shift' for item at index {badIndex} "
+            + "does not share 'tenant_id' with the row. Nothing was written. (Parameter 'shifts')";
+
+        var checks = new Func<Task>[]
+        {
+            async () => await session.PlaceShifts(1, placed),
+            async () => await session.PlaceTenantShifts(withTenants),
+            async () => await session.GatherShifts(Hall, gathered),
+            async () => await session.OpenAndAttachShifts(1, 30 + badIndex, "annex", gathered),
+        };
+
+        foreach (var write in checks)
+        {
+            var failure = await Assert.That(write).Throws<SharedPartMismatchException>();
+
+            await Assert.That(failure!.Entity).IsEqualTo("roster.Shift");
+            await Assert.That(failure.Reference).IsEqualTo("venue");
+            await Assert.That(failure.Member).IsEqualTo("tenant_id");
+            await Assert.That(failure.Position).IsEqualTo(badIndex);
+            await Assert.That(failure.Message).IsEqualTo(expectedMessage);
+            await Assert.That(failure.Message).DoesNotContain("987654");
+            await Assert.That(failure.Message).DoesNotContain("456789");
+            await Assert.That(failure.Message).DoesNotContain("secret-shift-name");
+        }
+
+        await Assert.That(await session.Shifts().ToListAsync()).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_refused_key_outside_of_a_list_item_has_no_position_and_keeps_the_plain_message(
+        string provider
+    )
+    {
+        await using var harness = await WithVenuesAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.PlaceShift(1, Placed(50, Hall));
+
+        const string ExpectedMessage =
+            "The key given to 'venue' of 'roster.Shift' does not share 'tenant_id' with the row. "
+            + "Nothing was written.";
+
+        var writes = new Func<Task>[]
+        {
+            async () => await session.PlaceShift(1, Placed(1, Other)),
+            async () => await session.PlaceTenantShift(Of(2, 2, Hall)),
+            async () => await session.MoveTenantShift(Of(1, 50, Other)),
+            async () =>
+                await session.AddShifts(
+                    2,
+                    Hall,
+                    [new NewShift(3, "early", new TimeOnly(8, 0), new TimeOnly(9, 0))]
+                ),
+        };
+
+        foreach (var write in writes)
+        {
+            var failure = await Assert.That(write).Throws<SharedPartMismatchException>();
+
+            await Assert.That(failure!.Position).IsNull();
+            await Assert.That(failure!.Message).IsEqualTo(ExpectedMessage);
+        }
+    }
+
+    [Test]
     public async Task Nothing_is_allocated_for_each_item_that_is_compared()
     {
         await using var harness = await WithVenuesAsync("sqlite");
