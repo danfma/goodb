@@ -506,7 +506,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             : Quote(key) + " = " + Quote(key);
 
         // Without an assignment the row is left as it is: the condition is false for the row of the target.
-        var written = conflict.Update is null ? "0" : "1";
+        var written =
+            conflict.Update is null ? "0"
+            : conflict.Update.Condition is { } updateCondition
+                ? "(" + RenderExpr(updateCondition) + ")"
+            : "1";
 
         sb.Append(" ON CONFLICT (")
             .Append(Quote(key))

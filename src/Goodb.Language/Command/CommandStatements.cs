@@ -35,6 +35,9 @@ internal sealed record TranslatedCommand(
 
     /// <summary>The lists that an insert takes its rows from (055); null for one row.</summary>
     public InsertedRows? Rows { get; init; }
+
+    /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null.</summary>
+    public SqlExpr? ConflictCondition { get; init; }
 }
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
@@ -61,7 +64,7 @@ internal static class CommandStatements
             // An insert from a list counts its rows where none is returned (055). With 'keep' over a list (080),
             // statement 1 inserts with DO NOTHING and statement 2 selects one row per item.
             var returned =
-                cmd.Rows is not null && cmd.Conflict is { IsKeep: true } ? []
+                cmd.Rows is not null && cmd.Conflict is { KeepsRefusedRow: true } ? []
                 : shape is not null ? ReturningColumns(shape, root, entities, convention)
                 : cmd.Rows is not null ? []
                 : throw new System.InvalidOperationException(
@@ -208,7 +211,8 @@ internal static class CommandStatements
                 [
                     .. translated.OnConflict,
                     .. SchemaFill.OfUpdate(entity, convention, command.Alias),
-                ]
+                ],
+                translated.ConflictCondition
             )
             : null;
 
@@ -310,7 +314,11 @@ internal static class CommandStatements
         TranslatedCommand translated
     )
     {
-        if (cmd.Kind != CommandKind.Insert || cmd.Conflict is not { IsKeep: true } || shape is null)
+        if (
+            cmd.Kind != CommandKind.Insert
+            || cmd.Conflict is not { KeepsRefusedRow: true }
+            || shape is null
+        )
         {
             return null;
         }
@@ -493,7 +501,11 @@ internal static class CommandStatements
         bool overridesGeneratedKey
     )
     {
-        if (command.OrderByItem is null || shape is null || command.Conflict is { IsKeep: true })
+        if (
+            command.OrderByItem is null
+            || shape is null
+            || command.Conflict is { KeepsRefusedRow: true }
+        )
         {
             return null;
         }

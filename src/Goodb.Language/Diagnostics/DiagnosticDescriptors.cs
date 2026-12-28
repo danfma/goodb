@@ -2848,6 +2848,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM594 — an <c>if</c> that does not read the row, or an <c>else</c> that has no meaning there (083).</summary>
+    public static readonly DiagnosticDescriptor InvalidConditionalConflict = new(
+        id: "ORM594",
+        title: "Invalid condition or fallback in 'else'",
+        messageFormat: "Mutation '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

@@ -131,7 +131,7 @@ internal sealed record CommandModel(
     /// </summary>
     public bool MayReturnNoRow =>
         Kind == CommandKind.Insert
-            ? Rows is null && Conflict is { IsIgnore: true }
+            ? Rows is null && Conflict is { MayDiscard: true }
             : Returning is not null;
 
     /// <summary>The name of the record a <c>returning</c> list is read into.</summary>

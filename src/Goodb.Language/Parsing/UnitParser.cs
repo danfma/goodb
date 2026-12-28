@@ -2202,7 +2202,7 @@ internal sealed partial class UnitParser
             returning = ParseReturning(
                 alias,
                 mayGiveNoRow: kind == CommandKind.Insert
-                    ? rows is null && conflict is { IsIgnore: true }
+                    ? rows is null && conflict is { MayDiscard: true }
                     : _cursor is not null && GivesTheResult()
             );
 
@@ -4568,11 +4568,12 @@ internal sealed partial class UnitParser
 
     private Expression? ParseExpression(
         ExpectedNull? assignedNull = null,
-        AssignedMember? assignedTo = null
+        AssignedMember? assignedTo = null,
+        DiagnosticDescriptor? subqueryRefusal = null
     )
     {
         var from = Current.Start;
-        var parser = NewExpressionParser(assignedNull, assignedTo);
+        var parser = NewExpressionParser(assignedNull, assignedTo, subqueryRefusal);
         var expression = parser.Parse();
         _pos = parser.Position;
         NoteCutShort(expression, from);
@@ -4591,7 +4592,8 @@ internal sealed partial class UnitParser
 
     private ExpressionParser NewExpressionParser(
         ExpectedNull? assignedNull = null,
-        AssignedMember? assignedTo = null
+        AssignedMember? assignedTo = null,
+        DiagnosticDescriptor? subqueryRefusal = null
     ) =>
         new(
             _filePath,
@@ -4612,6 +4614,7 @@ internal sealed partial class UnitParser
         )
         {
             AssignedTo = assignedTo,
+            SubqueryRefusal = subqueryRefusal,
         };
 
     // 'member ??= value' is read as 'member = member ?? value' (078); the rest of the build asks how it was written only

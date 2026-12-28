@@ -879,14 +879,19 @@ internal sealed class ExpressionParser(
         && Position + 2 < tokens.Count
         && tokens[Position + 2] is { Kind: TokenKind.Identifier, Text: "in" };
 
+    /// <summary>When set, a subquery in parentheses reports this descriptor instead of <c>ORM140</c>.</summary>
+    public DiagnosticDescriptor? SubqueryRefusal { get; init; }
+
     private Expression? ParseQueryInParentheses(Token open)
     {
         if (parseSubquery is null)
         {
             return Report(
-                DiagnosticDescriptors.UnsupportedForm,
+                SubqueryRefusal ?? DiagnosticDescriptors.UnsupportedForm,
                 Current,
-                "a query in parentheses is only written in a 'query'"
+                SubqueryRefusal is null
+                    ? "a query in parentheses is only written in a 'query'"
+                    : "'if' in 'else update' cannot contain a subquery"
             );
         }
 

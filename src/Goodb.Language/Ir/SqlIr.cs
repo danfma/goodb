@@ -180,9 +180,14 @@ internal sealed record ConflictResolution(
 internal sealed record PrimaryKeyColumn(string Column, string DslType);
 
 /// <summary>The <c>DO UPDATE</c> of an INSERT.</summary>
-/// <param name="RowAlias">The name the existing row has in the assignments.</param>
+/// <param name="RowAlias">The name the existing row has in the assignments and condition.</param>
 /// <param name="Assignments">What is written to it.</param>
-internal sealed record ConflictUpdate(string RowAlias, IReadOnlyList<SqlAssignment> Assignments);
+/// <param name="Condition">Optional <c>WHERE</c> guard on <c>DO UPDATE</c> (083 FR-010..FR-012).</param>
+internal sealed record ConflictUpdate(
+    string RowAlias,
+    IReadOnlyList<SqlAssignment> Assignments,
+    SqlExpr? Condition = null
+);
 
 /// <summary>A DELETE with a WHERE clause and an optional <c>RETURNING</c> column list (003 FR-017).</summary>
 internal sealed record DeleteStatement(

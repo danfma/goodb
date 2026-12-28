@@ -326,6 +326,7 @@ internal static class MutationPlanner
             {
                 Collections = collections,
                 Rows = scope.InsertedRows,
+                ConflictCondition = conflict.Condition,
             };
 
             ReportUnwritableList(command, translated, diagnostics);
@@ -506,10 +507,11 @@ internal static class MutationPlanner
         return locations;
     }
 
-    // What 'on conflict … update' writes; empty without one.
+    // What 'else update' writes and its optional 'if' condition; empty without one.
     private static (
         IReadOnlyList<SqlAssignment> Assignments,
-        IReadOnlyList<SharedPartClaim> Claims
+        IReadOnlyList<SharedPartClaim> Claims,
+        SqlExpr? Condition
     ) TranslateConflictUpdate(
         CommandModel command,
         CatalogEntity root,
@@ -521,7 +523,7 @@ internal static class MutationPlanner
     {
         if (command.Conflict is not { IsUpdate: true } conflict)
         {
-            return ([], []);
+            return ([], [], null);
         }
 
         // A column alone could be the stored row's or the one the insert proposed.
@@ -542,9 +544,95 @@ internal static class MutationPlanner
         var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
 
         var assignments = conflict.Assignments.SelectMany(translator.Translate).ToList();
+
+        var condition = conflict.UpdateCondition is { } updateCondition
+            ? TranslateConflictCondition(command, conflict, updateCondition, scope)
+            : null;
+
         scope.Proposed = null;
 
-        return (assignments, translator.Claims);
+        return (assignments, translator.Claims, condition);
+    }
+
+    // Translates 'if' in 'else update' (083 FR-011): only row members, parameters, list item members, session values,
+    // and literals; no other entity, subquery, or aggregate (ORM093); must read the stored row (ORM594).
+    private static SqlExpr? TranslateConflictCondition(
+        CommandModel command,
+        ConflictClause conflict,
+        Expression condition,
+        UnitScope scope
+    )
+    {
+        var subquery = condition.DescendantsAndSelf().OfType<SubqueryExpression>().FirstOrDefault();
+
+        if (subquery is not null)
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedUpsert,
+                subquery.Location,
+                $"Mutation '{command.Name}': 'if' in 'else update' cannot contain a subquery"
+            );
+
+            return null;
+        }
+
+        var aggregate = condition
+            .DescendantsAndSelf()
+            .OfType<CallExpression>()
+            .FirstOrDefault(x =>
+                CollectionMethods.Contains(x.Method) && scope.IsCollection(x.Receiver)
+            );
+
+        if (aggregate is not null)
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedUpsert,
+                aggregate.Location,
+                $"Mutation '{command.Name}': 'if' in 'else update' cannot contain an aggregate"
+            );
+
+            return null;
+        }
+
+        if (scope.Navigates(condition))
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedUpsert,
+                condition.Location,
+                $"Mutation '{command.Name}': 'if' in 'else update' cannot read another entity"
+            );
+
+            return null;
+        }
+
+        var errorsBefore = scope.Errors;
+        var joinsBefore = scope.Joins.Count;
+        var translated = new PredicateTranslator(scope).Condition(condition);
+
+        if (scope.Joins.Count > joinsBefore)
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedUpsert,
+                condition.Location,
+                $"Mutation '{command.Name}': 'if' in 'else update' cannot read another entity"
+            );
+
+            return null;
+        }
+
+        if (scope.Errors == errorsBefore && !scope.ReadsAnyRow(condition))
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidConditionalConflict,
+                conflict.UpdateConditionLocation ?? condition.Location,
+                command.Name,
+                "'if' in 'else update' must read a member of the stored row"
+            );
+
+            return null;
+        }
+
+        return translated;
     }
 
     // The columns that the insert assigns a member of the item as it is, which the update of its conflict reads from the

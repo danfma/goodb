@@ -16,6 +16,16 @@ internal enum ConflictAction
     Keep,
 }
 
+/// <summary>What happens when the <c>if</c> condition of <c>else update</c> does not hold (083 FR-012).</summary>
+internal enum ConflictFallback
+{
+    /// <summary>Leave the row untouched and omit it from the result (<c>else discard</c>, default).</summary>
+    Discard,
+
+    /// <summary>Leave the row untouched and return the stored row (<c>else keep</c>).</summary>
+    Keep,
+}
+
 /// <summary>A member named in <c>except</c> after <c>same</c> (083 FR-006).</summary>
 /// <param name="Name">The member name (without alias).</param>
 /// <param name="Location">Where the member is written.</param>
@@ -42,6 +52,21 @@ internal sealed record ConflictClause(
     /// <summary>Whether the existing row is left untouched and returned (<c>else keep</c>, 080).</summary>
     public bool IsKeep => Action == ConflictAction.Keep;
 
+    /// <summary>
+    /// Whether a matching row may be left untouched and omitted from the result: <c>else discard</c>, or
+    /// <c>else update … if …</c> without <c>else keep</c> (083 FR-012, FR-017).
+    /// </summary>
+    public bool MayDiscard =>
+        IsIgnore
+        || (IsUpdate && UpdateCondition is not null && Fallback == ConflictFallback.Discard);
+
+    /// <summary>
+    /// Whether a matching row that is not updated is fetched untouched and returned: <c>else keep</c>, or
+    /// <c>else update … if … else keep</c> (083 FR-012, FR-018).
+    /// </summary>
+    public bool KeepsRefusedRow =>
+        IsKeep || (IsUpdate && UpdateCondition is not null && Fallback == ConflictFallback.Keep);
+
     /// <summary>Whether no <c>matched by</c> is written, so that any unique key counts (<c>else discard</c>, 063).</summary>
     public bool IsForAnyKey { get; init; }
 
@@ -50,6 +75,15 @@ internal sealed record ConflictClause(
 
     /// <summary>The <c>where</c> after <c>matched by</c>, which tells the partial unique index that is meant (063).</summary>
     public Expression? Condition { get; init; }
+
+    /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null when unconditional.</summary>
+    public Expression? UpdateCondition { get; init; }
+
+    /// <summary>Where <c>if</c> stands in <c>else update</c>.</summary>
+    public LocationInfo? UpdateConditionLocation { get; init; }
+
+    /// <summary>What happens when <see cref="UpdateCondition"/> does not hold.</summary>
+    public ConflictFallback Fallback { get; init; } = ConflictFallback.Discard;
 
     /// <summary>Whether <c>else update</c> starts with <c>same</c> (083 FR-005).</summary>
     public bool CopiesAssignments { get; init; }

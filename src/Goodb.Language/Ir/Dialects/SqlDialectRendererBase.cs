@@ -388,6 +388,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
 
         sb.Append(" DO UPDATE SET ").Append(RenderAssignments(update.Assignments));
+
+        if (update.Condition is { } updateCondition)
+        {
+            sb.Append(" WHERE ").Append(RenderExpr(updateCondition));
+        }
     }
 
     protected string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>

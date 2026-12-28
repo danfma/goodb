@@ -246,7 +246,9 @@ internal static class MutationJudge
                 continue;
             }
 
-            if (preceding is { Binding: { } binding, Command.Conflict: { IsIgnore: true } ignore })
+            if (
+                preceding is { Binding: { } binding, Command.Conflict: { MayDiscard: true } ignore }
+            )
             {
                 diagnostics.Add(
                     new DiagnosticInfo(

@@ -27,7 +27,7 @@ public sealed class MatchedByTests
           shelf: Int;
         }
 
-        entity Owner { id: Int @primary; name: String; }
+        entity Owner { id: Int @primary; name: String; items: Set<Item>; }
 
         record ItemRow {
           id: Int;
@@ -389,6 +389,139 @@ public sealed class MatchedByTests
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM590 ");
+    }
+
+    [Test]
+    public async Task Else_update_if_emits_where_on_do_update_and_nullable_result()
+    {
+        var unit =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock returning i }}";
+
+        await Assert.That(Diagnostics(unit)).IsEmpty();
+
+        var generated = Generated(unit);
+        await Assert.That(generated).Contains("ValueTask<Item?> M(");
+        await Assert.That(generated).Contains("DO UPDATE SET");
+        await Assert.That(generated).Contains("WHERE \"i\".\"stock\" < $");
+        await Assert.That(generated).Contains("QuerySingleOrDefaultAsync");
+    }
+
+    [Test]
+    public async Task Else_update_if_else_keep_emits_non_nullable_result_and_keep_batch()
+    {
+        var unit =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock else keep returning i }}";
+
+        await Assert.That(Diagnostics(unit)).IsEmpty();
+
+        var generated = Generated(unit);
+        await Assert.That(generated).Contains("ValueTask<Item> M(");
+        await Assert.That(generated).Contains("StatementBatch");
+        await Assert.That(generated).Contains("WHERE \"i\".\"stock\" < $");
+    }
+
+    [Test]
+    public async Task List_else_update_if_counts_duplicate_keys_on_both_databases()
+    {
+        var unit =
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id {ListBlock} else update same if i.stock <= row.stock else keep returning i order by row }}";
+
+        await Assert.That(Diagnostics(unit)).IsEmpty();
+
+        var generated = Generated(unit);
+        await Assert.That(generated).Contains("count(*) OVER (PARTITION BY");
+        await Assert.That(generated).Contains("WHERE \"i\".\"stock\" <= \"excluded\".\"stock\"");
+        await Assert.That(generated).Contains("StatementBatch");
+    }
+
+    [Test]
+    [Arguments("else update same if stock > 0")]
+    [Arguments("else update same else keep returning i")]
+    [Arguments("else update same else discard")]
+    [Arguments("else discard if i.stock > 0")]
+    [Arguments("else keep if i.stock > 0 returning i")]
+    [Arguments("else update same if i.stock > 0 else update { i.name = name }")]
+    public async Task Invalid_if_or_trailing_else_is_ORM594(string tail)
+    {
+        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM594 ");
+    }
+
+    [Test]
+    public async Task List_if_reading_only_incoming_item_is_ORM594()
+    {
+        var unit =
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id {ListBlock} else update same if row.stock > 0 }}";
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM594 ");
+    }
+
+    [Test]
+    [Arguments("else update same if i.owner.name == name")]
+    [Arguments("else update same if (from o in Owner where o.id == i.owner select o).Any()")]
+    public async Task Navigation_or_subquery_in_if_is_ORM093(string tail)
+    {
+        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM093 ");
+    }
+
+    [Test]
+    public async Task Aggregate_in_if_is_ORM093()
+    {
+        var unit =
+            "mutation m(id: Int, name: String) { insert Owner o matched by o.id { o.id = id o.name = name } else update same if o.items.Count() > 0 }";
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM093 ");
+    }
+
+    [Test]
+    public async Task Conditional_else_update_without_keep_is_refused_in_with_and_for_lone_optional_member()
+    {
+        var bound =
+            $"mutation m({Parameters}) {{ with x = (insert Item i matched by i.id {Block} else update same if i.stock < stock) insert Owner o {{ o.id = owner o.name = name }} }}";
+
+        var loneOptional =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock returning i.note }}";
+
+        var withKeep =
+            $"mutation m({Parameters}) {{ with x = (insert Item i matched by i.id {Block} else update same if i.stock < stock else keep) insert Owner o {{ o.id = owner o.name = name }} }}";
+
+        await Assert
+            .That(Diagnostics(bound).Select(x => x.Split(' ')[0]))
+            .IsEquivalentTo(["ORM092"]);
+        await Assert
+            .That(Diagnostics(loneOptional).Select(x => x.Split(' ')[0]))
+            .IsEquivalentTo(["ORM093"]);
+        await Assert.That(Diagnostics(withKeep)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Conditional_else_update_else_keep_requires_returning_and_reliable_list_target()
+    {
+        var noReturning =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock else keep }}";
+
+        var partialInList =
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.code where i.active == true {ListBlock} else update same if i.stock < row.stock else keep returning i }}";
+
+        await Assert
+            .That(Diagnostics(noReturning).Select(x => x.Split(' ')[0]))
+            .IsEquivalentTo(["ORM581"]);
+        await Assert
+            .That(Diagnostics(partialInList).Select(x => x.Split(' ')[0]))
+            .IsEquivalentTo(["ORM582"]);
     }
 
     private static string[] Diagnostics(string unit) =>

@@ -138,7 +138,8 @@ internal sealed partial class UnitParser
         return overwritten;
     }
 
-    // 'else keep | else discard | else update [same [except member, …]] [{ … }]' after the block of an insert (083).
+    // 'else keep | else discard | else update [same [except member, …]] [if condition] [{ … }] [else keep | else discard]'
+    // after the block of an insert (083).
     private ConflictClause? ParseInsertElse(string mutation, string alias, MatchedByHeader? matched)
     {
         var elseLocation = LocationOf(Current);
@@ -156,8 +157,23 @@ internal sealed partial class UnitParser
         var copiesAssignments = false;
         var hasBlock = false;
         var isWhole = true;
+        var updateCondition = default(Expression);
+        var updateConditionLocation = default(LocationInfo);
+        var fallback = ConflictFallback.Discard;
 
-        if (action == ConflictAction.Update)
+        if (action != ConflictAction.Update)
+        {
+            if (IsKeyword("if") || IsKeyword("else"))
+            {
+                ReportInvalidConditionalConflict(
+                    mutation,
+                    $"'{Current.Text}' has no meaning after 'else {(action == ConflictAction.Keep ? "keep" : "discard")}'"
+                );
+
+                return null;
+            }
+        }
+        else
         {
             if (!ConsumeKeyword("update"))
             {
@@ -165,12 +181,12 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            ExpectAtCursor("same");
+            CursorHere?.Expects(new ExpectedWords(["same", "if"]));
             copiesAssignments = ConsumeKeyword("same");
 
             if (copiesAssignments)
             {
-                ExpectAtCursor("except");
+                CursorHere?.Expects(new ExpectedWords(["except", "if"]));
 
                 if (ConsumeKeyword("except") && !ParseExceptMembers(alias, except))
                 {
@@ -181,6 +197,34 @@ internal sealed partial class UnitParser
             {
                 ReportMatchedByOrElse(mutation, "'except' stands only after 'same'");
                 return null;
+            }
+
+            ExpectAtCursor("if");
+
+            if (IsKeyword("where"))
+            {
+                ReportMatchedByOrElse(
+                    mutation,
+                    "write 'if' for a condition on 'else update', not 'where'"
+                );
+
+                return null;
+            }
+
+            if (IsKeyword("if"))
+            {
+                updateConditionLocation = LocationOf(Current);
+                _pos++; // 'if'
+                var condStart = _pos;
+
+                updateCondition = ParseExpression(
+                    subqueryRefusal: DiagnosticDescriptors.UnsupportedUpsert
+                );
+
+                if (updateCondition is null || RefusePreviousRow(alias, condStart, _pos))
+                {
+                    return null;
+                }
             }
 
             if (Current.Kind == TokenKind.LeftBrace)
@@ -202,9 +246,49 @@ internal sealed partial class UnitParser
             else if (!copiesAssignments && !CanEndElseUpdate())
             {
                 Error(
-                    $"expected '{{' or 'same' after 'else update' but found '{Describe(Current)}'"
+                    $"expected '{{', 'same', or 'if' after 'else update' but found '{Describe(Current)}'"
                 );
+
                 return null;
+            }
+
+            if (updateCondition is not null)
+            {
+                ExpectAtCursor("else");
+            }
+
+            if (IsKeyword("else"))
+            {
+                if (updateCondition is null)
+                {
+                    ReportInvalidConditionalConflict(
+                        mutation,
+                        "a second 'else' has no meaning without 'if'"
+                    );
+
+                    return null;
+                }
+
+                _pos++; // 'else'
+                CursorHere?.Expects(new ExpectedWords(["keep", "discard"]));
+
+                if (ConsumeKeyword("keep"))
+                {
+                    fallback = ConflictFallback.Keep;
+                }
+                else if (ConsumeKeyword("discard"))
+                {
+                    fallback = ConflictFallback.Discard;
+                }
+                else
+                {
+                    ReportInvalidConditionalConflict(
+                        mutation,
+                        "after 'if', 'else' takes 'keep' or 'discard'"
+                    );
+
+                    return null;
+                }
             }
         }
 
@@ -218,12 +302,24 @@ internal sealed partial class UnitParser
             Alias = alias,
             IsForAnyKey = matched is null,
             Condition = matched?.Condition,
+            UpdateCondition = updateCondition,
+            UpdateConditionLocation = updateConditionLocation,
+            Fallback = fallback,
             CopiesAssignments = copiesAssignments,
             Except = new EquatableArray<ExceptedMember>([.. except]),
             HasBlock = hasBlock,
             LeavesAssignmentsOut = !isWhole,
         };
     }
+
+    private void ReportInvalidConditionalConflict(string mutation, string message) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidConditionalConflict,
+                LocationOf(Current),
+                new EquatableArray<string>([mutation, message])
+            )
+        );
 
     private bool ParseExceptMembers(string alias, List<ExceptedMember> except)
     {

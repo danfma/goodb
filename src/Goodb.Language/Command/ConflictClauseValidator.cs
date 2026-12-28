@@ -123,8 +123,10 @@ internal sealed class ConflictClauseValidator(
     {
         if (command.Returning?.LoneOptionalMember(_entity) is { } member)
         {
+            var clause = conflict.IsUpdate ? "'else update … if …'" : "'else discard'";
+
             yield return Unsupported(
-                $"'returning' of the optional member '{member.Name}' after 'else discard' could not tell a missing value from a row that existed; return the row or a projection"
+                $"'returning' of the optional member '{member.Name}' after {clause} could not tell a missing value from a row that existed; return the row or a projection"
             );
         }
     }
@@ -176,7 +178,22 @@ internal sealed class ConflictClauseValidator(
             yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "update");
         }
 
-        if (command.Rows is not null && command.OrderByItem is not null)
+        if (conflict.MayDiscard)
+        {
+            foreach (var problem in Ignored())
+            {
+                yield return problem;
+            }
+        }
+
+        if (conflict.KeepsRefusedRow)
+        {
+            foreach (var problem in Kept())
+            {
+                yield return problem;
+            }
+        }
+        else if (command.Rows is not null && command.OrderByItem is not null)
         {
             foreach (var problem in UnreliableTargetInList())
             {

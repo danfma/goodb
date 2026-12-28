@@ -91,7 +91,7 @@ internal static class FilledDocumentation
             return UnorderedReturning;
         }
 
-        return list.Command.Conflict is { IsIgnore: true }
+        return list.Command.Conflict is { MayDiscard: true }
             ? OrderedReturningIgnoring
             : OrderedReturning;
     }

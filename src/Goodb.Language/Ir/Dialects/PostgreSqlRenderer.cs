@@ -18,6 +18,102 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 {
+    private const string KeyTwice =
+        "Goodb: a key is twice in the list of an insert that updates on conflict";
+
+    protected override (string Source, IReadOnlyList<string> Values) InsertedRows(
+        InsertStatement insert,
+        InsertedRows rows
+    )
+    {
+        var (source, values) = base.InsertedRows(insert, rows);
+
+        // 083 FR-023: when 'else update' has an 'if' condition, PostgreSQL only raises 21000 if a stored row is
+        // updated twice, so a list with a duplicate key where the condition refuses one or both items would silently
+        // succeed. Count items per conflict key explicitly before writing.
+        if (insert.OnConflict is not { Update.Condition: not null } conflict)
+        {
+            return (source, values);
+        }
+
+        var key = conflict.Key.Select(x => ColumnPosition(insert.Columns, x)).ToList();
+
+        if (key.Count == 0 || key.Contains(-1))
+        {
+            return (source, values);
+        }
+
+        var columnsByName = conflict.Columns.ToDictionary(x => x.Column, StringComparer.Ordinal);
+
+        var isInIndex = conflict.Condition is { } condition
+            ? "(" + IndexCondition(condition) + ") IS TRUE"
+            : null;
+
+        if (isInIndex is not null)
+        {
+            source = NamedAsTheTable(insert, conflict, source, values);
+            values = [.. insert.Columns.Select(Quote)];
+        }
+
+        var parts = key.Select(index =>
+                isInIndex is not null
+                    ? values[index]
+                    : CastToStoredType(values[index], columnsByName, insert.Columns[index])
+            )
+            .ToList();
+
+        var counted = isInIndex is null ? parts : [.. parts, isInIndex];
+
+        var conflicts = parts
+            .Select(x => x + " IS NOT NULL")
+            .Concat(isInIndex is null ? [] : [isInIndex]);
+
+        var first = key[0];
+
+        return (
+            source,
+            [
+                .. values.Select(
+                    (x, i) =>
+                        i == first
+                            ? $"CASE WHEN count(*) OVER (PARTITION BY {string.Join(", ", counted)}) > 1"
+                                + $" AND {string.Join(" AND ", conflicts)}"
+                                + $" THEN {RenderMismatch(KeyTwice, x)} ELSE {x} END"
+                            : x
+                ),
+            ]
+        );
+    }
+
+    private string NamedAsTheTable(
+        InsertStatement insert,
+        ConflictResolution conflict,
+        string source,
+        IReadOnlyList<string> values
+    )
+    {
+        var columns = conflict.Columns.Select(x =>
+        {
+            var written = ColumnPosition(insert.Columns, x.Column);
+            var sqlType = ColumnCast.Of(x.Stored)?.Sql ?? TypeName(x.Stored.Value.Name);
+            var expr =
+                written < 0 ? $"CAST(NULL AS {sqlType})" : $"CAST({values[written]} AS {sqlType})";
+
+            return expr + " AS " + Quote(x.Column);
+        });
+
+        return $"(SELECT {string.Join(", ", columns)} FROM {source}) AS {Quote(insert.Table.Name)}";
+    }
+
+    private string CastToStoredType(
+        string value,
+        Dictionary<string, ColumnExpr> columnsByName,
+        string columnName
+    ) =>
+        columnsByName.TryGetValue(columnName, out var col)
+            ? $"CAST({value} AS {ColumnCast.Of(col.Stored)?.Sql ?? TypeName(col.Stored.Value.Name)})"
+            : value;
+
     protected override (string Source, IReadOnlyList<string> Values, string Ordinal) ItemRows(
         IReadOnlyList<int> placeholders
     )
@@ -102,14 +198,16 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         string generatedKey
     )
     {
+        var (source, selectedValues) = InsertedRows(insert, rows);
+
         var sql = new StringBuilder();
         sql.Append("WITH __written AS (");
         AppendInsertHead(sql, insert);
 
         sql.Append(" SELECT ")
-            .Append(string.Join(", ", ValuesOf(insert)))
+            .Append(string.Join(", ", selectedValues))
             .Append(" FROM ")
-            .Append(InsertedItems(rows.Binds))
+            .Append(source)
             .Append(" ORDER BY ")
             .Append(ItemOrder);
 
@@ -179,9 +277,28 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             inputParts.Add($"CAST({values[position]} AS {sqlType}) AS __k{i}");
         }
 
-        var selected = values.Select(
-            (x, i) => keyPositions.TryGetValue(i, out var keyIndex) ? $"__items.__k{keyIndex}" : x
-        );
+        var selectedList = values
+            .Select(
+                (x, i) =>
+                    keyPositions.TryGetValue(i, out var keyIndex) ? $"__items.__k{keyIndex}" : x
+            )
+            .ToList();
+
+        if (insert.OnConflict is { Update.Condition: not null } && joinKey.Count > 0)
+        {
+            var firstKeyPos = ColumnPosition(insert.Columns, joinKey[0].Column);
+            var keyRefs = Enumerable
+                .Range(0, joinKey.Count)
+                .Select(i => $"__items.__k{i}")
+                .ToList();
+            var notNulls = keyRefs.Select(k => $"{k} IS NOT NULL");
+            var firstVal = selectedList[firstKeyPos];
+
+            selectedList[firstKeyPos] =
+                $"CASE WHEN count(*) OVER (PARTITION BY {string.Join(", ", keyRefs)}) > 1"
+                + $" AND {string.Join(" AND ", notNulls)}"
+                + $" THEN {RenderMismatch(KeyTwice, firstVal)} ELSE {firstVal} END";
+        }
 
         var sql = new StringBuilder();
 
@@ -194,7 +311,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         AppendInsertHead(sql, insert);
 
         sql.Append(" SELECT ")
-            .Append(string.Join(", ", selected))
+            .Append(string.Join(", ", selectedList))
             .Append(" FROM __input AS __items ORDER BY ")
             .Append(ItemOrder);
 
