@@ -273,6 +273,31 @@ public sealed class OrderedInsertConformanceTests
 
         await Assert.That(dupId.Select(x => x.Id).SequenceEqual([77, 12])).IsTrue();
         await Assert.That(dupId[0].Name).IsEqualTo("winner");
+
+        // An earlier item ignored on a secondary unique key must not lend its position to a later item with the same PK.
+        var reusedPkByCode = await session.IgnoreShiftsByCodeOrdered(
+            1,
+            Hall,
+            [
+                new NewShift(200, "taken", "ignored-first"),
+                new NewShift(201, "mid-1", "middle"),
+                new NewShift(200, "fresh-1", "inserted-last"),
+            ]
+        );
+
+        await Assert.That(reusedPkByCode.Select(x => x.Id).SequenceEqual([201, 200])).IsTrue();
+
+        var reusedPkAny = await session.IgnoreShiftsAnyOrdered(
+            1,
+            Hall,
+            [
+                new NewShift(300, "taken", "ignored-first"),
+                new NewShift(301, "mid-2", "middle"),
+                new NewShift(300, "fresh-2", "inserted-last"),
+            ]
+        );
+
+        await Assert.That(reusedPkAny.Select(x => x.Id).SequenceEqual([301, 300])).IsTrue();
     }
 
     [Test]

@@ -166,3 +166,9 @@ query all_tags() {
   order by t.id
   select t
 }
+
+query all_secret_tags() {
+  from t in SecretTag
+  order by t.id
+  select t
+}

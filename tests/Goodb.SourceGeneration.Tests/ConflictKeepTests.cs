@@ -13,6 +13,8 @@ public sealed class ConflictKeepTests
         session tenant: Int;
         session clearance: Int;
 
+        function next_uuid(): Uuid = postgres::"pg_catalog.gen_random_uuid";
+
         entity Tag {
           id: Uuid @primary;
           name: String @unique;
@@ -55,10 +57,23 @@ public sealed class ConflictKeepTests
           label: String;
         }
 
+        entity VolatileTag {
+          id: Uuid @primary @default(next_uuid());
+          label: String;
+        }
+
+        entity LiteralTag {
+          id: Int @primary;
+          code: String @unique @default("default-code");
+          label: String;
+        }
+
         record NewTag { id: Uuid; name: String; note: String?; code: String?; }
         record NewLiveTag { id: Uuid; code: String; active: Bool; }
         record NewStep { label: String; }
         record NewCaseTag { id: Int; code: String; label: String; }
+        record NewVolatileTag { label: String; }
+        record NewLiteralTag { id: Int; label: String; }
         """;
 
     [Test]
@@ -240,6 +255,43 @@ public sealed class ConflictKeepTests
         await Assert
             .That(Filled.Diagnostics(Schema, PartialIndexTarget).Select(CodeOf))
             .Contains("ORM582");
+    }
+
+    [Test]
+    public async Task Keep_refuses_omitted_function_default_target_but_allows_literal_and_session_defaults()
+    {
+        const string VolatilePlain = """
+            mutation keep_volatile(label: String) {
+              insert VolatileTag v { v.label = label }
+              on conflict (v.id) keep
+              returning v
+            }
+            """;
+
+        const string VolatileList = """
+            mutation keep_volatiles(items: List<NewVolatileTag>) {
+              insert VolatileTag v from row in items { v.label = row.label }
+              on conflict (v.id) keep
+              returning v
+            }
+            """;
+
+        const string LiteralList = """
+            mutation keep_literals(items: List<NewLiteralTag>) {
+              insert LiteralTag t from row in items { t.id = row.id t.label = row.label }
+              on conflict (t.code) keep
+              returning t
+            }
+            """;
+
+        await Assert
+            .That(Filled.Diagnostics(Schema, VolatilePlain).Select(CodeOf))
+            .Contains("ORM093");
+        await Assert
+            .That(Filled.Diagnostics(Schema, VolatileList).Select(CodeOf))
+            .Contains("ORM093");
+        await Assert.That(Filled.Diagnostics(Schema, LiteralList)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, LiteralList)).IsEmpty();
     }
 
     [Test]

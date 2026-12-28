@@ -382,6 +382,18 @@ public sealed class ConflictKeepConformanceTests
                 .That(async () => await tx.CommitAsync())
                 .Throws<InvalidOperationException>();
         }
+
+        // Outside an explicit transaction, a hidden row aborts the batch's implicit transaction so nothing stays written.
+        await Assert
+            .That(async () =>
+                await lowClearance.KeepSecretTagsOrdered([
+                    new NewSecretTag(5, "visible-no-tx", 1),
+                    new NewSecretTag(6, "secret-name", 1),
+                ])
+            )
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(await lowClearance.AllSecretTags().ToListAsync()).IsEmpty();
     }
 
     [Test]

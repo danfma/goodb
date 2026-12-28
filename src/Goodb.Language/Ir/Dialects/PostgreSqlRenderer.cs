@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
@@ -31,6 +32,44 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             // Ordinality counts from one.
             ItemOrder + " - 1"
         );
+    }
+
+    protected override string RenderSelectKeptRows(SelectKeptRowsStatement kept)
+    {
+        var checkCol = "__t." + Quote(kept.Key[0].Column);
+
+        var returned = kept.Returning.Select(
+            (x, i) =>
+            {
+                var expr = RenderRead("__t." + Quote(x.Column), x) ?? ("__t." + Quote(x.Column));
+
+                return i == 0
+                    ? $"CASE WHEN {checkCol} IS NULL THEN {RenderMismatch(KeptRowMissingMarker.Value, expr)} ELSE {expr} END"
+                    : expr;
+            }
+        );
+
+        var predicates = kept.Key.Select(
+            (col, i) => $"__t.{Quote(col.Column)} = {RenderKeptKeyValue(kept.KeyValues[i], col)}"
+        );
+
+        var sql = new StringBuilder();
+
+        sql.Append("SELECT ")
+            .Append(string.Join(", ", returned))
+            .Append(" FROM ")
+            .Append(InsertedItems(kept.Rows.Binds))
+            .Append(" LEFT JOIN ")
+            .Append(QualifyTable(kept.Table))
+            .Append(" AS __t ON ")
+            .Append(string.Join(" AND ", predicates));
+
+        if (kept.OrderByItem)
+        {
+            sql.Append(" ORDER BY ").Append(ItemOrder);
+        }
+
+        return sql.ToString();
     }
 
     protected override string RenderKeptKeyValue(SqlValue value, ColumnExpr column)
@@ -177,7 +216,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
         var joinPredicate = string.Join(
             " AND ",
-            keyAliases.Select(k => $"__written.{k} = __items.{k}")
+            keyAliases.Select(k => $"__written.{k} IS NOT DISTINCT FROM __items.{k}")
         );
 
         sql.Append(" RETURNING ")

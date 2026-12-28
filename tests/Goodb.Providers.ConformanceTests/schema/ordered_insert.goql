@@ -171,6 +171,19 @@ mutation ignore_shifts_by_id_ordered(tenant_id: Int, venue: Venue, shifts: List<
   order by row
 }
 
+mutation ignore_shifts_any_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  on conflict ignore
+  returning s
+  order by row
+}
+
 mutation add_steps_ordered(steps: List<NewStep>) {
   insert Step s from row in steps { s.label = row.label }
   returning s

@@ -454,7 +454,6 @@ internal static class CommandStatements
             {
                 ParamValue p => p with { Index = MapBind(p.Index) },
                 ComputedValue c => c with { Expr = rewriter.Rewrite(c.Expr) },
-                NextPositionValue n => n with { OfOwner = rewriter.Rewrite(n.OfOwner) },
                 var other => other,
             };
 
@@ -533,7 +532,62 @@ internal static class CommandStatements
             .Columns.Select(x => new ColumnExpr(Alias: null, x.Column, x.Stored))
             .ToList();
 
+        if (command.Conflict is { IsIgnore: true } ignore)
+        {
+            var seen = new HashSet<string>(keyCols.Select(x => x.Column), StringComparer.Ordinal);
+
+            var extraColumns = IgnoreDisambiguationColumns(
+                ignore,
+                root,
+                entities,
+                convention,
+                translated
+            );
+
+            foreach (var colName in extraColumns)
+            {
+                if (
+                    writtenColumns.Contains(colName)
+                    && tableColumns.TryGetValue(colName, out var column)
+                    && seen.Add(colName)
+                )
+                {
+                    keyCols.Add(column);
+                }
+            }
+        }
+
         return new OrderedInsert(GeneratedKey: null, new EquatableArray<ColumnExpr>([.. keyCols]));
+    }
+
+    // An earlier item ignored on another unique key must not lend its ordinality to a later item that shares the PK.
+    private static IEnumerable<string> IgnoreDisambiguationColumns(
+        ConflictClause ignore,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        TranslatedCommand translated
+    )
+    {
+        if (!ignore.IsForAnyKey)
+        {
+            return translated.ConflictKey;
+        }
+
+        var columnsByMember = EntityColumns.ColumnsByMember(
+            root.Model,
+            x => entities.ColumnsOf(root, x, convention),
+            convention
+        );
+
+        return UniqueKeys
+            .Of(root.Model)
+            .SelectMany(x => x)
+            .Concat(
+                root.Model.Indexes.Where(x => x.IsUnique)
+                    .SelectMany(x => x.Members.Select(y => y.Name))
+            )
+            .SelectMany(member => columnsByMember.TryGetValue(member, out var cols) ? cols : []);
     }
 
     private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>

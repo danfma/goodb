@@ -146,8 +146,9 @@ internal sealed class ConflictClauseValidator(
 
         if (!command.LeavesAssignmentsOut)
         {
-            var generated = InsertOmissions
-                .Of(command, _entity, entities.PositionsOf(root))
+            var omissions = InsertOmissions.Of(command, _entity, entities.PositionsOf(root));
+
+            var generated = omissions
                 .ByDatabase.Select(x => x.Name)
                 .FirstOrDefault(conflict.Key.Contains);
 
@@ -155,6 +156,18 @@ internal sealed class ConflictClauseValidator(
             {
                 yield return Unsupported(
                     $"'on conflict … keep' cannot target '@generated' member '{generated}' unless it is assigned with 'overwrite'"
+                );
+            }
+
+            var computedDefault = omissions
+                .BySchema.Where(x => x.Default?.Call is not null)
+                .Select(x => x.Name)
+                .FirstOrDefault(conflict.Key.Contains);
+
+            if (computedDefault is not null)
+            {
+                yield return Unsupported(
+                    $"'on conflict … keep' cannot target member '{computedDefault}' whose default calls a function unless it is assigned"
                 );
             }
         }

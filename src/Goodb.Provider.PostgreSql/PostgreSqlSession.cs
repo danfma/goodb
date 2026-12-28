@@ -284,6 +284,10 @@ internal sealed class PostgreSqlSession(
         {
             throw mismatch;
         }
+        catch (PostgresException x) when (KeptRowMissing.Of(x) is { } missing)
+        {
+            throw missing;
+        }
         finally
         {
             await LeaveAsync(owns).ConfigureAwait(false);
