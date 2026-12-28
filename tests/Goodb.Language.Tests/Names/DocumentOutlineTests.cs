@@ -115,6 +115,74 @@ public sealed class DocumentOutlineTests
         await Assert.That(symbols.Select(x => x.Name)).Contains("a");
     }
 
+    [Test]
+    public async Task Outline_covers_atomic_blocks_key_parts_and_PostgreSQL_alone_declarations()
+    {
+        const string combined = """
+            module billing;
+
+            @primary(tenant_id, id)
+            entity Enrollment {
+              tenant_id: Int;
+              id: Int;
+            }
+
+            @primary(tenant_id, enrollment.id)
+            @unique(tenant_id, enrollment.id, day)
+            @check((price ?? 0) * 2 <= 100 && prefix + "-" + code != "")
+            @unique(day, where: (price ?? 0) >= 0, name: "active_day")
+            entity Sheet {
+              tenant_id: Int;
+              enrollment: Enrollment(tenant_id: tenant_id);
+              day: Int;
+              prefix: String;
+              code: String;
+              price: Decimal?;
+            }
+
+            mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, price: Decimal?) {
+              with saved = atomic(mode: "checkpoint") {
+                with first = (insert Sheet s { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.prefix = "a" s.code = "b" s.price = price }
+                  on conflict (s.tenant_id, s.enrollment.id, s.day) update { s.price ??= price } returning s.day)
+                update Sheet s where s.day == first set { s.price ??= price }
+              }
+              update Sheet s where s.day == saved set { s.price ??= price }
+            }
+            """;
+
+        var symbols = DocumentOutline.Of(
+            "/sample/billing.goql",
+            combined,
+            NamingConvention.SnakeCase
+        );
+
+        await Assert
+            .That(Told(symbols, ""))
+            .IsEqualTo(
+                """
+                Module billing
+                Entity Enrollment
+                  Member tenant_id
+                  Member id
+                Entity Sheet
+                  Member tenant_id
+                  Member enrollment
+                  Member day
+                  Member prefix
+                  Member code
+                  Member price
+                Mutation record_sheet
+                """.Replace("\r\n", "\n")
+            );
+
+        var mutation = symbols.Single(x => x.Name == "record_sheet");
+        var normalized = combined.Replace("\r\n", "\n");
+        var span = normalized.Substring(mutation.Range.Start, mutation.Range.Length);
+
+        await Assert.That(span).StartsWith("mutation record_sheet(");
+        await Assert.That(span).EndsWith("}");
+    }
+
     private static string Written(TextSpan span) =>
         Text.Replace("\r\n", "\n").Substring(span.Start, span.Length);
 

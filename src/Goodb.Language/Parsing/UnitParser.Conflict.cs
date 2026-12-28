@@ -144,6 +144,9 @@ internal sealed partial class UnitParser
     private string? ParseConflictMember(string alias)
     {
         var member = ParseMemberRef(alias);
+        var reference = member;
+        var part = default(Token?);
+        var parts = 0;
 
         while (member is not null && Current.Kind == TokenKind.Dot)
         {
@@ -156,8 +159,15 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            part = Current;
+            parts++;
             member = PartName.Of(member, Current.Text);
             _pos++;
+        }
+
+        if (parts == 1 && reference is not null && part is { } token)
+        {
+            _said?.ReferencePartAfter(alias, reference, token, _names);
         }
 
         return member;

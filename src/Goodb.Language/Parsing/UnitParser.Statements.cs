@@ -112,7 +112,7 @@ internal sealed partial class UnitParser
         );
 
         CheckBindingName(Current);
-        _said?.Introduce(Current, NameKind.Binding);
+        _said?.Declare(Current, NameKind.Binding);
         var bindingStart = _pos;
         _pos++;
 
@@ -143,6 +143,7 @@ internal sealed partial class UnitParser
         }
 
         Cover(_tokens[bindingStart], bindingStart);
+        _said?.Introduce(_tokens[bindingStart], NameKind.Binding);
         _bindingNames.Add(bindingName);
 
         return true;
@@ -234,6 +235,7 @@ internal sealed partial class UnitParser
 
         var block = new AtomicBlock(body.Blocks++, mode);
         var seenAround = _bindingNames.ToList();
+        var saidAround = _said?.Snapshot();
 
         _isInBlock = true;
         var read = ParseBlockStatements(body, block);
@@ -252,6 +254,11 @@ internal sealed partial class UnitParser
         // A name bound inside of the block is not seen after it.
         _bindingNames.Clear();
         _bindingNames.UnionWith(seenAround);
+
+        if (saidAround is not null)
+        {
+            _said?.Restore(saidAround);
+        }
 
         return Expect(TokenKind.RightBrace, "'}' to close the block");
     }

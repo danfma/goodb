@@ -184,6 +184,40 @@ public sealed class AdoptedIndexConformanceTests
             .Contains("'declare' looks for no index");
     }
 
+    // 063 + 078: adopting a partial index whose condition uses '??' works on both databases.
+    [Test]
+    public async Task An_index_whose_condition_uses_coalesce_is_adopted_on_both_databases()
+    {
+        const string created =
+            "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int?; }";
+
+        const string adopted =
+            "module shop; alter entity Sale { adopt @unique(code, where: (level ?? fallback ?? 0) > 0, name: \"live_level\"); }";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await ApplyAsync(database, created);
+        await sqlite.AppliesAsync(created);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX live_level ON shop.sale (code) WHERE (COALESCE(level, fallback, 0) > 0)"
+        );
+
+        await sqlite.ExecuteAsync(
+            "CREATE UNIQUE INDEX live_level ON \"shop.sale\" (code) WHERE COALESCE(level, fallback, 0) > 0"
+        );
+
+        var pgReport = await ApplyAsync(database, created, adopted);
+        var sqReport = await sqlite.ApplyAsync(created, adopted);
+        var pgStatus = await IndexDrift.StatusAsync(database, created, adopted);
+        var sqStatus = await IndexDrift.StatusAsync(sqlite, created, adopted);
+
+        await Assert.That(pgReport.Refusal?.Message).IsNull();
+        await Assert.That(sqReport.Refusal?.Message).IsNull();
+        await Assert.That(pgStatus.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(sqStatus.Standing).IsEqualTo(Standing.UpToDate);
+    }
+
     private static async Task<ApplyReport> ApplyAsync(
         AppliedDatabase database,
         params string[] texts

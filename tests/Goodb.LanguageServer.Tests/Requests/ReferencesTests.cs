@@ -164,6 +164,138 @@ public sealed class ReferencesTests
         await Assert.That(Told(symbols["result"]!.AsArray())).IsEqualTo("shop 2, book_page 6");
     }
 
+    [Test]
+    public async Task Atomic_bindings_key_parts_and_PostgreSQL_alone_statements_appear_in_references_highlights_and_symbols()
+    {
+        const string schema = """
+            module billing;
+
+            @primary(tenant_id, id)
+            entity Enrollment {
+              tenant_id: Int;
+              id: Int;
+            }
+
+            @primary(tenant_id, enrollment.id)
+            @unique(tenant_id, enrollment.id, day)
+            @check((price ?? 0) * 2 <= 100, name: "doubled")
+            @check(prefix + "-" + code != "", name: "composed")
+            @unique(day, where: (price ?? 0) >= 0, name: "active_day")
+            entity Sheet {
+              tenant_id: Int;
+              enrollment: Enrollment(tenant_id: tenant_id);
+              day: Int;
+              prefix: String;
+              code: String;
+              price: Decimal?;
+            }
+            """;
+
+        const string units = """
+            module billing;
+
+            mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, price: Decimal?) {
+              with saved = atomic(mode: "checkpoint") {
+                with first = (
+                  insert Sheet s { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.prefix = "a" s.code = "b" s.price = price }
+                  on conflict (s.tenant_id, s.enrollment.id, s.day) update { s.price ??= price }
+                  returning s.day
+                )
+                update Sheet s where s.day == first set { s.price ??= price }
+                returning s.day
+              }
+              update Sheet s where s.day == saved set { s.price ??= price }
+            }
+            """;
+
+        var project = new SampleProject();
+
+        project.Save(
+            "Shop.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <GoodbDatabase>PostgreSql</GoodbDatabase>
+              </PropertyGroup>
+            </Project>
+            """
+        );
+
+        await using var session = await EditorSession.Open(project);
+        session.Project.Save("schema.goql", schema);
+        session.Send("units.goql", units);
+
+        // 'atomic' keyword has no references.
+        await Assert
+            .That(await Asked(session, "atomic(mode:", includeDeclaration: true))
+            .IsEqualTo(string.Empty);
+
+        // 'saved' binding highlights Write at declaration and Read after the atomic block.
+        var savedHighlight = await session.At(Highlight, "units.goql", "saved = atomic");
+
+        await Assert
+            .That(
+                string.Join(
+                    ", ",
+                    savedHighlight["result"]!
+                        .AsArray()
+                        .Select(x => $"{EditorSession.RangeOf(x!)} {x!["kind"]}")
+                )
+            )
+            .IsEqualTo("3:7-3:12 3, 12:32-12:37 2");
+
+        // 'reference.part' (enrollment.id) finds Enrollment.id across @primary, @unique and on conflict.
+        var partRefs = await Asked(session, "enrollment.id, s.day", includeDeclaration: true);
+
+        await Assert
+            .That(partRefs)
+            .IsEqualTo(
+                "schema.goql 8:20-8:30, schema.goql 9:19-9:29, schema.goql 15:2-15:12, "
+                    + "units.goql 5:49-5:59, units.goql 6:34-6:44"
+            );
+
+        var idPosition = units.IndexOf(".id, s.day", StringComparison.Ordinal) + 1;
+
+        var idAnswer = await session.Client.Request(
+            References,
+            new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = session.Project.UriOf("units.goql") },
+                ["position"] = session.PositionOf(units, idPosition),
+                ["context"] = new JsonObject { ["includeDeclaration"] = true },
+            }
+        );
+
+        var idRefs = string.Join(
+            ", ",
+            idAnswer["result"]!
+                .AsArray()
+                .Select(x =>
+                    $"{Path.GetFileName(new Uri(x!["uri"]!.GetValue<string>()).LocalPath)} "
+                    + EditorSession.RangeOf(x)
+                )
+        );
+
+        await Assert
+            .That(idRefs)
+            .IsEqualTo(
+                "schema.goql 2:20-2:22, schema.goql 5:2-5:4, schema.goql 8:31-8:33, "
+                    + "schema.goql 9:30-9:32, units.goql 6:45-6:47"
+            );
+
+        var symbols = await session.Client.Request(
+            Symbols,
+            new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = session.Project.UriOf("units.goql") },
+            }
+        );
+
+        await Assert
+            .That(Told(symbols["result"]!.AsArray()))
+            .IsEqualTo("billing 2, record_sheet 6");
+    }
+
     private static string Told(JsonArray symbols) =>
         string.Join(
             ", ",

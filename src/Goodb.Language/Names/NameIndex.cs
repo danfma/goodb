@@ -51,6 +51,14 @@ internal sealed class NameIndex(
         LocationInfo Location,
         string Written,
         string Module,
+        string Entity,
+        string Reference
+    )> _referenceParts = [];
+
+    private readonly List<(
+        LocationInfo Location,
+        string Written,
+        string Module,
         LocationInfo? ModuleLocation
     )> _functions = [];
 
@@ -231,6 +239,15 @@ internal sealed class NameIndex(
     public void MemberOf(LocationInfo location, string written, string module, string entity) =>
         _members.Add((location, written, module, entity));
 
+    /// <summary>A part of a reference's target key, as <c>reference.part</c> (040).</summary>
+    public void ReferencePart(
+        LocationInfo location,
+        string written,
+        string module,
+        string entity,
+        string reference
+    ) => _referenceParts.Add((location, written, module, entity, reference));
+
     /// <summary>A call of a function of the database, which may be of a file that is not read yet.</summary>
     /// <param name="location">Where the function is named.</param>
     /// <param name="written">Its name.</param>
@@ -278,6 +295,22 @@ internal sealed class NameIndex(
             }
         }
 
+        foreach (var (location, written, module, entity, reference) in _referenceParts)
+        {
+            if (
+                entityOf(module, entity) is { } owner
+                && owner.References.FirstOrDefault(x =>
+                    x.Name == reference && x.Kind == ReferenceKind.Ref
+                )
+                    is { } link
+                && entityOf(link.TargetModule ?? owner.Module ?? module, link.TargetEntity)
+                    is { } target
+            )
+            {
+                Member(location, written, target);
+            }
+        }
+
         foreach (var (location, written, module, moduleLocation) in _functions)
         {
             if (functionOf(module, written) is { } place)
@@ -299,6 +332,7 @@ internal sealed class NameIndex(
         _types.Clear();
         _qualifiers.Clear();
         _members.Clear();
+        _referenceParts.Clear();
         _functions.Clear();
     }
 

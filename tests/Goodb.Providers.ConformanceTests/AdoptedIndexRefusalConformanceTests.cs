@@ -128,6 +128,30 @@ public sealed class AdoptedIndexRefusalConformanceTests
         );
     }
 
+    // 063 + 078: columns on either side of '??' in an adopted index's condition count toward its refusal.
+    [Test]
+    [Arguments("rename level to tier;", "level")]
+    [Arguments("drop level; add level: Int?;", "level")]
+    [Arguments("rename fallback to backup;", "fallback")]
+    [Arguments("drop fallback; add fallback: Int?;", "fallback")]
+    public async Task Columns_of_a_coalesce_condition_count_in_refusing_an_adopted_index(
+        string change,
+        string column
+    )
+    {
+        const string created =
+            "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int?; }";
+
+        await RefusedAsync(
+            "CREATE UNIQUE INDEX i ON shop.sale (code) WHERE (COALESCE(level, fallback, 0) > 0)",
+            "CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE COALESCE(level, fallback, 0) > 0",
+            $"renames, drops or makes again the column \"{column}\"",
+            created,
+            "module shop; alter entity Sale { adopt @unique(code, where: (level ?? fallback ?? 0) > 0, name: \"i\"); } "
+                + $"alter entity Sale {{ {change} }}"
+        );
+    }
+
     [Test]
     public async Task A_column_that_neither_the_key_nor_the_condition_names_may_be_renamed()
     {

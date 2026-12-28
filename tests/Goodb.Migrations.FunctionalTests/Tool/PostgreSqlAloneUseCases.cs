@@ -176,6 +176,69 @@ public sealed class PostgreSqlAloneUseCases
         await Assert.That(strict.Error).DoesNotContain("ORM066").Because(strict.Transcript);
     }
 
+    // 063 + 077 + 078: ORM574 for an index of a PostgreSQL-alone project, including with status --strict.
+    [Test]
+    public async Task Status_and_strict_report_ORM574_for_a_missing_or_altered_index_in_a_PostgreSQL_alone_project()
+    {
+        const string billing = """
+            module billing;
+
+            @index(code, where: (price ?? 0) > 0 && prefix + "-" + code != "", name: "ix_live")
+            entity Invoice {
+              id: Int @primary;
+              prefix: String;
+              code: String;
+              price: Decimal?;
+            }
+            """;
+
+        const string sales = """
+            module sales;
+
+            @index(code, name: "ix_live")
+            entity Quote {
+              id: Int @primary;
+              code: String;
+            }
+            """;
+
+        using var solution = new UserSolution();
+        solution.AddProject("App", billing, database: "PostgreSql");
+        solution.Write("App/schema/sales.goql", sales);
+        await using var postgres = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, postgres);
+
+        await run.RunAsync("create", "--name", "init");
+        await run.ApplyAsync();
+
+        var healthy = await run.GoodbAsync(
+            "status",
+            "--check",
+            "--strict",
+            "-c",
+            postgres.ConnectionString
+        );
+
+        await Assert.That(healthy.ExitCode).IsEqualTo(0).Because(healthy.Transcript);
+        await Assert.That(healthy.Output).Contains("State: UpToDate").Because(healthy.Transcript);
+
+        // Drop the PostgreSQL-only partial index; both status and status --strict report Diverged with ORM574.
+        await postgres.ExecuteAsync("DROP INDEX billing.ix_live");
+
+        var diverged = await run.GoodbAsync("status", "-c", postgres.ConnectionString);
+
+        await Assert.That(diverged.ExitCode).IsEqualTo(1).Because(diverged.Transcript);
+        await Assert.That(diverged.Output).Contains("State: Diverged").Because(diverged.Transcript);
+        await Assert.That(diverged.Error).Contains("ORM574").Because(diverged.Transcript);
+        await Assert.That(diverged.Error).Contains("COALESCE").Because(diverged.Transcript);
+
+        var strict = await run.GoodbAsync("status", "--strict", "-c", postgres.ConnectionString);
+
+        await Assert.That(strict.ExitCode).IsEqualTo(1).Because(strict.Transcript);
+        await Assert.That(strict.Output).Contains("State: Diverged").Because(strict.Transcript);
+        await Assert.That(strict.Error).Contains("ORM574").Because(strict.Transcript);
+    }
+
     // No argument here holds a space but the connection string, which is written with a '_'.
     private static string[] Arguments(string command) =>
         [.. command.Split(' ').Select(x => x.Replace("Data_Source", "Data Source"))];

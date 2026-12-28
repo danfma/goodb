@@ -15,6 +15,9 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
     /// <summary>Where the value stands.</summary>
     public LocationInfo? Location { get; init; }
 
+    /// <summary>Where the part after <c>.</c> stands in <c>reference.part</c> (040), if there is one.</summary>
+    public LocationInfo? PartLocation { get; init; }
+
     /// <summary>The texts of <c>("a", "b")</c>, which only the <c>to:</c> of a policy takes (065).</summary>
     public EquatableArray<AnnotationArgument>? Listed { get; init; }
 

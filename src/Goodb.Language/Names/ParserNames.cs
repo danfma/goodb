@@ -92,16 +92,25 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     /// <summary>A member written after the alias of a row, as <c>u.name</c>.</summary>
     public void MemberAfter(string alias, Token member, NamesInScope scope)
     {
-        var entity =
-            scope.Find(alias) is { } row ? row.Entity
-            : _entities.TryGetValue(alias, out var written) ? written
-            : null;
-
-        if (entity is not null)
+        if (EntityOf(alias, scope) is { } entity)
         {
             MemberOf(entity, TokenLocation.Of(filePath, member), member.Text);
         }
     }
+
+    /// <summary>A part of a reference written after the alias of a row, as <c>s.enrollment.id</c> (040).</summary>
+    public void ReferencePartAfter(string alias, string reference, Token part, NamesInScope scope)
+    {
+        if (EntityOf(alias, scope) is { } entity)
+        {
+            ReferencePartOf(entity, reference, TokenLocation.Of(filePath, part), part.Text);
+        }
+    }
+
+    private string? EntityOf(string alias, NamesInScope scope) =>
+        scope.Find(alias) is { } row ? row.Entity
+        : _entities.TryGetValue(alias, out var written) ? written
+        : null;
 
     /// <summary>
     /// A use of what <see cref="Introduce(Token, NameKind)"/> declared, or before it of a name of the query; nothing
@@ -170,6 +179,42 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     public void MemberOf(string entity, LocationInfo location, string written) =>
         index.MemberOf(location, written, module, entity);
 
+    /// <summary>A part of a reference's target key on <paramref name="entity"/> (040).</summary>
+    public void ReferencePartOf(
+        string entity,
+        string reference,
+        LocationInfo location,
+        string written
+    ) => index.ReferencePart(location, written, module, entity, reference);
+
+    /// <summary>Captures the names in scope before entering a nested block (070).</summary>
+    public ScopeSnapshot Snapshot() =>
+        new(
+            new Dictionary<string, (NameKind Kind, LocationInfo At)>(
+                _declared,
+                System.StringComparer.Ordinal
+            ),
+            new Dictionary<string, string>(_entities, System.StringComparer.Ordinal)
+        );
+
+    /// <summary>Restores the names in scope after leaving a nested block (070).</summary>
+    public void Restore(ScopeSnapshot snapshot)
+    {
+        _declared.Clear();
+
+        foreach (var entry in snapshot.Declared)
+        {
+            _declared[entry.Key] = entry.Value;
+        }
+
+        _entities.Clear();
+
+        foreach (var entry in snapshot.Entities)
+        {
+            _entities[entry.Key] = entry.Value;
+        }
+    }
+
     /// <summary>A call of a function of the database, of the module that is written before it or of this one.</summary>
     public void Function(Token? writtenModule, Token name) =>
         index.Function(
@@ -185,4 +230,9 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
         _declared.Clear();
         _entities.Clear();
     }
+
+    internal sealed record ScopeSnapshot(
+        Dictionary<string, (NameKind Kind, LocationInfo At)> Declared,
+        Dictionary<string, string> Entities
+    );
 }

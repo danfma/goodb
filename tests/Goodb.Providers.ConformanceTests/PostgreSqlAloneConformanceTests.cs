@@ -121,6 +121,100 @@ public sealed class PostgreSqlAloneConformanceTests
         await Assert.That(await count.ExecuteScalarAsync()).IsEqualTo(2L);
     }
 
+    // 077 + 078: a PostgreSQL-alone schema accepts '??' over Decimal and Float in @check, @index where:, and policy.
+    [Test]
+    public async Task PostgreSQL_alone_accepts_coalesce_over_decimal_and_float_in_checks_indexes_and_policies()
+    {
+        const string migration = """
+            create module alone_fallback;
+            create session floor_price: Decimal;
+            create @check((amount ?? 0.0) >= 0.0, name: "amount_nonneg")
+              @check((amount ?? 1.0) * 2 <= 100.0, name: "amount_doubled")
+              @check((rate ?? 0.5) > 0.0, name: "rate_pos")
+              @unique(code, where: (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5, name: "active_quote")
+              @postgres::policy((amount ?? 0.0) >= session::floor_price)
+            entity Quote {
+              id: Int @primary;
+              code: String;
+              amount: Decimal?;
+              rate: Float?;
+            }
+            """;
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            LanguageMigrations.Directory(migration)
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        // Accepted: NULL amount falls back to 0.0/1.0, NULL rate falls back to 0.5.
+        await database.ExecuteAsync(
+            "INSERT INTO \"alone_fallback\".\"quote\" (id, code, amount, rate) VALUES (1, 'a', NULL, NULL)"
+        );
+
+        // Duplicate code is allowed when amount is NULL (not > 0.0).
+        await database.ExecuteAsync(
+            "INSERT INTO \"alone_fallback\".\"quote\" (id, code, amount, rate) VALUES (2, 'a', NULL, 0.5)"
+        );
+
+        // Duplicate code is refused by partial unique index when (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5.
+        await database.ExecuteAsync(
+            "INSERT INTO \"alone_fallback\".\"quote\" (id, code, amount, rate) VALUES (3, 'b', 10.5, NULL)"
+        );
+
+        var uniqueViolation = await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO \"alone_fallback\".\"quote\" (id, code, amount, rate) VALUES (4, 'b', 12.5, 0.75)"
+                )
+            )
+            .Throws<PostgresException>();
+
+        await Assert.That(uniqueViolation!.SqlState).IsEqualTo(PostgresErrorCodes.UniqueViolation);
+
+        // Check over Decimal ?? refuses negative amount.
+        var decimalViolation = await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO \"alone_fallback\".\"quote\" (id, code, amount, rate) VALUES (5, 'c', -1.0, 0.5)"
+                )
+            )
+            .Throws<PostgresException>();
+
+        await Assert.That(decimalViolation!.ConstraintName).IsEqualTo("amount_nonneg");
+
+        // Check over Float ?? refuses non-positive rate.
+        var floatViolation = await Assert
+            .That(async () =>
+                await database.ExecuteAsync(
+                    "INSERT INTO \"alone_fallback\".\"quote\" (id, code, amount, rate) VALUES (6, 'd', 1.0, 0.0)"
+                )
+            )
+            .Throws<PostgresException>();
+
+        await Assert.That(floatViolation!.ConstraintName).IsEqualTo("rate_pos");
+
+        // Policy over Decimal ?? filters rows by session::floor_price.
+        var role = $"reader_{Guid.NewGuid():N}";
+
+        await database.ExecuteAsync(
+            $"CREATE ROLE {role} NOSUPERUSER NOBYPASSRLS; "
+                + $"GRANT USAGE ON SCHEMA alone_fallback TO {role}; "
+                + $"GRANT SELECT ON alone_fallback.quote TO {role}"
+        );
+
+        var seen = await database.RowsAsync(
+            $"SET ROLE {role}; SET alone_fallback.floor_price = '5.0'; "
+                + "SELECT id FROM alone_fallback.quote ORDER BY id"
+        );
+
+        await database.ExecuteAsync($"DROP OWNED BY {role}; DROP ROLE {role}");
+
+        await Assert.That(seen).IsEquivalentTo(["3"]);
+    }
+
     // The rows that a policy shows are those that the server computes. The files alone say that they are of PostgreSQL.
     [Test]
     public async Task PostgreSQL_computes_each_policy_that_is_accepted()

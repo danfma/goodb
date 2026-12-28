@@ -31,10 +31,19 @@ internal static class MemberNamesInAnnotations
                 ? annotation.Arguments.Where(x => x.Name is null && x.Location is not null)
                 : [];
 
-            // Of 'reference.part' (040) the reference, which is where the argument stands.
+            // Of 'reference.part' (040) both the reference and the named part of its target.
             foreach (var argument in targets)
             {
-                said.MemberOf(entity, argument.Location!, PartName.MemberOf(argument.Value));
+                var member = PartName.MemberOf(argument.Value);
+                said.MemberOf(entity, argument.Location!, member);
+
+                if (
+                    argument.PartLocation is { } partLocation
+                    && PartName.PartOf(argument.Value) is { } part
+                )
+                {
+                    said.ReferencePartOf(entity, member, partLocation, part);
+                }
             }
 
             var included = isOfEntity

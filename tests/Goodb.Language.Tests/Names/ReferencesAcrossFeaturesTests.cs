@@ -273,6 +273,280 @@ public sealed class ReferencesAcrossFeaturesTests
             );
     }
 
+    [Test]
+    public async Task An_atomic_block_has_no_references_and_its_bindings_stay_in_their_scope()
+    {
+        const string atomicUnits = """
+            module app;
+
+            mutation add_lines(code: String) {
+              with outer = (insert Line l { l.code = code })
+              with total = atomic(mode: "checkpoint") {
+                with inner = (insert Line l { l.code = code l.amount = outer } returning l.id)
+                update Line l where l.id == inner set { l.amount = outer } returning l.amount
+              }
+              update Line l where l.id == outer set { l.amount = total }
+            }
+            """;
+
+        var files = Files(atomicUnits);
+        var (project, names) = Check(atomicUnits);
+
+        await Assert
+            .That(string.Join("\n", project.Diagnostics.Select(x => x.ToString())))
+            .IsEqualTo(string.Empty);
+
+        var paths = files.Select(x => x.Path).ToList();
+        var units = files.Single(x => x.Path.EndsWith("/units.goql", StringComparison.Ordinal));
+
+        string FindAt(string marker)
+        {
+            var name = names.At(units.Path, units.Text.IndexOf(marker, StringComparison.Ordinal))!;
+
+            return string.Join(
+                "\n",
+                NameReferences
+                    .Find(names, paths, name, withDeclarations: true)
+                    .Select(x => Line(files, x))
+            );
+        }
+
+        // 'atomic' is a keyword that no file declares.
+        await Assert.That(FindAt("atomic(mode:")).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(FindAt("outer = ("))
+            .IsEqualTo(
+                """
+                units.goql: with [outer] = (insert Line l { l.code = code })
+                units.goql: with inner = (insert Line l { l.code = code l.amount = [outer] } returning l.id)
+                units.goql: update Line l where l.id == inner set { l.amount = [outer] } returning l.amount
+                units.goql: update Line l where l.id == [outer] set { l.amount = total }
+                """
+            );
+
+        await Assert
+            .That(FindAt("inner = ("))
+            .IsEqualTo(
+                """
+                units.goql: with [inner] = (insert Line l { l.code = code l.amount = outer } returning l.id)
+                units.goql: update Line l where l.id == [inner] set { l.amount = outer } returning l.amount
+                """
+            );
+
+        await Assert
+            .That(FindAt("total = atomic"))
+            .IsEqualTo(
+                """
+                units.goql: with [total] = atomic(mode: "checkpoint") {
+                units.goql: update Line l where l.id == outer set { l.amount = [total] }
+                """
+            );
+
+        // An out-of-scope mention of an inner binding after its atomic block does not point back into the block.
+        const string leaked = """
+            module app;
+
+            mutation leaked(code: String) {
+              atomic {
+                with inner = (insert Line l { l.code = code })
+                update Line l where l.id == inner set { l.amount = 1 }
+              }
+              update Line l where l.id == inner set { l.amount = 2 }
+            }
+            """;
+
+        var leakedFiles = Files(leaked);
+        var (_, leakedNames) = Check(leaked);
+        var leakedUnits = leakedFiles.Single(x =>
+            x.Path.EndsWith("/units.goql", StringComparison.Ordinal)
+        );
+        var innerDecl = leakedNames.At(
+            leakedUnits.Path,
+            leakedUnits.Text.IndexOf("inner = (", StringComparison.Ordinal)
+        )!;
+
+        var leakedUses = string.Join(
+            "\n",
+            NameReferences
+                .Find(
+                    leakedNames,
+                    leakedFiles.Select(x => x.Path),
+                    innerDecl,
+                    withDeclarations: true
+                )
+                .Select(x => Line(leakedFiles, x))
+        );
+
+        await Assert
+            .That(leakedUses)
+            .IsEqualTo(
+                """
+                units.goql: with [inner] = (insert Line l { l.code = code })
+                units.goql: update Line l where l.id == [inner] set { l.amount = 1 }
+                """
+            );
+    }
+
+    [Test]
+    public async Task A_part_of_a_reference_in_a_key_and_in_on_conflict_names_the_member_of_the_target()
+    {
+        const string schema = """
+            module school;
+
+            @primary(tenant_id, id)
+            entity Enrollment {
+              tenant_id: Int;
+              id: Int;
+            }
+
+            @primary(tenant_id, enrollment.id)
+            @unique(tenant_id, enrollment.id, day)
+            entity Sheet {
+              tenant_id: Int;
+              enrollment: Enrollment(tenant_id: tenant_id);
+              day: Int;
+              note: String?;
+            }
+
+            mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, note: String?) {
+              insert Sheet s { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
+              on conflict (s.tenant_id, s.enrollment.id, s.day) update { s.note ??= note }
+            }
+            """;
+
+        var files = new List<ProjectFile> { new("/sample/school.goql", schema) };
+        var names = new NameIndex();
+        var project = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        await Assert
+            .That(string.Join("\n", project.Diagnostics.Select(x => x.ToString())))
+            .IsEqualTo(string.Empty);
+
+        var idDecl = names.At(
+            "/sample/school.goql",
+            schema.IndexOf("\n  id: Int;", StringComparison.Ordinal) + 3
+        )!;
+
+        var idRefs = string.Join(
+            "\n",
+            NameReferences
+                .Find(names, ["/sample/school.goql"], idDecl, withDeclarations: true)
+                .Select(x => Line(files, x))
+        );
+
+        await Assert
+            .That(idRefs)
+            .IsEqualTo(
+                """
+                school.goql: @primary(tenant_id, [id])
+                school.goql: [id]: Int;
+                school.goql: @primary(tenant_id, enrollment.[id])
+                school.goql: @unique(tenant_id, enrollment.[id], day)
+                school.goql: on conflict (s.tenant_id, s.enrollment.[id], s.day) update { s.note ??= note }
+                """
+            );
+
+        var refDecl = names.At(
+            "/sample/school.goql",
+            schema.IndexOf("enrollment: Enrollment", StringComparison.Ordinal)
+        )!;
+
+        var refRefs = string.Join(
+            "\n",
+            NameReferences
+                .Find(names, ["/sample/school.goql"], refDecl, withDeclarations: true)
+                .Select(x => Line(files, x))
+        );
+
+        await Assert
+            .That(refRefs)
+            .IsEqualTo(
+                """
+                school.goql: @primary(tenant_id, [enrollment].id)
+                school.goql: @unique(tenant_id, [enrollment].id, day)
+                school.goql: [enrollment]: Enrollment(tenant_id: tenant_id);
+                school.goql: insert Sheet s { s.tenant_id = tenant_id s.[enrollment] = enrollment s.day = day s.note = note }
+                school.goql: on conflict (s.tenant_id, s.[enrollment].id, s.day) update { s.note ??= note }
+                """
+            );
+    }
+
+    [Test]
+    public async Task Statements_of_a_PostgreSQL_alone_project_have_their_references()
+    {
+        const string pgSchema = """
+            module billing;
+
+            @check((price ?? 0) * 2 <= 100, name: "doubled")
+            @check(prefix + "-" + code != "", name: "composed")
+            @unique(id, where: active && (price ?? 0) >= 0, name: "active_item")
+            @table("items")
+            entity Item {
+              id: Int @primary;
+              prefix: String;
+              code: String;
+              price: Decimal?;
+              active: Bool;
+            }
+
+            mutation upsert_item(id: Int, prefix: String, code: String, price: Decimal?) {
+              insert Item i { i.id = id i.prefix = prefix i.code = code i.price = price i.active = true }
+              on conflict (i.id) where i.active && (i.price ?? 0) >= 0 update { i.price ??= price }
+            }
+            """;
+
+        const string otherModule = """
+            module sales;
+
+            @table("items")
+            entity Item {
+              id: Int @primary;
+            }
+            """;
+
+        var files = new List<ProjectFile>
+        {
+            new("/sample/billing.goql", pgSchema),
+            new("/sample/sales.goql", otherModule),
+        };
+        var settings = RepositoryProjects.Settings with
+        {
+            Database = Goodb.SourceGeneration.Emit.TargetDatabase.PostgreSql,
+        };
+        var names = new NameIndex();
+        var project = ProjectCheck.Run(files, settings, names);
+
+        await Assert
+            .That(string.Join("\n", project.Diagnostics.Select(x => x.ToString())))
+            .IsEqualTo(string.Empty);
+
+        var priceDecl = names.At(
+            "/sample/billing.goql",
+            pgSchema.IndexOf("price: Decimal?;", StringComparison.Ordinal)
+        )!;
+
+        var priceRefs = string.Join(
+            "\n",
+            NameReferences
+                .Find(names, files.Select(x => x.Path), priceDecl, withDeclarations: true)
+                .Select(x => Line(files, x))
+        );
+
+        await Assert
+            .That(priceRefs)
+            .IsEqualTo(
+                """
+                billing.goql: @check(([price] ?? 0) * 2 <= 100, name: "doubled")
+                billing.goql: @unique(id, where: active && ([price] ?? 0) >= 0, name: "active_item")
+                billing.goql: [price]: Decimal?;
+                billing.goql: insert Item i { i.id = id i.prefix = prefix i.code = code i.[price] = price i.active = true }
+                billing.goql: on conflict (i.id) where i.active && (i.[price] ?? 0) >= 0 update { i.price ??= price }
+                billing.goql: on conflict (i.id) where i.active && (i.price ?? 0) >= 0 update { i.[price] ??= price }
+                """
+            );
+    }
+
     // What is typed last is read last, so that what stands before it keeps its lists.
     [Test]
     public async Task A_file_cut_short_at_any_place_still_answers()

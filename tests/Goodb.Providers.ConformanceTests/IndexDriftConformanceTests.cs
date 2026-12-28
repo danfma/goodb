@@ -217,6 +217,47 @@ public sealed class IndexDriftConformanceTests
         await Assert.That(marked.Notes.Single()).DoesNotContain("by_deleted");
     }
 
+    // 063 + 078: an existing index whose condition uses '??' compares cleanly when present and reports ORM574 when not.
+    [Test]
+    public async Task An_index_with_coalesce_in_where_is_up_to_date_and_reports_drift_when_missing_or_changed()
+    {
+        const string created = """
+            create module shop;
+            create @unique(code, where: (level ?? 0) > 0, name: "live_level")
+            entity Sale { id: Int @primary; code: String; level: Int?; }
+            """;
+
+        await using var postgres = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await ApplyAsync(postgres, created);
+        await sqlite.AppliesAsync(created);
+
+        await Assert
+            .That((await IndexDrift.StatusAsync(postgres, created)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+        await Assert
+            .That((await IndexDrift.StatusAsync(sqlite, created)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+
+        // Replace with a non-partial index of the same name: both databases report ORM574 with COALESCE in the SQL.
+        await postgres.ExecuteAsync(
+            "DROP INDEX shop.live_level; CREATE UNIQUE INDEX live_level ON shop.sale (code)"
+        );
+        await sqlite.ExecuteAsync(
+            "DROP INDEX live_level; CREATE UNIQUE INDEX live_level ON \"shop.sale\" (code)"
+        );
+
+        var pgStatus = await IndexDrift.StatusAsync(postgres, created);
+        var sqStatus = await IndexDrift.StatusAsync(sqlite, created);
+
+        await Assert.That(pgStatus.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(sqStatus.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(pgStatus.Divergences.Single().Code).IsEqualTo("ORM574");
+        await Assert.That(sqStatus.Divergences.Single().Code).IsEqualTo("ORM574");
+        await Assert.That(pgStatus.Divergences.Single().Message).Contains("COALESCE");
+        await Assert.That(sqStatus.Divergences.Single().Message).Contains("COALESCE");
+    }
+
     private static async Task<ApplyReport> ApplyAsync(
         AppliedDatabase database,
         params string[] texts

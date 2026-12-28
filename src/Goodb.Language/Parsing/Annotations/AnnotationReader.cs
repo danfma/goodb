@@ -596,6 +596,8 @@ internal static class AnnotationReader
             return read;
         }
 
+        var parts = 0;
+
         while (tokens.Accept(TokenKind.Dot))
         {
             if (tokens.Current.Kind != TokenKind.Identifier)
@@ -605,7 +607,14 @@ internal static class AnnotationReader
                 return null;
             }
 
-            read = read with { Value = PartName.Of(read.Value, tokens.Advance().Text) };
+            var part = tokens.Advance();
+            parts++;
+
+            read = read with
+            {
+                Value = PartName.Of(read.Value, part.Text),
+                PartLocation = parts == 1 ? tokens.LocationOf(part) : null,
+            };
         }
 
         return read;

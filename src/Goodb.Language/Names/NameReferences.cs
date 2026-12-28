@@ -20,7 +20,7 @@ internal static class NameReferences
         bool withDeclarations
     )
     {
-        if (name.Declaration is null)
+        if (name.Declaration is null || name.Kind == NameKind.AtomicBlock)
         {
             return [];
         }
