@@ -59,6 +59,7 @@
   "on"
   "conflict"
   "ignore"
+  "keep"
   ; what the condition of a check is written with
   "in"
   "is"

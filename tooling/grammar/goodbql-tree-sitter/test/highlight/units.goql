@@ -257,3 +257,20 @@ mutation fill(id: Uuid, note: String) {
 #                                              ^ operator
 #                                                  ^ variable.special
 }
+
+mutation keep_and_order(tags: List<NewTag>) {
+  insert Tag t from row in tags { t.id = row.id t.name = row.name }
+  on conflict (t.name) keep
+# ^ keyword
+#    ^ keyword
+#              ^ variable
+#                ^ property
+#                      ^ keyword
+  returning t
+# ^ keyword
+#           ^ variable
+  order by row
+# ^ keyword
+#       ^ keyword
+#          ^ variable
+}

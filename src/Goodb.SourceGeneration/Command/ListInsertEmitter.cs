@@ -462,9 +462,11 @@ internal static class ListInsertEmitter
             w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
             w.Open($"if (!{MethodScope.Row}.Matched)");
             w.Line($"{UnitWriter.SessionName}.ForbidCommit();");
+
             w.Line(
                 $"throw new global::System.InvalidOperationException(\"{UnmatchedRowMessage}\");"
             );
+
             w.Close();
             w.Line($"{collected}.Add({MethodScope.Row}.Row);");
             w.Close();

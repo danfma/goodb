@@ -336,6 +336,7 @@ module.exports = grammar({
       $.delete_statement,
       alias($.binding_of_commands, $.with_clause),
       $.returning_clause,
+      $.order_by_clause,
       $.atomic_block,
     ),
 
@@ -418,8 +419,8 @@ module.exports = grammar({
     // `from item in list`: a row for each item of a list of records (055).
     row_source: $ => seq('from', field('item', $.identifier), 'in', field('list', $.identifier)),
 
-    // `on conflict (<members>) [where <condition>] update { … } | ignore` (023, 063), and `on conflict ignore`
-    // without a target, which is any unique key.
+    // `on conflict (<members>) [where <condition>] update { … } | ignore | keep` (023, 063, 080), and
+    // `on conflict ignore` without a target, which is any unique key.
     conflict_clause: $ => seq(
       'on', 'conflict',
       choice(
@@ -428,7 +429,7 @@ module.exports = grammar({
           seq($.expression, repeat(seq(',', $.expression))),
           ')',
           optional(seq('where', $.expression)),
-          choice('ignore', seq('update', '{', repeat(seq($.assignment, optional(','))), '}')),
+          choice('ignore', 'keep', seq('update', '{', repeat(seq($.assignment, optional(','))), '}')),
         ),
         'ignore',
       ),
@@ -463,6 +464,7 @@ module.exports = grammar({
       '(',
       choice($.insert_statement, $.update_statement, $.delete_statement, $.expression),
       optional($.returning_clause),
+      optional($.order_by_clause),
       ')',
     ),
 

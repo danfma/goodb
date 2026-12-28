@@ -2212,7 +2212,7 @@ internal sealed partial class UnitParser
         {
             ExpectAtCursor("order by");
 
-            if (IsOrderBy() && !ParseOrderByItem(name, rows, listRow, out orderByItem))
+            if (IsKeyword("order") && !ParseOrderByItem(name, rows, listRow, out orderByItem))
             {
                 return null;
             }
@@ -2253,7 +2253,14 @@ internal sealed partial class UnitParser
     )
     {
         location = LocationOf(Current);
-        _pos += 2; // 'order' 'by'
+        _pos++; // 'order'
+
+        ExpectAtCursor("by");
+
+        if (!ExpectKeyword("by"))
+        {
+            return false;
+        }
 
         if (IsAtCursor)
         {

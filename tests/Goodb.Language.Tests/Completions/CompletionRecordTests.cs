@@ -98,6 +98,48 @@ public sealed class CompletionRecordTests
     }
 
     [Test]
+    public async Task Order_by_and_item_alias_are_offered_after_returning_of_a_list_insert()
+    {
+        var afterReturning = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning s |"
+        );
+
+        var afterOrder = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning s order |"
+        );
+
+        var afterOrderBy = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning s order by |"
+        );
+
+        var plainInsert = Mutation(
+            "insert Shift s { s.id = one.id s.name = one.name } returning s |"
+        );
+
+        await Assert.That(afterReturning).Contains("order by");
+        await Assert.That(afterOrder).Contains("by");
+        await Assert.That(afterOrderBy).IsEquivalentTo(["row"]);
+        await Assert.That(plainInsert).DoesNotContain("order by");
+    }
+
+    [Test]
+    public async Task Keep_is_offered_after_a_conflict_target_and_returning_after_keep()
+    {
+        var actions = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } on conflict (s.id) |"
+        );
+
+        var afterKeep = Mutation(
+            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } on conflict (s.id) keep |"
+        );
+
+        await Assert.That(actions).Contains("keep");
+        await Assert.That(actions).Contains("ignore");
+        await Assert.That(actions).Contains("update");
+        await Assert.That(afterKeep).Contains("returning");
+    }
+
+    [Test]
     [Arguments("insert Shift s from row in shifts { s.id = row.|")]
     [Arguments("insert Shift s { s.id = one.|")]
     [Arguments("update Shift s where s.id == one.|")]

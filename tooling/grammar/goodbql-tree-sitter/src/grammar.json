@@ -1814,6 +1814,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "order_by_clause"
+        },
+        {
+          "type": "SYMBOL",
           "name": "atomic_block"
         }
       ]
@@ -2583,6 +2587,10 @@
                       "value": "ignore"
                     },
                     {
+                      "type": "STRING",
+                      "value": "keep"
+                    },
+                    {
                       "type": "SEQ",
                       "members": [
                         {
@@ -2774,6 +2782,18 @@
             {
               "type": "SYMBOL",
               "name": "returning_clause"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "order_by_clause"
             },
             {
               "type": "BLANK"

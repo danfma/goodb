@@ -1,0 +1,71 @@
+==================
+Insert from a list with on conflict keep and order by row
+==================
+
+mutation keep_tags(tags: List<NewTag>) {
+  insert Tag t from row in tags {
+    t.id = row.id
+    t.name = row.name
+  }
+  on conflict (t.name) keep
+  returning t
+  order by row
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        name: (identifier)
+        (type_expression
+          (type_identifier
+            (identifier))
+          (generic_arguments
+            (type_expression
+              (type_identifier
+                (identifier)))))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (row_source
+          item: (identifier)
+          list: (identifier))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        (conflict_clause
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (mutation_statement
+      (returning_clause
+        (expression
+          (identifier))))
+    (mutation_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (identifier)))))))

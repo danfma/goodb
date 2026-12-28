@@ -16,6 +16,7 @@
 (member_expression . (expression (identifier) @variable))
 (select_clause (expression (identifier) @variable))
 (returning_clause (expression (identifier) @variable))
+(mutation_statement (order_by_clause (order_term (expression (identifier) @variable))))
 
 ; A row has no methods, and `Length` is taken for that of a text: what they are read of is a value (`published.Any()`,
 ; `title.Trim()`). A row with a member called `Length` is read wrong.
@@ -98,9 +99,10 @@
   "function"
   ; 041: what a session holds
   "session"
-  ; 023: upsert
+  ; 023, 080: upsert
   "conflict"
   "ignore"
+  "keep"
   ; 070: commands that are all or nothing
   "atomic"
 ] @keyword

@@ -93,7 +93,8 @@ mutation add_shift(venue: Venue, shift: NewShift) {
   In a `with`, the statement that only counts is sent with the batch it belongs to, and writes no row.
   A null list or a null item throws `ArgumentNullException` before anything is sent.
 - **FR-014**: Without `returning` the result is `ValueTask<int>`, the number of rows written. With `returning`, it is
-  `ValueTask<IReadOnlyList<T>>`, written once when awaited, and **the order of the rows is not promised**: take the key along.
+  `ValueTask<IReadOnlyList<T>>`, written once when awaited, and without `order by row` (080) **the order of the rows is
+  not promised**: take the key along, or write `returning … order by row` to guarantee the order of the list.
   A failure while a row is read fails the call and forbids the commit of an active session transaction.
 - **FR-015**: A position that an insert computes (034 `index:`) follows the order of the list, for each owner: the
   highest of the owner plus 1, then the items of that owner in turn. Two inserts at once may take the same positions, as

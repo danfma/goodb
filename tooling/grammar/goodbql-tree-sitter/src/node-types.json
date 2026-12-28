@@ -1073,6 +1073,10 @@
           "named": true
         },
         {
+          "type": "order_by_clause",
+          "named": true
+        },
+        {
           "type": "returning_clause",
           "named": true
         },
@@ -1941,6 +1945,10 @@
           "named": true
         },
         {
+          "type": "order_by_clause",
+          "named": true
+        },
+        {
           "type": "returning_clause",
           "named": true
         },
@@ -2238,6 +2246,10 @@
   },
   {
     "type": "join",
+    "named": false
+  },
+  {
+    "type": "keep",
     "named": false
   },
   {
