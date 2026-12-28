@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
 
@@ -56,27 +57,27 @@ internal sealed class MigrationApplier(
             )
             .ConfigureAwait(false);
 
-        // What ran before a refusal stays, and so does what it left without its policy.
+        // What ran before a refusal stays, and so does what it left without its policy or its index.
         return report.Refusal is null || report.Applied.Count > 0
             ? report with
             {
-                Notes = await PolicyNotesAsync(source, cancellationToken).ConfigureAwait(false),
+                Notes = await SchemaNotesAsync(source, cancellationToken).ConfigureAwait(false),
             }
             : report;
     }
 
     // On a session of its own: the one of the lock was given back.
-    private async ValueTask<IReadOnlyList<string>> PolicyNotesAsync(
+    private async ValueTask<IReadOnlyList<string>> SchemaNotesAsync(
         IMigrationSource source,
         CancellationToken cancellationToken
     )
     {
-        var (database, migrations) = (source.Sequence.Database, source.Sequence.Migrations);
-
-        if (source.PolicedTablesAfter([.. migrations.Select(x => x.File.Name)]).Count == 0)
+        if (!SchemaReview.IsAskedOf(source))
         {
             return [];
         }
+
+        var database = source.Sequence.Database;
 
         try
         {
@@ -89,11 +90,13 @@ internal sealed class MigrationApplier(
                 .ReadAsync(session, cancellationToken)
                 .ConfigureAwait(false);
 
-            var review = await PolicyReview
+            IReadOnlyList<MigrationName> applied = [.. reading.Records.Select(x => x.Name)];
+
+            var review = await SchemaReview
                 .OfAsync(
-                    database.TablesOf(session),
+                    session,
                     source,
-                    [.. reading.Records.Select(x => x.Name)],
+                    applied,
                     new ScriptCommand(database.Name, _historySchema, migrationsDirectory),
                     cancellationToken
                 )
@@ -106,7 +109,7 @@ internal sealed class MigrationApplier(
             // What was applied is committed, whatever keeps the database from answering now.
             return
             [
-                $"The database could not be asked whether its tables have their policies: {failure.Message} "
+                $"The database could not be asked whether its tables have their policies and indexes: {failure.Message} "
                     + "'goodb migration status' asks again.",
             ];
         }
@@ -187,6 +190,20 @@ internal sealed class MigrationApplier(
             if (barred is not null)
             {
                 return new ApplyReport(applied, barred) { Rows = rows };
+            }
+
+            var unadopted = await AdoptedIndexCheck
+                .RefusalAsync(
+                    database.IndexesOf(held.Session),
+                    migration,
+                    applied,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (unadopted is not null)
+            {
+                return new ApplyReport(applied, unadopted) { Rows = rows };
             }
 
             var run = new MigrationRun(

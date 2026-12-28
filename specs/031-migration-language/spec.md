@@ -1288,6 +1288,8 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM250` | `baseline` or `mark` refused | tool | `add_email is already recorded: a baseline is for a database without history.` |
 | `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goml(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
 | `ORM554` | A table without the policy of its entity | tool | `"app"."brand" is not held by the policy "brand_policy" of the schema.` ([049](../049-module-references/spec.md)) |
+| `ORM574` | An index that the database lacks or has as another one | tool | `"app"."item" does not have the index "item_code_idx" as the migrations have it: there is no such index. Run: CREATE INDEX …` ([063](../063-indexes/spec.md)) |
+| `ORM575` | An adopted index that is not there as said | tool | `0003_x was not applied: the database does not have what it adopts: …` ([063](../063-indexes/spec.md)) |
 
 **The build** reads the migrations when the project lists them, as it does schemas:
 `<AdditionalFiles Include="migrations/*.goml;migrations/migrations.lock" />`, once the lock is there: a path that is

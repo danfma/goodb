@@ -2659,6 +2659,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>An index of the schema that a database does not have, or has as another one (063).</summary>
+    public static readonly DiagnosticDescriptor IndexDiffers = new(
+        id: "ORM574",
+        title: "Index of the database differs",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A migration adopts an index that the database does not have as it says it (063).</summary>
+    public static readonly DiagnosticDescriptor AdoptedIndexDiffers = new(
+        id: "ORM575",
+        title: "Adopted index differs",
+        messageFormat: "{0} was not applied: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM514 — a condition on a conflict target that is a constraint (063).</summary>
     public static readonly DiagnosticDescriptor ConditionOnAKey = new(
         id: "ORM514",

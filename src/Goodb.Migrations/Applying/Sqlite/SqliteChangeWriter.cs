@@ -51,7 +51,7 @@ internal sealed class SqliteChangeWriter : IChangeWriter
             ],
             CreateIndex x =>
             [
-                new ChangeSql(
+                new CreateIndexSql(
                     Renderer.Render(new CreateIndexStatement(x.Table, x.Index, IfNotExists: false)),
                     source,
                     x.Index.IsUnique ? Repeated(x) : null
@@ -64,7 +64,7 @@ internal sealed class SqliteChangeWriter : IChangeWriter
                     source
                 ),
             ],
-            DropStated => [],
+            DropStated or StatedIndex => [],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
 

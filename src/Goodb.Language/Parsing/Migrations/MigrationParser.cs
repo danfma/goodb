@@ -37,6 +37,7 @@ internal sealed partial class MigrationParser
     private static readonly string[] ChangeWords =
     [
         "add",
+        "adopt",
         "alter",
         "restore",
         "rename",

@@ -180,33 +180,41 @@ internal sealed class MigrationStatusReader(
             .ConfigureAwait(false);
 
         // Of the migrations that the database has: what is pending is not there yet.
-        var policies = plan.Refusal is null
-            ? await PolicyReview
+        var review = plan.Refusal is null
+            ? await SchemaReview
                 .OfAsync(
-                    database.TablesOf(session),
+                    session,
                     prepared,
                     [.. reading.Records.Select(x => x.Name)],
                     new ScriptCommand(database.Name, _historySchema, migrationsDirectory),
                     cancellationToken
                 )
                 .ConfigureAwait(false)
-            : new PolicyReview([], []);
+            : SchemaReview.None;
 
         var unheld =
-            policies.Lacking.Count > 0
+            review.Policies.Lacking.Count > 0
                 ? MigrationRefusal.Of(
                     DiagnosticDescriptors.PolicyLacking,
-                    string.Join('\n', policies.Lacking)
+                    string.Join('\n', review.Policies.Lacking)
                 )
                 : null;
 
-        IEnumerable<MigrationRefusal?> divergences = [plan.Refusal, external, unheld];
+        var unindexed =
+            review.Indexes.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.IndexDiffers,
+                    string.Join('\n', review.Indexes)
+                )
+                : null;
+
+        IEnumerable<MigrationRefusal?> divergences = [plan.Refusal, external, unheld, unindexed];
 
         return looked with
         {
             Pending = pending,
             Divergences = [.. divergences.OfType<MigrationRefusal>()],
-            Warnings = [.. plan.Warnings, .. said, .. policies.Warnings],
+            Warnings = [.. plan.Warnings, .. said, .. review.Policies.Warnings],
         };
     }
 

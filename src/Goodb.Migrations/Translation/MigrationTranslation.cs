@@ -61,6 +61,8 @@ internal sealed class MigrationTranslation
     private TranslatedMigration Translate(MigrationFile file, IReadOnlyList<ReplayStep> steps)
     {
         var migration = new Translating(file, _database);
+        var before = _tables;
+        var adopted = new List<AdoptedIndex>();
         var units = ReplayUnit.Of(steps).ToList();
 
         for (var i = 0; i < units.Count; i++)
@@ -89,13 +91,43 @@ internal sealed class MigrationTranslation
             else
             {
                 var after = Join(units, i);
-                Change(migration, units[i], after);
+                adopted.AddRange(Change(migration, units[i], after));
             }
         }
 
         PutOff(migration);
+        Judge(migration, adopted, steps, before);
 
         return migration.Result();
+    }
+
+    // An adopted index is looked for before the migration runs, so the whole of it is judged.
+    private void Judge(
+        Translating migration,
+        List<AdoptedIndex> adopted,
+        IReadOnlyList<ReplayStep> steps,
+        IReadOnlyList<PhysicalTable> before
+    )
+    {
+        if (adopted.Count == 0)
+        {
+            return;
+        }
+
+        var rules = new AdoptionRules(
+            [.. before, .. PhysicalLowering.ExternalTablesOf(steps[0].Before, _convention)],
+            _tables,
+            MemberOrigins.Of(steps),
+            _database
+        );
+
+        foreach (var index in adopted)
+        {
+            if (rules.ProblemOf(index) is { } problem)
+            {
+                migration.Refuse(index.Unit, problem);
+            }
+        }
     }
 
     // Only the table of the entity changes hands: what the others wait for, such as a key to it, stays. The tables of
@@ -166,7 +198,11 @@ internal sealed class MigrationTranslation
     private static bool CanBeJoined(ReplayUnit unit) =>
         !unit.IsRun && unit.Statement is not CreateEntity { Origin: not EntityOrigin.Created };
 
-    private void Change(Translating migration, ReplayUnit unit, IReadOnlyList<PhysicalTable> after)
+    private IReadOnlyList<AdoptedIndex> Change(
+        Translating migration,
+        ReplayUnit unit,
+        IReadOnlyList<PhysicalTable> after
+    )
     {
         if (_database.NamesClash(after))
         {
@@ -183,8 +219,17 @@ internal sealed class MigrationTranslation
             migration.Refuse(unit, problem);
         }
 
-        migration.Add(unit.Statement, [.. changes, .. PoliciesRemovedBy(unit)], _tables, after);
+        var adoption = IndexAdoption.Of(unit, changes, after, _database);
+
+        migration.Add(
+            unit.Statement,
+            [.. adoption.Changes, .. PoliciesRemovedBy(unit)],
+            _tables,
+            after
+        );
         _tables = after;
+
+        return adoption.Adopted;
     }
 
     private void Run(Translating migration, List<ReplayUnit> units, int at)
@@ -245,6 +290,14 @@ internal sealed class MigrationTranslation
             migration.Refuse(unit, $"'declare' has nothing to run on {_database.DialectName}");
         }
 
+        if (AdoptsAnIndex(declare))
+        {
+            migration.Refuse(
+                unit,
+                "'declare' looks for no index: write that 'adopt' outside 'declare'"
+            );
+        }
+
         var origins = MemberOrigins.Of(unit);
 
         if (DeclaredGuards.ChangesGuards(_tables, after, origins))
@@ -264,6 +317,12 @@ internal sealed class MigrationTranslation
         _evolution.TakeAsMade(unit, after);
         _tables = after;
     }
+
+    private static bool AdoptsAnIndex(Declare declare) =>
+        declare
+            .Changes.OfType<AlterEntity>()
+            .SelectMany(x => x.Changes)
+            .Any(x => x is AddIndex { IsAdopted: true });
 
     // What the database put off, as the foreign keys that the statements since the last SQL of a person brought.
     private void PutOff(Translating migration) =>

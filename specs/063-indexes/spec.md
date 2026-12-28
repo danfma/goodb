@@ -102,10 +102,10 @@ says that the table has that unique index, as the other constraints of an extern
 
 An `adopt` makes nothing either, so `create` leaves out of it each index that the `external` declaration did not have,
 and adds it in an `alter entity` after it, as it does with the policies. A table that already has an index of that name
-refuses it, and nothing is applied: take the line out and write the annotation in the `adopt`. One that the table has
+refuses it, and nothing is applied: write `adopt` in place of its `add` (below), which checks it. One that the table has
 under another name is not seen, and is made beside it.
 An index that the `external` declaration did have stays in the `adopt` with the `name:` that the entity gives it, so
-that name has to be the one in the table: nothing looks. A partial `@unique` that is added, changed or removed on an
+that name has to be the one in the table: `apply` and `status` say when it is not (`ORM574`). A partial `@unique` that is added, changed or removed on an
 entity that stays `external` makes `create` declare the entity again.
 
 ### `@index` never changes the meaning
@@ -182,11 +182,61 @@ alter entity Ticket {
   that it suggests which named indexes and checks the rename takes along. What else changes in one is for the next `create`.
 - A database that took the migrations in another order is refused (`ORM242`) when it would be left with other indexes.
 - A rebuild of a SQLite table keeps the indexes: those of the migrations that stay are made again, and so are those
-  that a person made.
-- `baseline` records without running, as for everything else, and does not verify that the indexes are there: one that
-  is missing stays missing (`EnsureCreated` or the SQL of `script` creates it), and a migration that removes it does not
-  fail for that; `status`, `script`, `rebase` and replay treat an index
-  as any other part of the schema.
+  that a person made. SQLite refuses to build a table again when the condition of one of the indexes is SQL, its text
+  in the database is not that of the schema, and either the renames of that rebuild changed it or it names other columns
+  of the table than the schema does: a column has moved. **Limit:** an index made by hand and adopted whose condition
+  names other columns than the SQL of the schema is so refused; removing it and adding it again ends that. And the
+  columns of one condition that exchanged their names among themselves, in any order, in an earlier statement that built
+  nothing, are not seen.
+- `baseline` records without running, as for everything else: an index that is missing stays missing (`EnsureCreated` or
+  the SQL of `script` creates it), and a migration that removes it does not fail for that. `script`, `rebase` and replay
+  treat an index as any other part of the schema. What the database has is looked at, as below.
+
+### What a database has
+
+`status` compares each index of the applied migrations, of the entities that are live and not `external`, with the catalog:
+one that is missing, or is another one, is `ORM574` and `Diverged` (exit 1). The diagnostic names the table, the index, what
+differs and the statement that makes it. `apply`, once it ran, warns of the same, and so does `baseline`, for the migrations
+that it records. `mark` looks at nothing.
+
+The index of that name is looked for in the schema of the table (SQLite: in the file). Compared are: the table; the columns
+of the key in order, with their direction and the place of NULL; unique or not; the access method and `include:`, as a set
+(PostgreSQL); `NULLS NOT DISTINCT`, which no index of Goodb says; validity (`indisvalid`); and whether there is a
+condition. **The text of a condition is not compared**, on either database: PostgreSQL rewrites it, SQL of a `where:`
+keeps the names of before a column was renamed, and an index made by hand may write the same with other parentheses.
+The diagnostic of an index with a condition says so. Operator classes and collations are not compared.
+
+So no index that Goodb creates is ever told as another one.
+
+### `adopt @index(…)`: an index that the database has
+
+`create @index` over an index that is there fails with `42P07`, and `baseline` is only for a database without history
+(`ORM250`). In a migration, `alter entity` takes:
+
+```goml
+alter entity Sale {
+  adopt @index(at desc, code);
+  adopt @unique(code, where: deleted == 0, name: "live_code");
+  adopt @postgres::index(tags, using: "gin");
+}
+```
+
+- It takes the forms that `add` takes. `adopt` of anything else is a syntax error.
+- For the replay it is `add`: nothing is left for `create` to write. `create` writes `add`, as it looks at no database;
+  who knows that the database has the index changes the word.
+- `apply` looks for it **before anything of the migration runs**, by the comparison above, so against the database as the
+  migrations before left it. One that is missing or is another is `ORM575`, and nothing of the migration runs.
+- So the whole migration leaves what the index is over as it was: one that makes, drops, renames or moves its table,
+  renames, drops or makes again a column of its key, its `include:` or its condition, or removes an index of its name from that table is
+  `ORM243`, which says the way out. An index of another name that says the same and is removed beside it is dropped.
+- An `adopt entity` of the same migration that declares again a member of the index over the same column is refused in the
+  same words, as if the column were renamed: write the `adopt @index(…)` in a migration of its own, after that one.
+- It runs no SQL. `script` writes none either, and looks for nothing: `status` says afterwards what is missing.
+- The condition is not compared, and `apply` and `status` say so of an adopted index that has one. Nor are the operator
+  classes and collations of a unique one, which changes what it takes for one value, and is said too.
+- `@postgres::index` adopts nothing on SQLite, which holds none.
+- It is not part of `declare` (`ORM243`).
+- The error of a `CREATE INDEX` that finds its name taken says that `adopt` exists.
 
 `CREATE INDEX CONCURRENTLY` cannot run in a transaction and is **not** offered (open).
 
@@ -234,6 +284,8 @@ there may be one per key that conflicts.
 | `ORM513` | `on conflict update` without a target |
 | `ORM514` | A `where` on a conflict target that is a constraint |
 | `ORM551` | `@index` or `@postgres::index` on an `external entity` |
+| `ORM574` | An index of the applied migrations that the database lacks or has as another one, in `status` |
+| `ORM575` | A migration adopts an index that the database does not have as it says it |
 
 `ORM032`, `ORM090` and `ORM244` are used as they are.
 

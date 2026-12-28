@@ -44,10 +44,11 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
             .RefuseDependentsAsync(catalog, _name, cancellationToken)
             .ConfigureAwait(false);
 
+        var conditions = await ConditionsAsync(cancellationToken).ConfigureAwait(false);
         await RenameColumnsAsync(cancellationToken).ConfigureAwait(false);
         await RefuseMovedChecksAsync(cancellationToken).ConfigureAwait(false);
         var attached = await AttachedAsync(cancellationToken).ConfigureAwait(false);
-        RefuseMovedIndexConditions(attached);
+        RefuseMovedIndexConditions(attached, conditions);
 
         var sequence = await SequenceAsync(cancellationToken).ConfigureAwait(false);
 
@@ -132,10 +133,31 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
         }
     }
 
+    // What the condition of each index of the table says, by its name, before this rebuild renames anything.
+    private async ValueTask<IReadOnlyDictionary<string, string>> ConditionsAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        var attached = await catalog.AttachedAsync(_name, cancellationToken).ConfigureAwait(false);
+
+        return attached
+            .Where(x => x.Type == "index")
+            .ToDictionary(
+                x => x.Name,
+                x => string.Join(" ", ConditionOf(x.Sql)),
+                SqliteNameComparer.Instance
+            );
+    }
+
     // SQLite has rewritten the index of the old table with the new names, and would be made again as it is now. Where
-    // that is no longer what the schema writes, its SQL names a column that has moved, and what is made from the schema
-    // afterwards would be over whichever column has that name by then (061, for an index of 063).
-    private void RefuseMovedIndexConditions(IReadOnlyList<SqliteObject> attached)
+    // its SQL names a column that has moved, what is made from the schema afterwards would be over whichever column has
+    // that name by then (061, for an index of 063). The text alone tells nothing: an index that was adopted says its
+    // condition as who made it wrote it. So a text that is not that of the schema is refused when the renames of this
+    // rebuild changed it, or when it names other columns, as after the rename of an earlier statement.
+    private void RefuseMovedIndexConditions(
+        IReadOnlyList<SqliteObject> attached,
+        IReadOnlyDictionary<string, string> conditions
+    )
     {
         foreach (var index in _change.After.Indexes)
         {
@@ -145,22 +167,43 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
             }
 
             var name = Renderer.IndexName(_change.After.Table, index);
-            var written = Said(Renderer.IndexCondition(condition));
+            var written = Renderer.IndexCondition(condition);
 
             var moved = attached.Any(x =>
-                SqliteNameComparer.Instance.Equals(x.Name, name)
-                && !Said(x.Sql).Contains(written, StringComparison.Ordinal)
+                x.Type == "index"
+                && SqliteNameComparer.Instance.Equals(x.Name, name)
+                && !Said(x.Sql).Contains(Said(written), StringComparison.Ordinal)
+                && (
+                    conditions.GetValueOrDefault(x.Name) != string.Join(" ", ConditionOf(x.Sql))
+                    || !ColumnsNamed(ConditionOf(x.Sql)).SetEquals(ColumnsNamed(Tokens(written)))
+                )
             );
 
             if (moved)
             {
                 throw SqliteTableGuard.Lost(
                     _name,
-                    $"has the index \"{name}\", whose SQL names a column that is renamed or dropped; remove it, or write "
-                        + "its new SQL, in the same migration"
+                    $"has the index \"{name}\", whose condition in the database names a column that is renamed, or other "
+                        + "columns than the SQL of the schema does; in this migration or one before it, remove the index "
+                        + "and add it again with the SQL of the columns as they are now called"
                 );
             }
         }
+    }
+
+    // The columns of the table that the SQL names.
+    private HashSet<string> ColumnsNamed(IEnumerable<SqliteToken> sql)
+    {
+        var columns = _change
+            .Columns.SelectMany(x => new[] { x.Before, x.After?.Name })
+            .OfType<string>()
+            .ToHashSet(SqliteNameComparer.Instance);
+
+        return sql.Where(x =>
+                x.Kind is SqliteTokenKind.Word or SqliteTokenKind.Name && columns.Contains(x.Value)
+            )
+            .Select(x => x.Value)
+            .ToHashSet(SqliteNameComparer.Instance);
     }
 
     private bool IsInBefore(ConstraintDef constraint) =>
@@ -434,5 +477,11 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     }
 
     // The tokens of a statement as one text, so that the layout and the case of what SQLite stores make no difference.
-    private static string Said(string sql) => string.Join(" ", SqliteToken.Of(sql) ?? []);
+    private static string Said(string sql) => string.Join(" ", Tokens(sql));
+
+    private static List<SqliteToken> Tokens(string sql) => SqliteToken.Of(sql) ?? [];
+
+    // What a 'CREATE INDEX' says after 'WHERE'.
+    private static IEnumerable<SqliteToken> ConditionOf(string sql) =>
+        Tokens(sql).SkipWhile(x => !x.Is("WHERE")).Skip(1);
 }

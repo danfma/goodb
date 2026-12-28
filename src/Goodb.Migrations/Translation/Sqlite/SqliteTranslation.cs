@@ -36,6 +36,11 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
                 new CreateIndexStatement(table, index, IfNotExists: false)
             );
 
+    public IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table) => SqliteIndexes.Held(table);
+
+    public bool ConditionReads(IndexDef index, string column) =>
+        IndexConditions.Reads(index, column, SqliteRenderer.Instance);
+
     public string? Written(PolicyDef policy) => null;
 
     public string? SettingOf(string name) => null;

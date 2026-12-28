@@ -39,3 +39,17 @@ internal sealed class RenameIndex : IndexChange
 
     public string Name { get; }
 }
+
+/// <summary>
+/// An index that <c>adopt</c> says of a table (063): the database has it already. Nothing makes it, and <c>apply</c>
+/// looks for it before the migration runs.
+/// </summary>
+internal sealed class StatedIndex(TableRef table, IndexDef index) : DatabaseChange
+{
+    public TableRef Table { get; } = table;
+
+    public IndexDef Index { get; } = index;
+
+    // Nothing of it runs.
+    public override IEnumerable<string> Schemas => [];
+}

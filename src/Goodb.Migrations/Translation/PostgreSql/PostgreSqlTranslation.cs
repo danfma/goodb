@@ -35,6 +35,12 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
             new CreateIndexStatement(table, index, IfNotExists: false)
         );
 
+    public IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table) =>
+        IndexComparison.IndexesOf(table);
+
+    public bool ConditionReads(IndexDef index, string column) =>
+        IndexConditions.Reads(index, column, PostgreSqlRenderer.Instance);
+
     public string? Written(PolicyDef policy) => PostgreSqlRenderer.PolicyComment(policy);
 
     public string? SettingOf(string name) => name;

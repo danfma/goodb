@@ -124,7 +124,7 @@ public sealed class IndexSqlMigrationConformanceTests
             await Assert
                 .That(report.Refusal?.Message ?? string.Empty)
                 .Contains(
-                    "index \"item_code\", whose SQL names a column that is renamed or dropped"
+                    "index \"item_code\", whose condition in the database names a column that is renamed, or other columns"
                 );
         }
     }

@@ -12,6 +12,17 @@ internal sealed record SqliteObject(string Type, string Name, string Sql);
 /// <param name="IsFilled">Whether it has a default, or is the <c>rowid</c> of its table.</param>
 internal sealed record SqliteDeclaredColumn(string Name, string Type, bool IsFilled);
 
+/// <summary>What holds a name of the schema of a database.</summary>
+/// <param name="Type">An index, a table, a view or a trigger.</param>
+/// <param name="Table">The table that it is of.</param>
+internal sealed record SqliteHolder(string Type, string Table);
+
+/// <summary>What a SQLite database says of an index beside its columns.</summary>
+internal sealed record SqliteIndexFacts(bool IsUnique, bool IsPartial);
+
+/// <summary>A column of the key of an index; its name is null for an expression.</summary>
+internal sealed record SqliteIndexColumn(string? Name, bool IsDescending);
+
 /// <summary>What a SQLite database says it holds, asked through a session.</summary>
 internal sealed class SqliteCatalog(IDbSession session)
 {
@@ -69,6 +80,61 @@ internal sealed class SqliteCatalog(IDbSession session)
             ),
             cancellationToken,
             table
+        );
+
+    /// <summary>What has a name: more than one, as a trigger may have the name of an index.</summary>
+    public ValueTask<List<SqliteHolder>> HoldersOfAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        RowsAsync(
+            "SELECT type, tbl_name FROM main.sqlite_schema WHERE name = @p1 COLLATE NOCASE",
+            static x => new SqliteHolder(x.GetValue<string>(0), x.GetValue<string>(1)),
+            cancellationToken,
+            name
+        );
+
+    /// <summary>What an index of a table is, apart from its columns.</summary>
+    public async ValueTask<SqliteIndexFacts> IndexFactsAsync(
+        string table,
+        string index,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = await RowsAsync(
+                "SELECT \"unique\", partial FROM pragma_index_list(@p1, 'main') WHERE name = @p2 COLLATE NOCASE",
+                static x => new SqliteIndexFacts(
+                    x.GetValue<long>(0) != 0,
+                    x.GetValue<long>(1) != 0
+                ),
+                cancellationToken,
+                table,
+                index
+            )
+            .ConfigureAwait(false);
+
+        return rows[0];
+    }
+
+    /// <summary>The columns of the key of an index, in order.</summary>
+    public ValueTask<List<SqliteIndexColumn>> IndexColumnsAsync(
+        string index,
+        CancellationToken cancellationToken
+    ) =>
+        RowsAsync(
+            // A column of no name is an expression; those that are not of the key are the row id and its like.
+            "SELECT coalesce(name, ''), \"desc\" FROM pragma_index_xinfo(@p1, 'main') WHERE \"key\" = 1 ORDER BY seqno",
+            static x =>
+            {
+                var name = x.GetValue<string>(0);
+
+                return new SqliteIndexColumn(
+                    name.Length == 0 ? null : name,
+                    x.GetValue<long>(1) != 0
+                );
+            },
+            cancellationToken,
+            index
         );
 
     /// <summary>The views, and the triggers of other tables, whose statements hold a name.</summary>

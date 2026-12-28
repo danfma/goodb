@@ -222,8 +222,15 @@ internal sealed record DropMember(MemberName Member, LocationInfo Location)
 internal sealed record AddEntityAnnotation(ConstraintModel Constraint, LocationInfo Location)
     : MemberChange(Location);
 
-/// <summary><c>add @index(…);</c>, <c>add @postgres::index(…);</c> or <c>add @unique(…, where: …);</c> (063).</summary>
-internal sealed record AddIndex(IndexModel Index, LocationInfo Location) : MemberChange(Location);
+/// <summary>
+/// <c>add @index(…);</c>, <c>add @postgres::index(…);</c> or <c>add @unique(…, where: …);</c> (063), or the same after
+/// <c>adopt</c>. For the replay both bring the index.
+/// </summary>
+internal sealed record AddIndex(IndexModel Index, LocationInfo Location) : MemberChange(Location)
+{
+    /// <summary><c>adopt</c>: the database has the index already, and nothing makes it.</summary>
+    public bool IsAdopted { get; init; }
+}
 
 /// <summary><c>remove @index(name: "…");</c> (063), which names the index in the database.</summary>
 internal sealed record RemoveIndex(string Name, LocationInfo Location) : MemberChange(Location);

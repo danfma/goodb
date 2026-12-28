@@ -256,6 +256,8 @@ internal static class PhysicalLowering
         )
         {
             EntityId = entity.OwnerId ?? entity.Id,
+            IndexName = x =>
+                IndexDefinitions.NameOf(model, x, declared.Table.Name, referred, convention),
             AwaitedForeignKeys = entity.IsKept ? [] : awaited,
         };
 

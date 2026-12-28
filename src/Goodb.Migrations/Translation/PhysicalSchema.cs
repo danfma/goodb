@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation;
@@ -67,6 +68,9 @@ internal sealed record PhysicalTable(
     public required int EntityId { get; init; }
 
     public TableRef Table => Declared.Table;
+
+    /// <summary>The name that a declaration of an index of the entity has in the database (063), or null.</summary>
+    public required Func<IndexModel, string?> IndexName { get; init; }
 
     /// <summary>The members of the primary key, in its order.</summary>
     public IReadOnlyList<string> KeyMembers =>

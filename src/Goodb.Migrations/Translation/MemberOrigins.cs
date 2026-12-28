@@ -31,11 +31,13 @@ internal sealed class MemberOrigins
 
     public IReadOnlyList<(int Entity, string Name)> RemovedIndexes => _removedIndexes;
 
-    public static MemberOrigins Of(ReplayUnit unit)
+    public static MemberOrigins Of(ReplayUnit unit) => Of(unit.Steps);
+
+    public static MemberOrigins Of(IEnumerable<ReplayStep> steps)
     {
         var origins = new MemberOrigins();
 
-        foreach (var step in unit.Steps)
+        foreach (var step in steps)
         {
             origins.Read(step);
         }

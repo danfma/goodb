@@ -209,11 +209,9 @@ internal static class IndexDefinitions
         );
     }
 
-    private static string DerivedName(
-        string table,
-        IndexModel index,
-        IEnumerable<string> columns
-    ) => ConstraintNames.Of($"{table}_{string.Join("_", columns)}", index.IsUnique ? "key" : "idx");
+    /// <summary>The name that a declaration over these columns has when none is written.</summary>
+    public static string DerivedName(string table, IndexModel index, IEnumerable<string> columns) =>
+        ConstraintNames.Of($"{table}_{string.Join("_", columns)}", index.IsUnique ? "key" : "idx");
 
     private static IReadOnlyList<string> ColumnsOf(
         EntityModel entity,

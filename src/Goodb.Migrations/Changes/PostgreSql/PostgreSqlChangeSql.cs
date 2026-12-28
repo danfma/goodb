@@ -60,7 +60,7 @@ internal static class PostgreSqlChangeSql
                     source
                 ),
             ],
-            DropStated or StatedPolicy => [],
+            DropStated or StatedPolicy or StatedIndex => [],
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };

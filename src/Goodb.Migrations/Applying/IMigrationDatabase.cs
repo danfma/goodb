@@ -44,4 +44,7 @@ internal interface IMigrationDatabase
 
     /// <summary>Looks at the tables of a database through a session of this kind.</summary>
     ITableLookup TablesOf(IDbSession session);
+
+    /// <summary>Looks at the indexes of a database through a session of this kind.</summary>
+    IIndexLookup IndexesOf(IDbSession session);
 }

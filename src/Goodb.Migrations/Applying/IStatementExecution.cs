@@ -41,6 +41,9 @@ internal interface IStatementExecution
     /// <summary>Whether what was sent may have been done although the failure does not say.</summary>
     bool IsUnanswered(DbException failure);
 
+    /// <summary>Whether a statement failed because what it creates has a name that is held.</summary>
+    bool IsNameTaken(DbException failure);
+
     /// <summary>What to say of a statement that asks for a value which nothing gives it, or null.</summary>
     string? MissingValueNote(ChangeSql statement);
 

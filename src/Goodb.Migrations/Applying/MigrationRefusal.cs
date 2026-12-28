@@ -41,6 +41,20 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{reason}\n{Before(applied)}"
         );
 
+    /// <summary>A migration that adopts an index which the database does not have, and so did not begin.</summary>
+    public static MigrationRefusal Unadopted(
+        PreparedMigration migration,
+        IReadOnlyList<string> differences,
+        IReadOnlyList<string> applied
+    ) =>
+        Of(
+            DiagnosticDescriptors.AdoptedIndexDiffers,
+            migration.File.Label,
+            $"the database does not have what it adopts:\n  {string.Join("\n  ", differences)}\n"
+                + "Write the index as the database has it, or 'add' in place of 'adopt' to have it made.\n"
+                + $"Nothing of it ran. {Before(applied)}"
+        );
+
     /// <summary>A migration that was rolled back for what the database holds.</summary>
     public static MigrationRefusal Refused(
         PreparedMigration migration,
@@ -167,6 +181,14 @@ internal sealed record MigrationRefusal(string Code, string Message)
         if (statement is not null)
         {
             parts.Add("SQL: " + statement.Sql);
+        }
+
+        if (statement is CreateIndexSql && statements.IsNameTaken(failure))
+        {
+            parts.Add(
+                "Note: if the database has this index already, say it with 'adopt' in place of 'add', in an "
+                    + "'alter entity': it checks that the index is that one, and runs nothing."
+            );
         }
 
         var missingValue = statement is null ? null : statements.MissingValueNote(statement);

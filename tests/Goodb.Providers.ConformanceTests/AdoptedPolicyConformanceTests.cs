@@ -451,7 +451,10 @@ public sealed class AdoptedPolicyConformanceTests
         await database.ExecuteAsync(Grants);
         var prepared = Directory(External, Adopted);
         var names = prepared.Sequence.Migrations.Select(x => x.File.Name).ToList();
-        var policy = prepared.PolicedTablesAfter(names).Single().Declared.Policies.Single();
+        var policy = prepared
+            .TablesAfter(names)
+            .Single(x => x.Declared.Policies.Count > 0)
+            .Declared.Policies.Single();
 
         var table = new PolicedTable(
             "\"app\".\"brand\"",

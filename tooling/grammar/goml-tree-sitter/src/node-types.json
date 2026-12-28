@@ -19,6 +19,21 @@
     }
   },
   {
+    "type": "adopt_change",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "alter_change",
     "named": true,
     "fields": {},
@@ -43,6 +58,10 @@
       "types": [
         {
           "type": "add_change",
+          "named": true
+        },
+        {
+          "type": "adopt_change",
           "named": true
         },
         {

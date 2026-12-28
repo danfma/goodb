@@ -87,7 +87,7 @@ internal sealed class PreparedDirectory : IMigrationSource
         ];
     }
 
-    public IReadOnlyList<PhysicalTable> PolicedTablesAfter(IReadOnlyList<MigrationName> applied)
+    public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied)
     {
         var files = Directory.Files.ToDictionary(x => x.FileName.Name);
         var state = Directory.Replay([.. applied.Select(x => files[x])]).Final;
@@ -97,7 +97,7 @@ internal sealed class PreparedDirectory : IMigrationSource
         [
             .. PhysicalLowering
                 .TablesOf(state, [], Directory.Convention)
-                .Where(x => live.Contains(x.EntityId) && x.Declared.Policies.Count > 0),
+                .Where(x => live.Contains(x.EntityId)),
         ];
     }
 

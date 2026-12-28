@@ -40,6 +40,13 @@ internal sealed class PreparedMigration
     /// <summary>What it says of a table that is there, and makes nothing of (049).</summary>
     public IReadOnlyList<UnmadePolicy> Unmade { get; private init; } = [];
 
+    /// <summary>The indexes that the database has to have before it runs (063), each with what says it.</summary>
+    public IReadOnlyList<(StatedIndex Index, StatementSource Source)> Adopted
+    {
+        get;
+        private init;
+    } = [];
+
     public MigrationFileName File { get; }
 
     /// <summary>The hash of the file, which with the name is its identity.</summary>
@@ -88,6 +95,11 @@ internal sealed class PreparedMigration
             );
         }
 
+        var adopted = changes
+            .Where(x => x.Change is StatedIndex)
+            .Select(x => (Index: (StatedIndex)x.Change, x.Source))
+            .ToList();
+
         return new PreparedMigration(
             file,
             hash,
@@ -99,7 +111,8 @@ internal sealed class PreparedMigration
         {
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
-            Notes = notes ?? [],
+            Notes = [.. notes ?? [], .. NotesOf(adopted)],
+            Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
                 .Select(x => PolicyOf(x.Change))
@@ -107,6 +120,30 @@ internal sealed class PreparedMigration
                 .Select(x => (x.Table, x.Policy.Name))
                 .ToHashSet(),
         };
+    }
+
+    // What a condition says is not compared, nor how a unique index tells two values apart, so who adopts such an
+    // index is told.
+    private static IEnumerable<string> NotesOf(
+        IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
+    )
+    {
+        foreach (var (stated, source) in adopted)
+        {
+            var (name, condition) = (stated.Index.Name, stated.Index.Condition);
+
+            if (condition is not null)
+            {
+                yield return $"{source}: the condition of the adopted index \"{name}\" is not compared with that of "
+                    + "the database.";
+            }
+
+            if (stated.Index.IsUnique)
+            {
+                yield return $"{source}: the operator classes and collations of the adopted unique index \"{name}\" are "
+                    + "not compared with those of its columns, so it may take for one value what the column tells apart.";
+            }
+        }
     }
 
     // What makes a policy, says one that is there already (049), or makes one that a table lacks.

@@ -145,6 +145,8 @@ it shows every row:
 
 - `create` writes the `adopt` without the policy, and an `alter entity` after it that adds it. Over a table that has a
   policy of that name the `alter` fails, and nothing is applied. A policy with `to:` is a comment there, as it always is.
+- An index is added after the `adopt` in the same way. Where the table has it already, `adopt @index(…)` takes the place
+  of `add @index(…)` in that `alter` ([063](../063-indexes/spec.md#adopt-index-an-index-that-the-database-has)).
 - An `adopt` that says a policy makes nothing. `script` gives the statements that would make it in comments, where the
   `adopt` stands, with the reason. They are not in the SQL that the history keeps.
 - `apply` and `status` say that the policy is missing, by the check of `baseline` (`PolicyReview`), and name the script that

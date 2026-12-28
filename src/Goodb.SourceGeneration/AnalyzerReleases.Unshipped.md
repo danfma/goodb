@@ -258,3 +258,5 @@ ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
 ORM555  | GoodbQL | Error    | List parameter of an entity
 ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase
+ORM574  | GoodbQL | Error    | Index of the database differs
+ORM575  | GoodbQL | Error    | Adopted index differs

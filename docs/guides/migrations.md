@@ -232,7 +232,7 @@ external entity platform.Operator {
   policy is written after it, in an `alter entity` that makes it:
   [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
   An [index](goodbql-schema.md) that the external declaration did not have is written after it too, in an
-  `alter entity` that makes it. If the table has it already, move the annotation into the `adopt`.
+  `alter entity` that makes it. If the table has it already, write [`adopt`](#adopting-an-index) in place of that `add`.
 
 `apply`, `status` and `baseline` look at the database for every external entity before anything runs: the table, each
 declared column, its type, and a default where the member has `@default` or `@generated`. A difference is `ORM436`: `apply`
@@ -437,9 +437,44 @@ alter entity Ticket {
 - A rebuild of a SQLite table makes its indexes again. It is refused (`ORM249`) while the SQL condition of an index names
   a column that was renamed or dropped, as for a [check in SQL](#checks-written-in-sql): remove the index, or add it with
   the new SQL.
-- `baseline` does not verify that the indexes of the migrations are in the database.
+- `status` answers `Diverged` (`ORM574`), and exits with 1, for an index of the applied migrations that the database lacks
+  or has as another one. `apply`, once it ran, and `baseline`, for what it records, warn of the same; `mark` looks at
+  nothing. See [what is compared](#what-is-compared-of-an-index).
 - `CREATE INDEX CONCURRENTLY` is not offered, as a migration runs in a transaction: building an index locks the writes of
   its table for as long as it takes.
+
+### Adopting An Index
+
+`create` looks at no database, so for an index that the database already has it writes `add @index` (or `create @index`),
+which fails with `42P07`, or `already exists` on SQLite. Change the word:
+
+```goml
+alter entity Ticket {
+  adopt @index(tenant_id, created_at desc);
+}
+```
+
+`adopt` takes what `add` takes: `@index`, `@postgres::index` and `@unique(…, where: …)`. `apply` looks for the index by its
+name before anything of that migration runs, and [compares it](#what-is-compared-of-an-index); it runs no SQL and records.
+One that is missing or is another is `ORM575`, which says what differs. For the replay it is `add`.
+
+The database is compared as the migrations before it left it, so the migration of an `adopt` leaves what the index is
+over as it was: one that makes, drops, renames or moves its table, renames, drops or makes again a column of its key, `include:` or condition, or
+removes an index of that name from the table is refused. Rename in a migration after it. An index that the database has
+under another name is not found: write its `name:`. For a `create @index(…) entity`, the table is new and has no index to
+adopt. `script` neither writes nor checks anything for an `adopt`, and it is
+not part of `declare`.
+
+### What Is Compared Of An Index
+
+The index is looked for by its name, and what the catalog of the database says of it is compared: its table, its columns in
+order with their direction and the place of NULL, whether it is unique, its access method and `include:` (PostgreSQL),
+`NULLS NOT DISTINCT` (which no index of Goodb says), whether it is valid, and whether it has a condition.
+
+**What a condition says is not compared**, since the database rewrites it: two indexes that differ only in the text of
+their conditions pass for one. Operator classes and collations are not compared either.
+
+The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 
 ## Session Values And Policies
 

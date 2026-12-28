@@ -123,9 +123,9 @@ internal sealed class MigrationRecorder(
             );
         }
 
-        var policies = await PolicyReview
+        var review = await SchemaReview
             .OfAsync(
-                _database.TablesOf(held.Session),
+                held.Session,
                 prepared,
                 [.. recorded.Select(x => x.FileName.Name)],
                 _script,
@@ -147,7 +147,7 @@ internal sealed class MigrationRecorder(
 
         return new RecordingReport([.. recorded.Select(x => x.FileName.Label)], null)
         {
-            Notes = [.. findings.Notes, .. policies.Notes, .. notRun],
+            Notes = [.. findings.Notes, .. review.Notes, .. notRun],
         };
     }
 

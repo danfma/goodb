@@ -120,7 +120,7 @@ public sealed class MigrationDiagnosticTests
         await Assert
             .That(Messages(file))
             .IsEqualTo(
-                "expected 'add', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove' but found 'delte'"
+                "expected 'add', 'adopt', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove' but found 'delte'"
             );
         await Assert.That(file.Diagnostics[0].Location!.FilePath).IsEqualTo(ParsedMigrations.Path);
     }

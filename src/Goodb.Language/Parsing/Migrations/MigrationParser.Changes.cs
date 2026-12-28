@@ -46,6 +46,10 @@ internal sealed partial class MigrationParser
                 _tokens.Advance();
 
                 return ReadAddition(entity, location);
+            case "adopt":
+                _tokens.Advance();
+
+                return ReadAdoption(entity, location);
             case "alter":
                 _tokens.Advance();
 
@@ -75,8 +79,43 @@ internal sealed partial class MigrationParser
 
                 return ReadRemoval(entity, location);
             default:
-                Expected("'add', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove'");
+                Expected(
+                    "'add', 'adopt', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove'"
+                );
                 SkipRestOfBlock();
+
+                return null;
+        }
+    }
+
+    // 'adopt' takes an index, written as after 'add'.
+    private MemberChange? ReadAdoption(string entity, LocationInfo location)
+    {
+        const string taken =
+            "an index after 'adopt': '@index(…)', '@postgres::index(…)' or '@unique(…, where: …)'";
+
+        if (_tokens.Current.Kind != TokenKind.Parameter)
+        {
+            Expected(taken);
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var start = _tokens.LocationOf(_tokens.Current);
+
+        switch (ReadAddition(entity, location))
+        {
+            case AddIndex index:
+                return index with { IsAdopted = true };
+            case null:
+                return null;
+            default:
+                _tokens.Report(
+                    DiagnosticDescriptors.MigrationSyntaxError,
+                    start,
+                    $"'adopt' in 'alter entity' takes {taken}"
+                );
 
                 return null;
         }

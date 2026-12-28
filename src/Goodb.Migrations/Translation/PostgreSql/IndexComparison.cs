@@ -112,18 +112,9 @@ internal sealed class IndexComparison(
     }
 
     private static bool Reads(IndexDef index, IReadOnlyList<string> columns) =>
-        index.Condition switch
-        {
-            null => false,
-            // SQL is not read (061): one that may name the column is written again.
-            SqlCondition sql => columns.Any(sql.Sql.MayName),
-            { } condition => columns.Any(x =>
-                PostgreSqlRenderer
-                    .Instance.IndexCondition(condition)
-                    .Contains($"\"{x}\"", StringComparison.Ordinal)
-            ),
-        };
+        columns.Any(x => IndexConditions.Reads(index, x, PostgreSqlRenderer.Instance));
 
-    private static IReadOnlyList<IndexDef> IndexesOf(PhysicalTable table) =>
+    /// <summary>The indexes of a table that PostgreSQL has, which are all it declares.</summary>
+    public static IReadOnlyList<IndexDef> IndexesOf(PhysicalTable table) =>
         table.Declared.Indexes ?? [];
 }

@@ -11,7 +11,7 @@ internal static class IndexSql
     public static ChangeSql Of(IndexChange change, StatementSource source) =>
         change switch
         {
-            CreateIndex x => new ChangeSql(
+            CreateIndex x => new CreateIndexSql(
                 Renderer.Render(new CreateIndexStatement(x.Table, x.Index, IfNotExists: false)),
                 source,
                 x.Index.IsUnique ? Repeated(x) : null

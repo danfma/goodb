@@ -26,8 +26,7 @@ internal sealed class HandMadeMigrations : IMigrationSource
         IReadOnlyList<PreparedMigration> pending
     ) => [];
 
-    public IReadOnlyList<PhysicalTable> PolicedTablesAfter(IReadOnlyList<MigrationName> applied) =>
-        [];
+    public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied) => [];
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records)
     {

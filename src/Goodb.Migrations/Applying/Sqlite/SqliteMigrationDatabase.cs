@@ -33,6 +33,8 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
 
     public ITableLookup TablesOf(IDbSession session) => new SqliteTableLookup(session);
 
+    public IIndexLookup IndexesOf(IDbSession session) => new SqliteIndexLookup(session);
+
     // It has no extensions, which the translation passes over.
     public ValueTask<MigrationRefusal?> RefusalBeforeAsync(
         IDbSession session,

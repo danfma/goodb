@@ -109,6 +109,10 @@ internal sealed class SqliteStatementExecution : IStatementExecution
     // The file is here: a commit that fails has not been made.
     public bool IsUnanswered(DbException failure) => false;
 
+    // SQLite has one code for every mistake of a statement.
+    public bool IsNameTaken(DbException failure) =>
+        failure.Message.Contains("already exists", StringComparison.Ordinal);
+
     public string? MissingValueNote(ChangeSql statement) => null;
 
     private async ValueTask<string> AlterAsync(

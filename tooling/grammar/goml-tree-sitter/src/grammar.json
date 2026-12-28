@@ -5031,6 +5031,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "adopt_change"
+        },
+        {
+          "type": "SYMBOL",
           "name": "alter_change"
         },
         {
@@ -5079,6 +5083,23 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    "adopt_change": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "adopt"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "annotation"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_end"
         }
       ]
     },

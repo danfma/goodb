@@ -15,9 +15,9 @@ internal static class AdoptedIndexes
 {
     private static readonly string[] Reason =
     [
-        "'adopt' makes nothing in the table, so an index that the external declaration did not have is made here. If",
-        "the table has it already, take its line out and write the annotation in front of 'entity' in the 'adopt'",
-        "above: apply refuses an index whose name is taken, and makes another beside one of another name.",
+        "'adopt' of an entity makes nothing in its table, so an index that the external declaration did not have is",
+        "made here. If the table has it already, write 'adopt' in the place of 'add': apply refuses an index whose",
+        "name is taken, and makes another beside one of another name.",
     ];
 
     /// <summary>Those that the declaration before said, which the <c>adopt</c> says again.</summary>

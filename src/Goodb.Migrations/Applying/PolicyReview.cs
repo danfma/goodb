@@ -34,7 +34,7 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
         var givers = new HashSet<PreparedMigration>();
         var warnings = new List<string>();
 
-        foreach (var table in source.PolicedTablesAfter(applied))
+        foreach (var table in source.TablesAfter(applied).Where(x => x.Declared.Policies.Count > 0))
         {
             var found = await catalog
                 .PoliciesOfAsync(table, cancellationToken)

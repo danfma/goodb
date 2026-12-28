@@ -198,6 +198,12 @@ goodb migration script --provider postgres --from 2 --to 2
 Run the three statements of the policy, `ALTER TABLE`, `CREATE POLICY` and `COMMENT ON POLICY`, out of their comments. The
 comment on the policy is how Goodb knows it for that of the schema.
 
+### Taking Over An Index
+
+An index that the database has, and that the schema declares after the history began, is written by `create` as
+`add @index(…)`. Write `adopt` in place of `add`: `apply` checks that the index is that one and runs nothing
+([adopting an index](migrations.md#adopting-an-index)). `baseline` is only for a database without history.
+
 ## Migrations: The Baseline
 
 A first migration creates every table. On a database that already has them, record it as applied instead of running it.
@@ -224,6 +230,9 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   permissive policies of the table, which widen that of the schema, with the roles they are for. Whether one of them
   applies to the role of the program is what the program asks, when it starts to use the table. See
   [multi-tenancy](multi-tenancy.md#migrations).
+- It **lists** too, without refusing, each index of the recorded migrations that is not in the database, or is another one,
+  with what differs and the statement that makes it. What a condition says is not compared
+  ([what is](migrations.md#what-is-compared-of-an-index)). `status` goes on saying it (`ORM574`) until the database has it.
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 

@@ -35,6 +35,12 @@ internal interface IDatabaseTranslation
     /// <summary>What the database is told of an index (063); null for one that has none of it.</summary>
     string? Written(TableRef table, IndexDef index);
 
+    /// <summary>The indexes of a table that such a database holds (063).</summary>
+    IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table);
+
+    /// <summary>Whether the condition of an index may read a column, as such a database writes it.</summary>
+    bool ConditionReads(IndexDef index, string column);
+
     /// <summary>What the database is told of a policy (041); null for one that holds none.</summary>
     string? Written(PolicyDef policy);
 

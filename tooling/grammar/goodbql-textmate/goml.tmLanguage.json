@@ -725,7 +725,7 @@
           }
         },
         {
-          "match": "\\b(add|alter|restore)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:|\\s*@)",
+          "match": "\\b(add|adopt|alter|restore)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:|\\s*@)",
           "name": "keyword.control.goodbql"
         },
         {

@@ -38,3 +38,30 @@ adopt entity platform.Region {
         (primitive_type))
       (annotation
         (identifier)))))
+
+==================
+An index that the database has
+==================
+
+alter entity Sale { adopt @index(code); add @index(at); }
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (adopt_change
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))
+    (add_change
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))))

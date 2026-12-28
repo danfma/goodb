@@ -238,4 +238,19 @@ public class CreateIndexTests
         await Assert.That(adopted).DoesNotContain("k2");
         await Assert.That(text).Contains("add @unique(v, where: w > 0, name: \"k2\");");
     }
+
+    // For the replay an adopted index is one that was added: nothing is left to write.
+    [Test]
+    public async Task An_adopted_index_is_one_that_the_migrations_have()
+    {
+        var text = Created(
+            [
+                $"create module m; create {Members}",
+                "module m; alter entity Item { adopt @index(v); adopt @unique(w, where: v > 0); }",
+            ],
+            $"module m; @index(v) @unique(w, where: v > 0) {Members}"
+        );
+
+        await Assert.That(text).IsEmpty();
+    }
 }

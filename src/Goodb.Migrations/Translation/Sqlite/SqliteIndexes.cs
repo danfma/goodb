@@ -55,6 +55,7 @@ internal sealed record SqliteIndexes(
     public static IEnumerable<string> NamesOf(PhysicalTable table) =>
         Held(table).Select(x => Renderer.IndexName(table.Table, x));
 
-    private static IReadOnlyList<IndexDef> Held(PhysicalTable table) =>
+    /// <summary>Those of a table that SQLite holds.</summary>
+    public static IReadOnlyList<IndexDef> Held(PhysicalTable table) =>
         [.. (table.Declared.Indexes ?? []).Where(x => !x.IsPostgreSqlOnly)];
 }

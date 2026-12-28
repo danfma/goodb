@@ -83,9 +83,10 @@ the owner are implicit members of an item, read and never written; `ORM548` is t
 The statements over the items are one batch in a run of its own (`StatementRuns`); an owner with a `for:` policy takes none (`ORM552`).
 
 **Feature 063 – Indexes** (`specs/063-indexes/spec.md`): `@index(…, where:, name:)`, `@postgres::index(using:, include:)` and
-`@unique(…, where:)`, which is an index (`EntityModel.Indexes`) and never a constraint, so nothing relies on it. `on conflict`
-names a partial one by its members (`ConflictTarget` finds the condition), and `on conflict ignore` needs no target. A
-`where:` in SQL is 061's: the same reader, a `name:` demanded, and `ORM249` on SQLite when the text names a column that moved.
+`@unique(…, where:)`, which is an index (`EntityModel.Indexes`) and never a constraint, so nothing relies on it; `on
+conflict` names a partial one by its members (`ConflictTarget`). `status`, `apply` and `baseline` compare the catalog
+(`IndexReview`, `ORM574`), never the text of a condition. `adopt @index(…)` runs nothing (`StatedIndex`): `apply` looks
+for the index before its migration (`ORM575`), and `AdoptionRules` refuses one that changes what the index is over.
 
 **Feature 077 – PostgreSQL Alone** (`specs/077-postgres-only/spec.md`): `<GoodbDatabase>PostgreSql</GoodbDatabase>`
 (`TargetDatabase`, never taken from the packages) lifts what is told only for SQLite, and writes no SQL of it (ask

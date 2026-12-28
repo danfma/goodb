@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Tool — indexes that a database lacks or has as another one (063)
+
+- **Break:** `goodb migration status` answers `Diverged`, and exits with 1, for an index of the applied migrations that is
+  not in the database, or is there under its name as another one, such as a common index where a partial unique one is
+  declared. It said `UpToDate`. New diagnostic: `ORM574`, with the statement that makes the index.
+- `apply` and `baseline` warn of the same. The text of a condition is not compared.
+
+### Migrations — `adopt @index(…)` (063)
+
+- In `alter entity`, `adopt @index(…)`, `adopt @postgres::index(…)` and `adopt @unique(…, where: …)` take over an index
+  that the database has: `apply` looks for it before anything of the migration runs, runs no SQL and records. New
+  diagnostic: `ORM575`. The error of an index that is there says it. A migration that adopts an index makes, drops,
+  renames or moves neither its table nor its columns.
+
 ### Break — a `with` is no longer all or nothing by itself (070)
 
 - **Break:** Goodb opens no transaction that nobody asked for. A mutation with a `with` sends no `BEGIN` and sets no

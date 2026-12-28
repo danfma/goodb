@@ -21,7 +21,8 @@ internal sealed record MigrationStatus
 
     /// <summary>
     /// Why the database and the files do not agree: its history (<c>ORM240</c>, <c>ORM241</c>, <c>ORM242</c>,
-    /// <c>ORM246</c>), a table of an external entity (<c>ORM436</c>) or a policy that a table lacks (<c>ORM554</c>).
+    /// <c>ORM246</c>), a table of an external entity (<c>ORM436</c>), a policy that a table lacks (<c>ORM554</c>) or an
+    /// index that is missing or is another one (<c>ORM574</c>).
     /// </summary>
     public IReadOnlyList<MigrationRefusal> Divergences { get; init; } = [];
 

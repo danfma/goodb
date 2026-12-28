@@ -61,6 +61,8 @@ internal sealed class PostgreSqlStatementExecution : IStatementExecution
         || state.StartsWith("08", StringComparison.Ordinal)
         || state.StartsWith("57P", StringComparison.Ordinal);
 
+    public bool IsNameTaken(DbException failure) => failure.SqlState == "42P07";
+
     // The server refuses a '$1' that is given no value with 08P01, which does not name it, and which of a
     // connection says that nobody knows.
     public string? MissingValueNote(ChangeSql statement) =>
