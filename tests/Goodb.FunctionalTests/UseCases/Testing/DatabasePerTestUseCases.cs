@@ -117,6 +117,35 @@ public class DatabasePerTestUseCases
     }
 
     [Test]
+    public async Task A_schema_that_fails_says_why_and_leaves_its_template_to_the_next_run()
+    {
+        var server = await PostgresServer.ConnectionStringAsync();
+        var template = string.Empty;
+
+        await Assert
+            .That(async () =>
+                await TestDatabases.StartAsync(
+                    server,
+                    connectionString =>
+                    {
+                        template = new NpgsqlConnectionStringBuilder(connectionString).Database!;
+
+                        throw new NotSupportedException("The schema is wrong.");
+                    }
+                )
+            )
+            .Throws<NotSupportedException>()
+            .WithMessageContaining("The schema is wrong.");
+
+        await using var next = await TestDatabases.StartAsync(server, CreateSchemaAsync);
+
+        // Another test that starts at the same moment may be the one that drops it.
+        await Assert
+            .That(async () => await ExistsAsync(template))
+            .Eventually(x => x.IsFalse(), TimeSpan.FromSeconds(30));
+    }
+
+    [Test]
     public async Task A_template_that_a_pool_still_holds_is_copied()
     {
         var server = await PostgresServer.ConnectionStringAsync();

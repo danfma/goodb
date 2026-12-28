@@ -141,8 +141,14 @@ public sealed class TestDatabases : IAsyncDisposable
 
     private async Task CloseAsync()
     {
-        await _server.DisposeAsync();
-        await _run.DisposeAsync();
+        try
+        {
+            await _server.DisposeAsync();
+        }
+        finally
+        {
+            await _run.DisposeAsync();
+        }
     }
 
     private async Task HoldLockAsync()
@@ -296,5 +302,15 @@ public sealed class TestDatabase : IAsyncDisposable
     /// <summary>A superuser, to arrange and to look at what the policies would hide.</summary>
     public string OwnerConnectionString { get; }
 
-    public async ValueTask DisposeAsync() => await _databases.DropDatabaseAsync(_name);
+    public async ValueTask DisposeAsync()
+    {
+        // What the pools hold of a database that is gone stays open on this side, and adds up over many tests.
+        foreach (var connectionString in new[] { ConnectionString, OwnerConnectionString })
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            NpgsqlConnection.ClearPool(connection);
+        }
+
+        await _databases.DropDatabaseAsync(_name);
+    }
 }

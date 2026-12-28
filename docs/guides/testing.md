@@ -87,7 +87,7 @@ The project of this guide holds a schema and its tests together; in yours the sc
 packages of Goodb from your feed, as [getting started](../getting-started.md#install) says, and then:
 
 ```sh
-dotnet new console -o MyApp.Tests
+dotnet new console -f net10.0 -o MyApp.Tests
 cd MyApp.Tests
 rm Program.cs
 dotnet add package Goodb.Provider.PostgreSql --prerelease
@@ -269,8 +269,14 @@ public sealed class TestDatabases : IAsyncDisposable
 
     private async Task CloseAsync()
     {
-        await _server.DisposeAsync();
-        await _run.DisposeAsync();
+        try
+        {
+            await _server.DisposeAsync();
+        }
+        finally
+        {
+            await _run.DisposeAsync();
+        }
     }
 
     private async Task HoldLockAsync()
@@ -424,7 +430,17 @@ public sealed class TestDatabase : IAsyncDisposable
     /// <summary>A superuser, to arrange and to look at what the policies would hide.</summary>
     public string OwnerConnectionString { get; }
 
-    public async ValueTask DisposeAsync() => await _databases.DropDatabaseAsync(_name);
+    public async ValueTask DisposeAsync()
+    {
+        // What the pools hold of a database that is gone stays open on this side, and adds up over many tests.
+        foreach (var connectionString in new[] { ConnectionString, OwnerConnectionString })
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            NpgsqlConnection.ClearPool(connection);
+        }
+
+        await _databases.DropDatabaseAsync(_name);
+    }
 }
 ```
 
@@ -437,10 +453,12 @@ What it does, and why:
   databases and their own template.
 - **A run that was killed** leaves its databases. Each run holds an advisory lock of its number while it lives, which the
   server frees when the process dies; the next run drops the databases of each number whose lock is free.
+  The lock is that of one connection: a test that ends every connection of the server (`pg_terminate_backend` over all of
+  `pg_stat_activity`) frees it, and another run then takes this one for dead.
 - **Connections**: Npgsql has a pool for each connection string and each data source, here of at most 5, against
   `max_connections` of the server. A test that reaches its database through one factory holds at most 5; one that uses the
-  `OwnerConnectionString` too, or a second factory, 5 more for each. With 200 there is room for some 38 full pools. If you see `too many clients already`, limit the tests that run at
-  once (`--maximum-parallel-tests` for TUnit).
+  `OwnerConnectionString` too, or a second factory, 5 more for each. With 200 there is room for some 38 full pools. If you
+  see `too many clients already`, limit the tests that run at once (`--maximum-parallel-tests` for TUnit).
 - **Roles belong to the server**, not to a database, so the role is created once and two runs may try at once. A policy
   with `to:` names a role that has to exist: create yours in `createSchema`, in the same way.
 - **The grants** are those of an application that reads and writes every table. Where production grants less, put your
@@ -578,6 +596,10 @@ public static class Migrations
 ```csharp
 connectionString => Migrations.ApplyAsync(connectionString)
 ```
+
+A build with `ContinuousIntegrationBuild` and Source Link does not keep the path of the file that `[CallerFilePath]` asks
+for. There, copy the folder to the output (`<None Include="migrations/**" CopyToOutputDirectory="PreserveNewest" />`) and
+name it from `AppContext.BaseDirectory`.
 
 ## The Lighter Way: A Transaction For Each Test
 
