@@ -42,13 +42,13 @@ public sealed class PostgreSqlAloneRunTests
             await transaction.CommitAsync();
         }
 
-        var streamed = await StreamedAsync(session, [new ParcelRow(10, "MN")]);
+        var returnedList = await session.AddParcelsAtomically([new ParcelRow(10, "MN")]);
         await session.AddEmptySheet(1);
 
         var overview = await session.ParcelOverview();
 
         await Assert.That(returned.Code).IsEqualTo("CD");
-        await Assert.That(streamed.Select(x => x.Code)).IsEquivalentTo(["MN"]);
+        await Assert.That(returnedList.Select(x => x.Code)).IsEquivalentTo(["MN"]);
         await Assert.That((await session.ParcelCount()).Total).IsEqualTo(10);
         await Assert.That(overview.Total).IsEqualTo(10);
         await Assert.That(overview.HasAny).IsTrue();
@@ -109,8 +109,11 @@ public sealed class PostgreSqlAloneRunTests
         await RefusesAsync(async () => await session.AddTwoParcels(1, 2, "AB"));
         await RefusesAsync(async () => await session.AddTwoParcelsAtomically(1, 2, "AB"));
         await RefusesAsync(async () => await session.AddTwoParcelsCheckpoint(1, 2, "AB"));
-        await RefusesAsync(async () => await StreamedAsync(session, []));
-        await RefusesAsync(async () => await StreamedAsync(session, [new ParcelRow(1, "AB")]));
+        await RefusesAsync(async () => await session.AddParcelsAtomically([]));
+
+        await RefusesAsync(async () =>
+            await session.AddParcelsAtomically([new ParcelRow(1, "AB")])
+        );
         await RefusesAsync(async () => await session.ParcelCount());
         await RefusesAsync(async () => await session.ParcelOverview());
         await RefusesAsync(async () => await CodesAsync(session));
@@ -151,18 +154,6 @@ public sealed class PostgreSqlAloneRunTests
         }
 
         return codes;
-    }
-
-    private static async Task<List<Parcel>> StreamedAsync(ISession session, List<ParcelRow> rows)
-    {
-        var items = new List<Parcel>();
-
-        await foreach (var row in session.AddParcelsAtomically(rows))
-        {
-            items.Add(row);
-        }
-
-        return items;
     }
 
     private sealed class SqlLog : ILoggerFactory, ILogger
