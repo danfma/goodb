@@ -1772,3 +1772,43 @@ entity Shelf { id: Int @primary; owner: String?; }
 create entity Lease { id: Int @primary; note: String?; touched_at: DateTime?; level: Int?; title: String; version: Int @concurrency; }
 create @unique(code, where: (weight ?? 3) / 2 > 1.2, name: "slot_heavy")
 entity Slot { id: Int @primary @generated; code: String; weight: Double?; amount: Int?; }
+
+create module ordered_insert;
+create session tenant: Int;
+create function next_uuid(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_next_uuid";
+create @primary(tenant_id, id)
+entity Venue {
+  tenant_id: Int;
+  id: Int;
+  name: String;
+  shifts: List<Shift>(owner: venue, index: position);
+}
+create entity Shift {
+  id: Int @primary;
+  tenant_id: Int;
+  venue: Venue(tenant_id: tenant_id)?;
+  code: String @unique;
+  name: String;
+  position: Int;
+  version: Int @concurrency;
+}
+create entity Step {
+  id: Long @primary @generated;
+  label: String @unique;
+}
+create entity VolatileItem {
+  id: Uuid @primary @default(next_uuid());
+  label: String;
+}
+create @postgres::policy(tenant_id == session::tenant)
+@primary(tenant_id, id)
+entity TenantNote {
+  tenant_id: Int @default(session::tenant);
+  id: Int;
+  label: String;
+}
+create entity CaseTag {
+  id: Int @primary;
+  code: String @unique @postgres::column_type("public.citext");
+  label: String;
+}

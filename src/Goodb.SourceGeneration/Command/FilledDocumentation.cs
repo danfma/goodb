@@ -12,6 +12,11 @@ internal static class FilledDocumentation
     private const string UnorderedReturning =
         "The order of the rows is not guaranteed. Return the key to match them with the items.";
 
+    private const string OrderedReturning = "The rows follow the order of the list.";
+
+    private const string OrderedReturningIgnoring =
+        "The rows follow the order of the list; ignored items do not come back.";
+
     /// <summary>The documentation line, or null when nothing is implicit.</summary>
     /// <param name="steps">The statements of the mutation, in the order they run.</param>
     public static string? Of(IReadOnlyList<PlannedCommand> steps)
@@ -62,7 +67,7 @@ internal static class FilledDocumentation
             Sentence("Filled by the schema: ", schema, "."),
             Sentence(string.Empty, incremented, Incremented(incremented)),
             Sentence("On conflict, ", onConflict, Incremented(onConflict)),
-            steps.Any(x => x.ReturnsRowsFromList) ? UnorderedReturning : null,
+            ListReturningOrder(steps),
         }
             .OfType<string>()
             .ToList();
@@ -70,6 +75,25 @@ internal static class FilledDocumentation
         return sentences.Count == 0
             ? null
             : "/// <summary>" + string.Join(" ", sentences) + "</summary>";
+    }
+
+    private static string? ListReturningOrder(IReadOnlyList<PlannedCommand> steps)
+    {
+        var list = steps.FirstOrDefault(x => x.ReturnsRowsFromList);
+
+        if (list is null)
+        {
+            return null;
+        }
+
+        if (list.Command.OrderByItem is null)
+        {
+            return UnorderedReturning;
+        }
+
+        return list.Command.Conflict is { IsIgnore: true }
+            ? OrderedReturningIgnoring
+            : OrderedReturning;
     }
 
     // A member that two commands fill is named once.

@@ -319,8 +319,46 @@ internal static class PreparedStatementWriter
         writer.CloseWith($"}}){initializer};");
     }
 
-    // The method of the parameter writer that binds it.
-    private static string Method(SqlBind bind) =>
+    /// <summary>
+    /// Writes <c>var {variable} = new PreparedStatement(…)</c> for one pre-rendered SQL text, binding every value of
+    /// <paramref name="binds"/> with <paramref name="bindExpression"/> and <paramref name="bindMethod"/>.
+    /// </summary>
+    public static void WriteRendered(
+        SourceWriter writer,
+        string variable,
+        string sql,
+        SqlStatement statement,
+        IReadOnlyList<SqlBind> binds,
+        IReadOnlyList<PolicedEntity> policed,
+        bool locksRows,
+        bool readsValues,
+        Func<SqlBind, string> bindMethod,
+        Func<SqlBind, string> bindExpression
+    )
+    {
+        var initializer = SessionRequirements.Initializer(
+            SessionRequirements.PolicedBy(statement, policed),
+            SessionRequirements.CommandsOf(statement, policed),
+            locksRows,
+            readsValues
+        );
+
+        writer.Line($"var {variable} = new {Statement}(");
+        writer.RawArg("    ", sql, ",");
+        writer.Line("    __writer =>").Line("    {");
+
+        for (var i = 0; i < binds.Count; i++)
+        {
+            writer.Line(
+                $"        __writer.{bindMethod(binds[i])}({i + 1}, {bindExpression(binds[i])});"
+            );
+        }
+
+        writer.Line($"    }}){initializer};");
+    }
+
+    /// <summary>The method of the parameter writer that binds <paramref name="bind"/>.</summary>
+    public static string Method(SqlBind bind) =>
         bind.Input switch
         {
             MapKeyInput => "WriteMapKey",

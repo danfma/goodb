@@ -8,7 +8,10 @@ namespace Goodb.SourceGeneration.Ir;
 /// Replaces the columns an expression or a block reads from around it. A column of a source that a nested block
 /// defines is that block's own, and stays.
 /// </summary>
-internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
+internal sealed class SqlRewriter(
+    Func<ColumnExpr, SqlExpr> replace,
+    Func<RowValueExpr, SqlExpr>? replaceRow = null
+)
 {
     private static readonly IReadOnlyCollection<string> None = [];
 
@@ -95,8 +98,8 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             AggregateExpr a => a with { Value = a.Value is null ? null : Next(a.Value) },
             NotTrueExpr n => n with { Condition = Next(n.Condition) },
             RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
+            RowValueExpr r => replaceRow is not null ? replaceRow(r) : r,
             ParamExpr
-            or RowValueExpr
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr

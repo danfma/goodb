@@ -1,0 +1,255 @@
+# Feature 080 Part 1: ordered list inserts (`returning … order by row`) on PostgreSQL and SQLite.
+module ordered_insert;
+
+session tenant: Int;
+
+function next_uuid(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_next_uuid";
+
+@primary(tenant_id, id)
+entity Venue {
+  tenant_id: Int;
+  id: Int;
+  name: String;
+  shifts: List<Shift>(owner: venue, index: position);
+}
+
+entity Shift {
+  id: Int @primary;
+  tenant_id: Int;
+  venue: Venue(tenant_id: tenant_id)?;
+  code: String @unique;
+  name: String;
+  position: Int;
+  version: Int @concurrency;
+}
+
+entity Step {
+  id: Long @primary @generated;
+  label: String @unique;
+}
+
+entity VolatileItem {
+  id: Uuid @primary @default(next_uuid());
+  label: String;
+}
+
+@postgres::policy(tenant_id == session::tenant)
+@primary(tenant_id, id)
+entity TenantNote {
+  tenant_id: Int @default(session::tenant);
+  id: Int;
+  label: String;
+}
+
+entity CaseTag {
+  id: Int @primary;
+  code: String @unique @postgres::column_type("public.citext");
+  label: String;
+}
+
+record NewShift {
+  id: Int;
+  code: String;
+  name: String;
+}
+
+record PlacedShift {
+  id: Int;
+  code: String;
+  name: String;
+  venue: Venue?;
+}
+
+record NewStep {
+  label: String;
+}
+
+record NewVolatileItem {
+  label: String;
+}
+
+record NewTenantNote {
+  id: Int;
+  label: String;
+}
+
+record NewCaseTag {
+  id: Int;
+  code: String;
+  label: String;
+}
+
+mutation add_venue(tenant_id: Int, id: Int, name: String) {
+  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name }
+}
+
+mutation add_shifts_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  returning s
+  order by row
+}
+
+mutation add_shifts_names_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  returning s.name
+  order by row
+}
+
+mutation add_one_param_key_ordered(tenant_id: Int, venue: Venue, fixed_id: Int, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = fixed_id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  on conflict (s.id) ignore
+  returning s
+  order by row
+}
+
+mutation place_shifts_ordered(tenant_id: Int, shifts: List<PlacedShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = row.venue
+    s.code = row.code
+    s.name = row.name
+  }
+  returning s
+  order by row
+}
+
+mutation upsert_shifts_by_code_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  on conflict (s.code) update { s.name = row.name }
+  returning s
+  order by row
+}
+
+mutation ignore_shifts_by_code_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  on conflict (s.code) ignore
+  returning s
+  order by row
+}
+
+mutation ignore_shifts_by_id_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.code = row.code
+    s.name = row.name
+  }
+  on conflict (s.id) ignore
+  returning s
+  order by row
+}
+
+mutation add_steps_ordered(steps: List<NewStep>) {
+  insert Step s from row in steps { s.label = row.label }
+  returning s
+  order by row
+}
+
+mutation add_steps_labels_ordered(steps: List<NewStep>) {
+  insert Step s from row in steps { s.label = row.label }
+  returning s.label
+  order by row
+}
+
+mutation ignore_steps_ordered(steps: List<NewStep>) {
+  insert Step s from row in steps { s.label = row.label }
+  on conflict (s.label) ignore
+  returning s
+  order by row
+}
+
+mutation add_volatile_ordered(items: List<NewVolatileItem>) {
+  insert VolatileItem v from row in items { v.label = row.label }
+  returning v
+  order by row
+}
+
+mutation add_tenant_notes_ordered(notes: List<NewTenantNote>) {
+  insert TenantNote n from row in notes { n.id = row.id n.label = row.label }
+  returning n
+  order by row
+}
+
+mutation upsert_case_tags_ordered(tags: List<NewCaseTag>) {
+  insert CaseTag t from row in tags { t.id = row.id t.code = row.code t.label = row.label }
+  on conflict (t.code) update { t.label = row.label }
+  returning t
+  order by row
+}
+
+mutation open_venue_and_add_shifts_ordered(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
+  atomic {
+    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    insert Shift s from row in shifts {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = opened
+      s.code = row.code
+      s.name = row.name
+    }
+    returning s
+    order by row
+  }
+}
+
+mutation with_venue_then_shifts_ordered(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = opened
+    s.code = row.code
+    s.name = row.name
+  }
+  returning s
+  order by row
+}
+
+query all_shifts() {
+  from s in Shift
+  order by s.id
+  select s
+}
+
+query all_steps() {
+  from s in Step
+  order by s.id
+  select s
+}
+
+query all_volatile() {
+  from v in VolatileItem
+  select v
+}

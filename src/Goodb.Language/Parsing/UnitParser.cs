@@ -2143,6 +2143,7 @@ internal sealed partial class UnitParser
                 : ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
 
         // 'returning' reads the rows that are written, not the items.
+        var listRow = _listRow;
         _listRow = null;
 
         if (!isRead)
@@ -2205,6 +2206,23 @@ internal sealed partial class UnitParser
             }
         }
 
+        var orderByItem = default(LocationInfo);
+
+        if (kind == CommandKind.Insert && rows is not null && returning is not null)
+        {
+            ExpectAtCursor("order by");
+
+            if (IsOrderBy() && !ParseOrderByItem(name, rows, listRow, out orderByItem))
+            {
+                return null;
+            }
+        }
+        else if (IsOrderBy())
+        {
+            Report(LocationOf(Current), DiagnosticDescriptors.OrderByWithoutOrderedInsert, name);
+            return null;
+        }
+
         return new CommandModel(
             name,
             kind,
@@ -2218,11 +2236,66 @@ internal sealed partial class UnitParser
         )
         {
             Rows = rows,
+            OrderByItem = orderByItem,
             RootLocation = root.Location,
             AliasLocation = LocationOf(aliasToken),
             RootAliasName = root.AliasName,
             LeavesAssignmentsOut = !isWhole,
         };
+    }
+
+    // 'order by row' on an insert from a list with 'returning' (080). False after reporting why it cannot be read.
+    private bool ParseOrderByItem(
+        string mutation,
+        RowsFromList rows,
+        ScopedName? listRow,
+        out LocationInfo? location
+    )
+    {
+        location = LocationOf(Current);
+        _pos += 2; // 'order' 'by'
+
+        if (IsAtCursor)
+        {
+            _listRow = listRow;
+            ExpectNameAlone(rows.Variable);
+            _listRow = null;
+        }
+
+        if (Current.Kind != TokenKind.Identifier || Current.Text != rows.Variable)
+        {
+            Report(
+                LocationOf(Current),
+                DiagnosticDescriptors.OrderInsertByItemOnly,
+                mutation,
+                rows.Variable
+            );
+
+            return false;
+        }
+
+        var next = Peek();
+
+        if (
+            next.Kind is TokenKind.Dot or TokenKind.Comma
+            || next.Kind == TokenKind.Identifier
+                && next.Text is "ascending" or "descending" or "asc" or "desc"
+        )
+        {
+            Report(
+                LocationOf(next),
+                DiagnosticDescriptors.OrderInsertByItemOnly,
+                mutation,
+                rows.Variable
+            );
+
+            return false;
+        }
+
+        _said?.Use(Current);
+        _pos++;
+
+        return true;
     }
 
     // insert's block, then the 'on conflict' clause it may have. False after reporting why it cannot be read.

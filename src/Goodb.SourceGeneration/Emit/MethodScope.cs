@@ -13,6 +13,7 @@ internal static class MethodScope
     public const string ReservedPrefix = ReservedNames.Prefix;
     public const string Query = ReservedPrefix + "query";
     public const string Statement = ReservedPrefix + "statement";
+    public const string Check = ReservedPrefix + "check";
     public const string Command = ReservedPrefix + "command";
     public const string Writer = ReservedPrefix + "writer";
     public const string Sql = ReservedPrefix + "sql";

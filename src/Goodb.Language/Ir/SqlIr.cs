@@ -126,7 +126,15 @@ internal sealed record InsertStatement(
 
     /// <summary>The lists whose items are the rows (055); null for an insert of one row.</summary>
     public InsertedRows? Rows { get; init; }
+
+    /// <summary>How an insert from a list orders its returned rows by their input items (080); null without <c>order by</c>.</summary>
+    public OrderedInsert? OrderByItem { get; init; }
 }
+
+/// <summary>How an insert from a list orders its returned rows by their input items (080).</summary>
+/// <param name="GeneratedKey">The <c>@generated</c> primary key column to order by when the database numbers it; null when joining back to the items.</param>
+/// <param name="JoinKey">The columns that match each written row to its item (primary key or conflict target); empty when <paramref name="GeneratedKey"/> is set.</param>
+internal sealed record OrderedInsert(string? GeneratedKey, EquatableArray<ColumnExpr> JoinKey);
 
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
 /// <param name="Key">The columns of the primary key, of one unique constraint or of a partial unique index; none

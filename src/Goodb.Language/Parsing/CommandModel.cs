@@ -78,6 +78,9 @@ internal sealed record CommandModel(
     /// <summary>The list whose items an insert writes a row for (055), or null for an insert of one row.</summary>
     public RowsFromList? Rows { get; init; }
 
+    /// <summary>Where <c>order by</c> orders the returned rows by the item of the list (080); null without one.</summary>
+    public LocationInfo? OrderByItem { get; init; }
+
     /// <summary>The block <c>atomic</c> (070) that holds the command, or null.</summary>
     public AtomicBlock? Block { get; init; }
 

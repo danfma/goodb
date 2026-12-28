@@ -269,7 +269,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + ItemOrder
         + ") - 1";
 
-    private string RenderInsert(InsertStatement insert)
+    protected virtual string RenderInsert(InsertStatement insert)
     {
         var columns = string.Join(", ", insert.Columns.Select(Quote));
         var sql = new StringBuilder();
@@ -1659,7 +1659,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sb.ToString();
     }
 
-    private void AppendAlias(StringBuilder sb, string? alias)
+    protected void AppendAlias(StringBuilder sb, string? alias)
     {
         if (alias is not null)
         {
@@ -1679,7 +1679,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sb.Append(" WHERE ").Append(string.Join(" AND ", conditions)).Append(')').ToString();
     }
 
-    private void AppendReturning(StringBuilder sb, IReadOnlyList<ColumnExpr>? columns)
+    protected void AppendReturning(StringBuilder sb, IReadOnlyList<ColumnExpr>? columns)
     {
         if (columns is null || columns.Count == 0)
         {

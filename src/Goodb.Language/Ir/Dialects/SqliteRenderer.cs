@@ -156,6 +156,88 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return -1;
     }
 
+    /// <summary>
+    /// Renders an insert from a list as the insert of one item (080 FR-013), replacing every
+    /// <see cref="RowValueExpr"/> with its parameter placeholder and dropping window partitioning on positions.
+    /// </summary>
+    public string RenderSingleRowInsert(InsertStatement insert)
+    {
+        var rows = insert.Rows!;
+
+        var rewriter = new SqlRewriter(
+            static x => x,
+            row => new ParamExpr(rows.Binds[row.Column], row.Stored.Value)
+        );
+
+        SqlValue RewriteValue(SqlValue value) =>
+            value switch
+            {
+                ComputedValue c => c with { Expr = rewriter.Rewrite(c.Expr) },
+                NextPositionValue n => n with
+                {
+                    OfOwner = rewriter.Rewrite(n.OfOwner),
+                    PartitionedBy = null,
+                },
+                SharedPartValue s => new SharedPartValue(
+                    RewriteValue(s.Value),
+                    [
+                        .. s.Tests.Select(t =>
+                            t with
+                            {
+                                Claimed = rewriter.Rewrite(t.Claimed),
+                                Held = rewriter.Rewrite(t.Held),
+                            }
+                        ),
+                    ]
+                ),
+                _ => value,
+            };
+
+        var single = insert with
+        {
+            Values = [.. insert.Values.Select(RewriteValue)],
+            Rows = null,
+            OrderByItem = null,
+        };
+
+        return RenderInsert(single);
+    }
+
+    /// <summary>
+    /// Checks before the first row is written that no two items of the list share a conflict target when updating on
+    /// conflict (080 FR-013). Returns null when the statement does not update on conflict.
+    /// </summary>
+    public string? RenderDuplicateTargetCheck(InsertStatement insert)
+    {
+        if (insert.OnConflict is not { Update: not null } conflict || insert.Rows is not { } rows)
+        {
+            return null;
+        }
+
+        var key = conflict.Key.Select(x => Position(insert.Columns, x)).ToList();
+
+        if (key.Count == 0 || key.Contains(-1))
+        {
+            return null;
+        }
+
+        var (source, values) = base.InsertedRows(insert, rows);
+
+        var columnsByName = conflict.Columns.ToDictionary(
+            x => x.Column,
+            System.StringComparer.Ordinal
+        );
+
+        var parts = key.Select(index =>
+            columnsByName.TryGetValue(insert.Columns[index], out var col)
+                ? AsStored(values[index], col.Stored)
+                : values[index]
+        );
+
+        return $"SELECT max(CASE WHEN __c > 1 THEN {RenderMismatch(KeyTwice, "0")} ELSE 0 END)"
+            + $" FROM (SELECT count(*) OVER (PARTITION BY {string.Join(", ", parts)}) AS __c FROM {source})";
+    }
+
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|-?infinity)(?:\+00)?'";

@@ -4,6 +4,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -15,6 +16,11 @@ namespace Goodb.SourceGeneration.Command;
 internal static class ListInsertEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
+
+    private const string DialectId = "global::Goodb.Abstractions.Providers.DialectId";
+
+    private const string UnmatchedRowMessage =
+        "Goodb: a row returned by an ordered insert did not match any item of the list.";
 
     /// <summary>The method of a mutation that is this one statement, which is not sent for an empty list.</summary>
     public static string Emit(
@@ -39,13 +45,30 @@ internal static class ListInsertEmitter
         MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
 
-        WriteStatement(
-            w,
-            MethodScope.Statement,
-            step,
-            policed,
-            SessionRequirements.ReadsValues([step.Binds])
-        );
+        var readsValues = SessionRequirements.ReadsValues([step.Binds]);
+
+        if (command.OrderByItem is not null && result.Materializer is { } orderedMaterializer)
+        {
+            WriteOrdered(
+                w,
+                command.Rows!,
+                step,
+                result,
+                orderedMaterializer,
+                suffix: string.Empty,
+                local: null,
+                ownsTransaction: true,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+
+            w.Close();
+
+            return w.ToString().TrimEnd('\n');
+        }
+
+        WriteStatement(w, MethodScope.Statement, step, policed, readsValues);
 
         if (result.Materializer is { } materializer)
         {
@@ -225,6 +248,28 @@ internal static class ListInsertEmitter
         );
 
         w.Open($"if ({list}.Count > 0)");
+
+        if (step.Command.OrderByItem is not null)
+        {
+            WriteOrdered(
+                w,
+                rows,
+                step,
+                result,
+                materializer,
+                suffix,
+                local,
+                ownsTransaction: step.Command.Block is null,
+                cancellationToken,
+                policed,
+                readsValues
+            );
+
+            w.Close();
+
+            return;
+        }
+
         WriteStatement(w, statement, step, policed, readsValues);
         w.Line(Query(query, statement, result.Clr, materializer));
 
@@ -238,6 +283,164 @@ internal static class ListInsertEmitter
         w.Line($"{local} = {collected};");
         w.Close();
     }
+
+    // 080: SQLite inserts one item at a time inside a transaction or savepoint so the order holds by construction;
+    // PostgreSQL runs one statement with WITH ORDINALITY and checks that every written row matched its item.
+    private static void WriteOrdered(
+        SourceWriter w,
+        RowsFromList rows,
+        PlannedCommand step,
+        StepResult result,
+        string materializer,
+        string suffix,
+        string? local,
+        bool ownsTransaction,
+        string cancellationToken,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues
+    )
+    {
+        var list = MethodScope.Identifier(rows.Parameter);
+        var insert = (InsertStatement)step.Statement;
+        var ordered = insert.OrderByItem!;
+        var statement = MethodScope.Statement + suffix;
+        var query = MethodScope.Query + suffix;
+        var collected = local is null ? MethodScope.Result : MethodScope.Rows + suffix;
+
+        w.Open($"if ({UnitWriter.SessionName}.Dialect == {DialectId}.Sqlite)");
+
+        if (ownsTransaction)
+        {
+            var tx = MethodScope.Transaction + "_command" + suffix;
+            var disposal = MethodScope.Disposal + "_command" + suffix;
+
+            w.Line(
+                $"var {tx} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
+            );
+
+            w.Line(
+                $"await using var {disposal} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({tx}, false);"
+            );
+        }
+
+        if (SqliteRenderer.Instance.RenderDuplicateTargetCheck(insert) is { } checkSql)
+        {
+            var check = MethodScope.Check + suffix;
+
+            w.Open($"if ({list}.Count > 1)");
+
+            PreparedStatementWriter.WriteRendered(
+                w,
+                check,
+                checkSql,
+                step.Statement,
+                step.Binds,
+                policed,
+                locksRows: false,
+                readsValues,
+                PreparedStatementWriter.Method,
+                BoundExpression.Of
+            );
+
+            w.Line(
+                $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync(new {Abs}.Querying.CompiledQuery<int>({check}, static _ => 0), {cancellationToken}).ConfigureAwait(false);"
+            );
+
+            w.Close();
+        }
+
+        var singleSql = SqliteRenderer.Instance.RenderSingleRowInsert(insert);
+
+        w.Line(
+            $"var {collected} = new global::System.Collections.Generic.List<{result.Clr}>({list}.Count);"
+        );
+
+        ItemLoop.Open(w, rows.Parameter);
+
+        PreparedStatementWriter.WriteRendered(
+            w,
+            statement,
+            singleSql,
+            step.Statement,
+            step.Binds,
+            policed,
+            locksRows: false,
+            readsValues,
+            static bind =>
+                bind.Input is RowColumnInput
+                    ? PreparedStatementWriter.Method(bind with { IsList = false })
+                    : PreparedStatementWriter.Method(bind),
+            static bind => BoundExpression.OfItem(bind, ItemLoop.Item)
+        );
+
+        w.Line(Query(query, statement, result.Clr, materializer));
+        w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
+        w.Line($"{collected}.Add({MethodScope.Row});");
+        w.Close();
+        w.Close();
+
+        if (ownsTransaction)
+        {
+            var tx = MethodScope.Transaction + "_command" + suffix;
+            w.Line($"await {tx}.CommitAsync({cancellationToken}).ConfigureAwait(false);");
+        }
+
+        w.Line(local is null ? $"return {collected};" : $"{local} = {collected};");
+        w.Close();
+        w.Open("else");
+
+        var postgresSql = PostgreSqlRenderer.Instance.Render(step.Statement);
+
+        PreparedStatementWriter.WriteRendered(
+            w,
+            statement,
+            postgresSql,
+            step.Statement,
+            step.Binds,
+            policed,
+            locksRows: false,
+            readsValues,
+            PreparedStatementWriter.Method,
+            BoundExpression.Of
+        );
+
+        w.Line(
+            $"var {collected} = new global::System.Collections.Generic.List<{result.Clr}>({list}.Count);"
+        );
+
+        if (ordered.GeneratedKey is null)
+        {
+            var rowType = $"({result.Clr} Row, bool Matched)";
+            var body = MaterializerBody(materializer);
+
+            w.Line(
+                $"var {query} = new {Abs}.Querying.CompiledQuery<{rowType}>({statement}, static reader => ({body}, !reader.IsNull({step.ResultColumns})));"
+            );
+
+            w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
+            w.Open($"if (!{MethodScope.Row}.Matched)");
+            w.Line($"{UnitWriter.SessionName}.ForbidCommit();");
+            w.Line(
+                $"throw new global::System.InvalidOperationException(\"{UnmatchedRowMessage}\");"
+            );
+            w.Close();
+            w.Line($"{collected}.Add({MethodScope.Row}.Row);");
+            w.Close();
+        }
+        else
+        {
+            w.Line(Query(query, statement, result.Clr, materializer));
+            w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
+            w.Line($"{collected}.Add({MethodScope.Row});");
+            w.Close();
+        }
+
+        w.Line(local is null ? $"return {collected};" : $"{local} = {collected};");
+        w.Close();
+    }
+
+    private static string MaterializerBody(string materializer) =>
+        materializer.Substring(materializer.IndexOf("=> ", StringComparison.Ordinal) + 3);
 
     private static void WriteStatement(
         SourceWriter w,

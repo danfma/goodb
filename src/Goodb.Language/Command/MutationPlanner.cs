@@ -120,7 +120,12 @@ internal static class MutationPlanner
         {
             Preceding = new EquatableArray<PrecedingCommand>([
                 .. terminal.Preceding.Select(x =>
-                    x.Binding is null ? x with { Command = x.Command with { Returning = null } } : x
+                    x.Binding is null
+                        ? x with
+                        {
+                            Command = x.Command with { Returning = null, OrderByItem = null },
+                        }
+                        : x
                 ),
             ]),
         };

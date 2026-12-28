@@ -122,6 +122,14 @@ internal sealed class ConflictClauseValidator(
             yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "update");
         }
 
+        if (command.Rows is not null && command.OrderByItem is not null)
+        {
+            foreach (var problem in UnreliableTargetInList())
+            {
+                yield return problem;
+            }
+        }
+
         var assigned = conflict.Assignments.Select(x => x.Column).ToList();
 
         // A target that names no member has no columns, and is refused as no key.
@@ -146,6 +154,44 @@ internal sealed class ConflictClauseValidator(
             );
         }
     }
+
+    // A partial index or an optional member in the target may not conflict, so a join by the target cannot match it (080).
+    private IEnumerable<DiagnosticInfo> UnreliableTargetInList()
+    {
+        var resolved = ConflictTarget.Of(command.Name, conflict, root, entities, convention);
+
+        if (resolved is ConflictTarget.Refused)
+        {
+            yield break;
+        }
+
+        if (resolved is ConflictTarget.PartialIndex)
+        {
+            yield return Report(
+                DiagnosticDescriptors.ConflictTargetUnreliableInList,
+                command.Name,
+                "the conflict target is a partial unique index"
+            );
+
+            yield break;
+        }
+
+        var optional = conflict.Key.FirstOrDefault(IsOptional);
+
+        if (optional is not null)
+        {
+            yield return Report(
+                DiagnosticDescriptors.ConflictTargetUnreliableInList,
+                command.Name,
+                $"'{optional}' of the conflict target is optional"
+            );
+        }
+    }
+
+    private bool IsOptional(string member) =>
+        _entity.Properties.FirstOrDefault(x => x.Name == member) is { IsNullable: true }
+        || EntityColumns.ToOne(_entity).FirstOrDefault(x => x.Name == member)
+            is { IsRequired: false };
 
     private HashSet<string>? ColumnsOf(IEnumerable<string> members)
     {

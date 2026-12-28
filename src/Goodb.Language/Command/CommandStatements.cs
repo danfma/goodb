@@ -72,6 +72,11 @@ internal static class CommandStatements
                     .Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
             ];
 
+            var overridesGeneratedKey = cmd.Assignments.Any(x =>
+                x.Overwrite is not null
+                && entity.Properties.Any(p => p.Name == x.Column && p.IsGenerated)
+            );
+
             return new InsertStatement(
                 table,
                 written.Select(x => x.Column).ToList(),
@@ -81,9 +86,16 @@ internal static class CommandStatements
             )
             {
                 Rows = translated.Rows,
-                OverridesGeneratedKey = cmd.Assignments.Any(x =>
-                    x.Overwrite is not null
-                    && entity.Properties.Any(p => p.Name == x.Column && p.IsGenerated)
+                OverridesGeneratedKey = overridesGeneratedKey,
+                OrderByItem = OrderByItemOf(
+                    cmd,
+                    root,
+                    entities,
+                    convention,
+                    shape,
+                    translated,
+                    written,
+                    overridesGeneratedKey
                 ),
             };
         }
@@ -281,6 +293,59 @@ internal static class CommandStatements
             property => Returned(property, convention),
             (_, column) => new ColumnExpr(Alias: null, column.Column, column.Stored)
         );
+
+    private static OrderedInsert? OrderByItemOf(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        ReturningShape? shape,
+        TranslatedCommand translated,
+        IReadOnlyList<SqlAssignment> written,
+        bool overridesGeneratedKey
+    )
+    {
+        if (command.OrderByItem is null || shape is null)
+        {
+            return null;
+        }
+
+        var writtenColumns = new HashSet<string>(
+            written.Select(x => x.Column),
+            StringComparer.Ordinal
+        );
+
+        var tableColumns = ColumnsOfTheTable(root, entities, convention)
+            .ToDictionary(x => x.Column, StringComparer.Ordinal);
+
+        if (command.Conflict is { IsIgnore: false })
+        {
+            var conflictCols = translated.ConflictKey.Select(x => tableColumns[x]).ToList();
+
+            if (conflictCols.All(x => writtenColumns.Contains(x.Column)))
+            {
+                return new OrderedInsert(
+                    GeneratedKey: null,
+                    new EquatableArray<ColumnExpr>([.. conflictCols])
+                );
+            }
+        }
+
+        if (root.Key is { IsGenerated: true } generated && !overridesGeneratedKey)
+        {
+            return new OrderedInsert(
+                EntityColumns.ValueColumn(generated, convention),
+                new EquatableArray<ColumnExpr>([])
+            );
+        }
+
+        var keyCols = entities
+            .KeyOf(root, convention)
+            .Columns.Select(x => new ColumnExpr(Alias: null, x.Column, x.Stored))
+            .ToList();
+
+        return new OrderedInsert(GeneratedKey: null, new EquatableArray<ColumnExpr>([.. keyCols]));
+    }
 
     private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>
         new(Alias: null, EntityColumns.ValueColumn(property, convention), property.Stored);

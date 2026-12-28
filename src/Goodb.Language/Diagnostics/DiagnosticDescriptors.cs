@@ -2748,6 +2748,46 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM578 — <c>order by</c> on a list insert takes only the alias of its item (080).</summary>
+    public static readonly DiagnosticDescriptor OrderInsertByItemOnly = new(
+        id: "ORM578",
+        title: "Ordered insert takes its item alone",
+        messageFormat: "Mutation '{0}': an insert from a list can only be ordered by its item '{1}', without a member, a direction or a second item",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM579 — <c>order by</c> on a command without <c>from … in</c> or without <c>returning</c> (080).</summary>
+    public static readonly DiagnosticDescriptor OrderByWithoutOrderedInsert = new(
+        id: "ORM579",
+        title: "'order by' without an insert from a list and 'returning'",
+        messageFormat: "Mutation '{0}': 'order by' stands only after 'returning' of an insert from a list",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM580 — <c>order by</c> the item on an entity without a primary key (080).</summary>
+    public static readonly DiagnosticDescriptor OrderedInsertWithoutPrimaryKey = new(
+        id: "ORM580",
+        title: "Ordered insert into an entity without a primary key",
+        messageFormat: "Mutation '{0}': 'order by' the item needs a primary key on '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM582 — a list insert with <c>keep</c>, or with <c>update</c> and <c>order by</c>, over an optional target member or partial index (080).</summary>
+    public static readonly DiagnosticDescriptor ConflictTargetUnreliableInList = new(
+        id: "ORM582",
+        title: "Conflict target cannot match every item of a list",
+        messageFormat: "Mutation '{0}': {1}, so the conflict target cannot match every item of the list",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

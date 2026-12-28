@@ -34,7 +34,19 @@ internal sealed class ReturningValidator(CommandModel command, CatalogEntity roo
                 new EquatableArray<string>([command.Name, x.Name, _entity.Name])
             ));
 
-        return [.. unknown, .. ClashesOfTheRecord(returning)];
+        var missingKey =
+            command.OrderByItem is { } orderBy && root.Key is null && !root.HasCompositeKey
+                ? new[]
+                {
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.OrderedInsertWithoutPrimaryKey,
+                        orderBy,
+                        new EquatableArray<string>([command.Name, _entity.Name])
+                    ),
+                }
+                : [];
+
+        return [.. unknown, .. missingKey, .. ClashesOfTheRecord(returning)];
     }
 
     /// <summary>

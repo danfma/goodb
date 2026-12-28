@@ -33,6 +33,188 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         );
     }
 
+    protected override string RenderInsert(InsertStatement insert)
+    {
+        if (
+            insert.OrderByItem is not { } ordered
+            || insert.Rows is not { } rows
+            || insert.Returning is not { Count: > 0 } returning
+        )
+        {
+            return base.RenderInsert(insert);
+        }
+
+        return ordered.GeneratedKey is { } generatedKey
+            ? RenderOrderedByGeneratedKey(insert, rows, returning, generatedKey)
+            : RenderOrderedByJoinKey(insert, rows, returning, ordered.JoinKey);
+    }
+
+    private string RenderOrderedByGeneratedKey(
+        InsertStatement insert,
+        InsertedRows rows,
+        IReadOnlyList<ColumnExpr> returning,
+        string generatedKey
+    )
+    {
+        var sql = new StringBuilder();
+        sql.Append("WITH __written AS (");
+        AppendInsertHead(sql, insert);
+
+        sql.Append(" SELECT ")
+            .Append(string.Join(", ", ValuesOf(insert)))
+            .Append(" FROM ")
+            .Append(InsertedItems(rows.Binds))
+            .Append(" ORDER BY ")
+            .Append(ItemOrder);
+
+        if (insert.OnConflict is { } conflict)
+        {
+            AppendConflict(sql, insert.Table, conflict);
+        }
+
+        var returned = returning.Select(
+            (x, i) => (RenderRead(Quote(x.Column), x) ?? Quote(x.Column)) + $" AS __r{i}"
+        );
+
+        sql.Append(" RETURNING ")
+            .Append(string.Join(", ", returned))
+            .Append(", ")
+            .Append(Quote(generatedKey))
+            .Append(" AS __ord) SELECT ")
+            .Append(
+                string.Join(
+                    ", ",
+                    Enumerable.Range(0, returning.Count).Select(i => $"__written.__r{i}")
+                )
+            )
+            .Append(" FROM __written ORDER BY __written.__ord");
+
+        return sql.ToString();
+    }
+
+    private string RenderOrderedByJoinKey(
+        InsertStatement insert,
+        InsertedRows rows,
+        IReadOnlyList<ColumnExpr> returning,
+        EquatableArray<ColumnExpr> joinKey
+    )
+    {
+        var values = ValuesOf(insert);
+        var keyPositions = new Dictionary<int, int>();
+
+        for (var i = 0; i < joinKey.Count; i++)
+        {
+            var position = ColumnPosition(insert.Columns, joinKey[i].Column);
+
+            if (position < 0)
+            {
+                throw new InvalidOperationException(
+                    $"Ordered insert join key column '{joinKey[i].Column}' is not among the inserted columns."
+                );
+            }
+
+            keyPositions[position] = i;
+        }
+
+        var inputParts = new List<string> { ItemOrder };
+
+        for (var i = 0; i < rows.Binds.Count; i++)
+        {
+            inputParts.Add(ItemName(i));
+        }
+
+        for (var i = 0; i < joinKey.Count; i++)
+        {
+            var column = joinKey[i];
+            var position = ColumnPosition(insert.Columns, column.Column);
+            var sqlType = ColumnCast.Of(column.Stored)?.Sql ?? TypeName(column.Stored.Value.Name);
+
+            inputParts.Add($"CAST({values[position]} AS {sqlType}) AS __k{i}");
+        }
+
+        var selected = values.Select(
+            (x, i) => keyPositions.TryGetValue(i, out var keyIndex) ? $"__items.__k{keyIndex}" : x
+        );
+
+        var sql = new StringBuilder();
+
+        sql.Append("WITH __input AS MATERIALIZED (SELECT ")
+            .Append(string.Join(", ", inputParts))
+            .Append(" FROM ")
+            .Append(InsertedItems(rows.Binds))
+            .Append("), __written AS (");
+
+        AppendInsertHead(sql, insert);
+
+        sql.Append(" SELECT ")
+            .Append(string.Join(", ", selected))
+            .Append(" FROM __input AS __items ORDER BY ")
+            .Append(ItemOrder);
+
+        if (insert.OnConflict is { } conflict)
+        {
+            AppendConflict(sql, insert.Table, conflict);
+        }
+
+        var returned = returning
+            .Select((x, i) => (RenderRead(Quote(x.Column), x) ?? Quote(x.Column)) + $" AS __r{i}")
+            .Concat(joinKey.Select((x, i) => $"{Quote(x.Column)} AS __k{i}"));
+
+        var outerCols = Enumerable
+            .Range(0, returning.Count)
+            .Select(i => $"__written.__r{i}")
+            .Append(ItemOrder);
+
+        var keyAliases = Enumerable.Range(0, joinKey.Count).Select(i => $"__k{i}").ToList();
+        var keyList = string.Join(", ", keyAliases);
+
+        var joinPredicate = string.Join(
+            " AND ",
+            keyAliases.Select(k => $"__written.{k} = __items.{k}")
+        );
+
+        sql.Append(" RETURNING ")
+            .Append(string.Join(", ", returned))
+            .Append(") SELECT ")
+            .Append(string.Join(", ", outerCols))
+            .Append(" FROM __written LEFT JOIN (SELECT ")
+            .Append(keyList)
+            .Append(", min(n) AS n FROM __input GROUP BY ")
+            .Append(keyList)
+            .Append(") AS __items ON ")
+            .Append(joinPredicate)
+            .Append(" ORDER BY ")
+            .Append(ItemOrder);
+
+        return sql.ToString();
+    }
+
+    private void AppendInsertHead(StringBuilder sql, InsertStatement insert)
+    {
+        sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
+        AppendAlias(sql, insert.OnConflict?.Update?.RowAlias);
+
+        sql.Append(" (").Append(string.Join(", ", insert.Columns.Select(Quote))).Append(')');
+
+        if (insert.OverridesGeneratedKey)
+        {
+            sql.Append(Overriding);
+        }
+    }
+
+    private static int ColumnPosition(IReadOnlyList<string> columns, string column)
+    {
+        for (var i = 0; i < columns.Count; i++)
+        {
+            if (columns[i] == column)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     // The places a quotient of two Decimal values is rounded to (025 FR-007).
     private const string QuotientScale = "12";
 
