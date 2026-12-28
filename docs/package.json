@@ -9,9 +9,9 @@
     "dev": "vitepress dev .",
     "build": "vitepress build .",
     "preview": "vitepress preview .",
-    "test": "node --test scripts/translations.test.mjs .vitepress/markdown-links.test.mjs",
-    "check": "node scripts/check-translations.mjs",
-    "record": "node scripts/check-translations.mjs --record"
+    "test": "node --test \"markdown/*.test.mjs\" \"translations/*.test.mjs\" \".vitepress/*.test.mjs\"",
+    "check": "node translations/check-translations.mjs",
+    "record": "node translations/check-translations.mjs --record"
   },
   "devDependencies": {
     "vitepress": "1.6.4"
