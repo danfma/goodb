@@ -21,7 +21,11 @@ internal static class SchemaOutline
     {
         var tables = PhysicalLowering.TablesOf(state, [], convention);
 
-        var counted = state.Modules.SelectMany(module =>
+        // A module of other declarations alone leaves an empty schema in a database, at most, and 'create' may write none
+        // for it. The functions that a default calls (072) are compared by that default.
+        var modules = state.Modules.Where(x => x.Entities.Any(y => !y.IsTemplate)).ToList();
+
+        var counted = modules.SelectMany(module =>
             module
                 .Entities.Where(x => !x.IsTemplate)
                 .SelectMany(entity =>
@@ -32,11 +36,11 @@ internal static class SchemaOutline
         );
 
         return new SortedSet<string>(
-            state
-                .Modules.Select(x => $"module {x.ModuleName}")
+            modules
+                .Select(x => $"module {x.ModuleName}")
                 .Concat(counted)
                 .Concat(
-                    state.Modules.SelectMany(module =>
+                    modules.SelectMany(module =>
                         module.Sessions.Select(x =>
                             $"session {module.ModuleName}.{x.Name}: {x.DslType}, "
                             + $"setting {database.SettingOf(x.Setting) ?? "none"}"

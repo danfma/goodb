@@ -136,6 +136,7 @@ What is compared:
 | `@concurrency` | As a mark of its own: it gives `DEFAULT 0` as `@default(0)` does, but data statements treat it otherwise |
 | Constraints | By what they say (kind, members, expression) and by the name the database has for them, written or derived |
 | Collections of entities (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded. So neither are their options (`@order_by` and `@key` before [034](../034-collections/spec.md)). A collection of values ([037](../037-value-collections/spec.md)) is a column, and is compared as one |
+| A module that declares no entity with a table | Not compared: at most an empty schema is there. The functions it declares are compared by the `@default` that calls them |
 | Session values and policies ([041](../041-policies/spec.md)) | By name, type and setting, and by the name and condition of the policy, as the database holds them |
 | Kept things | Left out of the comparison, listed by `status`. They have [no foreign key](#keep-restore-drop) |
 
