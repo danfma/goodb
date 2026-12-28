@@ -129,7 +129,7 @@ internal sealed partial class UnitParser
         var isBlock = IsAtomicBlock();
 
         var isRead = isBlock
-            ? ParseAtomicBlock(body, block)
+            ? ParseBoundBlock(body, block, bindingName)
             : ParseBoundCommand(body, block, bindingName, bindingLocation);
 
         if (!isRead)
@@ -176,6 +176,26 @@ internal sealed partial class UnitParser
         return true;
     }
 
+    private bool ParseBoundBlock(MutationBody body, AtomicBlock? around, string bindingName)
+    {
+        _declaringBlock = bindingName;
+        var isRead = ParseAtomicBlock(body, around);
+        _declaringBlock = null;
+
+        return isRead;
+    }
+
+    // Asked where 'returning' names its row and the cursor stands at a member of it: whether what the command gives is
+    // what the mutation gives, as no name holds it and nothing but the '}' around it follows.
+    private bool GivesTheResult() =>
+        _declaringBinding is null
+        && _declaringBlock is null
+        && _tokens
+            .Skip(_pos + 3)
+            .Where(x => x.Kind != TokenKind.Semicolon)
+            .Take(_isInBlock ? 2 : 1)
+            .All(x => x.Kind is TokenKind.RightBrace or TokenKind.EndOfFile);
+
     // 'with total = atomic { … }' binds what the last command of the block gives.
     private static void NameLastCommand(MutationBody body, string binding, LocationInfo location)
     {
@@ -215,7 +235,11 @@ internal sealed partial class UnitParser
         var block = new AtomicBlock(body.Blocks++, mode);
         var seenAround = _bindingNames.ToList();
 
-        if (ParseBlockStatements(body, block) is not { } endsInCommand)
+        _isInBlock = true;
+        var read = ParseBlockStatements(body, block);
+        _isInBlock = false;
+
+        if (read is not { } endsInCommand)
         {
             return false;
         }

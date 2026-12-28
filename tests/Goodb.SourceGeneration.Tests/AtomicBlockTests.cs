@@ -207,6 +207,32 @@ public sealed class AtomicBlockTests
         await Assert.That(diagnostics).IsEquivalentTo(["ORM130"]);
     }
 
+    // One name, one thing: what a block gives, and what a command writes, share no name.
+    [Test]
+    [Arguments("with x = atomic { delete Tag x where x.id == id } delete Tag u where u.id == id")]
+    [Arguments(
+        "delete Tag x where x.id == id with x = (delete Tag t where t.id == id) delete Tag u where u.id == id"
+    )]
+    [Arguments(
+        "atomic { delete Tag x where x.id == id } with x = (delete Tag t where t.id == id) delete Tag u where u.id == id"
+    )]
+    public async Task A_binding_and_the_alias_of_a_command_do_not_share_a_name(string body)
+    {
+        var diagnostics = UnitRun.DiagnosticIds($"mutation m(id: Uuid) {{ {body} }}");
+
+        await Assert.That(diagnostics).IsEquivalentTo(["ORM064"]);
+    }
+
+    [Test]
+    public async Task Two_commands_use_the_same_alias()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "mutation m(id: Uuid) { delete Tag t where t.id == id atomic { delete Tag t where t.id == id } }"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
     private static string Generated(string unit)
     {
         var problems = UnitRun.Diagnostics(unit);

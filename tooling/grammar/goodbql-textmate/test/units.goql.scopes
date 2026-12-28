@@ -228,11 +228,20 @@ mutation reserve(atomic: Uuid) {
 #              ^ keyword.control
 #                     ^ variable.other.property
 #                           ^ string.quoted.double
-    delete Seat atomic where atomic.id == atomic
+    delete Seat s where s.id == atomic
 #   ^ keyword.control
 #          ^ entity.name.type
 #               ^ variable.other
-#                            ^ variable.other
-#                                         ^ variable.parameter
+#                       ^ variable.other
+#                               ^ variable.parameter
   }
+}
+
+mutation release(id: Uuid) {
+  delete Seat atomic where atomic.id == id
+# ^ keyword.control
+#        ^ entity.name.type
+#             ^ variable.other
+#                          ^ variable.other
+#                                       ^ variable.parameter
 }

@@ -117,8 +117,10 @@ internal sealed partial class UnitParser
     // The tokens as written, where the '@' of an annotation still tells it from a name.
     private readonly List<Token> _written;
 
-    // The aliases of the commands bound so far, each with its command as written.
-    private readonly Dictionary<string, string> _boundAliases = new(System.StringComparer.Ordinal);
+    // The aliases of the commands read so far, each with its command as written.
+    private readonly Dictionary<string, string> _commandAliases = new(
+        System.StringComparer.Ordinal
+    );
 
     // The names of the blocks being read: a select list is told apart by them, and none is introduced twice.
     private readonly NamesInScope _names = new();
@@ -137,6 +139,11 @@ internal sealed partial class UnitParser
     private ScopedName? _listRow;
 
     private string? _declaringBinding;
+
+    // The name of the 'with' whose block is being read (070).
+    private string? _declaringBlock;
+
+    private bool _isInBlock;
     private int _pos;
 
     // Set by a unit that names a broken alias, which is reported where the alias is (035).
@@ -2101,10 +2108,7 @@ internal sealed partial class UnitParser
             ReportName(aliasToken, alias, NamesInScope.TakenByFunction);
         }
 
-        if (_declaringBinding is not null)
-        {
-            _boundAliases[alias] = written;
-        }
+        _commandAliases[alias] = written;
 
         var assignments = new List<Assignment>();
         var filters = new List<WhereClause>();
@@ -2180,7 +2184,7 @@ internal sealed partial class UnitParser
                 alias,
                 mayGiveNoRow: kind == CommandKind.Insert
                     ? rows is null && conflict is { IsIgnore: true }
-                    : _declaringBinding is null
+                    : _cursor is not null && GivesTheResult()
             );
 
             if (returning is null)
@@ -2415,7 +2419,10 @@ internal sealed partial class UnitParser
 
         var other =
             _parameterNames.Contains(alias) ? "parameter"
-            : alias == _declaringBinding || _bindingNames.Contains(alias) ? "'with' binding"
+            : alias == _declaringBinding
+            || alias == _declaringBlock
+            || _bindingNames.Contains(alias)
+                ? "'with' binding"
             : null;
 
         if (other is not null)
@@ -2432,7 +2439,7 @@ internal sealed partial class UnitParser
         {
             ReportName(token, name, reason);
         }
-        else if (_boundAliases.TryGetValue(name, out var subject))
+        else if (_commandAliases.TryGetValue(name, out var subject))
         {
             ReportName(token, name, SharedByAlias(subject, "'with' binding", name));
         }
@@ -2440,7 +2447,7 @@ internal sealed partial class UnitParser
 
     private void DeclareScope()
     {
-        _boundAliases.Clear();
+        _commandAliases.Clear();
         _bindingNames.Clear();
         _declaredBindingNames.Clear();
         _parameterNames.Clear();

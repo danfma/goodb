@@ -233,11 +233,20 @@ mutation reserve(atomic: Uuid) {
 #              ^ keyword
 #                     ^ property
 #                           ^ string
-    delete Seat atomic where atomic.id == atomic
+    delete Seat s where s.id == atomic
 #   ^ keyword
 #          ^ type
 #               ^ variable
-#                            ^ variable
-#                                         ^ variable.special
+#                       ^ variable
+#                               ^ variable.special
   }
+}
+
+mutation release(id: Uuid) {
+  delete Seat atomic where atomic.id == id
+# ^ keyword
+#        ^ type
+#             ^ variable
+#                          ^ variable
+#                                       ^ variable.special
 }

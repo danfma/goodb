@@ -62,6 +62,8 @@ public sealed class CompletionRuleTests
 
     [Test]
     [Arguments("mutation m() { delete Item i where i.id == 1 returning i.| }")]
+    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning i.| } }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.no| }")]
     [Arguments(
         "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i.| }"
     )]
@@ -83,6 +85,15 @@ public sealed class CompletionRuleTests
     [Arguments("mutation m() { insert Item i { i.code = \"a\" i.label = \"b\" } returning i.| }")]
     [Arguments(
         "mutation m() { with gone = (delete Item i where i.id == 1 returning i.|) insert Item j { j.code = \"a\" j.label = \"b\" } }"
+    )]
+    [Arguments(
+        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning i.| } insert Item j { j.code = \"a\" j.label = \"b\" } }"
+    )]
+    [Arguments(
+        "mutation m() { delete Item i where i.id == 1 returning i.| insert Item j { j.code = \"a\" j.label = \"b\" } }"
+    )]
+    [Arguments(
+        "mutation m() { atomic { delete Item i where i.id == 1 returning i.| } insert Item j { j.code = \"a\" j.label = \"b\" } }"
     )]
     public async Task An_optional_member_is_offered_where_it_can_be_told_from_no_row(
         string mutation
