@@ -308,7 +308,7 @@ public sealed class TestDatabases : IAsyncDisposable
         await ExecuteAsync($"ALTER DATABASE {Template} WITH ALLOW_CONNECTIONS false");
 
         await ExecuteAsync(
-            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{Template}'"
+            $"SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = '{Template}'"
         );
     }
 

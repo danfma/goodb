@@ -78,7 +78,7 @@ public class DatabasePerTestUseCases
     [Test]
     public async Task A_database_is_gone_when_it_is_disposed()
     {
-        var database = await Databases.CreateAsync();
+        await using var database = await Databases.CreateAsync();
         var name = new NpgsqlConnectionStringBuilder(database.ConnectionString).Database!;
 
         // A session that is open, and a connection that a pool keeps, do not hold the database.
@@ -95,8 +95,8 @@ public class DatabasePerTestUseCases
     public async Task The_databases_of_a_run_that_was_killed_are_dropped_by_the_next()
     {
         var server = await PostgresServer.ConnectionStringAsync();
-        var killed = await TestDatabases.StartAsync(server, CreateSchemaAsync);
-        var left = await killed.CreateAsync();
+        await using var killed = await TestDatabases.StartAsync(server, CreateSchemaAsync);
+        await using var left = await killed.CreateAsync();
         var name = new NpgsqlConnectionStringBuilder(left.ConnectionString).Database!;
 
         await using var running = await TestDatabases.StartAsync(server, CreateSchemaAsync);

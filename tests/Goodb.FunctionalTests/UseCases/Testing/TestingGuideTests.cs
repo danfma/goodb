@@ -21,11 +21,17 @@ public class TestingGuideTests
         await Assert.That(BlocksOf(guide, language).Select(WithoutNamespace)).Contains(shown);
     }
 
-    private static IEnumerable<string> BlocksOf(string guide, string language) =>
-        guide
-            .Split($"```{language}\n")
-            .Skip(1)
-            .Select(x => x[..x.IndexOf("```", StringComparison.Ordinal)]);
+    private static IEnumerable<string> BlocksOf(string guide, string language)
+    {
+        var fences = language == "cs" ? new[] { "cs", "csharp" } : [language];
+
+        return fences.SelectMany(fence =>
+            guide
+                .Split($"```{fence}\n")
+                .Skip(1)
+                .Select(x => x[..x.IndexOf("```", StringComparison.Ordinal)])
+        );
+    }
 
     private static string WithoutNamespace(string code) =>
         string.Join(
