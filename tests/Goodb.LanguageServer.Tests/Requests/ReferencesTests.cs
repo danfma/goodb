@@ -251,7 +251,7 @@ public sealed class ReferencesTests
             .That(partRefs)
             .IsEqualTo(
                 "schema.goql 8:20-8:30, schema.goql 9:19-9:29, schema.goql 15:2-15:12, "
-                    + "units.goql 5:49-5:59, units.goql 6:34-6:44"
+                    + "units.goql 5:47-5:57, units.goql 5:96-5:106"
             );
 
         var idPosition = units.IndexOf(".id, s.day", StringComparison.Ordinal) + 1;
@@ -280,7 +280,7 @@ public sealed class ReferencesTests
             .That(idRefs)
             .IsEqualTo(
                 "schema.goql 2:20-2:22, schema.goql 5:2-5:4, schema.goql 8:31-8:33, "
-                    + "schema.goql 9:30-9:32, units.goql 6:45-6:47"
+                    + "schema.goql 9:30-9:32, units.goql 5:58-5:60"
             );
 
         var symbols = await session.Client.Request(
