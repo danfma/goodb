@@ -824,32 +824,36 @@ public sealed class ForcePolicyMigrationConformanceTests
             create module app;
             create session tenant_id: Uuid;
             create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
-              note: String?;
-            }
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
             entity Region {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               code: String;
             }
+            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
+              region: Region;
+              score: Int;
+              note: String?;
+            }
             """;
 
         const string change = """
             module app;
-            create entity Audit {
+            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            entity Audit {
               id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
               venue: Venue;
               region: Region;
             }
             alter entity Venue { alter note: String? = "filled"; }
-            update Venue v where v.score == 0 set { v.score = 10 }
+            update Venue v where v.score == 0 && v.region.code != "" set { v.score = 10 }
             """;
 
-        // 1. Apply: Venue has FORCE off by hand, Region keeps FORCE on.
+        // 1. Apply: Venue has FORCE off by hand, Region keeps FORCE on. Both the Audit->Venue FK and the update
+        //    touch two forced tables in one ForceRowSecuritySql.Wrap block with mixed relforcerowsecurity states.
         await using var appliedOwner = await CreateOwnerAsync();
         var applier = new MigrationApplier(appliedOwner.DataSource, AppliedDatabase.ToolVersion);
 
@@ -857,12 +861,12 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         await appliedOwner.Superuser.ExecuteAsync(
             $"""
-            INSERT INTO app.venue (id, tenant_id, score, note) VALUES
-              (1, '{North}', 0, NULL),
-              (2, '{South}', 0, NULL);
             INSERT INTO app.region (id, tenant_id, code) VALUES
               (1, '{North}', 'N'),
               (2, '{South}', 'S');
+            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
+              (1, '{North}', 1, 0, NULL),
+              (2, '{South}', 2, 0, NULL);
             """
         );
 
@@ -876,6 +880,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         await Assert.That(applied.Rows.Select(x => x.Count)).IsEquivalentTo([2]);
         await Assert.That(await appliedOwner.IsForcedAsync("app", "venue")).IsFalse();
         await Assert.That(await appliedOwner.IsForcedAsync("app", "region")).IsTrue();
+        await Assert.That(await appliedOwner.IsForcedAsync("app", "audit")).IsTrue();
 
         var appliedRows = await appliedOwner.Superuser.RowsAsync(
             "SELECT id || ':' || score || ':' || note FROM app.venue ORDER BY id"
@@ -895,12 +900,12 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         await scriptedOwner.Superuser.ExecuteAsync(
             $"""
-            INSERT INTO app.venue (id, tenant_id, score, note) VALUES
-              (1, '{North}', 0, NULL),
-              (2, '{South}', 0, NULL);
             INSERT INTO app.region (id, tenant_id, code) VALUES
               (1, '{North}', 'N'),
               (2, '{South}', 'S');
+            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
+              (1, '{North}', 1, 0, NULL),
+              (2, '{South}', 2, 0, NULL);
             """
         );
 
@@ -925,6 +930,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         await Assert.That(errors).IsEqualTo(string.Empty);
         await Assert.That(await scriptedOwner.IsForcedAsync("app", "venue")).IsFalse();
         await Assert.That(await scriptedOwner.IsForcedAsync("app", "region")).IsTrue();
+        await Assert.That(await scriptedOwner.IsForcedAsync("app", "audit")).IsTrue();
 
         var scriptedRows = await scriptedOwner.Superuser.RowsAsync(
             "SELECT id || ':' || score || ':' || note FROM app.venue ORDER BY id"
@@ -938,21 +944,21 @@ public sealed class ForcePolicyMigrationConformanceTests
         await baselinedOwner.ExecuteAsOwnerAsync(
             """
             CREATE SCHEMA app;
-            CREATE TABLE app.venue (id integer PRIMARY KEY, tenant_id uuid NOT NULL, score integer NOT NULL, note text);
             CREATE TABLE app.region (id integer PRIMARY KEY, tenant_id uuid NOT NULL, code text NOT NULL);
-            ALTER TABLE app.venue ENABLE ROW LEVEL SECURITY;
+            CREATE TABLE app.venue (id integer PRIMARY KEY, tenant_id uuid NOT NULL, region_id integer NOT NULL REFERENCES app.region(id), score integer NOT NULL, note text);
             ALTER TABLE app.region ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE app.venue ENABLE ROW LEVEL SECURITY;
             """
         );
 
         await baselinedOwner.Superuser.ExecuteAsync(
             $"""
-            INSERT INTO app.venue (id, tenant_id, score, note) VALUES
-              (1, '{North}', 0, NULL),
-              (2, '{South}', 0, NULL);
             INSERT INTO app.region (id, tenant_id, code) VALUES
               (1, '{North}', 'N'),
               (2, '{South}', 'S');
+            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
+              (1, '{North}', 1, 0, NULL),
+              (2, '{South}', 2, 0, NULL);
             """
         );
 
