@@ -20,11 +20,6 @@ internal static class DefaultCallReader
         var usesColons = tokens.Peek.Kind == TokenKind.DoubleColon;
         var module = ReadModulePrefix(tokens);
 
-        if (tokens.IsAtCursor && module is { } asked)
-        {
-            tokens.Asked?.Takes(new ExpectedFunction(asked.Text));
-        }
-
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
             tokens.Error("expected a function name after the module");

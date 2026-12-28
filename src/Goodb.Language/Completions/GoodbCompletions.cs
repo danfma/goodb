@@ -33,9 +33,11 @@ internal static class GoodbCompletions
 {
     public static CompletionList At(CompletionQuestion question, int offset)
     {
-        var asked = AsWritten(question, offset);
+        var (asked, isOfAFunction) = AsWritten(question, offset);
 
-        return asked.Items.Count > 0 ? asked : AfterModule(question, offset) ?? asked;
+        return asked.Items.Count > 0 || isOfAFunction
+            ? asked
+            : AfterModule(question, offset) ?? asked;
     }
 
     // Where the parsers say nothing after 'module.', what the module declares of what may stand there unqualified.
@@ -53,7 +55,7 @@ internal static class GoodbCompletions
             return null;
         }
 
-        var unqualified = AsWritten(
+        var (unqualified, _) = AsWritten(
             question with
             {
                 Text = before.Unqualified(question.Text),
@@ -75,7 +77,11 @@ internal static class GoodbCompletions
             );
     }
 
-    private static CompletionList AsWritten(CompletionQuestion question, int offset)
+    // Whether the function of a module is asked for tells that none fits from that the parsers say nothing.
+    private static (CompletionList List, bool IsOfAFunction) AsWritten(
+        CompletionQuestion question,
+        int offset
+    )
     {
         var cursor = new AskedCursor(offset);
         var subject = Read(question, cursor);
@@ -92,10 +98,12 @@ internal static class GoodbCompletions
 
         var (start, length) = cursor.Word;
 
-        return new CompletionList(
+        var list = new CompletionList(
             items,
             cursor.Expected.Count == 0 ? new TextSpan(offset, 0) : new TextSpan(start, length)
         );
+
+        return (list, cursor.Expected.Any(x => x is ExpectedFunction));
     }
 
     // The schema of the file as it is now, beside what the other files declared when they were last checked. A declaration
@@ -226,7 +234,7 @@ internal static class GoodbCompletions
             ExpectedMember member => MembersOf(member, subject),
             ExpectedValue value => UnitItems.Values(value, subject),
             ExpectedRecordList lists => UnitItems.RecordLists(lists),
-            ExpectedFunction function => FunctionItems.Functions(function.Module, subject),
+            ExpectedFunction function => FunctionItems.Functions(function, subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),
             ExpectedInsertBody body => RowMemberItems.InsertBody(body, subject),

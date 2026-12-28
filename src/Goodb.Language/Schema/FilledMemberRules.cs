@@ -28,6 +28,10 @@ internal static class FilledMemberRules
                 .Concat(Default(entity, x, sessions ?? []))
         );
 
+    /// <summary>Whether a member of the type may have the clock as its <c>@default</c>.</summary>
+    public static bool TakesTheClock(string memberType) =>
+        memberType == NativeFunction.Now.Type.Name;
+
     // SQLite fills no column but the whole key of one integer column.
     private static IEnumerable<DiagnosticInfo> Generated(EntityModel entity, PropertyModel member)
     {
@@ -111,7 +115,7 @@ internal static class FilledMemberRules
             : member.IsConcurrency ? "it starts at 0 and Goodb counts it"
             : RefusedInKey(entity, member, value) is { } refused ? refused
             // A default takes no conversion: the column holds what the database computes for it.
-            : value.IsNow && member.DslType != NativeFunction.Now.Type.Name
+            : value.IsNow && !TakesTheClock(member.DslType)
                 ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
             : session is not null && !ValueFit.Holds(member.DslType, session.DslType)
                 ? $"'session::{session.Name}' is a '{session.DslType}', and this is a '{member.TypeName}'"

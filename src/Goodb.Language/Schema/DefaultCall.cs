@@ -87,6 +87,19 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
         );
     }
 
+    /// <summary>
+    /// Whether the declared result of <paramref name="function"/> fits a member of type
+    /// <paramref name="memberType"/> and nullability <paramref name="memberIsNullable"/>.
+    /// </summary>
+    public static bool FitsResult(
+        DatabaseFunction function,
+        string memberType,
+        bool memberIsNullable
+    ) =>
+        !function.IsBroken
+        && GivesTheType(function, memberType)
+        && MayHold(function, memberIsNullable);
+
     private static DefaultCall Refused(string problem) => new(null, problem);
 
     private static string? ProblemOfArguments(
@@ -110,11 +123,17 @@ internal sealed record DefaultCall(DatabaseCallExpr? Sql, string? Problem)
     }
 
     private static string? ProblemOfResult(DatabaseFunction function, PropertyModel member) =>
-        function.ResultType != member.DslType
+        !GivesTheType(function, member.DslType)
             ? $"'{function.Name}' gives a '{function.ResultType}', and this is a '{member.TypeName}'"
-        : function.ResultCanBeNull && !member.IsNullable
+        : !MayHold(function, member.IsNullable)
             ? $"'{function.Name}' may give NULL, and this member is not optional"
         : null;
+
+    private static bool GivesTheType(DatabaseFunction function, string memberType) =>
+        function.ResultType == memberType;
+
+    private static bool MayHold(DatabaseFunction function, bool memberIsNullable) =>
+        !function.ResultCanBeNull || memberIsNullable;
 
     // A member of the type of the parameter, whose '@default' is the literal given to it.
     private static PropertyModel Holding(FunctionParameter parameter, LiteralExpression literal) =>

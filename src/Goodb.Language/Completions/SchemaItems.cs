@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
@@ -187,11 +188,7 @@ internal static class SchemaItems
 
         if (expected.IsDefaultValue)
         {
-            return SessionItems
-                .Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
-                .Prepend(FunctionItems.LibraryCall())
-                .Concat(FunctionItems.Functions(subject.Module, subject))
-                .Concat(FunctionItems.QualifiedFunctions(subject));
+            return DefaultValues(expected, subject);
         }
 
         if (
@@ -208,5 +205,25 @@ internal static class SchemaItems
             .Properties(entity, subject)
             .Concat(MemberItems.References(entity, subject))
             .Concat(argumentNames);
+    }
+
+    private static IEnumerable<Completion> DefaultValues(
+        ExpectedMemberName expected,
+        CompletionSubject subject
+    )
+    {
+        var values = SessionItems
+            .Of(
+                new ExpectedSessionValue(IsAfterPrefix: false)
+                {
+                    TargetType = expected.DefaultValueType,
+                },
+                subject
+            )
+            .Concat(FunctionItems.FunctionsForDefault(expected, subject));
+
+        return expected.DefaultValueType is not { } type || FilledMemberRules.TakesTheClock(type)
+            ? values.Prepend(FunctionItems.LibraryCall())
+            : values;
     }
 }

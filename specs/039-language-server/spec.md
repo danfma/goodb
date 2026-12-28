@@ -121,7 +121,8 @@ index of names as the tokens: the name at the position, or else the one that end
 | after a shape or a composition that is selected, and after a nested object of a shape | `into`; in a query in parentheses only where a member holds it (`name = (…)`) |
 | in the body of an `insert` or a `set` | the members not yet assigned, the required ones first; none that the database or Goodb fills |
 | the type of a session value (041) | the value types that it can hold, and the scalars and aliases of them |
-| where a unit, a policy or a `@default` takes a value, and after `session::` | the session values of the module; none in `@check` |
+| where a unit or a policy takes a value, and after `session::` there | the session values of the module; none in `@check` |
+| in the parentheses of `@default` (041, 066, 072), and after `session::` or `module.` there | the session values of the module, the functions of every module and `std::now` whose type fits the member, by the rule of the build; all of them where the type of the member is not known |
 | after `@` (041, 044) | `postgres::policy` beside `policy`, and `postgres::column_type`, `postgres::check` and `sqlite::check`, which are only written with their database |
 | the parentheses of a collection of values (047) | `from:` and `value:`, then the options that the read takes; after them the entity, and the members that may be the value or the key |
 | the shape of an item of a map, and after `?.` on it (047) | the members of the item |

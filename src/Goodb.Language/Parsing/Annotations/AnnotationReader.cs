@@ -298,6 +298,8 @@ internal static class AnnotationReader
         var opened = tokens.Position;
         var endsInComma = false;
         var isMalformed = false;
+        var cursor = AnnotationCursor.None;
+        var moduleWritten = default(string);
 
         var hasCondition = AnnotationCatalog.Find(name.Text)?.HasCondition == true;
         var isOfAnIndex = name.Text is AnnotationCatalog.Index or AnnotationCatalog.Unique;
@@ -329,6 +331,10 @@ internal static class AnnotationReader
                     ref condition
                 );
 
+            // Before what is malformed is skipped, the cursor with it.
+            cursor = CursorIn(tokens, name.Text, condition);
+            moduleWritten = ModuleWrittenAt(tokens, cursor);
+
             endsInComma =
                 tokens.Previous.Kind == TokenKind.Comma
                 && tokens.Current.Kind == TokenKind.RightParen;
@@ -354,15 +360,47 @@ internal static class AnnotationReader
         {
             HasQuotedCondition = condition.Text is not null,
             Cursor =
-                !hasParentheses || !tokens.HasCursorSince(opened) ? AnnotationCursor.None
-                : condition.IsRead ? AnnotationCursor.Argument
-                : AnnotationCursor.Condition,
+                moduleWritten is not null || tokens.HasCursorSince(opened)
+                    ? cursor
+                    : AnnotationCursor.None,
+            ModuleWritten = moduleWritten,
         };
 
         return condition.Text is { } text && !isMalformed
             ? CheckConditionReader.WithText(tokens, annotation, text, condition)
             : annotation;
     }
+
+    private static AnnotationCursor CursorIn(
+        TokenStream tokens,
+        string annotation,
+        WrittenCondition condition
+    ) =>
+        !condition.IsRead ? AnnotationCursor.Condition
+        : IsAfterSessionPrefix(tokens) && TakesSession(annotation) ? AnnotationCursor.SessionValue
+        : IsAfterModule(tokens) && AnnotationCatalog.Find(annotation)?.CallsFunctions == true
+            ? AnnotationCursor.ModuleFunction
+        : AnnotationCursor.Argument;
+
+    private static bool IsAfterSessionPrefix(TokenStream tokens) =>
+        tokens.IsAtCursor
+        && tokens.Previous.Kind == TokenKind.DoubleColon
+        && tokens.Position >= 2
+        && tokens.Tokens[tokens.Position - 2]
+            is { Kind: TokenKind.Identifier, Text: SessionExpression.Library };
+
+    private static bool IsAfterModule(TokenStream tokens) =>
+        tokens.IsAtCursor
+        && tokens.Previous.Kind is TokenKind.Dot or TokenKind.DoubleColon
+        && tokens.Position >= 2
+        && tokens.Tokens[tokens.Position - 2].Kind == TokenKind.Identifier;
+
+    private static string? ModuleWrittenAt(TokenStream tokens, AnnotationCursor cursor) =>
+        cursor == AnnotationCursor.ModuleFunction ? tokens.Tokens[tokens.Position - 2].Text : null;
+
+    // Of an annotation with a condition, only the condition reads the session, and it is read before.
+    private static bool TakesSession(string annotation) =>
+        AnnotationCatalog.Find(annotation) is { HasCondition: false, ReadsSession: true };
 
     // False when an argument could not be read, which is then reported. `where:` of an index is no argument but its
     // condition, which stands among them.
@@ -630,15 +668,11 @@ internal static class AnnotationReader
         // After 'session::' nothing else may be written, and nothing at all where the session is not read.
         if (tokens.IsAtCursor && library.Text == SessionExpression.Library)
         {
-            // Of an annotation with a condition, only the condition reads the session, and it is read before.
-            var takesSession =
-                annotation is not null
-                && AnnotationCatalog.Find(annotation)
-                    is { HasCondition: false, ReadsSession: true };
-
-            tokens.Asked?.Takes(
-                takesSession ? new ExpectedSessionValue(IsAfterPrefix: true) : new ExpectedWords([])
-            );
+            // What the annotated member may take of the session is said once its type is known (CursorIn).
+            if (annotation is null || !TakesSession(annotation))
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
         }
 
         if (tokens.Current.Kind != TokenKind.Identifier)

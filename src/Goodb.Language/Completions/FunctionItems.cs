@@ -11,7 +11,52 @@ namespace Goodb.SourceGeneration.Completions;
 internal static class FunctionItems
 {
     public static IEnumerable<Completion> Functions(string module, CompletionSubject subject) =>
-        module == NativeFunction.Now.Library
+        Functions(new ExpectedFunction(module), subject);
+
+    public static IEnumerable<Completion> Functions(
+        ExpectedFunction expected,
+        CompletionSubject subject
+    ) =>
+        expected.Module == NativeFunction.Now.Library
+            ? OfTheLibrary(expected)
+            : subject
+                .Entities.Functions.OfModule(expected.Module)
+                .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
+                .Select(x => Called(x, x.Name, subject));
+
+    // What another module declares is called with its name before it.
+    public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>
+        subject
+            .Entities.Functions.OutsideOf(subject.Module)
+            .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject));
+
+    /// <summary>
+    /// The functions whose result a member may take as its <c>@default</c>, of its module and of the others; all of them
+    /// where the type of the member is not known.
+    /// </summary>
+    public static IEnumerable<Completion> FunctionsForDefault(
+        ExpectedMemberName expected,
+        CompletionSubject subject
+    )
+    {
+        var functions = subject.Entities.Functions;
+        var type = expected.DefaultValueType;
+        var isNullable = expected.IsDefaultNullable;
+
+        return functions
+            .OfModule(subject.Module)
+            .Where(x => FitsDefault(x, type, isNullable))
+            .Select(x => Called(x, x.Name, subject))
+            .Concat(
+                functions
+                    .OutsideOf(subject.Module)
+                    .Where(x => FitsDefault(x.Function, type, isNullable))
+                    .Select(x => Called(x.Function, x.Module + "." + x.Function.Name, subject))
+            );
+    }
+
+    private static IEnumerable<Completion> OfTheLibrary(ExpectedFunction expected) =>
+        expected.DefaultValueType is not { } type || FilledMemberRules.TakesTheClock(type)
             ?
             [
                 new Completion(NativeFunction.Now.Name, CompletionKind.Function)
@@ -20,27 +65,7 @@ internal static class FunctionItems
                     ValueType = GoodbType.DateTime,
                 },
             ]
-            : subject
-                .Entities.Functions.OfModule(module)
-                .Select(x => new Completion(x.Name, CompletionKind.Function)
-                {
-                    Detail = SignatureOf(x),
-                    Documentation = subject.CommentOf(x.Location),
-                    Snippet = x.Name + "($0)",
-                    ValueType = x.ResultType,
-                });
-
-    // What another module declares is called with its name before it.
-    public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>
-        subject
-            .Entities.Functions.OutsideOf(subject.Module)
-            .Select(x => new Completion(x.Module + "." + x.Function.Name, CompletionKind.Function)
-            {
-                Detail = SignatureOf(x.Function),
-                Documentation = subject.CommentOf(x.Function.Location),
-                Snippet = x.Module + "." + x.Function.Name + "($0)",
-                ValueType = x.Function.ResultType,
-            });
+            : [];
 
     // The function of the library of the language, which a value may call wherever it stands in a unit.
     public static Completion LibraryCall() =>
@@ -48,6 +73,22 @@ internal static class FunctionItems
         {
             Written = NativeFunction.Now.Call,
             ValueType = GoodbType.DateTime,
+        };
+
+    private static bool FitsDefault(DatabaseFunction function, string? type, bool isNullable) =>
+        type is null || DefaultCall.FitsResult(function, type, isNullable);
+
+    private static Completion Called(
+        DatabaseFunction function,
+        string written,
+        CompletionSubject subject
+    ) =>
+        new(written, CompletionKind.Function)
+        {
+            Detail = SignatureOf(function),
+            Documentation = subject.CommentOf(function.Location),
+            Snippet = written + "($0)",
+            ValueType = function.ResultType,
         };
 
     private static string SignatureOf(DatabaseFunction function)

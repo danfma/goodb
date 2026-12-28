@@ -214,8 +214,26 @@ internal static class DeclarationAnnotations
         );
 
     /// <summary>What is expected between the parentheses of <paramref name="annotation"/>.</summary>
-    public static Expectation ArgumentOf(Annotation annotation, string entity)
+    public static Expectation ArgumentOf(
+        Annotation annotation,
+        string entity,
+        AnnotationTarget? target = null
+    )
     {
+        if (annotation.Cursor == AnnotationCursor.SessionValue)
+        {
+            return new ExpectedSessionValue(IsAfterPrefix: true) { TargetType = target?.ValueType };
+        }
+
+        if (annotation is { Cursor: AnnotationCursor.ModuleFunction, ModuleWritten: { } module })
+        {
+            return new ExpectedFunction(module)
+            {
+                DefaultValueType = target?.ValueType,
+                IsDefaultNullable = target?.IsNullable == true,
+            };
+        }
+
         if (annotation.Arguments is [.., { Kind: TokenKind.Cursor }])
         {
             return new ExpectedPolicyCommand();
@@ -224,6 +242,7 @@ internal static class DeclarationAnnotations
         var definition = AnnotationCatalog.Find(annotation.Name);
         var written = annotation.Arguments.Where(x => x.Name is not null).ToList();
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
+        var isDefault = definition?.CallsFunctions == true;
 
         return new ExpectedMemberName(entity)
         {
@@ -246,7 +265,9 @@ internal static class DeclarationAnnotations
                     || definition?.HasCondition == true
                     || annotation.IsConditional
                 ),
-            IsDefaultValue = definition?.CallsFunctions == true,
+            IsDefaultValue = isDefault,
+            DefaultValueType = isDefault ? target?.ValueType : null,
+            IsDefaultNullable = isDefault && target?.IsNullable == true,
         };
     }
 
@@ -280,8 +301,8 @@ internal static class DeclarationAnnotations
         }
 
         tokens.Asked?.Takes(
-            asked.Cursor is AnnotationCursor.Argument or AnnotationCursor.Condition
-                ? ArgumentOf(asked, target.Entity ?? target.Name)
+            asked.AsksForAnArgument || asked.Cursor == AnnotationCursor.Condition
+                ? ArgumentOf(asked, target.Entity ?? target.Name, target)
                 : new ExpectedAnnotation(
                     target,
                     [.. annotations.Where(x => x != asked).Select(x => x.Name)],

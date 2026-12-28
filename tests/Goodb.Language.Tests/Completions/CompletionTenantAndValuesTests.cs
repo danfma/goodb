@@ -100,9 +100,18 @@ public sealed class CompletionTenantAndValuesTests
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(|); }"
         );
 
+        var inDateTimeDefault = Asked.Labels(
+            Tenant + "entity Product { id: Int @primary; created: DateTime @default(|); }"
+        );
+
         await Assert.That(inUnit).Contains("session::tenant_id");
         await Assert.That(inPolicy).Contains("session::tenant_id").And.Contains("tenant");
-        await Assert.That(inDefault).Contains("session::tenant_id").And.Contains("std::now");
+        await Assert.That(inDefault).Contains("session::tenant_id").And.DoesNotContain("std::now");
+
+        await Assert
+            .That(inDateTimeDefault)
+            .Contains("std::now")
+            .And.DoesNotContain("session::tenant_id");
     }
 
     // '@check' reads no value of the session (041).

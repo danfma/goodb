@@ -1162,6 +1162,7 @@ internal sealed class SchemaParser
         var target = new AnnotationTarget(DeclarationKind.Member, name, entity)
         {
             ValueType = signature.IsReference ? null : signature.ValueType,
+            IsNullable = signature.IsNullable,
         };
 
         switch (_members.Declare(signature, declared.All, block, target))
@@ -1526,22 +1527,20 @@ internal sealed class SchemaParser
 
     private void RefuseDangling(IReadOnlyList<Annotation> annotations)
     {
-        var inArguments = annotations.FirstOrDefault(x => x.Cursor == AnnotationCursor.Argument);
+        var asked = annotations.FirstOrDefault(x => x.Cursor != AnnotationCursor.None);
 
         // With nothing to annotate, there is no member to name; the name of an argument there is all the same.
-        if (inArguments is not null)
+        if (asked is { AsksForAnArgument: true })
         {
-            _tokens.Asked?.Takes(DeclarationAnnotations.ArgumentOf(inArguments, string.Empty));
+            _tokens.Asked?.Takes(DeclarationAnnotations.ArgumentOf(asked, string.Empty));
         }
-        else if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+        else if (asked is not null)
         {
             _tokens.Asked?.Takes(
                 new ExpectedAnnotation(
                     Target: null,
                     [.. annotations.Select(x => x.Name)],
-                    annotations
-                        .FirstOrDefault(x => x.Cursor != AnnotationCursor.None)!
-                        .DatabaseWritten
+                    asked.DatabaseWritten
                 )
             );
         }

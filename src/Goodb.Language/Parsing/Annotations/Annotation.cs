@@ -60,6 +60,16 @@ internal sealed record Annotation(
 
     /// <summary>The word before the <c>::</c> of the one whose name is asked for.</summary>
     public string? DatabaseWritten { get; init; }
+
+    /// <summary>Whether what is asked for is an argument, or a part of one.</summary>
+    public bool AsksForAnArgument =>
+        Cursor
+            is AnnotationCursor.Argument
+                or AnnotationCursor.SessionValue
+                or AnnotationCursor.ModuleFunction;
+
+    /// <summary>The module whose function is asked for, as it is written.</summary>
+    public string? ModuleWritten { get; init; }
 }
 
 /// <summary>Where in an annotation a completion is asked for.</summary>
@@ -70,4 +80,8 @@ internal enum AnnotationCursor
     DatabaseName,
     Condition,
     Argument,
+    SessionValue,
+
+    /// <summary>After <c>module.</c>, where the name of a function stands.</summary>
+    ModuleFunction,
 }

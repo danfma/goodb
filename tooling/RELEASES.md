@@ -188,6 +188,11 @@
 
 - `List<Visit>`, where `Visit` is an entity, is `ORM555`, which says what a list takes; it was `ORM001`, an unknown type.
 
+### Language server — what a `@default` takes (066, 072)
+
+- The language server offers in `@default(…)` only the functions, the values of the session and the clock that fit the type
+  of the member.
+
 ### Runtime — session values over your own connection (067)
 
 - `GoodbPostgres.CreateSession` and `GoodbSqlite.CreateSession` take session values, one record or a list, with a transaction.

@@ -1,5 +1,8 @@
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Completions;
 
@@ -10,13 +13,26 @@ internal static class SessionItems
         ExpectedSessionValue expected,
         CompletionSubject subject
     ) =>
-        subject.SessionValues.Select(x => new Completion(
-            expected.IsAfterPrefix ? x.Name : SessionExpression.Prefix + x.Name,
-            CompletionKind.SessionValue
-        )
-        {
-            Detail = "session " + x.Type,
-            ValueType = x.Type,
-            Documentation = subject.CommentOf(x.Location),
-        });
+        subject
+            .SessionValues.Where(x => Fits(x, expected.TargetType, subject))
+            .Select(x => new Completion(
+                expected.IsAfterPrefix ? x.Name : SessionExpression.Prefix + x.Name,
+                CompletionKind.SessionValue
+            )
+            {
+                Detail = "session " + x.Type,
+                ValueType = x.Type,
+                Documentation = subject.CommentOf(x.Location),
+            });
+
+    // By the type that the build gives it: one that the build refuses has none, and fits no member of a known type.
+    private static bool Fits(
+        SessionDeclaration session,
+        string? targetType,
+        CompletionSubject subject
+    ) =>
+        targetType is null
+        || subject.Names.Sessions.Any(x =>
+            x.Name == session.Name && ValueFit.Holds(targetType, x.DslType)
+        );
 }

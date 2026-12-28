@@ -41,6 +41,9 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// <summary>The value type of a member or a scalar that has one.</summary>
     public string? ValueType { get; init; }
 
+    /// <summary>Whether the member is optional (<c>?</c>).</summary>
+    public bool IsNullable { get; init; }
+
     public bool IsEntity =>
         Kind is DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait;
 }

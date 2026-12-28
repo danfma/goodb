@@ -317,19 +317,186 @@ public sealed class CompletionNewerSyntaxTests
             "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
         );
 
-        await Assert.That(ofTheModule).Contains("new_id").And.Contains("std::now");
+        await Assert.That(ofTheModule).Contains("new_id").And.DoesNotContain("std::now");
         await Assert.That(ofAnother).Contains("audit.new_id").And.DoesNotContain("new_id");
     }
 
     [Test]
-    public async Task After_a_module_a_default_is_offered_its_functions()
+    [Arguments("id: Uuid @primary @default(audit.|);", "new_id")]
+    [Arguments("id: Int @primary; rank: Int @default(audit.|);", "next_int")]
+    [Arguments("id: Int @primary; rank: Int? @default(audit.|);", "maybe_int next_int")]
+    [Arguments("id: Int @primary; rank: Unknown @default(audit.|);", "maybe_int new_id next_int")]
+    public async Task After_a_module_a_default_is_offered_its_functions_that_fit_the_member(
+        string members,
+        string functions
+    )
     {
         var offered = Asked.Labels(
-            "module shop;\nentity Product { id: Uuid @primary @default(audit.|); }",
+            $"module shop;\nentity Product {{ {members} }}",
+            """
+            module audit;
+            function new_id(): Uuid = postgres::"gen_random_uuid";
+            function next_int(): Int = "next_int";
+            function maybe_int(): Int? = "maybe_int";
+            """
+        );
+
+        await Assert.That(offered).IsEquivalentTo(functions.Split(' '));
+    }
+
+    // The type asks for nothing that the module has, and what another one declares changes nothing of it.
+    [Test]
+    [Arguments("rank: Int @default(audit.|);")]
+    [Arguments("made: DateTime @default(audit.|);")]
+    [Arguments("rank: Int @default(audit.|;")]
+    [Arguments("tenant: Uuid @default(std::|);")]
+    public async Task After_a_module_a_default_is_offered_nothing_when_nothing_fits(string member)
+    {
+        var offered = Asked.Labels(
+            $"module shop;\nfunction next_int(): Int = \"n\";\nentity Product {{ id: Int @primary; {member} }}",
             "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
         );
 
-        await Assert.That(offered).IsEquivalentTo(["new_id"]);
+        await Assert.That(offered).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("entity Product { @default(audit.|) }", "new_id")]
+    [Arguments("entity Product { @default(std::|) }", "now")]
+    [Arguments("entity Product { id: Int @primary; made: DateTime @default(std::|); }", "now")]
+    [Arguments("entity Product { id: Int @primary; key: Uuid @default(audit.|; }", "new_id")]
+    public async Task After_a_module_a_default_is_offered_what_it_has_also_in_half_written_text(
+        string entity,
+        string function
+    )
+    {
+        var offered = Asked.Labels(
+            "module shop;\n" + entity,
+            "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+        );
+
+        await Assert.That(offered).IsEquivalentTo([function]);
+    }
+
+    [Test]
+    public async Task A_default_offers_only_values_and_functions_whose_type_fits_the_member()
+    {
+        const string declarations = """
+            module shop;
+
+            scalar Code extending String;
+            session tenant_id: Uuid;
+            session small_number: Short;
+            session label: Code;
+            function new_id(): Uuid = postgres::"gen_random_uuid";
+            function next_int(): Int = "next_int";
+            function maybe_int(): Int? = "maybe_int";
+            function make_code(): String = "make_code";
+            function clock(): DateTime = "clock";
+
+            """;
+
+        var ofUuid = Asked.Labels(
+            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(|); }"
+        );
+
+        var ofInt = Asked.Labels(
+            declarations + "entity Product { id: Int @primary; rank: Int @default(|); }"
+        );
+
+        var ofNullableInt = Asked.Labels(
+            declarations + "entity Product { id: Int @primary; rank: Int? @default(|); }"
+        );
+
+        var ofScalar = Asked.Labels(
+            declarations + "entity Product { id: Int @primary; code: Code @default(|); }"
+        );
+
+        var ofDateTime = Asked.Labels(
+            declarations + "entity Product { id: Int @primary; created: DateTime @default(|); }"
+        );
+
+        var ofSessionPrefix = Asked.Labels(
+            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(session::|); }"
+        );
+
+        await Assert.That(ofUuid).IsEquivalentTo(["new_id", "session::tenant_id"]);
+        await Assert.That(ofInt).IsEquivalentTo(["next_int", "session::small_number"]);
+
+        await Assert
+            .That(ofNullableInt)
+            .IsEquivalentTo(["maybe_int", "next_int", "session::small_number"]);
+
+        await Assert.That(ofScalar).IsEquivalentTo(["make_code", "session::label"]);
+        await Assert.That(ofDateTime).IsEquivalentTo(["clock", "std::now"]);
+        await Assert.That(ofSessionPrefix).IsEquivalentTo(["tenant_id"]);
+    }
+
+    [Test]
+    [Arguments("entity Product { id: Int @primary; item: Unknown @default(|); }")]
+    [Arguments("entity Product { @default(|) }")]
+    public async Task A_default_of_a_member_without_a_known_type_keeps_every_function_and_session_value(
+        string entity
+    )
+    {
+        const string declarations = """
+            module shop;
+
+            session tenant_id: Uuid;
+            session label: String;
+            function new_id(): Uuid = postgres::"gen_random_uuid";
+            function next_int(): Int = "next_int";
+
+            """;
+
+        var offered = Asked.Labels(declarations + entity);
+
+        await Assert
+            .That(offered)
+            .IsEquivalentTo([
+                "new_id",
+                "next_int",
+                "session::label",
+                "session::tenant_id",
+                "std::now",
+            ]);
+    }
+
+    [Test]
+    [Arguments("entity Product { id: Int @primary; item: Unknown @default(session::|); }")]
+    [Arguments("entity Product { @default(session::|) }")]
+    public async Task A_session_default_of_a_member_without_a_known_type_keeps_every_session_value(
+        string entity
+    )
+    {
+        const string declarations = """
+            module shop;
+
+            session tenant_id: Uuid;
+            session label: String;
+
+            """;
+
+        var offered = Asked.Labels(declarations + entity);
+
+        await Assert.That(offered).IsEquivalentTo(["label", "tenant_id"]);
+    }
+
+    [Test]
+    public async Task A_default_offers_the_functions_of_another_module_that_fit_the_member()
+    {
+        const string declarations = """
+            module audit;
+            function new_id(): Uuid = postgres::"gen_random_uuid";
+            function next_int(): Int = "next_int";
+            """;
+
+        var offered = Asked.Labels(
+            "module shop; entity Product { id: Int @primary; tenant: Uuid @default(|); }",
+            declarations
+        );
+
+        await Assert.That(offered).IsEquivalentTo(["audit.new_id"]);
     }
 
     // Its arguments are literals, so that nothing with a name is taken there.

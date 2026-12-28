@@ -98,6 +98,12 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
 
     /// <summary>Whether it is what <c>@default</c> takes, which may be a call.</summary>
     public bool IsDefaultValue { get; init; }
+
+    /// <summary>The resolved value type of the member whose default is being written, or null when unknown.</summary>
+    public string? DefaultValueType { get; init; }
+
+    /// <summary>Whether the member whose default is being written is optional (<c>?</c>).</summary>
+    public bool IsDefaultNullable { get; init; }
 }
 
 /// <summary>
@@ -146,7 +152,11 @@ internal sealed record ExpectedReadValue(string Entity, string Type) : Expectati
 
 /// <summary>A value of the session (041), of the module of the file.</summary>
 /// <param name="IsAfterPrefix">Whether <c>session::</c> is already written.</param>
-internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation;
+internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation
+{
+    /// <summary>The value type that the session value has to fit, or null when every session value is offered.</summary>
+    public string? TargetType { get; init; }
+}
 
 /// <summary>What a query or a command reads or writes.</summary>
 /// <param name="Scope">The names in scope.</param>
@@ -221,8 +231,16 @@ internal sealed record ExpectedRowLock(
 internal sealed record ExpectedLockedRow(CursorScope Scope, IReadOnlyList<string> Written)
     : Expectation;
 
-/// <summary>The name of a function after <c>module::</c>.</summary>
-internal sealed record ExpectedFunction(string Module) : Expectation;
+/// <summary>The name of a function after <c>module.</c> or <c>module::</c>.</summary>
+/// <param name="Module">The module, as it is written.</param>
+internal sealed record ExpectedFunction(string Module) : Expectation
+{
+    /// <summary>The value type of the member whose <c>@default</c> calls it, or null when every function is offered.</summary>
+    public string? DefaultValueType { get; init; }
+
+    /// <summary>Whether that member is optional (<c>?</c>).</summary>
+    public bool IsDefaultNullable { get; init; }
+}
 
 /// <summary>A member of the shape of a selection.</summary>
 /// <param name="Scope">The names in scope.</param>
