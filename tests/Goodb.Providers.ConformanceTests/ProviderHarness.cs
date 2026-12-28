@@ -58,6 +58,23 @@ internal sealed class ProviderHarness : IAsyncDisposable
         return output + errors;
     }
 
+    /// <summary>
+    /// What the PostgreSQL server has logged once <paramref name="text"/> is in it, which may be a moment after the
+    /// statement returns; after five seconds, what there is.
+    /// </summary>
+    public async Task<string> ServerLogWithAsync(string text)
+    {
+        var log = await ServerLogAsync();
+
+        for (var attempt = 0; attempt < 50 && !log.Contains(text); attempt++)
+        {
+            await Task.Delay(100);
+            log = await ServerLogAsync();
+        }
+
+        return log;
+    }
+
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
         var harness = await CreateEmptyAsync(provider);

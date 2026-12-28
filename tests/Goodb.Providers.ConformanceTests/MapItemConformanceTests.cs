@@ -298,9 +298,11 @@ public sealed class MapItemConformanceTests
         await Fill(session);
 
         await session.ItemShaped(1, "en").ToListAsync();
-        var log = await harness.ServerLogAsync();
 
-        await Assert.That(log).Contains("ware_title_ware_id_locale_key on ware_title");
+        const string scan = "ware_title_ware_id_locale_key on ware_title";
+        var log = await harness.ServerLogWithAsync(scan);
+
+        await Assert.That(log).Contains(scan);
     }
 
     private static async Task<string> Ids<T>(IAsyncEnumerable<T> rows)

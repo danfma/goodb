@@ -168,7 +168,10 @@ public sealed class CollectionTableRolePolicyConformanceTests
 
         await Assert.That(await LabelsAsync(session)).IsEquivalentTo(["north", "south"]);
 
-        var log = await owner.ServerLogAsync();
+        // Logged after the statement: once it is there, so is all that the statement logged.
+        const string end = "the labels are read";
+        await owner.ExecuteAsync($"DO $$ BEGIN RAISE LOG '{end}'; END $$");
+        var log = await owner.ServerLogWithAsync(end);
 
         await Assert.That(log.Split(Question).Length - 1).IsEqualTo(1);
     }
