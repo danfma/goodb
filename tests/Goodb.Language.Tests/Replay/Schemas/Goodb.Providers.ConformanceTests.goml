@@ -1894,3 +1894,85 @@ entity ForcedDispatch {
   tenant_id: Uuid @default(session::tenant_id);
   body: String;
 }
+
+create module matched_by;
+create session tenant: Int;
+create session clearance: Int;
+create entity Page {
+  id: Int @primary;
+  path: String @unique;
+  first_visit: Int;
+  last_visit: Int;
+  visits: Int;
+  note: String?;
+  version: Int @concurrency;
+}
+create entity Site {
+  id: Int @primary;
+  name: String;
+}
+create @unique(site, path)
+entity SitePage {
+  id: Int @primary;
+  site: Site;
+  path: String;
+  hits: Int;
+}
+create @unique(code, where: active)
+entity Coupon {
+  id: Int @primary;
+  code: String;
+  active: Bool;
+  label: String;
+}
+create entity Reading {
+  id: Int @primary;
+  seen_at: Int?;
+  val: String;
+  version: Int @concurrency;
+}
+create entity ReadingLog {
+  id: Int @primary;
+  reading: Reading;
+  detail: String;
+}
+create entity PageNote {
+  id: Int @primary;
+  page: Page;
+  text: String;
+}
+create entity AutoTag {
+  id: Long @primary @generated;
+  name: String @unique;
+  label: String;
+}
+create @postgres::policy(tenant_id == session::tenant)
+@postgres::policy(level <= session::clearance)
+@unique(tenant_id, name)
+entity VaultEntry {
+  id: Int @primary;
+  tenant_id: Int @default(session::tenant);
+  name: String;
+  level: Int;
+  body: String;
+}
+create @postgres::policy(tenant_id == session::tenant)
+@postgres::policy(true, to: "purge_select", for: "select")
+@postgres::policy(true, to: "purge_insert", for: "insert")
+@postgres::policy(true, to: "purge_update", for: "update")
+@unique(tenant_id, name)
+entity GatedVault {
+  id: Int @primary;
+  tenant_id: Int @default(session::tenant);
+  name: String;
+  level: Int;
+  body: String;
+}
+create entity KeywordRow {
+  id: Int @primary;
+  matched: String @unique;
+  same: String;
+  except: String;
+  keep: Int;
+  discard: Int;
+}

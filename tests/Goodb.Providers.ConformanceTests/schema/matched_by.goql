@@ -1,0 +1,498 @@
+# Feature 083: `matched by … else` proved on PostgreSQL and SQLite.
+module matched_by;
+
+session tenant: Int;
+session clearance: Int;
+
+entity Page {
+  id: Int @primary;
+  path: String @unique;
+  first_visit: Int;
+  last_visit: Int;
+  visits: Int;
+  note: String?;
+  version: Int @concurrency;
+}
+
+entity Site {
+  id: Int @primary;
+  name: String;
+}
+
+@unique(site, path)
+entity SitePage {
+  id: Int @primary;
+  site: Site;
+  path: String;
+  hits: Int;
+}
+
+@unique(code, where: active)
+entity Coupon {
+  id: Int @primary;
+  code: String;
+  active: Bool;
+  label: String;
+}
+
+entity Reading {
+  id: Int @primary;
+  seen_at: Int?;
+  val: String;
+  version: Int @concurrency;
+}
+
+entity ReadingLog {
+  id: Int @primary;
+  reading: Reading;
+  detail: String;
+}
+
+entity PageNote {
+  id: Int @primary;
+  page: Page;
+  text: String;
+}
+
+entity AutoTag {
+  id: Long @primary @generated;
+  name: String @unique;
+  label: String;
+}
+
+@postgres::policy(tenant_id == session::tenant)
+@postgres::policy(level <= session::clearance)
+@unique(tenant_id, name)
+entity VaultEntry {
+  id: Int @primary;
+  tenant_id: Int @default(session::tenant);
+  name: String;
+  level: Int;
+  body: String;
+}
+
+@postgres::policy(tenant_id == session::tenant)
+@postgres::policy(true, to: "purge_select", for: "select")
+@postgres::policy(true, to: "purge_insert", for: "insert")
+@postgres::policy(true, to: "purge_update", for: "update")
+@unique(tenant_id, name)
+entity GatedVault {
+  id: Int @primary;
+  tenant_id: Int @default(session::tenant);
+  name: String;
+  level: Int;
+  body: String;
+}
+
+# Contextual keywords usable as entity members and mutation parameters.
+entity KeywordRow {
+  id: Int @primary;
+  matched: String @unique;
+  same: String;
+  except: String;
+  keep: Int;
+  discard: Int;
+}
+
+record ReadingInput {
+  id: Int;
+  seen_at: Int;
+  val: String;
+}
+
+# --- Page: insert side & update side, same/except/override, concurrency ---
+
+mutation visit_page_insert(id: Int, path: String, at: Int, note: String?) {
+  insert Page p matched by p.path {
+    p.id = id
+    p.path = path
+    p.first_visit = at
+    p.last_visit = at
+    p.visits = 1
+    p.note = note
+  } else update same except p.first_visit, p.note {
+    p.visits += 1
+  }
+  returning p
+}
+
+mutation visit_page_update(id: Int, path: String, at: Int, note: String?) {
+  update Page p matched by p.path == path {
+    p.last_visit = at
+    p.visits += 1
+    p.note = note
+  } else insert same except p.note {
+    p.id = id
+    p.first_visit = at
+    p.visits = 1
+  }
+  returning p
+}
+
+mutation visit_page_update_count(id: Int, path: String, at: Int) {
+  update Page p matched by p.path == path {
+    p.last_visit = at
+    p.visits += 1
+  } else insert same {
+    p.id = id
+    p.first_visit = at
+    p.visits = 1
+  }
+}
+
+mutation insert_page_discard_any(id: Int, path: String, at: Int) {
+  insert Page p {
+    p.id = id
+    p.path = path
+    p.first_visit = at
+    p.last_visit = at
+    p.visits = 1
+  } else discard
+  returning p
+}
+
+mutation insert_page_keep(id: Int, path: String, at: Int) {
+  insert Page p matched by p.path {
+    p.id = id
+    p.path = path
+    p.first_visit = at
+    p.last_visit = at
+    p.visits = 1
+  } else keep
+  returning p
+}
+
+# --- Reference in matched by ---
+
+mutation create_site(id: Int, name: String) {
+  insert Site s { s.id = id s.name = name }
+  returning s
+}
+
+mutation record_site_page_insert(id: Int, site: Int, path: String, hits: Int) {
+  insert SitePage sp matched by sp.site, sp.path {
+    sp.id = id
+    sp.site = site
+    sp.path = path
+    sp.hits = hits
+  } else update {
+    sp.hits += hits
+  }
+  returning sp
+}
+
+mutation record_site_page_update(id: Int, site: Int, path: String, hits: Int) {
+  update SitePage sp matched by sp.site == site, sp.path == path {
+    sp.hits += hits
+  } else insert {
+    sp.id = id
+    sp.hits = hits
+  }
+  returning sp
+}
+
+# --- Partial unique index ---
+
+mutation upsert_coupon_insert(id: Int, code: String, active: Bool, label: String) {
+  insert Coupon c matched by c.code where c.active {
+    c.id = id
+    c.code = code
+    c.active = active
+    c.label = label
+  } else update same except c.active
+  returning c
+}
+
+mutation upsert_coupon_update(id: Int, code: String, label: String) {
+  update Coupon c matched by c.code == code where c.active {
+    c.label = label
+  } else insert same {
+    c.id = id
+    c.active = true
+  }
+  returning c
+}
+
+# --- Conditional if: one row and list, discard and keep, missing value ---
+
+mutation seed_reading_null(id: Int, val: String) {
+  insert Reading r {
+    r.id = id
+    r.seen_at = null
+    r.val = val
+  }
+  returning r
+}
+
+mutation record_reading_discard(id: Int, seen_at: Int, val: String) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.val = val
+  } else update same if r.seen_at <= seen_at
+  returning r
+}
+
+mutation record_reading_discard_count(id: Int, seen_at: Int, val: String) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.val = val
+  } else update same if r.seen_at <= seen_at
+}
+
+mutation record_reading_keep(id: Int, seen_at: Int, val: String) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.val = val
+  } else update same if r.seen_at <= seen_at
+    else keep
+  returning r
+}
+
+mutation record_reading_null_guarded(id: Int, seen_at: Int, val: String) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.val = val
+  } else update same if r.seen_at is null || r.seen_at <= seen_at
+    else keep
+  returning r
+}
+
+mutation record_readings_discard(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same if r.seen_at <= row.seen_at
+  returning r
+}
+
+mutation record_readings_discard_count(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same if r.seen_at <= row.seen_at
+}
+
+mutation record_readings_discard_ordered(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same if r.seen_at <= row.seen_at
+  returning r
+  order by row
+}
+
+mutation record_readings_keep(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same if r.seen_at <= row.seen_at
+    else keep
+  returning r
+}
+
+mutation record_readings_keep_ordered(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same if r.seen_at <= row.seen_at
+    else keep
+  returning r
+  order by row
+}
+
+# --- with and atomic ---
+
+mutation record_reading_and_log(id: Int, seen_at: Int, val: String, log_id: Int, detail: String) {
+  with r = (
+    insert Reading x matched by x.id {
+      x.id = id
+      x.seen_at = seen_at
+      x.val = val
+    } else update same if x.seen_at <= seen_at
+      else keep
+  )
+  insert ReadingLog l {
+    l.id = log_id
+    l.reading = r
+    l.detail = detail
+  }
+  returning l
+}
+
+mutation touch_page_and_note(page_id: Int, path: String, at: Int, note_id: Int, text: String) {
+  with p = (
+    update Page x matched by x.path == path {
+      x.last_visit = at
+      x.visits += 1
+    } else insert same {
+      x.id = page_id
+      x.first_visit = at
+      x.visits = 1
+    }
+    returning x.id
+  )
+  insert PageNote n {
+    n.id = note_id
+    n.page = p
+    n.text = text
+  }
+  returning n
+}
+
+mutation atomic_visit_and_reading(
+  page_id: Int,
+  path: String,
+  at: Int,
+  reading_id: Int,
+  seen_at: Int,
+  val: String
+) {
+  atomic {
+    update Page p matched by p.path == path {
+      p.last_visit = at
+      p.visits += 1
+    } else insert same {
+      p.id = page_id
+      p.first_visit = at
+      p.visits = 1
+    }
+    insert Reading r matched by r.id {
+      r.id = reading_id
+      r.seen_at = seen_at
+      r.val = val
+    } else update same if r.seen_at <= seen_at
+      else keep
+    returning r
+  }
+}
+
+# --- Generated key ---
+
+mutation upsert_auto_tag_insert(name: String, label: String) {
+  insert AutoTag a matched by a.name {
+    a.name = name
+    a.label = label
+  } else update same
+  returning a
+}
+
+mutation upsert_auto_tag_update(name: String, label: String) {
+  update AutoTag a matched by a.name == name {
+    a.label = label
+  } else insert same
+  returning a
+}
+
+# --- Policy ---
+
+mutation upsert_vault_insert_keep(id: Int, name: String, level: Int, body: String) {
+  insert VaultEntry v matched by v.tenant_id, v.name {
+    v.id = id
+    v.name = name
+    v.level = level
+    v.body = body
+  } else update same if v.level <= level
+    else keep
+  returning v
+}
+
+mutation upsert_vault_update(id: Int, name: String, level: Int, body: String) {
+  update VaultEntry v matched by v.tenant_id == session::tenant, v.name == name {
+    v.level = level
+    v.body = body
+  } else insert same {
+    v.id = id
+  }
+  returning v
+}
+
+mutation upsert_gated_vault_insert(id: Int, tenant_id: Int, name: String, level: Int, body: String) {
+  insert GatedVault v matched by v.tenant_id, v.name {
+    v.id = id
+    v.tenant_id = tenant_id
+    v.name = name
+    v.level = level
+    v.body = body
+  } else update same
+  returning v
+}
+
+mutation upsert_gated_vault_update(id: Int, tenant_id: Int, name: String, level: Int, body: String) {
+  update GatedVault v matched by v.tenant_id == tenant_id, v.name == name {
+    v.level = level
+    v.body = body
+  } else insert same {
+    v.id = id
+  }
+  returning v
+}
+
+# --- Contextual keywords as members & parameters ---
+
+mutation upsert_keyword_row_insert(
+  id: Int,
+  matched: String,
+  same: String,
+  except: String,
+  keep: Int,
+  discard: Int
+) {
+  insert KeywordRow k matched by k.matched {
+    k.id = id
+    k.matched = matched
+    k.same = same
+    k.except = except
+    k.keep = keep
+    k.discard = discard
+  } else update same except k.except if k.keep <= keep
+    else keep
+  returning k
+}
+
+mutation upsert_keyword_row_update(
+  id: Int,
+  matched: String,
+  same: String,
+  except: String,
+  keep: Int,
+  discard: Int
+) {
+  update KeywordRow k matched by k.matched == matched {
+    k.same = same
+    k.keep = keep
+    k.discard = discard
+  } else insert same {
+    k.id = id
+    k.except = except
+  }
+  returning k
+}
+
+# --- Queries ---
+
+query all_pages() {
+  from p in Page
+  order by p.id
+  select p
+}
+
+query all_readings() {
+  from r in Reading
+  order by r.id
+  select r
+}
+
+query all_vault_entries() {
+  from v in VaultEntry
+  order by v.id
+  select v
+}
