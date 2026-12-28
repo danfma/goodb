@@ -9,7 +9,8 @@ namespace Goodb.SourceGeneration.Completions;
 /// <summary>
 /// Over the files of the repository that check: an item is put in place of a name, of an annotation or where a clause
 /// begins, the project is judged again, and no new error there is about the name of the item. The whole takes long, so a
-/// sample with a fixed seed is run, and <c>GOODB_ACCEPTED_SHARE=1</c> runs all of it.
+/// sample with a fixed seed is run; <c>GOODB_ACCEPTED_SHARE=1</c> runs all of it, and a share under that of the sample
+/// is for a quick look before the CI runs the sample.
 /// </summary>
 public sealed partial class CompletionAcceptanceTests
 {
@@ -71,7 +72,7 @@ public sealed partial class CompletionAcceptanceTests
 
         Console.WriteLine($"items judged: {refused.Count}; refused: {failures.Count}");
 
-        await Assert.That(refused.Count).IsGreaterThan(200);
+        await Assert.That(refused.Count).IsGreaterThan(share < SampledShare ? 0 : 200);
         await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
     }
 
