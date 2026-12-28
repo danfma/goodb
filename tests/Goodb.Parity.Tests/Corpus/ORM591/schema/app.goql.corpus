@@ -1,0 +1,14 @@
+module app;
+
+entity User {
+  id: Int @primary;
+  name: String;
+}
+
+mutation add_user(id: Int, name: String) {
+  insert User u matched by u.id {
+    u.id = id
+    u.name = name
+  }
+  else update same except u.id
+}

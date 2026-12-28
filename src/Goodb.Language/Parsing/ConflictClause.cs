@@ -16,6 +16,11 @@ internal enum ConflictAction
     Keep,
 }
 
+/// <summary>A member named in <c>except</c> after <c>same</c> (083 FR-006).</summary>
+/// <param name="Name">The member name (without alias).</param>
+/// <param name="Location">Where the member is written.</param>
+internal sealed record ExceptedMember(string Name, LocationInfo Location);
+
 /// <summary>The <c>matched by … else</c> of an insert (023, 063, 080, 083).</summary>
 /// <param name="Key">The members of <c>matched by</c>, in the order written; empty for targetless <c>else discard</c>.</param>
 /// <param name="Action">What the insert does when a matching row exists.</param>
@@ -45,6 +50,18 @@ internal sealed record ConflictClause(
 
     /// <summary>The <c>where</c> after <c>matched by</c>, which tells the partial unique index that is meant (063).</summary>
     public Expression? Condition { get; init; }
+
+    /// <summary>Whether <c>else update</c> starts with <c>same</c> (083 FR-005).</summary>
+    public bool CopiesAssignments { get; init; }
+
+    /// <summary>The members named in <c>except</c> after <c>same</c> (083 FR-006).</summary>
+    public EquatableArray<ExceptedMember> Except { get; init; }
+
+    /// <summary>Whether <c>else update</c> had an explicit <c>{ … }</c> block.</summary>
+    public bool HasBlock { get; init; } = true;
+
+    /// <summary>How many leading entries of <see cref="Assignments"/> were copied by <c>same</c> from the <c>insert</c>.</summary>
+    public int CopiedAssignmentCount { get; init; }
 
     /// <summary>Whether the parser left out an assignment of the <c>else update</c> block (036).</summary>
     public bool LeavesAssignmentsOut { get; init; }

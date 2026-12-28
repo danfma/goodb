@@ -138,8 +138,8 @@ internal sealed partial class UnitParser
         return overwritten;
     }
 
-    // 'else keep | else discard | else update { … }' after the block of an insert (083).
-    private ConflictClause? ParseInsertElse(string alias, MatchedByHeader? matched)
+    // 'else keep | else discard | else update [same [except member, …]] [{ … }]' after the block of an insert (083).
+    private ConflictClause? ParseInsertElse(string mutation, string alias, MatchedByHeader? matched)
     {
         var elseLocation = LocationOf(Current);
         _pos++; // 'else'
@@ -152,6 +152,9 @@ internal sealed partial class UnitParser
 
         var key = matched?.Key ?? [];
         var assignments = new List<Assignment>();
+        var except = new List<ExceptedMember>();
+        var copiesAssignments = false;
+        var hasBlock = false;
         var isWhole = true;
 
         if (action == ConflictAction.Update)
@@ -162,11 +165,45 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            var start = _pos;
-            isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.ConflictUpdate, key);
+            ExpectAtCursor("same");
+            copiesAssignments = ConsumeKeyword("same");
 
-            if (RefusePreviousRow(alias, start, _pos))
+            if (copiesAssignments)
             {
+                ExpectAtCursor("except");
+
+                if (ConsumeKeyword("except") && !ParseExceptMembers(alias, except))
+                {
+                    return null;
+                }
+            }
+            else if (IsKeyword("except"))
+            {
+                ReportMatchedByOrElse(mutation, "'except' stands only after 'same'");
+                return null;
+            }
+
+            if (Current.Kind == TokenKind.LeftBrace)
+            {
+                hasBlock = true;
+                var start = _pos;
+                isWhole = ParseAssignmentBlock(
+                    alias,
+                    assignments,
+                    RowMemberUse.ConflictUpdate,
+                    key
+                );
+
+                if (RefusePreviousRow(alias, start, _pos))
+                {
+                    return null;
+                }
+            }
+            else if (!copiesAssignments && !CanEndElseUpdate())
+            {
+                Error(
+                    $"expected '{{' or 'same' after 'else update' but found '{Describe(Current)}'"
+                );
                 return null;
             }
         }
@@ -181,9 +218,47 @@ internal sealed partial class UnitParser
             Alias = alias,
             IsForAnyKey = matched is null,
             Condition = matched?.Condition,
+            CopiesAssignments = copiesAssignments,
+            Except = new EquatableArray<ExceptedMember>([.. except]),
+            HasBlock = hasBlock,
             LeavesAssignmentsOut = !isWhole,
         };
     }
+
+    private bool ParseExceptMembers(string alias, List<ExceptedMember> except)
+    {
+        var written = WrittenSoFar();
+
+        do
+        {
+            if (ExpectsRowMember(alias, RowMemberUse.ConflictUpdate, written))
+            {
+                continue;
+            }
+
+            var location = LocationOf(Current);
+
+            if (ParseMemberRef(alias) is not { } member)
+            {
+                return false;
+            }
+
+            written?.Add(member);
+            except.Add(new ExceptedMember(member, location));
+        } while (ConsumeToken(TokenKind.Comma));
+
+        return true;
+    }
+
+    private bool CanEndElseUpdate() =>
+        Current.Kind
+            is TokenKind.RightBrace
+                or TokenKind.RightParen
+                or TokenKind.Semicolon
+                or TokenKind.EndOfFile
+        || IsKeyword("returning")
+        || IsKeyword("else")
+        || IsKeyword("if");
 
     private void ReportMatchedByOrElse(string mutation, string message) =>
         ReportMatchedByOrElse(LocationOf(Current), mutation, message);

@@ -24,7 +24,9 @@ internal sealed class FilledMemberValidator(
     {
         var inserts = command.Kind == CommandKind.Insert;
 
-        var updated = command.Conflict is { } conflict ? conflict.Assignments.AsEnumerable() : [];
+        var updated = command.Conflict is { } conflict
+            ? conflict.Assignments.Skip(conflict.CopiedAssignmentCount)
+            : [];
 
         return
         [

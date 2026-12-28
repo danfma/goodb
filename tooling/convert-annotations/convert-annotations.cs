@@ -2878,10 +2878,556 @@ internal sealed class OnConflictRewriter
             .Select(c => c.Value)
             .ToList();
 
+        if (
+            action == "else update"
+            && targetText is not null
+            && _code.Is(cursor + 1, "{")
+            && TryShortenUpdateWithSame(
+                openBrace,
+                onIndex - 1,
+                cursor + 1,
+                targetText,
+                out var shortened,
+                out var updateClose
+            )
+        )
+        {
+            var shortenedReplacement = WithComments(strayComments, _code[onIndex].Start, shortened);
+            _editor.Replace(_code[onIndex].Start, _code[updateClose].End, shortenedReplacement);
+
+            return updateClose;
+        }
+
         var replacement = WithComments(strayComments, _code[onIndex].Start, action);
         _editor.Replace(_code[onIndex].Start, _code[cursor].End, replacement);
 
         return cursor;
+    }
+
+    private sealed record SimpleAssignment(
+        bool IsOverwrite,
+        string Member,
+        string Operator,
+        string NormalizedValue,
+        int Start,
+        int End
+    );
+
+    private bool TryShortenUpdateWithSame(
+        int insertOpen,
+        int insertClose,
+        int updateOpen,
+        string targetText,
+        out string shortened,
+        out int updateClose
+    )
+    {
+        shortened = string.Empty;
+        updateClose = MatchingCloseBrace(updateOpen);
+
+        if (updateClose < 0)
+        {
+            return false;
+        }
+
+        // Never drop comments inside the update block.
+        if (_code.Comments(_code[updateOpen].Start, _code[updateClose].End, []).Any())
+        {
+            return false;
+        }
+
+        if (InsertHeader(insertOpen) is not var (entityName, alias))
+        {
+            return false;
+        }
+
+        var matched = ParseMatchedMembers(targetText, alias);
+
+        if (matched is null)
+        {
+            return false;
+        }
+
+        var insertAssignments = ParseSimpleAssignments(insertOpen, insertClose, alias);
+        var updateAssignments = ParseSimpleAssignments(updateOpen, updateClose, alias);
+
+        if (insertAssignments is null || updateAssignments is null || updateAssignments.Count == 0)
+        {
+            return false;
+        }
+
+        var pkMembers = PrimaryKeyOf(entityName);
+
+        var updateByMember = new Dictionary<string, SimpleAssignment>(StringComparer.Ordinal);
+
+        foreach (var u in updateAssignments)
+        {
+            if (!updateByMember.TryAdd(u.Member, u))
+            {
+                return false;
+            }
+        }
+
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        var excepted = new List<string>();
+        var seenInsert = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var ins in insertAssignments)
+        {
+            if (!seenInsert.Add(ins.Member))
+            {
+                return false;
+            }
+
+            if (
+                ins.IsOverwrite
+                || matched.Contains(ins.Member)
+                || (pkMembers is not null && pkMembers.Contains(ins.Member))
+            )
+            {
+                continue;
+            }
+
+            if (updateByMember.TryGetValue(ins.Member, out var upd))
+            {
+                if (
+                    ins.Operator == "="
+                    && upd.Operator == "="
+                    && !upd.IsOverwrite
+                    && ins.NormalizedValue == upd.NormalizedValue
+                )
+                {
+                    copied.Add(ins.Member);
+                }
+            }
+            else if (pkMembers is not null)
+            {
+                excepted.Add($"{alias}.{ins.Member}");
+            }
+            else
+            {
+                // Without the entity declaration we cannot tell whether this omitted member is part of the PK.
+                return false;
+            }
+        }
+
+        if (copied.Count == 0)
+        {
+            return false;
+        }
+
+        var remaining = updateAssignments.Where(u => !copied.Contains(u.Member)).ToList();
+        var candidate = new StringBuilder("else update same");
+
+        if (excepted.Count > 0)
+        {
+            candidate.Append(" except ").Append(string.Join(", ", excepted));
+        }
+
+        if (remaining.Count > 0)
+        {
+            var body = string.Join(" ", remaining.Select(r => _text[r.Start..r.End]));
+            candidate.Append(" { ").Append(body).Append(" }");
+        }
+
+        var candidateText = candidate.ToString();
+        var plainLength =
+            "else update ".Length + (_code[updateClose].End - _code[updateOpen].Start);
+
+        if (candidateText.Length >= plainLength)
+        {
+            return false;
+        }
+
+        shortened = candidateText;
+
+        return true;
+    }
+
+    private int MatchingCloseBrace(int openBrace)
+    {
+        var depth = 0;
+
+        for (var j = openBrace; j < _code.Count; j++)
+        {
+            if (_code.Is(j, "{"))
+            {
+                depth++;
+            }
+            else if (_code.Is(j, "}"))
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    return j;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private (string Entity, string Alias)? InsertHeader(int openBrace)
+    {
+        var k = openBrace - 1;
+
+        if (
+            k >= 3
+            && _code.Word(k)
+            && _code.Is(k - 1, "in")
+            && _code.Word(k - 2)
+            && _code.Is(k - 3, "from")
+        )
+        {
+            k -= 4;
+        }
+
+        if (k < 2 || !_code.Word(k))
+        {
+            return null;
+        }
+
+        var alias = _code[k].Value;
+        k--;
+
+        if (k < 1 || !_code.Word(k))
+        {
+            return null;
+        }
+
+        var entity = _code[k].Value;
+
+        return (entity, alias);
+    }
+
+    private static HashSet<string>? ParseMatchedMembers(string targetText, string alias)
+    {
+        var prefix = alias + ".";
+        var result = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var raw in targetText.Split(','))
+        {
+            var part = raw.Trim();
+
+            if (!part.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var member = part[prefix.Length..].Trim();
+
+            // Conservative: skip dotted reference.part names.
+            if (member.Length == 0 || member.Contains('.', StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            result.Add(member);
+        }
+
+        return result.Count == 0 ? null : result;
+    }
+
+    private List<SimpleAssignment>? ParseSimpleAssignments(
+        int openBrace,
+        int closeBrace,
+        string alias
+    )
+    {
+        var assignments = new List<SimpleAssignment>();
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ","))
+            {
+                i++;
+                continue;
+            }
+
+            var start = _code[i].Start;
+            var isOverwrite = false;
+
+            if (_code.Is(i, "overwrite"))
+            {
+                isOverwrite = true;
+                i++;
+            }
+
+            if (
+                i + 3 >= closeBrace
+                || !_code.Is(i, alias)
+                || !_code.Is(i + 1, ".")
+                || !_code.Word(i + 2)
+            )
+            {
+                return null;
+            }
+
+            var member = _code[i + 2].Value;
+            var opIndex = i + 3;
+
+            // Skip map-index assignments like a.m[k] = v.
+            if (_code.Is(opIndex, "["))
+            {
+                return null;
+            }
+
+            string op;
+            int valueStart;
+
+            if (_code.Is(opIndex, "="))
+            {
+                op = "=";
+                valueStart = opIndex + 1;
+            }
+            else if (
+                opIndex + 1 < closeBrace
+                && (_code.Is(opIndex, "+") || _code.Is(opIndex, "-"))
+                && _code.Is(opIndex + 1, "=")
+            )
+            {
+                op = _code[opIndex].Value + "=";
+                valueStart = opIndex + 2;
+            }
+            else if (
+                opIndex + 2 < closeBrace
+                && _code.Is(opIndex, "?")
+                && _code.Is(opIndex + 1, "?")
+                && _code.Is(opIndex + 2, "=")
+            )
+            {
+                op = "??=";
+                valueStart = opIndex + 3;
+            }
+            else
+            {
+                return null;
+            }
+
+            var valueEnd = valueStart;
+            var depth = 0;
+
+            while (valueEnd < closeBrace)
+            {
+                if (_code.Is(valueEnd, "(") || _code.Is(valueEnd, "[") || _code.Is(valueEnd, "{"))
+                {
+                    depth++;
+                }
+                else if (
+                    _code.Is(valueEnd, ")")
+                    || _code.Is(valueEnd, "]")
+                    || _code.Is(valueEnd, "}")
+                )
+                {
+                    depth--;
+                }
+                else if (depth == 0)
+                {
+                    if (_code.Is(valueEnd, ","))
+                    {
+                        break;
+                    }
+
+                    if (
+                        _code.Is(valueEnd, "overwrite")
+                        || (
+                            valueEnd + 2 < closeBrace
+                            && _code.Is(valueEnd, alias)
+                            && _code.Is(valueEnd + 1, ".")
+                            && _code.Word(valueEnd + 2)
+                            && IsAssignmentStart(valueEnd + 3, closeBrace)
+                        )
+                    )
+                    {
+                        break;
+                    }
+                }
+
+                valueEnd++;
+            }
+
+            if (valueEnd <= valueStart)
+            {
+                return null;
+            }
+
+            var normalized = string.Join(
+                " ",
+                Enumerable.Range(valueStart, valueEnd - valueStart).Select(idx => _code[idx].Value)
+            );
+
+            assignments.Add(
+                new SimpleAssignment(
+                    isOverwrite,
+                    member,
+                    op,
+                    normalized,
+                    start,
+                    _code[valueEnd - 1].End
+                )
+            );
+
+            i = valueEnd;
+        }
+
+        return assignments;
+    }
+
+    private bool IsAssignmentStart(int opIndex, int limit) =>
+        opIndex < limit
+        && (
+            _code.Is(opIndex, "=")
+            || _code.Is(opIndex, "[")
+            || (
+                opIndex + 1 < limit
+                && (_code.Is(opIndex, "+") || _code.Is(opIndex, "-"))
+                && _code.Is(opIndex + 1, "=")
+            )
+            || (
+                opIndex + 2 < limit
+                && _code.Is(opIndex, "?")
+                && _code.Is(opIndex + 1, "?")
+                && _code.Is(opIndex + 2, "=")
+            )
+        );
+
+    // Finds the primary key members of 'entityName' if declared in this file, or null if not declared here or extending another.
+    private HashSet<string>? PrimaryKeyOf(string entityName)
+    {
+        for (var i = 0; i + 1 < _code.Count; i++)
+        {
+            if (!_code.Is(i, "entity") || !_code.Is(i + 1, entityName))
+            {
+                continue;
+            }
+
+            // Conservative: if it extends an abstract entity/trait, its PK may be inherited.
+            if (_code.Is(i + 2, "extending"))
+            {
+                return null;
+            }
+
+            var pk = new HashSet<string>(StringComparer.Ordinal);
+
+            // Check entity-level @primary(...) annotations right before 'entity'.
+            var k = i - 1;
+
+            if (k >= 0 && (_code.Is(k, "abstract") || _code.Is(k, "external")))
+            {
+                k--;
+            }
+
+            while (k >= 0)
+            {
+                if (_code.Is(k, ")"))
+                {
+                    var open = MatchingOpenParen(k);
+
+                    if (open >= 2 && _code.Is(open - 1, "primary") && _code.Is(open - 2, "@"))
+                    {
+                        for (var m = open + 1; m < k; m++)
+                        {
+                            if (_code.Word(m) && !_code.Is(m + 1, ":"))
+                            {
+                                pk.Add(_code[m].Value);
+                            }
+                        }
+
+                        k = open - 3;
+                        continue;
+                    }
+
+                    if (open >= 2 && _code.Is(open - 2, "@"))
+                    {
+                        k = open - 3;
+                        continue;
+                    }
+
+                    if (open >= 4 && _code.Is(open - 2, "::") && _code.Is(open - 4, "@"))
+                    {
+                        k = open - 5;
+                        continue;
+                    }
+                }
+                else if (k >= 1 && _code.Word(k) && _code.Is(k - 1, "@"))
+                {
+                    k -= 2;
+                    continue;
+                }
+
+                break;
+            }
+
+            if (!_code.Is(i + 2, "{"))
+            {
+                return null;
+            }
+
+            var close = MatchingCloseBrace(i + 2);
+
+            if (close < 0)
+            {
+                return null;
+            }
+
+            // Scan members for @primary.
+            var cursor = i + 3;
+
+            while (cursor < close)
+            {
+                var semi = cursor;
+
+                while (semi < close && !_code.Is(semi, ";"))
+                {
+                    semi++;
+                }
+
+                if (_code.Word(cursor) && _code.Is(cursor + 1, ":"))
+                {
+                    var memberName = _code[cursor].Value;
+
+                    for (var t = cursor + 2; t + 1 < semi; t++)
+                    {
+                        if (_code.Is(t, "@") && _code.Is(t + 1, "primary"))
+                        {
+                            pk.Add(memberName);
+                        }
+                    }
+                }
+
+                cursor = semi + 1;
+            }
+
+            return pk;
+        }
+
+        return null;
+    }
+
+    private int MatchingOpenParen(int closeParen)
+    {
+        var depth = 0;
+
+        for (var j = closeParen; j >= 0; j--)
+        {
+            if (_code.Is(j, ")"))
+            {
+                depth++;
+            }
+            else if (_code.Is(j, "("))
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    return j;
+                }
+            }
+        }
+
+        return -1;
     }
 
     private string WithComments(List<string> comments, int at, string action)

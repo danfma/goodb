@@ -119,9 +119,11 @@ internal sealed record CommandModel(
         || Conflict is { LeavesAssignmentsOut: true }
         || Preceding.Any(x => x.Command.WritesLessThanWritten);
 
-    /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
+    /// <summary>Every assignment written by the user: the command's own and those of <c>else update</c>'s block.</summary>
     public IEnumerable<Assignment> WrittenValues =>
-        Conflict is null ? Assignments : Assignments.Concat(Conflict.Assignments);
+        Conflict is null
+            ? Assignments
+            : Assignments.Concat(Conflict.Assignments.Skip(Conflict.CopiedAssignmentCount));
 
     /// <summary>
     /// Whether the command may write nothing and so return no row: an insert that ignores a conflict, or an update or a

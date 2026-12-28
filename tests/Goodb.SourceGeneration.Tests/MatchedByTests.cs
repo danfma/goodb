@@ -227,6 +227,170 @@ public sealed class MatchedByTests
         await Assert.That(diagnostics[0]).StartsWith("ORM091 ");
     }
 
+    [Test]
+    public async Task Same_copies_all_non_key_non_overwrite_assignments_with_identical_sql()
+    {
+        var withSame =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same }}";
+
+        var explicitUpdate =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update {{ i.code = code i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 }} }}";
+
+        await Assert.That(Diagnostics(withSame)).IsEmpty();
+        await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
+    }
+
+    [Test]
+    public async Task Same_with_unique_target_skips_both_primary_key_and_matched_by()
+    {
+        var withSame =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update same }}";
+
+        var explicitUpdate =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 }} }}";
+
+        await Assert.That(Diagnostics(withSame)).IsEmpty();
+        await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
+    }
+
+    [Test]
+    public async Task Same_with_except_and_overriding_block_matches_explicit_sql()
+    {
+        var withSame =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update same except i.owner, i.shelf {{ i.stock += stock }} }}";
+
+        var explicitUpdate =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.name = name i.active = active i.stock += stock }} }}";
+
+        await Assert.That(Diagnostics(withSame)).IsEmpty();
+        await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
+    }
+
+    [Test]
+    public async Task Same_skips_overwrite_assignments_and_refuses_except_on_them()
+    {
+        const string GenSchema = """
+            module gen;
+            entity Entry { id: Long @primary @generated; name: String; code: String @unique; }
+            """;
+
+        const string Good = """
+            mutation m(id: Long, name: String, code: String) {
+              insert Entry e matched by e.code {
+                overwrite e.id = id
+                e.name = name
+                e.code = code
+              } else update same
+            }
+            """;
+
+        const string BadExcept = """
+            mutation m(id: Long, name: String, code: String) {
+              insert Entry e matched by e.code {
+                overwrite e.id = id
+                e.name = name
+                e.code = code
+              } else update same except e.id
+            }
+            """;
+
+        var goodResult = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/gen.goql", $"{GenSchema}\n{Good}"))
+            .RunGenerators(CSharpCompilation.Create("Test"))
+            .GetRunResult();
+
+        var badResult = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/gen.goql", $"{GenSchema}\n{BadExcept}"))
+            .RunGenerators(CSharpCompilation.Create("Test"))
+            .GetRunResult();
+
+        await Assert.That(goodResult.Diagnostics).IsEmpty();
+        await Assert.That(badResult.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM591"]);
+    }
+
+    [Test]
+    public async Task Diagnostic_on_assignment_copied_by_same_points_at_insert_line()
+    {
+        const string Unit = """
+            mutation m(rows: List<ItemRow>) {
+              insert Item i from row in rows matched by i.id {
+                i.id = row.id
+                i.code = row.code
+                i.stock = row.stock
+                i.name = row.name + "!"
+                i.active = row.active
+                i.owner = row.owner
+                i.shelf = row.shelf
+              } else update same
+            }
+            """;
+
+        var diag = Driver(Unit).Diagnostics.Single();
+        var line = diag.Location.GetLineSpan().StartLinePosition.Line;
+        var sourceLines = $"{Schema}\n{Unit}".Split('\n');
+
+        await Assert.That(diag.Id).IsEqualTo("ORM445");
+        await Assert.That(sourceLines[line]).Contains("i.name = row.name + \"!\"");
+    }
+
+    [Test]
+    [Arguments("i.id", "else update same except i.id")]
+    [Arguments("i.code", "else update same except i.id")]
+    [Arguments("i.code", "else update same except i.code")]
+    [Arguments("i.id", "else update same except i.note")]
+    [Arguments("i.id", "else update same except i.name { i.name = name }")]
+    [Arguments("i.id", "else update same except i.name, i.name")]
+    public async Task Invalid_except_member_is_ORM591(string matchedBy, string tail)
+    {
+        var unit =
+            $"mutation m({Parameters}) {{ insert Item i matched by {matchedBy} {Block} {tail} }}";
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM591 ");
+    }
+
+    [Test]
+    public async Task Else_update_with_neither_same_nor_block_is_ORM059()
+    {
+        var unit =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update }}";
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM059 ");
+    }
+
+    [Test]
+    public async Task Same_that_leaves_no_assignments_is_ORM059()
+    {
+        var unit = """
+            mutation m(id: Int, name: String) {
+              insert Owner o matched by o.id {
+                o.id = id
+                o.name = name
+              } else update same except o.name
+            }
+            """;
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM059 ");
+    }
+
+    [Test]
+    public async Task Except_without_same_is_ORM590()
+    {
+        var unit =
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update except i.name {{ i.stock = stock }} }}";
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM590 ");
+    }
+
     private static string[] Diagnostics(string unit) =>
         [
             .. Driver(unit)

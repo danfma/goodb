@@ -167,7 +167,11 @@ internal sealed class ConflictClauseValidator(
 
     private IEnumerable<DiagnosticInfo> Updated()
     {
-        if (conflict.Assignments.Count == 0 && !conflict.LeavesAssignmentsOut)
+        if (
+            conflict.Assignments.Count == 0
+            && !conflict.LeavesAssignmentsOut
+            && (!conflict.CopiesAssignments || !command.LeavesAssignmentsOut)
+        )
         {
             yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "update");
         }

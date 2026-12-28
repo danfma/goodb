@@ -2371,7 +2371,7 @@ internal sealed partial class UnitParser
 
         if (IsKeyword("else"))
         {
-            conflict = ParseInsertElse(alias, matched);
+            conflict = ParseInsertElse(mutation, alias, matched);
 
             return conflict is not null;
         }

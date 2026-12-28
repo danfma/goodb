@@ -1133,7 +1133,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update { t.name = name }\n}\n",
-        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update { t.name = name }\n}\n"
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update same\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t { t.id = id t.code = code t.live = live }\n  on conflict (t.code) where t.live == true update { t.live = live }\n}\n",
@@ -1141,9 +1141,30 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  on conflict (t.id) update { t.name = row.name }\n}\n",
-        "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update { t.name = row.name }\n}\n"
+        "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update same\n}\n"
     )]
     public async Task Rewrites_on_conflict_to_matched_by_and_else_preserving_comments(
+        string before,
+        string expected
+    )
+    {
+        var (code, bytes, output) = Run(".goql", Encoding.UTF8.GetBytes(before));
+
+        await Assert.That(code).IsEqualTo(0);
+        await Assert.That(Encoding.UTF8.GetString(bytes)).IsEqualTo(expected);
+        await Assert.That(output).DoesNotContain("left as it was");
+    }
+
+    [Test]
+    [Arguments(
+        "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  on conflict (p.path) update {\n    p.last_visit = at\n    p.visits += 1\n  }\n}\n",
+        "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p matched by p.path {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  else update same except p.first_visit { p.visits += 1 }\n}\n"
+    )]
+    [Arguments(
+        "mutation m(id: Int, name: String, price: Int) {\n  insert Item i {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  on conflict (i.id) update {\n    i.name = name\n    i.price = price\n  }\n}\n",
+        "mutation m(id: Int, name: String, price: Int) {\n  insert Item i matched by i.id {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  else update same\n}\n"
+    )]
+    public async Task Rewrites_on_conflict_update_with_same_when_shorter_and_equivalent(
         string before,
         string expected
     )

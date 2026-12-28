@@ -125,6 +125,60 @@ internal static class MutationJudge
             ]),
         };
 
+        var expandedOk = true;
+
+        command = SameAssignmentExpander.Expand(
+            command,
+            root,
+            entities,
+            convention,
+            diagnostics,
+            out var terminalExpandedOk
+        );
+
+        expandedOk &= terminalExpandedOk;
+
+        if (command.Preceding.Count > 0)
+        {
+            var expandedPreceding = new List<PrecedingCommand>(command.Preceding.Count);
+
+            foreach (var item in command.Preceding)
+            {
+                if (entities.Find(item.Command.RootEntity, module) is { } boundRoot)
+                {
+                    var expanded = SameAssignmentExpander.Expand(
+                        item.Command with
+                        {
+                            Name = command.Name,
+                        },
+                        boundRoot,
+                        entities,
+                        convention,
+                        diagnostics,
+                        out var stepExpandedOk
+                    );
+
+                    expandedOk &= stepExpandedOk;
+
+                    expandedPreceding.Add(
+                        item with
+                        {
+                            Command = expanded with { Name = item.Command.Name },
+                        }
+                    );
+                }
+                else
+                {
+                    expandedPreceding.Add(item);
+                }
+            }
+
+            command = command with
+            {
+                Preceding = new EquatableArray<PrecedingCommand>([.. expandedPreceding]),
+            };
+        }
+
         if (!Validate(command, root, entities, convention, diagnostics))
         {
             return null;
@@ -137,9 +191,10 @@ internal static class MutationJudge
             return null;
         }
 
-        var planned = ValidateBindings(command, root, module, entities, convention, diagnostics)
-            ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
-            : null;
+        var planned =
+            ValidateBindings(command, root, module, entities, convention, diagnostics) && expandedOk
+                ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
+                : null;
 
         if (
             planned is not null
@@ -301,7 +356,14 @@ internal static class MutationJudge
         var problems = clause.Problems();
         diagnostics.AddRange(problems);
 
-        var update = command with { Assignments = conflict.Assignments };
+        var ownAssignments =
+            conflict.CopiedAssignmentCount == 0
+                ? conflict.Assignments
+                : new EquatableArray<Assignment>([
+                    .. conflict.Assignments.Skip(conflict.CopiedAssignmentCount),
+                ]);
+
+        var update = command with { Assignments = ownAssignments };
 
         // The values are checked only once the clause is accepted: its problems are reported first.
         return problems.Count == 0

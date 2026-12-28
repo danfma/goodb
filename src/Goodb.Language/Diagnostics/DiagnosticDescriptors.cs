@@ -2829,6 +2829,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM591 — <c>except</c> names a member that <c>same</c> would not copy (083).</summary>
+    public static readonly DiagnosticDescriptor ExceptedMemberNotCopied = new(
+        id: "ORM591",
+        title: "'except' names a member that is not copied",
+        messageFormat: "Mutation '{0}': 'except {1}.{2}' has no effect because {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM592 — the primary key assigned in <c>else update</c> (083).</summary>
     public static readonly DiagnosticDescriptor PrimaryKeyAssignedInElseUpdate = new(
         id: "ORM592",
