@@ -143,7 +143,7 @@ internal static class MutationJudge
         if (
             planned is not null
             && command.NameLocation is { } declared
-            && names?.Wants(declared.FilePath) == true
+            && names?.Describes(declared.FilePath) == true
         )
         {
             names.Describe(declared, UnitSignature.Of(planned));

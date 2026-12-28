@@ -153,7 +153,7 @@ internal static class QueryJudge
             return null;
         }
 
-        if (query.NameLocation is { } declared && names?.Wants(declared.FilePath) == true)
+        if (query.NameLocation is { } declared && names?.Describes(declared.FilePath) == true)
         {
             names.Describe(declared, UnitSignature.Of(typed, plan, root: null));
         }
@@ -213,7 +213,7 @@ internal static class QueryJudge
             return null;
         }
 
-        if (query.NameLocation is { } declared && names?.Wants(declared.FilePath) == true)
+        if (query.NameLocation is { } declared && names?.Describes(declared.FilePath) == true)
         {
             names.Describe(declared, UnitSignature.Of(typed, plan, root));
         }

@@ -127,6 +127,50 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_declaration_without_its_semicolon_ends_before_the_next_one()
+    {
+        const string units = """
+            module shop
+
+            @table("others")
+            entity Other { id: Int @primary; }
+
+            scalar Short extending String @max_length(3)
+
+            @table("more")
+            entity More { id: Int @primary; }
+
+            alias Amount = Decimal
+
+            @table("last")
+            entity Last { id: Int @primary; }
+            """;
+
+        await Assert.That(HoverOn(units, "shop").Declaration).IsEqualTo("module shop");
+
+        await Assert
+            .That(HoverOn(units, "Short").Declaration)
+            .IsEqualTo("scalar Short extending String @max_length(3)");
+
+        await Assert.That(HoverOn(units, "Amount").Declaration).IsEqualTo("alias Amount = Decimal");
+    }
+
+    [Test]
+    public async Task An_entity_declared_twice_shows_the_column_of_the_first_declaration_alone()
+    {
+        const string twice = """
+            module shop;
+
+            entity Customer {
+              id: Uuid @primary;
+              nickname: String;
+            }
+            """;
+
+        await Assert.That(HoverOn(twice, "nickname").Places).IsEmpty();
+    }
+
+    [Test]
     public async Task A_query_shows_its_signature()
     {
         var hover = HoverOn(Units, "by_email(");

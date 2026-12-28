@@ -213,9 +213,17 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         new(EntityTables.Of(entity.Model, entity.DefaultSchema, Convention), alias);
 
     // The row of an item, which a 'let' named or which is joined here.
-    private RowSymbol? ItemRow(Expression value) =>
-        scope.ItemNamed(value)
-        ?? (value.Unwrapped is ItemExpression item ? scope.Collections!.ItemRow(item) : null);
+    private RowSymbol? ItemRow(Expression value)
+    {
+        if (scope.ItemNamed(value) is not { } named)
+        {
+            return value.Unwrapped is ItemExpression item ? scope.Collections!.ItemRow(item) : null;
+        }
+
+        scope.Say(((NameExpression)value.Unwrapped).Segments[0], named);
+
+        return named;
+    }
 
     // The entity of an item as its class, null where there is no item of the key.
     private (ResultType Type, ResultValue Read)? WholeItem(Expression value, IShapeColumns columns)

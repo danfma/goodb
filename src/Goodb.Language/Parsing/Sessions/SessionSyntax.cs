@@ -19,6 +19,9 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
     /// <summary>Those read after a declaration without its <c>;</c>, which are of the next one.</summary>
     public IReadOnlyList<Annotation> FollowingAnnotations { get; init; } = [];
 
+    /// <summary>The last token of the declaration, when it is not the last one read.</summary>
+    public Token? LastToken { get; init; }
+
     /// <summary>Reads at the word <c>session</c>; <see langword="null"/> after reporting that there is no name.</summary>
     public static SessionSyntax? Read(TokenStream tokens, ExpectedType? asked = null)
     {
@@ -58,13 +61,15 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
 
         var type = tokens.AdvanceTypeName();
         var isOptional = tokens.Accept(TokenKind.Question);
-        var (annotations, following) = LineAnnotations.ReadFollowing(tokens);
+        var read = LineAnnotations.ReadFollowing(tokens);
+        var (annotations, following) = read;
         tokens.Expect(TokenKind.Semicolon, "';' after the session value");
 
         return new SessionSyntax(name, type, isOptional)
         {
             Annotations = annotations,
             FollowingAnnotations = following,
+            LastToken = read.LastOfOwn,
         };
     }
 }

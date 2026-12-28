@@ -53,7 +53,7 @@ internal static class ExtensionWord
 
         var written = tokens.Advance();
         var location = tokens.LocationOf(written);
-        tokens.Said?.Word(written, NameKind.Extension);
+        tokens.Said?.Declare(written, NameKind.Extension);
 
         var text =
             written.Kind == TokenKind.String

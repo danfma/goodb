@@ -144,9 +144,8 @@ public sealed class NameIndexTests
             );
     }
 
-    // The names of the units, or of the schema when there are none, each with its kind.
     [Test]
-    public async Task An_index_of_some_files_keeps_what_they_name_in_the_others()
+    public async Task An_index_describes_only_the_requested_files_while_keeping_every_name()
     {
         List<ProjectFile> files =
         [
@@ -156,24 +155,30 @@ public sealed class NameIndexTests
                 "module app;\nquery all() { from b in Book select { b.title } }"
             ),
         ];
-        var names = new NameIndex(path => path == "/sample/units.goql");
+
+        var names = new NameIndex(describes: path => path == "/sample/units.goql");
 
         ProjectCheck.Run(files, RepositoryProjects.Settings, names);
 
-        await Assert.That(names.Of("/sample/schema.goql")).IsEmpty();
+        await Assert.That(names.Of("/sample/schema.goql")).IsNotEmpty();
+
         await Assert
-            .That(
-                string.Join(
-                    " ",
-                    names
-                        .Of("/sample/units.goql")
-                        .Select(x => $"{x.Kind}:{Path.GetFileName(x.Declaration?.FilePath)}")
-                )
-            )
-            .IsEqualTo(
-                "Module:units.goql Query:units.goql RowAlias:units.goql Entity:schema.goql "
-                    + "RowAlias:units.goql Member:schema.goql"
-            );
+            .That(names.Of("/sample/schema.goql").All(x => names.FactOf(x.Location) is null))
+            .IsTrue();
+
+        await Assert
+            .That(names.Of("/sample/units.goql").Any(x => names.FactOf(x.Location) is not null))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task An_undeclared_session_value_is_not_kept_in_the_index()
+    {
+        var names = Index(
+            "query check_session() { from b in Book where b.title == session::unknown select b }"
+        );
+
+        await Assert.That(names).DoesNotContain("unknown:SessionValue");
     }
 
     [Test]

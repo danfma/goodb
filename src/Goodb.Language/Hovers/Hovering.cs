@@ -74,11 +74,14 @@ internal static class Hovering
     {
         var places = new List<MemberPlace>();
 
-        foreach (var file in project.Files)
-        {
-            var schema = EntityTables.SchemaOf(file.Schema, convention);
+        // What the generator makes columns of: of an entity declared twice, the first alone (ORM013).
+        var schemas = EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema));
 
-            foreach (var entity in file.Schema.Entities.Where(x => !x.IsTemplate))
+        foreach (var model in schemas)
+        {
+            var schema = EntityTables.SchemaOf(model, convention);
+
+            foreach (var entity in model.Entities.Where(x => !x.IsTemplate))
             {
                 var table = EntityTables.Of(entity, schema, convention);
 
@@ -97,7 +100,7 @@ internal static class Hovering
                 places.AddRange(
                     entity
                         .Collections.Where(x => x.NameLocation == declaration)
-                        .Select(x => PlaceOfTable(file.Schema, entity, x, schema, convention))
+                        .Select(x => PlaceOfTable(model, entity, x, schema, convention))
                 );
 
                 foreach (
@@ -111,14 +114,14 @@ internal static class Hovering
                                 entity.Name,
                                 table.Schema!,
                                 table.Name,
-                                ColumnsOf(file.Schema, entity, reference, convention)
+                                ColumnsOf(model, entity, reference, convention)
                             )
                         );
                     }
                     else
                     {
                         places.AddRange(
-                            PlacesOfElements(project, file, entity, reference, convention)
+                            PlacesOfElements(project, model, entity, reference, convention)
                         );
                     }
                 }
@@ -155,13 +158,13 @@ internal static class Hovering
     // one that two other modules declare, names none.
     private static IEnumerable<MemberPlace> PlacesOfElements(
         CheckedProject project,
-        CheckedFile file,
+        SchemaModel ofOwner,
         EntityModel owner,
         ReferenceModel collection,
         NamingConvention convention
     )
     {
-        var declared = project.Entities.Referred(file.Schema.ModuleName, collection.TargetEntity);
+        var declared = project.Entities.Referred(ofOwner.ModuleName, collection.TargetEntity);
 
         // A template has no table (and is refused as the element of a collection).
         if (declared?.SeenFrom(string.Empty) is not { Model.IsTemplate: false } element)

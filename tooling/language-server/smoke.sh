@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves that a language server starts, answers `initialize`, publishes the problem of a broken file, answers a definition
-# a hover and a completion, and ends when it is told to (specs/039). What a test of the sources cannot say: that the native executable, or the installed tool, runs.
+# a hover, a completion, references, highlights and symbols, and ends when it is told to (specs/039). What a test of the sources cannot say: that the native executable, or the installed tool, runs.
 #
 # Usage: smoke.sh <command that starts the server>...
 #   smoke.sh ./publish/goodb-language-server
@@ -87,8 +87,19 @@ at="{\"textDocument\":{\"uri\":\"$uri\"},\"position\":{\"line\":4,\"character\":
 send "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/completion\",\"params\":$at}"
 expect '"id":4'
 [[ $body == *'"label":"User"'* && $body == *'"label":"String"'* ]] || fail "the completion offers nothing: $body"
-send '{"jsonrpc":"2.0","id":5,"method":"shutdown"}'
+# The member 'id' again, whose only place is its declaration.
+at="{\"textDocument\":{\"uri\":\"$uri\"},\"position\":{\"line\":3,\"character\":2},\"context\":{\"includeDeclaration\":true}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/references\",\"params\":$at}"
 expect '"id":5'
+[[ $body == *'"start":{"line":3,"character":2}'* ]] || fail "no reference was found: $body"
+send "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"textDocument/documentHighlight\",\"params\":$at}"
+expect '"id":6'
+[[ $body == *'"kind":1'* ]] || fail "nothing is highlighted: $body"
+send "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"}}}"
+expect '"id":7'
+[[ $body == *'"name":"User"'* && $body == *'"name":"boss"'* ]] || fail "no symbol was listed: $body"
+send '{"jsonrpc":"2.0","id":8,"method":"shutdown"}'
+expect '"id":8'
 send '{"jsonrpc":"2.0","method":"exit"}'
 exec 3>&-
 

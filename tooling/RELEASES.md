@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Language server — references, highlights and symbols (039)
+
+- `goodb-language-server` answers `textDocument/references`, `textDocument/documentHighlight` (read and write told
+  apart) and `textDocument/documentSymbol` in `.goql` files. In Zed, the outline uses the last with
+  `"document_symbols": "on"`. The grammars are unchanged.
+- A `session::x` now goes to its declaration and shows it on hover. The hover of a `module`, `scalar` or `alias` without
+  its `;` no longer shows the annotations of the next declaration, and that of a member of an entity declared twice no
+  longer shows a column that is not made.
+
 ### Language — `??=`, and `??` in checks and policies (078)
 
 - `a.x ??= value` in `set`, `on conflict ... update` and the data statements of migrations is `a.x = a.x ?? value`, with

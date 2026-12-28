@@ -11,16 +11,16 @@ namespace Goodb.SourceGeneration.Names;
 /// what resolves a name says what it found. A build keeps none, so it passes no index and pays for none. A name that
 /// nothing resolved is not here.
 /// </summary>
-/// <param name="wants">
-/// The files whose names are kept, or <see langword="null"/> for all of them: each name costs time and memory, and what
-/// asks may want those of a few files of many.
+/// <param name="describes">
+/// The files whose declarations are described (<see cref="Describe"/>), or <see langword="null"/> for all of them: the
+/// signature of a unit costs more than its names, and only a hover shows it.
 /// </param>
 /// <param name="keepsDeclarations">
 /// Whether what text declares each name is kept, which only a hover asks, of one file.
 /// </param>
 internal sealed class NameIndex(
-    System.Func<string, bool>? wants = null,
-    bool keepsDeclarations = false
+    bool keepsDeclarations = false,
+    System.Func<string, bool>? describes = null
 )
 {
     private readonly Dictionary<string, string> _texts = new(System.StringComparer.Ordinal);
@@ -31,10 +31,14 @@ internal sealed class NameIndex(
 
     // What the parsers and the planners say of a declaration, for what shows it.
     private readonly Dictionary<(string File, int Name), TextSpan> _declarations = new();
+    private readonly Dictionary<(string File, int Name), TextSpan> _extents = new();
     private readonly Dictionary<LocationInfo, string> _facts = new();
+    private readonly HashSet<(string File, int Name)> _assigned = new();
 
     private readonly List<(LocationInfo Location, string Written, string Module)> _types = [];
     private readonly List<(LocationInfo Location, string Module)> _qualifiers = [];
+    private readonly Dictionary<(string Module, string Name), LocationInfo> _sessionValues = new();
+    private readonly List<(LocationInfo Location, string Written, string Module)> _sessionUses = [];
 
     private readonly List<(
         LocationInfo Location,
@@ -50,8 +54,8 @@ internal sealed class NameIndex(
         LocationInfo? ModuleLocation
     )> _functions = [];
 
-    /// <summary>Whether the names of a file are kept.</summary>
-    public bool Wants(string filePath) => wants is null || wants(filePath);
+    /// <summary>Whether what is declared in a file is described.</summary>
+    public bool Describes(string filePath) => describes is null || describes(filePath);
 
     /// <summary>Takes the text of a file, which tells whether a place holds the name that is said to be there.</summary>
     public void Read(string filePath, string text) => _texts[filePath] = text;
@@ -59,6 +63,11 @@ internal sealed class NameIndex(
     /// <summary>The names of a file, in the order they are written.</summary>
     public IReadOnlyCollection<Name> Of(string filePath) =>
         _files.TryGetValue(filePath, out var names) ? names.Values : [];
+
+    /// <summary>The text of a name of the index.</summary>
+    public string Written(Name name) =>
+        _texts[name.Location.FilePath]
+            .Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
 
     /// <summary>The name written at a place of a file: the one that holds it, or else the one that ends there.</summary>
     public Name? At(string filePath, int offset)
@@ -88,7 +97,7 @@ internal sealed class NameIndex(
     /// <summary>Says what text declares what is named at <paramref name="name"/>.</summary>
     public void Covers(LocationInfo name, TextSpan declaration)
     {
-        if (keepsDeclarations && Wants(name.FilePath))
+        if (keepsDeclarations)
         {
             _declarations[(name.FilePath, name.TextSpan.Start)] = declaration;
         }
@@ -99,6 +108,32 @@ internal sealed class NameIndex(
         _declarations.TryGetValue((name.FilePath, name.TextSpan.Start), out var span) ? span : null;
 
     /// <summary>
+    /// Says all the text of what is named at <paramref name="name"/>, where that is more than what declares it, as the
+    /// body of a unit.
+    /// </summary>
+    public void Encloses(LocationInfo name, TextSpan whole)
+    {
+        if (keepsDeclarations)
+        {
+            _extents[(name.FilePath, name.TextSpan.Start)] = whole;
+        }
+    }
+
+    /// <summary>All the text of what is named at <paramref name="name"/>, when a parser said it.</summary>
+    public TextSpan? ExtentOf(LocationInfo name) =>
+        _extents.TryGetValue((name.FilePath, name.TextSpan.Start), out var span)
+            ? span
+            : DeclarationOf(name);
+
+    /// <summary>Says that the name at <paramref name="location"/> is given a value.</summary>
+    public void Assigns(LocationInfo location) =>
+        _assigned.Add((location.FilePath, location.TextSpan.Start));
+
+    /// <summary>Whether the name at <paramref name="location"/> is given a value.</summary>
+    public bool IsAssigned(LocationInfo location) =>
+        _assigned.Contains((location.FilePath, location.TextSpan.Start));
+
+    /// <summary>
     /// Says the type of what is declared at <paramref name="declaration"/>, or the signature of the unit that is. The
     /// first that is said of a place stays.
     /// </summary>
@@ -106,7 +141,7 @@ internal sealed class NameIndex(
     {
         if (
             declaration is not null
-            && Wants(declaration.FilePath)
+            && Describes(declaration.FilePath)
             && !_facts.ContainsKey(declaration)
         )
         {
@@ -169,32 +204,32 @@ internal sealed class NameIndex(
         }
     }
 
-    /// <summary>A name of a type, whose meaning is known once every file is read: <see cref="Resolve"/>.</summary>
-    public void Type(LocationInfo location, string written, string module)
+    /// <summary>Says where a module declares a session value (041).</summary>
+    public void DeclaresSessionValue(LocationInfo location, string written, string module)
     {
-        if (Wants(location.FilePath))
+        Declare(location, written, NameKind.SessionValue);
+
+        if (!_sessionValues.ContainsKey((module, written)))
         {
-            _types.Add((location, written, module));
+            _sessionValues.Add((module, written), location);
         }
     }
+
+    /// <summary>A use of a session value, which another file of the module may declare.</summary>
+    public void SessionValue(LocationInfo location, string written, string module) =>
+        _sessionUses.Add((location, written, module));
+
+    /// <summary>A name of a type, whose meaning is known once every file is read: <see cref="Resolve"/>.</summary>
+    public void Type(LocationInfo location, string written, string module) =>
+        _types.Add((location, written, module));
 
     /// <summary>A module written in front of a name, which other files may declare.</summary>
-    public void Qualifier(LocationInfo location, string module)
-    {
-        if (Wants(location.FilePath))
-        {
-            _qualifiers.Add((location, module));
-        }
-    }
+    public void Qualifier(LocationInfo location, string module) =>
+        _qualifiers.Add((location, module));
 
     /// <summary>A name of a member of an entity that may be of a file that is not read yet.</summary>
-    public void MemberOf(LocationInfo location, string written, string module, string entity)
-    {
-        if (Wants(location.FilePath))
-        {
-            _members.Add((location, written, module, entity));
-        }
-    }
+    public void MemberOf(LocationInfo location, string written, string module, string entity) =>
+        _members.Add((location, written, module, entity));
 
     /// <summary>A call of a function of the database, which may be of a file that is not read yet.</summary>
     /// <param name="location">Where the function is named.</param>
@@ -206,13 +241,7 @@ internal sealed class NameIndex(
         string written,
         string module,
         LocationInfo? moduleLocation
-    )
-    {
-        if (Wants(location.FilePath))
-        {
-            _functions.Add((location, written, module, moduleLocation));
-        }
-    }
+    ) => _functions.Add((location, written, module, moduleLocation));
 
     /// <summary>Says what the names of types, members and functions mean, once every file is read.</summary>
     /// <param name="typeOf">
@@ -258,6 +287,15 @@ internal sealed class NameIndex(
             }
         }
 
+        foreach (var (location, written, module) in _sessionUses)
+        {
+            if (_sessionValues.TryGetValue((module, written), out var declaration))
+            {
+                Add(location, written, NameKind.SessionValue, declaration);
+            }
+        }
+
+        _sessionUses.Clear();
         _types.Clear();
         _qualifiers.Clear();
         _members.Clear();

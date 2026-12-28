@@ -178,10 +178,7 @@ internal static class ProjectCheck
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (index?.Wants(x.Path) is true)
-                {
-                    index.Read(x.Path, x.Text);
-                }
+                index?.Read(x.Path, x.Text);
 
                 return FileDeclarations.Read(x.Path, x.Text);
             })
@@ -205,12 +202,8 @@ internal static class ProjectCheck
 
                     var module = shared.NamesOf(names.Of(x.Path));
 
-                    var said = index?.Wants(x.Path) is true
-                        ? new ParserNames(
-                            index,
-                            x.Path,
-                            declarations.First(d => d.FilePath == x.Path).ModuleName
-                        )
+                    var said = index is not null
+                        ? new ParserNames(index, x.Path, declarations[i].ModuleName)
                         : null;
 
                     return new ParsedFile(
@@ -264,15 +257,14 @@ internal static class ProjectCheck
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var said = names?.Wants(file.Path) is true ? names : null;
 
         return
         [
             .. QueryJudge
-                .Judge(QueryFile.Of(file.Path, file.Units), entities, said, cancellationToken)
+                .Judge(QueryFile.Of(file.Path, file.Units), entities, names, cancellationToken)
                 .Diagnostics,
             .. MutationJudge
-                .Judge(CommandFile.Of(file.Path, file.Units), entities, said, cancellationToken)
+                .Judge(CommandFile.Of(file.Path, file.Units), entities, names, cancellationToken)
                 .Diagnostics,
         ];
     }

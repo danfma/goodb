@@ -278,7 +278,8 @@ internal sealed class SchemaParser
         var (nameToken, name) = ReadModuleName();
 
         var removed = RemovedDatabaseName.Read(_tokens, most: 1);
-        var (after, next) = LineAnnotations.ReadFollowing(_tokens);
+        var following = LineAnnotations.ReadFollowing(_tokens);
+        var (after, next) = following;
         var written = new LineAnnotations(annotations, after);
         var target = new AnnotationTarget(DeclarationKind.Module, name);
         _moduleSchema = DeclarationAnnotations.Read(_tokens, written.All, target).Schema;
@@ -297,7 +298,7 @@ internal sealed class SchemaParser
 
         if (nameToken is { } named)
         {
-            _tokens.Covered(named, _declarationStart);
+            _tokens.Covered(named, _declarationStart, following.LastOfOwn);
         }
 
         return (name, next);
@@ -614,7 +615,7 @@ internal sealed class SchemaParser
 
         if (alias is not null)
         {
-            _tokens.Covered(alias.Name, _declarationStart);
+            _tokens.Covered(alias.Name, _declarationStart, alias.LastToken);
         }
 
         var target = new AnnotationTarget(DeclarationKind.Alias, alias?.Name.Text ?? "…");
@@ -633,14 +634,14 @@ internal sealed class SchemaParser
 
         if (session is not null)
         {
-            _tokens.Said?.Declare(session.Name, NameKind.SessionValue);
+            _tokens.Said?.DeclaresSessionValue(session.Name);
 
             if (session.Type is { } type)
             {
                 _tokens.Said?.Type(type);
             }
 
-            _tokens.Covered(session.Name, _declarationStart);
+            _tokens.Covered(session.Name, _declarationStart, session.LastToken);
         }
 
         var target = new AnnotationTarget(DeclarationKind.SessionValue, session?.Name.Text ?? "…");
@@ -978,7 +979,8 @@ internal sealed class SchemaParser
             );
         }
 
-        var (after, next) = LineAnnotations.ReadFollowing(_tokens);
+        var following = LineAnnotations.ReadFollowing(_tokens);
+        var (after, next) = following;
         var declared = new LineAnnotations(annotations, [.. beforeBase, .. after]);
         var target = new AnnotationTarget(DeclarationKind.Scalar, name) { ValueType = baseType };
 
@@ -1021,7 +1023,7 @@ internal sealed class SchemaParser
             );
         }
 
-        _tokens.Covered(nameToken, _declarationStart);
+        _tokens.Covered(nameToken, _declarationStart, following.LastOfOwn);
 
         // The base must be a known value type (ORM033 otherwise).
         if (!TypeMap.TryMap(baseType, out _))

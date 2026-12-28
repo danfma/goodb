@@ -27,6 +27,14 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     public void Declare(Token name, NameKind kind) =>
         index.Declare(TokenLocation.Of(filePath, name), name.Text, kind);
 
+    /// <summary>A session value that the module declares (041).</summary>
+    public void DeclaresSessionValue(Token name) =>
+        index.DeclaresSessionValue(TokenLocation.Of(filePath, name), name.Text, module);
+
+    /// <summary>A use of a session value of the module, as <c>session::name</c>.</summary>
+    public void SessionValue(Token name) =>
+        index.SessionValue(TokenLocation.Of(filePath, name), name.Text, module);
+
     /// <summary>A name that later uses in the same unit mean, as that of a parameter.</summary>
     public void Introduce(Token name, NameKind kind)
     {
@@ -59,6 +67,23 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
             );
         }
     }
+
+    /// <summary>Says that what <paramref name="name"/> declares reaches from the first token to the last.</summary>
+    public void Encloses(Token name, Token first, Token last)
+    {
+        var end = last.Start + last.Length;
+
+        if (end > first.Start)
+        {
+            index.Encloses(
+                TokenLocation.Of(filePath, name),
+                new TextSpan(first.Start, end - first.Start)
+            );
+        }
+    }
+
+    /// <summary>Says that <paramref name="name"/> is given a value.</summary>
+    public void Assigns(Token name) => index.Assigns(TokenLocation.Of(filePath, name));
 
     /// <summary>Says the type of what <paramref name="name"/> declares.</summary>
     public void Describe(Token name, string type) =>

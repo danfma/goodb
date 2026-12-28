@@ -116,9 +116,10 @@ internal sealed class ProjectDiagnosis
             _name,
             () =>
             {
-                // Requests are of open documents, and one that is opened or closed is another document.
+                // Every file has its names, which a reference may be in; what is shown of a declaration is of the open
+                // documents alone, for requests are of them, and one that is opened or closed is another document.
                 var open = sources.Where(x => x.IsOpen).Select(SourcePathOf).ToHashSet();
-                var names = new NameIndex(open.Contains);
+                var names = new NameIndex(describes: open.Contains);
 
                 var project = ProjectCheck.Run(
                     [.. sources.Select(x => new ProjectFile(SourcePathOf(x), x.Text.Content))],

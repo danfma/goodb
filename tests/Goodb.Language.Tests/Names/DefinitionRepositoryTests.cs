@@ -24,6 +24,7 @@ public sealed class DefinitionRepositoryTests
         NameKind.LambdaValue,
         NameKind.DatabaseFunction,
         NameKind.Module,
+        NameKind.SessionValue,
     ];
 
     [Test]

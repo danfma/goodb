@@ -2,8 +2,11 @@ using Goodb.LanguageServer.Protocol;
 using Goodb.LanguageServer.Requests;
 using Goodb.LanguageServer.Requests.Completions;
 using Goodb.LanguageServer.Requests.Definitions;
+using Goodb.LanguageServer.Requests.Highlights;
 using Goodb.LanguageServer.Requests.Hovers;
+using Goodb.LanguageServer.Requests.References;
 using Goodb.LanguageServer.Requests.SemanticTokens;
+using Goodb.LanguageServer.Requests.Symbols;
 using Goodb.LanguageServer.Sessions;
 using Goodb.LanguageServer.Storage;
 using Goodb.LanguageServer.Workspaces;
@@ -52,6 +55,9 @@ internal static class LanguageServerHost
             new SemanticTokensRequest(),
             new DefinitionRequest(),
             new HoverRequest(),
+            new ReferencesRequest(),
+            new DocumentHighlightRequest(),
+            new DocumentSymbolRequest(),
             new CompletionRequest(),
         ];
 }

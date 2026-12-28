@@ -4,8 +4,6 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Parsing.Types;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Documentation;
 
@@ -31,47 +29,19 @@ internal sealed record WrittenDeclaration(string Text, string? Comment)
         NamingConvention convention
     )
     {
-        var index = new NameIndex(keepsDeclarations: true);
-        index.Read(path, text);
-
-        var file = FileDeclarations.Read(path, text);
-        var names = WithModulesItWrites(ProjectNames.Resolve([file]).Of(path), file);
-        var said = new ParserNames(index, path, file.ModuleName);
-        SchemaReader.ReadBesideUnits(path, text, convention, names, FileImports.None, said);
-        var readsUnits = false;
+        var file = FileAlone.Read(path, text, convention);
 
         return name =>
         {
-            // The units, which cost the most to read, only for what the schema side does not declare.
-            if (!readsUnits && index.DeclarationOf(name) is null)
+            // Only for what the schema side does not declare.
+            if (file.Index.DeclarationOf(name) is null)
             {
-                UnitParser.Parse(path, text, names.Module, said);
-                readsUnits = true;
+                file.ReadUnits();
             }
 
-            return index.DeclarationOf(name) is { } span && span.End <= text.Length
+            return file.Index.DeclarationOf(name) is { } span && span.End <= text.Length
                 ? At(text, span)
                 : null;
-        };
-    }
-
-    // A file that is read alone knows no other module, and without them 'module.Name' is read as no name. A type is
-    // written with a capital, which a member of a row is not.
-    private static FileNames WithModulesItWrites(FileNames names, FileDeclarations file)
-    {
-        var written = file
-            .Mentions.Select(QualifiedTypeName.Parse)
-            .Where(x => x.Module is not null && x.Name.Length > 0 && char.IsUpper(x.Name[0]))
-            .Select(x => x.Module!);
-
-        return names with
-        {
-            Module = names.Module with
-            {
-                Modules = new EquatableArray<string>([
-                    .. names.Module.Modules.Concat(written).Distinct(),
-                ]),
-            },
         };
     }
 

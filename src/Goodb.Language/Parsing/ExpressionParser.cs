@@ -1135,7 +1135,7 @@ internal sealed class ExpressionParser(
             Position++;
 
             var location = TokenLocation.Between(filePath, library, name);
-            said?.Word(name, NameKind.SessionValue);
+            said?.SessionValue(name);
 
             return new SessionExpression(name.Text, location);
         }

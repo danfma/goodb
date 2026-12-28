@@ -80,8 +80,13 @@ internal sealed record LineAnnotations(
         }
 
         var own = read.TakeWhile(x => LineOf(x.Location) == line).ToList();
+        var next = read.Skip(own.Count).ToList();
 
-        return new AnnotationsAfterDeclaration(own, [.. read.Skip(own.Count)], semicolonExpectedAt);
+        return new AnnotationsAfterDeclaration(own, next, semicolonExpectedAt)
+        {
+            LastOfOwn =
+                next.Count == 0 ? null : tokens.PeekAt(semicolonExpectedAt - tokens.Position - 1),
+        };
     }
 
     private static int LineOf(LocationInfo location) => location.LineSpan.Start.Line;
@@ -100,6 +105,9 @@ internal readonly record struct AnnotationsAfterDeclaration(
     int SemicolonExpectedAt
 )
 {
+    /// <summary>The last token of the declaration itself, when those of the next one were read after it.</summary>
+    public Token? LastOfOwn { get; init; }
+
     public void Deconstruct(out List<Annotation> own, out List<Annotation> next) =>
         (own, next) = (Own, Next);
 }

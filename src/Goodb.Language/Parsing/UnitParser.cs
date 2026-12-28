@@ -525,6 +525,7 @@ internal sealed partial class UnitParser
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
     private void ParseGroup(List<QueryModel> queries, List<CommandModel> commands)
     {
+        var start = _pos;
         _pos++; // 'group'
 
         if (Current.Kind != TokenKind.Identifier)
@@ -573,6 +574,7 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the group");
+        _said?.Encloses(_tokens[start + 1], _tokens[start], _tokens[_pos - 1]);
 
         queries.AddRange(
             groupQueries.Select(x => x with { Group = group, GroupLocation = groupLocation })
@@ -883,19 +885,23 @@ internal sealed partial class UnitParser
     {
         if (IsKeyword("query"))
         {
+            var start = _pos;
             var query = ParseQuery();
 
             if (query is not null)
             {
+                _said?.Encloses(_tokens[start + 1], _tokens[start], _tokens[_pos - 1]);
                 queries.Add(query);
             }
         }
         else if (IsKeyword("mutation"))
         {
+            var start = _pos;
             var command = ParseMutation();
 
             if (command is not null)
             {
+                _said?.Encloses(_tokens[start + 1], _tokens[start], _tokens[_pos - 1]);
                 commands.Add(command);
             }
         }
@@ -4318,6 +4324,7 @@ internal sealed partial class UnitParser
 
             var aliasLocation = LocationOf(aliasToken);
             written?.Add(column);
+            _said?.Assigns(_tokens[_pos - 1]);
             var columnLocation = LocationOf(_tokens[_pos - 1]);
 
             if (Current.Kind == TokenKind.Assign)

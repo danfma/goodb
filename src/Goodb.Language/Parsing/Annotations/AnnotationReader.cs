@@ -619,7 +619,7 @@ internal static class AnnotationReader
         var value = tokens.Advance();
 
         var written = SessionExpression.Prefix + value.Text;
-        tokens.Said?.Word(value, NameKind.SessionValue);
+        tokens.Said?.SessionValue(value);
 
         return new AnnotationArgument(name, written, TokenKind.DoubleColon);
     }

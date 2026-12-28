@@ -5,8 +5,8 @@
 `goodb-language-server` (`src/Goodb.LanguageServer`) speaks LSP over its standard streams and shows, while a file is
 written, the diagnostics that the build would report: of the schema and the units of each project with an open file, of
 its migrations and of their lock. It also answers, for `.goql` files, the semantic tokens, which color each name by what
-it is, where a name is declared, and what there is to show of it, and it completes what is being written. It does
-nothing else yet.
+it is, where a name is declared, and what there is to show of it, and it completes what is being written. It finds
+where a name is named, in the project and in the file, and lists what a file declares. It does nothing else yet.
 
 It is a native AOT executable, and the .NET tool `Goodb.LanguageServer` (one package for each platform, and `any` for
 the rest). It uses `Goodb.Language` and neither Roslyn nor MSBuild: `ProjectCheck.Run` for schema and units,
@@ -66,8 +66,12 @@ The result of a diagnosis is the snapshot that every request reads. A request is
 
 `textDocument/semanticTokens/full`, for `.goql` files; migrations have none yet. Tokens are in order and do not overlap.
 
-- Names are recorded for the open documents alone. Recording those of every file of a project took the edit of the
-  conformance tests, of 52 files, from 92 ms to 127 ms, over the limit below.
+- Names are recorded for every file of a project, for a reference may be in any; what only a hover shows of a
+  declaration, the signature of a unit above all, is recorded for the open documents alone. Measured on macOS
+  (`arm64`, Release, JIT) over 79 files of the conformance tests, recording every name took the edit from
+  about 780 ms to about 810 ms; in native AOT (`linux-x64`) over 101 files, `references` measured 7–9 ms,
+  `documentHighlight` 0.3–1.3 ms and `documentSymbol` 1.6–24 ms (all within the 50 ms limit), while a full edit
+  measured ~900–1080 ms (already above the 100 ms limit before this slice).
 - A name that is not resolved has no token, and keeps the color the editor gave it.
 - The words `Set`, `List`, `Bag` and `Map` have none: the highlighting has no style of their own for them. Nor has
   what stands before a `::`, a module or a database, which the highlighting already tells apart.
@@ -99,6 +103,26 @@ index of names as the tokens: the name at the position, or else the one that end
 - A hover is markdown for a client that offers it in `textDocument.hover.contentFormat`, and else plain text. What a
   file wrote is never read as markdown.
 - Over a file with a syntax error, both answer for what was read.
+
+## References, highlights and symbols
+
+`textDocument/references`, `textDocument/documentHighlight` and `textDocument/documentSymbol`, for `.goql` files;
+migrations have none yet.
+
+- **References** are the names of the index that mean the same as the one at the position: those that have its
+  declaration, over every `.goql` of the project, open or not, with the declaration when the client asks for it. A module
+  is declared by each of its files, so it is known by its name. A member of a trait or of an abstract entity has the uses
+  of every entity that takes it. A name that no file declares (a value type, a function of a library, an annotation, a
+  method, a word of a collection, the type after `into`) has none.
+- A name that nothing resolved is not found, as when its unit has a diagnostic that kept it from being planned.
+  Neither are the names inside the SQL of a `@check(…, language: "sql")` or of a `sql` block, nor those of migrations.
+- **Highlights** are the references within the document. A value (a parameter, a `let`, a `with`, the alias of a row,
+  a lambda parameter) is *written* where it is declared, and a member where an `insert` or a `set` assigns it; their
+  other uses are *read*. Everything else is *text*.
+- **Symbols** nest: a module, entities and traits with their members, scalars, aliases, functions of the database, and
+  groups with their units. A module holds nothing, for it is declared by a line. Session values and extensions are not
+  listed. A file with a syntax error lists what was read. The list is nested (`DocumentSymbol`) whatever the client says.
+- The symbols are read from the document alone, when they are asked for.
 
 ## Completion
 
@@ -203,21 +227,24 @@ run by hand, on a machine at rest.
 | `initialize`, the executable started directly | 50 ms |
 | An edit until its problem, project of the conformance tests | 100 ms |
 | A definition or a hover, after the edit before it is diagnosed, same project | 20 ms |
+| References, highlights or symbols, after the edit before them is diagnosed, same project | 50 ms |
 | A completion right after an edit, project of the conformance tests, 95th percentile | 30 ms |
 | The executable | 10 MB |
 
-## Slices that follow, in this order
+## Slices, in the order they are done
 
 1. Diagnostics (done).
-2. The symbols of the project.
+2. Semantic tokens (done, for `.goql` files).
 3. Go to definition and hover (done, for `.goql` files).
-4. Semantic tokens (done, for `.goql` files).
-5. Completion (done, for `.goql` files).
+4. Completion (done, for `.goql` files).
+5. Find references, document highlight and document symbols (done, for `.goql` files).
+
+Still to do, in this order:
+
 6. Migrations.
-7. Find references.
+7. The symbols of the project (`workspace/symbol`).
 8. Rename.
 9. Format.
 10. Code actions.
-11. Document symbols.
 
 Also open: releases of the executable for each platform, which the Zed extension could then download.

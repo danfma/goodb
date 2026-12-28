@@ -148,7 +148,8 @@ C# (`Converted`); what is computed, or is of a wider type than the base, has no 
 
 **Feature 039 – Language Server** (`specs/039-language-server/spec.md`): `goodb-language-server` shows the diagnostics
 of the build while `.goql` files and migrations are written, from `ProjectCheck.Run` and `MigrationCheck.Run`; in
-`.goql` files it also answers semantic tokens, definition and hover from the `NameIndex` that `ProjectCheck.Run` fills,
+`.goql` files it also answers semantic tokens, definition, hover, references and highlights from the `NameIndex` that
+`ProjectCheck.Run` fills (names of every file, descriptions of the open ones), document symbols from the document alone,
 and completion from what the parsers say they expect at the cursor.
 No rule is written in it, and it says no less than the generator in the projects whose settings it reads. The Zed extension
 starts it; `tooling/language-server` smokes and measures it.

@@ -393,8 +393,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // The references followed and the member read, after the segment of the row.
     private void SayMembers(EquatableArray<NameSegment> segments, NavigationPath path)
     {
-        // What is read of a row that has no name is written by nobody.
-        if (unit.Names is not null && segments[0].Text[0] != ReadValuesQuery.Hidden)
+        if (unit.Names is not null)
         {
             SayMembers(
                 segments,
@@ -411,6 +410,17 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         for (var i = 0; i < declarations.Count; i++)
         {
             var member = segments[i + 1];
+
+            // The member that a collection of values reads is written by nobody, and stands where its row does. The row
+            // of an item has no name either, and what is read of it does.
+            if (
+                segments[0].Text[0] == ReadValuesQuery.Hidden
+                && member.Location == segments[0].Location
+            )
+            {
+                continue;
+            }
+
             // What no file declares, as the position of an item (048), is named as what a value has of its own.
             unit.Names?.Add(
                 member.Location,

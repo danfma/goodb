@@ -27,6 +27,7 @@ STARTS = 20
 MOST_INITIALIZE_MS = 50
 MOST_EDIT_MS = 100
 MOST_ANSWER_MS = 20
+MOST_REFERENCES_MS = 50
 # Of the 95th percentile.
 MOST_COMPLETION_MS = 30
 MOST_BYTES = 10 * 1024 * 1024
@@ -166,6 +167,36 @@ def asks(executable, path, what, pattern):
     return max(statistics.median(x) for x in times.values())
 
 
+def refers(executable, path, pattern):
+    """Asks for references, highlights and symbols at what the pattern finds, and returns the worst of their medians."""
+    text = path.read_text()
+    offset = re.search(pattern, text).start(1)
+    position = {"line": text.count("\n", 0, offset), "character": offset - text.rfind("\n", 0, offset) - 1}
+    uri = path.as_uri()
+    server, _ = start(executable)
+    server.notify("textDocument/didOpen",
+                  {"textDocument": {"uri": uri, "languageId": "goodbql", "version": 1, "text": text}})
+    server.diagnosed(uri, 1)
+    medians = []
+
+    for method in ("references", "documentHighlight", "documentSymbol"):
+        times = []
+
+        for _ in range(ROUNDS):
+            began = time.perf_counter()
+            answer = server.request(f"textDocument/{method}", {"textDocument": {"uri": uri}, "position": position,
+                                                               "context": {"includeDeclaration": True}})
+            times.append((time.perf_counter() - began) * 1000)
+            assert answer, f"no {method} at {pattern} in {path.name}"
+
+        medians.append(statistics.median(times))
+        print(f"{method} at {pattern} in {path.name}: median {medians[-1]:.1f} ms, "
+              f"worst of {len(times)} {max(times):.1f} ms, {len(answer)} items")
+
+    server.leave()
+    return max(medians)
+
+
 def completes(executable, path, pattern):
     """Asks what may be written at what the pattern finds, right after each edit, and returns the times."""
     text = path.read_text()
@@ -277,6 +308,8 @@ def main():
             asks(executable, unit, "a unit", r"\b(?:query|mutation) (\w+)"),
             asks(executable, largest, "a member", r"\b[a-z]\.(\w+)"),
         )
+        references = max(refers(executable, unit, r"\bin ([A-Z]\w*)"),
+                         refers(executable, largest, r"\b[a-z]\.(\w+)"))
         completions = [
             *completes(executable, unit, r"\bin ([A-Z]\w*)"),
             *completes(executable, unit, r"\bwhere (\w)"),
@@ -296,6 +329,7 @@ def main():
         ("initialize", statistics.median(starts) > MOST_INITIALIZE_MS),
         ("an edit of the conformance tests", max(of_unit, of_entity) > MOST_EDIT_MS),
         ("a definition or a hover", answers > MOST_ANSWER_MS),
+        ("references, highlights or symbols", references > MOST_REFERENCES_MS),
         ("a completion", completion > MOST_COMPLETION_MS),
         ("the size", size > MOST_BYTES),
     ) if is_over]
