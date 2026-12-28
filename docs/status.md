@@ -41,6 +41,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Upsert (`on conflict … update \| ignore`, and `on conflict ignore` without a target) | **Implemented** | |
 | Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
+| Queries without `from` (several results or a single value in one round trip) | **Implemented** | Returns `ValueTask<T>` (`ValueTask<{Unit}Result>` or the value) from one SQL statement and one snapshot, with `let`, `into`, optional filters, `group`, `session::` and policies. See [several results without `from`](guides/queries-and-mutations.md#several-results-without-from). |
 | Grouping (`group by`) | **Planned** | |
 | Records as parameters, and an insert from a list of them (`insert … from row in list`) | **Implemented** | One statement on PostgreSQL and SQLite. See [the guide](guides/queries-and-mutations.md#an-insert-from-a-list). A record as a member of an entity, and unions of records, do not exist. |
 

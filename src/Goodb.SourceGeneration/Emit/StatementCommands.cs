@@ -31,11 +31,10 @@ internal static class StatementCommands
             ],
             SelectBlock x when IsLocked(x, table) => [PolicyCommand.Select, PolicyCommand.Update],
             // A table that a statement only reads.
-            InsertStatement
-            or UpdateStatement
-            or DeleteStatement
-            or SelectBlock
-            or RowlessSelectStatement => [PolicyCommand.Select],
+            InsertStatement or UpdateStatement or DeleteStatement or SelectBlock =>
+            [
+                PolicyCommand.Select,
+            ],
             // A kind of statement that is not judged here asks for everything, so that none runs on a guess.
             _ => PolicyCommandWords.All,
         };

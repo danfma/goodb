@@ -12,8 +12,13 @@ namespace Goodb.SourceGeneration.Query;
 /// </summary>
 internal static class RowConditions
 {
-    public static void Require(WhereClause clause, UnitScope scope)
+    /// <param name="clause">The clause.</param>
+    /// <param name="scope">What the names of its condition mean.</param>
+    /// <param name="row">The row that it is about, where that is not the one of the unit.</param>
+    public static void Require(WhereClause clause, UnitScope scope, RowSymbol? row = null)
     {
+        var about = row ?? new RowSymbol(scope.Unit.Alias, scope.Unit.Alias, scope.Unit.Root);
+
         foreach (var condition in Required(clause.Condition))
         {
             if (!scope.ReadsAnyRow(condition))
@@ -22,9 +27,9 @@ internal static class RowConditions
                     DiagnosticDescriptors.ConditionWithoutMember,
                     condition.Location,
                     scope.Unit.Name,
-                    scope.Unit.Alias,
+                    about.Name,
                     clause.ConditionText,
-                    Suggestion(condition, scope.Unit)
+                    Suggestion(condition, about)
                 );
             }
         }
@@ -35,24 +40,24 @@ internal static class RowConditions
         condition.Unwrapped.Conjuncts().SelectMany(x => x is GroupedExpression ? Required(x) : [x]);
 
     // The condition with the alias where a name is also that of a member; otherwise the alias before the key.
-    private static string Suggestion(Expression condition, UnitContext unit) =>
+    private static string Suggestion(Expression condition, RowSymbol row) =>
         condition switch
         {
-            ComparisonExpression x when MemberNamed(x.Left, unit) is { } left =>
+            ComparisonExpression x when MemberNamed(x.Left, row) is { } left =>
                 $"{left} {x.Operator.Symbol()} {Written(x.Right)}",
-            ComparisonExpression x when MemberNamed(x.Right, unit) is { } right =>
+            ComparisonExpression x when MemberNamed(x.Right, row) is { } right =>
                 $"{Written(x.Left)} {x.Operator.Symbol()} {right}",
             MembershipExpression { Parameter: { } list } x
-                when MemberNamed(x.Operand, unit) is { } member =>
+                when MemberNamed(x.Operand, row) is { } member =>
                 $"{member} {(x.Negated ? "not in" : "in")} {list.Name}",
             _ =>
-                $"{unit.Alias}.{unit.Root.Key?.Name
-                ?? (unit.Root.Model.Properties.Count > 0 ? unit.Root.Model.Properties[0].Name : "id")} == …",
+                $"{row.Name}.{row.Entity.Key?.Name
+                ?? (row.Entity.Model.Properties.Count > 0 ? row.Entity.Model.Properties[0].Name : "id")} == …",
         };
 
-    private static string? MemberNamed(Expression expression, UnitContext unit) =>
-        expression.Unwrapped is ParameterExpression x && unit.HasMember(x.Name)
-            ? $"{unit.Alias}.{x.Name}"
+    private static string? MemberNamed(Expression expression, RowSymbol row) =>
+        expression.Unwrapped is ParameterExpression x && row.Entity.HasMember(x.Name)
+            ? $"{row.Name}.{x.Name}"
             : null;
 
     private static string Written(Expression expression) =>

@@ -13,7 +13,8 @@ internal static class WhereClauses
     public static IReadOnlyList<SqlExpr> Translate(
         IEnumerable<WhereClause> clauses,
         UnitScope scope,
-        IReadOnlyList<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters,
+        RowSymbol? row = null
     )
     {
         var translator = new PredicateTranslator(scope);
@@ -25,7 +26,7 @@ internal static class WhereClauses
 
             var guards = CheckGuards(
                 clause.When,
-                clause.Condition.DescendantsAndSelf().OfType<ParameterExpression>(),
+                ParametersToCheck(clause.Condition, scope),
                 "where " + clause.ConditionText,
                 scope,
                 parameters
@@ -40,7 +41,7 @@ internal static class WhereClauses
             // A condition that is wrong already is reported for what is wrong with it.
             if (scope.Errors == errorsBefore)
             {
-                RowConditions.Require(clause, scope);
+                RowConditions.Require(clause, scope, row);
             }
 
             if (condition is not null)
@@ -85,7 +86,7 @@ internal static class WhereClauses
         var guards = when.Select(x => x.Name).Distinct().ToList();
 
         var unguarded = used.Where(x => parameters.Any(p => p.Name == x.Name && p.IsOptional))
-            .Where(x => !guards.Contains(x.Name))
+            .Where(x => !guards.Contains(x.Name) && !IsGuardedAround(x.Name, scope))
             .ToList();
 
         // A 'when' that names nothing was reported, and may be the one that is missing.
@@ -105,5 +106,68 @@ internal static class WhereClauses
         }
 
         return guards;
+    }
+
+    /// <summary>
+    /// Reports each optional parameter of <paramref name="expression"/>, a value that has no <c>when</c>, unless a
+    /// <c>when</c> around it names the parameter.
+    /// </summary>
+    public static void RefuseOptional(
+        Expression expression,
+        string clause,
+        UnitScope scope,
+        IEnumerable<QueryParameter> parameters
+    )
+    {
+        foreach (var used in ParametersToCheck(expression, scope))
+        {
+            if (
+                parameters.Any(x => x.Name == used.Name && x.IsOptional)
+                && !IsGuardedAround(used.Name, scope)
+                && !scope.IsInvalid(used.Location)
+            )
+            {
+                scope.Invalid(
+                    used.Location,
+                    $"'{used.Name}' is optional, and '{clause}' has no 'when' to leave it out"
+                );
+            }
+        }
+    }
+
+    // A 'when' around the parentheses holds for all in them, where they may have one of their own.
+    private static bool IsGuardedAround(string parameter, UnitScope scope) =>
+        scope.Unit.WithoutFrom && scope.Guards.Contains(parameter);
+
+    // The clauses of a query in parentheses have a 'when' of their own only where the unit has no 'from', and are
+    // checked by themselves there. Elsewhere what holds the parentheses is checked with all that they hold.
+    private static IEnumerable<ParameterExpression> ParametersToCheck(
+        Expression expression,
+        UnitScope scope
+    ) =>
+        scope.Unit.WithoutFrom
+            ? OwnParameters(expression)
+            : expression.DescendantsAndSelf().OfType<ParameterExpression>();
+
+    private static IEnumerable<ParameterExpression> OwnParameters(Expression expression)
+    {
+        if (expression is SubqueryExpression)
+        {
+            yield break;
+        }
+
+        if (expression is ParameterExpression parameter)
+        {
+            yield return parameter;
+            yield break;
+        }
+
+        foreach (var child in expression.Children)
+        {
+            foreach (var nested in OwnParameters(child))
+            {
+                yield return nested;
+            }
+        }
     }
 }

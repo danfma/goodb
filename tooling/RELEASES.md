@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Language — several results without `from` (056)
+
+- A query without `from` may select parenthesized queries (collections or aggregates), declared functions, parameters, `let`
+  values before `select`, and expressions over them in one statement, one round trip, and one snapshot: `select { items = (…),
+  total = (…).Count(), has_open = (…).Any() }` or `select (…).Count()`.
+- Returns `ValueTask<{Unit}Result>` (or `ValueTask<T>` for a single value) instead of `IAsyncEnumerable`. Supports `into`
+  (root and nested), `let` before `select`, optional filters (`when` inside its parenthesized queries), `group`, `session::`
+  and `@postgres::policy`.
+- `ORM375` now refuses only row clauses, `distinct`, empty `select { }`, and trailing tokens in a query without `from`.
+- **Breaking**: a query without `from` that selects calls of functions (042) returns `ValueTask<T>`, and was an
+  `IAsyncEnumerable<T>`. Write `var number = await session.NextNumber("orders");` for what was read with `SingleAsync()` or
+  `await foreach`. A function that gives several rows, or none, against its declaration is now an `InvalidOperationException`.
+
 ### Language — records as parameters, and an insert from a list (055)
 
 - `record Name [extending Trait] { … }` is the word for what 048 called `struct`, which was never released and is now

@@ -120,6 +120,7 @@ Grammar: `from alias in Entity` -> `(where | let | join | left join | order by |
 - **Row locks** (PostgreSQL only, inside an explicit transaction, or one given with your own connection): `for update|no key update|share|key share [of a, b] [skip locked|nowait]` after `take`, before `select`. Locks the `from` rows only unless `of` names joined ones. Not with `skip`, `distinct`, aggregates, subqueries or mutations (`ORM490`–`ORM494`). SQLite throws `NotSupportedException`.
 - **Optional filters & paging**: declare `optional Type` parameters after required ones; gate clauses with `when param` (or `when a && b`). `skip` comes before `take`; `order by` uses `ascending` (default) or `descending`.
 - **`let`, `join`, subqueries, aggregates**: `let` names a computed value or subquery; `left join` aliases require `?.` for member access; subqueries in `(...)` can appear in `let`, `where`, or `select`; aggregates are `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`.
+- **Queries without `from`**: omit `from` to return several results or a single aggregate/value in one statement, one round trip, and one snapshot (`ValueTask<{Unit}Result>` or `ValueTask<T>`, not `IAsyncEnumerable`). Supports `let` before `select`, `into` (root and nested), optional filters (`when` inside its parenthesized queries), `group`, `session::`, and `@postgres::policy`. Queries that select only calls of declared functions are the same; a function that returns several rows (`SETOF`), or none, throws `InvalidOperationException`.
 - **`group`**: wraps units into a `readonly struct` property on `ISession` (`session.Customers.ByEmail(...)`).
 
 ```goql
@@ -173,6 +174,19 @@ query author_report(minimum: Decimal) {
 query book_cards() {
   from b in Book
   select { title = b.title, writer = b.author.name } into Bookshop.BookCard
+}
+
+query book_page_with_total(offset: Int, status: optional String) {
+  let matching = (from b in Book where b.status == status when status select b)
+  select {
+    items = (from b in Book where b.status == status when status order by b.title skip offset take 20 select b { id, title }),
+    total = matching.Count(),
+    has_draft = matching.Any(b => b.status == "draft")
+  }
+}
+
+query book_count() {
+  select (from b in Book select b).Count()
 }
 
 group customers {
@@ -276,7 +290,7 @@ mutation add_reviews(book: Uuid, reviews: List<NewReview>) {
 
 ## Calling From C#, Transactions, And Session Values
 
-- Generated units are C# 14 extension methods on `ISession` (or on `session.<GroupName>`), taking an optional trailing `CancellationToken`. Queries stream `IAsyncEnumerable<T>`; mutations return `ValueTask<T>`. `session.GetAsync<TEntity>(key)` loads by PK (composite keys take a generated `<Entity>Key` record struct). A unit parameter can have the type of an entity with a composite key, and is that key: `chapter: Chapter` is a `ChapterKey` in C#, compared with a reference (`n.chapter == chapter`). With a key of one member, the entity is no parameter type (`ORM553`): take the type of the key (or a scalar over it): `author: Long`, then `b.author == author` or `b.author.id == author`; other than `==`/`!=` with a parameter or `with` binding, name the member (`b.author.id`).
+- Generated units are C# 14 extension methods on `ISession` (or on `session.<GroupName>`), taking an optional trailing `CancellationToken`. Queries with `from` stream `IAsyncEnumerable<T>`; queries without `from` (056) and mutations return `ValueTask<T>`. `session.GetAsync<TEntity>(key)` loads by PK (composite keys take a generated `<Entity>Key` record struct). A unit parameter can have the type of an entity with a composite key, and is that key: `chapter: Chapter` is a `ChapterKey` in C#, compared with a reference (`n.chapter == chapter`). With a key of one member, the entity is no parameter type (`ORM553`): take the type of the key (or a scalar over it): `author: Long`, then `b.author == author` or `b.author.id == author`; other than `==`/`!=` with a parameter or `with` binding, name the member (`b.author.id`).
 - **Transactions**: outside a transaction, each unit commits immediately. Wrap multiple units in `await using var tx = await session.BeginTransactionAsync(); ... await tx.CommitAsync();` (disposing without commit rolls back). Use `session.JoinOrBeginTransactionAsync()` in helpers that may run alone or inside an outer transaction. Run one call at a time per session; finish `await foreach` before issuing another call.
 - **Session values and policies (row level security, PostgreSQL)**: `session tenant_id: Uuid;` in a module generates `<Module>SessionValues`; open the session with `factory.OpenSessionAsync(new SchoolSessionValues { TenantId = tenant })`. A session without them throws on a unit that needs them, except for a role that has a `to:` policy reading no `session::` (it sees those rows; `session::` in units and `@default` still needs values). With `for:` policies the role needs one for every command the unit runs: query = `select`; `for update`/`for share` = `select`+`update`; `insert` = `insert`+`select`; upsert with `update` = also `update`; `update`/`delete` = that command + `select`. The role of a `to:` policy has to exist before `migration apply`/`EnsureCreatedAsync` (`ORM523`); never grant it to the application's role. The application has to connect with a role that is neither a superuser, nor `BYPASSRLS`, nor the owner of the tables. **SQLite does not isolate**: it runs `@postgres::policy` without holding it, and refuses `@policy`.
 - **Your own connection**: `GoodbPostgres.CreateSession(connection, transaction?)` and `GoodbSqlite.CreateSession(connection, transaction?)` (optionally with `PostgreSqlOptions`/`SqliteOptions`) give a session over an open driver connection, for code that already has one. Connection and transaction stay yours: disposing the session closes, commits and rolls back neither. With a transaction, `BeginTransactionAsync` throws and `JoinOrBeginTransactionAsync` (also used by a mutation with `with`) is a savepoint. On SQLite, register the schema's `functions` on your connection yourself (`ConfigureConnection` is not run).  Without session values, tables with a policy and units that read `session::x` are refused. If your code already sets the settings itself (`set_config('school.tenant_id', …, true)`), pass the values too, with a transaction: `GoodbPostgres.CreateSession(connection, transaction, new SchoolSessionValues { TenantId = tenant })`. Goodb writes none of them: before each statement that depends on them it reads and compares them (one round trip), and throws on a missing or different one (not for what a database function, view or trigger reads by itself), so set each in exactly Goodb's form (lower-case `Uuid`, `true`/`false`, invariant numbers, a `Decimal` with the scale you passed, `yyyy-MM-ddTHH:mm:ss.ffffffZ` for `DateTime`). Close your readers before a unit ends: a unit that cannot be rolled back saves nothing, and on PostgreSQL Goodb then closes the connection.

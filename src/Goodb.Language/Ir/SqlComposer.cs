@@ -14,13 +14,31 @@ namespace Goodb.SourceGeneration.Ir;
 /// <param name="Otherwise">What replaces the text.</param>
 /// <param name="ConditionKeyword">Whether 'WHERE' or 'AND' precedes it, depending on what was included before.</param>
 /// <param name="StartsConditions">Whether it is the first such piece of its 'WHERE', of which a statement may have several.</param>
+/// <param name="ConditionDepth">How many active conditional 'WHERE' clauses surround this one, so nested clauses keep separate keywords.</param>
 internal sealed record SqlFragment(
     string Text,
     IReadOnlyList<string> Guards,
     string Otherwise = "",
     bool ConditionKeyword = false,
-    bool StartsConditions = false
-);
+    bool StartsConditions = false,
+    int ConditionDepth = 0
+)
+{
+    /// <summary>
+    /// The parameters that <see cref="Otherwise"/> itself depends on: those of the condition that the piece is in, which
+    /// leaves with all that it holds.
+    /// </summary>
+    public IReadOnlyList<string> OtherwiseGuards { get; init; } = [];
+
+    /// <summary>Combines two guard sets without duplicates, preserving order.</summary>
+    public static IReadOnlyList<string> MergeGuards(
+        IReadOnlyList<string> outer,
+        IReadOnlyList<string> inner
+    ) =>
+        outer.Count == 0 ? inner
+        : inner.Count == 0 ? outer
+        : [.. outer.Concat(inner).Distinct(System.StringComparer.Ordinal)];
+}
 
 /// <summary>Collects the fragments of one statement, in textual order.</summary>
 internal sealed class SqlComposer
@@ -47,6 +65,9 @@ internal sealed class SqlComposer
         Flush();
         return _fragments;
     }
+
+    /// <summary>Whether any piece appended so far depends on parameters.</summary>
+    public bool HasConditionals => _fragments.Any(x => x.Guards.Count > 0);
 
     /// <summary>The whole statement, which only a statement without conditional pieces has.</summary>
     public string FixedText()

@@ -46,6 +46,10 @@ internal sealed record CatalogEntity(
     /// Whether the key has several members, and so is a value of its own type, which is named by the entity.
     /// </summary>
     public bool HasCompositeKey => EntityColumns.HasCompositeKey(Model);
+
+    /// <summary>Whether a name is that of a member or of a reference of it.</summary>
+    public bool HasMember(string name) =>
+        Model.Properties.Any(x => x.Name == name) || Model.References.Any(x => x.Name == name);
 }
 
 /// <summary>

@@ -82,6 +82,33 @@ public sealed class NameIndexTests
     }
 
     [Test]
+    public async Task The_names_of_a_query_without_from_are_resolved()
+    {
+        var names = Index(
+            """
+            query book_page(owner: Uuid, title: optional String) {
+              let matching = (from b in Book where b.owner.id == owner where b.title == title when title select b)
+              select {
+                items = (from b in Book where b.owner.id == owner where b.title == title when title order by b.id take 10 select b { id, title }),
+                total = matching.Count()
+              }
+            }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .IsEqualTo(
+                "book_page:Query owner:Parameter Uuid:ValueType title:Parameter String:ValueType "
+                    + "matching:Let b:RowAlias Book:Entity b:RowAlias owner:Member id:Member owner:Parameter "
+                    + "b:RowAlias title:Member title:Parameter title:Parameter b:RowAlias "
+                    + "items:ResultMember b:RowAlias Book:Entity b:RowAlias owner:Member id:Member owner:Parameter "
+                    + "b:RowAlias title:Member title:Parameter title:Parameter b:RowAlias id:Member b:RowAlias id:Member title:Member "
+                    + "total:ResultMember matching:Let Count:Method"
+            );
+    }
+
+    [Test]
     public async Task A_file_with_a_syntax_error_gives_the_names_of_what_was_read()
     {
         var names = Index(

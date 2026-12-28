@@ -8,16 +8,9 @@ namespace Goodb.SourceGeneration.Query;
 /// <summary>Writes the C# of a shaped result: the materializer, the records and the readers of its collections.</summary>
 internal static class ShapeWriter
 {
-    private const string ReadOnlyList = "global::System.Collections.Generic.IReadOnlyList";
-
-    private const string ReadOnlySet = "global::System.Collections.Generic.IReadOnlySet";
-
     private const string KeyedSet = "global::Goodb.Abstractions.Querying.KeyedSet";
 
     private const string Dictionary = "global::System.Collections.Generic.Dictionary";
-
-    private const string ReadOnlyDictionary =
-        "global::System.Collections.Generic.IReadOnlyDictionary";
 
     private const string CollectionReader = "global::Goodb.Abstractions.Querying.ICollectionReader";
 
@@ -39,15 +32,7 @@ internal static class ShapeWriter
             record.Members.Select(x => $"{Type(x.Type)} {Naming.ToPascalCase(x.Name)}")
         );
 
-    private static string Type(ResultType type) =>
-        type switch
-        {
-            NamedResultType x => x.IsNullable ? x.Name + "?" : x.Name,
-            ListResultType x => $"{ReadOnlyList}<{Type(x.Element)}>",
-            SetResultType x => $"{ReadOnlySet}<{Type(x.Element)}>",
-            MapResultType x => $"{ReadOnlyDictionary}<{x.Key}, {Type(x.Element)}>",
-            _ => throw new System.NotSupportedException($"Unknown result type: {type}"),
-        };
+    private static string Type(ResultType type) => type.ClrName;
 
     private static string Value(ResultValue value) =>
         value switch

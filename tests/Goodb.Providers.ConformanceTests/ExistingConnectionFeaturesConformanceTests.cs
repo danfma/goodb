@@ -49,7 +49,7 @@ public sealed class ExistingConnectionFeaturesConformanceTests
             await RefusalOf(async () => await session.GetAsync<Pupil>(1)),
             await RefusalOf(async () => await session.IsolatedPupils().ToListAsync()),
             await RefusalOf(async () => await session.IsolatedAddPupil(1, "planted", 0)),
-            await RefusalOf(async () => await session.IsolatedWho().ToListAsync()),
+            await RefusalOf(async () => await session.IsolatedWho()),
         };
 
         foreach (var refusal in refusals)

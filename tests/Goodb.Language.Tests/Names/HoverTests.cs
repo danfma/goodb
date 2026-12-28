@@ -157,14 +157,49 @@ public sealed class HoverTests
         await Assert
             .That(HoverOn(units, "fold(").Signature)
             .IsEqualTo(
-                "public global::System.Collections.Generic.IAsyncEnumerable<string?> Fold(string text, global::System.Threading.CancellationToken cancellationToken = default)"
+                "public async global::System.Threading.Tasks.ValueTask<string?> Fold(string text, global::System.Threading.CancellationToken cancellationToken = default)"
             );
 
         await Assert
             .That(HoverOn(units, "both(").Signature)
             .IsEqualTo(
-                "public global::System.Collections.Generic.IAsyncEnumerable<BothResult> Both(string text, global::System.Threading.CancellationToken cancellationToken = default)"
+                "public async global::System.Threading.Tasks.ValueTask<BothResult> Both(string text, global::System.Threading.CancellationToken cancellationToken = default)"
             );
+    }
+
+    [Test]
+    public async Task A_several_results_query_without_from_shows_its_ValueTask_signature_and_let_types()
+    {
+        const string units = """
+            module shop;
+
+            query order_count(buyer: Uuid) {
+                select (from o in Order where o.buyer.id == buyer select o).Count()
+            }
+
+            query orders_page(buyer: Uuid, offset: optional Int) {
+                let matching = (from o in Order where o.buyer.id == buyer select o)
+                select {
+                    items = (from o in Order where o.buyer.id == buyer order by o.id skip offset when offset take 10 select o { id }),
+                    total = matching.Count()
+                }
+            }
+            """;
+
+        await Assert
+            .That(HoverOn(units, "order_count(").Signature)
+            .IsEqualTo(
+                "public async global::System.Threading.Tasks.ValueTask<int> OrderCount(global::System.Guid buyer, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+
+        await Assert
+            .That(HoverOn(units, "orders_page(").Signature)
+            .IsEqualTo(
+                "public async global::System.Threading.Tasks.ValueTask<OrdersPageResult> OrdersPage(global::System.Guid buyer, int? offset = default, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+
+        await Assert.That(HoverOn(units, "matching =").Type).IsEqualTo("a collection");
+        await Assert.That(HoverOn(units, "o in Order").Type).IsEqualTo("Order");
     }
 
     [Test]

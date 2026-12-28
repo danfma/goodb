@@ -11,6 +11,12 @@ internal sealed record VisibleNames(
     ImmutableDictionary<string, LetSymbol> Lets
 )
 {
+    public static VisibleNames Empty { get; } =
+        new(
+            ImmutableDictionary.Create<string, RowSymbol>(System.StringComparer.Ordinal),
+            ImmutableDictionary.Create<string, LetSymbol>(System.StringComparer.Ordinal)
+        );
+
     public static VisibleNames Of(RowSymbol root) =>
         new(
             ImmutableDictionary

@@ -30,12 +30,12 @@ internal sealed record JudgedQueries(
 {
     public static JudgedQueries Nothing { get; } = new([], [], ReachesLackingEntity: false);
 
-    /// <summary>The queries without <c>from</c> that passed (042).</summary>
-    public IReadOnlyList<JudgedCallQuery> Calls { get; init; } = [];
+    /// <summary>The queries without <c>from</c> that passed (042, 056).</summary>
+    public IReadOnlyList<JudgedRowlessQuery> Rowless { get; init; } = [];
 }
 
 /// <summary>A query without <c>from</c> that passed its rules.</summary>
-internal sealed record JudgedCallQuery(QueryModel Query, PlannedCallQuery Plan);
+internal sealed record JudgedRowlessQuery(QueryModel Query, PlannedQuery Plan);
 
 /// <summary>Holds each query of a file to its rules, against the entities of the whole project.</summary>
 internal static class QueryJudge
@@ -68,7 +68,7 @@ internal static class QueryJudge
         );
 
         var verdicts = UnitJudging.Judge(
-            file.Queries.Where(x => !x.SelectsCalls),
+            file.Queries.Where(x => !x.WithoutFrom),
             file.ModuleName,
             entities,
             x => new UnitSubject(
@@ -83,28 +83,28 @@ internal static class QueryJudge
             cancellationToken
         );
 
-        var calls = JudgeCalls(file, entities, settings.Naming, names, cancellationToken);
+        var rowless = JudgeRowless(file, entities, settings, names, cancellationToken);
 
         return new JudgedQueries(
             verdicts.Passed,
-            [.. verdicts.Diagnostics, .. calls.Diagnostics],
-            verdicts.ReachesLackingEntity || calls.ReachesLackingEntity
+            [.. verdicts.Diagnostics, .. rowless.Diagnostics],
+            verdicts.ReachesLackingEntity || rowless.ReachesLackingEntity
         )
         {
-            Calls = calls.Passed,
+            Rowless = rowless.Passed,
         };
     }
 
     // Those have no entity, so nothing of one is held against them.
-    private static UnitVerdicts<JudgedCallQuery> JudgeCalls(
+    private static UnitVerdicts<JudgedRowlessQuery> JudgeRowless(
         QueryFile file,
         EntityCatalog entities,
-        NamingConvention convention,
+        ProjectSettings settings,
         NameIndex? names,
         CancellationToken cancellationToken
     ) =>
-        UnitJudging.JudgeEach<QueryModel, JudgedCallQuery>(
-            file.Queries.Where(x => x.SelectsCalls),
+        UnitJudging.JudgeEach<QueryModel, JudgedRowlessQuery>(
+            file.Queries.Where(x => x.WithoutFrom),
             entities,
             x => new UnitSubject(
                 x.Name,
@@ -113,16 +113,16 @@ internal static class QueryJudge
                 x.Unfinished,
                 IsWhole: true
             ),
-            (query, found) => PlanCalls(query, file, entities, convention, found, names),
+            (query, found) => PlanRowless(query, file, entities, settings, found, names),
             cancellationToken
         );
 
     // As Plan, for a query without an entity.
-    private static JudgedCallQuery? PlanCalls(
+    private static JudgedRowlessQuery? PlanRowless(
         QueryModel query,
         QueryFile file,
         EntityCatalog entities,
-        NamingConvention convention,
+        ProjectSettings settings,
         List<DiagnosticInfo> diagnostics,
         NameIndex? names
     )
@@ -132,13 +132,21 @@ internal static class QueryJudge
             return null;
         }
 
-        var plan = new CallQueryPlanner(
+        var context = new PlanningContext(
             typed,
             file.ModuleName,
+            file.FilePath,
+            RowlessQueryPlanner.EmptyRoot(file.ModuleName),
             entities,
-            convention,
+            settings.Naming,
             diagnostics
-        ).Plan();
+        )
+        {
+            RunsOnSqliteAlone = settings.RunsOnSqliteAlone,
+            Names = names,
+        };
+
+        var plan = new RowlessQueryPlanner(context).Plan();
 
         if (plan is null)
         {
@@ -147,10 +155,10 @@ internal static class QueryJudge
 
         if (query.NameLocation is { } declared && names?.Wants(declared.FilePath) == true)
         {
-            names.Describe(declared, UnitSignature.Of(typed, plan));
+            names.Describe(declared, UnitSignature.Of(typed, plan, root: null));
         }
 
-        return new JudgedCallQuery(typed, plan);
+        return new JudgedRowlessQuery(typed, plan);
     }
 
     // The query with the types of its parameters, or null after reporting one that has none.

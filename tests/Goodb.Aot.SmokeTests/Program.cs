@@ -202,6 +202,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc own:True ids:3/True/False"
         )
         && Matches(provider, "totals", await Totals(session), "3/121/100/40.33/6,36,200/-")
+        && Matches(provider, "pages", await PaymentPages(session), "100,18/3/True 100/1/True 3")
         && Matches(
             provider,
             "appointments",
@@ -828,6 +829,38 @@ static async Task<string> Totals(ISession session)
     return read.ToString();
 }
 
+// Feature 056: a query without 'from' returning a page, aggregates and a single count in one round trip.
+static async Task<string> PaymentPages(ISession session)
+{
+    var order = Random.Shared.Next();
+    var first = Random.Shared.Next();
+    var at = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    await session.CreateOrder(order);
+    await session.CreatePayment(first, 100m, at, order);
+    await session.CreatePayment(first + 1, 18m, at, order);
+    await session.CreatePayment(first + 2, 3m, at, order);
+
+    var all = await session.PaymentPage(order, offset: 0);
+    var large = await session.PaymentPage(order, offset: 0, min_amount: 50m);
+    var count = await session.PaymentCount(order);
+
+    var allAmounts = string.Join(
+        ',',
+        all.Items.Select(x => x.Amount.ToString("G29", CultureInfo.InvariantCulture))
+    );
+
+    var largeAmounts = string.Join(
+        ',',
+        large.Items.Select(x => x.Amount.ToString("G29", CultureInfo.InvariantCulture))
+    );
+
+    return string.Create(
+        CultureInfo.InvariantCulture,
+        $"{allAmounts}/{all.Total}/{all.HasLarge} {largeAmounts}/{large.Total}/{large.HasLarge} {count}"
+    );
+}
+
 // Types of the user (045), bound and read through their converters.
 static async Task<string> Parcels(ISession session)
 {
@@ -890,14 +923,9 @@ static async Task<string> Receipts(ISession session)
 // Calls of a function of the database in a query without 'from', read as a record.
 static async Task<string> Absolutes(ISession session)
 {
-    var read = new StringBuilder();
+    var row = await session.Absolutes(-3);
 
-    await foreach (var row in session.Absolutes(-3))
-    {
-        read.Append(CultureInfo.InvariantCulture, $"{row.Own}/{row.Shifted}");
-    }
-
-    return read.ToString();
+    return string.Create(CultureInfo.InvariantCulture, $"{row.Own}/{row.Shifted}");
 }
 
 // Each insert calls the function and gives back the key that it wrote (066).

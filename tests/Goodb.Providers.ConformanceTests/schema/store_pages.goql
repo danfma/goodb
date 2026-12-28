@@ -1,0 +1,182 @@
+# Feature 056: queries without 'from' returning several results or one value in a single row.
+module store;
+
+function wait_gate(gate: Int): Int = postgres::"public.goodb_wait_gate";
+
+query orders_page(customer: Int, offset: Int) {
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      order by o.day descending, o.id descending
+      skip offset
+      take 2
+      select o { id, total }
+    ),
+    total = (from o in Order where o.customer.id == customer select o).Count(),
+    has_large = (from o in Order where o.customer.id == customer && o.total >= 20 select o).Any(),
+    all_positive = (from o in Order where o.customer.id == customer select o).All(o => o.total > 0),
+    sum_total = (from o in Order where o.customer.id == customer select o.total).Sum(),
+    avg_total = (from o in Order where o.customer.id == customer select o.total).Average(),
+    min_total = (from o in Order where o.customer.id == customer select o.total).Min(),
+    max_total = (from o in Order where o.customer.id == customer select o.total).Max()
+  }
+}
+
+query order_count(customer: Int) {
+  select (from o in Order where o.customer.id == customer select o).Count()
+}
+
+query has_any_order(customer: Int) {
+  select (from o in Order where o.customer.id == customer select o).Any()
+}
+
+query max_order_total(customer: Int) {
+  select (from o in Order where o.customer.id == customer select o.total).Max()
+}
+
+query customer_order_ids(customer: Int) {
+  select (from o in Order where o.customer.id == customer order by o.id select o.id)
+}
+
+query orders_page_into(customer: Int, offset: Int) {
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      order by o.id
+      skip offset
+      take 2
+      select o {
+        id,
+        total,
+        customer: { name } into Goodb.Providers.ConformanceTests.OrderBuyerDto
+      } into Goodb.Providers.ConformanceTests.OrderSummaryDto
+    ),
+    total = (from o in Order where o.customer.id == customer select o).Count()
+  } into Goodb.Providers.ConformanceTests.OrdersPageDto
+}
+
+query orders_summary_with_let(customer: Int, min_qty: Int) {
+  let matching = (from o in Order where o.customer.id == customer && o.quantity >= min_qty select o)
+  let total = matching.Count()
+  select {
+    total = total,
+    doubled = total * 2,
+    has_large = matching.Any(o => o.total >= 20)
+  }
+}
+
+query orders_search(customer: Int, size: Int, code: optional String, min_total: optional Decimal, offset: optional Int) {
+  let filtered = (
+    from o in Order
+    where o.customer.id == customer
+    where o.code == code when code
+    where o.total >= min_total when min_total
+    select o
+  )
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      where o.code == code when code
+      where o.total >= min_total when min_total
+      order by o.id
+      skip offset when offset
+      take size
+      select o { id, total }
+    ),
+    total = filtered.Count(),
+    has_any = filtered.Any()
+  }
+}
+
+query orders_plain_optional(code: optional String) {
+  select {
+    ids = (
+      from o in Order
+      where o.code == code when code
+      select o.id
+    ),
+    total = (
+      from o in Order
+      where o.code == code when code
+      select o
+    ).Count()
+  }
+}
+
+query orders_with_params_and_clock(label: String, note: String?, count_floor: Int) {
+  select {
+    label = label,
+    note = note,
+    now = std::now(),
+    above_floor = (from o in Order where o.quantity >= count_floor select o).Count()
+  }
+}
+
+group store_pages {
+  query fixed_summary(customer: Int) {
+    select {
+      ids = (from o in Order where o.customer.id == customer order by o.id select o.id),
+      total = (from o in Order where o.customer.id == customer select o).Count()
+    }
+  }
+
+  query filtered_summary(customer: Int, code: optional String) {
+    select {
+      ids = (
+        from o in Order
+        where o.customer.id == customer
+        where o.code == code when code
+        order by o.id
+        select o.id
+      ),
+      total = (
+        from o in Order
+        where o.customer.id == customer
+        where o.code == code when code
+        select o
+      ).Count()
+    }
+  }
+}
+
+query snapshot_orders(gate: Int) {
+  select {
+    before = (from o in Order select o).Count(),
+    waited = wait_gate(gate),
+    after = (from o in Order select o).Count(),
+    items = (from o in Order order by o.id select o { id })
+  }
+}
+
+# A function of the database that gives several rows, or none, against its declaration.
+function several(count: Int): Int = postgres::"public.goodb_several";
+
+query several_rows(count: Int) {
+  select several(count)
+}
+
+# A function that gives no value, against its declaration, read after a value that can be.
+function absent(value: Int): Int = postgres::"public.goodb_absent", sqlite::"goodb_absent";
+
+query unreadable_beside_count() {
+  select {
+    before = (from o in Order select o).Count(),
+    broken = absent(1),
+    items = (from o in Order order by o.id select o { id })
+  }
+}
+
+# A page that may be left out, in a condition that may be left out.
+query orders_over_ranked(min_qty: optional Int, size: optional Int, code: optional String) {
+  select (
+    from o in Order
+    where o.quantity >= min_qty
+      && o.total >= (from p in Order order by p.total, p.id skip 1 take size when size select p.total).Max()
+      when min_qty
+    where o.code == code when code
+    select o
+  ).Count()
+}

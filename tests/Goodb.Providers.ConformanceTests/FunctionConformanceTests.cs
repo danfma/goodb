@@ -139,16 +139,11 @@ public sealed class FunctionConformanceTests
     {
         var (postgres, sqlite) = await ObserveBoth(async session =>
         {
-            var first = await session.NextOf("goodb_numbers").ToListAsync();
-            var second = await session.NextAndFolded("goodb_numbers").ToListAsync();
-            var twice = await session.FromAnotherModule("Ab").ToListAsync();
+            var first = await session.NextOf("goodb_numbers");
+            var second = await session.NextAndFolded("goodb_numbers");
+            var twice = await session.FromAnotherModule("Ab");
 
-            return
-            [
-                .. first.Select(x => $"{x}"),
-                .. second.Select(x => $"{x.Number} {x.Name} {x.Words}"),
-                .. twice,
-            ];
+            return [$"{first}", $"{second.Number} {second.Name} {second.Words}", twice];
         });
 
         string[] expected = ["1", "2 goodb_numbers 1", "abab"];
@@ -166,22 +161,27 @@ public sealed class FunctionConformanceTests
 
         var (postgres, sqlite) = await ObserveBoth(async session =>
         {
-            var scalars = await session
-                .SameScalars("it's", 'c', 200, 3, 4, 5_000_000_000, true, key)
-                .SingleAsync();
+            var scalars = await session.SameScalars(
+                "it's",
+                'c',
+                200,
+                3,
+                4,
+                5_000_000_000,
+                true,
+                key
+            );
 
-            var fractions = await session.SameFractions(1.5f, 2.25, 3.75m, 7).SingleAsync();
+            var fractions = await session.SameFractions(1.5f, 2.25, 3.75m, 7);
 
-            var moments = await session
-                .SameMoments(
-                    instant,
-                    wallClock,
-                    new DateOnly(2026, 1, 2),
-                    new TimeOnly(3, 4),
-                    "[1]",
-                    "[1,  2]"
-                )
-                .SingleAsync();
+            var moments = await session.SameMoments(
+                instant,
+                wallClock,
+                new DateOnly(2026, 1, 2),
+                new TimeOnly(3, 4),
+                "[1]",
+                "[1,  2]"
+            );
 
             return
             [
@@ -218,10 +218,10 @@ public sealed class FunctionConformanceTests
             const string value = "'); DROP TABLE routines.person; --";
             await session.AddWithoutNickname(1, value, 1, []);
 
-            var called = await session.AskHostile(value).ToListAsync();
+            var called = await session.AskHostile(value);
             var filtered = await session.HostileInWhere(value).ToListAsync();
 
-            return [.. called, .. filtered.Select(x => $"{x.Id}")];
+            return [called, .. filtered.Select(x => $"{x.Id}")];
         });
 
         string[] expected = ["'); DROP TABLE routines.person; --", "1"];
@@ -239,7 +239,7 @@ public sealed class FunctionConformanceTests
         await using var session = await database.Factory.OpenSessionAsync();
 
         var error = await Assert
-            .That(async () => await session.AskMissing("x").ToListAsync())
+            .That(async () => await session.AskMissing("x"))
             .Throws<DbException>();
 
         await Assert.That(error!.Message).Contains("goodb_missing");
@@ -252,7 +252,7 @@ public sealed class FunctionConformanceTests
         await using var session = await database.Factory.OpenSessionAsync();
 
         var error = await Assert
-            .That(async () => await session.AskPostgresOnly("x").ToListAsync())
+            .That(async () => await session.AskPostgresOnly("x"))
             .Throws<NotSupportedException>();
 
         await Assert.That(error!.Message).Contains("'postgres_only' has no name for sqlite");
@@ -264,9 +264,9 @@ public sealed class FunctionConformanceTests
         await using var database = await FunctionDatabase.CreateAsync("postgres");
         await using var session = await database.Factory.OpenSessionAsync();
 
-        var answer = await session.AskPostgresOnly("ABC").ToListAsync();
+        var answer = await session.AskPostgresOnly("ABC");
 
-        await Assert.That(answer).IsEquivalentTo(["abc"]);
+        await Assert.That(answer).IsEqualTo("abc");
     }
 
     private static async Task<(

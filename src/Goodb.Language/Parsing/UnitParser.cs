@@ -145,6 +145,7 @@ internal sealed partial class UnitParser
 
     // Only a query reads queries in parentheses.
     private bool _inQuery;
+    private bool _withoutFrom;
     private int _parentheses;
 
     // Whether the query in parentheses being read is written as the value of a member, whose rows 'into' builds (046).
@@ -207,6 +208,8 @@ internal sealed partial class UnitParser
     }
 
     private Token Current => _tokens[_pos];
+
+    private bool AllowsWhenHere => _parentheses == 0 || _withoutFrom;
 
     // Says that what `name` names is declared from the token at `from` to the last one read.
     private void Cover(Token name, int from) =>
@@ -942,11 +945,11 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        ExpectAtCursor("select");
+        ExpectAtCursor("let", "select");
 
-        if (IsKeyword("select"))
+        if (IsKeyword("let") || IsKeyword("select"))
         {
-            return ParseCallSelection(name, nameLocation, parameters);
+            return ParseRowlessQuery(name, nameLocation, parameters);
         }
 
         _inQuery = true;
@@ -990,53 +993,77 @@ internal sealed partial class UnitParser
         };
     }
 
-    // selection := 'select' (value | '{' name '=' value, … '}') '}'   (042): a query without 'from'.
-    private QueryModel? ParseCallSelection(
+    // rowless := let* 'select' (value | '{' name '=' value, … '}' ('into' Type)?) '}'   (042, 056).
+    private QueryModel? ParseRowlessQuery(
         string name,
         LocationInfo nameLocation,
         List<QueryParameter> parameters
     )
     {
         var location = LocationOf(Current);
-        _pos++; // 'select'
+        var mark = _names.Mark;
+        var body = new BlockBody();
 
         _inQuery = true;
-        var selected = ParseSelectedCalls();
-        _inQuery = false;
+        _withoutFrom = true;
 
-        if (selected is not var (composition, isOneValue))
+        try
         {
-            return null;
-        }
+            while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
+            {
+                if (body.Select is null)
+                {
+                    if (!ParseRowlessBeforeSelect(name, body))
+                    {
+                        return null;
+                    }
 
-        if (Current.Kind != TokenKind.RightBrace)
-        {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.SelectWithoutFrom,
+                    continue;
+                }
+
+                if (Current.Kind == TokenKind.Semicolon)
+                {
+                    _pos++;
+                    continue;
+                }
+
+                RefuseRowless(
+                    name,
                     LocationOf(Current),
-                    new EquatableArray<string>([
-                        name,
-                        $"its 'select' is followed by '}}', not by '{Describe(Current)}'",
-                    ])
-                )
-            );
+                    $"its 'select' is followed by '}}', not by '{Describe(Current)}'"
+                );
 
+                return null;
+            }
+        }
+        finally
+        {
+            _inQuery = false;
+            _withoutFrom = false;
+            _names.ForgetSince(mark);
+        }
+
+        if (!Expect(TokenKind.RightBrace, "'}' to close the query"))
+        {
             return null;
         }
 
-        _pos++;
+        if (body.Select is null)
+        {
+            Error($"query '{name}' is missing a 'select' clause");
+            return null;
+        }
 
-        var body = new QueryBlockModel(
+        var model = new QueryBlockModel(
             string.Empty,
             string.Empty,
             new EquatableArray<NameSegment>([]),
-            new EquatableArray<QueryClause>([]),
-            new SelectModel(new EquatableArray<SelectedMember>([]), Composition: composition),
+            new EquatableArray<QueryClause>([.. body.Clauses]),
+            body.Select,
             location
         );
 
-        if (QueryLimits.Of(body, nameLocation) is var (where, message))
+        if (QueryLimits.Of(model, nameLocation) is var (where, message))
         {
             _diagnostics.Add(
                 new DiagnosticInfo(
@@ -1052,21 +1079,114 @@ internal sealed partial class UnitParser
         return new QueryModel(
             name,
             new EquatableArray<QueryParameter>([.. parameters]),
-            body,
+            model,
             NameLocation: nameLocation
         )
         {
-            SelectsOneValue = isOneValue,
+            SelectsOneValue = body.SelectsOneValue,
             Unfinished = Unfinished(),
         };
     }
 
-    // The one value of 'select', or its named values.
-    private (FreeComposition Values, bool IsOneValue)? ParseSelectedCalls()
+    private bool ParseRowlessBeforeSelect(string name, BlockBody body)
+    {
+        ExpectAtCursor("let", "select");
+
+        if (IsKeyword("let"))
+        {
+            return ParseLet(body);
+        }
+
+        if (IsKeyword("select"))
+        {
+            if (ParseRowlessSelect(name) is not var (select, single))
+            {
+                return false;
+            }
+
+            body.Select = select;
+            body.SelectsOneValue = single;
+
+            return true;
+        }
+
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+            return true;
+        }
+
+        if (IsKeyword("for") || ClauseHere() is not null)
+        {
+            RefuseRowless(
+                name,
+                LocationOf(Current),
+                $"'{Describe(Current)}' belongs to a query with 'from'"
+            );
+
+            return false;
+        }
+
+        if (UnsupportedClause() is { } unsupported)
+        {
+            NotYetSupported(unsupported);
+            return false;
+        }
+
+        if (!DetectRemovedClause())
+        {
+            RefuseRowless(
+                name,
+                LocationOf(Current),
+                $"unexpected '{Describe(Current)}'; expected 'let' or 'select'"
+            );
+        }
+
+        return false;
+    }
+
+    // The 'select' of a query without 'from': one value or a composition, with optional 'into'.
+    private (SelectModel Select, bool IsOneValue)? ParseRowlessSelect(string name)
+    {
+        _pos++; // 'select'
+
+        if (
+            IsKeyword("distinct")
+            && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace or TokenKind.LeftParen
+        )
+        {
+            RefuseRowless(name, LocationOf(Current), "'distinct' belongs to a query with 'from'");
+            return null;
+        }
+
+        if (ParseRowlessSelection() is not var (select, isOneValue))
+        {
+            return null;
+        }
+
+        if (!isOneValue)
+        {
+            ExpectAtCursor("into");
+        }
+
+        if (IsKeyword("into"))
+        {
+            if (ParseInto() is not { } into)
+            {
+                return null;
+            }
+
+            select = select with { Into = into };
+        }
+
+        return (select, isOneValue);
+    }
+
+    private (SelectModel Select, bool IsOneValue)? ParseRowlessSelection()
     {
         if (Current.Kind == TokenKind.LeftBrace)
         {
-            return ParseComposition() is { Composition: { } named } ? (named, false) : null;
+            return ParseComposition() is { } composed ? (composed, false) : null;
         }
 
         var location = LocationOf(Current);
@@ -1078,8 +1198,22 @@ internal sealed partial class UnitParser
 
         var member = new CompositionMember(QueryModel.OneValueName, value, location);
 
-        return (new FreeComposition(new EquatableArray<CompositionMember>([member])), true);
+        var select = new SelectModel(
+            new EquatableArray<SelectedMember>([]),
+            Composition: new FreeComposition(new EquatableArray<CompositionMember>([member]))
+        );
+
+        return (select, true);
     }
+
+    private void RefuseRowless(string name, LocationInfo location, string problem) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.SelectWithoutFrom,
+                location,
+                new EquatableArray<string>([name, problem])
+            )
+        );
 
     private UnfinishedParts Unfinished() =>
         new(_leavesParametersOut, _end)
@@ -1090,7 +1224,13 @@ internal sealed partial class UnitParser
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
     private (QueryBlockModel Model, bool HasSelect)? ParseBlock(bool isNested)
     {
-        if (!ExpectKeyword("from") || ParseSource(isNested) is not var (alias, source, location))
+        // A query may also start without a 'from' (056), and one in parentheses may not.
+        var starts = isNested ? "'from'" : "'from', 'let' or 'select'";
+
+        if (
+            !ExpectKeyword("from", starts)
+            || ParseSource(isNested) is not var (alias, source, location)
+        )
         {
             return null;
         }
@@ -2951,7 +3091,11 @@ internal sealed partial class UnitParser
 
         var text = TextBetween(first, _tokens[_pos - 1]);
         var guards = new List<ParameterExpression>();
-        ExpectAtCursor("when");
+
+        if (AllowsWhenHere)
+        {
+            ExpectAtCursor("when");
+        }
 
         if (ConsumeKeyword("when") && !ParseGuards(guards))
         {
@@ -3005,6 +3149,11 @@ internal sealed partial class UnitParser
         }
 
         var guards = new List<ParameterExpression>();
+
+        if (AllowsWhenHere)
+        {
+            ExpectAtCursor("when");
+        }
 
         if (ConsumeKeyword("when") && !ParseGuards(guards))
         {
@@ -3076,11 +3225,19 @@ internal sealed partial class UnitParser
         );
     }
 
-    // Whether the '(' at 'position' follows the 'name =' of a member, and not that of a 'let'.
+    // Whether the '(' at 'position' follows the 'name =' of a member (not a 'let'), or directly follows 'select' without 'from'.
     private bool IsValueOfAMember(int position) =>
-        position > 2
-        && _tokens[position - 1].Kind == TokenKind.Equals
-        && _tokens[position - 3].Text != "let";
+        (
+            position > 2
+            && _tokens[position - 1].Kind == TokenKind.Equals
+            && _tokens[position - 3].Text != "let"
+        )
+        || (
+            _withoutFrom
+            && _parentheses == 0
+            && position > 0
+            && _tokens[position - 1].Text == "select"
+        );
 
     // Whether the word where a value is expected names one; it may be no parameter, which the scope then reports.
     private bool StartsName() =>
@@ -3091,7 +3248,7 @@ internal sealed partial class UnitParser
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
-        if (_parentheses > 0)
+        if (!AllowsWhenHere)
         {
             NotYetSupported("'when' is not written inside parentheses yet");
             return false;
@@ -4444,7 +4601,7 @@ internal sealed partial class UnitParser
         return true;
     }
 
-    private bool ExpectKeyword(string keyword)
+    private bool ExpectKeyword(string keyword, string? expected = null)
     {
         if (IsKeyword(keyword))
         {
@@ -4453,7 +4610,9 @@ internal sealed partial class UnitParser
         }
 
         ExpectAtCursor(keyword);
-        ErrorWhereClauseMayStart($"expected '{keyword}' but found '{Describe(Current)}'");
+        ErrorWhereClauseMayStart(
+            $"expected {expected ?? $"'{keyword}'"} but found '{Describe(Current)}'"
+        );
         return false;
     }
 
@@ -4555,6 +4714,8 @@ internal sealed partial class UnitParser
         public List<QueryClause> Clauses { get; } = [];
 
         public SelectModel? Select { get; set; }
+
+        public bool SelectsOneValue { get; set; }
 
         public LockClause? Lock { get; set; }
 

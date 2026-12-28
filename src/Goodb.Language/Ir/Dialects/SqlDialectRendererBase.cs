@@ -23,8 +23,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
     public const char Marker = '\u0001';
 
+    // Delimits the index of a spliced conditional fragment list during Compose.
+    private const char SpliceMarker = '\u0002';
+
     // Set on the copy of the renderer that writes one statement with its values.
     private Func<int, string>? _written;
+
+    // Set on the copy of the renderer that composes a statement, holding conditional sub-blocks rendered inside expressions.
+    private List<IReadOnlyList<SqlFragment>>? _spliced;
 
     public abstract string EnumMember { get; }
 
@@ -171,7 +177,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         switch (statement)
         {
             case SelectBlock block:
-                ComposeResult(composer, block, placeholders);
+                var writer = (SqlDialectRendererBase)MemberwiseClone();
+                writer._spliced = [];
+                writer.ComposeResult(composer, block, placeholders);
                 break;
             default:
                 composer.Append(Render(statement));
@@ -196,8 +204,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             CreateTableStatement createTable => RenderCreateTable(createTable),
             AddForeignKeysStatement add => RenderAddForeignKeys(add),
             TableExistsStatement exists => RenderTableExists(exists),
-            RowlessSelectStatement select => "SELECT "
-                + string.Join(", ", select.Values.Select(x => RenderExpr(x))),
             AddPolicyStatement add => RenderAddPolicy(add),
             CreateIndexStatement create => RenderCreateIndex(create),
             _ => throw new System.NotSupportedException(
@@ -642,8 +648,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     : RenderSelectItem(x, block.Distinct, numbered)
         );
 
-        composer.Append(
-            (block.Distinct ? "SELECT DISTINCT " : "SELECT ") + string.Join(", ", items)
+        AppendSpliced(
+            composer,
+            (block.Distinct ? "SELECT DISTINCT " : "SELECT ") + string.Join(", ", items),
+            default
         );
 
         ComposeSource(composer, block, numbered);
@@ -651,10 +659,16 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var joins = new StringBuilder();
         AppendJoins(joins, block.Joins, numbered);
         AppendCollections(joins, block.Items, numbered);
-        composer.Append(joins.ToString());
+        AppendSpliced(composer, joins.ToString(), default);
 
         ComposeWhere(composer, block.Where, numbered);
-        composer.Append(OrderByClause(block.OrderBy, numbered, block.Distinct ? block.Items : []));
+
+        AppendSpliced(
+            composer,
+            OrderByClause(block.OrderBy, numbered, block.Distinct ? block.Items : []),
+            default
+        );
+
         ComposePage(composer, block.Take, block.Skip, numbered);
 
         // Where the database locks no row, a unit that asks for a lock is refused before it sends anything, and the
@@ -817,8 +831,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return "__step" + depth.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Whether a block over <see cref="SingleRowSource"/> needs an explicit single-row <c>FROM</c> clause.</summary>
+    protected virtual bool NeedsSingleRowFrom(SelectBlock block) => block.Joins.Count > 0;
+
     private void ComposeSource(SqlComposer composer, SelectBlock block, bool numbered)
     {
+        if (block.From is SingleRowSource)
+        {
+            if (NeedsSingleRowFrom(block))
+            {
+                composer.Append(" FROM (SELECT 1) AS " + Quote(SingleRowSource.AliasName));
+            }
+
+            return;
+        }
+
         if (block.From is BlockSource { IsMaterialized: true } step)
         {
             composer.Append(" FROM " + Quote(StepName(block)) + " " + Quote(step.Name));
@@ -836,13 +863,138 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         composer.Append(") " + Quote(derived.Name));
     }
 
-    /// <summary>A block that is part of an expression or of a select item, none of which leaves parts out.</summary>
+    /// <summary>A block that is part of an expression or of a select item, splicing conditional pieces when composing.</summary>
     protected string RenderBlock(SelectBlock block, bool numbered)
     {
         var composer = new SqlComposer();
         ComposeBlock(composer, block, numbered);
 
+        if (_spliced is not null && composer.HasConditionals)
+        {
+            return Splice(composer.Fragments());
+        }
+
         return composer.FixedText();
+    }
+
+    /// <summary>Writes a <c>WHERE</c> clause inside a collection subquery, splicing conditional pieces when composing.</summary>
+    protected string RenderWhere(EquatableArray<SqlExpr> where, bool numbered)
+    {
+        if (where.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        if (_spliced is null)
+        {
+            var sb = new StringBuilder();
+            AppendWhere(sb, where, numbered);
+            return sb.ToString();
+        }
+
+        var composer = new SqlComposer();
+        ComposeWhere(composer, where, numbered);
+
+        return composer.HasConditionals ? Splice(composer.Fragments()) : composer.FixedText();
+    }
+
+    private string Splice(IReadOnlyList<SqlFragment> fragments)
+    {
+        var index = _spliced!.Count;
+        _spliced.Add(fragments);
+
+        return SpliceMarker + index.ToString(CultureInfo.InvariantCulture) + SpliceMarker;
+    }
+
+    // Expands splice markers left by conditional sub-blocks into fragments of the surrounding composer.
+    private void AppendSpliced(
+        SqlComposer composer,
+        string text,
+        EquatableArray<string> outerGuards,
+        bool conditionKeyword = false,
+        bool startsConditions = false,
+        bool inConditionalWhere = false
+    )
+    {
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        if (_spliced is null || text.IndexOf(SpliceMarker) < 0)
+        {
+            AppendPlainPart(composer, text, outerGuards, conditionKeyword, startsConditions);
+            return;
+        }
+
+        var needsKeyword = conditionKeyword;
+        var needsStart = startsConditions;
+        var position = 0;
+
+        while (position < text.Length)
+        {
+            var open = text.IndexOf(SpliceMarker, position);
+
+            if (open < 0)
+            {
+                AppendPlainPart(
+                    composer,
+                    text.Substring(position),
+                    outerGuards,
+                    needsKeyword,
+                    needsStart
+                );
+
+                break;
+            }
+
+            var close = text.IndexOf(SpliceMarker, open + 1);
+
+            if (
+                close < 0
+                || !int.TryParse(
+                    text.Substring(open + 1, close - open - 1),
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var innerIndex
+                )
+                || innerIndex >= _spliced.Count
+            )
+            {
+                (needsKeyword, needsStart) = AppendPlainAndAdvance(
+                    composer,
+                    text.Substring(position, open - position + 1),
+                    outerGuards,
+                    needsKeyword,
+                    needsStart
+                );
+
+                position = open + 1;
+                continue;
+            }
+
+            if (open > position)
+            {
+                (needsKeyword, needsStart) = AppendPlainAndAdvance(
+                    composer,
+                    text.Substring(position, open - position),
+                    outerGuards,
+                    needsKeyword,
+                    needsStart
+                );
+            }
+
+            (needsKeyword, needsStart) = AppendSplicedGroup(
+                composer,
+                _spliced[innerIndex],
+                outerGuards,
+                inConditionalWhere,
+                needsKeyword,
+                needsStart
+            );
+
+            position = close + 1;
+        }
     }
 
     private void ComposePage(SqlComposer composer, SqlLimit? take, SqlLimit? skip, bool numbered)
@@ -907,7 +1059,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         if (always.Count > 0)
         {
             var conditions = always.Select(x => RenderConjunct(x, where.Count, numbered));
-            composer.Append(" WHERE " + string.Join(" AND ", conditions));
+            AppendSpliced(composer, " WHERE " + string.Join(" AND ", conditions), default);
         }
 
         var isFirst = true;
@@ -916,16 +1068,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             var condition = RenderConjunct(conditional.Condition, where.Count, numbered);
 
-            composer.Append(
-                always.Count > 0
-                    ? new SqlFragment(" AND " + condition, conditional.Guards)
-                    : new SqlFragment(
-                        condition,
-                        conditional.Guards,
-                        ConditionKeyword: true,
-                        StartsConditions: isFirst
-                    )
-            );
+            if (always.Count > 0)
+            {
+                AppendSpliced(composer, " AND " + condition, conditional.Guards);
+            }
+            else
+            {
+                AppendSpliced(
+                    composer,
+                    condition,
+                    conditional.Guards,
+                    conditionKeyword: true,
+                    startsConditions: isFirst,
+                    inConditionalWhere: true
+                );
+            }
 
             isFirst = false;
         }
@@ -1532,5 +1689,97 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var returned = columns.Select(x => RenderRead(Quote(x.Column), x) ?? Quote(x.Column));
 
         sb.Append(" RETURNING ").Append(string.Join(", ", returned));
+    }
+
+    private static (bool NeedsKeyword, bool NeedsStart) AppendPlainAndAdvance(
+        SqlComposer composer,
+        string text,
+        EquatableArray<string> outerGuards,
+        bool needsKeyword,
+        bool needsStart
+    )
+    {
+        AppendPlainPart(composer, text, outerGuards, needsKeyword, needsStart);
+
+        return outerGuards.Count > 0 ? (false, false) : (needsKeyword, needsStart);
+    }
+
+    private static void AppendPlainPart(
+        SqlComposer composer,
+        string text,
+        EquatableArray<string> outerGuards,
+        bool conditionKeyword,
+        bool startsConditions
+    )
+    {
+        if (outerGuards.Count == 0)
+        {
+            composer.Append(text);
+            return;
+        }
+
+        composer.Append(
+            new SqlFragment(
+                text,
+                outerGuards,
+                ConditionKeyword: conditionKeyword,
+                StartsConditions: startsConditions
+            )
+        );
+    }
+
+    private static (bool NeedsKeyword, bool NeedsStart) AppendSplicedGroup(
+        SqlComposer composer,
+        IReadOnlyList<SqlFragment> fragments,
+        EquatableArray<string> outerGuards,
+        bool inConditionalWhere,
+        bool needsKeyword,
+        bool needsStart
+    )
+    {
+        foreach (var inner in fragments)
+        {
+            var guards = SqlFragment.MergeGuards(outerGuards, inner.Guards);
+            var otherwiseGuards = SqlFragment.MergeGuards(outerGuards, inner.OtherwiseGuards);
+            var depth = inConditionalWhere ? inner.ConditionDepth + 1 : inner.ConditionDepth;
+
+            if (needsKeyword && !inner.ConditionKeyword)
+            {
+                composer.Append(
+                    new SqlFragment(
+                        inner.Text,
+                        guards,
+                        inner.Otherwise,
+                        ConditionKeyword: true,
+                        StartsConditions: needsStart,
+                        ConditionDepth: 0
+                    )
+                    {
+                        OtherwiseGuards = otherwiseGuards,
+                    }
+                );
+
+                needsKeyword = false;
+                needsStart = false;
+            }
+            else if (guards.Count == 0 && !inner.ConditionKeyword && !inner.StartsConditions)
+            {
+                composer.Append(inner.Text);
+            }
+            else
+            {
+                composer.Append(
+                    inner with
+                    {
+                        Guards = guards,
+                        OtherwiseGuards = otherwiseGuards,
+                        ConditionDepth =
+                            inner.ConditionKeyword || inner.StartsConditions ? depth : 0,
+                    }
+                );
+            }
+        }
+
+        return (needsKeyword, needsStart);
     }
 }

@@ -119,7 +119,26 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (query is not null)
         {
             var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
-            new ClausePlanner(scope, context, stages, uses).Read(query.Clauses);
+
+            new ClausePlanner(scope, context, stages, uses)
+            {
+                Row = new RowSymbol(name, alias, entity),
+            }.Read(query.Clauses);
+
+            // What it selects has no 'when', and is not always read: a count reads none of it. In a unit with a 'from',
+            // what holds the parentheses is checked with all that they hold (WhereClauses).
+            if (scope.Unit.WithoutFrom)
+            {
+                foreach (var selected in query.Select.Expressions)
+                {
+                    WhereClauses.RefuseOptional(
+                        selected,
+                        "select",
+                        scope,
+                        context.Query.DeclaredParameters
+                    );
+                }
+            }
         }
 
         scope.Joins = joins;
@@ -725,7 +744,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
 
         Bind(lambda, rows);
-
         return new PredicateTranslator(scope).Read(lambda.Body);
     }
 

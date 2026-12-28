@@ -190,3 +190,11 @@ mutation purge_remove_and_change(removed: Int, changed: Int) {
 entity Log {
   id: Int @primary;
 }
+
+# Feature 056: several results in one statement.
+query purge_summary() {
+  select {
+    notes = (from n in Note select n).Count(),
+    folders = (from f in Folder select f).Count()
+  }
+}

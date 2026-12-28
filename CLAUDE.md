@@ -33,6 +33,11 @@ table, of its module over all files (`Parsing/Records`; `struct` is `ORM440`). A
 parameters, and `insert E a from row in list { … }` is one statement: PostgreSQL `unnest`, SQLite `json_each`
 (`InsertedRows`, `RowValueExpr`, `ListInsertEmitter`). `returning` is an `IAsyncEnumerable` in no promised order (`ORM441`–`445`).
 
+**Feature 056 – Several Results Without `from`** (`specs/056-several-results/spec.md`): a query without `from` selects
+collections, aggregates, calls, parameters or `let` values in one statement and one snapshot (`SingleRowSource`,
+`RowlessQueryPlanner`), with `into`, `when` in its subqueries, groups, session values and policies. Every one returns `ValueTask<T>`,
+those of 042 too; a function that gives several rows, or none, throws.
+
 **Feature 065 – Policies of Roles** (`specs/065-role-policies/spec.md`): `@postgres::policy(true, to: "role")` adds rows
 (PostgreSQL joins them with `OR`) and lets a role without session values through; the role is asked for in the batch of
 each statement (`RoleGate`), so it costs no round trip and follows `SET ROLE`. The role has to exist (`ORM523`).

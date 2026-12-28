@@ -2076,11 +2076,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A query without from that does more than select calls (042).</summary>
+    /// <summary>A query without from that uses a form that belongs to rows (042, 056).</summary>
     public static readonly DiagnosticDescriptor SelectWithoutFrom = new(
         id: "ORM375",
         title: "Query without from",
-        messageFormat: "Query '{0}' has no 'from', so it selects calls of functions: {1}",
+        messageFormat: "Query '{0}' has no 'from': {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

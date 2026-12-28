@@ -14,13 +14,8 @@ public sealed class ExtensionUseCases
     {
         await using var session = await PostgresFixture.OpenSessionAsync();
 
-        var words = new List<string>();
+        var word = await session.WithoutAccents("é");
 
-        await foreach (var word in session.WithoutAccents("é"))
-        {
-            words.Add(word);
-        }
-
-        await Assert.That(words).IsEquivalentTo(["e"]);
+        await Assert.That(word).IsEqualTo("e");
     }
 }

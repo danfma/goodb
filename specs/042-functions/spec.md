@@ -76,9 +76,9 @@ query clock(seq: String) { select { number = next_number_of(seq), name = unaccen
 ```
 
 - **FR-014**: A query whose body is one `select`, without `from`, selects calls and gives one row. `select f(…)` gives the
-  value of the call (`IAsyncEnumerable<T>`, or `<T?>`); `select { name = f(…), … }` gives a record `{Unit}Result`. Each
-  selected value is a call; its arguments are parameters, literals and expressions over them. Anything else
-  (`where`, `order by`, `distinct`, `into`, a row, a collection, an empty `select`) is `ORM375`.
+  value of the call (`ValueTask<T>`, or `<T?>`); `select { name = f(…), … }` gives a record `{Unit}Result`. Feature
+  [056](../056-several-results/spec.md) lets it select other values as well, and says what is `ORM375`. A function that
+  gives several rows, or none, against its declaration makes the method throw `InvalidOperationException`.
 
 ## SQLite
 
@@ -113,4 +113,4 @@ a catalogue read at run time cannot type a call that the build checks.
 | `ORM372` | A function that is not declared |
 | `ORM373` | Arguments that do not fit the parameters |
 | `ORM374` | A call where none is allowed |
-| `ORM375` | A query without `from` that does more than select calls |
+| `ORM375` | A query without `from` that uses what belongs to rows ([056](../056-several-results/spec.md)) |

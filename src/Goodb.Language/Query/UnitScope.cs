@@ -34,15 +34,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
 
-    private VisibleNames _names = VisibleNames.Of(
-        new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
-        {
-            Declaration = unit.AliasLocation,
-        }
-    );
+    private VisibleNames _names = unit.WithoutFrom
+        ? VisibleNames.Empty
+        : VisibleNames.Of(
+            new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
+            {
+                Declaration = unit.AliasLocation,
+            }
+        );
 
     // Apart from the names: where a named collection is read, fewer rows are visible than have their alias taken.
-    private HashSet<string> _takenAliases = [unit.Alias];
+    private HashSet<string> _takenAliases = unit.WithoutFrom
+        ? [SingleRowSource.AliasName]
+        : [unit.Alias];
 
     public IReadOnlyList<SqlBind> Binds => _binds;
 
@@ -61,6 +65,14 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public int Errors =>
         Diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
+
+    /// <summary>
+    /// Whether what is written there was refused: a collection with a name is read wherever its name is, and is wrong once.
+    /// </summary>
+    public bool IsInvalid(LocationInfo written) =>
+        Diagnostics.Any(x =>
+            x.Location == written && x.Descriptor == DiagnosticDescriptors.InvalidOperand
+        );
 
     /// <summary>The <c>when</c> parameters of the clause being translated.</summary>
     public IReadOnlyList<string> Guards { get; set; } = [];
@@ -1118,7 +1130,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     private Operand? RefuseCollection(Expression expression)
     {
-        var refusal = unit.NoCollections;
+        var refusal = CollectionRefusal.OfAMutation;
         Report(refusal.Descriptor, expression.Location, refusal.Arguments);
 
         return null;
@@ -1789,13 +1801,11 @@ internal sealed record UnitContext(
     /// <summary>Whether there is a row whose members can be read; an insert has none.</summary>
     public bool ReadsRow { get; init; } = true;
 
-    /// <summary>What is said of a collection that the unit reads where it has no <see cref="UnitScope.Collections"/>.</summary>
-    public CollectionRefusal NoCollections { get; init; } = CollectionRefusal.OfAMutation;
+    /// <summary>Whether the query has no main <c>from</c> clause (042, 056).</summary>
+    public bool WithoutFrom { get; init; }
 
     /// <summary>Whether a name is that of a member or of a reference of the row.</summary>
-    public bool HasMember(string name) =>
-        Root.Model.Properties.Any(x => x.Name == name)
-        || Root.Model.References.Any(x => x.Name == name);
+    public bool HasMember(string name) => Root.HasMember(name);
 
     /// <summary>Whether the parameter of that name is declared <c>name: Type?</c> (052).</summary>
     public bool MayBeMissing(string name) => Parameters.Any(x => x.Name == name && x.MayBeMissing);

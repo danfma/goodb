@@ -419,6 +419,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             _ => string.Empty,
         };
 
+    protected override bool NeedsSingleRowFrom(SelectBlock block) =>
+        block.Joins.Count > 0 || block.Items.OfType<CollectionItem>().Any();
+
     // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
     // table first (016 FR-021).
     protected override void AppendCollections(
@@ -456,7 +459,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             else
             {
                 AppendSource(sb, collection.Rows, numbered);
-                AppendWhere(sb, collection.Rows.Where, numbered);
+                sb.Append(RenderWhere(collection.Rows.Where, numbered));
             }
 
             sb.Append(") ").Append(Quote(collection.Alias));

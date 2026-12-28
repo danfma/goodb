@@ -340,9 +340,6 @@ internal sealed record AddForeignKeysStatement(
 /// </summary>
 internal sealed record TableExistsStatement(TableRef Table) : SqlStatement;
 
-/// <summary>A SELECT without FROM, of one row (042).</summary>
-internal sealed record RowlessSelectStatement(IReadOnlyList<SqlExpr> Values) : SqlStatement;
-
 /// <summary>
 /// Turns on the row level security of a new table and creates its policy (041). Renders to nothing for a dialect
 /// without policies.
@@ -394,6 +391,14 @@ internal abstract record RowSource(string? Alias);
 
 /// <summary>A table. Without an alias its columns are written bare, which only a block over one table can do.</summary>
 internal sealed record TableSource(TableRef Table, string? Alias) : RowSource(Alias);
+
+/// <summary>One row with no table, for a query without <c>from</c> (042, 056).</summary>
+internal sealed record SingleRowSource() : RowSource(AliasName)
+{
+    public const string AliasName = "__one";
+
+    public static SingleRowSource Instance { get; } = new();
+}
 
 /// <summary>A block as a source of rows: a derived table.</summary>
 /// <param name="Block">The rows.</param>

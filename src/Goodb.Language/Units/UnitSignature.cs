@@ -16,15 +16,18 @@ internal static class UnitSignature
     private const string PublicCancellationToken = "cancellationToken";
     private const string CancellationTokenType = "global::System.Threading.CancellationToken";
 
-    public static string Of(QueryModel query, PlannedQuery plan, CatalogEntity root)
+    public static string Of(QueryModel query, PlannedQuery plan, CatalogEntity? root)
     {
         // The declared order (016 FR-022); optional value types become nullable and default to null.
         var parameters = query.Parameters.Select(x =>
             x.IsOptional ? $"{x.ClrType}? {Identifier(x.Name)} = default" : Declared(x)
         );
 
-        var returned =
-            $"global::System.Collections.Generic.IAsyncEnumerable<{ResultType(query, plan, root)}>";
+        var result = ResultType(query, plan, root);
+
+        var returned = query.WithoutFrom
+            ? $"async global::System.Threading.Tasks.ValueTask<{result}>"
+            : $"global::System.Collections.Generic.IAsyncEnumerable<{result}>";
 
         return Declaration(
             returned,
@@ -33,15 +36,6 @@ internal static class UnitSignature
             CancellationToken(query.Parameters.Select(x => x.Name))
         );
     }
-
-    /// <summary>As the other overload, for a query without <c>from</c>, which takes no optional parameter.</summary>
-    public static string Of(QueryModel query, PlannedCallQuery plan) =>
-        Declaration(
-            $"global::System.Collections.Generic.IAsyncEnumerable<{ResultType(query, plan)}>",
-            query.Name,
-            query.Parameters.Select(Declared),
-            CancellationToken(query.Parameters.Select(x => x.Name))
-        );
 
     public static string Of(PlannedMutation mutation)
     {
@@ -81,9 +75,14 @@ internal static class UnitSignature
                     + CancellationTokenType
             );
 
-    /// <summary>What each element of a query is.</summary>
-    public static string ResultType(QueryModel query, PlannedQuery plan, CatalogEntity root)
+    /// <summary>What each element (or the single row without <c>from</c>) of a query is.</summary>
+    public static string ResultType(QueryModel query, PlannedQuery plan, CatalogEntity? root)
     {
+        if (query.SelectsOneValue && plan.Shape?.ValueType is { } single)
+        {
+            return single.ClrName;
+        }
+
         var projection = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
 
         // 009: a shape or named values → nested immutable records, or the user's own type of 'into'.
@@ -92,14 +91,8 @@ internal static class UnitSignature
             return query.IntoType is { } into ? "global::" + into : projection;
         }
 
-        return query.IsProjection ? projection : root.ClrName;
+        return query.IsProjection ? projection : root!.ClrName;
     }
-
-    /// <summary>What the one row of a query without <c>from</c> is.</summary>
-    public static string ResultType(QueryModel query, PlannedCallQuery plan) =>
-        query.SelectsOneValue
-            ? plan.Values[0].ClrType
-            : GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
 
     /// <summary>What a statement that returns rows gives for one.</summary>
     public static string ResultType(ReturningShape shape, CatalogEntity root, string projectionName)

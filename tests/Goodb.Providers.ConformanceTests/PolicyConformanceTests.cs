@@ -212,7 +212,7 @@ public sealed class PolicyConformanceTests
 
         await using var session = await school.OpenAsync(South);
 
-        var who = (await ListAsync(session.IsolatedWho())).Single();
+        var who = await session.IsolatedWho();
 
         await Assert.That(who.Tenant).IsEqualTo(South);
     }

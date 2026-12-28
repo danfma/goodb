@@ -645,3 +645,30 @@ query crates_from(first: Int) {
   order by c.id
   select c
 }
+
+# Feature 056: queries without 'from' returning a page with aggregates and a single count.
+query payment_page(order: Int, offset: Int, min_amount: optional Decimal) {
+  let matching = (
+    from p in Payment
+    where p.order.id == order
+    where p.amount >= min_amount when min_amount
+    select p
+  )
+  select {
+    items = (
+      from p in Payment
+      where p.order.id == order
+      where p.amount >= min_amount when min_amount
+      order by p.amount descending, p.id
+      skip offset
+      take 2
+      select p { id, amount } into Goodb.Aot.SmokeTests.PaymentSummary
+    ),
+    total = matching.Count(),
+    has_large = matching.Any(p => p.amount >= 50)
+  } into Goodb.Aot.SmokeTests.PaymentPage
+}
+
+query payment_count(order: Int) {
+  select (from p in Payment where p.order.id == order select p).Count()
+}

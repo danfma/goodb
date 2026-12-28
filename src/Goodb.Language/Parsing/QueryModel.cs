@@ -56,11 +56,11 @@ internal sealed record QueryModel(
     /// </summary>
     public IEnumerable<QueryParameter> DeclaredParameters => Parameters.Concat(Unfinished.Untyped);
 
-    /// <summary>Whether a query without <c>from</c> selects one value rather than named ones (042).</summary>
+    /// <summary>Whether a query without <c>from</c> selects one value rather than named ones (042, 056).</summary>
     public bool SelectsOneValue { get; init; }
 
-    /// <summary>Whether it has no <c>from</c>, and selects calls of functions (042).</summary>
-    public bool SelectsCalls => Body.Alias.Length == 0;
+    /// <summary>Whether the query has no <c>from</c> clause, and so answers one row (042, 056).</summary>
+    public bool WithoutFrom => Body.Alias.Length == 0;
 
     /// <summary>What the parser could not take of the unit (036).</summary>
     public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;

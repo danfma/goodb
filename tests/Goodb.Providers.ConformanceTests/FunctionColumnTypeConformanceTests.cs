@@ -51,7 +51,7 @@ public sealed class FunctionColumnTypeConformanceTests
 
         var open = await ListAsync(session.OpenStays());
         var byNote = await ListAsync(session.StaysOpenByNote());
-        var given = (await ListAsync(session.IsOpenPeriod(Closed))).Single();
+        var given = await session.IsOpenPeriod(Closed);
 
         await Assert.That(open.Select(x => x.Id)).IsEquivalentTo(Ids(2));
         await Assert.That(byNote.Select(x => x.Id)).IsEquivalentTo(Ids(1));
@@ -122,7 +122,7 @@ public sealed class FunctionColumnTypeConformanceTests
         await using var harness = await ProviderHarness.CreateAsync("postgres");
         await using var session = await harness.Factory.OpenSessionAsync(Values);
 
-        var length = (await ListAsync(session.UuidLength(Guid.NewGuid()))).Single();
+        var length = await session.UuidLength(Guid.NewGuid());
 
         await Assert.That(length.Length).IsEqualTo(36);
     }
@@ -142,7 +142,7 @@ public sealed class FunctionColumnTypeConformanceTests
         await SeedAsync(session);
 
         var open = await ListAsync(session.OpenStays());
-        var given = (await ListAsync(session.IsOpenPeriod(Closed))).Single();
+        var given = await session.IsOpenPeriod(Closed);
 
         await Assert.That(open.Select(x => x.Id)).IsEquivalentTo(Ids(2));
         await Assert.That(given.SessionValue).IsTrue();

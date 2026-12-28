@@ -98,6 +98,41 @@ public sealed class RolePolicyConformanceTests
     }
 
     [Test]
+    public async Task Several_results_are_held_to_every_policy_and_role_of_their_tables()
+    {
+        await using var database = await OutboxDatabase.CreateAsync();
+        var app = database.Factory(await database.RoleAsync());
+        var dispatcher = database.Factory(await database.RoleAsync("outbox_dispatcher"));
+
+        await using var held = await app.OpenSessionAsync(OutboxDatabase.ValuesOf(North));
+        await using var bare = await app.OpenSessionAsync();
+        await using var free = await dispatcher.OpenSessionAsync();
+
+        var own = await held.OutboxSummary();
+        var all = await free.OutboxSummary();
+
+        await Assert.That(own.Ids).IsEquivalentTo(IdsOf(1));
+        await Assert.That(own.Jobs).IsEqualTo(1);
+        await Assert.That(all.Ids).IsEquivalentTo(IdsOf(1, 101));
+        await Assert.That(all.Jobs).IsEqualTo(2);
+
+        await Assert
+            .That(async () => await bare.OutboxSummary())
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining(Refusal);
+
+        // One of its two tables is not open to the role.
+        await Assert
+            .That(async () => await free.OutboxSummaryWithTenants())
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("'outbox.Tenant' " + Refusal);
+
+        await Assert
+            .That(async () => await free.OutboxSummaryOfSession())
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task The_application_without_values_is_refused_and_writes_nothing()
     {
         await using var database = await OutboxDatabase.CreateAsync();

@@ -14,14 +14,17 @@ internal static class ResultRecords
 {
     public static IEnumerable<string> Of(QueryModel query)
     {
-        // A query that selects one value gives it, with no record.
-        if (query.SelectsOneValue)
-        {
-            return [];
-        }
-
         var result = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
         var lets = Lets(query.Body);
+
+        // A query that selects one value gives it without a wrapper record; if that value is a parenthesized
+        // collection of records, its element record takes the result name.
+        if (query.SelectsOneValue)
+        {
+            return query.Composition is { Members.Count: > 0 } single
+                ? CollectionRecords(result, single.Members[0].Value, lets, omitOuterWhenInto: true)
+                : [];
+        }
 
         // With 'into', the result has no record. A nested node keeps its name whatever it builds: the reader and the
         // comparer of a collection are named after it, and what it nests is named under it.
@@ -88,6 +91,19 @@ internal static class ResultRecords
         string member,
         Expression value,
         IReadOnlyDictionary<string, Expression> lets
+    ) =>
+        CollectionRecords(
+            GroupName.NestedTypeName(parent, member),
+            value,
+            lets,
+            omitOuterWhenInto: false
+        );
+
+    private static IEnumerable<string> CollectionRecords(
+        string type,
+        Expression value,
+        IReadOnlyDictionary<string, Expression> lets,
+        bool omitOuterWhenInto
     )
     {
         var written = Definition(value, lets);
@@ -97,7 +113,6 @@ internal static class ResultRecords
             return [];
         }
 
-        var type = GroupName.NestedTypeName(parent, member);
         var inner = Lets(subquery.Query);
 
         var nested =
@@ -105,7 +120,9 @@ internal static class ResultRecords
             : select.Composition is { } composition ? Composed(type, composition, inner)
             : [];
 
-        return new[] { type }.Concat(nested);
+        return omitOuterWhenInto && select.Into is not null
+            ? nested
+            : new[] { type }.Concat(nested);
     }
 
     // What a value is, where it is the name of a 'let'.

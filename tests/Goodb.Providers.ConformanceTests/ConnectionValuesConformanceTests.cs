@@ -309,7 +309,7 @@ public sealed class ConnectionValuesConformanceTests
 
         await using var session = application.Session(North);
 
-        var refusal = await RefusalOf(async () => await session.IsolatedWho().ToListAsync());
+        var refusal = await RefusalOf(async () => await session.IsolatedWho());
 
         await AssertRefusedAsync(refusal, Tenant, Missing);
     }
@@ -446,12 +446,12 @@ public sealed class ConnectionValuesConformanceTests
 
         var own = await ListAsync(session.IsolatedPupilsOfSession());
         var all = await ListAsync(session.IsolatedPupils());
-        var who = await ListAsync(session.IsolatedWho());
+        var who = await session.IsolatedWho();
 
         await Assert.That(own.Select(x => x.Id)).IsEquivalentTo(IdsOf(1));
         await Assert.That(own.Single().TenantId).IsEqualTo(North);
         await Assert.That(all.Select(x => x.Id)).IsEquivalentTo(IdsOf(1, 101));
-        await Assert.That(who.Single().Tenant).IsEqualTo(North);
+        await Assert.That(who.Tenant).IsEqualTo(North);
     }
 
     private static T[] IdsOf<T>(params T[] ids) => ids;

@@ -42,6 +42,7 @@ public sealed class CommandPolicyConformanceTests
     {
         ["query"] = ([Select], async x => await x.PurgeNotes().AnyAsync()),
         ["get"] = ([Select], async x => await x.GetAsync<Note>(101) is not null),
+        ["several results"] = ([Select], async x => (await x.PurgeSummary()).Notes > 0),
         ["for update"] = ([Select, Update], async x => await LockedAsync(x, x.PurgeLockedNotes())),
         ["for share"] = ([Select, Update], async x => await LockedAsync(x, x.PurgeSharedNotes())),
         ["join"] = ([Select], async x => await x.PurgeFiledNotes().AnyAsync()),

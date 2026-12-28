@@ -643,7 +643,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         else
         {
             AppendSource(sb, collection.Rows, numbered);
-            AppendWhere(sb, collection.Rows.Where, numbered);
+            sb.Append(RenderWhere(collection.Rows.Where, numbered));
         }
 
         sb.Append(')');

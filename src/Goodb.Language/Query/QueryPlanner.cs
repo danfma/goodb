@@ -93,7 +93,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         // What could not be planned says nothing of what it would have built.
         if (context.Errors == errorsBefore && !context.IsUnreadable)
         {
-            ReportTargetsThatBuildNothing(shape);
+            ShapePlanner.ReportTargetsThatBuildNothing(context, shape);
         }
 
         // A shape over a refused declaration is not readable, and that is reported with the schema.
@@ -178,24 +178,6 @@ internal sealed class QueryPlanner(PlanningContext context)
     // What the result reads, as the nodes of a shape; null where it has none.
     private EquatableArray<ShapeNode>? ReadNodes() =>
         ProjectsReadValues ? ShapePlanner.NodesOf(query) : query.Shape?.Nodes;
-
-    // A query in parentheses that no member of the result was planned from has nothing to give to the types of its 'into'.
-    private void ReportTargetsThatBuildNothing(ShapePlan? shape)
-    {
-        var planned = shape?.PlannedQueries ?? [];
-
-        var unbuilt = query
-            .Body.Expressions.OfType<SubqueryExpression>()
-            .Where(x => !planned.Contains(x.Query.Location))
-            .SelectMany(x => x.Query.Select.Targets)
-            .Select(x => x.Location)
-            .Distinct();
-
-        foreach (var location in unbuilt)
-        {
-            context.Report(DiagnosticDescriptors.IntoThatBuildsNothing, location);
-        }
-    }
 
     private string ResultType() =>
         GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));

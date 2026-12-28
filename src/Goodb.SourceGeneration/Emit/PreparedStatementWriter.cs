@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Goodb.SourceGeneration.Emit;
 
 /// <summary>A value an assembled statement binds at one of its placeholders, under one dialect or under all.</summary>
-internal sealed record BoundHere(SqlBind Bind, string? Dialect);
+internal sealed record BoundHere(SqlBind Bind, string? Dialect, IReadOnlyList<string> Guards);
 
 /// <summary>Writes the generated <c>PreparedStatement</c> of a unit.</summary>
 internal static class PreparedStatementWriter
@@ -95,9 +95,17 @@ internal static class PreparedStatementWriter
         writer.Line("var __p = 0;");
         WritePlaceholderLocal(writer, session);
 
-        if (dialects.Any(x => x.Fragments.Any(f => f.ConditionKeyword)))
+        var depths = dialects
+            .SelectMany(x => x.Fragments)
+            .Where(f => f.ConditionKeyword)
+            .Select(f => f.ConditionDepth)
+            .Distinct()
+            .OrderBy(d => d)
+            .ToList();
+
+        foreach (var depth in depths)
         {
-            writer.Line("var __keyword = \" WHERE \";");
+            writer.Line($"var {KeywordLocal(depth)} = \" WHERE \";");
         }
 
         // A dialect may have its pieces elsewhere, as where it computes values in a step of their own. Then the
@@ -126,7 +134,7 @@ internal static class PreparedStatementWriter
     }
 
     // What decides which pieces are written, and when.
-    private static IEnumerable<(string, bool, bool, bool)> Shape(
+    private static IEnumerable<(string, bool, bool, bool, int, string)> Shape(
         IReadOnlyList<SqlFragment> fragments
     ) =>
         fragments.Select(x =>
@@ -134,7 +142,9 @@ internal static class PreparedStatementWriter
                 string.Join(",", x.Guards),
                 x.ConditionKeyword,
                 x.StartsConditions,
-                x.Otherwise.Length > 0
+                x.Otherwise.Length > 0,
+                x.ConditionDepth,
+                string.Join(",", x.OtherwiseGuards)
             )
         );
 
@@ -148,7 +158,7 @@ internal static class PreparedStatementWriter
     {
         var shape = dialects[0].Fragments;
         var values = new List<BoundHere>();
-        var conditions = 0;
+        var conditions = new Dictionary<int, int>();
 
         for (var i = 0; i < shape.Count; i++)
         {
@@ -156,11 +166,21 @@ internal static class PreparedStatementWriter
             var fragment = shape[i];
             var text = dialects.Select(x => (x.Renderer, x.Fragments[index].Text)).ToList();
             var guarded = fragment.Guards.Count > 0;
+            var keyword = KeywordLocal(fragment.ConditionDepth);
 
-            // The keyword is there already for the first 'WHERE' of the statement.
-            if (fragment.StartsConditions && conditions++ > 0)
+            // The keyword is there already for the first 'WHERE' of each depth in the statement.
+            if (fragment.StartsConditions)
             {
-                writer.Line("__keyword = \" WHERE \";");
+                var seen = conditions.TryGetValue(fragment.ConditionDepth, out var count)
+                    ? count
+                    : 0;
+
+                conditions[fragment.ConditionDepth] = seen + 1;
+
+                if (seen > 0)
+                {
+                    writer.Line($"{keyword} = \" WHERE \";");
+                }
             }
 
             if (guarded)
@@ -169,12 +189,12 @@ internal static class PreparedStatementWriter
 
                 if (fragment.ConditionKeyword)
                 {
-                    writer.Line("__sql.Append(__keyword);");
-                    writer.Line("__keyword = \" AND \";");
+                    writer.Line($"__sql.Append({keyword});");
+                    writer.Line($"{keyword} = \" AND \";");
                 }
             }
 
-            values.AddRange(WriteFragment(writer, text, binds, session));
+            values.AddRange(WriteFragment(writer, text, binds, fragment.Guards, session));
 
             if (!guarded)
             {
@@ -189,7 +209,12 @@ internal static class PreparedStatementWriter
                     .Select(x => (x.Renderer, x.Fragments[index].Otherwise))
                     .ToList();
 
-                writer.Open("else");
+                writer.Open(
+                    fragment.OtherwiseGuards.Count > 0
+                        ? $"else if ({Condition(fragment.OtherwiseGuards)})"
+                        : "else"
+                );
+
                 WriteText(writer, otherwise, session);
                 writer.Close();
             }
@@ -198,12 +223,18 @@ internal static class PreparedStatementWriter
         return values;
     }
 
+    private static string KeywordLocal(int depth) =>
+        depth == 0
+            ? "__keyword"
+            : "__keyword" + depth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     // A dialect may write an operand twice, or its operands in another order. Where their placeholders differ, the
     // text and the values of each dialect are written apart, so that the values are bound as that text has them.
     private static List<BoundHere> WriteFragment(
         SourceWriter writer,
         List<(ISqlDialectRenderer Renderer, string Text)> dialects,
         IReadOnlyList<SqlBind> binds,
+        IReadOnlyList<string> fragmentGuards,
         string session
     )
     {
@@ -213,7 +244,15 @@ internal static class PreparedStatementWriter
         {
             WriteText(writer, dialects, session);
 
-            return [.. numbers[0].Select(x => new BoundHere(binds[x - 1], Dialect: null))];
+            return
+            [
+                .. numbers[0]
+                    .Select(x => new BoundHere(
+                        binds[x - 1],
+                        Dialect: null,
+                        SqlFragment.MergeGuards(fragmentGuards, binds[x - 1].Guards)
+                    )),
+            ];
         }
 
         var values = new List<BoundHere>();
@@ -228,7 +267,15 @@ internal static class PreparedStatementWriter
 
             WriteText(writer, [dialects[i]], session);
             writer.Close();
-            values.AddRange(numbers[i].Select(x => new BoundHere(binds[x - 1], dialect)));
+
+            values.AddRange(
+                numbers[i]
+                    .Select(x => new BoundHere(
+                        binds[x - 1],
+                        dialect,
+                        SqlFragment.MergeGuards(fragmentGuards, binds[x - 1].Guards)
+                    ))
+            );
         }
 
         return values;
@@ -245,7 +292,7 @@ internal static class PreparedStatementWriter
         writer.Open($"var {variable} = new {Statement}(__sql.ToString(), __writer =>");
         writer.Line("var __i = 0;");
 
-        foreach (var (bind, dialect) in values)
+        foreach (var (bind, dialect, guards) in values)
         {
             var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind)});";
             var conditions = new List<string>();
@@ -255,9 +302,9 @@ internal static class PreparedStatementWriter
                 conditions.Add($"{session}.Dialect == {DialectId}.{dialect}");
             }
 
-            if (bind.Guards.Count > 0)
+            if (guards.Count > 0)
             {
-                conditions.Add(Condition(bind.Guards));
+                conditions.Add(Condition(guards));
             }
 
             writer.Line(

@@ -26,3 +26,8 @@ public readonly record struct TypedPrice(decimal Price);
 public sealed record TypedLoan(int Id, TypedLocker? Locker);
 
 public sealed record TypedLocker(string Label);
+
+// Feature 056: a query without 'from' returning a page and aggregates into user types.
+public readonly record struct PaymentSummary(int Id, decimal Amount);
+
+public sealed record PaymentPage(IReadOnlyList<PaymentSummary> Items, int Total, bool HasLarge);

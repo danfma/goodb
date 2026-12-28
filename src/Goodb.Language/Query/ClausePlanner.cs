@@ -17,6 +17,9 @@ internal sealed class ClausePlanner(
     IReadOnlyDictionary<LetClause, int> uses
 )
 {
+    /// <summary>The row of a query in parentheses, which its conditions are about; null for that of the unit.</summary>
+    public RowSymbol? Row { get; init; }
+
     private bool _isOrdered;
     private bool _isReportedUnordered;
 
@@ -64,7 +67,7 @@ internal sealed class ClausePlanner(
         scope.Joins = stages.Current.FilterJoins;
 
         stages.Current.Where.AddRange(
-            WhereClauses.Translate([clause], scope, [.. context.Query.DeclaredParameters])
+            WhereClauses.Translate([clause], scope, [.. context.Query.DeclaredParameters], Row)
         );
     }
 
@@ -401,19 +404,8 @@ internal sealed class ClausePlanner(
     }
 
     // There is no 'when' on these clauses, so none can depend on a value that may be omitted.
-    public void RefuseOptional(Expression expression, string clause)
-    {
-        foreach (var used in expression.DescendantsAndSelf().OfType<ParameterExpression>())
-        {
-            if (context.Query.DeclaredParameters.Any(x => x.Name == used.Name && x.IsOptional))
-            {
-                scope.Invalid(
-                    used.Location,
-                    $"'{used.Name}' is optional, and '{clause}' has no 'when' to leave it out"
-                );
-            }
-        }
-    }
+    public void RefuseOptional(Expression expression, string clause) =>
+        WhereClauses.RefuseOptional(expression, clause, scope, context.Query.DeclaredParameters);
 
     // A column, a parameter or a constant, or the length of one, in however many parentheses.
     private static bool IsSingleTerm(SqlExpr sql) =>

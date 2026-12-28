@@ -522,6 +522,27 @@ a warning).
 In a result with collections or queries in parentheses, the page counts root rows and is chosen before the children are read, so
 only the children of the page's rows are read.
 
+To fetch a page of rows together with the total count in one statement and one snapshot of the database, omit `from` and select
+both in one object:
+
+```goql
+query order_page(customer: Uuid, offset: Int, size: Int) {
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      order by o.day descending
+      skip offset
+      take size
+      select o { id, total }
+    ),
+    total = (from o in Order where o.customer.id == customer select o).Count()
+  }
+}
+```
+
+The method returns `ValueTask<OrderPageResult>` (see [Several Results Without `from`](#several-results-without-from)).
+
 ## Row Locks
 
 A query can lock the rows that it reads until its transaction ends. PostgreSQL only.
@@ -993,8 +1014,11 @@ query by_name(name: String) {
 An argument is converted to the type of its parameter as C# converts without a cast, and one that can be null goes only to a
 parameter with `?` (`ORM373`). Values of the caller are bound, never written into the SQL.
 
-A query can select calls without `from`, and gives one row: `select f(…)` gives the value, and `select { a = f(…), … }` a
-record `{Unit}Result`. Each selected value is a call (`ORM375`).
+A query can also select calls without `from`, and gives one row: `select f(…)` gives the value, and `select { a = f(…), … }` a
+record `{Unit}Result`. Its method returns a `ValueTask`, as that of every query without `from`: see
+[Several Results Without `from`](#several-results-without-from). A function is declared to give one value. One that gives
+several rows in the database (`RETURNS SETOF`), or none, makes such a query throw `InvalidOperationException`: read its rows
+with a [statement of your own](#sql-of-your-own).
 
 ```goql
 query next_number(seq: String) {
@@ -1480,13 +1504,85 @@ await transaction.CommitAsync();
 A query runs only when it is read, and one call of a session ends before the next begins: here `ToListAsync` reads all the rows
 before `HideCategoriesUnder` runs.
 
+## Several Results Without `from`
+
+A query that needs several results at once, or a single aggregate over a table, has no main `from`. Everything is evaluated in
+one statement and one round trip, and always gives one row: the generated method returns `ValueTask<{Unit}Result>` (or
+`ValueTask<T>` when selecting a single value), not `IAsyncEnumerable`.
+
+**One snapshot.** All the results are read from the same snapshot of the database, on PostgreSQL at any isolation level and on
+SQLite, with no transaction to begin: the total counts the rows that the page was taken from, whatever others commit meanwhile.
+Two calls are two statements, and may see different data. The exception is what a declared function reads by itself: on
+PostgreSQL a `VOLATILE` function, which is the default of `CREATE FUNCTION`, takes a new snapshot for its own queries at
+`read committed`. Declare one that only reads as `STABLE`.
+
+```goql
+query orders_page(customer: Uuid, offset: Int, status: optional String) {
+  let matching = (
+    from o in Order
+    where o.customer.id == customer
+    where o.status == status when status
+    select o
+  )
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      where o.status == status when status
+      order by o.day descending
+      skip offset
+      take 20
+      select o { id, total }
+    ),
+    total = matching.Count(),
+    has_open = matching.Any(o => o.open)
+  }
+}
+
+query order_count(customer: Uuid) {
+  select (from o in Order where o.customer.id == customer select o).Count()
+}
+```
+
+- Each selected value may be a query in parentheses (a collection or an aggregate), a call of a declared function, a parameter,
+  a `let` defined before `select`, `session::name`, `std::now()`, or an expression over them.
+- Aggregates over no rows follow the rules above: `Count` is `0`, `Any` is `false`, `All` is `true`, `Sum` is `0`, and
+  `Average`, `Min`, and `Max` are `null`.
+- `into` works on the top-level `select { … }` and on any nested shape or query in parentheses; `into` on a single-value
+  `select` is `ORM059`.
+- Optional filters (`where … when`, `skip … when`, `take … when`) work inside the parenthesized queries of a query without
+  `from`, and so do `group`, `session::x`, and `@postgres::policy`.
+- Row clauses at the top level (`where`, `join`, `order by`, `skip`, `take`, row locks), `select distinct`, and an empty
+  `select { }` are refused (`ORM375`).
+
 ## One Row, A List Or None
 
-A unit that reads gives an `IAsyncEnumerable<T>`, as does `QueryAsync`. From .NET 10 on, `System.Linq` has
+A query with `from` gives an `IAsyncEnumerable<T>`, as does `QueryAsync`. From .NET 10 on, `System.Linq` has
 `SingleOrDefaultAsync()`, `FirstOrDefaultAsync()`, `AnyAsync()` and `ToListAsync()` for it, with no package:
 
 ```csharp
 var user = await session.UserByEmail("ada@example.com").SingleOrDefaultAsync();
+```
+
+A query without `from` always produces one row and returns `ValueTask<T>` directly:
+
+```csharp
+var page = await session.OrdersPage(customerId, offset: 0);
+var count = await session.OrderCount(customerId);
+```
+
+### Is there one?
+
+To ask only whether a matching row exists without reading any row back, write a query without `from` using `.Any()`:
+
+```goql
+query has_open_order(customer: Uuid) {
+  select (from o in Order where o.customer.id == customer && o.open select o).Any()
+}
+```
+
+```csharp
+bool open = await session.HasOpenOrder(customerId);
 ```
 
 ## Parameters Compared With Values

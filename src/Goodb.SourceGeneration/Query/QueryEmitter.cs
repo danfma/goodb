@@ -33,7 +33,7 @@ internal static class QueryEmitter
     {
         var queries = judged.Queries;
 
-        if (queries.Count == 0 && judged.Calls.Count == 0)
+        if (queries.Count == 0 && judged.Rowless.Count == 0)
         {
             return null;
         }
@@ -43,11 +43,19 @@ internal static class QueryEmitter
 
         foreach (var (query, root, plan) in queries)
         {
+            var method = EmitMethod(query, plan, root, policed, out var records, out var helpers);
+
+            units.Add(new EmittedUnit(query.Group, method, helpers));
+
+            projections.AddRange(records);
+        }
+
+        foreach (var (query, plan) in judged.Rowless)
+        {
             var method = EmitMethod(
                 query,
                 plan,
-                root,
-                convention,
+                root: null,
                 policed,
                 out var records,
                 out var helpers
@@ -56,17 +64,6 @@ internal static class QueryEmitter
             units.Add(new EmittedUnit(query.Group, method, helpers));
 
             projections.AddRange(records);
-        }
-
-        foreach (var (query, plan) in judged.Calls)
-        {
-            var method = CallQueryEmitter.Method(query, plan, policed);
-            units.Add(new EmittedUnit(query.Group, method, null));
-
-            if (CallQueryEmitter.Record(query, plan) is { } record)
-            {
-                projections.Add(record);
-            }
         }
 
         var className = Naming.ToPascalCase(moduleName) + "Queries";
@@ -87,18 +84,13 @@ internal static class QueryEmitter
     private static string EmitMethod(
         QueryModel query,
         PlannedQuery plan,
-        CatalogEntity root,
-        NamingConvention convention,
+        CatalogEntity? root,
         IReadOnlyList<PolicedEntity> policed,
         out IEnumerable<RecordDeclaration> records,
         out string? helpers
     )
     {
-        var entity = root.Model;
         helpers = null;
-        // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
-        // mirrors it ({Method}Result).
-        var methodName = Naming.ToPascalCase(query.Name);
         var resultType = UnitSignature.ResultType(query, plan, root);
         string materializer;
         var shape = plan.Shape;
@@ -112,13 +104,13 @@ internal static class QueryEmitter
         }
         else if (query.IsProjection)
         {
-            records = [BuildProjectionRecord(resultType, query, entity)];
-            materializer = BuildProjectionMaterializer(resultType, query, entity);
+            records = [BuildProjectionRecord(resultType, query, root!.Model)];
+            materializer = BuildProjectionMaterializer(resultType, query, root.Model);
         }
         else
         {
             records = [];
-            materializer = $"static reader => new {root.ClrName}(reader)";
+            materializer = $"static reader => new {root!.ClrName}(reader)";
         }
 
         var cancellationToken = UnitSignature.CancellationToken(
@@ -169,16 +161,54 @@ internal static class QueryEmitter
             readsValues: SessionRequirements.ReadsValues([plan.Binds])
         );
 
-        writer
-            .Line(
-                $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{resultType}>({MethodScope.Statement}, {materializer});"
-            )
-            .Line(
-                $"return {UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken});"
-            )
-            .Close();
+        writer.Line(
+            $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{resultType}>({MethodScope.Statement}, {materializer});"
+        );
+
+        WriteQueryExecution(writer, query, resultType, cancellationToken);
 
         return writer.ToString().TrimEnd('\n');
+    }
+
+    private static void WriteQueryExecution(
+        SourceWriter writer,
+        QueryModel query,
+        string resultType,
+        string cancellationToken
+    )
+    {
+        if (!query.WithoutFrom)
+        {
+            writer
+                .Line(
+                    $"return {UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken});"
+                )
+                .Close();
+
+            return;
+        }
+
+        writer
+            .Line($"var {MethodScope.HasRow} = false;")
+            .Line($"var {MethodScope.Result} = default({resultType})!;")
+            .Open(
+                $"await foreach (var {MethodScope.Row} in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken}), false))"
+            )
+            .Open($"if ({MethodScope.HasRow})")
+            .Line(
+                "throw new global::System.InvalidOperationException(\"A query without 'from' answers one row, and a function that it calls gave several.\");"
+            )
+            .Close()
+            .Line($"{MethodScope.Result} = {MethodScope.Row};")
+            .Line($"{MethodScope.HasRow} = true;")
+            .Close()
+            .Open($"if ({MethodScope.HasRow})")
+            .Line($"return {MethodScope.Result};")
+            .Close()
+            .Line(
+                "throw new global::System.InvalidOperationException(\"A query without 'from' answers one row, and a function that it calls gave none.\");"
+            )
+            .Close();
     }
 
     private static RecordDeclaration BuildProjectionRecord(

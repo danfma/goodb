@@ -77,6 +77,34 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return Result(columns, joins, construct);
     }
 
+    /// <summary>One value selected without a wrapper record (042, 056).</summary>
+    public ShapePlan? SingleValue(string resultType, QueryModel query)
+    {
+        var columns = new RowColumns();
+        var joins = new List<SqlJoin>();
+        var member = query.Composition!.Members[0];
+
+        var planned = scope.IsCollection(member.Value)
+            ? Collection(
+                resultType,
+                member.Name,
+                member.Value,
+                columns,
+                elementTypeOverride: resultType
+            )
+            : Member(resultType, member.Name, member.Value, columns, joins);
+
+        if (planned is not var (type, read))
+        {
+            return null;
+        }
+
+        return Result(columns, joins, read) with
+        {
+            ValueType = type,
+        };
+    }
+
     private ShapePlan Result(RowColumns columns, List<SqlJoin> joins, ResultValue result) =>
         new(
             columns.Items,
@@ -154,19 +182,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
-    private void RefuseOptionalParameters(Expression value)
-    {
-        foreach (var used in value.DescendantsAndSelf().OfType<ParameterExpression>())
-        {
-            if (context.Query.DeclaredParameters.Any(x => x.Name == used.Name && x.IsOptional))
-            {
-                scope.Invalid(
-                    used.Location,
-                    $"'{used.Name}' is optional, and 'select' has no 'when' to leave it out"
-                );
-            }
-        }
-    }
+    private void RefuseOptionalParameters(Expression value) =>
+        WhereClauses.RefuseOptional(value, "select", scope, context.Query.DeclaredParameters);
 
     // A collection of values that an entity holds, by its path or by a 'let' of it.
     private (ResultType Type, ResultValue Read)? ReadValues(
@@ -338,7 +355,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         string recordType,
         string name,
         Expression value,
-        IShapeColumns columns
+        IShapeColumns columns,
+        string? elementTypeOverride = null
     )
     {
         var collections = scope.Collections!;
@@ -369,7 +387,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
             var elements = new ElementColumns();
             var joins = new List<SqlJoin>();
-            var type = GroupName.NestedTypeName(recordType, name);
+            var type = elementTypeOverride ?? GroupName.NestedTypeName(recordType, name);
             scope.Joins = joins;
 
             var element = Element(type, name, rows, select, elements, joins);
@@ -1037,6 +1055,24 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return held.IsShared && key.Guard is { } guard
             ? new GuardedExpr(new ColumnExpr(alias, guard.Column, guard.Stored), column)
             : column;
+    }
+
+    /// <summary>Reports <c>into</c> targets inside parenthesized queries that were never materialized into a shape.</summary>
+    public static void ReportTargetsThatBuildNothing(PlanningContext context, ShapePlan? shape)
+    {
+        var planned = shape?.PlannedQueries ?? [];
+
+        var unbuilt = context
+            .Query.Body.Expressions.OfType<SubqueryExpression>()
+            .Where(x => !planned.Contains(x.Query.Location))
+            .SelectMany(x => x.Query.Select.Targets)
+            .Select(x => x.Location)
+            .Distinct();
+
+        foreach (var location in unbuilt)
+        {
+            context.Report(DiagnosticDescriptors.IntoThatBuildsNothing, location);
+        }
     }
 
     /// <summary>What a node builds: the record named after its place, or the type of its <c>into</c>.</summary>

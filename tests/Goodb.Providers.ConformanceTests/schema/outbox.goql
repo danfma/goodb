@@ -194,3 +194,26 @@ query outbox_deliveries() {
   order by d.id
   select d
 }
+
+# Feature 056: several results of tables with a policy, in one statement.
+query outbox_summary() {
+  select {
+    ids = (from m in Message order by m.id select m.id),
+    jobs = (from j in Job select j).Count()
+  }
+}
+
+# The dispatcher may read the messages, and no table of the tenants.
+query outbox_summary_with_tenants() {
+  select {
+    messages = (from m in Message select m).Count(),
+    tenants = (from t in Tenant select t).Count()
+  }
+}
+
+query outbox_summary_of_session() {
+  select {
+    messages = (from m in Message select m).Count(),
+    tenant = session::tenant_id
+  }
+}

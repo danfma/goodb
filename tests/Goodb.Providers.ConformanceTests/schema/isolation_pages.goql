@@ -1,0 +1,20 @@
+# Feature 056: queries without 'from' over policed tables and session values.
+module isolation;
+
+query isolated_pupils_page(offset: Int, size: Int) {
+  select {
+    items = (
+      from p in Pupil
+      order by p.id
+      skip offset
+      take size
+      select p { id, name }
+    ),
+    total = (from p in Pupil select p).Count(),
+    tenant = session::tenant_id
+  }
+}
+
+query isolated_folder_count(tag: String) {
+  select (from f in Folder where f.tags.Contains(tag) select f).Count()
+}

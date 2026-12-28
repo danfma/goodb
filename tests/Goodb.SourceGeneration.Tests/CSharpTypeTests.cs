@@ -684,7 +684,7 @@ public sealed class CSharpTypeTests
                         Stamp since = x.Since;
                     }
 
-                    await foreach (var x in session.Folded(new UserId(default))) { string given = x.Given; }
+                    string given = (await session.Folded(new UserId(default))).Given;
 
                     UserId held = (await session.Add(1, "a")).Tenant;
                 }

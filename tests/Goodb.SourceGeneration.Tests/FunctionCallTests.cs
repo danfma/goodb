@@ -213,14 +213,10 @@ public sealed class FunctionCallTests
     }
 
     [Test]
-    [Arguments("query q(x: Int) { select x }")]
-    [Arguments("query q() { select std::now() }")]
-    [Arguments("query q(x: optional String) { select loose(x) }")]
     [Arguments("query q() { select fold(\"a\") where true }")]
     [Arguments("query q() { select distinct fold(\"a\") }")]
     [Arguments("query q() { select { } }")]
-    [Arguments("query q() { select fold((from u in E select u).Count()) }")]
-    public async Task A_query_without_from_that_does_more_than_select_calls_is_reported(string unit)
+    public async Task A_query_without_from_that_uses_a_row_form_is_reported(string unit)
     {
         var result = Run(unit);
 

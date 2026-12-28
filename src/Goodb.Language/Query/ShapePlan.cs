@@ -21,26 +21,47 @@ internal sealed record ShapePlan(
 {
     /// <summary>Where the queries in parentheses that a member of the result was planned from are.</summary>
     public IReadOnlyCollection<LocationInfo> PlannedQueries { get; init; } = [];
+
+    /// <summary>The type of a single-value result (042, 056), or null when the result is a record.</summary>
+    public ResultType? ValueType { get; init; }
 }
 
 /// <summary>The type of a member of a result.</summary>
 /// <param name="IsNullable">Whether it may hold no value.</param>
-internal abstract record ResultType(bool IsNullable);
+internal abstract record ResultType(bool IsNullable)
+{
+    public abstract string ClrName { get; }
+}
 
 /// <summary>A type by its name: that of a value, or of a record of the result.</summary>
 internal sealed record NamedResultType(string Name, bool IsNullable = false)
-    : ResultType(IsNullable);
+    : ResultType(IsNullable)
+{
+    public override string ClrName => IsNullable ? Name + "?" : Name;
+}
 
 /// <summary>The elements of a collection, in their order.</summary>
-internal sealed record ListResultType(ResultType Element) : ResultType(false);
+internal sealed record ListResultType(ResultType Element) : ResultType(false)
+{
+    public override string ClrName =>
+        $"global::System.Collections.Generic.IReadOnlyList<{Element.ClrName}>";
+}
 
 /// <summary>The elements of a <c>Set</c>.</summary>
-internal sealed record SetResultType(ResultType Element) : ResultType(false);
+internal sealed record SetResultType(ResultType Element) : ResultType(false)
+{
+    public override string ClrName =>
+        $"global::System.Collections.Generic.IReadOnlySet<{Element.ClrName}>";
+}
 
 /// <summary>The elements of a <c>Map</c>, by their keys.</summary>
 /// <param name="Key">The type of a key.</param>
 /// <param name="Element">The type of an element.</param>
-internal sealed record MapResultType(string Key, ResultType Element) : ResultType(false);
+internal sealed record MapResultType(string Key, ResultType Element) : ResultType(false)
+{
+    public override string ClrName =>
+        $"global::System.Collections.Generic.IReadOnlyDictionary<{Key}, {Element.ClrName}>";
+}
 
 /// <summary>A record to declare.</summary>
 internal sealed record RecordPlan(string Name, IReadOnlyList<RecordMember> Members);
