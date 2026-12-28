@@ -216,7 +216,7 @@ jobs:
           npm test
           npm run check
 
-      # Fails on a dead link.
+      # Fails on a dead link and, after the build, on a link to an anchor that no heading has.
       - name: Build the site
         run: npm run build
 
