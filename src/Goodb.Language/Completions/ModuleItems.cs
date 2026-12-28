@@ -42,7 +42,9 @@ internal static class ModuleItems
             .ToList();
 
         // Where no type stands, what a module gives a value is its functions.
-        return types.Count > 0 ? types : FunctionItems.Functions(module, subject);
+        return types.Count > 0 || typeExpected is not null
+            ? types
+            : FunctionItems.Functions(module, subject);
     }
 
     // An alias stands where what it names does, whether or not the file that is asked about has an alias of its own.

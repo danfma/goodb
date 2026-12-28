@@ -220,6 +220,13 @@ public sealed class CompletionRecordTests
         );
 
         await Assert.That(labels).IsEquivalentTo(["Bay", "Code"]);
+
+        var none = Asked.Labels(
+            File,
+            "module one;\nentity Hall { id: Int @primary; }\nfunction slug(v: String): String = \"lower\";"
+        );
+
+        await Assert.That(none).IsEmpty();
     }
 
     [Test]
