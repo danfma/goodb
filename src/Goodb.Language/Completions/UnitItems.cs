@@ -199,8 +199,18 @@ internal static class UnitItems
     }
 
     // With the key of the entity that it refers to, which is the least that says which one it is.
+    // A collection of values (047, 048) is selected by its name alone, never by the key of its backing table.
     private static Completion WithKey(Completion reference, CatalogEntity holder, ScopeTypes types)
     {
+        if (
+            holder.Model.References.FirstOrDefault(x => x.Name == reference.Label)
+            is { CollectionTable: not null }
+                or { Storage.IsReadByRows: true }
+        )
+        {
+            return reference;
+        }
+
         var referred = types.MemberOf(new ReceiverType.OfRow(holder), reference.Label) switch
         {
             ReceiverType.OfRow row => row.Entity,

@@ -135,6 +135,37 @@ public sealed class CompletionRecordTests
     }
 
     [Test]
+    public async Task A_collection_with_a_table_is_offered_by_its_name_alone_in_a_shape()
+    {
+        const string File = """
+            module shop;
+
+            record Stop { label: String; }
+
+            entity Caller {
+              id: Int @primary;
+              tags: Set<String>(table: "caller_tags");
+              stops: Map<String, Stop>(table: "caller_stops");
+            }
+
+            query caller(id: Int) {
+              from c in Caller
+              where c.id == id
+              select c { id, | }
+            }
+            """;
+
+        var items = Asked.At(File).Items;
+        var tags = items.Single(x => x.Label == "tags");
+        var stops = items.Single(x => x.Label == "stops");
+
+        await Assert.That(tags.Text).IsEqualTo("tags");
+        await Assert.That(tags.Snippet).IsNull();
+        await Assert.That(stops.Text).IsEqualTo("stops");
+        await Assert.That(stops.Snippet).IsNull();
+    }
+
+    [Test]
     [Arguments("insert Shift s from row in shifts { s.id = row.|")]
     [Arguments("insert Shift s { s.id = one.|")]
     [Arguments("update Shift s where s.id == one.|")]
