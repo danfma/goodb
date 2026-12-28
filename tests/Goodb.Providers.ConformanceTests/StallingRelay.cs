@@ -111,7 +111,11 @@ internal sealed class StallingRelay : IAsyncDisposable
             }
         }
         catch (Exception exception)
-            when (exception is OperationCanceledException or SocketException)
+            when (exception
+                    is OperationCanceledException
+                        or SocketException
+                        or InvalidOperationException
+            )
         {
             // Closed: no more links.
         }

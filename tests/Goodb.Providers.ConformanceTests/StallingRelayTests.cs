@@ -42,6 +42,26 @@ public sealed class StallingRelayTests
         server.Stop();
     }
 
+    // Some of the ends fall between the accept of a link and the wait for the next one.
+    [Test]
+    public async Task A_relay_that_ends_while_it_takes_a_link_ends_without_a_failure()
+    {
+        var port = FreePort();
+
+        await Assert
+            .That(async () =>
+            {
+                for (var i = 0; i < 500; i++)
+                {
+                    var relay = StallingRelay.To($"Host=127.0.0.1;Port={port}");
+                    using var client = new TcpClient();
+                    await client.ConnectAsync(IPAddress.Loopback, PortOf(relay));
+                    await relay.DisposeAsync();
+                }
+            })
+            .ThrowsNothing();
+    }
+
     private static int PortOf(StallingRelay relay) =>
         new Npgsql.NpgsqlConnectionStringBuilder(relay.Through("Host=127.0.0.1")).Port;
 
