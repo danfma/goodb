@@ -25,7 +25,9 @@ function grammar(file, name, aliases) {
 export default defineConfig({
   title: 'Goodb',
   markdown: {
-    languages: [grammar('goodbql.tmLanguage.json', 'goql', ['goodbql', 'dql']), grammar('goml.tmLanguage.json', 'goml')],
+    // The blocks of SQL inside `.goql` and `.goml` are coloured by `sql`, which is otherwise loaded only
+    // when a page with a block of SQL happens to be rendered first.
+    languages: ['sql', grammar('goodbql.tmLanguage.json', 'goql', ['goodbql', 'dql']), grammar('goml.tmLanguage.json', 'goml')],
     anchor: { slugify: githubAnchor },
     config: (markdown) => markdown.use(linksOutsideDocs, repository),
   },
