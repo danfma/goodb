@@ -42,6 +42,20 @@ mutation open_venue_of(venue: NewVenue, shifts: List<NewShift>) {
   }
 }
 
+# The same in a block, whose list takes its parent with it when it is refused (070).
+mutation open_venue_of_together(venue: NewVenue, shifts: List<NewShift>) {
+  atomic {
+    with opened = (insert Venue v { v.tenant_id = venue.tenant v.id = venue.id v.name = venue.name })
+    insert Shift s from row in shifts {
+      s.tenant_id = venue.tenant
+      s.id = row.id
+      s.venue = opened
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
+  }
+}
+
 # A branch that is missing beside a member of the item (052).
 mutation close_shifts(tenant_id: Int, venue: Venue, closes: Bool, shifts: List<NewShift>) {
   insert Shift s from row in shifts {

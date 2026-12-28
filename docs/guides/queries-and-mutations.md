@@ -1269,8 +1269,8 @@ every row is written or none.
   have written, so the insert has to assign that member as it is to a column of its type, and a reference that shares members of the row is not
   read (`ORM445`). One key twice in the list with `update` fails
   on both databases, and writes nothing.
-- After a `with` binding, it is the last statement, so a list is inserted after its parent. A binding does not hold many
-  rows (`ORM443`).
+- After a `with` binding, a list is inserted after its parent. A binding does not hold many rows (`ORM443`). Before the last
+  command of a mutation, what the list returns is dropped.
 - `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is
   not written in a migration, does not write a collection with `table:`, and reads at most 64 members (`ORM443`).
 

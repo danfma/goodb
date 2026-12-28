@@ -167,26 +167,30 @@ mutation keep_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
 }
 
 mutation open_venue(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
-  insert Shift s from row in shifts {
-    s.tenant_id = tenant_id
-    s.id = row.id
-    s.venue = opened
-    s.name = row.name
-    s.starts_at = row.starts_at
+  atomic {
+    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    insert Shift s from row in shifts {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = opened
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
   }
 }
 
 mutation open_venue_returning(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
-  insert Shift s from row in shifts {
-    s.tenant_id = tenant_id
-    s.id = row.id
-    s.venue = opened
-    s.name = row.name
-    s.starts_at = row.starts_at
+  atomic {
+    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    insert Shift s from row in shifts {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = opened
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
+    returning s.id
   }
-  returning s.id
 }
 
 mutation add_steps(steps: List<NewStep>) {
@@ -250,4 +254,41 @@ query samples() {
   from s in Sample
   order by s.id
   select s
+}
+
+# Feature 070: lists before the last command, in the batch of a block, and one more statement after it.
+mutation open_venue_in_turns(tenant_id: Int, id: Int, name: String, early: List<NewShift>, late: List<NewShift>, step: String) {
+  atomic {
+    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    insert Shift s from row in early {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = opened
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
+    insert Shift t from row in late {
+      t.tenant_id = tenant_id
+      t.id = row.id
+      t.venue = opened
+      t.name = row.name
+      t.starts_at = row.starts_at
+    }
+  }
+
+  insert Step p { p.label = step }
+}
+
+# A list by itself between two blocks, and rows that are dropped.
+mutation add_shifts_between_blocks(tenant_id: Int, venue: Venue, first: String, shifts: List<NewShift>, last: String) {
+  atomic { insert Step a { a.label = first } }
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  returning s.id
+  atomic { insert Step b { b.label = last } }
 }

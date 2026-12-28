@@ -81,11 +81,11 @@ public sealed class ListInsertScaleConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        var none = await session.OpenVenueOf(new NewVenue(1, 10, "hall"), []);
+        var none = await session.OpenVenueOfTogether(new NewVenue(1, 10, "hall"), []);
 
         await Assert
             .That(async () =>
-                await session.OpenVenueOf(
+                await session.OpenVenueOfTogether(
                     new NewVenue(1, 11, "annex"),
                     [.. Shifts(2), .. Shifts(1)]
                 )
@@ -93,7 +93,7 @@ public sealed class ListInsertScaleConformanceTests
             .Throws<DbException>();
 
         // The key of the refused parent is free.
-        var two = await session.OpenVenueOf(new NewVenue(1, 11, "annex"), Shifts(2));
+        var two = await session.OpenVenueOfTogether(new NewVenue(1, 11, "annex"), Shifts(2));
 
         await Assert.That(none).IsEqualTo(0);
         await Assert.That(two).IsEqualTo(2);

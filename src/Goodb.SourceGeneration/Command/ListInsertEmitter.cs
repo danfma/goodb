@@ -186,16 +186,12 @@ internal static class ListInsertEmitter
 
         if (result.Materializer is not { } materializer)
         {
-            w.Line(
-                $"{target} = {list}.Count == 0 ? 0 : {Write(statement, cancellationToken)};"
-            );
+            w.Line($"{target} = {list}.Count == 0 ? 0 : {Write(statement, cancellationToken)};");
 
             return;
         }
 
-        w.Line(
-            $"{target} = new global::System.Collections.Generic.List<{result.Clr}>();"
-        );
+        w.Line($"{target} = new global::System.Collections.Generic.List<{result.Clr}>();");
 
         w.Open($"if ({list}.Count > 0)");
         w.Line(Query(result.Clr, materializer));
