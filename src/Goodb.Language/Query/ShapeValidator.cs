@@ -187,7 +187,8 @@ internal sealed class ShapeValidator(
             !CollectionRules.CanBeRead(
                 reference,
                 target.Model,
-                x => entities.Target(target, x) is not null
+                x => entities.Target(target, x) is not null,
+                x => entities.ColumnsOf(target, x, NamingConvention.SnakeCase)
             )
         )
         {

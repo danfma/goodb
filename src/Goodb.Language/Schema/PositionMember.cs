@@ -12,14 +12,14 @@ internal static class PositionMember
     public static bool CanKeep(
         string name,
         EntityModel element,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     ) => Problem(name, element, columnsOf) is null;
 
     /// <summary>Why it cannot, or null when it can.</summary>
     public static string? Problem(
         string name,
         EntityModel element,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (element.Properties.FirstOrDefault(x => x.Name == name) is not { } member)

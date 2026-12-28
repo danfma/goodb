@@ -1145,7 +1145,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             !CollectionRules.CanBeRead(
                 collection,
                 target.Model,
-                x => context.Entities.Target(target, x) is not null
+                x => context.Entities.Target(target, x) is not null,
+                x => context.Entities.ColumnsOf(target, x, context.Convention)
             )
         )
         {

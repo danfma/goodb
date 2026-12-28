@@ -39,10 +39,12 @@ internal static class CollectionRules
     /// <param name="collection">The collection.</param>
     /// <param name="element">The entity of its elements.</param>
     /// <param name="hasTarget">Whether a reference of the element points to an entity.</param>
+    /// <param name="columnsOf">The columns resolved for a reference of the element.</param>
     public static bool CanBeRead(
         ReferenceModel collection,
         EntityModel element,
-        System.Func<ReferenceModel, bool> hasTarget
+        System.Func<ReferenceModel, bool> hasTarget,
+        System.Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     ) =>
         // The table of a collection has the order, the key and the reference to the owner that it needs.
         collection.Place == CollectionStorage.Table
@@ -53,7 +55,7 @@ internal static class CollectionRules
             ReferenceKind.Set when collection.Storage is not null => true,
             // The key of the element ends the order, so it has to be one that can be written.
             ReferenceKind.List => collection.ReadingOrder is not null
-                && !ListProblems(collection, element).Any()
+                && !ListProblems(collection, element, columnsOf).Any()
                 && EntityColumns
                     .KeyMemberNames(element)
                     .All(name => IsColumn(name, element, hasTarget)),
@@ -105,7 +107,9 @@ internal static class CollectionRules
 
             if (collection.Kind == ReferenceKind.List)
             {
-                foreach (var problem in ListProblems(collection, element, targets, convention))
+                var columnsOf = targets.LookupFor(element, convention);
+
+                foreach (var problem in ListProblems(collection, element, columnsOf))
                 {
                     yield return problem;
                 }
@@ -200,13 +204,10 @@ internal static class CollectionRules
     private static IEnumerable<DiagnosticInfo> ListProblems(
         ReferenceModel collection,
         EntityModel element,
-        ReferenceTargets? targets = null,
-        NamingConvention convention = NamingConvention.SnakeCase
+        System.Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
-        foreach (
-            var problem in ListPositionRules.Problems(collection, element, targets, convention)
-        )
+        foreach (var problem in ListPositionRules.Problems(collection, element, columnsOf))
         {
             yield return problem;
         }

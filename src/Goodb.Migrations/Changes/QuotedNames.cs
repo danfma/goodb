@@ -12,7 +12,7 @@ internal static partial class QuotedNames
             .Matches(sql)
             .Select(x => x.Groups[Name])
             .Where(x => x.Success)
-            .Select(x => x.Value);
+            .Select(x => x.Value.Replace("\"\"", "\""));
 
     /// <summary>The text with those of its names that changed under their new ones.</summary>
     public static string Renamed(string sql, IReadOnlyDictionary<string, string> renamed) =>
@@ -21,8 +21,8 @@ internal static partial class QuotedNames
                 sql,
                 x =>
                     x.Groups[Name] is { Success: true } name
-                    && renamed.TryGetValue(name.Value, out var next)
-                        ? $"\"{next}\""
+                    && renamed.TryGetValue(name.Value.Replace("\"\"", "\""), out var next)
+                        ? $"\"{next.Replace("\"", "\"\"")}\""
                         : x.Value
             );
 

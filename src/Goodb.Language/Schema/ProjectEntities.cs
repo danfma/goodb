@@ -175,6 +175,28 @@ internal sealed class ProjectEntities
         }
     }
 
+    public ProjectSettings Settings { get; }
+
+    /// <summary>The functions of the database that the modules declare (042).</summary>
+    public ProjectFunctions Functions { get; }
+
+    /// <summary>
+    /// Where the <c>@default</c> of a member left out finds its function: in <see cref="Functions"/>, but for a data statement
+    /// of a migration, which writes no call of its own (031).
+    /// </summary>
+    public FunctionLookup DefaultFunctions { get; }
+
+    /// <summary>
+    /// Whether no statement planned over these entities has a session, as those of a migration have none (031).
+    /// </summary>
+    public bool HasNoSession { get; init; }
+
+    /// <summary>The entities of every module whose tables have a policy.</summary>
+    public IReadOnlyList<PolicedEntity> Policed => _policed;
+
+    /// <summary>The traits and abstract entities of every module, which <c>extending</c> takes.</summary>
+    public IEnumerable<ProjectEntity> Templates => _templates.Values;
+
     /// <summary>
     /// The <c>record</c> that a module means by the name (048), or null: the module's own, one that is written with
     /// its module, or the only one of the name (049).
@@ -197,28 +219,6 @@ internal sealed class ProjectEntities
 
         return others.Count == 1 ? others[0].Value : null;
     }
-
-    public ProjectSettings Settings { get; }
-
-    /// <summary>The functions of the database that the modules declare (042).</summary>
-    public ProjectFunctions Functions { get; }
-
-    /// <summary>
-    /// Where the <c>@default</c> of a member left out finds its function: in <see cref="Functions"/>, but for a data statement
-    /// of a migration, which writes no call of its own (031).
-    /// </summary>
-    public FunctionLookup DefaultFunctions { get; }
-
-    /// <summary>
-    /// Whether no statement planned over these entities has a session, as those of a migration have none (031).
-    /// </summary>
-    public bool HasNoSession { get; init; }
-
-    /// <summary>The entities of every module whose tables have a policy.</summary>
-    public IReadOnlyList<PolicedEntity> Policed => _policed;
-
-    /// <summary>The traits and abstract entities of every module, which <c>extending</c> takes.</summary>
-    public IEnumerable<ProjectEntity> Templates => _templates.Values;
 
     public SessionValueAccess? SessionValue(string module, string name) =>
         _sessions.TryGetValue((module, name), out var value) ? value : null;
@@ -322,21 +322,6 @@ internal sealed class ProjectEntities
         kept.AddRange(positions);
     }
 
-    // A list whose elements the declaration that is ignored refers to, and not this one, fills nothing of this one.
-    private static bool IsOf(
-        ListPosition position,
-        EntityModel counted,
-        ReferenceTargets targets
-    ) =>
-        PositionMember.CanKeep(
-            position.Member,
-            counted,
-            r => targets.ColumnsOf(counted, r, NamingConvention.SnakeCase)
-        )
-        && counted.References.Any(x =>
-            x.Name == position.Owner.Name && x.TargetEntity == position.Owner.TargetEntity
-        );
-
     private void Add(ProjectEntity declared)
     {
         if (declared.Model.IsTemplate)
@@ -362,6 +347,17 @@ internal sealed class ProjectEntities
 
         return added;
     }
+
+    // A list whose elements the declaration that is ignored refers to, and not this one, fills nothing of this one.
+    private static bool IsOf(
+        ListPosition position,
+        EntityModel counted,
+        ReferenceTargets targets
+    ) =>
+        PositionMember.CanKeep(position.Member, counted, targets.LookupFor(counted))
+        && counted.References.Any(x =>
+            x.Name == position.Owner.Name && x.TargetEntity == position.Owner.TargetEntity
+        );
 
     private static HashSet<string> HomonymsOf(IEnumerable<SchemaModel> files) =>
         new(

@@ -53,4 +53,36 @@ public sealed class KeyPartCompletionTests
 
         await Assert.That(labels).DoesNotContain("enrollment.id");
     }
+
+    [Test]
+    public async Task A_transitively_shared_part_is_not_offered_as_an_own_part_of_a_reference()
+    {
+        const string transitive = """
+            module school;
+
+            @primary(tenant_id, id)
+            entity School { tenant_id: Int; id: Int; }
+
+            @unique(tenant_id, school, id)
+            @primary(tenant_id, id)
+            entity Student {
+              tenant_id: Int;
+              id: Int;
+              school: School(tenant_id: tenant_id);
+            }
+
+            @unique(tenant_id, |)
+            entity Seat {
+              id: Int @primary;
+              tenant_id: Int;
+              school: School(tenant_id: tenant_id);
+              student: Student(school: school);
+            }
+            """;
+
+        var labels = Asked.Labels(transitive);
+
+        await Assert.That(labels).Contains("student.id");
+        await Assert.That(labels).DoesNotContain("student.tenant_id");
+    }
 }

@@ -31,12 +31,7 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
             where list.Index is not null
             from element in tables
             where list.Means(element)
-            where
-                PositionMember.CanKeep(
-                    list.Index!.Member,
-                    element,
-                    r => targets.ColumnsOf(element, r, NamingConvention.SnakeCase)
-                )
+            where PositionMember.CanKeep(list.Index!.Member, element, targets.LookupFor(element))
             select (owner, list, element);
 
         return lists;

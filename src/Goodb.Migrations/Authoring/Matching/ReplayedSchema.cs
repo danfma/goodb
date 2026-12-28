@@ -234,6 +234,27 @@ internal sealed class ReplayedSchema(
             .SelectMany(x => x.Entities)
             .Concat(state.Entities.Where(x => x.Module == module).Select(Placed));
 
+    /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>
+    public ModuleShape Moved(ModuleShape module, ModuleShape? project)
+    {
+        if (
+            project is null
+            || project.DatabaseSchema == module.DatabaseSchema
+            || !project.IsDeclared
+        )
+        {
+            return module;
+        }
+
+        var model = state.Modules.First(x => x.ModuleName == module.Name);
+
+        return ModuleShape.Of(model with { ModuleSchema = project.Annotated }, convention, target);
+    }
+
+    /// <summary>The database schema that a module has, whatever its entities are.</summary>
+    public string SchemaOf(string module) =>
+        EntityTables.SchemaOf(module, AnnotatedSchemaOf(module), convention);
+
     // A kept entity with where it is and where each of its targets is, as the linker has it for a live one. What a
     // reference refers to is what its column says, by the name that the entity has now.
     private static EntityModel Placed(KeptEntity kept)
@@ -260,27 +281,6 @@ internal sealed class ReplayedSchema(
             TargetEntity = target.Entity,
             TargetModule = target.Module,
         };
-
-    /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>
-    public ModuleShape Moved(ModuleShape module, ModuleShape? project)
-    {
-        if (
-            project is null
-            || project.DatabaseSchema == module.DatabaseSchema
-            || !project.IsDeclared
-        )
-        {
-            return module;
-        }
-
-        var model = state.Modules.First(x => x.ModuleName == module.Name);
-
-        return ModuleShape.Of(model with { ModuleSchema = project.Annotated }, convention, target);
-    }
-
-    /// <summary>The database schema that a module has, whatever its entities are.</summary>
-    public string SchemaOf(string module) =>
-        EntityTables.SchemaOf(module, AnnotatedSchemaOf(module), convention);
 
     // A kept entity without its references to entities that were dropped: a new one of the name is not what they mean,
     // and a key that has one of them can be held no more.

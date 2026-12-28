@@ -16,7 +16,7 @@ internal static class TableShapeRules
     public static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
         TargetDatabase database,
-        ReferenceTargets? referred = null,
+        ReferenceTargets referred,
         NamingConvention convention = NamingConvention.SnakeCase
     ) =>
         Columns(entity, database)
@@ -40,13 +40,11 @@ internal static class TableShapeRules
 
     private static IEnumerable<DiagnosticInfo> RepeatedTargets(
         EntityModel entity,
-        ReferenceTargets? referred,
+        ReferenceTargets referred,
         NamingConvention convention
     )
     {
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = referred is null
-            ? null
-            : r => referred.ColumnsOf(entity, r, convention);
+        var columnsOf = referred.LookupFor(entity, convention);
 
         return entity.Constraints.SelectMany(x =>
             RepeatedTargets(x).Concat(NamedByTwoNames(entity, x, columnsOf))
@@ -64,7 +62,7 @@ internal static class TableShapeRules
     private static IEnumerable<DiagnosticInfo> NamedByTwoNames(
         EntityModel entity,
         ConstraintModel constraint,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         var targets = constraint.Targets.Distinct(System.StringComparer.Ordinal).ToList();
@@ -81,7 +79,7 @@ internal static class TableShapeRules
     public static IReadOnlyList<string> ColumnNames(
         EntityModel entity,
         IReadOnlyList<string> targets,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         var names = targets.Select(x => ColumnName(entity, x, targets, columnsOf)).ToList();
@@ -98,7 +96,7 @@ internal static class TableShapeRules
         EntityModel entity,
         string name,
         IReadOnlyList<string> targets,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (PartName.PartOf(name) is not { } part)
@@ -128,22 +126,14 @@ internal static class TableShapeRules
             return direct;
         }
 
-        if (columnsOf is not null)
-        {
-            var holders = PartName
-                .Named(name, columnsOf(reference))
-                .Select(x => x.Holder)
-                .OfType<string>()
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+        var holders = PartName
+            .Named(name, columnsOf(reference))
+            .Select(x => x.Holder)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
-            if (holders is [var only])
-            {
-                return only;
-            }
-        }
-
-        return name;
+        return holders is [var only] ? only : name;
     }
 
     private static IEnumerable<DiagnosticInfo> Keys(EntityModel entity)

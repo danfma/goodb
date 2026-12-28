@@ -28,12 +28,13 @@ internal static class PartItems
             .ToOne(entity.Model)
             .Where(x => x.Shared.Count > 0)
             .SelectMany(reference =>
-                subject.Entities.Referred(subject.Module, reference.TargetEntity) is { } target
-                    ? EntityColumns
-                        .KeyMemberNames(target.Model)
-                        .Where(part => reference.Shared.All(x => x.Part != part))
-                        .Select(part => Item(PartName.Of(reference.Name, part)))
-                    : []
+                subject
+                    .Catalog.ColumnsOf(entity, reference, subject.Entities.Settings.Naming)
+                    .Own()
+                    .Select(x => x.Part)
+                    .OfType<string>()
+                    .Distinct()
+                    .Select(part => Item(PartName.Of(reference.Name, part)))
             );
 
     private static Completion Item(string name) => new(name, CompletionKind.Member);

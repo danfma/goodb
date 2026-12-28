@@ -70,24 +70,19 @@ internal static class EntityColumns
             .ToList();
 
     /// <summary>
-    /// Whether a name of a key is that of the member: its own, or a part of a reference that shares it (040),
-    /// directly or through another reference when <paramref name="columnsOf"/> is given.
+    /// Whether a name of a key is that of the member: its own, a part of a reference that shares it, or a whole
+    /// reference that shares it (040), directly or through another reference.
     /// </summary>
     internal static bool IsNamedBy(
         EntityModel entity,
         string member,
         string name,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = null
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (name == member)
         {
             return true;
-        }
-
-        if (PartName.PartOf(name) is not { } part)
-        {
-            return false;
         }
 
         var reference = entity.References.FirstOrDefault(x => x.Name == PartName.MemberOf(name));
@@ -97,11 +92,14 @@ internal static class EntityColumns
             return false;
         }
 
-        return reference.Shared.Any(y => y.Part == part && y.Member == member)
-            || (
-                columnsOf is not null
-                && PartName.Named(name, columnsOf(reference)).Any(x => x.Holder == member)
-            );
+        if (PartName.PartOf(name) is { } part)
+        {
+            return reference.Shared.Any(y => y.Part == part && y.Member == member)
+                || PartName.Named(name, columnsOf(reference)).Any(x => x.Holder == member);
+        }
+
+        return reference.Shared.Any(y => y.Member == member)
+            || columnsOf(reference).Any(x => x.Holder == member);
     }
 
     /// <summary>

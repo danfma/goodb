@@ -18,8 +18,7 @@ internal static class ListPositionRules
     public static IEnumerable<DiagnosticInfo> Problems(
         ReferenceModel list,
         EntityModel element,
-        ReferenceTargets? targets = null,
-        NamingConvention convention = NamingConvention.SnakeCase
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (list.Index is not { } index)
@@ -45,10 +44,6 @@ internal static class ListPositionRules
                 list.Name
             );
         }
-
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = targets is null
-            ? null
-            : r => targets.ColumnsOf(element, r, convention);
 
         if (PositionMember.Problem(index.Member, element, columnsOf) is { } problem)
         {

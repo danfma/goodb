@@ -25,13 +25,11 @@ internal static class FilledMemberRules
     public static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
         IReadOnlyList<SessionValueModel>? sessions,
-        ReferenceTargets? referred = null,
+        ReferenceTargets referred,
         NamingConvention convention = NamingConvention.SnakeCase
     )
     {
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf = referred is null
-            ? null
-            : r => referred.ColumnsOf(entity, r, convention);
+        var columnsOf = referred.LookupFor(entity, convention);
 
         return entity.Properties.SelectMany(x =>
             Generated(entity, x)
@@ -76,7 +74,7 @@ internal static class FilledMemberRules
     private static IEnumerable<DiagnosticInfo> Version(
         EntityModel entity,
         PropertyModel member,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (!member.IsConcurrency)
@@ -106,7 +104,7 @@ internal static class FilledMemberRules
         EntityModel entity,
         PropertyModel member,
         IReadOnlyList<SessionValueModel> sessions,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (member.Default is not { } value)
@@ -161,7 +159,7 @@ internal static class FilledMemberRules
         EntityModel entity,
         PropertyModel member,
         MemberDefault value,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     )
     {
         if (!IsPartOfKey(entity, member, columnsOf))
@@ -187,7 +185,7 @@ internal static class FilledMemberRules
     private static bool IsPartOfKey(
         EntityModel entity,
         PropertyModel member,
-        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>>? columnsOf
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf
     ) =>
         member.IsPrimary
         || entity.Constraints.Any(x =>

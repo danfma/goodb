@@ -101,12 +101,6 @@ internal sealed class SharedReference<TEntity>(
         ) => new(resolution.Plain(reference, key), ProblemOf(kind, location, said));
     }
 
-    private static SharedProblem ProblemOf(
-        SharedProblemKind kind,
-        LocationInfo location,
-        params string[] said
-    ) => new(kind, location, new EquatableArray<string>(said));
-
     // The members of the primary key, or those of the 'unique' over them and the parts; null without one. One that
     // names them as they are named comes first, and else one that gives their columns, which a composite reference may
     // give in place of the member of a shared part.
@@ -195,20 +189,6 @@ internal sealed class SharedReference<TEntity>(
             : NoSuchPart(reference, pair);
     }
 
-    // 'owner:' and the like on a reference are options of a collection, unless the target has such a member.
-    private static SharedProblem NoSuchPart(ReferenceModel reference, SharedPart pair) =>
-        CollectionOptions.IsOption(pair.Part)
-            ? new SharedProblem(
-                SharedProblemKind.CollectionOption,
-                pair.Location,
-                new EquatableArray<string>([CollectionOptions.RefusalOf(reference.Name)])
-            )
-            : new SharedProblem(
-                SharedProblemKind.UnknownPart,
-                pair.Location,
-                new EquatableArray<string>([pair.Part])
-            );
-
     // A part that is a value is held by a value member of the same type, which every row has.
     private SharedProblem? HoldValue(
         TEntity owner,
@@ -281,26 +261,6 @@ internal sealed class SharedReference<TEntity>(
         return TwoColumnTypes(pair, part.DslType, member.ColumnType, part.ColumnType);
 
         SharedProblem Unfit(string why) => UnfitMember(pair, why);
-    }
-
-    // One column of the target is held by one column of the owner, however many parts lead to it.
-    private static SharedProblem? Put(
-        Dictionary<string, ReferenceColumn> held,
-        SharedPart pair,
-        ReferenceColumn holding
-    )
-    {
-        if (held.TryGetValue(holding.Referenced, out var there) && there.Column != holding.Column)
-        {
-            return UnfitMember(
-                pair,
-                $"'{holding.Referenced}' of the target is held by '{there.Column}' already"
-            );
-        }
-
-        held[holding.Referenced] = holding;
-
-        return null;
     }
 
     // A part that is a reference is held by a reference to the same entity, column by column of its key.
@@ -410,33 +370,6 @@ internal sealed class SharedReference<TEntity>(
         return null;
     }
 
-    // One column of the owner holds the part, so both have to be of one type (044).
-    private static SharedProblem? TwoColumnTypes(
-        SharedPart pair,
-        string dslType,
-        DatabaseColumnType? ofMember,
-        DatabaseColumnType? ofPart
-    ) =>
-        ofMember == ofPart
-            ? null
-            : ProblemOf(
-                SharedProblemKind.TwoColumnTypes,
-                pair.Location,
-                $"The column of '{pair.Member}', shared as '{pair.Part}',",
-                ofMember?.Sql ?? dslType,
-                ofPart?.Sql ?? dslType
-            ) with
-            {
-                HoldsColumns = true,
-            };
-
-    private static SharedProblem UnfitMember(SharedPart pair, string why) =>
-        new(
-            SharedProblemKind.UnfitMember,
-            pair.Location,
-            new EquatableArray<string>([pair.Part, pair.Member, why])
-        );
-
     // The columns of what is referred to, in its order, each held by the owner or else by the reference.
     private IReadOnlyList<ReferenceColumn> Columns(
         TEntity referred,
@@ -482,6 +415,73 @@ internal sealed class SharedReference<TEntity>(
                 .Named(member, resolution.ColumnsOf(entity, part, target(entity, part)).Columns)
                 .Select(x => x.Column)
         : [];
+
+    private static SharedProblem ProblemOf(
+        SharedProblemKind kind,
+        LocationInfo location,
+        params string[] said
+    ) => new(kind, location, new EquatableArray<string>(said));
+
+    // 'owner:' and the like on a reference are options of a collection, unless the target has such a member.
+    private static SharedProblem NoSuchPart(ReferenceModel reference, SharedPart pair) =>
+        CollectionOptions.IsOption(pair.Part)
+            ? new SharedProblem(
+                SharedProblemKind.CollectionOption,
+                pair.Location,
+                new EquatableArray<string>([CollectionOptions.RefusalOf(reference.Name)])
+            )
+            : new SharedProblem(
+                SharedProblemKind.UnknownPart,
+                pair.Location,
+                new EquatableArray<string>([pair.Part])
+            );
+
+    // One column of the target is held by one column of the owner, however many parts lead to it.
+    private static SharedProblem? Put(
+        Dictionary<string, ReferenceColumn> held,
+        SharedPart pair,
+        ReferenceColumn holding
+    )
+    {
+        if (held.TryGetValue(holding.Referenced, out var there) && there.Column != holding.Column)
+        {
+            return UnfitMember(
+                pair,
+                $"'{holding.Referenced}' of the target is held by '{there.Column}' already"
+            );
+        }
+
+        held[holding.Referenced] = holding;
+
+        return null;
+    }
+
+    // One column of the owner holds the part, so both have to be of one type (044).
+    private static SharedProblem? TwoColumnTypes(
+        SharedPart pair,
+        string dslType,
+        DatabaseColumnType? ofMember,
+        DatabaseColumnType? ofPart
+    ) =>
+        ofMember == ofPart
+            ? null
+            : ProblemOf(
+                SharedProblemKind.TwoColumnTypes,
+                pair.Location,
+                $"The column of '{pair.Member}', shared as '{pair.Part}',",
+                ofMember?.Sql ?? dslType,
+                ofPart?.Sql ?? dslType
+            ) with
+            {
+                HoldsColumns = true,
+            };
+
+    private static SharedProblem UnfitMember(SharedPart pair, string why) =>
+        new(
+            SharedProblemKind.UnfitMember,
+            pair.Location,
+            new EquatableArray<string>([pair.Part, pair.Member, why])
+        );
 }
 
 /// <summary>What shared parts that are not all written yet may still refer to.</summary>

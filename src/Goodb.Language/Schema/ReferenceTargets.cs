@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -42,6 +43,12 @@ internal sealed class ReferenceTargets
                 (_, x) => Target(x),
                 convention
             );
+
+    /// <summary>The column lookup for references of <paramref name="owner"/>.</summary>
+    public Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> LookupFor(
+        EntityModel owner,
+        NamingConvention convention = NamingConvention.SnakeCase
+    ) => reference => ColumnsOf(owner, reference, convention);
 
     /// <summary>What is wrong with the shared parts of a reference that reaches its target, or null.</summary>
     public SharedProblem? SharedProblemOf(

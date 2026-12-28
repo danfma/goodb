@@ -13,6 +13,7 @@ public sealed class QuotedNamesTests
     [Arguments("'say \"hi\"' = \"name\"", "name")]
     [Arguments("'it''s \"x\"' <> \"y\"", "y")]
     [Arguments("\"o'brien\" = 'a \"b\"' AND \"z\" > 0", "o'brien,z")]
+    [Arguments("\"a\"\"b\" = 'x'", "a\"b")]
     public async Task The_names_of_a_text_are_those_outside_its_literals(string sql, string names)
     {
         await Assert.That(string.Join(",", QuotedNames.In(sql))).IsEqualTo(names);
@@ -30,5 +31,15 @@ public sealed class QuotedNamesTests
         var names = new Dictionary<string, string> { ["name"] = "next" };
 
         await Assert.That(QuotedNames.Renamed(sql, names)).IsEqualTo(renamed);
+    }
+
+    [Test]
+    public async Task A_rename_unescapes_and_escapes_double_quotes_in_identifiers()
+    {
+        var names = new Dictionary<string, string> { ["a\"b"] = "c\"d" };
+
+        await Assert
+            .That(QuotedNames.Renamed("\"a\"\"b\" = 'a\"\"b'", names))
+            .IsEqualTo("\"c\"\"d\" = 'a\"\"b'");
     }
 }

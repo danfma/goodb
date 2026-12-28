@@ -358,6 +358,7 @@ public sealed class KeyPartNameTests
     [Test]
     [Arguments("@primary(id, tenant_id)")]
     [Arguments("@primary(id, enrollment.tenant_id)")]
+    [Arguments("@primary(id, enrollment)")]
     public async Task A_member_that_the_key_names_as_a_part_has_no_default_as_any_of_a_key(
         string key
     )
