@@ -119,10 +119,12 @@ test('a link to an English page that has a translation is a warning', () => {
   write('other.md', 'a');
   write('pt/other.md', 'a');
   recordTranslation(docs, 'other.md');
-  write('pt/page.md', `${PORTUGUESE}\n[a](../other.md#x) [b](other.md) [c](../missing.md)\n`);
+  write('pt/page.md', `${PORTUGUESE}\n[a](../other.md#x) [b](other.md) [c](../missing.md) [d](/other) [e](../other.html)\n`);
+
+  const warning = 'pt/page.md links to the English other.md, which has a translation: link to pt/other.md';
 
   assert.deepEqual(findings(), {
     errors: [],
-    warnings: ['pt/page.md links to the English other.md, which has a translation: link to pt/other.md'],
+    warnings: [warning, warning, warning],
   });
 });

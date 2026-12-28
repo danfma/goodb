@@ -9,6 +9,7 @@ test('a link to a missing page or anchor is broken, and no other', () => {
   const dist = mkdtempSync(join(tmpdir(), 'dist-'));
   mkdirSync(join(dist, 'guides'));
   writeFileSync(join(dist, 'index.html'), '<h2 id="sessão">a</h2><a href="/guides/a.html#here">a</a>');
+
   writeFileSync(
     join(dist, 'guides/a.html'),
     [

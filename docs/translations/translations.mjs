@@ -30,6 +30,7 @@ export function checkTranslations(docs) {
           `has no English page ${page}: if it was renamed, move this page and its key in ${LOCALE}/${MANIFEST} ` +
           'to the new path; if it was removed, delete this page and run "npm run record"',
       });
+
       continue;
     }
 
@@ -45,6 +46,7 @@ export function checkTranslations(docs) {
           `is not in ${LOCALE}/${MANIFEST}: if the page was renamed, rename its key there; ` +
           `if the translation is new, run "npm run record -- ${page}"`,
       });
+
       continue;
     }
 
@@ -109,6 +111,7 @@ function linksToEnglish(translation, page, translated) {
     .filter((href) => !/^([a-z][a-z0-9+.-]*:|#)/i.test(href))
     .map((href) => decodeURIComponent(href.split('#')[0]))
     .map((path) => (path.startsWith('/') ? path.slice(1) : posix.join(LOCALE, posix.dirname(page), path)))
+    .map((target) => `${target.replace(/\.(md|html)$/, '')}.md`)
     .filter((target) => translated.includes(target))
     .map((target) => `links to the English ${target}, which has a translation: link to ${LOCALE}/${target}`);
 }

@@ -69,9 +69,11 @@ function item(entry, { docs, repositoryUrl, locale, translated }) {
   }
 
   const isTranslated = portuguese && translated.includes(entry.page);
+
   const title = isTranslated
     ? heading(docs, `${LOCALE}/${entry.page}`)
     : ((portuguese ? entry.pt : entry.title) ?? heading(docs, entry.page));
+
   const note = portuguese && !isTranslated ? ' (em inglês)' : '';
   const link = `${isTranslated ? `/${LOCALE}` : ''}/${entry.page}`;
   const page = { text: `${title}${note}`, link };
@@ -97,6 +99,7 @@ function tables(docs, folder) {
     .sort()
     .map((file) => {
       const page = file.slice(0, -'.md'.length);
+
       const name = page.startsWith('postgresql/')
         ? `PostgreSQL: ${page.slice('postgresql/'.length)}`
         : `SQLite: ${page.replace('Goodb.Benchmarks.Benchmarks.', '').replace('-report-github', '')}`;
