@@ -139,17 +139,21 @@ internal static class MutationPlanner
         };
 
     // An insert still returns its key: one that gives no row, as under a trigger, has to fail (070). An entity without a
-    // key returns its row, and an insert from a list (055) the count of its rows.
+    // key returns its row, and an insert from a list (055) or an 'update … matched by … else insert' (083) the count of
+    // its rows.
     private static ReturningShape? DroppedResult(CommandModel command, CatalogEntity root) =>
         command.Rows is not null
+        || command.Conflict is { IsFromUpdate: true }
         || command.Kind == CommandKind.Insert && root.Key is null && !root.HasCompositeKey
             ? TerminalResult(command)
             : BoundResult(command, root);
 
-    // An insert returns a row, the whole one unless another shape is written; an update or a delete returns rows only
-    // where one is, and else their count.
+    // An insert returns a row, the whole one unless another shape is written; an update (including 'update … matched by
+    // … else insert') or a delete returns rows only where one is, and else their count.
     private static ReturningShape? TerminalResult(CommandModel command) =>
-        command.Kind != CommandKind.Insert || command.Rows is not null
+        command.Kind != CommandKind.Insert
+        || command.Rows is not null
+        || command.Conflict is { IsFromUpdate: true }
             ? command.Returning
             : command.Returning
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
@@ -157,7 +161,11 @@ internal static class MutationPlanner
     // A binding's default shape is the inserted PK (a scalar), so that it can be written as a key.
     private static ReturningShape? BoundResult(CommandModel command, CatalogEntity root)
     {
-        if (command.Kind != CommandKind.Insert || command.Returning is not null)
+        if (
+            command.Kind != CommandKind.Insert
+            || command.Conflict is { IsFromUpdate: true }
+            || command.Returning is not null
+        )
         {
             return command.Returning;
         }

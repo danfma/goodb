@@ -1,0 +1,16 @@
+module app;
+
+entity Page {
+  id: Int @primary;
+  path: String @unique;
+  visits: Int;
+}
+
+mutation visit(id: Int, path: String) {
+  update Page p matched by p.path == path {
+    p.visits += 1
+  }
+  else insert same {
+    p.id = id
+  }
+}

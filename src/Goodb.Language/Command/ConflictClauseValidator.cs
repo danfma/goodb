@@ -178,6 +178,11 @@ internal sealed class ConflictClauseValidator(
             yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "update");
         }
 
+        if (conflict.IsFromUpdate && !conflict.CopiesAssignments && !conflict.HasBlock)
+        {
+            yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "insert");
+        }
+
         if (conflict.MayDiscard)
         {
             foreach (var problem in Ignored())

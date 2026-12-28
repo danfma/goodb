@@ -524,6 +524,171 @@ public sealed class MatchedByTests
             .IsEquivalentTo(["ORM582"]);
     }
 
+    [Test]
+    public async Task Update_matched_by_else_insert_emits_single_insert_on_conflict_do_update()
+    {
+        const string Unit = """
+            mutation visit(id: Int, code: String, stock: Int, name: String, active: Bool, owner: Int) {
+              update Item i matched by i.code == code {
+                i.name = name
+                i.stock += stock
+              } else insert same {
+                i.id = id
+                i.stock = stock
+                i.active = active
+                i.owner = owner
+                i.shelf = 1
+              }
+              returning i
+            }
+            """;
+
+        await Assert.That(Diagnostics(Unit)).IsEmpty();
+
+        var generated = Generated(Unit);
+        await Assert.That(generated).Contains("ValueTask<Item> Visit(");
+        await Assert.That(generated).Contains("INSERT INTO \"shop\".\"item\" AS \"i\"");
+        await Assert.That(generated).Contains("ON CONFLICT (\"code\") DO UPDATE SET");
+        await Assert.That(generated).DoesNotContain("UPDATE \"shop\".\"item\"");
+    }
+
+    [Test]
+    public async Task Update_matched_by_else_insert_without_returning_returns_int()
+    {
+        const string Unit = """
+            mutation visit(id: Int, code: String, stock: Int, name: String, active: Bool, owner: Int) {
+              update Item i matched by i.code == code {
+                i.name = name
+                i.stock += stock
+              } else insert same {
+                i.id = id
+                i.stock = stock
+                i.active = active
+                i.owner = owner
+                i.shelf = 1
+              }
+            }
+            """;
+
+        await Assert.That(Diagnostics(Unit)).IsEmpty();
+
+        var generated = Generated(Unit);
+        await Assert.That(generated).Contains("ValueTask<int> Visit(");
+        await Assert.That(generated).Contains("ExecuteWriteAsync");
+        await Assert.That(generated).Contains("ON CONFLICT (\"code\") DO UPDATE SET");
+    }
+
+    [Test]
+    [Arguments("i.stock += stock", "i.name = name")]
+    [Arguments("i.stock -= stock", "i.name = name")]
+    [Arguments("i.note ??= name", "i.name = name i.stock = stock")]
+    [Arguments("i.name = i.name + \"!\"", "i.stock = stock")]
+    public async Task Else_insert_same_refuses_stored_row_change_with_ORM593_until_overridden_or_excepted(
+        string updateAssignment,
+        string extraInsertAssignments
+    )
+    {
+        var unit = $$"""
+            mutation m({{Parameters}}) {
+              update Item i matched by i.code == code {
+                {{updateAssignment}}
+              } else insert same {
+                i.id = id
+                i.active = active
+                i.owner = owner
+                i.shelf = 1
+                {{extraInsertAssignments}}
+              }
+            }
+            """;
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert
+            .That(diagnostics.Any(x => x.StartsWith("ORM593 ", System.StringComparison.Ordinal)))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task Else_insert_same_except_silences_ORM593_on_optional_member()
+    {
+        const string Unit = """
+            mutation m(id: Int, code: String, stock: Int, name: String, active: Bool, owner: Int) {
+              update Item i matched by i.code == code {
+                i.name = name
+                i.note ??= name
+              } else insert same except i.note {
+                i.id = id
+                i.stock = stock
+                i.active = active
+                i.owner = owner
+                i.shelf = 1
+              }
+            }
+            """;
+
+        await Assert.That(Diagnostics(Unit)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Update_matched_by_else_insert_requires_all_required_members_for_new_row()
+    {
+        const string Unit = """
+            mutation m(id: Int, code: String, name: String) {
+              update Item i matched by i.code == code {
+                i.name = name
+              } else insert same {
+                i.id = id
+              }
+            }
+            """;
+
+        var diagnostics = Diagnostics(Unit);
+
+        await Assert
+            .That(diagnostics.Any(x => x.StartsWith("ORM026 ", System.StringComparison.Ordinal)))
+            .IsTrue();
+    }
+
+    [Test]
+    [Arguments("update Item i matched by i.code == code { i.name = name }")]
+    [Arguments(
+        "update Item i from row in rows matched by i.id == row.id { i.name = row.name } else insert same"
+    )]
+    [Arguments(
+        "update Item i matched by i.code != code { i.name = name } else insert { i.id = id }"
+    )]
+    [Arguments("update Item i matched by i.code { i.name = name } else insert { i.id = id }")]
+    public async Task Invalid_update_matched_by_form_is_ORM590(string body)
+    {
+        var diagnostics = Diagnostics(
+            $"mutation m({Parameters}, rows: List<ItemRow>) {{ {body} }}"
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM590 ");
+    }
+
+    [Test]
+    [Arguments(
+        "update Item i matched by i.code == code if i.stock > 0 { i.name = name } else insert same"
+    )]
+    [Arguments("update Item i matched by i.code == code { i.name = name } else keep returning i")]
+    [Arguments("update Item i matched by i.code == code { i.name = name } else discard")]
+    [Arguments(
+        "update Item i matched by i.code == code { i.name = name } else insert same if i.stock > 0"
+    )]
+    [Arguments(
+        "update Item i matched by i.code == code { i.name = name } else insert same else keep"
+    )]
+    public async Task Conditional_or_keep_discard_on_update_matched_by_is_ORM594(string body)
+    {
+        var diagnostics = Diagnostics($"mutation m({Parameters}) {{ {body} }}");
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM594 ");
+    }
+
     private static string[] Diagnostics(string unit) =>
         [
             .. Driver(unit)

@@ -122,8 +122,10 @@ internal sealed record CommandModel(
     /// <summary>Every assignment written by the user: the command's own and those of <c>else update</c>'s block.</summary>
     public IEnumerable<Assignment> WrittenValues =>
         Conflict is null
-            ? Assignments
-            : Assignments.Concat(Conflict.Assignments.Skip(Conflict.CopiedAssignmentCount));
+            ? Assignments.Where(x => !x.IsCopied)
+            : Assignments
+                .Where(x => !x.IsCopied)
+                .Concat(Conflict.Assignments.Where(x => !x.IsCopied));
 
     /// <summary>
     /// Whether the command may write nothing and so return no row: an insert that ignores a conflict, or an update or a
@@ -233,6 +235,9 @@ internal sealed record Assignment(
 
     /// <summary>Where the member it writes is named.</summary>
     public LocationInfo? ColumnLocation { get; init; }
+
+    /// <summary>Whether this assignment was copied from the other branch by <c>same</c> (083).</summary>
+    public bool IsCopied { get; init; }
 }
 
 /// <summary>The kind of assigned value expression (v1 MVP subset).</summary>

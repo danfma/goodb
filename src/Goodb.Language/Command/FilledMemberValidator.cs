@@ -25,12 +25,14 @@ internal sealed class FilledMemberValidator(
         var inserts = command.Kind == CommandKind.Insert;
 
         var updated = command.Conflict is { } conflict
-            ? conflict.Assignments.Skip(conflict.CopiedAssignmentCount)
+            ? conflict.Assignments.Where(x => !x.IsCopied)
             : [];
 
         return
         [
-            .. command.Assignments.SelectMany(x => OfAssignment(x, inserts)),
+            .. command
+                .Assignments.Where(x => !x.IsCopied)
+                .SelectMany(x => OfAssignment(x, inserts)),
             .. updated.SelectMany(x => OfAssignment(x, inserts: false)),
             .. OfConflictKey(),
             .. OfConflictOverCalledKey(),

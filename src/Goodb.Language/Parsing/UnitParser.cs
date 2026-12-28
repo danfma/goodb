@@ -2143,10 +2143,31 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var isRead =
-            kind == CommandKind.Insert
-                ? ParseInsertBody(name, alias, assignments, out isWhole, out conflict)
-                : ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
+        if (kind == CommandKind.Update && IsKeyword("from"))
+        {
+            ReportMatchedByOrElse(name, "'update' does not take a list");
+            return null;
+        }
+
+        var isRead = false;
+
+        if (kind == CommandKind.Insert)
+        {
+            isRead = ParseInsertBody(name, alias, assignments, out isWhole, out conflict);
+        }
+        else if (kind == CommandKind.Update && IsKeyword("matched"))
+        {
+            isRead = ParseUpdateMatchedBy(name, alias, assignments, out isWhole, out conflict);
+
+            if (isRead)
+            {
+                kind = CommandKind.Insert;
+            }
+        }
+        else
+        {
+            isRead = ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
+        }
 
         // 'returning' reads the rows that are written, not the items.
         var listRow = _listRow;

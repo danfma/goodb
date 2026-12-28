@@ -91,11 +91,14 @@ internal sealed record ConflictClause(
     /// <summary>The members named in <c>except</c> after <c>same</c> (083 FR-006).</summary>
     public EquatableArray<ExceptedMember> Except { get; init; }
 
-    /// <summary>Whether <c>else update</c> had an explicit <c>{ … }</c> block.</summary>
+    /// <summary>Whether the secondary branch (<c>else update</c> or <c>else insert</c>) had an explicit <c>{ … }</c> block.</summary>
     public bool HasBlock { get; init; } = true;
 
-    /// <summary>How many leading entries of <see cref="Assignments"/> were copied by <c>same</c> from the <c>insert</c>.</summary>
-    public int CopiedAssignmentCount { get; init; }
+    /// <summary>Whether this clause was authored as <c>update … matched by … else insert</c> (083 FR-003, FR-020).</summary>
+    public bool IsFromUpdate { get; init; }
+
+    /// <summary>How many leading assignments on the command came from <c>matched by member == value</c> (083 FR-003).</summary>
+    public int MatchedByAssignmentCount { get; init; }
 
     /// <summary>Whether the parser left out an assignment of the <c>else update</c> block (036).</summary>
     public bool LeavesAssignmentsOut { get; init; }

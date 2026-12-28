@@ -270,4 +270,5 @@ ORM585  | GoodbQL | Warning  | Mutation that may stay half written
 ORM590  | GoodbQL | Error    | Invalid 'matched by' or 'else' clause
 ORM591  | GoodbQL | Error    | 'except' names a member that is not copied
 ORM592  | GoodbQL | Error    | Primary key assigned in 'else update'
+ORM593  | GoodbQL | Error    | Stored value copied to a new row
 ORM594  | GoodbQL | Error    | Invalid condition or fallback in 'else'

@@ -298,7 +298,19 @@ internal static class MutationJudge
         bool isPreceding = false
     )
     {
-        var ok = ValidateValues(command, root, entities, diagnostics);
+        var ownAssignments = new EquatableArray<Assignment>([
+            .. command.Assignments.Where(x => !x.IsCopied),
+        ]);
+
+        var ok = ValidateValues(
+            command with
+            {
+                Assignments = ownAssignments,
+            },
+            root,
+            entities,
+            diagnostics
+        );
 
         ok &= ValidateConflict(
             command,
@@ -358,12 +370,9 @@ internal static class MutationJudge
         var problems = clause.Problems();
         diagnostics.AddRange(problems);
 
-        var ownAssignments =
-            conflict.CopiedAssignmentCount == 0
-                ? conflict.Assignments
-                : new EquatableArray<Assignment>([
-                    .. conflict.Assignments.Skip(conflict.CopiedAssignmentCount),
-                ]);
+        var ownAssignments = new EquatableArray<Assignment>([
+            .. conflict.Assignments.Where(x => !x.IsCopied),
+        ]);
 
         var update = command with { Assignments = ownAssignments };
 

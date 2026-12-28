@@ -2849,6 +2849,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM593 — a change of a stored value copied to a new row by <c>else insert same</c> (083).</summary>
+    public static readonly DiagnosticDescriptor StoredValueCopiedToInsert = new(
+        id: "ORM593",
+        title: "Stored value copied to a new row",
+        messageFormat: "Mutation '{0}': '{1}.{2}' reads or modifies the stored row and cannot be copied into 'else insert' by 'same'; assign it in the 'else insert' block or name it in 'except'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM594 — an <c>if</c> that does not read the row, or an <c>else</c> that has no meaning there (083).</summary>
     public static readonly DiagnosticDescriptor InvalidConditionalConflict = new(
         id: "ORM594",

@@ -73,6 +73,264 @@ internal sealed partial class UnitParser
         return true;
     }
 
+    // 'update Entity alias matched by member == value, … [where condition] { … } else insert [same [except …]] [{ … }]'
+    // Lowers directly into the insert-side CommandModel + ConflictClause so both sides emit one INSERT ... ON CONFLICT DO UPDATE (083 FR-020).
+    private bool ParseUpdateMatchedBy(
+        string mutation,
+        string alias,
+        List<Assignment> insertAssignments,
+        out bool isWhole,
+        out ConflictClause? conflict
+    )
+    {
+        isWhole = true;
+        conflict = null;
+
+        var matchedLocation = LocationOf(Current);
+        _pos++; // 'matched'
+        ExpectAtCursor("by");
+
+        if (!ExpectKeyword("by"))
+        {
+            return false;
+        }
+
+        var matchedKey = new List<string>();
+        var matchedByAssignments = new List<Assignment>();
+        var written = WrittenSoFar();
+
+        do
+        {
+            if (ExpectsRowMember(alias, RowMemberUse.ConflictKey, written, []))
+            {
+                continue;
+            }
+
+            if (ParseConflictMember(alias) is not { } member)
+            {
+                return false;
+            }
+
+            var columnLocation = LocationOf(_tokens[_pos - 1]);
+
+            if (member.Contains('.'))
+            {
+                ReportMatchedByOrElse(
+                    columnLocation,
+                    mutation,
+                    $"'update … matched by' cannot take a dotted reference part '{alias}.{member}'; write it from the 'insert' side"
+                );
+
+                return false;
+            }
+
+            if (Current.Kind != TokenKind.EqualEqual)
+            {
+                ReportMatchedByOrElse(
+                    mutation,
+                    "in 'update … matched by', each key member must be compared with '==' alone"
+                );
+
+                return false;
+            }
+
+            var opLocation = LocationOf(Current);
+            _pos++; // '=='
+
+            var value = ParseValue(assignedNull: null, new AssignedMember(alias, member));
+
+            if (value is null)
+            {
+                return false;
+            }
+
+            written?.Add(member);
+            matchedKey.Add(member);
+
+            matchedByAssignments.Add(
+                new Assignment(member, value, AssignmentOperator.Replace, opLocation)
+                {
+                    ColumnLocation = columnLocation,
+                }
+            );
+        } while (ConsumeToken(TokenKind.Comma));
+
+        var indexCondition = default(Expression);
+
+        if (ConsumeKeyword("where"))
+        {
+            var start = _pos;
+            indexCondition = ParseExpression();
+
+            if (indexCondition is null)
+            {
+                return false;
+            }
+
+            SayMembers(alias, start, _pos);
+        }
+
+        if (IsKeyword("if"))
+        {
+            ReportInvalidConditionalConflict(
+                mutation,
+                "'update … matched by' takes no 'if'; write a condition from the 'insert' side"
+            );
+
+            return false;
+        }
+
+        if (IsKeyword("set"))
+        {
+            ReportMatchedByOrElse(
+                mutation,
+                "write '{ … }' directly after 'matched by', without 'set'"
+            );
+
+            return false;
+        }
+
+        var updateAssignments = new List<Assignment>();
+        var updateStart = _pos;
+
+        var updateWhole = ParseAssignmentBlock(
+            alias,
+            updateAssignments,
+            RowMemberUse.ConflictUpdate,
+            matchedKey
+        );
+
+        if (RefusePreviousRow(alias, updateStart, _pos))
+        {
+            return false;
+        }
+
+        ExpectAtCursor("else");
+
+        if (!IsKeyword("else"))
+        {
+            ReportMatchedByOrElse(
+                matchedLocation,
+                mutation,
+                "'update … matched by' requires 'else insert'"
+            );
+
+            return false;
+        }
+
+        _pos++; // 'else'
+        ExpectAtCursor("insert");
+
+        if (IsKeyword("keep") || IsKeyword("discard"))
+        {
+            ReportInvalidConditionalConflict(
+                mutation,
+                $"'update … matched by' takes 'else insert', not 'else {Current.Text}'"
+            );
+
+            return false;
+        }
+
+        if (!ConsumeKeyword("insert"))
+        {
+            ReportMatchedByOrElse(mutation, "'update … matched by' requires 'else insert'");
+
+            return false;
+        }
+
+        ExpectAtCursor("same");
+        var copiesAssignments = ConsumeKeyword("same");
+        var except = new List<ExceptedMember>();
+
+        if (copiesAssignments)
+        {
+            ExpectAtCursor("except");
+
+            if (ConsumeKeyword("except") && !ParseExceptMembers(alias, except))
+            {
+                return false;
+            }
+        }
+        else if (IsKeyword("except"))
+        {
+            ReportMatchedByOrElse(mutation, "'except' stands only after 'same'");
+
+            return false;
+        }
+
+        if (IsKeyword("if"))
+        {
+            ReportInvalidConditionalConflict(
+                mutation,
+                "'else insert' takes no 'if'; write a condition from the 'insert' side"
+            );
+
+            return false;
+        }
+
+        var insertBlockAssignments = new List<Assignment>();
+        var hasInsertBlock = false;
+        var insertWhole = true;
+
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            hasInsertBlock = true;
+            var insertStart = _pos;
+
+            insertWhole = ParseAssignmentBlock(
+                alias,
+                insertBlockAssignments,
+                RowMemberUse.Insert,
+                matchedKey
+            );
+
+            if (RefusePreviousRow(alias, insertStart, _pos))
+            {
+                return false;
+            }
+        }
+        else if (!copiesAssignments && !CanEndElseUpdate())
+        {
+            Error($"expected '{{' or 'same' after 'else insert' but found '{Describe(Current)}'");
+
+            return false;
+        }
+
+        if (IsKeyword("else") || IsKeyword("if"))
+        {
+            ReportInvalidConditionalConflict(
+                mutation,
+                $"'{Current.Text}' has no meaning after 'else insert'"
+            );
+
+            return false;
+        }
+
+        insertAssignments.AddRange(matchedByAssignments);
+        insertAssignments.AddRange(insertBlockAssignments);
+        isWhole = insertWhole;
+
+        conflict = new ConflictClause(
+            new EquatableArray<string>([.. matchedKey]),
+            ConflictAction.Update,
+            new EquatableArray<Assignment>([.. updateAssignments]),
+            matchedLocation
+        )
+        {
+            Alias = alias,
+            IsForAnyKey = false,
+            Condition = indexCondition,
+            CopiesAssignments = copiesAssignments,
+            Except = new EquatableArray<ExceptedMember>([.. except]),
+            HasBlock = hasInsertBlock,
+            IsFromUpdate = true,
+            MatchedByAssignmentCount = matchedByAssignments.Count,
+            LeavesAssignmentsOut = !updateWhole,
+        };
+
+        return true;
+    }
+
     // Looks ahead from 'matched by' to the insert block for 'overwrite alias.member', or null when no block exists yet.
     private List<string>? OverwrittenAhead(string alias)
     {
@@ -347,11 +605,7 @@ internal sealed partial class UnitParser
     }
 
     private bool CanEndElseUpdate() =>
-        Current.Kind
-            is TokenKind.RightBrace
-                or TokenKind.RightParen
-                or TokenKind.Semicolon
-                or TokenKind.EndOfFile
+        Current.Kind is TokenKind.RightBrace or TokenKind.RightParen or TokenKind.Semicolon
         || IsKeyword("returning")
         || IsKeyword("else")
         || IsKeyword("if");

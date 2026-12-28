@@ -66,7 +66,7 @@ internal static class CommandStatements
             var returned =
                 cmd.Rows is not null && cmd.Conflict is { KeepsRefusedRow: true } ? []
                 : shape is not null ? ReturningColumns(shape, root, entities, convention)
-                : cmd.Rows is not null ? []
+                : cmd.Rows is not null || cmd.Conflict is { IsFromUpdate: true } ? []
                 : throw new System.InvalidOperationException(
                     "An insert returns a row, so its plan has a shape."
                 );

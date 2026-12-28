@@ -34,7 +34,7 @@ internal sealed record BoundValue(
                 : null;
         }
 
-        if (command.Kind != CommandKind.Insert)
+        if (command.Kind != CommandKind.Insert || command.Conflict is { IsFromUpdate: true })
         {
             return new BoundValue("Int", "Int", IsNullable: false, KeyOf: null, IsRowCount: true);
         }
