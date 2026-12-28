@@ -494,31 +494,29 @@ public sealed class SharedPartMismatchConformanceTests
     public async Task A_mismatch_without_a_list_or_from_the_database_has_no_position_and_plain_message()
     {
         const string Expected =
-            "The key given to 'student' of 'tenancy.Enrollment' does not share 'tenant_id' with the row. "
+            "-:The key given to 'student' of 'tenancy.Enrollment' does not share 'tenant_id' with the row. "
             + "Nothing was written.";
 
-        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
-        {
-            await using var session = await harness.Factory.OpenSessionAsync();
-            await Seed(session);
-
-            var csharp = await Assert
-                .That(async () => await session.EnrollAlone(8, 1, Carl))
-                .Throws<SharedPartMismatchException>();
-
-            var database = await Assert
-                .That(async () => await session.MoveEnrollment(2, Carl))
-                .Throws<SharedPartMismatchException>();
-
-            return new[]
+        await Expect(
+            async session =>
             {
-                $"{csharp!.Position is null}:{csharp!.Message == Expected}",
-                $"{database!.Position is null}:{database!.Message == Expected}",
-            };
-        });
+                var csharp = await Assert
+                    .That(async () => await session.EnrollAlone(8, 1, Carl))
+                    .Throws<SharedPartMismatchException>();
 
-        await Assert.That(string.Join("|", postgres)).IsEqualTo("True:True|True:True");
-        await Assert.That(string.Join("|", sqlite)).IsEqualTo("True:True|True:True");
+                var database = await Assert
+                    .That(async () => await session.MoveEnrollment(2, Carl))
+                    .Throws<SharedPartMismatchException>();
+
+                return
+                [
+                    $"{Shown(csharp!.Position)}:{csharp!.Message}",
+                    $"{Shown(database!.Position)}:{database!.Message}",
+                ];
+            },
+            Expected,
+            Expected
+        );
     }
 
     private static async Task Expect(Func<ISession, Task<string[]>> read, params string[] expected)

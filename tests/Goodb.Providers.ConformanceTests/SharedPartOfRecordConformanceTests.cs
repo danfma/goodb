@@ -164,35 +164,38 @@ public sealed class SharedPartOfRecordConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
 
         var wrongVenue = new VenueKey(987654, 456789);
-        var placed = new PlacedShift[3];
-        var withTenants = new TenantShift[3];
-        var gathered = new TenantShift[3];
 
-        for (var i = 0; i < 3; i++)
-        {
-            placed[i] = new PlacedShift(
+        var placed = Enumerable
+            .Range(0, 3)
+            .Select(i => new PlacedShift(
                 100 + i,
                 i == badIndex ? "secret-shift-name" : $"good-{i}",
                 new TimeOnly(8, 0),
                 i == badIndex ? wrongVenue : Hall
-            );
+            ))
+            .ToArray();
 
-            withTenants[i] = new TenantShift(
+        var withTenants = Enumerable
+            .Range(0, 3)
+            .Select(i => new TenantShift(
                 1,
                 200 + i,
                 i == badIndex ? "secret-shift-name" : $"good-{i}",
                 new TimeOnly(8, 0),
                 i == badIndex ? wrongVenue : Hall
-            );
+            ))
+            .ToArray();
 
-            gathered[i] = new TenantShift(
+        var gathered = Enumerable
+            .Range(0, 3)
+            .Select(i => new TenantShift(
                 i == badIndex ? 987654 : 1,
                 300 + i,
                 i == badIndex ? "secret-shift-name" : $"good-{i}",
                 new TimeOnly(8, 0),
                 null
-            );
-        }
+            ))
+            .ToArray();
 
         var expectedMessage =
             $"The key given to 'venue' of 'roster.Shift' for item at index {badIndex} "
