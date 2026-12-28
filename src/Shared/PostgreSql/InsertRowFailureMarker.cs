@@ -10,7 +10,7 @@ internal static class InsertRowFailureMarker
     public const string KeptRowMissingValue = "goodb-kept-row-missing";
 
     public const string KeptRowMissingMessage =
-        "Goodb: 'on conflict … keep' neither inserted nor found every row.";
+        "Goodb: 'else keep' neither inserted nor found every row.";
 
     public const string OrderedRowUnmatchedValue = "goodb-ordered-row-unmatched";
 

@@ -101,27 +101,27 @@ public sealed class OrderedInsertTests
             }
 
             mutation upsert_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-              insert Shift s from row in shifts {
+              insert Shift s from row in shifts matched by s.code {
                 s.tenant_id = tenant_id
                 s.id = row.id
                 s.venue = venue
                 s.code = row.code
                 s.name = row.name
               }
-              on conflict (s.code) update { s.name = row.name }
+              else update { s.name = row.name }
               returning s
               order by row
             }
 
             mutation ignore_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-              insert Shift s from row in shifts {
+              insert Shift s from row in shifts matched by s.code {
                 s.tenant_id = tenant_id
                 s.id = row.id
                 s.venue = venue
                 s.code = row.code
                 s.name = row.name
               }
-              on conflict (s.code) ignore
+              else discard
               returning s
               order by row
             }
@@ -151,8 +151,8 @@ public sealed class OrderedInsertTests
             }
 
             mutation upsert_case_insensitive(items: List<NewCaseInsensitive>) {
-              insert CaseInsensitive c from row in items { c.id = row.id c.code = row.code c.label = row.label }
-              on conflict (c.code) update { c.label = row.label }
+              insert CaseInsensitive c from row in items matched by c.code { c.id = row.id c.code = row.code c.label = row.label }
+              else update { c.label = row.label }
               returning c
               order by row
             }
@@ -258,7 +258,7 @@ public sealed class OrderedInsertTests
     {
         const string OptionalTarget = """
             mutation upsert(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-              insert Shift s from row in shifts {
+              insert Shift s from row in shifts matched by s.optional_code {
                 s.tenant_id = tenant_id
                 s.id = row.id
                 s.venue = venue
@@ -266,7 +266,7 @@ public sealed class OrderedInsertTests
                 s.name = row.name
                 s.optional_code = row.optional_code
               }
-              on conflict (s.optional_code) update { s.name = row.name }
+              else update { s.name = row.name }
               returning s
               order by row
             }
@@ -274,12 +274,12 @@ public sealed class OrderedInsertTests
 
         const string PartialIndexTarget = """
             mutation upsert(items: List<NewTagged>) {
-              insert Tagged t from row in items {
+              insert Tagged t from row in items matched by t.code {
                 t.id = row.id
                 t.code = row.code
                 t.active = row.active
               }
-              on conflict (t.code) update { t.active = row.active }
+              else update { t.active = row.active }
               returning t
               order by row
             }
@@ -287,7 +287,7 @@ public sealed class OrderedInsertTests
 
         const string UnorderedOptional = """
             mutation upsert(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-              insert Shift s from row in shifts {
+              insert Shift s from row in shifts matched by s.optional_code {
                 s.tenant_id = tenant_id
                 s.id = row.id
                 s.venue = venue
@@ -295,19 +295,19 @@ public sealed class OrderedInsertTests
                 s.name = row.name
                 s.optional_code = row.optional_code
               }
-              on conflict (s.optional_code) update { s.name = row.name }
+              else update { s.name = row.name }
               returning s
             }
             """;
 
         const string UnorderedPartial = """
             mutation upsert(items: List<NewTagged>) {
-              insert Tagged t from row in items {
+              insert Tagged t from row in items matched by t.code {
                 t.id = row.id
                 t.code = row.code
                 t.active = row.active
               }
-              on conflict (t.code) update { t.active = row.active }
+              else update { t.active = row.active }
               returning t
             }
             """;
@@ -330,7 +330,7 @@ public sealed class OrderedInsertTests
         );
 
         var orderedIgnore = Documentation(
-            "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label } on conflict (s.label) ignore returning s order by row }"
+            "mutation add(steps: List<NewStep>) { insert Step s from row in steps matched by s.label { s.label = row.label } else discard returning s order by row }"
         );
 
         var unordered = Documentation(

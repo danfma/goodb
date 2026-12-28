@@ -48,19 +48,23 @@ public sealed class StatementRunTests
     // The database may give back a date and time, or what a column of another type holds, changed; and with
     // 'on conflict' the row that was there.
     [Test]
-    [Arguments(" returning x.at", "i.owner = id, i.at = o, i.text = name")]
-    [Arguments(" returning x.raw", "i.owner = id, i.at = at, i.text = o")]
+    [Arguments("", " returning x.at", "i.owner = id, i.at = o, i.text = name")]
+    [Arguments("", " returning x.raw", "i.owner = id, i.at = at, i.text = o")]
     [Arguments(
-        " on conflict (x.id) update { x.name = name }",
+        " matched by x.id",
+        " else update { x.name = name }",
         "i.owner = o, i.at = at, i.text = name"
     )]
     public async Task A_value_that_the_database_may_change_is_waited_for(
+        string matchedBy,
         string clause,
         string assignments
     )
     {
+        var owner = Owner.Replace("insert Owner x {", $"insert Owner x{matchedBy} {{");
+
         var generated = Generated(
-            $"mutation m({Parameters}) {{ {Owner}{clause}) "
+            $"mutation m({Parameters}) {{ {owner}{clause}) "
                 + $"insert Item i {{ i.id = item, {assignments} }} }}"
         );
 

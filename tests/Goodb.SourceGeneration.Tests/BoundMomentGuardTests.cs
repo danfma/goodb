@@ -36,8 +36,8 @@ public sealed partial class BoundMomentGuardTests
         ) {
           with cleared = (delete Visit a where a.seen == filtered && a.left in listed)
           with moved = (update Visit b where b.id == 1 set { b.seen = b.id > 0 ? computed : b.seen })
-          insert Visit v { v.id = 2 v.code = 3 v.seen = assigned v.left = assigned v.note = text }
-            on conflict (v.code) update { v.left = conflicting }
+          insert Visit v matched by v.code { v.id = 2 v.code = 3 v.seen = assigned v.left = assigned v.note = text }
+            else update { v.left = conflicting }
         }
         """;
 

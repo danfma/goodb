@@ -57,8 +57,8 @@ record NewSlot {
 }
 
 mutation save_slots(rows: List<NewSlot>) {
-  insert Slot s from row in rows { s.code = row.code s.weight = row.weight s.amount = row.amount }
-  on conflict (s.code) update { s.amount ??= row.amount }
+  insert Slot s from row in rows matched by s.code { s.code = row.code s.weight = row.weight s.amount = row.amount }
+  else update { s.amount ??= row.amount }
 }
 
 query slots() { from s in Slot order by s.id ascending select s }
@@ -90,8 +90,8 @@ mutation touch_lease(id: Int, note: String?) {
 }
 
 mutation put_lease(id: Int, note: String?) {
-  insert Lease l { l.id = id l.title = "new" l.note = note }
-  on conflict (l.id) update { l.note ??= note ?? "kept" }
+  insert Lease l matched by l.id { l.id = id l.title = "new" l.note = note }
+  else update { l.note ??= note ?? "kept" }
 }
 
 query lease_by_id(id: Int) { from l in Lease where l.id == id select l }

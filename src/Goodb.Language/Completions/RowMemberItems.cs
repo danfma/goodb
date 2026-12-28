@@ -189,6 +189,9 @@ internal static class RowMemberItems
                     )
             )
             .Any(x => x.Contains(member) && expected.Written.All(x.Contains))
-        && FilledMemberValidator.ChosenByTheDatabase(entity, [member], expected.Overwritten)
-            is null;
+        && (
+            expected.Overwritten is null
+            || FilledMemberValidator.ChosenByTheDatabase(entity, [member], expected.Overwritten)
+                is null
+        );
 }

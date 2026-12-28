@@ -214,8 +214,8 @@ mutation tag_and_time(id: Long, tag: String, instant: DateTime, clock: LocalDate
 }
 
 mutation stock_crate(id: Long, shelf: Long, tags: Set<String>, tag: String) {
-  insert Crate c { c.id = id c.shelf = shelf c.tags = tags }
-  on conflict (c.id) update { c.tags += tag }
+  insert Crate c matched by c.id { c.id = id c.shelf = shelf c.tags = tags }
+  else update { c.tags += tag }
   returning c.tags
 }
 

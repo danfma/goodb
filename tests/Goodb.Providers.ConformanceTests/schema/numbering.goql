@@ -54,20 +54,20 @@ mutation open_with_remark(title: String, body: String) {
 }
 
 mutation open_coded(code: String, title: String) {
-  insert Ticket t {
+  insert Ticket t matched by t.code {
     t.title = title
     t.code = code
   }
-  on conflict (t.code) update { t.title = title }
+  else update { t.title = title }
   returning t.id
 }
 
 mutation import_or_rename(id: Long, title: String) {
-  insert Ticket t {
+  insert Ticket t matched by t.id {
     overwrite t.id = id
     t.title = title
   }
-  on conflict (t.id) update { t.title = title }
+  else update { t.title = title }
   returning t
 }
 

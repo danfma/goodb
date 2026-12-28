@@ -14,20 +14,20 @@ mutation add_user_returning(name: String) { insert User u { u.name = name } retu
 mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } }
 
 mutation save_user(id: UserId, name: String) {
-  insert User u { overwrite u.id = id, u.name = name }
-  on conflict (u.id) update { u.name = name }
+  insert User u matched by u.id { overwrite u.id = id, u.name = name }
+  else update { u.name = name }
   returning u.id
 }
 
 mutation name_user(handle: Handle, name: String) {
-  insert User u { u.name = name, u.handle = handle }
-  on conflict (u.handle) update { u.name = name }
+  insert User u matched by u.handle { u.name = name, u.handle = handle }
+  else update { u.name = name }
   returning u.id
 }
 
 mutation claim_handle(handle: Handle, name: String) {
-  insert User u { u.name = name, u.handle = handle }
-  on conflict (u.handle) ignore
+  insert User u matched by u.handle { u.name = name, u.handle = handle }
+  else discard
   returning u.id
 }
 
@@ -74,14 +74,14 @@ query users_by_handles(handles: List<Handle>, handle: optional Handle) {
 entity Pass { number: Long @primary @generated; holder: UserId; note: String; retired: Int; }
 
 mutation take_pass(holder: UserId, note: String) {
-  insert Pass p { p.holder = holder, p.note = note, p.retired = 0 }
-  on conflict (p.holder) ignore
+  insert Pass p matched by p.holder { p.holder = holder, p.note = note, p.retired = 0 }
+  else discard
   returning p.number
 }
 
 mutation put_pass(holder: UserId, note: String) {
-  insert Pass p { p.holder = holder, p.note = note, p.retired = 0 }
-  on conflict (p.holder) update { p.note = note }
+  insert Pass p matched by p.holder { p.holder = holder, p.note = note, p.retired = 0 }
+  else update { p.note = note }
   returning p.holder
 }
 

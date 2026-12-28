@@ -236,13 +236,13 @@ public sealed class ListPositionTests
     }
 
     [Test]
-    [Arguments("ignore")]
-    [Arguments("update { l.text = \"b\" }")]
+    [Arguments("else discard")]
+    [Arguments("else update { l.text = \"b\" }")]
     public async Task A_conflict_on_a_position_left_out_is_refused(string action)
     {
         var units =
-            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } "
-            + $"on conflict (l.owner, l.position) {action} }}";
+            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } "
+            + $"{action} }}";
 
         var diagnostics = Filled.Diagnostics(
             Schema("lines: List<Line>(index: position);", "@unique(owner, position)"),
@@ -263,7 +263,7 @@ public sealed class ListPositionTests
     {
         var diagnostics = Filled.Diagnostics(
             Schema("lines: List<Line>(index: position);", key),
-            Add.Replace("l.small = 1 }", "l.small = 1 } on conflict ignore")
+            Add.Replace("l.small = 1 }", "l.small = 1 } else discard")
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -274,7 +274,7 @@ public sealed class ListPositionTests
     public async Task Ignore_of_any_key_computes_a_position_that_no_key_is_over()
     {
         var schema = Schema("lines: List<Line>(index: position);");
-        var units = Add.Replace("l.small = 1 }", "l.small = 1 } on conflict ignore");
+        var units = Add.Replace("l.small = 1 }", "l.small = 1 } else discard");
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, units)).IsEmpty();

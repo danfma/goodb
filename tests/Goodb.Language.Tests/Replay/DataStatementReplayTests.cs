@@ -22,12 +22,12 @@ public sealed class DataStatementReplayTests
     // 077: a data statement is judged for the databases that the project runs on, as what it is over is.
     [Test]
     [Arguments(
-        "insert Item i { i.id = 1 i.code = \"a\" i.price = 9 } "
-            + "on conflict (i.code) where i.price * 2 > 10 ignore;"
+        "insert Item i matched by i.code where i.price * 2 > 10 { i.id = 1 i.code = \"a\" i.price = 9 } "
+            + "else discard;"
     )]
     [Arguments(
-        "insert Item i { i.id = 1 i.code = \"a\" i.price = 9 } "
-            + "on conflict (i.id, i.code) where i.price > 10 ignore;"
+        "insert Item i matched by i.id, i.code where i.price > 10 { i.id = 1 i.code = \"a\" i.price = 9 } "
+            + "else discard;"
     )]
     [Arguments("update Item i where i.code.ToLower() == \"a\" set { i.price = 1 }")]
     public async Task A_statement_is_judged_for_PostgreSQL_alone(string statement)
@@ -232,8 +232,8 @@ public sealed class DataStatementReplayTests
     [Arguments("update Note n where n.id == 1 set { n.owner = session::user }", 47)]
     [Arguments("delete Note n where n.id == 1 && (n.owner == session::user);", 46)]
     [Arguments(
-        "insert Note n { n.id = 1 n.owner = \"a\" } on conflict (n.id) update { n.owner = session::user }",
-        80
+        "insert Note n matched by n.id { n.id = 1 n.owner = \"a\" } else update { n.owner = session::user }",
+        82
     )]
     public async Task A_session_value_that_is_written_is_ORM239_at_its_place(
         string statement,

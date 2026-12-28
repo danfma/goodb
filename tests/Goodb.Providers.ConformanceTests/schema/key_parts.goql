@@ -51,21 +51,21 @@ mutation add_enrollment(tenant: Int, id: Int, student: Int) {
 }
 
 mutation save_sheet(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment, marks: Int) {
-  insert Sheet s { s.id = id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = day, s.enrollment = enrollment, s.marks = marks }
-  on conflict (s.tenant_id, s.enrollment.id, s.sheet_date) update { s.marks = marks }
+  insert Sheet s matched by s.tenant_id, s.enrollment.id, s.sheet_date { s.id = id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = day, s.enrollment = enrollment, s.marks = marks }
+  else update { s.marks = marks }
 }
 
 // The rows of a list (055) meet the key of the part, each by itself.
 mutation save_sheets(tenant: Int, student: Int, sheets: List<NewSheet>) {
-  insert Sheet s from row in sheets {
+  insert Sheet s from row in sheets matched by s.tenant_id, s.enrollment.id, s.sheet_date {
     s.id = row.id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = row.sheet_date, s.marks = row.marks, s.enrollment = row.enrollment
   }
-  on conflict (s.tenant_id, s.enrollment.id, s.sheet_date) update { s.marks = row.marks }
+  else update { s.marks = row.marks }
 }
 
 mutation save_wide(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment) {
-  insert Wide w { w.id = id, w.tenant_id = tenant, w.student_id = student, w.sheet_date = day, w.enrollment = enrollment }
-  on conflict (w.tenant_id, w.enrollment, w.sheet_date) ignore
+  insert Wide w matched by w.tenant_id, w.enrollment, w.sheet_date { w.id = id, w.tenant_id = tenant, w.student_id = student, w.sheet_date = day, w.enrollment = enrollment }
+  else discard
 }
 
 mutation add_grade(tenant: Int, student: Int, enrollment: Enrollment, score: Int) {

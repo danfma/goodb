@@ -188,8 +188,8 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "@unique(tenant_id, id) entity A { id: String @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); }\n"
-                + "mutation m(t: Int, p: Pair, other: Pair) { insert A a { a.id = \"1\", a.tenant_id = t, a.p = p } "
-                + "on conflict (a.tenant_id, a.id) update { a.p = other } }"
+                + "mutation m(t: Int, p: Pair, other: Pair) { insert A a matched by a.tenant_id, a.id { a.id = \"1\", a.tenant_id = t, a.p = p } "
+                + "else update { a.p = other } }"
         );
 
         await ComparedInCSharp(generated, "other.TenantId != t");
@@ -199,8 +199,8 @@ public sealed class SharedPartComparisonTests
     public async Task A_shared_part_outside_the_conflict_key_is_compared_by_the_statement()
     {
         var generated = Generated(
-            "mutation m(t: Int, p: Pair, other: Pair) { insert U u { u.id = 1, u.tenant_id = t, u.p = p } "
-                + "on conflict (u.id) update { u.p = other } }"
+            "mutation m(t: Int, p: Pair, other: Pair) { insert U u matched by u.id { u.id = 1, u.tenant_id = t, u.p = p } "
+                + "else update { u.p = other } }"
         );
 
         await Assert.That(generated).Contains("goodb-shared-part");
@@ -396,8 +396,8 @@ public sealed class SharedPartComparisonTests
         "r.P.TenantId != r.T"
     )]
     [Arguments(
-        "mutation m(r: R) { insert C c { c.tenant_id = r.t, c.id = 1, c.p = r.p } "
-            + "on conflict (c.tenant_id, c.id) update { c.p = r.other } }",
+        "mutation m(r: R) { insert C c matched by c.tenant_id, c.id { c.tenant_id = r.t, c.id = 1, c.p = r.p } "
+            + "else update { c.p = r.other } }",
         "r.Other.TenantId != r.T"
     )]
     [Arguments(
@@ -409,8 +409,8 @@ public sealed class SharedPartComparisonTests
         "p.TenantId != __item.T"
     )]
     [Arguments(
-        "mutation m(p: Pair, rows: List<R>) { insert C c from row in rows { c.tenant_id = row.t, c.id = 1, c.p = row.p } "
-            + "on conflict (c.tenant_id, c.id) update { c.p = p } }",
+        "mutation m(p: Pair, rows: List<R>) { insert C c from row in rows matched by c.tenant_id, c.id { c.tenant_id = row.t, c.id = 1, c.p = row.p } "
+            + "else update { c.p = p } }",
         "p.TenantId != __item.T"
     )]
     [Arguments(

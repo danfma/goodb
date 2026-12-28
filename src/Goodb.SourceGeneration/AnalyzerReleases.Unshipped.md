@@ -263,8 +263,8 @@ ORM575  | GoodbQL | Error    | Adopted index differs
 ORM578  | GoodbQL | Error    | Ordered insert takes its item alone
 ORM579  | GoodbQL | Error    | 'order by' without an insert from a list and 'returning'
 ORM580  | GoodbQL | Error    | Ordered insert into an entity without a primary key
-ORM581  | GoodbQL | Error    | 'on conflict … keep' without 'returning'
-ORM582  | GoodbQL | Error    | Conflict target cannot match every item of a list
+ORM581  | GoodbQL | Error    | 'else keep' without 'returning'
+ORM582  | GoodbQL | Error    | 'matched by' target cannot match every item of a list
 ORM583  | GoodbQL | Error    | Invalid 'force:' of a policy
 ORM585  | GoodbQL | Warning  | Mutation that may stay half written
 ORM590  | GoodbQL | Error    | Invalid 'matched by' or 'else' clause

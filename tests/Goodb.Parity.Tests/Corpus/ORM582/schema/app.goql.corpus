@@ -11,10 +11,10 @@ record NewTag {
 }
 
 mutation keep_tags(tags: List<NewTag>) {
-  insert Tag t from row in tags {
+  insert Tag t from row in tags matched by t.code {
     t.id = row.id
     t.code = row.code
   }
-  on conflict (t.code) keep
+  else keep
   returning t
 }

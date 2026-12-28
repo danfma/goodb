@@ -202,7 +202,7 @@ public sealed class DataStatementDefaultTests
             Plans,
             """
             module app;
-            insert Plan p { p.name = "free" } on conflict (p.id) ignore;
+            insert Plan p matched by p.id { p.name = "free" } else discard;
             """
         );
 

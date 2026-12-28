@@ -35,12 +35,13 @@ internal sealed partial class UnitParser
 
         var key = new List<string>();
         var written = WrittenSoFar();
+        var overwritten = _cursor is null ? null : OverwrittenAhead(alias);
 
         do
         {
-            if (ExpectsRowMember(alias, RowMemberUse.ConflictKey, written, []))
+            if (ExpectsRowMember(alias, RowMemberUse.ConflictKey, written, overwritten))
             {
-                break;
+                continue;
             }
 
             if (ParseConflictMember(alias) is not { } member)
@@ -70,6 +71,71 @@ internal sealed partial class UnitParser
         matched = new MatchedByHeader(key, condition, location);
 
         return true;
+    }
+
+    // Looks ahead from 'matched by' to the insert block for 'overwrite alias.member', or null when no block exists yet.
+    private List<string>? OverwrittenAhead(string alias)
+    {
+        var i = _pos;
+
+        while (i < _tokens.Count && _tokens[i].Kind != TokenKind.EndOfFile)
+        {
+            if (_tokens[i].Kind == TokenKind.LeftBrace)
+            {
+                break;
+            }
+
+            if (_tokens[i].Kind is TokenKind.RightBrace or TokenKind.Semicolon)
+            {
+                return null;
+            }
+
+            i++;
+        }
+
+        if (i >= _tokens.Count || _tokens[i].Kind != TokenKind.LeftBrace)
+        {
+            return null;
+        }
+
+        var overwritten = new List<string>();
+        var depth = 0;
+
+        for (; i < _tokens.Count && _tokens[i].Kind != TokenKind.EndOfFile; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.LeftBrace)
+            {
+                depth++;
+                continue;
+            }
+
+            if (_tokens[i].Kind == TokenKind.RightBrace)
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            if (
+                depth == 1
+                && _tokens[i] is { Kind: TokenKind.Identifier, Text: "overwrite" }
+                && i + 3 < _tokens.Count
+                && _tokens[i + 1] is { Kind: TokenKind.Identifier } row
+                && row.Text == alias
+                && _tokens[i + 2].Kind == TokenKind.Dot
+                && _tokens[i + 3] is { Kind: TokenKind.Identifier } member
+            )
+            {
+                overwritten.Add(member.Text);
+            }
+        }
+
+        return overwritten;
     }
 
     // 'else keep | else discard | else update { … }' after the block of an insert (083).
@@ -131,91 +197,158 @@ internal sealed partial class UnitParser
             )
         );
 
-    // conflict := 'on' 'conflict' (target ('where' condition)?)? ('update' block | 'ignore' | 'keep')
-    // target := '(' member (',' member)* ')'
-    // An 'update' or 'keep' without a target is read here too, so that it is refused for what it is.
-    // Returns null after reporting why the clause cannot be read.
-    private ConflictClause? ParseConflict(string alias, IReadOnlyList<string> overwritten)
+    // 083 FR-025: 'on conflict' was removed; reports ORM105 showing the new form and skips the old clause cleanly.
+    private void ReportRemovedOnConflict()
     {
         var location = LocationOf(Current);
         _pos += 2; // 'on' 'conflict'
 
-        var isForAnyKey =
-            IsKeyword("ignore") || IsKeyword("update") || IsKeyword("keep") || IsKeyword("where");
+        var target = default(string);
 
-        if (isForAnyKey && RefuseConditionWithoutTarget())
+        if (Current.Kind == TokenKind.LeftParen)
         {
-            return null;
+            var start = Current.Start + Current.Length;
+            var depth = 1;
+            _pos++;
+
+            while (_pos < _tokens.Count && depth > 0 && Current.Kind != TokenKind.EndOfFile)
+            {
+                if (Current.Kind == TokenKind.LeftParen)
+                {
+                    depth++;
+                }
+                else if (Current.Kind == TokenKind.RightParen)
+                {
+                    depth--;
+
+                    if (depth == 0)
+                    {
+                        target = _source[start..Current.Start].Trim();
+                        _pos++;
+                        break;
+                    }
+                }
+
+                _pos++;
+            }
         }
 
-        var key = isForAnyKey ? [] : ParseConflictKey(alias, overwritten);
+        var condition = default(string);
 
-        if (key is null)
+        if (IsKeyword("where"))
         {
-            return null;
-        }
+            var start = Current.Start;
+            var end = Current.Start + Current.Length;
+            _pos++;
+            var depth = 0;
 
-        if (!TryParseTargetCondition(alias, out var condition))
-        {
-            return null;
-        }
+            while (_pos < _tokens.Count && Current.Kind != TokenKind.EndOfFile)
+            {
+                if (Current.Kind is TokenKind.LeftParen or TokenKind.LeftBracket)
+                {
+                    depth++;
+                }
+                else if (Current.Kind is TokenKind.RightParen or TokenKind.RightBracket)
+                {
+                    depth--;
+                }
+                else if (
+                    depth == 0
+                    && Current.Kind == TokenKind.Identifier
+                    && Current.Text is "ignore" or "keep" or "update"
+                    && (_pos == 0 || _tokens[_pos - 1].Kind != TokenKind.Dot)
+                )
+                {
+                    break;
+                }
+                else if (
+                    depth == 0
+                    && Current.Kind
+                        is TokenKind.RightBrace
+                            or TokenKind.Semicolon
+                            or TokenKind.LeftBrace
+                )
+                {
+                    break;
+                }
 
-        var assignments = new List<Assignment>();
-        ExpectAtCursor("update", "ignore");
+                end = Current.Start + Current.Length;
+                _pos++;
+            }
+
+            condition = _source[start..end].Trim();
+        }
 
         var action =
-            ConsumeKeyword("ignore") ? ConflictAction.Ignore
-            : ConsumeKeyword("keep") ? ConflictAction.Keep
-            : ConflictAction.Update;
+            ConsumeKeyword("ignore") ? "else discard"
+            : ConsumeKeyword("keep") ? "else keep"
+            : ConsumeKeyword("update") ? "else update { … }"
+            : null;
 
-        var isWhole = true;
-
-        if (
-            action == ConflictAction.Update
-            && !ParseConflictUpdate(alias, key, assignments, out isWhole)
-        )
+        if (action == "else update { … }" && Current.Kind == TokenKind.LeftBrace)
         {
-            return null;
+            SkipBalancedBraces();
         }
 
-        return RefuseCondition()
-            ? null
-            : new ConflictClause(
-                new EquatableArray<string>([.. key]),
-                action,
-                new EquatableArray<Assignment>([.. assignments]),
-                location
+        var (removed, replacement) = RemovedOnConflictText(target, condition, action);
+
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                location,
+                new EquatableArray<string>([removed, replacement])
             )
-            {
-                Alias = alias,
-                IsForAnyKey = isForAnyKey,
-                Condition = condition,
-                LeavesAssignmentsOut = !isWhole,
-                IsLegacy = true,
-            };
+        );
     }
 
-    // The 'where' after the target, which names a partial index (063). False once what is wrong is reported.
-    private bool TryParseTargetCondition(string alias, out Expression? condition)
+    private static (string Removed, string Replacement) RemovedOnConflictText(
+        string? target,
+        string? condition,
+        string? action
+    )
     {
-        condition = null;
-
-        if (!ConsumeKeyword("where"))
+        if (target is null && condition is null && action == "else discard")
         {
-            return !RefuseCondition();
+            return ("'on conflict ignore'", "'else discard'");
         }
 
-        var start = _pos;
-        condition = ParseExpression();
+        var matched =
+            target is null ? "matched by …"
+            : condition is null ? $"matched by {target}"
+            : $"matched by {target} {condition}";
 
-        if (condition is null)
+        var tail = action ?? "'else discard', 'else keep', or 'else update { … }'";
+
+        return action is null
+            ? ("'on conflict'", $"'{matched}' before the block and {tail} after it")
+            : ("'on conflict'", $"'{matched}' before the block and '{tail}' after it");
+    }
+
+    private void SkipBalancedBraces()
+    {
+        var depth = 0;
+
+        while (_pos < _tokens.Count && Current.Kind != TokenKind.EndOfFile)
         {
-            return false;
+            if (Current.Kind == TokenKind.LeftBrace)
+            {
+                depth++;
+            }
+            else if (Current.Kind == TokenKind.RightBrace)
+            {
+                depth--;
+                _pos++;
+
+                if (depth <= 0)
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            _pos++;
         }
-
-        SayMembers(alias, start, _pos);
-
-        return true;
     }
 
     // What reads the condition of an index resolves no name of a unit, so its members are said here.
@@ -234,36 +367,6 @@ internal sealed partial class UnitParser
                 _said?.MemberAfter(alias, _tokens[i + 2], _names);
             }
         }
-    }
-
-    private List<string>? ParseConflictKey(string alias, IReadOnlyList<string> overwritten)
-    {
-        if (!Expect(TokenKind.LeftParen, "'(' to open the conflict key"))
-        {
-            return null;
-        }
-
-        var key = new List<string>();
-        var written = WrittenSoFar();
-
-        while (Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
-        {
-            if (ExpectsRowMember(alias, RowMemberUse.ConflictKey, written, overwritten))
-            {
-                continue;
-            }
-
-            if (ParseConflictMember(alias) is not { } member)
-            {
-                return null;
-            }
-
-            written?.Add(member);
-            key.Add(member);
-            ConsumeToken(TokenKind.Comma);
-        }
-
-        return Expect(TokenKind.RightParen, "')' to close the conflict key") ? key : null;
     }
 
     // A member of the row, or 'reference.part' of it (040). Further steps are read too, so that the whole name is
@@ -298,58 +401,6 @@ internal sealed partial class UnitParser
         }
 
         return member;
-    }
-
-    private bool ParseConflictUpdate(
-        string alias,
-        IReadOnlyList<string> key,
-        List<Assignment> assignments,
-        out bool isWhole
-    )
-    {
-        isWhole = true;
-
-        if (!ConsumeKeyword("update"))
-        {
-            Error($"expected 'update', 'ignore', or 'keep' but found '{Describe(Current)}'");
-            return false;
-        }
-
-        if (RefuseCondition())
-        {
-            return false;
-        }
-
-        var start = _pos;
-        isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.ConflictUpdate, key);
-
-        return !RefusePreviousRow(alias, start, _pos);
-    }
-
-    private bool RefuseCondition()
-    {
-        if (!IsKeyword("where") && !IsKeyword("when"))
-        {
-            return false;
-        }
-
-        Unsupported("a condition on the update of 'on conflict' is not supported");
-
-        return true;
-    }
-
-    private bool RefuseConditionWithoutTarget()
-    {
-        if (!IsKeyword("where"))
-        {
-            return false;
-        }
-
-        Unsupported(
-            "the condition of 'on conflict' says which partial index its target names, and there is no target"
-        );
-
-        return true;
     }
 
     // The row that 'old' would name is the one the database holds before the update.

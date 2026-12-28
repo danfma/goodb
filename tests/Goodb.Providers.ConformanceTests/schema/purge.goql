@@ -101,34 +101,34 @@ mutation purge_add_all_returning(notes: List<NewNote>) {
 }
 
 mutation purge_save_all(notes: List<NewNote>) {
-  insert Note n from row in notes {
+  insert Note n from row in notes matched by n.id {
     n.id = row.id
     n.tenant_id = row.tenant
     n.folder = 1
     n.body = row.body
   }
-  on conflict (n.id) update { n.body = row.body }
+  else update { n.body = row.body }
 }
 
 mutation purge_add_or_ignore(id: Int, tenant: Uuid) {
-  insert Note n {
+  insert Note n matched by n.id {
     n.id = id
     n.tenant_id = tenant
     n.folder = 1
     n.body = "added"
   }
-  on conflict (n.id) ignore
+  else discard
   returning n.id
 }
 
 mutation purge_add_or_change(id: Int, tenant: Uuid) {
-  insert Note n {
+  insert Note n matched by n.id {
     n.id = id
     n.tenant_id = tenant
     n.folder = 1
     n.body = "added"
   }
-  on conflict (n.id) update { n.body = "changed" }
+  else update { n.body = "changed" }
   returning n.id
 }
 

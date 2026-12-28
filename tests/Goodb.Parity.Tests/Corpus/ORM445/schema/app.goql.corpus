@@ -4,4 +4,4 @@ record NewStep { label: String; at: Int; }
 
 entity Step { id: Long @primary @generated; label: String @unique; at: Int; }
 
-mutation m(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label s.at = 1 } on conflict (s.label) update { s.at = row.at } }
+mutation m(steps: List<NewStep>) { insert Step s from row in steps matched by s.label { s.label = row.label s.at = 1 } else update { s.at = row.at } }

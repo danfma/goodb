@@ -113,8 +113,8 @@ mutation move_line(id: Long, position: Int) {
 mutation add_plan(id: Uuid) { insert Plan p { p.id = id } }
 
 mutation put_step(id: Int, plan: Uuid, name: String, note: String) {
-  insert Step s { s.id = id s.plan = plan s.name = name s.note = note }
-  on conflict (s.plan, s.name) update { s.note = note }
+  insert Step s matched by s.plan, s.name { s.id = id s.plan = plan s.name = name s.note = note }
+  else update { s.note = note }
   returning s.position
 }
 

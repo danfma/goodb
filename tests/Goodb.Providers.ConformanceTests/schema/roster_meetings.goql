@@ -14,8 +14,8 @@ record NewFare {
 }
 
 mutation save_fares(fares: List<NewFare>) {
-  insert Fare f from row in fares { f.amount = row.amount f.label = row.label }
-  on conflict (f.amount) update { f.label = row.label }
+  insert Fare f from row in fares matched by f.amount { f.amount = row.amount f.label = row.label }
+  else update { f.label = row.label }
 }
 
 query fares() {
@@ -87,31 +87,31 @@ record NewCard {
 }
 
 mutation save_cards(note: String, cards: List<NewCard>) {
-  insert Card c from row in cards {
+  insert Card c from row in cards matched by c.code {
     c.id = row.id
     c.code = row.code
     c.badge = row.code
     c.note = note
     c.retired_at = row.retired_at
   }
-  on conflict (c.code) update { c.note = note }
+  else update { c.note = note }
 }
 
 mutation save_cards_by_badge(note: String, cards: List<NewCard>) {
-  insert Card c from row in cards {
+  insert Card c from row in cards matched by c.badge {
     c.id = row.id
     c.code = row.code
     c.badge = row.code
     c.note = note
     c.retired_at = row.retired_at
   }
-  on conflict (c.badge) update { c.note = note }
+  else update { c.note = note }
 }
 
 # What the condition reads and the insert leaves out is as the table has it.
 mutation save_live_cards(note: String, cards: List<NewCard>) {
-  insert Card c from row in cards { c.id = row.id c.code = row.code c.badge = row.code c.note = note }
-  on conflict (c.code) update { c.note = note }
+  insert Card c from row in cards matched by c.code { c.id = row.id c.code = row.code c.badge = row.code c.note = note }
+  else update { c.note = note }
 }
 
 query cards() {
@@ -147,7 +147,7 @@ record NewOffer {
 }
 
 mutation save_offers_by_code(note: String, offers: List<NewOffer>) {
-  insert Offer o from row in offers {
+  insert Offer o from row in offers matched by o.code {
     o.id = row.id
     o.code = row.key
     o.tag = row.own
@@ -158,11 +158,11 @@ mutation save_offers_by_code(note: String, offers: List<NewOffer>) {
     o.price = row.price
     o.is_open = row.is_open
   }
-  on conflict (o.code) update { o.note = note }
+  else update { o.note = note }
 }
 
 mutation save_offers_by_tag(note: String, offers: List<NewOffer>) {
-  insert Offer o from row in offers {
+  insert Offer o from row in offers matched by o.tag {
     o.id = row.id
     o.tag = row.key
     o.code = row.own
@@ -173,11 +173,11 @@ mutation save_offers_by_tag(note: String, offers: List<NewOffer>) {
     o.price = row.price
     o.is_open = row.is_open
   }
-  on conflict (o.tag) update { o.note = note }
+  else update { o.note = note }
 }
 
 mutation save_offers_by_slot(note: String, offers: List<NewOffer>) {
-  insert Offer o from row in offers {
+  insert Offer o from row in offers matched by o.slot {
     o.id = row.id
     o.slot = row.key
     o.code = row.own
@@ -188,11 +188,11 @@ mutation save_offers_by_slot(note: String, offers: List<NewOffer>) {
     o.price = row.price
     o.is_open = row.is_open
   }
-  on conflict (o.slot) update { o.note = note }
+  else update { o.note = note }
 }
 
 mutation save_offers_by_shelf(note: String, offers: List<NewOffer>) {
-  insert Offer o from row in offers {
+  insert Offer o from row in offers matched by o.shelf {
     o.id = row.id
     o.shelf = row.key
     o.code = row.own
@@ -203,11 +203,11 @@ mutation save_offers_by_shelf(note: String, offers: List<NewOffer>) {
     o.price = row.price
     o.is_open = row.is_open
   }
-  on conflict (o.shelf) update { o.note = note }
+  else update { o.note = note }
 }
 
 mutation save_offers_by_rack(note: String, offers: List<NewOffer>) {
-  insert Offer o from row in offers {
+  insert Offer o from row in offers matched by o.rack {
     o.id = row.id
     o.rack = row.key
     o.code = row.own
@@ -218,7 +218,7 @@ mutation save_offers_by_rack(note: String, offers: List<NewOffer>) {
     o.price = row.price
     o.is_open = row.is_open
   }
-  on conflict (o.rack) update { o.note = note }
+  else update { o.note = note }
 }
 
 query offers() {
@@ -228,7 +228,7 @@ query offers() {
 }
 
 mutation reprice_offers(offers: List<NewOffer>) {
-  insert Offer o from row in offers {
+  insert Offer o from row in offers matched by o.id {
     o.id = row.id
     o.code = row.own
     o.tag = row.own
@@ -238,7 +238,7 @@ mutation reprice_offers(offers: List<NewOffer>) {
     o.note = row.key
     o.price = row.price
   }
-  on conflict (o.id) update { o.price = row.price }
+  else update { o.price = row.price }
 }
 
 # One member in two columns, of which the last is of another type and rounds it.
@@ -254,8 +254,8 @@ record NewTally {
 }
 
 mutation save_tallies(tallies: List<NewTally>) {
-  insert Tally t from row in tallies { t.id = row.id t.wide = row.count t.ratio = row.count }
-  on conflict (t.id) update { t.wide = row.count }
+  insert Tally t from row in tallies matched by t.id { t.id = row.id t.wide = row.count t.ratio = row.count }
+  else update { t.wide = row.count }
 }
 
 query tallies() {

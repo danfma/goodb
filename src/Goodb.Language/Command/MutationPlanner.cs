@@ -422,7 +422,7 @@ internal static class MutationPlanner
             {
                 scope.Invalid(
                     assignment.Location,
-                    $"'{assignment.Column}' has a table of its own, and is not written by an insert with 'on conflict'"
+                    $"'{assignment.Column}' has a table of its own, and is not written by an insert with 'matched by' or 'else'"
                 );
             }
             else if (translator.Translate(collection, assignment) is { } write)

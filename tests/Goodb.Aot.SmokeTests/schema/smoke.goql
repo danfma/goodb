@@ -257,12 +257,12 @@ entity Tally {
 }
 
 mutation count_hit(name: String, amount: Decimal) {
-  insert Tally t {
+  insert Tally t matched by t.name {
     t.name = name
     t.hits = 1
     t.total = amount
   }
-  on conflict (t.name) update {
+  else update {
     t.hits += 1
     t.total += amount
   }
@@ -270,12 +270,12 @@ mutation count_hit(name: String, amount: Decimal) {
 }
 
 mutation start_tally(name: String) {
-  insert Tally t {
+  insert Tally t matched by t.name {
     t.name = name
     t.hits = 0
     t.total = 0
   }
-  on conflict (t.name) ignore
+  else discard
   returning t.hits
 }
 
@@ -285,7 +285,7 @@ mutation keep_tally(name: String) {
     t.hits = 0
     t.total = 0
   }
-  on conflict ignore
+  else discard
   returning t.hits
 }
 

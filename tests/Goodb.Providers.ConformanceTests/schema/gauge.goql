@@ -43,13 +43,13 @@ mutation raise_spare(id: Int, by: Byte) {
 }
 
 mutation upsert_gauge(id: Int, n: Byte) {
-  insert Gauge g {
+  insert Gauge g matched by g.id {
     g.id = id
     g.n = n
     g.level = 3
     g.grade = "b"
   }
-  on conflict (g.id) update {
+  else update {
     g.n += n
   }
   returning g.n

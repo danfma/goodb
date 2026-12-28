@@ -269,8 +269,8 @@ public sealed class PostgreSqlAloneConformanceTests
             entity Item { id: Int; code: String; price: Decimal; }
 
             mutation put(id: Int, code: String, price: Decimal) {
-              insert Item i { i.id = id i.code = code i.price = price }
-              on conflict (i.id, i.code) where i.price * 2 > 10 update { i.price = price }
+              insert Item i matched by i.id, i.code where i.price * 2 > 10 { i.id = id i.code = code i.price = price }
+              else update { i.price = price }
             }
             """;
 
@@ -319,8 +319,8 @@ public sealed class PostgreSqlAloneConformanceTests
             entity Tag { id: Int; prefix: String; code: String; note: String; }
 
             mutation put(id: Int, prefix: String, code: String, note: String) {
-              insert Tag t { t.id = id t.prefix = prefix t.code = code t.note = note }
-              on conflict (t.id) where t.prefix + "-" == t.code update { t.note = note }
+              insert Tag t matched by t.id where t.prefix + "-" == t.code { t.id = id t.prefix = prefix t.code = code t.note = note }
+              else update { t.note = note }
             }
             """;
 

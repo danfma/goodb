@@ -146,7 +146,7 @@ public sealed class PolicyDiagnosticsTests
     [Arguments("mutation add_note(id: Uuid) { insert Note n { n.id = id } }")]
     [Arguments(
         "mutation add_note(id: Uuid) { insert Note n { n.id = id } }\n"
-            + "mutation put_note(id: Uuid) { insert Note n { n.id = id } on conflict (n.id) ignore }"
+            + "mutation put_note(id: Uuid) { insert Note n matched by n.id { n.id = id } else discard }"
     )]
     public async Task An_undeclared_session_value_of_a_default_is_told_once_at_the_default(
         string mutations

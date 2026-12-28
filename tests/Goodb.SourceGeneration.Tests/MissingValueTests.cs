@@ -31,8 +31,8 @@ public sealed class MissingValueTests
         "mutation m(id: Uuid) { insert Author a { a.id = id a.name = \"x\" a.nick = null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { insert Author a { a.id = id a.name = \"x\" } "
-            + "on conflict (a.id) update { a.nick = null } }"
+        "mutation m(id: Uuid) { insert Author a matched by a.id { a.id = id a.name = \"x\" } "
+            + "else update { a.nick = null } }"
     )]
     [Arguments(
         "mutation m(id: Uuid, nick: String?) { update Author a where a.id == id set { a.nick = a.nick ?? nick } }"

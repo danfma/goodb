@@ -51,7 +51,7 @@ public sealed class ReturningNoRowTests
     {
         var source = $$"""
             mutation plain(id: Int, name: String) { {{Insert}} returning i.id }
-            mutation upsert(id: Int, name: String) { {{Insert}} on conflict (i.id) update { i.name = name } returning i.note }
+            mutation upsert(id: Int, name: String) { insert Item i matched by i.id { i.id = id i.name = name i.at = "2024-01-31T10:00:00" } else update { i.name = name } returning i.note }
             """;
 
         var generated = Generated(source);

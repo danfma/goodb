@@ -48,7 +48,7 @@ mutation delete_ticket(id: Int, at: Int) {
 query ticket(id: Int) { from t in Ticket where t.id == id select t }
 
 mutation claim_name(id: Int, venue: String, name: String, code: String) {
-  insert Ticket t {
+  insert Ticket t matched by t.venue, t.name {
     t.id = id
     t.tenant_id = 1
     t.opened_on = id
@@ -57,11 +57,11 @@ mutation claim_name(id: Int, venue: String, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  } on conflict (t.venue, t.name) ignore
+  } else discard
 }
 
 mutation reopen_name(id: Int, venue: String, name: String, code: String) {
-  insert Ticket t {
+  insert Ticket t matched by t.venue, t.name where t.deleted_at is null {
     t.id = id
     t.tenant_id = 1
     t.opened_on = id
@@ -70,13 +70,13 @@ mutation reopen_name(id: Int, venue: String, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  } on conflict (t.venue, t.name) where t.deleted_at is null update {
+  } else update {
     t.opened_on = id
   }
 }
 
 mutation claim_code(id: Int, name: String, code: String) {
-  insert Ticket t {
+  insert Ticket t matched by t.code {
     t.id = id
     t.tenant_id = 1
     t.opened_on = id
@@ -85,7 +85,7 @@ mutation claim_code(id: Int, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  } on conflict (t.code) ignore
+  } else discard
 }
 
 # Without a target, a row that conflicts on any unique key is left out, a partial one included.
@@ -99,7 +99,7 @@ mutation keep_ticket(id: Int, venue: String, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  } on conflict ignore
+  } else discard
   returning t.id
 }
 
@@ -115,7 +115,7 @@ mutation keep_ticket_of_new_owner(person: Int, id: Int, venue: String, name: Str
     t.email = "a@example.com"
     t.code = code
     t.owner = who
-  } on conflict ignore
+  } else discard
 }
 
 # Feature 055: each item of a list meets the unique keys, a partial one included.
@@ -136,11 +136,11 @@ mutation keep_tickets(tickets: List<NewTicket>) {
     t.name = row.name
     t.email = "a@example.com"
     t.code = row.code
-  } on conflict ignore
+  } else discard
 }
 
 mutation reopen_names(tickets: List<NewTicket>) {
-  insert Ticket t from row in tickets {
+  insert Ticket t from row in tickets matched by t.venue, t.name where t.deleted_at is null {
     t.id = row.id
     t.tenant_id = 1
     t.opened_on = row.id
@@ -149,7 +149,7 @@ mutation reopen_names(tickets: List<NewTicket>) {
     t.name = row.name
     t.email = "a@example.com"
     t.code = row.code
-  } on conflict (t.venue, t.name) where t.deleted_at is null update {
+  } else update {
     t.opened_on = row.id
   }
 }

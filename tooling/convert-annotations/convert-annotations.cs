@@ -2712,6 +2712,311 @@ internal static class SqlBlocks
     }
 }
 
+/// <summary>
+/// Rewrites <c>on conflict</c> clauses into <c>matched by … else</c> (083 FR-025), preserving comments between the
+/// insert block and the clause as well as comments inside the clause.
+/// </summary>
+internal sealed class OnConflictRewriter
+{
+    private readonly string _text;
+    private readonly GoqlCode _code;
+    private readonly Findings _findings;
+    private readonly SourceEditor _editor;
+
+    private OnConflictRewriter(string text, List<Note> notes)
+    {
+        _text = text;
+        _code = new GoqlCode(text);
+        _findings = new Findings(text, notes);
+        _editor = new SourceEditor(text, _code);
+    }
+
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var rewriter = new OnConflictRewriter(text, notes);
+        rewriter.Scan();
+
+        return rewriter._editor.Edits;
+    }
+
+    private void Scan()
+    {
+        for (var i = 0; i + 1 < _code.Count; i++)
+        {
+            if (!_code.Is(i, "on") || !_code.Is(i + 1, "conflict"))
+            {
+                continue;
+            }
+
+            if (ConvertAt(i) is { } next)
+            {
+                i = next;
+            }
+        }
+    }
+
+    private int? ConvertAt(int onIndex)
+    {
+        var openBrace = InsertBlockBefore(onIndex);
+
+        if (openBrace < 0)
+        {
+            _findings.Leave(_code[onIndex].Start, "'on conflict' has no 'insert' block before it");
+
+            return null;
+        }
+
+        var cursor = onIndex + 2;
+        string? targetText = null;
+        int? targetStart = null;
+        int? targetEnd = null;
+
+        if (_code.Is(cursor, "("))
+        {
+            var closeParen = _code.ClosingOf(cursor);
+
+            if (!_code.Is(closeParen, ")"))
+            {
+                _findings.Leave(_code[onIndex].Start, "'on conflict (…)' is not closed");
+
+                return null;
+            }
+
+            targetStart = _code[cursor].End;
+            targetEnd = _code[closeParen].Start;
+            targetText = _editor.Moved(targetStart.Value, targetEnd.Value);
+
+            if (targetText.Length == 0)
+            {
+                _findings.Leave(
+                    _code[onIndex].Start,
+                    "'on conflict ()' has no target, and was an error"
+                );
+
+                return null;
+            }
+
+            cursor = closeParen + 1;
+        }
+
+        string? whereText = null;
+        int? whereStart = null;
+        int? whereEnd = null;
+
+        if (_code.Is(cursor, "where"))
+        {
+            var actionIndex = FindActionAfterWhere(cursor + 1);
+
+            if (actionIndex < 0)
+            {
+                _findings.Leave(
+                    _code[onIndex].Start,
+                    "'on conflict … where' has no action after its condition"
+                );
+
+                return null;
+            }
+
+            if (targetText is null)
+            {
+                _findings.Leave(
+                    _code[onIndex].Start,
+                    "'on conflict where' has no target, and was an error"
+                );
+
+                return null;
+            }
+
+            whereStart = _code[cursor].Start;
+            whereEnd = _code[actionIndex - 1].End;
+            whereText = _editor.Moved(whereStart.Value, whereEnd.Value);
+            cursor = actionIndex;
+        }
+
+        var action =
+            _code.Is(cursor, "ignore") ? "else discard"
+            : _code.Is(cursor, "keep") ? "else keep"
+            : _code.Is(cursor, "update") ? "else update"
+            : null;
+
+        if (action is null)
+        {
+            _findings.Leave(
+                _code[onIndex].Start,
+                "'on conflict' is not followed by 'ignore', 'keep', or 'update'"
+            );
+
+            return null;
+        }
+
+        if (targetText is null && action != "else discard")
+        {
+            _findings.Leave(
+                _code[onIndex].Start,
+                $"'on conflict {_code[cursor].Value}' has no target, and was an error"
+            );
+
+            return null;
+        }
+
+        if (targetText is not null)
+        {
+            var matched = whereText is null
+                ? $" matched by {targetText}"
+                : $" matched by {targetText} {whereText}";
+
+            var insertAt = _code[openBrace - 1].End;
+            _editor.Replace(insertAt, insertAt, matched);
+        }
+
+        var strayComments = _code
+            .Comments(_code[onIndex].Start, _code[cursor].Start, [])
+            .Where(c =>
+                (targetStart is null || c.Start < targetStart.Value || c.Start >= targetEnd!.Value)
+                && (whereStart is null || c.Start < whereStart.Value || c.Start >= whereEnd!.Value)
+            )
+            .Select(c => c.Value)
+            .ToList();
+
+        var replacement = WithComments(strayComments, _code[onIndex].Start, action);
+        _editor.Replace(_code[onIndex].Start, _code[cursor].End, replacement);
+
+        return cursor;
+    }
+
+    private string WithComments(List<string> comments, int at, string action)
+    {
+        if (comments.Count == 0)
+        {
+            return action;
+        }
+
+        var lineStart = Lines.StartOf(_text, at);
+        var indentEnd = lineStart;
+
+        while (indentEnd < _text.Length && _text[indentEnd] is ' ' or '\t')
+        {
+            indentEnd++;
+        }
+
+        var indent = _text[lineStart..indentEnd];
+        var written = new StringBuilder();
+
+        foreach (var comment in comments)
+        {
+            var isBlock = comment.StartsWith("/*", StringComparison.Ordinal);
+            written.Append(comment).Append(isBlock ? " " : _editor.NewLine() + indent);
+        }
+
+        return written.Append(action).ToString();
+    }
+
+    private int FindActionAfterWhere(int from)
+    {
+        var depth = 0;
+
+        for (var j = from; j < _code.Count; j++)
+        {
+            if (_code.Is(j, "(") || _code.Is(j, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(j, ")") || _code.Is(j, "]"))
+            {
+                depth--;
+            }
+            else if (
+                depth == 0
+                && !_code.Is(j - 1, ".")
+                && (_code.Is(j, "ignore") || _code.Is(j, "keep") || _code.Is(j, "update"))
+            )
+            {
+                return j;
+            }
+            else if (depth == 0 && (_code.Is(j, "}") || _code.Is(j, ";") || _code.Is(j, "{")))
+            {
+                return -1;
+            }
+        }
+
+        return -1;
+    }
+
+    // Returns the index of the '{' opening the insert block right before 'on conflict', or -1 if not an insert.
+    private int InsertBlockBefore(int onIndex)
+    {
+        var closeBrace = onIndex - 1;
+
+        if (closeBrace < 0 || !_code.Is(closeBrace, "}"))
+        {
+            return -1;
+        }
+
+        var depth = 0;
+        var openBrace = -1;
+
+        for (var j = closeBrace; j >= 0; j--)
+        {
+            if (_code.Is(j, "}"))
+            {
+                depth++;
+            }
+            else if (_code.Is(j, "{"))
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    openBrace = j;
+                    break;
+                }
+            }
+        }
+
+        if (openBrace < 3)
+        {
+            return -1;
+        }
+
+        var k = openBrace - 1;
+
+        // Optional 'from item in list'
+        if (
+            k >= 3
+            && _code.Word(k)
+            && _code.Is(k - 1, "in")
+            && _code.Word(k - 2)
+            && _code.Is(k - 3, "from")
+        )
+        {
+            k -= 4;
+        }
+
+        // Alias
+        if (k < 2 || !_code.Word(k))
+        {
+            return -1;
+        }
+
+        k--;
+
+        // Entity (or module.Entity)
+        if (k < 1 || !_code.Word(k))
+        {
+            return -1;
+        }
+
+        k--;
+
+        if (k >= 2 && _code.Is(k, ".") && _code.Word(k - 1))
+        {
+            k -= 2;
+        }
+
+        return k >= 0 && _code.Is(k, "insert") ? openBrace : -1;
+    }
+}
+
 internal static class GoqlFile
 {
     public static string Convert(string text, List<Note> notes)
@@ -2731,9 +3036,14 @@ internal static class GoqlFile
             GoqlDocument.Edits(SqlBlocks.Blanked(headed), inline: false, notes)
         );
 
-        return Apply(
+        var placed = Apply(
             rewritten,
             AfterType.Edits(SqlBlocks.Blanked(rewritten), inline: false, notes)
+        );
+
+        return Apply(
+            placed,
+            OnConflictRewriter.Edits(SqlBlocks.Blanked(placed), inline: false, notes)
         );
     }
 
@@ -3054,8 +3364,9 @@ internal static class CSharpFile
 
         // What could not be read the first time cannot be the next, and is said already.
         var rewritten = Apply(headed, notes, OverBlanked(GoqlDocument.Edits), saysUnread: false);
+        var placed = Apply(rewritten, notes, OverBlanked(AfterType.Edits), saysUnread: false);
 
-        return Apply(rewritten, notes, OverBlanked(AfterType.Edits), saysUnread: false);
+        return Apply(placed, notes, OverBlanked(OnConflictRewriter.Edits), saysUnread: false);
     }
 
     private static Func<string, bool, List<Note>, List<Edit>> OverBlanked(
@@ -3146,6 +3457,7 @@ internal static class CSharpFile
         || literal.Contains("@key", StringComparison.Ordinal)
         || literal.Contains("annotation", StringComparison.Ordinal)
         || literal.Contains("db(", StringComparison.Ordinal)
+        || literal.Contains("on conflict", StringComparison.Ordinal)
         || AfterType.MayHoldAnnotations(literal);
 
     // The code inside an interpolation may hold strings of its own.

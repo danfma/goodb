@@ -93,7 +93,7 @@ public sealed class IndexDiagnosticsTests
         var diagnostics = Diagnostics(
             "",
             "@unique(code, where: code > 0) external entity X { id: Int @primary; code: Int; } "
-                + "mutation put_external(id: Int) { insert X x { x.id = id x.code = 1 } on conflict (x.code) ignore }"
+                + "mutation put_external(id: Int) { insert X x matched by x.code { x.id = id x.code = 1 } else discard }"
         );
 
         await Assert.That(diagnostics.Select(x => x.ToString())).IsEmpty();
@@ -135,23 +135,23 @@ public sealed class IndexDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@unique(b, where: s == \"x\")", "(e.b)", null)]
-    [Arguments("@unique(b, where: s == \"x\")", "(e.b) where e.s == \"x\"", null)]
-    [Arguments("@unique(b) @unique(b, where: s == \"x\", name: \"x\")", "(e.b)", null)]
-    [Arguments("@unique(b, where: s == \"x\") @unique(b, where: s == \"x\")", "(e.b)", null)]
+    [Arguments("@unique(b, where: s == \"x\")", "e.b", null)]
+    [Arguments("@unique(b, where: s == \"x\")", "e.b where e.s == \"x\"", null)]
+    [Arguments("@unique(b) @unique(b, where: s == \"x\", name: \"x\")", "e.b", null)]
+    [Arguments("@unique(b, where: s == \"x\") @unique(b, where: s == \"x\")", "e.b", null)]
     [Arguments(
         "@unique(b, where: s == \"x\") @unique(b, where: s == \"y\", name: \"y\")",
-        "(e.b)",
+        "e.b",
         "ORM512"
     )]
     [Arguments(
         "@unique(b, where: s == \"x\") @unique(b, where: s == \"y\", name: \"y\")",
-        "(e.b) where e.s == \"y\"",
+        "e.b where e.s == \"y\"",
         null
     )]
-    [Arguments("@unique(b, where: s == \"x\")", "(e.b) where e.s == \"z\"", "ORM511")]
-    [Arguments("@unique(b)", "(e.b) where e.s == \"x\"", "ORM514")]
-    [Arguments("@index(b)", "(e.b)", "ORM090")]
+    [Arguments("@unique(b, where: s == \"x\")", "e.b where e.s == \"z\"", "ORM511")]
+    [Arguments("@unique(b)", "e.b where e.s == \"x\"", "ORM514")]
+    [Arguments("@index(b)", "e.b", "ORM090")]
     public async Task A_conflict_target_names_one_key_or_one_partial_index(
         string annotations,
         string target,
@@ -160,7 +160,7 @@ public sealed class IndexDiagnosticsTests
     {
         var unit =
             "mutation put(id: Int, b: Int, s: String) "
-            + $"{{ insert E e {{ e.id = id e.b = b e.s = s }} on conflict {target} ignore }}";
+            + $"{{ insert E e matched by {target} {{ e.id = id e.b = b e.s = s }} else discard }}";
 
         var diagnostics = Diagnostics(annotations, unit);
 
@@ -171,10 +171,10 @@ public sealed class IndexDiagnosticsTests
 
     // The index is refused where it is declared, and the unit that names it says nothing more.
     [Test]
-    [Arguments("@unique(b, where: s > 0)", "(e.b)", "ORM058")]
-    [Arguments("@unique(b, where: missing == 1)", "(e.b)", "ORM031")]
-    [Arguments("@unique(b, where: std::now() == std::now())", "(e.b)", "ORM509")]
-    [Arguments("@unique(b, where: s > 0)", "(e.b) where e.s == \"x\"", "ORM058")]
+    [Arguments("@unique(b, where: s > 0)", "e.b", "ORM058")]
+    [Arguments("@unique(b, where: missing == 1)", "e.b", "ORM031")]
+    [Arguments("@unique(b, where: std::now() == std::now())", "e.b", "ORM509")]
+    [Arguments("@unique(b, where: s > 0)", "e.b where e.s == \"x\"", "ORM058")]
     public async Task A_conflict_over_an_index_of_no_valid_condition_is_told_at_the_index(
         string annotations,
         string target,
@@ -183,7 +183,7 @@ public sealed class IndexDiagnosticsTests
     {
         var unit =
             "mutation put(id: Int, b: Int, s: String) "
-            + $"{{ insert E e {{ e.id = id e.b = b e.s = s }} on conflict {target} ignore }}";
+            + $"{{ insert E e matched by {target} {{ e.id = id e.b = b e.s = s }} else discard }}";
 
         var diagnostics = Diagnostics(annotations, unit);
 
@@ -318,16 +318,16 @@ public sealed class IndexDiagnosticsTests
     }
 
     [Test]
-    [Arguments("(s.buffet, s.venue, s.name)")]
-    [Arguments("(s.venue, s.name)")]
+    [Arguments("s.buffet, s.venue, s.name")]
+    [Arguments("s.venue, s.name")]
     public async Task A_conflict_target_matches_a_partial_unique_index_with_shared_columns(
         string target
     )
     {
         var unit =
             "mutation put(id: Int, buffet: Int, venue: Venue, name: String) "
-            + $"{{ insert Shift s {{ s.id = id s.buffet = buffet s.venue = venue s.name = name s.starts_at = 1 s.live = true }} "
-            + $"on conflict {target} ignore }}";
+            + $"{{ insert Shift s matched by {target} {{ s.id = id s.buffet = buffet s.venue = venue s.name = name s.starts_at = 1 s.live = true }} "
+            + "else discard }";
 
         var result = RunShared("@unique(buffet, venue, name, where: live)", unit);
 

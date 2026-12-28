@@ -107,8 +107,8 @@ mutation add_defaulted(id: Int, tenant: Int) { insert Holder h { h.id = id h.ten
 
 # 'on conflict', with a parameter and with the word.
 mutation put_holder(id: Int, tenant: Int, day: Date?, seat: Seat?, student: Int?) {
-  insert Holder h { h.id = id h.tenant = tenant h.day = day h.seat = seat h.student = student }
-  on conflict (h.id) update { h.day = day h.seat = seat h.student = student h.text = null }
+  insert Holder h matched by h.id { h.id = id h.tenant = tenant h.day = day h.seat = seat h.student = student }
+  else update { h.day = day h.seat = seat h.student = student h.text = null }
 }
 
 # A binding before the statement, and what 'returning' reads back.
@@ -203,9 +203,9 @@ mutation pick_holder(
 }
 
 mutation put_picked(id: Int, keep: Bool, new_token: Uuid, new_instant: DateTime) {
-  insert Holder h {
+  insert Holder h matched by h.id {
     h.id = id h.tenant = 1 h.token = keep ? new_token : null h.instant = keep ? null : new_instant
   }
-  on conflict (h.id) update { h.token = keep ? new_token : null h.instant = keep ? null : new_instant }
+  else update { h.token = keep ? new_token : null h.instant = keep ? null : new_instant }
   returning h
 }

@@ -27,7 +27,7 @@ public sealed class HeldParameterTypeTests
         """;
 
     private const string Insert =
-        "insert A a { a.id = 1 a.n = 1 a.s = \"a\" a.price = 1.5 a.ratio = 1.5 a.data = \"1\" a.owner = 1 }";
+        "insert A a matched by a.id { a.id = 1 a.n = 1 a.s = \"a\" a.price = 1.5 a.ratio = 1.5 a.data = \"1\" a.owner = 1 }";
 
     [Test]
     // order by
@@ -56,17 +56,14 @@ public sealed class HeldParameterTypeTests
     )]
     [Arguments("mutation m(x: Long) { update A a where a.id == 1 set { a.n += x } }", "ORM065")]
     [Arguments("mutation m(x: Int) { update A a where a.id == 1 set { a.s = a.s + x } }", "ORM065")]
-    // on conflict ... update
-    [Arguments("mutation m(x: String) { # on conflict (a.id) update { a.n = x } }", "ORM058")]
-    [Arguments("mutation m(x: Long) { # on conflict (a.id) update { a.n = x } }", "ORM058")]
-    [Arguments("mutation m(x: Int) { # on conflict (a.id) update { a.s = x } }", "ORM058")]
-    [Arguments("mutation m(x: String) { # on conflict (a.id) update { a.owner = x } }", "ORM058")]
-    [Arguments("mutation m(x: Long) { # on conflict (a.id) update { a.n += x } }", "ORM065")]
-    [Arguments("mutation m(x: Long) { # on conflict (a.id) update { a.n = a.n + x } }", "ORM065")]
-    [Arguments(
-        "mutation m(x: String) { # on conflict (a.id) update { a.n = a.n == x ? 1 : 2 } }",
-        "ORM058"
-    )]
+    // matched by ... else update
+    [Arguments("mutation m(x: String) { # else update { a.n = x } }", "ORM058")]
+    [Arguments("mutation m(x: Long) { # else update { a.n = x } }", "ORM058")]
+    [Arguments("mutation m(x: Int) { # else update { a.s = x } }", "ORM058")]
+    [Arguments("mutation m(x: String) { # else update { a.owner = x } }", "ORM058")]
+    [Arguments("mutation m(x: Long) { # else update { a.n += x } }", "ORM065")]
+    [Arguments("mutation m(x: Long) { # else update { a.n = a.n + x } }", "ORM065")]
+    [Arguments("mutation m(x: String) { # else update { a.n = a.n == x ? 1 : 2 } }", "ORM058")]
     // text functions
     [Arguments("query q(x: Int) { from a in A where a.s.Contains(x) select a }", "ORM065")]
     [Arguments("query q(x: Json) { from a in A where a.s.StartsWith(x) select a }", "ORM065")]
@@ -87,8 +84,8 @@ public sealed class HeldParameterTypeTests
     [Arguments("query q(x: Long) { from a in A order by a.n == x ? 0 : 1, a.n + x select a }")]
     [Arguments("query q(x: Byte, y: Short) { from a in A order by a.id skip x take y select a }")]
     [Arguments("query q(x: Decimal) { from a in A where a.price + 1 > x select a }")]
-    [Arguments("mutation m(x: Short) { # on conflict (a.id) update { a.n = x } }")]
-    [Arguments("mutation m(x: Short) { # on conflict (a.id) update { a.n += x } }")]
+    [Arguments("mutation m(x: Short) { # else update { a.n = x } }")]
+    [Arguments("mutation m(x: Short) { # else update { a.n += x } }")]
     [Arguments("query q(x: Char) { from a in A where a.s.Contains(x) select a }")]
     public async Task A_parameter_of_the_type_it_meets_is_accepted(string unit)
     {

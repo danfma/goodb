@@ -9,5 +9,5 @@ entity E {
 }
 
 mutation put(id: Int, b: Int, s: String) {
-  insert E e { e.id = id e.b = b e.s = s } on conflict (e.b) where e.s == "z" ignore
+  insert E e matched by e.b where e.s == "z" { e.id = id e.b = b e.s = s } else discard
 }

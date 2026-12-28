@@ -219,7 +219,7 @@ public sealed class NameIndexTests
         var conflict = Index(
             """
             entity E { id: Int @primary; a: Int @unique(where: a > 0); }
-            mutation put(id: Int) { insert E e { e.id = id e.a = 1 } on conflict (e.a) where e.a > 0 ignore }
+            mutation put(id: Int) { insert E e matched by e.a where e.a > 0 { e.id = id e.a = 1 } else discard }
             """
         );
 

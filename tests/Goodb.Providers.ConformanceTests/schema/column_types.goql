@@ -70,8 +70,8 @@ mutation add_grant(id: Int, membership: Membership, email: String) {
 }
 
 mutation upsert_account(id: Uuid, mail: String, mood: String) {
-  insert Account a { a.id = id, a.email = mail, a.feeling = mood }
-  on conflict (a.email) update { a.feeling = mood }
+  insert Account a matched by a.email { a.id = id, a.email = mail, a.feeling = mood }
+  else update { a.feeling = mood }
   returning a.id
 }
 
@@ -273,8 +273,8 @@ mutation seat_pupil(id: Int, pupil: Pupil) {
 }
 
 mutation reseat(id: Int, tenant: Uuid, pupil: Pupil) {
-  insert Seating s { s.id = id, s.tenant = tenant }
-  on conflict (s.id) update { s.pupil = pupil }
+  insert Seating s matched by s.id { s.id = id, s.tenant = tenant }
+  else update { s.pupil = pupil }
 }
 
 # No value of 'text' is assigned to an 'enum' without a cast.
@@ -520,7 +520,7 @@ mutation add_accounts(accounts: List<NewAccount>) {
 
 # The update of the conflict reads each from the column that the insert proposed, of whichever type that is.
 mutation put_accounts(accounts: List<NewAccount>) {
-  insert Account a from row in accounts {
+  insert Account a from row in accounts matched by a.email {
     a.id = row.id
     a.email = row.email
     a.address = row.address
@@ -528,7 +528,7 @@ mutation put_accounts(accounts: List<NewAccount>) {
     a.legacy = row.legacy
     a.nickname = row.nickname
   }
-  on conflict (a.email) update {
+  else update {
     a.backup_email = row.email
     a.address = row.address
     a.feeling = row.feeling

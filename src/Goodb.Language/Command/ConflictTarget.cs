@@ -81,7 +81,7 @@ internal abstract record ConflictTarget
                 conflict,
                 DiagnosticDescriptors.UnsupportedUpsert,
                 $"Mutation '{mutation}': SQLite reads '{rowIdColumn}', the key of '{entity.Name}', as the number of the "
-                    + "row, so no 'on conflict' there names a partial unique index over it; leave it out of the index, "
+                    + "row, so no 'matched by' there names a partial unique index over it; leave it out of the index, "
                     + "as the key alone is unique"
             );
         }

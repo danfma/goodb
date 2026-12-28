@@ -88,72 +88,72 @@ public sealed class ConflictKeepTests
     {
         const string Units = """
             mutation tag_named(id: Uuid, name: String) {
-              insert Tag t { t.id = id t.name = name }
-              on conflict (t.name) keep
+              insert Tag t matched by t.name { t.id = id t.name = name }
+              else keep
               returning t
             }
 
             mutation tag_note(id: Uuid, name: String, note: String?) {
-              insert Tag t { t.id = id t.name = name t.note = note }
-              on conflict (t.name) keep
+              insert Tag t matched by t.name { t.id = id t.name = name t.note = note }
+              else keep
               returning t.note
             }
 
             mutation tag_by_optional_code(id: Uuid, name: String, code: String?) {
-              insert Tag t { t.id = id t.name = name t.code = code }
-              on conflict (t.code) keep
+              insert Tag t matched by t.code { t.id = id t.name = name t.code = code }
+              else keep
               returning t
             }
 
             mutation live_tag_keep(id: Uuid, code: String, active: Bool) {
-              insert LiveTag t { t.id = id t.code = code t.active = active }
-              on conflict (t.code) keep
+              insert LiveTag t matched by t.code { t.id = id t.code = code t.active = active }
+              else keep
               returning t
             }
 
             mutation ensure_tag_and_item(tag_id: Uuid, tag_name: String, item_id: Uuid, label: String) {
-              with tag = (insert Tag t { t.id = tag_id t.name = tag_name } on conflict (t.name) keep)
+              with tag = (insert Tag t matched by t.name { t.id = tag_id t.name = tag_name } else keep)
               insert Item i { i.id = item_id i.tag = tag i.label = label }
             }
 
             mutation ensure_tag_atomic(id: Uuid, name: String) {
               atomic {
-                insert Tag t { t.id = id t.name = name }
-                on conflict (t.name) keep
+                insert Tag t matched by t.name { t.id = id t.name = name }
+                else keep
                 returning t
               }
             }
 
             mutation keep_tags(tags: List<NewTag>) {
-              insert Tag t from row in tags { t.id = row.id t.name = row.name t.note = row.note }
-              on conflict (t.name) keep
+              insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name t.note = row.note }
+              else keep
               returning t
             }
 
             mutation keep_tags_ordered(tags: List<NewTag>) {
-              insert Tag t from row in tags { t.id = row.id t.name = row.name }
-              on conflict (t.name) keep
+              insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name }
+              else keep
               returning t
               order by row
             }
 
             mutation keep_tags_fixed_name(name: String, tags: List<NewTag>) {
-              insert Tag t from row in tags { t.id = row.id t.name = name }
-              on conflict (t.name) keep
+              insert Tag t from row in tags matched by t.name { t.id = row.id t.name = name }
+              else keep
               returning t
               order by row
             }
 
             mutation keep_case_tags(tags: List<NewCaseTag>) {
-              insert CaseTag t from row in tags { t.id = row.id t.code = row.code t.label = row.label }
-              on conflict (t.code) keep
+              insert CaseTag t from row in tags matched by t.code { t.id = row.id t.code = row.code t.label = row.label }
+              else keep
               returning t
               order by row
             }
 
             mutation keep_secret(id: Int, name: String, level: Int) {
-              insert SecretTag t { t.id = id t.name = name t.level = level }
-              on conflict (t.tenant_id, t.name) keep
+              insert SecretTag t matched by t.tenant_id, t.name { t.id = id t.name = name t.level = level }
+              else keep
               returning t
             }
             """;
@@ -170,12 +170,12 @@ public sealed class ConflictKeepTests
     }
 
     [Test]
-    public async Task ORM513_refuses_keep_without_target()
+    public async Task ORM590_refuses_keep_without_matched_by()
     {
         const string Plain = """
             mutation tag_named(id: Uuid, name: String) {
               insert Tag t { t.id = id t.name = name }
-              on conflict keep
+              else keep
               returning t
             }
             """;
@@ -183,13 +183,13 @@ public sealed class ConflictKeepTests
         const string List = """
             mutation keep_tags(tags: List<NewTag>) {
               insert Tag t from row in tags { t.id = row.id t.name = row.name }
-              on conflict keep
+              else keep
               returning t
             }
             """;
 
-        await Assert.That(Filled.Diagnostics(Schema, Plain).Select(CodeOf)).Contains("ORM513");
-        await Assert.That(Filled.Diagnostics(Schema, List).Select(CodeOf)).Contains("ORM513");
+        await Assert.That(Filled.Diagnostics(Schema, Plain).Select(CodeOf)).Contains("ORM590");
+        await Assert.That(Filled.Diagnostics(Schema, List).Select(CodeOf)).Contains("ORM590");
     }
 
     [Test]
@@ -197,30 +197,30 @@ public sealed class ConflictKeepTests
     {
         const string Plain = """
             mutation tag_named(id: Uuid, name: String) {
-              insert Tag t { t.id = id t.name = name }
-              on conflict (t.name) keep
+              insert Tag t matched by t.name { t.id = id t.name = name }
+              else keep
             }
             """;
 
         const string List = """
             mutation keep_tags(tags: List<NewTag>) {
-              insert Tag t from row in tags { t.id = row.id t.name = row.name }
-              on conflict (t.name) keep
+              insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name }
+              else keep
             }
             """;
 
         const string UnboundPreceding = """
             mutation two(id: Uuid, name: String, label: String) {
-              insert Tag t { t.id = id t.name = name }
-              on conflict (t.name) keep
+              insert Tag t matched by t.name { t.id = id t.name = name }
+              else keep
               insert Step s { s.label = label }
             }
             """;
 
         const string UnboundPrecedingListWithReturning = """
             mutation two_list(tags: List<NewTag>, label: String) {
-              insert Tag t from row in tags { t.id = row.id t.name = row.name }
-              on conflict (t.name) keep
+              insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name }
+              else keep
               returning t
               insert Step s { s.label = label }
             }
@@ -241,7 +241,7 @@ public sealed class ConflictKeepTests
     {
         const string Unit = """
             mutation bind_ignore(tag_id: Uuid, name: String, item_id: Uuid) {
-              with tag = (insert Tag t { t.id = tag_id t.name = name } on conflict (t.name) ignore)
+              with tag = (insert Tag t matched by t.name { t.id = tag_id t.name = name } else discard)
               insert Item i { i.id = item_id i.tag = tag i.label = name }
             }
             """;
@@ -254,16 +254,16 @@ public sealed class ConflictKeepTests
     {
         const string OptionalTarget = """
             mutation keep_tags(tags: List<NewTag>) {
-              insert Tag t from row in tags { t.id = row.id t.name = row.name t.code = row.code }
-              on conflict (t.code) keep
+              insert Tag t from row in tags matched by t.code { t.id = row.id t.name = row.name t.code = row.code }
+              else keep
               returning t
             }
             """;
 
         const string PartialIndexTarget = """
             mutation keep_live(tags: List<NewLiveTag>) {
-              insert LiveTag t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
-              on conflict (t.code) keep
+              insert LiveTag t from row in tags matched by t.code { t.id = row.id t.code = row.code t.active = row.active }
+              else keep
               returning t
             }
             """;
@@ -281,40 +281,40 @@ public sealed class ConflictKeepTests
     {
         const string VolatilePlain = """
             mutation keep_volatile(label: String) {
-              insert VolatileTag v { v.label = label }
-              on conflict (v.id) keep
+              insert VolatileTag v matched by v.id { v.label = label }
+              else keep
               returning v
             }
             """;
 
         const string VolatileList = """
             mutation keep_volatiles(items: List<NewVolatileTag>) {
-              insert VolatileTag v from row in items { v.label = row.label }
-              on conflict (v.id) keep
+              insert VolatileTag v from row in items matched by v.id { v.label = row.label }
+              else keep
               returning v
             }
             """;
 
         const string VolatileSecondaryList = """
             mutation keep_volatile_codes(items: List<NewVolatileCodeTag>) {
-              insert VolatileCodeTag v from row in items { v.id = row.id v.label = row.label }
-              on conflict (v.code) keep
+              insert VolatileCodeTag v from row in items matched by v.code { v.id = row.id v.label = row.label }
+              else keep
               returning v
             }
             """;
 
         const string GeneratedTarget = """
             mutation keep_step_by_id(label: String) {
-              insert Step s { s.label = label }
-              on conflict (s.id) keep
+              insert Step s matched by s.id { s.label = label }
+              else keep
               returning s
             }
             """;
 
         const string LiteralList = """
             mutation keep_literals(items: List<NewLiteralTag>) {
-              insert LiteralTag t from row in items { t.id = row.id t.label = row.label }
-              on conflict (t.code) keep
+              insert LiteralTag t from row in items matched by t.code { t.id = row.id t.label = row.label }
+              else keep
               returning t
             }
             """;
@@ -340,7 +340,7 @@ public sealed class ConflictKeepTests
     public async Task Keep_does_not_claim_to_increment_version_in_documentation()
     {
         var doc = Documentation(
-            "mutation tag_named(id: Uuid, name: String) { insert Tag t { t.id = id t.name = name } on conflict (t.name) keep returning t }"
+            "mutation tag_named(id: Uuid, name: String) { insert Tag t matched by t.name { t.id = id t.name = name } else keep returning t }"
         );
 
         await Assert.That(doc).Contains("<c>version</c> = 0");

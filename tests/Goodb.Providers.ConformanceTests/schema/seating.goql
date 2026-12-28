@@ -183,13 +183,13 @@ mutation book_and_check_in(id: Int, seat: Seat, day: Int) {
 mutation add_check_in(id: Int, booking: Booking) { insert CheckIn c { c.id = id, c.booking = booking } }
 
 mutation rebook(seat: Seat, day: Int, note: String) {
-  insert Booking b { b.seat = seat, b.day = day, b.note = note }
-  on conflict (b.seat, b.day) update { b.note = note }
+  insert Booking b matched by b.seat, b.day { b.seat = seat, b.day = day, b.note = note }
+  else update { b.note = note }
 }
 
 mutation hold_seat(id: Int, seat: Seat, day: Int, note: String) {
-  insert Hold h { h.id = id, h.seat = seat, h.day = day, h.note = note }
-  on conflict (h.seat, h.day) update { h.note = note }
+  insert Hold h matched by h.seat, h.day { h.id = id, h.seat = seat, h.day = day, h.note = note }
+  else update { h.note = note }
   returning h.id
 }
 

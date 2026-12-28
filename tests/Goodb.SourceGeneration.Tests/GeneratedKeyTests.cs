@@ -161,21 +161,21 @@ public sealed class GeneratedKeyTests
     )]
     [Arguments("insert Line l { overwrite l.order = 1 l.qty = 1 }", "ORM159", "plain assignment")]
     [Arguments(
-        "insert Order o { o.total = 1 } on conflict (o.code) update { o.id = 2 }",
+        "insert Order o matched by o.code { o.total = 1 } else update { o.id = 2 }",
         "ORM158",
         "database"
     )]
     [Arguments(
-        "insert Order o { o.total = 1 } on conflict (o.code) update { overwrite o.id = 2 }",
+        "insert Order o matched by o.code { o.total = 1 } else update { overwrite o.id = 2 }",
         "ORM159",
         "only in an 'insert'"
     )]
     [Arguments(
-        "insert Order o { o.total = 1 } on conflict (o.id) update { o.total = 2 }",
+        "insert Order o matched by o.id { o.total = 1 } else update { o.total = 2 }",
         "ORM160",
         "never"
     )]
-    [Arguments("insert Order o { o.total = 1 } on conflict (o.id) ignore", "ORM160", "never")]
+    [Arguments("insert Order o matched by o.id { o.total = 1 } else discard", "ORM160", "never")]
     public async Task A_write_the_rule_does_not_allow_is_refused(
         string body,
         string id,
@@ -193,8 +193,8 @@ public sealed class GeneratedKeyTests
     public async Task A_conflict_over_an_overwritten_key_or_another_key_is_allowed()
     {
         var units = """
-            mutation a() { insert Order o { overwrite o.id = 1 o.total = 1 } on conflict (o.id) update { o.total = 2 } }
-            mutation b() { insert Order o { o.total = 1 o.code = "x" } on conflict (o.code) update { o.total = 2 } returning o.id }
+            mutation a() { insert Order o matched by o.id { overwrite o.id = 1 o.total = 1 } else update { o.total = 2 } }
+            mutation b() { insert Order o matched by o.code { o.total = 1 o.code = "x" } else update { o.total = 2 } returning o.id }
             """;
 
         await Assert.That(Filled.Diagnostics(Schema, units)).IsEmpty();

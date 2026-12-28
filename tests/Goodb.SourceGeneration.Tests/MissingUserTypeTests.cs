@@ -92,8 +92,8 @@ public sealed class MissingUserTypeTests
           id: Int, email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?,
           deadline: Deadline?, raw: Bytes?
         ) {
-          insert Sheet s { s.id = id }
-          on conflict (s.id) update {
+          insert Sheet s matched by s.id { s.id = id }
+          else update {
             s.email = email s.handle = handle s.member = member s.token = token s.visit = visit
             s.deadline = deadline s.raw = raw
           }
@@ -143,8 +143,8 @@ public sealed class MissingUserTypeTests
         mutation upsert_booking(
           id: Int, owner: MemberId, at: Visit, holder: TokenId, due: Deadline, slot: Slot?, seat: Seat?
         ) {
-          insert Booking b { b.id = id b.owner = owner b.at = at b.holder = holder b.due = due }
-          on conflict (b.id) update { b.slot = slot b.seat = seat }
+          insert Booking b matched by b.id { b.id = id b.owner = owner b.at = at b.holder = holder b.due = due }
+          else update { b.slot = slot b.seat = seat }
         }
 
         mutation move_booking(id: Int, next: Int, spare: Slot?, seat: Seat?) {

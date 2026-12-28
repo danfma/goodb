@@ -16,25 +16,25 @@ entity Voucher {
 }
 
 mutation put_booking(tenant: Int, id: Int, note: String) {
-  insert Booking b { b.tenant_id = tenant, b.id = id, b.note = note }
-  on conflict (b.tenant_id, b.id) update { b.note = note }
+  insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant, b.id = id, b.note = note }
+  else update { b.note = note }
   returning b.note
 }
 
 mutation keep_booking(tenant: Int, id: Int, note: String) {
-  insert Booking b { b.tenant_id = tenant, b.id = id, b.note = note }
-  on conflict (b.tenant_id, b.id) ignore
+  insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant, b.id = id, b.note = note }
+  else discard
 }
 
 mutation keep_voucher(tenant: Int, id: Long, code: String) {
-  insert Voucher v { v.tenant_id = tenant, v.id = id, v.code = code }
-  on conflict (v.id, v.code, v.tenant_id) ignore
+  insert Voucher v matched by v.id, v.code, v.tenant_id { v.tenant_id = tenant, v.id = id, v.code = code }
+  else discard
 }
 
 # The tenant is left out, and so is missing in the row and in the key that the insert gives.
 mutation keep_loose_voucher(id: Long, code: String) {
-  insert Voucher v { v.id = id, v.code = code }
-  on conflict (v.tenant_id, v.code, v.id) ignore
+  insert Voucher v matched by v.tenant_id, v.code, v.id { v.id = id, v.code = code }
+  else discard
 }
 
 query bookings() {
@@ -55,11 +55,11 @@ mutation add_bookings(arrivals: List<BookingArrival>) {
 }
 
 mutation put_bookings(arrivals: List<BookingArrival>) {
-  insert Booking b from row in arrivals { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
-  on conflict (b.tenant_id, b.id) update { b.note = row.note }
+  insert Booking b from row in arrivals matched by b.tenant_id, b.id { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  else update { b.note = row.note }
 }
 
 mutation keep_bookings(arrivals: List<BookingArrival>) {
-  insert Booking b from row in arrivals { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
-  on conflict (b.tenant_id, b.id) ignore
+  insert Booking b from row in arrivals matched by b.tenant_id, b.id { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  else discard
 }

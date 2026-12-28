@@ -308,8 +308,11 @@ internal sealed record ExpectedRowMember(
     ICollection<string> Written
 ) : Expectation
 {
-    /// <summary>The members that the insert writes after <c>overwrite</c>, for a conflict key.</summary>
-    public IReadOnlyList<string> Overwritten { get; init; } = [];
+    /// <summary>
+    /// The members that the insert writes after <c>overwrite</c>, for a conflict key; null when the insert block is not
+    /// written yet.
+    /// </summary>
+    public IReadOnlyList<string>? Overwritten { get; init; }
 }
 
 /// <summary>The block of an <c>insert</c>, where its <c>{</c> is not written yet.</summary>

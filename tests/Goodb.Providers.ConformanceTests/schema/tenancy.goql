@@ -210,8 +210,8 @@ mutation add_loose_errand(tenant: Int) {
 }
 
 mutation attend(id: Int, tenant: Int, student: Student, day: Int, note: String) {
-  insert Attendance a { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
-  on conflict (a.student, a.day) update { a.note = note }
+  insert Attendance a matched by a.student, a.day { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
+  else update { a.note = note }
   returning a.id
 }
 
@@ -438,14 +438,14 @@ mutation move_returning(id: Int, student: Student) {
 
 # The conflict writes the reference over the tenant of the stored row, which the insert does not give it.
 mutation attend_again(id: Int, tenant: Int, student: Student, day: Int, note: String) {
-  insert Attendance a { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
-  on conflict (a.id) update { a.student = student }
+  insert Attendance a matched by a.id { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
+  else update { a.student = student }
   returning a.id
 }
 
 mutation attend_over(id: Int, tenant: Int, moved: Int, student: Student, day: Int, other: Student) {
-  insert Attendance a { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = "x" }
-  on conflict (a.id) update { a.tenant_id = moved, a.student = other }
+  insert Attendance a matched by a.id { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = "x" }
+  else update { a.tenant_id = moved, a.student = other }
   returning a.id
 }
 
@@ -534,8 +534,8 @@ entity Lanyard {
 }
 
 mutation give_lanyard(id: Int, tenant: Int, student: Student, other: Student) {
-  insert Lanyard b { b.id = id, b.tenant_id = tenant, b.student = student }
-  on conflict (b.tenant_id, b.id) update { b.student = other }
+  insert Lanyard b matched by b.tenant_id, b.id { b.id = id, b.tenant_id = tenant, b.student = student }
+  else update { b.student = other }
   returning b.id
 }
 

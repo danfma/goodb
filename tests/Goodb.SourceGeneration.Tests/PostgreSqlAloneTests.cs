@@ -158,8 +158,8 @@ public sealed class PostgreSqlAloneTests
             @unique(id, s, where: price * 2 > 10)
             entity A { id: Int @primary; s: String; price: Decimal; }
             mutation put(id: Int, s: String, price: Decimal) {
-              insert A a { a.id = id a.s = s a.price = price }
-              on conflict (a.id, a.s) where a.price * 2 > 10 update { a.price = price }
+              insert A a matched by a.id, a.s where a.price * 2 > 10 { a.id = id a.s = s a.price = price }
+              else update { a.price = price }
             }
             """;
 

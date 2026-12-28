@@ -51,8 +51,8 @@ public sealed class ReferencesAcrossFeaturesTests
         module app;
 
         mutation add(rows: List<NewLine>) {
-          insert Line l from row in rows { l.code = row.code l.amount = row.amount }
-          on conflict (l.code) update { l.amount ??= row.amount }
+          insert Line l from row in rows matched by l.code { l.code = row.code l.amount = row.amount }
+          else update { l.amount ??= row.amount }
         }
 
         mutation fill(note: String) {
@@ -132,8 +132,8 @@ public sealed class ReferencesAcrossFeaturesTests
             .IsEqualTo(
                 """
                 app.goql: [amount]: Int?;
-                units.goql: insert Line l from row in rows { l.code = row.code l.amount = row.[amount] }
-                units.goql: on conflict (l.code) update { l.amount ??= row.[amount] }
+                units.goql: insert Line l from row in rows matched by l.code { l.code = row.code l.amount = row.[amount] }
+                units.goql: else update { l.amount ??= row.[amount] }
                 """
             );
     }
@@ -145,10 +145,10 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(Asked("units.goql", "row in"))
             .IsEqualTo(
                 """
-                units.goql: insert Line l from [row] in rows { l.code = row.code l.amount = row.amount }
-                units.goql: insert Line l from row in rows { l.code = [row].code l.amount = row.amount }
-                units.goql: insert Line l from row in rows { l.code = row.code l.amount = [row].amount }
-                units.goql: on conflict (l.code) update { l.amount ??= [row].amount }
+                units.goql: insert Line l from [row] in rows matched by l.code { l.code = row.code l.amount = row.amount }
+                units.goql: insert Line l from row in rows matched by l.code { l.code = [row].code l.amount = row.amount }
+                units.goql: insert Line l from row in rows matched by l.code { l.code = row.code l.amount = [row].amount }
+                units.goql: else update { l.amount ??= [row].amount }
                 """
             );
 
@@ -410,8 +410,8 @@ public sealed class ReferencesAcrossFeaturesTests
             }
 
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, note: String?) {
-              insert Sheet s { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
-              on conflict (s.tenant_id, s.enrollment.id, s.day) update { s.note ??= note }
+              insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
+              else update { s.note ??= note }
             }
             """;
 
@@ -443,7 +443,7 @@ public sealed class ReferencesAcrossFeaturesTests
                 school.goql: [id]: Int;
                 school.goql: @primary(tenant_id, enrollment.[id])
                 school.goql: @unique(tenant_id, enrollment.[id], day)
-                school.goql: on conflict (s.tenant_id, s.enrollment.[id], s.day) update { s.note ??= note }
+                school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.[id], s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
                 """
             );
 
@@ -466,8 +466,8 @@ public sealed class ReferencesAcrossFeaturesTests
                 school.goql: @primary(tenant_id, [enrollment].id)
                 school.goql: @unique(tenant_id, [enrollment].id, day)
                 school.goql: [enrollment]: Enrollment(tenant_id: tenant_id);
-                school.goql: insert Sheet s { s.tenant_id = tenant_id s.[enrollment] = enrollment s.day = day s.note = note }
-                school.goql: on conflict (s.tenant_id, s.[enrollment].id, s.day) update { s.note ??= note }
+                school.goql: insert Sheet s matched by s.tenant_id, s.[enrollment].id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
+                school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.[enrollment] = enrollment s.day = day s.note = note }
                 """
             );
     }
@@ -491,8 +491,8 @@ public sealed class ReferencesAcrossFeaturesTests
             }
 
             mutation upsert_item(id: Int, prefix: String, code: String, price: Decimal?) {
-              insert Item i { i.id = id i.prefix = prefix i.code = code i.price = price i.active = true }
-              on conflict (i.id) where i.active && (i.price ?? 0) >= 0 update { i.price ??= price }
+              insert Item i matched by i.id where i.active && (i.price ?? 0) >= 0 { i.id = id i.prefix = prefix i.code = code i.price = price i.active = true }
+              else update { i.price ??= price }
             }
             """;
 
@@ -540,9 +540,9 @@ public sealed class ReferencesAcrossFeaturesTests
                 billing.goql: @check(([price] ?? 0) * 2 <= 100, name: "doubled")
                 billing.goql: @unique(id, where: active && ([price] ?? 0) >= 0, name: "active_item")
                 billing.goql: [price]: Decimal?;
-                billing.goql: insert Item i { i.id = id i.prefix = prefix i.code = code i.[price] = price i.active = true }
-                billing.goql: on conflict (i.id) where i.active && (i.[price] ?? 0) >= 0 update { i.price ??= price }
-                billing.goql: on conflict (i.id) where i.active && (i.price ?? 0) >= 0 update { i.[price] ??= price }
+                billing.goql: insert Item i matched by i.id where i.active && (i.[price] ?? 0) >= 0 { i.id = id i.prefix = prefix i.code = code i.price = price i.active = true }
+                billing.goql: insert Item i matched by i.id where i.active && (i.price ?? 0) >= 0 { i.id = id i.prefix = prefix i.code = code i.[price] = price i.active = true }
+                billing.goql: else update { i.[price] ??= price }
                 """
             );
     }

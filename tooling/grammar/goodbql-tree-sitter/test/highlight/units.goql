@@ -259,8 +259,8 @@ mutation fill(id: Uuid, note: String) {
 }
 
 mutation keep_and_order(tags: List<NewTag>) {
-  insert Tag t from row in tags { t.id = row.id t.name = row.name }
-  on conflict (t.name) keep
+  insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name }
+  else keep
 # ^ keyword
 #    ^ keyword
 #              ^ variable

@@ -42,25 +42,25 @@ mutation add_to_sides(id: Int, amount: Int) {
 
 # A missing 'code' never conflicts.
 mutation enroll_account(id: Int) {
-  insert Account a {
+  insert Account a matched by a.code {
     a.id = id
     a.debit = 0
     a.credit = 0
   }
-  on conflict (a.code) update {
+  else update {
     a.debit += 1
   }
   returning a.id
 }
 
 mutation price_account(id: Int, rate: Decimal) {
-  insert Account a {
+  insert Account a matched by a.rate {
     a.id = id
     a.debit = 1
     a.credit = 2
     a.rate = rate
   }
-  on conflict (a.rate) update {
+  else update {
     a.debit = a.credit
     a.credit = a.debit
   }

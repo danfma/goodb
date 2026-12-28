@@ -99,10 +99,10 @@ public sealed partial class HalfWrittenTests
     [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.name = } }")]
     [Arguments("mutation m(id: Int) { update User u where u.id == id set {")]
     [Arguments(
-        "mutation m(id: Int) { insert User u { u.id = id u.name = \"a\" } on conflict (u.id) update { u.name = } }"
+        "mutation m(id: Int) { insert User u matched by u.id { u.id = id u.name = \"a\" } else update { u.name = } }"
     )]
     [Arguments(
-        "mutation m(id: Int) { insert Item i { overwrite i.id = i.name = \"a\" } on conflict (i.id) ignore }"
+        "mutation m(id: Int) { insert Item i matched by i.id { overwrite i.id = i.name = \"a\" } else discard }"
     )]
     [Arguments(
         "mutation m(id: Int) { with u = (insert User x { x.id = id x.name = }) insert User y { y.id = id y.name = \"b\" y.boss = u } }"

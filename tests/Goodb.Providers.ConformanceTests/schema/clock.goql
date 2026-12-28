@@ -40,8 +40,8 @@ mutation mark_expired() {
 }
 
 mutation reseen(id: Int, at: DateTime) {
-  insert Lease l { l.id = id l.expires_at = at l.stamp = at }
-  on conflict (l.id) update {
+  insert Lease l matched by l.id { l.id = id l.expires_at = at l.stamp = at }
+  else update {
     l.seen_at = l.expires_at < std::now() ? std::now() : l.seen_at
   }
 }

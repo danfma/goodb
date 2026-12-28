@@ -19,7 +19,7 @@ public sealed class DataStatementParsingTests
             """
             module app;
             insert Role r { r.id = 1, r.name = "admin" }
-            insert Role r { r.id = 2 r.name = "guest" } on conflict (r.id) ignore;
+            insert Role r matched by r.id { r.id = 2 r.name = "guest" } else discard;
             update Role r where r.name == "admin" set { r.name = "root" };
             update Role r where r.id == 2 set { r.name = "g" }
             delete Role r where r.name == "g";

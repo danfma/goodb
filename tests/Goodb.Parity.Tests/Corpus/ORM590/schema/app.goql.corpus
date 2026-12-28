@@ -10,5 +10,5 @@ mutation add_user(id: Int, name: String) {
     u.id = id
     u.name = name
   }
-  on conflict update { u.name = name }
+  else update { u.name = name }
 }

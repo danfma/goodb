@@ -38,8 +38,8 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("update Product p where p.id == id set { p.tags = text }", "ORM058")]
     [Arguments("update Product p where p.id == id set { p.steps = set }", "Set<String>")]
     [Arguments(
-        "insert Product p { p.id = id p.name = text p.tags = set } on conflict (p.id) ignore",
-        "on conflict"
+        "insert Product p matched by p.id { p.id = id p.name = text p.tags = set } else discard",
+        "matched by"
     )]
     [Arguments("update Product p where p.id == id set { p.name = text } returning p.tags", "tags")]
     [Arguments("delete Product p where p.id == id returning p.tags", "tags")]

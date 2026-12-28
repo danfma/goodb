@@ -3,4 +3,4 @@ module app;
 entity Owner { id: Long @primary; lines: List<Line>(index: position); }
 entity Line { id: Long @primary; owner: Owner; text: String; position: Int; }
 
-mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = "a" } on conflict (l.owner, l.position) ignore }
+mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id l.owner = owner l.text = "a" } else discard }

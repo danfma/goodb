@@ -15,7 +15,7 @@ internal sealed partial class UnitParser
         ["orderbydescending"] = "order by … descending",
         ["thenby"] = "order by a, b",
         ["thenbydescending"] = "order by a, b descending",
-        ["onconflict"] = "on conflict",
+        ["matchedby"] = "matched by",
     };
 
     // For the places that wait for a clause or for the end of one. Elsewhere each of these words is free to be a name.

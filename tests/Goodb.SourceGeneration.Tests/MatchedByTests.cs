@@ -8,7 +8,7 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary><c>matched by … else</c> (083): new syntax, byte-for-byte SQL parity with <c>on conflict</c>, and rules.</summary>
+/// <summary><c>matched by … else</c> (083): removed <c>on conflict</c> (<c>ORM105</c>) and new-form rules.</summary>
 public sealed class MatchedByTests
 {
     private const string Schema = """
@@ -58,88 +58,103 @@ public sealed class MatchedByTests
         "{ i.id = row.id i.code = row.code i.stock = row.stock i.name = row.name i.active = row.active i.owner = row.owner i.shelf = row.shelf }";
 
     [Test]
-    [Arguments("on conflict ignore", "", "else discard")]
-    [Arguments("on conflict (i.id) ignore", "matched by i.id", "else discard")]
-    [Arguments("on conflict (i.code) ignore", "matched by i.code", "else discard")]
+    [Arguments("on conflict ignore", "'else discard'")]
+    [Arguments("on conflict (i.id) ignore", "'matched by i.id'")]
+    [Arguments("on conflict (i.id) ignore", "'else discard'")]
+    [Arguments("on conflict (i.code) keep returning i", "'matched by i.code'")]
+    [Arguments("on conflict (i.code) keep returning i", "'else keep'")]
     [Arguments(
-        "on conflict (i.owner, i.shelf) ignore",
-        "matched by i.owner, i.shelf",
-        "else discard"
+        "on conflict (i.code) where i.active == true update { i.name = name }",
+        "'matched by i.code where i.active == true'"
     )]
     [Arguments(
-        "on conflict (i.code) where i.active == true ignore",
-        "matched by i.code where i.active == true",
-        "else discard"
+        "on conflict (i.code) where i.active == true update { i.name = name }",
+        "'else update { … }'"
     )]
-    [Arguments("on conflict (i.id) keep returning i", "matched by i.id", "else keep returning i")]
-    [Arguments(
-        "on conflict (i.code) keep returning i",
-        "matched by i.code",
-        "else keep returning i"
-    )]
-    [Arguments(
-        "on conflict (i.id) update { i.name = name i.stock += stock }",
-        "matched by i.id",
-        "else update { i.name = name i.stock += stock }"
-    )]
-    [Arguments(
-        "on conflict (i.owner, i.shelf) update { i.name = name } returning i",
-        "matched by i.owner, i.shelf",
-        "else update { i.name = name } returning i"
-    )]
-    [Arguments(
-        "on conflict (i.code) where i.active == true update { i.stock += stock }",
-        "matched by i.code where i.active == true",
-        "else update { i.stock += stock }"
-    )]
-    public async Task Plain_insert_emits_byte_identical_code_to_on_conflict(
+    [Arguments("returning i on conflict (i.id) ignore", "'matched by i.id'")]
+    public async Task On_conflict_is_removed_with_ORM105_showing_the_new_form(
         string oldTail,
-        string matchedBy,
-        string newTail
+        string expected
     )
     {
-        var oldUnit = $"mutation m({Parameters}) {{ insert Item i {Block} {oldTail} }}";
+        var unit = $"mutation m({Parameters}) {{ insert Item i {Block} {oldTail} }}";
+        var diagnostics = Diagnostics(unit);
 
-        var prefix = matchedBy.Length == 0 ? string.Empty : matchedBy + " ";
-        var newUnit = $"mutation m({Parameters}) {{ insert Item i {prefix}{Block} {newTail} }}";
-
-        await Assert.That(Diagnostics(newUnit)).IsEmpty();
-        await Assert.That(Generated(newUnit)).IsEqualTo(Generated(oldUnit));
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM105 ");
+        await Assert.That(diagnostics[0]).Contains(expected);
     }
 
     [Test]
-    [Arguments("on conflict ignore", "", "else discard")]
+    [Arguments("update Item i where i.id == id set { i.name = \"a\" } on conflict (i.id) ignore")]
+    [Arguments("delete Item i where i.id == id on conflict (i.id) ignore")]
+    public async Task On_conflict_after_update_or_delete_is_ORM105(string body)
+    {
+        var diagnostics = Diagnostics($"mutation m({Parameters}) {{ {body} }}");
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM105 ");
+    }
+
+    [Test]
+    [Arguments("", "else discard", "ON CONFLICT DO NOTHING")]
+    [Arguments("matched by i.id", "else discard", "ON CONFLICT (\"id\") DO NOTHING")]
+    [Arguments("matched by i.code", "else discard", "ON CONFLICT (\"code\") DO NOTHING")]
     [Arguments(
-        "on conflict (i.id) ignore returning i",
+        "matched by i.owner, i.shelf",
+        "else discard",
+        "ON CONFLICT (\"owner_id\", \"shelf\") DO NOTHING"
+    )]
+    [Arguments(
+        "matched by i.code where i.active == true",
+        "else discard",
+        "ON CONFLICT (\"code\") WHERE \"active\" = TRUE DO NOTHING"
+    )]
+    [Arguments("matched by i.id", "else keep returning i", "ON CONFLICT (\"id\") DO NOTHING")]
+    [Arguments(
         "matched by i.id",
-        "else discard returning i"
+        "else update { i.name = name i.stock += stock }",
+        "ON CONFLICT (\"id\") DO UPDATE SET \"name\" = $8, \"stock\" = \"i\".\"stock\" + $9"
     )]
-    [Arguments(
-        "on conflict (i.id) keep returning i order by row",
-        "matched by i.id",
-        "else keep returning i order by row"
-    )]
-    [Arguments(
-        "on conflict (i.code) update { i.name = row.name i.stock += row.stock } returning i order by row",
-        "matched by i.code",
-        "else update { i.name = row.name i.stock += row.stock } returning i order by row"
-    )]
-    public async Task List_insert_emits_byte_identical_code_to_on_conflict(
-        string oldTail,
+    public async Task Plain_insert_with_matched_by_emits_expected_sql(
         string matchedBy,
-        string newTail
+        string tail,
+        string expectedSql
     )
     {
-        var oldUnit =
-            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows {ListBlock} {oldTail} }}";
+        var prefix = matchedBy.Length == 0 ? string.Empty : matchedBy + " ";
+        var unit = $"mutation m({Parameters}) {{ insert Item i {prefix}{Block} {tail} }}";
 
+        await Assert.That(Diagnostics(unit)).IsEmpty();
+        await Assert.That(Generated(unit)).Contains(expectedSql);
+    }
+
+    [Test]
+    [Arguments("", "else discard", "ON CONFLICT DO NOTHING")]
+    [Arguments("matched by i.id", "else discard returning i", "ON CONFLICT (\"id\") DO NOTHING")]
+    [Arguments(
+        "matched by i.id",
+        "else keep returning i order by row",
+        "ON CONFLICT (\"id\") DO NOTHING"
+    )]
+    [Arguments(
+        "matched by i.code",
+        "else update { i.name = row.name i.stock += row.stock } returning i order by row",
+        "ON CONFLICT (\"code\") DO UPDATE SET"
+    )]
+    public async Task List_insert_with_matched_by_emits_expected_sql(
+        string matchedBy,
+        string tail,
+        string expectedSql
+    )
+    {
         var prefix = matchedBy.Length == 0 ? string.Empty : matchedBy + " ";
 
-        var newUnit =
-            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows {prefix}{ListBlock} {newTail} }}";
+        var unit =
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows {prefix}{ListBlock} {tail} }}";
 
-        await Assert.That(Diagnostics(newUnit)).IsEmpty();
-        await Assert.That(Generated(newUnit)).IsEqualTo(Generated(oldUnit));
+        await Assert.That(Diagnostics(unit)).IsEmpty();
+        await Assert.That(Generated(unit)).Contains(expectedSql);
     }
 
     [Test]

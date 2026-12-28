@@ -153,9 +153,9 @@ public sealed class KeyPartNameTests
     {
         var result = Run(
             Sheet("@unique(tenant_id, enrollment.id, sheet_date)")
-                + " mutation m(i: Uuid, e: Enrollment, t: Uuid, u: Uuid, d: Date) { insert Sheet s "
+                + $" mutation m(i: Uuid, e: Enrollment, t: Uuid, u: Uuid, d: Date) {{ insert Sheet s matched by {target} "
                 + "{ s.id = i, s.tenant_id = t, s.student_id = u, s.sheet_date = d, s.enrollment = e } "
-                + $"on conflict ({target}) ignore }}"
+                + "else discard }"
         );
 
         await Assert.That(result.Diagnostics.IsEmpty).IsEqualTo(isKey);
@@ -245,8 +245,8 @@ public sealed class KeyPartNameTests
             "module m; function next(): Int = postgres::\"public.next\", sqlite::\"next\"; "
                 + "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
                 + "entity Sheet { code: Int @primary @default(next()); marks: Int; enrollment: Enrollment(id: code); } "
-                + "mutation save(tenant: Enrollment, marks: Int) { insert Sheet s { s.enrollment = tenant, s.marks = marks } "
-                + $"on conflict ({target}) update {{ s.marks = marks }} }}"
+                + $"mutation save(tenant: Enrollment, marks: Int) {{ insert Sheet s matched by {target} {{ s.enrollment = tenant, s.marks = marks }} "
+                + "else update { s.marks = marks } }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM526");

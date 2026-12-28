@@ -136,14 +136,14 @@ mutation add_shifts_names_ordered(tenant_id: Int, venue: Venue, shifts: List<New
 }
 
 mutation add_one_param_key_ordered(tenant_id: Int, venue: Venue, fixed_id: Int, shifts: List<NewShift>) {
-  insert Shift s from row in shifts {
+  insert Shift s from row in shifts matched by s.id {
     s.tenant_id = tenant_id
     s.id = fixed_id
     s.venue = venue
     s.code = row.code
     s.name = row.name
   }
-  on conflict (s.id) ignore
+  else discard
   returning s
   order by row
 }
@@ -161,40 +161,40 @@ mutation place_shifts_ordered(tenant_id: Int, shifts: List<PlacedShift>) {
 }
 
 mutation upsert_shifts_by_code_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-  insert Shift s from row in shifts {
+  insert Shift s from row in shifts matched by s.code {
     s.tenant_id = tenant_id
     s.id = row.id
     s.venue = venue
     s.code = row.code
     s.name = row.name
   }
-  on conflict (s.code) update { s.name = row.name }
+  else update { s.name = row.name }
   returning s
   order by row
 }
 
 mutation ignore_shifts_by_code_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-  insert Shift s from row in shifts {
+  insert Shift s from row in shifts matched by s.code {
     s.tenant_id = tenant_id
     s.id = row.id
     s.venue = venue
     s.code = row.code
     s.name = row.name
   }
-  on conflict (s.code) ignore
+  else discard
   returning s
   order by row
 }
 
 mutation ignore_shifts_by_id_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-  insert Shift s from row in shifts {
+  insert Shift s from row in shifts matched by s.id {
     s.tenant_id = tenant_id
     s.id = row.id
     s.venue = venue
     s.code = row.code
     s.name = row.name
   }
-  on conflict (s.id) ignore
+  else discard
   returning s
   order by row
 }
@@ -207,7 +207,7 @@ mutation ignore_shifts_any_ordered(tenant_id: Int, venue: Venue, shifts: List<Ne
     s.code = row.code
     s.name = row.name
   }
-  on conflict ignore
+  else discard
   returning s
   order by row
 }
@@ -225,8 +225,8 @@ mutation add_steps_labels_ordered(steps: List<NewStep>) {
 }
 
 mutation ignore_steps_ordered(steps: List<NewStep>) {
-  insert Step s from row in steps { s.label = row.label }
-  on conflict (s.label) ignore
+  insert Step s from row in steps matched by s.label { s.label = row.label }
+  else discard
   returning s
   order by row
 }
@@ -244,15 +244,15 @@ mutation add_tenant_notes_ordered(notes: List<NewTenantNote>) {
 }
 
 mutation upsert_case_tags_ordered(tags: List<NewCaseTag>) {
-  insert CaseTag t from row in tags { t.id = row.id t.code = row.code t.label = row.label }
-  on conflict (t.code) update { t.label = row.label }
+  insert CaseTag t from row in tags matched by t.code { t.id = row.id t.code = row.code t.label = row.label }
+  else update { t.label = row.label }
   returning t
   order by row
 }
 
 mutation ignore_tagged_by_code_ordered(tags: List<NewTagged>) {
-  insert Tagged t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
-  on conflict (t.code) ignore
+  insert Tagged t from row in tags matched by t.code { t.id = row.id t.code = row.code t.active = row.active }
+  else discard
   returning t
   order by row
 }
@@ -273,7 +273,7 @@ mutation ignore_tickets_by_nick_ordered(tickets: List<NewTicket>) {
 
 mutation ignore_tagged_any_ordered(tags: List<NewTagged>) {
   insert Tagged t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
-  on conflict ignore
+  else discard
   returning t
   order by row
 }

@@ -231,12 +231,12 @@ mutation isolated_remove(id: Int) {
 }
 
 mutation isolated_put(id: Int, name: String, credits: Int) {
-  insert Pupil p {
+  insert Pupil p matched by p.id {
     p.id = id
     p.name = name
     p.credits = credits
   }
-  on conflict (p.id) update {
+  else update {
     p.name = name
     p.credits += credits
   }
@@ -433,29 +433,29 @@ mutation reach_remove_all_parcels() {
 }
 
 mutation reach_put(tenant: Uuid, aisle: Int, level: Int, label: String, stock: Int, tags: Set<String>, prices: Map<String, Decimal>) {
-  insert Crate c {
+  insert Crate c matched by c.tenant_id, c.aisle, c.level {
     c.tenant_id = tenant, c.aisle = aisle, c.level = level, c.label = label, c.stock = stock, c.tags = tags, c.prices = prices
   }
-  on conflict (c.tenant_id, c.aisle, c.level) update {
+  else update {
     c.stock += stock
   }
   returning c
 }
 
 mutation reach_put_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
-  insert Parcel p {
+  insert Parcel p matched by p.id {
     p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
   }
-  on conflict (p.id) update {
+  else update {
     p.note = note
   }
 }
 
 mutation reach_put_parcel_once(id: Int, aisle: Int, crate: Crate, note: String) {
-  insert Parcel p {
+  insert Parcel p matched by p.id {
     p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
   }
-  on conflict (p.id) ignore
+  else discard
 }
 
 # 'with' over an insert: the key of the new crate goes on to its parcel.
@@ -579,11 +579,11 @@ mutation tenant_key_add_step(id: Int, operation: Operation, title: String) {
 }
 
 mutation tenant_key_put_operation(id: Int, name: String) {
-  insert Operation o {
+  insert Operation o matched by o.tenant_id, o.id {
     o.id = id
     o.name = name
   }
-  on conflict (o.tenant_id, o.id) update { o.name = name }
+  else update { o.name = name }
   returning o
 }
 
@@ -632,28 +632,28 @@ entity Guest {
 }
 
 mutation isolated_claim_guest(id: Int, email: String, name: String) {
-  insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
-  on conflict (g.tenant_id, g.email) ignore
+  insert Guest g matched by g.tenant_id, g.email { g.id = id g.email = email g.badge = email g.name = name }
+  else discard
 }
 
 mutation isolated_put_guest(id: Int, email: String, name: String) {
-  insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
-  on conflict (g.tenant_id, g.email) update { g.name = name }
+  insert Guest g matched by g.tenant_id, g.email { g.id = id g.email = email g.badge = email g.name = name }
+  else update { g.name = name }
 }
 
 mutation isolated_put_guest_by_badge(id: Int, badge: String, name: String) {
-  insert Guest g { g.id = id g.email = name g.badge = badge g.name = name }
-  on conflict (g.tenant_id, g.badge) update { g.name = name }
+  insert Guest g matched by g.tenant_id, g.badge { g.id = id g.email = name g.badge = badge g.name = name }
+  else update { g.name = name }
 }
 
 mutation isolated_keep_guest(id: Int, email: String, name: String) {
   insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
-  on conflict ignore
+  else discard
 }
 
 mutation isolated_plant_guest(tenant: Uuid, id: Int, email: String, name: String) {
-  insert Guest g { g.tenant_id = tenant g.id = id g.email = email g.badge = email g.name = name }
-  on conflict (g.tenant_id, g.email) update { g.name = name }
+  insert Guest g matched by g.tenant_id, g.email { g.tenant_id = tenant g.id = id g.email = email g.badge = email g.name = name }
+  else update { g.name = name }
 }
 
 # Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.

@@ -88,17 +88,17 @@ public sealed class ClauseSpellingTests
     }
 
     [Test]
-    [Arguments("onconflict (a.id) ignore")]
-    [Arguments("onConflict (a.id) ignore")]
+    [Arguments("matchedby a.id")]
+    [Arguments("matchedBy a.id")]
     public async Task A_joined_conflict_clause_is_refused_with_the_words_apart(string clause)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"mutation m(title: String) {{ insert Article a {{ a.title = title, a.words = 1 }} {clause} }}"
+            $"mutation m(title: String) {{ insert Article a {clause} {{ a.title = title, a.words = 1 }} else discard }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM020 ");
-        await Assert.That(diagnostics[0]).Contains("write 'on conflict'");
+        await Assert.That(diagnostics[0]).Contains("write 'matched by'");
     }
 
     // The operator words are refused by the expression parser, so wherever an expression is written.

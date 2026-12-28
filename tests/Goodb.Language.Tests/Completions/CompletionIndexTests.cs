@@ -80,7 +80,7 @@ public sealed class CompletionIndexTests
         var labels = Asked.Labels(
             "module shop;\n@unique(venue, name, where: n > 0)\n"
                 + "entity P { id: Int @primary; n: Int; venue: String; name: String; }\n"
-                + $"mutation put() {{ insert P t {{ t.id = 1 }} on conflict ({written}) ignore }}"
+                + $"mutation put() {{ insert P t matched by {written} {{ t.id = 1 }} else discard }}"
         );
 
         await Assert.That(labels.Where(x => x != "id")).IsEquivalentTo(expected.Split(','));
@@ -94,7 +94,7 @@ public sealed class CompletionIndexTests
             .At(
                 "module shop;\n@unique(id, venue, where: n > 0)\n"
                     + "entity P { id: Int @primary; n: Int; venue: String; }\n"
-                    + "mutation put() { insert P t { t.id = 1 } on conflict (t.id, t.|) ignore }",
+                    + "mutation put() { insert P t matched by t.id, t.| { t.id = 1 } else discard }",
                 RepositoryProjects.Settings with
                 {
                     Database = TargetDatabase.PostgreSql,
@@ -112,7 +112,7 @@ public sealed class CompletionIndexTests
         var labels = Asked.Labels(
             "module shop;\n@unique(id, venue, where: n > 0)\n"
                 + "entity P { id: Int @primary; n: Int; venue: String; }\n"
-                + "mutation put() { insert P t { t.id = 1 } on conflict (t.|) ignore }"
+                + "mutation put() { insert P t matched by t.| { t.id = 1 } else discard }"
         );
 
         await Assert.That(labels).Contains("id");

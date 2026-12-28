@@ -79,8 +79,8 @@ public sealed class CompletionRecordTests
         var inBody = Mutation("insert Shift s from row in shifts { s.id = |");
 
         var inConflict = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } "
-                + "on conflict (s.id) update { s.name = |"
+            "insert Shift s from row in shifts matched by s.id { s.id = row.id s.name = row.name } "
+                + "else update { s.name = |"
         );
 
         await Assert.That(inBody).Contains("row");
@@ -123,14 +123,14 @@ public sealed class CompletionRecordTests
     }
 
     [Test]
-    public async Task Keep_is_not_offered_after_a_conflict_target()
+    public async Task Else_offers_update_discard_and_keep()
     {
         var actions = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } on conflict (s.id) |"
+            "insert Shift s from row in shifts matched by s.id { s.id = row.id s.name = row.name } else |"
         );
 
-        await Assert.That(actions).DoesNotContain("keep");
-        await Assert.That(actions).Contains("ignore");
+        await Assert.That(actions).Contains("keep");
+        await Assert.That(actions).Contains("discard");
         await Assert.That(actions).Contains("update");
     }
 

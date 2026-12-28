@@ -78,7 +78,7 @@ public sealed class ConcurrencyVersionTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation put(body: String) { insert Page p { p.id = 1 p.slug = \"a\" p.body = body } on conflict (p.slug) update { p.body = body } }"
+            "mutation put(body: String) { insert Page p matched by p.slug { p.id = 1 p.slug = \"a\" p.body = body } else update { p.body = body } }"
         );
 
         await Assert
@@ -103,12 +103,12 @@ public sealed class ConcurrencyVersionTests
     [Arguments("update Page p where p.id == 1 set { p.version = 1 }", "ORM158")]
     [Arguments("update Page p where p.id == 1 set { p.version += 1 }", "ORM158")]
     [Arguments(
-        "insert Page p { p.id = 1 p.slug = \"a\" p.body = \"b\" } on conflict (p.id) update { p.version += 1 }",
+        "insert Page p matched by p.id { p.id = 1 p.slug = \"a\" p.body = \"b\" } else update { p.version += 1 }",
         "ORM158"
     )]
     [Arguments("update Page p where p.id == 1 set { overwrite p.version = 1 }", "ORM159")]
     [Arguments(
-        "insert Page p { p.id = 1 p.slug = \"a\" p.body = \"b\" } on conflict (p.id) update { overwrite p.version = 1 }",
+        "insert Page p matched by p.id { p.id = 1 p.slug = \"a\" p.body = \"b\" } else update { overwrite p.version = 1 }",
         "ORM159"
     )]
     public async Task A_command_does_not_write_the_version(string body, string id)

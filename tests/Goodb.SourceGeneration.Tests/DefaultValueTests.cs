@@ -245,7 +245,7 @@ public sealed class DefaultValueTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation put() { insert Order o { o.id = 1 o.total = 2 } on conflict (o.id) update { o.total = 3 } }"
+            "mutation put() { insert Order o matched by o.id { o.id = 1 o.total = 2 } else update { o.total = 3 } }"
         );
 
         await Assert.That(generated).Contains("DO UPDATE SET \"total\" = $3");

@@ -320,20 +320,20 @@ is.
 
 | Earlier | Now |
 | --- | --- |
-| `@primary id: Uuid;` | `id: Uuid @primary;` |
-| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3);` |
-| `@schema("public") module sales;` | `module sales @schema("public");` |
-| `id: Uuid { constraint primary; }` | `id: Uuid @primary;` |
-| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name");` |
-| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130);` |
-| `email: String { annotation column("mail"); }` | `email: String @column("mail");` |
-| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3);` |
-| `entity E { … constraint unique on (a, b); }` | `@unique(a, b) entity E { … }` |
-| `entity E { … constraint check (a < b) as ordered; }` | `@check(a < b, name: "ordered") entity E { … }` |
-| `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
-| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
-| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
-| `module sales db("public");` | `module sales @schema("public");` |
+| `id: Uuid @primary;` | `id: Uuid @primary;` |
+| `scalar Code extending String @max_length(3);` | `scalar Code extending String @max_length(3);` |
+| `module sales @schema("public");` | `module sales @schema("public");` |
+| `id: Uuid @primary;` | `id: Uuid @primary;` |
+| `name: String @unique(name: "user_name");` | `name: String @unique(name: "user_name");` |
+| `age: Int @range(0, 130);` | `age: Int @range(0, 130);` |
+| `email: String @column("mail");` | `email: String @column("mail");` |
+| `scalar Code extending String @max_length(3);` | `scalar Code extending String @max_length(3);` |
+| `@unique(a, b) entity E { … }` | `@unique(a, b) entity E { … }` |
+| `@check(a < b, name: "ordered") entity E { … }` | `@check(a < b, name: "ordered") entity E { … }` |
+| `@table("tb_e", schema: "legacy") entity E { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
+| `lines: List<Line>(order: [a, b desc]);` | `lines: List<Line>(order: [a, b desc]);` |
+| `prices: Map<String, Price>(key: code);` | `prices: Map<String, Price>(key: code);` |
+| `module sales @schema("public");` | `module sales @schema("public");` |
 
 ## Database Names
 

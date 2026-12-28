@@ -97,8 +97,8 @@ internal static class SeededRows
 
         insert Stamp s { s.sample = 2 s.said = std::now() s.label = "removed" }
 
-        insert Stamp s { s.sample = 2 s.said = std::now() s.label = "by migration" }
-          on conflict (s.label) ignore;
+        insert Stamp s matched by s.label { s.sample = 2 s.said = std::now() s.label = "by migration" }
+          else discard;
 
         update Stamp s where s.label == "removed" set { s.state = "gone" }
 

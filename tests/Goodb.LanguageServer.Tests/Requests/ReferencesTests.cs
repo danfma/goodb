@@ -197,8 +197,8 @@ public sealed class ReferencesTests
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, price: Decimal?) {
               with saved = atomic(mode: "checkpoint") {
                 with first = (
-                  insert Sheet s { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.prefix = "a" s.code = "b" s.price = price }
-                  on conflict (s.tenant_id, s.enrollment.id, s.day) update { s.price ??= price }
+                  insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.prefix = "a" s.code = "b" s.price = price }
+                  else update { s.price ??= price }
                   returning s.day
                 )
                 update Sheet s where s.day == first set { s.price ??= price }

@@ -7,4 +7,4 @@ entity Order {
 }
 
 entity Line { id: Int @primary @generated; order: Order; qty: Int; }
-mutation m() { insert Order o { o.total = 1 } on conflict (o.id) ignore }
+mutation m() { insert Order o matched by o.id { o.total = 1 } else discard }

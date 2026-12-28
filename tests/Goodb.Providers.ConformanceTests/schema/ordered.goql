@@ -50,14 +50,14 @@ mutation retitle_piece(id: Int, title: String) {
 mutation remove_piece(id: Int) { delete Piece p where p.id == id returning p }
 
 mutation put_piece(id: Int, title: String, code: String, pages: Int, maker: Int) {
-  insert Piece p { p.id = id p.title = title p.code = code p.pages = pages p.maker = maker }
-  on conflict (p.code) update { p.title = title }
+  insert Piece p matched by p.code { p.id = id p.title = title p.code = code p.pages = pages p.maker = maker }
+  else update { p.title = title }
   returning p
 }
 
 mutation keep_piece(id: Int, title: String, code: String, pages: Int, maker: Int) {
-  insert Piece p { p.id = id p.title = title p.code = code p.pages = pages p.maker = maker }
-  on conflict (p.code) ignore
+  insert Piece p matched by p.code { p.id = id p.title = title p.code = code p.pages = pages p.maker = maker }
+  else discard
   returning p
 }
 

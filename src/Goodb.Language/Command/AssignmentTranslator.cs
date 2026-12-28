@@ -41,7 +41,7 @@ internal sealed class AssignmentTranslator(
         {
             scope.Invalid(
                 assignment.Location,
-                $"'{assignment.Column}' has a table of its own, and is not written by the update of a conflict"
+                $"'{assignment.Column}' has a table of its own, and is not written by 'else update'"
             );
 
             return [];

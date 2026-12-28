@@ -108,12 +108,12 @@ group old_entries {
 # 023: insert or update, in a mutation and in a binding.
 mutation upsert_entry(id: Int, n: Int) {
   atomic {
-    with owner = (insert Owner o { o.id = id } on conflict (o.id) update { o.seen = n })
-    insert Entry e {
+    with owner = (insert Owner o matched by o.id { o.id = id } else update { o.seen = n })
+    insert Entry e matched by e.id, e.owner {
       e.id = id
       e.count = n
     }
-    on conflict (e.id, e.owner) update {
+    else update {
       e.count += n
       e.total -= 1
     }
@@ -122,8 +122,8 @@ mutation upsert_entry(id: Int, n: Int) {
 }
 
 mutation keep_entry(id: Int) {
-  insert Entry e { e.id = id }
-  on conflict (e.id) ignore
+  insert Entry e matched by e.id { e.id = id }
+  else discard
 }
 
 # A parameter is written by its name alone, also when it is a word of the language.

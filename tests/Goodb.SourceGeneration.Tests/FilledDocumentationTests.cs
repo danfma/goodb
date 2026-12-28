@@ -72,7 +72,7 @@ public sealed class FilledDocumentationTests
     public async Task An_upsert_says_both_halves()
     {
         var documentation = Documentation(
-            "mutation put() { insert Order o { overwrite o.id = 1 o.total = 1 o.status = \"x\" o.note = \"y\" o.qty = 1 o.created_at = std::now() } on conflict (o.id) update { o.total = 2 } }"
+            "mutation put() { insert Order o matched by o.id { overwrite o.id = 1 o.total = 1 o.status = \"x\" o.note = \"y\" o.qty = 1 o.created_at = std::now() } else update { o.total = 2 } }"
         );
 
         await Assert

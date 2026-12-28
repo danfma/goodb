@@ -56,14 +56,14 @@ public sealed class ListInsertTests
           }
         }
         mutation add_shifts_at(tenant_id: Uuid, shifts: List<NewShift>, venue: Venue) {
-          insert Shift s from row in shifts {
+          insert Shift s from row in shifts matched by s.tenant_id, s.id {
             s.tenant_id = tenant_id
             s.id = row.id
             s.venue = venue
             s.name = row.name
             s.starts_at = row.starts_at
           }
-          on conflict (s.tenant_id, s.id) update { s.name = row.name, s.starts_at = row.starts_at }
+          else update { s.name = row.name, s.starts_at = row.starts_at }
           returning s
         }
         mutation add_shift(tenant_id: Uuid, venue: Venue, shift: NewShift) {
@@ -84,8 +84,8 @@ public sealed class ListInsertTests
         }
         mutation add_steps_at(steps: List<NewStep>) {
           with first = (insert Step p { p.label = "first" })
-          insert Step s from row in steps { s.label = row.label s.at = row.at }
-          on conflict (s.label) ignore
+          insert Step s from row in steps matched by s.label { s.label = row.label s.at = row.at }
+          else discard
         }
         mutation add_and_return(name: String, steps: List<NewStep>) {
           with first = (insert Step p { p.label = name })
@@ -222,8 +222,8 @@ public sealed class ListInsertTests
             + $"entity Line {{ id: Int @primary; held: {type}; }} record NewLine {{ id: Int; held: {type}; }}";
 
         const string Unit =
-            "mutation m(lines: List<NewLine>) { insert Line l from row in lines { l.id = row.id l.held = row.held } "
-            + "on conflict (l.id) update { l.held = row.held } }";
+            "mutation m(lines: List<NewLine>) { insert Line l from row in lines matched by l.id { l.id = row.id l.held = row.held } "
+            + "else update { l.held = row.held } }";
 
         await Assert.That(Filled.Diagnostics(schema, Unit)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, Unit)).IsEmpty();
@@ -244,8 +244,8 @@ public sealed class ListInsertTests
             + "record NewLine { id: Int; n: Long; }";
 
         var unit =
-            $"mutation m(lines: List<NewLine>) {{ insert Line l from row in lines {{ l.id = row.id {assigned} }} "
-            + "on conflict (l.id) update { l.kept = row.n } }";
+            $"mutation m(lines: List<NewLine>) {{ insert Line l from row in lines matched by l.id {{ l.id = row.id {assigned} }} "
+            + "else update { l.kept = row.n } }";
 
         var said = string.Join('\n', Filled.Diagnostics(Declared, unit));
 
@@ -270,7 +270,7 @@ public sealed class ListInsertTests
         "ORM443"
     )]
     [Arguments(
-        "insert Step s from row in steps { s.label = row.label } on conflict (s.label) update { s.at = row.at }",
+        "insert Step s from row in steps matched by s.label { s.label = row.label } else update { s.at = row.at }",
         "ORM445"
     )]
     [Arguments("insert Step s from steps in steps { s.label = steps.label }", "ORM")]

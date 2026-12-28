@@ -209,14 +209,14 @@ public sealed class CoalesceAssignmentTests
         $"mutation m({Parameters}) {{ update Lease l where l.id == id set {{ {assignment} }} }}";
 
     private static string Upsert(string assignment) =>
-        $"mutation m({Parameters}) {{ insert Lease l {{ l.id = id l.name = p l.count = n }} "
-        + $"on conflict (l.id) update {{ {assignment} }} }}";
+        $"mutation m({Parameters}) {{ insert Lease l matched by l.id {{ l.id = id l.name = p l.count = n }} "
+        + $"else update {{ {assignment} }} }}";
 
     private static string UpsertAll(string assignment) =>
-        "mutation m(rows: List<NewLease>) { insert Lease l from row in rows "
+        "mutation m(rows: List<NewLease>) { insert Lease l from row in rows matched by l.id "
         + "{ l.id = row.id l.name = row.name l.note = row.note l.email = row.email l.zip = row.zip l.level = row.level "
         + "l.count = 1 } "
-        + $"on conflict (l.id) update {{ {assignment} }} }}";
+        + $"else update {{ {assignment} }} }}";
 
     private static GeneratorDriverRunResult Run(string units) =>
         GeneratorTestHarness

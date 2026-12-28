@@ -30,6 +30,7 @@ public sealed class ParityTests
         "ORM023",
         "ORM027",
         "ORM436",
+        "ORM513",
         "ORM554",
         "ORM574",
         "ORM575",

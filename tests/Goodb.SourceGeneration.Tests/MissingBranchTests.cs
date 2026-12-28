@@ -29,8 +29,8 @@ public sealed class MissingBranchTests
         "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a { a.id = id a.name = \"x\" a.nick = keep ? alias : null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a { a.id = id a.name = \"x\" } "
-            + "on conflict (a.id) update { a.nick = keep ? alias : null } }"
+        "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a matched by a.id { a.id = id a.name = \"x\" } "
+            + "else update { a.nick = keep ? alias : null } }"
     )]
     [Arguments(
         "mutation m(id: Uuid, keep: Bool, writer: Uuid) { update Article a where a.id == id set { a.editor = keep ? writer : null } }"

@@ -30,15 +30,15 @@ entity Booking {
 mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet, v.id = id } }
 
 mutation put_shift(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
-  insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
-  on conflict (s.buffet, s.venue, s.name) update { s.note = note }
+  insert Shift s matched by s.buffet, s.venue, s.name { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
+  else update { s.note = note }
   returning s.id
 }
 
 # The same key: 'venue' gives the column of 'buffet' too.
 mutation put_shift_of_venue(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
-  insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
-  on conflict (s.venue, s.name) update { s.note = note }
+  insert Shift s matched by s.venue, s.name { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
+  else update { s.note = note }
   returning s.id
 }
 

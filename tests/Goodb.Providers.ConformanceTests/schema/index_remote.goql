@@ -2,13 +2,13 @@
 module index_remote;
 
 mutation issue_voucher(id: Int, code: String, at: Int) {
-  insert index_apart.Voucher v { v.id = id v.code = code v.issued_at = at }
-  on conflict (v.code) ignore
+  insert index_apart.Voucher v matched by v.code { v.id = id v.code = code v.issued_at = at }
+  else discard
 }
 
 mutation reissue_voucher(id: Int, code: String, at: Int) {
-  insert index_apart.Voucher v { v.id = id v.code = code v.issued_at = at }
-  on conflict (v.code) where v.retired_at is null update { v.issued_at = at }
+  insert index_apart.Voucher v matched by v.code where v.retired_at is null { v.id = id v.code = code v.issued_at = at }
+  else update { v.issued_at = at }
 }
 
 mutation retire_voucher(id: Int) {

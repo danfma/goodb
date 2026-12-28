@@ -99,7 +99,7 @@ public sealed class ConstantOverflowTests
     [Arguments("query q() { from e in Row select { x = -(-2147483647 - 1) } }")]
     [Arguments("query q() { from e in Row where e.n in [1] && e.n > 2000000000 * 2 select e }")]
     [Arguments(
-        "mutation m() { insert Row r { r.id = 1 } on conflict (r.id) update { r.n = 2000000000 * 2 } }"
+        "mutation m() { insert Row r matched by r.id { r.id = 1 } else update { r.n = 2000000000 * 2 } }"
     )]
     public async Task Every_other_place_of_a_unit_refuses_a_computation_that_overflows(string unit)
     {

@@ -199,25 +199,25 @@ mutation move_tenant_shift(shift: TenantShift) {
 }
 
 mutation save_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-  insert Shift s from row in shifts {
+  insert Shift s from row in shifts matched by s.id {
     s.tenant_id = tenant_id
     s.id = row.id
     s.venue = venue
     s.name = row.name
     s.starts_at = row.starts_at
   }
-  on conflict (s.id) update { s.name = row.name, s.starts_at = row.starts_at }
+  else update { s.name = row.name, s.starts_at = row.starts_at }
 }
 
 mutation keep_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
-  insert Shift s from row in shifts {
+  insert Shift s from row in shifts matched by s.id {
     s.tenant_id = tenant_id
     s.id = row.id
     s.venue = venue
     s.name = row.name
     s.starts_at = row.starts_at
   }
-  on conflict (s.id) ignore
+  else discard
   returning s.id
 }
 

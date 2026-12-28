@@ -4,8 +4,8 @@ module bookshop;
 restore entity Coupon;
 
 # Rows, as a mutation writes them, with literals, against the schema as it is here.
-insert Coupon c { c.id = "0f8fad5b-d9cb-469f-a165-70867728950e" c.code = "welcome" }
-  on conflict (c.code) ignore;
+insert Coupon c matched by c.code { c.id = "0f8fad5b-d9cb-469f-a165-70867728950e" c.code = "welcome" }
+  else discard;
 update Review r where r.body is null set { r.body = "" }
 delete Coupon c where c.code == "expired";
 

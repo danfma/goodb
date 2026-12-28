@@ -39,7 +39,7 @@ public sealed class KeyPartCompletionTests
             School
                 + "@unique(tenant_id, enrollment.id, sheet_date)\nentity Sheet "
                 + Members
-                + "\nmutation m(t: Uuid) { insert Sheet s { s.tenant_id = t } on conflict (s.tenant_id, |) ignore }"
+                + "\nmutation m(t: Uuid) { insert Sheet s matched by s.tenant_id, | { s.tenant_id = t } else discard }"
         );
 
         await Assert.That(labels).Contains("s.enrollment.id");

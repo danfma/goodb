@@ -49,17 +49,17 @@ mutation reprice(id: Uuid, percent: Decimal) {
 }
 
 mutation register(email: String, name: String) {
-  insert Customer c {
+  insert Customer c matched by c.email {
     c.email = email
     c.name = name
   }
-  on conflict (c.email) update { c.name = name }
+  else update { c.name = name }
   returning c.id
 }
 
 mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
-  insert Review r { r.id = id r.book = book r.rating = rating }
-  on conflict (r.id) ignore
+  insert Review r matched by r.id { r.id = id r.book = book r.rating = rating }
+  else discard
 }
 
 # One statement for every item of the list.

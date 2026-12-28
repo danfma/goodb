@@ -56,11 +56,11 @@ public sealed class CommandPolicyEmitTests
         }
 
         mutation enroll_again(id: Uuid, name: String) {
-            insert Student s {
+            insert Student s matched by s.id {
                 s.id = id,
                 s.name = name
             }
-            on conflict (s.id) update { s.name = name }
+            else update { s.name = name }
             returning s.id
         }
 

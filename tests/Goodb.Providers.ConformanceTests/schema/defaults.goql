@@ -61,11 +61,11 @@ mutation add_entry_without_tag(title: String) {
 }
 
 mutation retitle(id: Long, title: String) {
-  insert Entry e {
+  insert Entry e matched by e.id {
     overwrite e.id = id
     e.title = title
   }
-  on conflict (e.id) update { e.title = title }
+  else update { e.title = title }
   returning e
 }
 

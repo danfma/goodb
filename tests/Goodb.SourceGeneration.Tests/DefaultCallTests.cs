@@ -122,7 +122,7 @@ public sealed class DefaultCallTests
     {
         var reported = Filled.Diagnostics(
             $"{Functions}\n{Product}",
-            "mutation add(name: String) { insert Product p { p.name = name } on conflict (p.id) ignore }"
+            "mutation add(name: String) { insert Product p matched by p.id { p.name = name } else discard }"
         );
 
         await Assert.That(reported.Select(x => x[..6]).Distinct()).IsEquivalentTo(["ORM526"]);
@@ -133,7 +133,7 @@ public sealed class DefaultCallTests
     {
         var reported = Filled.Diagnostics(
             $"{Functions}\n{Product}",
-            "mutation add(id: Uuid, name: String) { insert Product p { p.id = id p.name = name } on conflict (p.id) ignore }"
+            "mutation add(id: Uuid, name: String) { insert Product p matched by p.id { p.id = id p.name = name } else discard }"
         );
 
         await Assert.That(reported).IsEmpty();

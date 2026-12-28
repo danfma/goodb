@@ -6,9 +6,9 @@ entity Tag {
 }
 
 mutation keep_tag(id: Int, name: String) {
-  insert Tag t {
+  insert Tag t matched by t.name {
     t.id = id
     t.name = name
   }
-  on conflict (t.name) keep
+  else keep
 }

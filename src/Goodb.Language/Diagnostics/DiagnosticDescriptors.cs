@@ -650,31 +650,31 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>An <c>on conflict</c> names members that are no key (023 FR-002).</summary>
+    /// <summary>A <c>matched by</c> names members that are no key (023 FR-002, 083).</summary>
     public static readonly DiagnosticDescriptor ConflictTargetIsNotAKey = new(
         id: "ORM090",
         title: "Conflict target that is not a key",
-        messageFormat: "Mutation '{0}': 'on conflict ({1})' is not a key of '{2}', which has {3}",
+        messageFormat: "Mutation '{0}': 'matched by {1}' is not a key of '{2}', which has {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>An <c>update</c> block assigns a member of its conflict key (023 FR-006).</summary>
+    /// <summary>An <c>else update</c> block assigns a member of <c>matched by</c> (023 FR-006, 083).</summary>
     public static readonly DiagnosticDescriptor ConflictKeyAssigned = new(
         id: "ORM091",
         title: "Conflict key assigned on conflict",
-        messageFormat: "Mutation '{0}' assigns '{1}', a member of the conflict key, in the 'update' block",
+        messageFormat: "Mutation '{0}' assigns '{1}', a member of 'matched by', in 'else update'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>with</c> binding holds an insert that may insert nothing (023 FR-008).</summary>
+    /// <summary>A <c>with</c> binding holds an insert that may return no row (023 FR-008, 083 FR-017).</summary>
     public static readonly DiagnosticDescriptor IgnoreInBinding = new(
         id: "ORM092",
         title: "Ignore in a binding",
-        messageFormat: "Mutation '{0}': the binding '{1}' cannot use 'on conflict … ignore', because its value may be missing",
+        messageFormat: "Mutation '{0}': the binding '{1}' cannot use a clause that may discard the row, because its value may be missing",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2057,11 +2057,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A member of an item that <c>on conflict … update</c> cannot read (055).</summary>
+    /// <summary>A member of an item that <c>else update</c> cannot read (055, 083).</summary>
     public static readonly DiagnosticDescriptor UnreadRowMember = new(
         id: "ORM445",
         title: "Member of an item that the conflict cannot read",
-        messageFormat: "'{0}.{1}' is read by 'on conflict … update' only where the insert assigns it as it is to a column of its type, and a reference that shares members of the row is not",
+        messageFormat: "'{0}.{1}' is read by 'else update' only where the insert assigns it as it is to a column of its type, and a reference that shares members of the row is not",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2619,11 +2619,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM512 — two partial unique indexes fit the conflict target (063).</summary>
+    /// <summary>ORM512 — two partial unique indexes fit the conflict target (063, 083).</summary>
     public static readonly DiagnosticDescriptor AmbiguousConflictIndex = new(
         id: "ORM512",
         title: "Two partial unique indexes fit the conflict target",
-        messageFormat: "Mutation '{0}': 'on conflict ({1})' fits more than one partial unique index of '{2}'; {3}",
+        messageFormat: "Mutation '{0}': 'matched by {1}' fits more than one partial unique index of '{2}'; {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2689,11 +2689,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM514 — a condition on a conflict target that is a constraint (063).</summary>
+    /// <summary>ORM514 — a condition on a conflict target that is a constraint (063, 083).</summary>
     public static readonly DiagnosticDescriptor ConditionOnAKey = new(
         id: "ORM514",
         title: "A condition on a conflict target that is a constraint",
-        messageFormat: "Mutation '{0}': 'on conflict ({1})' is a key of '{2}', which is no partial index and takes no 'where'",
+        messageFormat: "Mutation '{0}': 'matched by {1}' is a key of '{2}', which is no partial index and takes no 'where'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2789,21 +2789,21 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM581 — <c>on conflict (…) keep</c> without <c>returning</c> (080).</summary>
+    /// <summary>ORM581 — <c>else keep</c> without <c>returning</c> (080, 083).</summary>
     public static readonly DiagnosticDescriptor ConflictKeepWithoutReturning = new(
         id: "ORM581",
-        title: "'on conflict … keep' without 'returning'",
-        messageFormat: "Mutation '{0}': 'on conflict … keep' requires 'returning'; without it, write 'ignore'",
+        title: "'else keep' without 'returning'",
+        messageFormat: "Mutation '{0}': 'else keep' requires 'returning'; without it, write 'else discard'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM582 — a list insert with <c>keep</c>, or with <c>update</c> and <c>order by</c>, over an optional target member or partial index (080).</summary>
+    /// <summary>ORM582 — a list insert with <c>else keep</c>, or with <c>else update</c> and <c>order by</c>, over an optional target member or partial index (080, 083).</summary>
     public static readonly DiagnosticDescriptor ConflictTargetUnreliableInList = new(
         id: "ORM582",
-        title: "Conflict target cannot match every item of a list",
-        messageFormat: "Mutation '{0}': {1}, so the conflict target cannot match every item of the list",
+        title: "'matched by' target cannot match every item of a list",
+        messageFormat: "Mutation '{0}': {1}, so 'matched by' cannot match every item of the list",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

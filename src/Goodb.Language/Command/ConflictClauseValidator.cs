@@ -27,17 +27,11 @@ internal sealed class ConflictClauseValidator(
         conflict is { IsForAnyKey: true, IsIgnore: false }
             ?
             [
-                conflict.IsLegacy
-                    ? Report(
-                        DiagnosticDescriptors.ConflictUpdateWithoutTarget,
-                        command.Name,
-                        conflict.IsKeep ? "keep" : "update"
-                    )
-                    : Report(
-                        DiagnosticDescriptors.InvalidMatchedByOrElse,
-                        command.Name,
-                        $"'else {(conflict.IsKeep ? "keep" : "update")}' needs 'matched by' to name the key; only 'else discard' goes without it"
-                    ),
+                Report(
+                    DiagnosticDescriptors.InvalidMatchedByOrElse,
+                    command.Name,
+                    $"'else {(conflict.IsKeep ? "keep" : "update")}' needs 'matched by' to name the key; only 'else discard' goes without it"
+                ),
             ]
             : OfReadableClause();
 
@@ -130,7 +124,7 @@ internal sealed class ConflictClauseValidator(
         if (command.Returning?.LoneOptionalMember(_entity) is { } member)
         {
             yield return Unsupported(
-                $"'returning' of the optional member '{member.Name}' after 'ignore' could not tell a missing value from a row that existed; return the row or a projection"
+                $"'returning' of the optional member '{member.Name}' after 'else discard' could not tell a missing value from a row that existed; return the row or a projection"
             );
         }
     }
@@ -165,7 +159,7 @@ internal sealed class ConflictClauseValidator(
             if (computedDefault is not null)
             {
                 yield return Unsupported(
-                    $"'on conflict … keep' cannot target member '{computedDefault}' whose default calls a function unless it is assigned"
+                    $"'else keep' cannot target member '{computedDefault}' whose default calls a function unless it is assigned"
                 );
             }
         }
@@ -206,7 +200,12 @@ internal sealed class ConflictClauseValidator(
                     member
                 );
             }
-            else if (!conflict.IsLegacy && primaryKey.Count > 0 && Writes(member, primaryKey))
+            else if (
+                primaryKey.Count > 0
+                && Writes(member, primaryKey)
+                && first.Overwrite is null
+                && !IsFilledByOthers(member)
+            )
             {
                 yield return ReportAt(
                     DiagnosticDescriptors.PrimaryKeyAssignedInElseUpdate,
@@ -248,7 +247,7 @@ internal sealed class ConflictClauseValidator(
             yield return Report(
                 DiagnosticDescriptors.ConflictTargetUnreliableInList,
                 command.Name,
-                "the conflict target is a partial unique index"
+                "the 'matched by' target is a partial unique index"
             );
 
             yield break;
@@ -261,10 +260,13 @@ internal sealed class ConflictClauseValidator(
             yield return Report(
                 DiagnosticDescriptors.ConflictTargetUnreliableInList,
                 command.Name,
-                $"'{optional}' of the conflict target is optional"
+                $"'{optional}' of 'matched by' is optional"
             );
         }
     }
+
+    private bool IsFilledByOthers(string member) =>
+        _entity.Properties.FirstOrDefault(x => x.Name == member) is { IsFilledByOthers: true };
 
     private bool IsOptional(string member) =>
         _entity.Properties.FirstOrDefault(x => x.Name == member) is { IsNullable: true }

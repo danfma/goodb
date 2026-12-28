@@ -157,8 +157,8 @@ entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Ra
 mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number r.label = label } }
 
 mutation put_rack(number: Int, label: String) {
-  insert Rack r { r.number = number r.label = label }
-  on conflict (r.tenant, r.number) update { r.label = label }
+  insert Rack r matched by r.tenant, r.number { r.number = number r.label = label }
+  else update { r.label = label }
   returning r
 }
 

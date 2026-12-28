@@ -1118,6 +1118,43 @@ public sealed class AnnotationConverterTests
         }
     }
 
+    [Test]
+    [Arguments(
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict ignore\n}\n",
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  else discard\n}\n"
+    )]
+    [Arguments(
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.name) ignore\n}\n",
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id t.name = name }\n  else discard\n}\n"
+    )]
+    [Arguments(
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.name) keep\n  returning t\n}\n",
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id t.name = name }\n  else keep\n  returning t\n}\n"
+    )]
+    [Arguments(
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update { t.name = name }\n}\n",
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update { t.name = name }\n}\n"
+    )]
+    [Arguments(
+        "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t { t.id = id t.code = code t.live = live }\n  on conflict (t.code) where t.live == true update { t.live = live }\n}\n",
+        "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t matched by t.code where t.live == true { t.id = id t.code = code t.live = live }\n  else update { t.live = live }\n}\n"
+    )]
+    [Arguments(
+        "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  on conflict (t.id) update { t.name = row.name }\n}\n",
+        "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update { t.name = row.name }\n}\n"
+    )]
+    public async Task Rewrites_on_conflict_to_matched_by_and_else_preserving_comments(
+        string before,
+        string expected
+    )
+    {
+        var (code, bytes, output) = Run(".goql", Encoding.UTF8.GetBytes(before));
+
+        await Assert.That(code).IsEqualTo(0);
+        await Assert.That(Encoding.UTF8.GetString(bytes)).IsEqualTo(expected);
+        await Assert.That(output).DoesNotContain("left as it was");
+    }
+
     // The program, built once: 'dotnet run' for each case would check and start the build of it every time.
     private static string Build()
     {

@@ -37,7 +37,7 @@ public sealed class CompletionRuleTests
     public async Task The_update_of_a_conflict_is_not_offered_its_key()
     {
         var labels = Labels(
-            "mutation m() { insert Item i { i.code = \"a\" i.label = \"b\" } on conflict (i.code) update { | } }"
+            "mutation m() { insert Item i matched by i.code { i.code = \"a\" i.label = \"b\" } else update { | } }"
         );
 
         await Assert.That(labels).Contains("i.label");
@@ -48,11 +48,11 @@ public sealed class CompletionRuleTests
     public async Task A_key_that_the_database_chooses_is_no_conflict_unless_it_is_overwritten()
     {
         var chosen = Labels(
-            "mutation m() { insert Item i { i.code = \"a\" } on conflict (|) ignore }"
+            "mutation m() { insert Item i matched by | { i.code = \"a\" } else discard }"
         );
 
         var written = Labels(
-            "mutation m() { insert Item i { overwrite i.id = 1 i.code = \"a\" } on conflict (|) ignore }"
+            "mutation m() { insert Item i matched by | { overwrite i.id = 1 i.code = \"a\" } else discard }"
         );
 
         await Assert.That(chosen).Contains("i.code");
@@ -68,7 +68,7 @@ public sealed class CompletionRuleTests
         "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i.| }"
     )]
     [Arguments(
-        "mutation m() { insert Item i { i.code = \"a\" i.label = \"b\" } on conflict (i.code) ignore returning i.| }"
+        "mutation m() { insert Item i matched by i.code { i.code = \"a\" i.label = \"b\" } else discard returning i.| }"
     )]
     public async Task An_optional_member_alone_is_not_offered_where_there_may_be_no_row(
         string mutation
@@ -208,7 +208,7 @@ public sealed class CompletionRuleTests
             """;
 
         var labels = Asked.Labels(
-            "module shop;\nmutation m() { insert Pair p { p.a = \"a\" } on conflict (p.a, |) ignore }",
+            "module shop;\nmutation m() { insert Pair p matched by p.a, | { p.a = \"a\" } else discard }",
             twoKeys
         );
 

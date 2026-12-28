@@ -88,8 +88,8 @@ mutation returned_preview(id: Int, preview: Bytes) {
 }
 
 mutation put_attachment(id: Int, folder: Int, content: Bytes, digest: Bytes) {
-  insert Attachment a { a.id = id a.folder = folder a.content = content a.digest = digest }
-  on conflict (a.digest) update { a.content = content }
+  insert Attachment a matched by a.digest { a.id = id a.folder = folder a.content = content a.digest = digest }
+  else update { a.content = content }
 }
 
 query attachments_of_content(content: Bytes) {

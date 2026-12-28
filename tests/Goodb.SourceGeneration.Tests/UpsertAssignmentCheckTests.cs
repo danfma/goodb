@@ -41,7 +41,7 @@ public sealed class UpsertAssignmentCheckTests
         );
 
         var conflict = UnitRun.Diagnostics(
-            $"mutation m({Parameters}) {{ insert Article a {{ a.id = id a.title = \"t\" a.words = n a.price = d a.done = false a.created = at a.order = n a.writer = id }} on conflict (a.id) update {{ {assignment} }} }}"
+            $"mutation m({Parameters}) {{ insert Article a matched by a.id {{ a.id = id a.title = \"t\" a.words = n a.price = d a.done = false a.created = at a.order = n a.writer = id }} else update {{ {assignment} }} }}"
         );
 
         await Assert.That(set.Length).IsEqualTo(1);

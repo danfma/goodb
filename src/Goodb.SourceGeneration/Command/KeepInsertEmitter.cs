@@ -19,7 +19,7 @@ internal static class KeepInsertEmitter
     private const string DialectId = "global::Goodb.Abstractions.Providers.DialectId";
 
     private const string MissingRowMessage =
-        "Goodb: 'on conflict … keep' neither inserted nor found the row.";
+        "Goodb: 'else keep' neither inserted nor found the row.";
 
     /// <summary>Emits a standalone plain insert with <c>on conflict (…) keep</c>.</summary>
     public static string EmitPlain(

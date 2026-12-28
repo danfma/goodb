@@ -23,22 +23,23 @@ public sealed class IndexExternalConflictConformanceTests
         external entity Coupon {
           id: Int @primary;
           code: String;
+          label: String;
           deleted_at: Int?;
         }
 
-        mutation take(id: Int, code: String) {
-          insert Coupon c { c.id = id c.code = code }
-          on conflict (c.code) ignore
+        mutation take(id: Int, code: String, label: String) {
+          insert Coupon c matched by c.code { c.id = id c.code = code c.label = label }
+          else discard
         }
 
-        mutation take_any(id: Int, code: String) {
-          insert Coupon c { c.id = id c.code = code }
-          on conflict ignore
+        mutation take_any(id: Int, code: String, label: String) {
+          insert Coupon c { c.id = id c.code = code c.label = label }
+          else discard
         }
 
-        mutation renew(id: Int, code: String) {
-          insert Coupon c { c.id = id c.code = code }
-          on conflict (c.code) update { c.id = id }
+        mutation renew(id: Int, code: String, label: String) {
+          insert Coupon c matched by c.code { c.id = id c.code = code c.label = label }
+          else update { c.label = label }
         }
         """;
 
@@ -59,7 +60,7 @@ public sealed class IndexExternalConflictConformanceTests
         }
 
         await harness.ExecuteAsync(
-            $"CREATE TABLE {table} (id integer PRIMARY KEY, code text NOT NULL, deleted_at integer)"
+            $"CREATE TABLE {table} (id integer PRIMARY KEY, code text NOT NULL, label text NOT NULL, deleted_at integer)"
         );
 
         await harness.ExecuteAsync(
@@ -80,7 +81,7 @@ public sealed class IndexExternalConflictConformanceTests
 
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        async Task Run(string sql, int id) =>
+        async Task Run(string sql, int id, string label) =>
             await session.ExecuteWriteAsync(
                 new PreparedStatement(
                     sql,
@@ -88,27 +89,28 @@ public sealed class IndexExternalConflictConformanceTests
                     {
                         parameters.Write(1, id);
                         parameters.Write(2, "a");
+                        parameters.Write(3, label);
 
                         if (sql == updating)
                         {
-                            parameters.Write(3, id);
+                            parameters.Write(4, label);
                         }
                     }
                 )
             );
 
-        var all = $"SELECT id || ' ' || code FROM {table}";
+        var all = $"SELECT id || ' ' || code || ' ' || label FROM {table}";
 
-        await Run(targeted, 1);
-        await Run(targeted, 2);
-        await Run(untargeted, 3);
+        await Run(targeted, 1, "v1");
+        await Run(targeted, 2, "v2");
+        await Run(untargeted, 3, "v3");
 
         // The second and the third conflict, and write nothing.
-        await Assert.That(string.Join(", ", await harness.RowsAsync(all))).IsEqualTo("1 a");
+        await Assert.That(string.Join(", ", await harness.RowsAsync(all))).IsEqualTo("1 a v1");
 
-        await Run(updating, 4);
+        await Run(updating, 4, "v4");
 
-        await Assert.That(string.Join(", ", await harness.RowsAsync(all))).IsEqualTo("4 a");
+        await Assert.That(string.Join(", ", await harness.RowsAsync(all))).IsEqualTo("1 a v4");
     }
 
     // The texts of both databases, as the bindings of the project would run them.

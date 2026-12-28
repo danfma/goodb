@@ -1177,13 +1177,13 @@ An `insert` can say what to do when a row with one of its keys already exists:
 
 ```goodbql
 mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
-  insert Product p {
+  insert Product p matched by p.id {
     p.id = id
     p.name = name
     p.unit_price = unit_price
     p.units_in_stock = quantity
   }
-  on conflict (p.id) update {
+  else update {
     p.unit_price = unit_price
     p.units_in_stock += quantity
   }

@@ -25,8 +25,8 @@ public sealed class CompletedKeyTests
     private static string Upsert(string target) =>
         $$"""
             mutation put(id: Int, buffet: Uuid, venue: Venue, name: String) {
-              insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
-              on conflict ({{target}}) ignore
+              insert Shift s matched by {{target}} { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
+              else discard
             }
             """;
 
@@ -78,8 +78,8 @@ public sealed class CompletedKeyTests
     {
         var units = $$"""
             mutation put(id: Int, buffet: Uuid, venue: Venue, name: String) {
-              insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
-              on conflict ({{target}}) update { {{assignment}} }
+              insert Shift s matched by {{target}} { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
+              else update { {{assignment}} }
             }
             """;
 
@@ -96,8 +96,8 @@ public sealed class CompletedKeyTests
     {
         var units = $$"""
             mutation put(id: Int, buffet: Uuid, venue: Venue, name: String) {
-              insert Shift s { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
-              on conflict (s.nope) update { {{assignment}} }
+              insert Shift s matched by s.nope { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.other = name }
+              else update { {{assignment}} }
             }
             """;
 

@@ -50,8 +50,8 @@ mutation raise_price(id: Int, by: Short) {
 
 # on conflict
 mutation put_item(id: Int, n: Short, added: Byte) {
-  insert Item i { i.id = id i.n = n i.s = "new" i.price = 1.5 }
-  on conflict (i.id) update { i.n = n i.price += added }
+  insert Item i matched by i.id { i.id = id i.n = n i.s = "new" i.price = 1.5 }
+  else update { i.n = n i.price += added }
 }
 
 # text functions

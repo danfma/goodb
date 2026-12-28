@@ -2159,7 +2159,7 @@ internal sealed partial class UnitParser
 
         if (conflict is null && IsOnConflict())
         {
-            Unsupported("'on conflict' follows only an 'insert'");
+            ReportRemovedOnConflict();
             return null;
         }
 
@@ -2174,7 +2174,7 @@ internal sealed partial class UnitParser
             _cursor?.Expects(
                 new ExpectedWords(
                     kind == CommandKind.Insert && conflict is null
-                        ? ["else", "on conflict", "returning"]
+                        ? ["else", "returning"]
                         : ["returning"]
                 )
             );
@@ -2213,7 +2213,7 @@ internal sealed partial class UnitParser
 
             if (IsOnConflict())
             {
-                Unsupported("'on conflict' comes before 'returning'");
+                ReportRemovedOnConflict();
                 return null;
             }
 
@@ -2347,9 +2347,19 @@ internal sealed partial class UnitParser
         }
 
         // Before the block, '{' opens the block itself.
-        if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
+        if (Current.Kind != TokenKind.LeftBrace)
         {
-            return false;
+            if (RefuseManyRows())
+            {
+                return false;
+            }
+
+            if (Current.Kind == TokenKind.Identifier && JoinedClauseWords.ContainsKey(Current.Text))
+            {
+                ErrorWhereClauseMayStart("expected '{' to open the insert block");
+
+                return false;
+            }
         }
 
         isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.Insert);
@@ -2377,20 +2387,14 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (!IsOnConflict())
+        if (IsOnConflict())
         {
-            return true;
+            ReportRemovedOnConflict();
+
+            return false;
         }
 
-        // Only a completion reads what is written after 'overwrite'.
-        conflict = ParseConflict(
-            alias,
-            _cursor is null
-                ? []
-                : [.. assignments.Where(x => x.Overwrite is not null).Select(x => x.Column)]
-        );
-
-        return conflict is not null;
+        return true;
     }
 
     // 'from row in list'. False after reporting why it cannot be read.
@@ -3599,7 +3603,7 @@ internal sealed partial class UnitParser
         _cursor.Takes(
             new ExpectedRowMember(_cursor.CurrentScope, alias, use, isQualified, written!)
             {
-                Overwritten = overwritten ?? [],
+                Overwritten = overwritten,
             }
         );
 

@@ -69,17 +69,14 @@ public sealed class IndexSqlConditionTests
     [Test]
     public async Task The_statement_of_a_conflict_repeats_the_SQL_of_the_index()
     {
-        var generated = Generated(
-            $"@unique(b, where: \"s = 'x' OR s = 'y'\", {Sql})",
-            Unit("(e.b)")
-        );
+        var generated = Generated($"@unique(b, where: \"s = 'x' OR s = 'y'\", {Sql})", Unit("e.b"));
 
         await Assert.That(generated).Contains("ON CONFLICT (\"b\") WHERE (s = 'x' OR s = 'y')");
     }
 
     [Test]
-    [Arguments("(e.b)", "ORM512", "SQL")]
-    [Arguments("(e.b) where e.s == \"x\"", "ORM511", "SQL")]
+    [Arguments("e.b", "ORM512", "SQL")]
+    [Arguments("e.b where e.s == \"x\"", "ORM511", "SQL")]
     public async Task Where_cannot_pick_a_condition_in_SQL(string target, string id, string message)
     {
         var diagnostics = Diagnostics(
@@ -100,7 +97,7 @@ public sealed class IndexSqlConditionTests
     {
         var diagnostics = Diagnostics(
             $"@unique(b, where: \"s = 'x'\", {Sql}) @unique(b, where: s == \"y\", name: \"m\")",
-            Unit("(e.b) where e.s == \"y\"")
+            Unit("e.b where e.s == \"y\"")
         );
 
         await Assert.That(diagnostics.Select(x => x.ToString())).IsEmpty();
@@ -108,8 +105,8 @@ public sealed class IndexSqlConditionTests
 
     // SQLite reads an integer key as the number of the row, which no index of it holds under that name.
     [Test]
-    [Arguments("(e.id, e.b)", "@unique(id, b, where: b > 0)")]
-    [Arguments("(e.id, e.b)", "@unique(id, b, where: \"b > 0\", language: \"sql\", name: \"n\")")]
+    [Arguments("e.id, e.b", "@unique(id, b, where: b > 0)")]
+    [Arguments("e.id, e.b", "@unique(id, b, where: \"b > 0\", language: \"sql\", name: \"n\")")]
     public async Task A_partial_index_over_the_key_of_the_row_is_no_conflict_target(
         string target,
         string annotations
@@ -161,7 +158,7 @@ public sealed class IndexSqlConditionTests
 
     private static string Unit(string target) =>
         "mutation put(id: Int, b: Int, s: String) "
-        + $"{{ insert E e {{ e.id = id e.b = b e.s = s }} on conflict {target} ignore }}";
+        + $"{{ insert E e matched by {target} {{ e.id = id e.b = b e.s = s }} else discard }}";
 
     private static string Generated(string annotations, string units) =>
         string.Join(
