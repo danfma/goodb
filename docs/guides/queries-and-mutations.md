@@ -1218,35 +1218,21 @@ the whole unit of work again. Goodb does not retry by itself. `on conflict ignor
 - In `update`, `=` takes what it takes in `set`, `+=` and `-=` change the stored value and `??=` fills a missing one. A member on the right side is the stored
   one. The block cannot assign a column of the key (`ORM091`) and cannot be empty.
 - `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
-- `on conflict (…) keep` leaves the existing row as it is and **returns it**: nothing is written (`ctid` and `xmin` stay,
-  `@concurrency` is not incremented, no `UPDATE` trigger fires, and the role needs no `UPDATE` privilege). The result is
-  never `null`. Both a target (`ORM513`) and `returning` (`ORM581`, except in a `with` binding where the primary key is
-  inferred) are required.
-  - Goodb sends two statements in one batch (one round trip on PostgreSQL; inside a transaction or savepoint on SQLite):
-    `INSERT … ON CONFLICT (…) DO NOTHING RETURNING …`, followed by `SELECT … WHERE …` (including the partial index condition
-    when the target is a partial index). Under `READ COMMITTED`, the second statement sees a row committed by another
-    transaction while the first waited. Under `REPEATABLE READ` and above, PostgreSQL refuses the race with a serialization
-    failure (`40001`), as it does for `ignore`.
-  - If neither statement gives a row (it was deleted between the two, or a policy hides it), the method throws
-    `InvalidOperationException` and forbids committing an active session transaction. Goodb does not retry by itself.
 - `on conflict ignore`, without a target, does the same when **any** unique key conflicts: the primary key, a `unique`
   constraint or a partial unique index. On PostgreSQL it also covers a non-deferrable exclusion constraint (such as
   `EXCLUDE USING gist`, added in `postgres::sql`), returning `null` and leaving the transaction usable; a deferrable
   exclusion constraint still fails. A violation of anything else (`NOT NULL`, a check, a foreign key) still fails.
-- `update` and `keep` need a target (`ORM513`): the database may find a row for more than one key.
+- `update` needs a target (`ORM513`): the database may find a row for more than one key.
 - A conflict on a unique key that the target does not name is an error of the database.
 
-| Clause | The existing row | The method returns |
-| --- | --- | --- |
-| `update` | is changed | What a plain `insert` returns, read from the row as stored |
-| `ignore` | is left | The same, nullable (`null` when the row existed) |
-| `keep` | is left (nothing written) | What a plain `insert` returns (never `null`) |
+| Clause | The method returns |
+| --- | --- |
+| `update` | What a plain `insert` returns, read from the row as stored |
+| `ignore` | The same, nullable |
 
-In a `with` binding, `update` and `keep` work like `insert` (no `returning` is needed for `keep`: the binding is the
-primary key of the new or kept row), and `ignore`, with a target or without one, is a build error (`ORM092`).
+In a `with` binding, `update` works like `insert`, and `ignore`, with a target or without one, is a build error (`ORM092`).
 The previous row (`old`) and a condition on the update are not supported (`ORM093`). Over a list, see
-[an insert from a list](#an-insert-from-a-list). See [the specifications](../../specs/023-upsert/spec.md) and
-[insert results](../../specs/080-insert-results/spec.md).
+[an insert from a list](#an-insert-from-a-list). See [the specification](../../specs/023-upsert/spec.md).
 
 ## Records As Parameters
 
@@ -1336,16 +1322,11 @@ every row is written or none.
   position refuses the second, whole.
 - A reference that shares members of the row and gets a key of another owner refuses the whole statement
   (`SharedPartMismatchException`).
-- `on conflict … ignore`, `update`, and `keep` apply to each item. In the `update` block, `row.name` is the value that the item would
+- `on conflict … ignore` and `update` apply to each item. In the `update` block, `row.name` is the value that the item would
   have written, so the insert has to assign that member as it is to a column of its type, and a reference that shares members of the row is not
   read (`ORM445`). One key twice in the list with `update` fails
-  on both databases, and writes nothing.
-- With `on conflict (target) keep` over a list, `returning` is required (`ORM581`). The second statement joins the items
-  to the table by the target in one batch (one round trip on PostgreSQL; in a transaction or savepoint on SQLite): one
-  target twice in the list is not an error and returns the same row twice, and adding `order by row` orders the result by
-  the list position. If any item finds no row (deleted or hidden by a policy), the method throws `InvalidOperationException`.
-  A target with an optional member or a partial unique index is refused (`ORM582`) on a list with `keep`, or with `update`
-  and `order by row`.
+  on both databases, and writes nothing. With `update` and `order by row`, a target with an optional member or a partial
+  unique index is refused (`ORM582`).
 - After a `with` binding, a list is inserted after its parent. A binding does not hold many rows (`ORM443`). Before the last
   command of a mutation, what the list returns is dropped.
 - `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is

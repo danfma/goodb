@@ -123,20 +123,15 @@ public sealed class CompletionRecordTests
     }
 
     [Test]
-    public async Task Keep_is_offered_after_a_conflict_target_and_returning_after_keep()
+    public async Task Keep_is_not_offered_after_a_conflict_target()
     {
         var actions = Mutation(
             "insert Shift s from row in shifts { s.id = row.id s.name = row.name } on conflict (s.id) |"
         );
 
-        var afterKeep = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } on conflict (s.id) keep |"
-        );
-
-        await Assert.That(actions).Contains("keep");
+        await Assert.That(actions).DoesNotContain("keep");
         await Assert.That(actions).Contains("ignore");
         await Assert.That(actions).Contains("update");
-        await Assert.That(afterKeep).Contains("returning");
     }
 
     [Test]

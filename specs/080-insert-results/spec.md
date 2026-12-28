@@ -86,6 +86,8 @@ SELECT … FROM written LEFT JOIN items ON … ORDER BY items.n
 
 ## `on conflict (…) keep`
 
+Not announced: 083 replaces its syntax.
+
 - **FR-014**: `keep` leaves the row that is there as it is and gives it. It changes no value, adds nothing to a
   version, and runs no trigger of `UPDATE`. The result is that of a plain insert and is never `null`.
 - **FR-015**: The target is required, as with `update` (`ORM513`): without one there may be more than one row. Its

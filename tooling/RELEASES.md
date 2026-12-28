@@ -2,22 +2,16 @@
 
 ## Unreleased
 
-### Language — ordered list inserts and `on conflict (…) keep` (080)
+### Language — ordered list inserts (080)
 
 - `returning … order by row` after `insert E s from row in list { … }` guarantees the returned rows follow the order of
   the input list on PostgreSQL (one statement with `WITH ORDINALITY`, or ordered by a `@generated` identity column without
   calling `nextval`) and SQLite (one row at a time inside a transaction or savepoint). Without `order by row`, the order
   stays unpromised and generated code is unchanged. New diagnostics: `ORM578` (only the bare item alias), `ORM579` (`order by`
   without `from … in` and `returning`), `ORM580` (entity without a primary key), and `ORM582` (optional target member or
-  partial unique index on a list with `keep`, or with `update` and `order by row`).
-- `on conflict (target) keep` leaves an existing row untouched (nothing written, no `UPDATE` trigger, no `UPDATE` privilege,
-  no version bump) and returns it via two statements in one batch (`INSERT … DO NOTHING` + `SELECT` by the target, one round
-  trip on PostgreSQL; inside a transaction or savepoint on SQLite). Target (`ORM513`) and `returning` (`ORM581`, except in a
-  `with` binding where the PK is inferred) are required; a missing or policy-hidden row throws `InvalidOperationException` and
-  forbids commit. Over a list, a target twice in the list returns the same row twice and `order by row` preserves list order.
-- `StatementBatch.AddRows<TRow>` reads all rows of a batched statement into a list.
-- Editors: tree-sitter and TextMate grammars support `keep` and `order by` on mutations; completion offers `keep`, `order by`,
-  `by`, and the item alias.
+  partial unique index on a list with `update` and `order by row`).
+- Editors: tree-sitter and TextMate grammars support `order by` on mutations; completion offers `order by`, `by`, and the
+  item alias.
 
 ### Language server — references, highlights and symbols (039)
 

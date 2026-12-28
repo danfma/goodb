@@ -28,7 +28,7 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
-**Feature 080 – Insert Results** (`specs/080-insert-results/spec.md`): `returning … order by row` guarantees list order on PostgreSQL (materialized CTE join or `@generated` key order, no `nextval`; unmatched row throws and calls `ForbidCommit`) and SQLite (per-item in a transaction/savepoint with duplicate-target pre-check); `on conflict (target) keep` leaves existing rows untouched and returns them via `DO NOTHING` + `SELECT` in one `StatementBatch` (`StatementBatch.AddRows` for lists, `KeepInsertEmitter`, `SelectKeptRowsStatement`, `ORM578`–`582`).
+**Feature 080 – Insert Results** (`specs/080-insert-results/spec.md`): `returning … order by row` guarantees list order on PostgreSQL (materialized CTE join or `@generated` key order, no `nextval`; unmatched row aborts server-side and throws `InvalidOperationException`) and SQLite (per-item in a transaction/savepoint with duplicate-target pre-check; `ORM578`–`580`, `ORM582`).
 
 **Feature 055 – Records** (`specs/055-records/spec.md`): `record Name [extending Trait] { … }` is a type with members and no
 table, of its module over all files (`Parsing/Records`; `struct` is `ORM440`). A mutation takes `Record` and `List<Record>`

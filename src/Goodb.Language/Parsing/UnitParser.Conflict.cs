@@ -44,7 +44,7 @@ internal sealed partial class UnitParser
         }
 
         var assignments = new List<Assignment>();
-        ExpectAtCursor(["update", "ignore", "keep"]);
+        ExpectAtCursor("update", "ignore");
 
         var action =
             ConsumeKeyword("ignore") ? ConflictAction.Ignore
