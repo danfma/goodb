@@ -15,10 +15,12 @@ internal sealed class StallingRelay : IAsyncDisposable
     private readonly string _host;
     private readonly int _port;
     private readonly Task _accepting;
+    private readonly Lock _links = new();
     private volatile TaskCompletionSource? _stall;
     private volatile int _epoch;
     private int _trips;
-    private readonly System.Collections.Concurrent.ConcurrentBag<TcpClient> _clients = [];
+    private List<TcpClient> _clients = [];
+    private bool _isClosed;
 
     private StallingRelay(string host, int port)
     {
@@ -71,7 +73,8 @@ internal sealed class StallingRelay : IAsyncDisposable
     /// </summary>
     public void Cut()
     {
-        while (_clients.TryTake(out var client))
+        // Taken at once: who is cut may link again before the last of them is.
+        foreach (var client in TakeClients())
         {
             // A link that has ended disposed its client, which has no socket left.
             client.Client?.Close(0);
@@ -85,6 +88,11 @@ internal sealed class StallingRelay : IAsyncDisposable
     /// <summary>No new link is made from now on: the server cannot be reached.</summary>
     public void Close()
     {
+        lock (_links)
+        {
+            _isClosed = true;
+        }
+
         _listener.Stop();
         Cut();
     }
@@ -96,6 +104,33 @@ internal sealed class StallingRelay : IAsyncDisposable
         _listener.Stop();
         await _accepting;
         _closing.Dispose();
+    }
+
+    private List<TcpClient> TakeClients()
+    {
+        lock (_links)
+        {
+            var clients = _clients;
+            _clients = [];
+
+            return clients;
+        }
+    }
+
+    // False when it was accepted as the relay closed.
+    private bool TryKeep(TcpClient client)
+    {
+        lock (_links)
+        {
+            if (_isClosed)
+            {
+                return false;
+            }
+
+            _clients.Add(client);
+
+            return true;
+        }
     }
 
     private async Task AcceptAsync()
@@ -126,7 +161,12 @@ internal sealed class StallingRelay : IAsyncDisposable
     private async Task LinkAsync(TcpClient client)
     {
         using var near = client;
-        _clients.Add(client);
+
+        if (!TryKeep(client))
+        {
+            return;
+        }
+
         using var far = new TcpClient();
 
         try
