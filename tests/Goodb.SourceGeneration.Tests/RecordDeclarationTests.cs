@@ -194,6 +194,7 @@ public sealed class RecordDeclarationTests
 
         await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
         await Assert.That(CompileErrors(files)).IsEmpty();
+
         await Assert
             .That(Filled.GeneratedOfSchemas(files))
             .Contains("record NewShift(VenueKey Venue, VenueKey? Other)");
@@ -214,6 +215,7 @@ public sealed class RecordDeclarationTests
 
         await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
         await Assert.That(CompileErrors(files)).IsEmpty();
+
         await Assert
             .That(Filled.GeneratedOfSchemas(files))
             .Contains("record NewShift(global::Schema.Venues.App.VenueKey Venue)");
@@ -241,6 +243,7 @@ public sealed class RecordDeclarationTests
 
         await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
         await Assert.That(CompileErrors(files)).IsEmpty();
+
         await Assert
             .That(Filled.GeneratedOfSchemas(files))
             .Contains("record NewShift(global::Schema.Other.VenueKey Venue)")
@@ -276,6 +279,7 @@ public sealed class RecordDeclarationTests
         var generated = Filled.GeneratedOfSchemas(files);
 
         await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();
+
         await Assert
             .That(generated)
             .Contains("record NewShift(string Label, VenueKey Venue)")

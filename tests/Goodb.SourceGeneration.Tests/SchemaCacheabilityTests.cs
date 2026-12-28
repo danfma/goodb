@@ -172,6 +172,7 @@ public sealed class SchemaCacheabilityTests
 
         await Assert.That(result.Diagnostics).IsEmpty();
         await Assert.That(LinkedFirst(driver)).IsEqualTo(before);
+
         await Assert
             .That(
                 recordStep is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
@@ -217,6 +218,7 @@ public sealed class SchemaCacheabilityTests
 
         await Assert.That(result.Diagnostics).IsEmpty();
         await Assert.That(LinkedFirst(driver)).IsEqualTo(before);
+
         await Assert
             .That(
                 recordStep is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged

@@ -68,17 +68,7 @@ internal static class GoodbCompletions
 
         if (typeExpected is not null)
         {
-            var accepted = AcceptedTypes.At(typeExpected.Place);
-
-            if (accepted.TakesEntities && !typeExpected.HasTable)
-            {
-                taken.Add(CompletionKind.Entity);
-            }
-
-            if (accepted.TakesScalars || accepted.TakesScalarsOfUnits)
-            {
-                taken.Add(CompletionKind.Scalar);
-            }
+            taken.UnionWith(TypeItems.AcceptedKinds(typeExpected, subject));
         }
 
         return taken.Count == 0

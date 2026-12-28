@@ -197,6 +197,7 @@ public sealed class CompletionRecordTests
         );
 
         await Assert.That(labels).Contains("Venue").And.Contains("Room").And.Contains("Wing");
+
         await Assert
             .That(labels)
             .DoesNotContain("Hall")

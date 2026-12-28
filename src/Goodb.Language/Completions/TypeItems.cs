@@ -11,13 +11,7 @@ internal static class TypeItems
 {
     public static IEnumerable<Completion> At(ExpectedType expected, CompletionSubject subject)
     {
-        // A map of entities is keyed by whatever the member that keys it is.
-        var isKeyOfEntities =
-            expected.Place is TypePlace.MemberKey or TypePlace.AliasKey
-            && expected.Element is { } element
-            && subject.Entities.Meant(element, subject.Module) is not null;
-
-        var place = isKeyOfEntities ? TypePlace.EntityMapKey : expected.Place;
+        var place = ResolvedPlace(expected, subject);
         var taken = AcceptedTypes.At(place);
         var accepted = taken.Values;
 
@@ -66,6 +60,47 @@ internal static class TypeItems
             .Concat(entities)
             .Concat(collections);
     }
+
+    /// <summary>
+    /// The kinds of declared types that may stand at <paramref name="expected"/>, even when every unqualified candidate
+    /// is ambiguous.
+    /// </summary>
+    internal static IEnumerable<CompletionKind> AcceptedKinds(
+        ExpectedType expected,
+        CompletionSubject subject
+    )
+    {
+        var taken = AcceptedTypes.At(ResolvedPlace(expected, subject));
+
+        if (taken.TakesEntities && !expected.HasTable)
+        {
+            yield return CompletionKind.Entity;
+        }
+
+        if (taken.TakesScalars || taken.TakesScalarsOfUnits)
+        {
+            yield return CompletionKind.Scalar;
+        }
+
+        if (
+            expected.TakesRecord
+            || expected.Place
+                is TypePlace.Parameter
+                    or TypePlace.ListElement
+                    or TypePlace.ParameterElement
+        )
+        {
+            yield return CompletionKind.Record;
+        }
+    }
+
+    // A map of entities is keyed by whatever the member that keys it is.
+    private static TypePlace ResolvedPlace(ExpectedType expected, CompletionSubject subject) =>
+        expected.Place is TypePlace.MemberKey or TypePlace.AliasKey
+        && expected.Element is { } element
+        && subject.Entities.Meant(element, subject.Module) is not null
+            ? TypePlace.EntityMapKey
+            : expected.Place;
 
     // A unit takes a 'record' as a parameter (048), and a collection with a table of its own holds one: of its module,
     // or of another where the name alone means it.

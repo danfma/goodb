@@ -19,7 +19,6 @@ internal sealed class SchemaLinker
 {
     private readonly DeclarationIndex _index;
     private readonly DeclarationIndex _records;
-    private readonly HashSet<string> _recordNames;
 
     private readonly ILookup<
         (string Module, string Name),
@@ -39,14 +38,6 @@ internal sealed class SchemaLinker
                 (file, entity) => (File: file.FilePath, Module: file.ModuleName, Entity: entity)
             )
             .ToList();
-
-        // As a file may write one: by its name, or with its module.
-        _recordNames = new HashSet<string>(
-            ordered
-                .SelectMany(x => x.Records)
-                .SelectMany(x => new[] { x.Name, $"{x.Module}.{x.Name}" }),
-            System.StringComparer.Ordinal
-        );
 
         _index = new DeclarationIndex(declarations.Select(x => (x.Module, x.Entity.Name)));
 
@@ -130,7 +121,7 @@ internal sealed class SchemaLinker
                 convention,
                 database,
                 x => IsDeclared(x, file.ModuleName),
-                _recordNames.Contains,
+                x => IsDeclaredRecord(x, file.ModuleName),
                 x => IsRecord(x, file.ModuleName)
             )
             : linked;
@@ -200,6 +191,14 @@ internal sealed class SchemaLinker
     private bool IsDeclared(string written, string module)
     {
         var meant = _index.Meant(written, module);
+
+        return meant.Module is not null || meant.IsAmbiguous;
+    }
+
+    // Whether the name, as a file of the module writes it, is that of a record of the project.
+    private bool IsDeclaredRecord(string written, string module)
+    {
+        var meant = _records.Meant(written, module);
 
         return meant.Module is not null || meant.IsAmbiguous;
     }

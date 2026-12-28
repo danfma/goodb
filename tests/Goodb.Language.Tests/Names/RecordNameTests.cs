@@ -76,6 +76,7 @@ public sealed class RecordNameTests
             """;
 
         var names = new NameIndex();
+
         var project = ProjectCheck.Run(
             [
                 new ProjectFile("/sample/records.goql", records),
@@ -92,14 +93,17 @@ public sealed class RecordNameTests
             "/sample/records.goql",
             records.IndexOf("Venue", StringComparison.Ordinal)
         );
+
         var roomUse = names.At(
             "/sample/records.goql",
             records.IndexOf("Room", StringComparison.Ordinal)
         );
+
         var qualifierUse = names.At(
             "/sample/records.goql",
             records.IndexOf("other.Room", StringComparison.Ordinal)
         );
+
         var codeUse = names.At(
             "/sample/records.goql",
             records.IndexOf("Code", StringComparison.Ordinal)
@@ -118,6 +122,7 @@ public sealed class RecordNameTests
             "/sample/venues.goql",
             venues.IndexOf("Venue", StringComparison.Ordinal)
         )!;
+
         var roomDecl = names.At(
             "/sample/other.goql",
             other.IndexOf("Room", StringComparison.Ordinal)
@@ -128,6 +133,7 @@ public sealed class RecordNameTests
         var venueRefs = NameReferences
             .Find(names, files, venueDecl, withDeclarations: false)
             .ToList();
+
         var roomRefs = NameReferences
             .Find(names, files, roomDecl, withDeclarations: false)
             .ToList();
