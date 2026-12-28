@@ -28,7 +28,7 @@
 ### Grammar — records and inserts from a list (055)
 
 - Tree-sitter: `record … extending`, and `from row in list` after the alias of an `insert`. TextMate highlights the same
-  words.
+  words. The Zed extension pins them, as version 0.17.0.
 
 ### Language — collections with a table of their own (048)
 
