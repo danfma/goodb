@@ -98,8 +98,9 @@ for the index before its migration (`ORM575`), and `AdoptionRules` refuses one t
 
 **Feature 082 – Forced Policies** (`specs/082-forced-policies/spec.md`): `@postgres::policy(…, force: true)` emits
 `FORCE ROW LEVEL SECURITY` (`ORM583` on `@policy`, `to:`, or non-`true`; inherited by children and collection tables; losing it
-needs `--allow-destructive`, without recreating the policy; `PolicyReview` checks `relforcerowsecurity` as `ORM554`). Migrations
-with forced tables run with `row_security = off` (so `sql` blocks fail loudly) and wrap Goodb's fills and `WriteRows` in `NO FORCE`/`FORCE`.
+needs `--allow-destructive`, without recreating the policy; `PolicyReview` checks `relforcerowsecurity` as `ORM554`). Any PostgreSQL migration with a data statement, fill, or `sql`
+block runs with `row_security = off` (DDL-only keeps its text), and `ForceRowSecuritySql` conditionally lifts/restores
+`FORCE` only when `relforcerowsecurity` is true and the role does not bypass RLS.
 
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.

@@ -57,8 +57,10 @@ internal sealed class PreparedMigration
     /// <summary>False for a migration that starts with <c>without transaction</c>.</summary>
     public bool RunsInTransaction { get; }
 
-    /// <summary>Whether the database has a forced table during this migration (082).</summary>
-    public bool HasForcedTables { get; private init; }
+    /// <summary>
+    /// Whether the migration holds a data statement, a column fill, or a <c>sql</c> block for this database (082).
+    /// </summary>
+    public bool TouchesRows { get; private init; }
 
     /// <summary>What it deletes, with its data.</summary>
     public IReadOnlyList<string> Drops { get; }
@@ -86,8 +88,7 @@ internal sealed class PreparedMigration
         bool withoutTransaction = false,
         MigrationRefusal? unwritable = null,
         IReadOnlyList<string>? notes = null,
-        MigrationRefusal? unnamedCall = null,
-        bool hasForcedTables = false
+        MigrationRefusal? unnamedCall = null
     )
     {
         var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
@@ -99,6 +100,14 @@ internal sealed class PreparedMigration
             );
         }
 
+        var statements = writer.Write(changes);
+
+        var touchesRows =
+            statements.Any(x => x.IsAsWritten)
+            || changes.Any(x =>
+                x.Change is WriteRows or FillColumn or RequireColumn { ExistingRows: not null }
+            );
+
         var adopted = changes
             .Where(x => x.Change is StatedIndex)
             .Select(x => (Index: (StatedIndex)x.Change, x.Source))
@@ -107,7 +116,7 @@ internal sealed class PreparedMigration
         return new PreparedMigration(
             file,
             hash,
-            writer.Write(changes),
+            statements,
             !withoutTransaction,
             [.. changes.Select(x => x.Change.Deletes).OfType<string>()],
             [.. changes.SelectMany(x => x.Change.Schemas.Select(y => (y, x.Source)))]
@@ -115,7 +124,7 @@ internal sealed class PreparedMigration
         {
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
-            HasForcedTables = hasForcedTables,
+            TouchesRows = touchesRows,
             Notes = [.. notes ?? [], .. NotesOf(adopted)],
             Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],

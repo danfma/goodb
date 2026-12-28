@@ -1,10 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Files;
+using Goodb.Migrations.Translation.PostgreSql;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -56,7 +62,7 @@ public sealed class ForcePolicyTranslationTests
         var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
 
         await Assert.That(migration.Drops).IsEmpty();
-        await Assert.That(migration.HasForcedTables).IsTrue();
+        await Assert.That(migration.TouchesRows).IsFalse();
         await Assert.That(sql).IsEqualTo("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY");
         await Assert.That(sql).DoesNotContain("DROP POLICY").And.DoesNotContain("CREATE POLICY");
     }
@@ -79,7 +85,7 @@ public sealed class ForcePolicyTranslationTests
         var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
 
         await Assert.That(migration.Drops).IsNotEmpty();
-        await Assert.That(migration.HasForcedTables).IsTrue();
+        await Assert.That(migration.TouchesRows).IsFalse();
         await Assert
             .That(sql)
             .IsEqualTo("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY");
@@ -116,7 +122,7 @@ public sealed class ForcePolicyTranslationTests
     }
 
     [Test]
-    public async Task Fill_and_data_statements_over_forced_table_wrap_in_NO_FORCE_and_FORCE()
+    public async Task Fill_and_data_statements_over_forced_table_wrap_in_conditional_NO_FORCE_and_FORCE_blocks()
     {
         var fill = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
@@ -129,14 +135,28 @@ public sealed class ForcePolicyTranslationTests
 
         var fillSql = fill.Statements.Select(x => x.Sql).ToList();
 
+        await Assert.That(fill.TouchesRows).IsTrue();
+        await Assert.That(fillSql.Count).IsEqualTo(4);
+
         await Assert
-            .That(fillSql)
-            .IsEquivalentTo([
-                "ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY",
-                "UPDATE \"app\".\"venue\" SET \"name\" = 'unnamed' WHERE \"name\" IS NULL",
-                "ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY",
-                "ALTER TABLE \"app\".\"venue\" ALTER COLUMN \"name\" SET NOT NULL",
-            ]);
+            .That(fillSql[0])
+            .Contains("relforcerowsecurity")
+            .And.Contains("rolbypassrls")
+            .And.Contains("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY")
+            .And.Contains("set_config('goodb.lifted_force'");
+
+        await Assert
+            .That(fillSql[1])
+            .IsEqualTo("UPDATE \"app\".\"venue\" SET \"name\" = 'unnamed' WHERE \"name\" IS NULL");
+
+        await Assert
+            .That(fillSql[2])
+            .Contains("current_setting('goodb.lifted_force'")
+            .And.Contains("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY");
+
+        await Assert
+            .That(fillSql[3])
+            .IsEqualTo("ALTER TABLE \"app\".\"venue\" ALTER COLUMN \"name\" SET NOT NULL");
 
         var update = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
@@ -149,24 +169,58 @@ public sealed class ForcePolicyTranslationTests
 
         var updateSql = update.Statements.Select(x => x.Sql).ToList();
 
+        await Assert.That(update.TouchesRows).IsTrue();
+        await Assert.That(updateSql.Count).IsEqualTo(3);
+
         await Assert
             .That(updateSql[0])
-            .IsEqualTo("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY");
+            .Contains("relforcerowsecurity")
+            .And.Contains("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY");
 
         await Assert.That(updateSql[1]).Contains("UPDATE \"app\".\"venue\"");
 
         await Assert
             .That(updateSql[2])
-            .IsEqualTo("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY");
+            .Contains("current_setting('goodb.lifted_force'")
+            .And.Contains("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY");
     }
 
     [Test]
-    public async Task Script_emits_row_security_off_only_when_database_has_forced_tables()
+    public async Task Script_emits_row_security_off_for_data_fills_and_sql_blocks_and_keeps_DDL_alone_unchanged()
     {
-        var unforcedScript = ScriptOf(
+        var ddlOnlyForcedScript = ScriptOf(
+            ForcedCreated,
+            "module app; alter entity Venue { add extra: Int?; }"
+        );
+
+        await Assert.That(ddlOnlyForcedScript).DoesNotContain("row_security");
+
+        var unforcedDataScript = ScriptOf(
             UnforcedCreated,
             "module app; update Venue v where v.id > 0 set { v.name = \"x\" }"
         );
+
+        await Assert
+            .That(unforcedDataScript)
+            .Contains("SET LOCAL row_security = off;")
+            .And.DoesNotContain("FORCE ROW LEVEL SECURITY");
+
+        var unforcedFillScript = ScriptOf(
+            UnforcedCreated,
+            "module app; alter entity Venue { alter name: String? = \"filled\"; }"
+        );
+
+        await Assert
+            .That(unforcedFillScript)
+            .Contains("SET LOCAL row_security = off;")
+            .And.DoesNotContain("FORCE ROW LEVEL SECURITY");
+
+        var sqliteOnlySqlScript = ScriptOf(
+            UnforcedCreated,
+            "module app; sqlite::sql { SELECT 1; }"
+        );
+
+        await Assert.That(sqliteOnlySqlScript).DoesNotContain("row_security");
 
         var forcedScript = ScriptOf(
             ForcedCreated,
@@ -174,18 +228,16 @@ public sealed class ForcePolicyTranslationTests
             "without transaction; postgres::sql { CREATE INDEX CONCURRENTLY idx_venue_name ON app.venue (name); }"
         );
 
-        await Assert
-            .That(unforcedScript)
-            .DoesNotContain("row_security")
-            .And.DoesNotContain("FORCE ROW LEVEL SECURITY");
-
         await Assert.That(forcedScript).Contains("SET LOCAL row_security = off;");
+
         await Assert
             .That(forcedScript)
             .Contains(
                 "SELECT 1\n;\nSET standard_conforming_strings = on;\nSET LOCAL row_security = off;"
             );
+
         await Assert.That(forcedScript).Contains("SET row_security = off;");
+
         await Assert
             .That(forcedScript)
             .Contains("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY;");
@@ -219,7 +271,7 @@ public sealed class ForcePolicyTranslationTests
     }
 
     [Test]
-    public async Task Adding_foreign_key_between_forced_tables_wraps_in_NO_FORCE_and_FORCE()
+    public async Task Adding_foreign_key_between_forced_tables_wraps_in_conditional_NO_FORCE_and_FORCE_blocks()
     {
         var migration = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
@@ -238,24 +290,61 @@ public sealed class ForcePolicyTranslationTests
         var sql = migration.Statements.Select(x => x.Sql).ToList();
         var fkIndex = sql.FindIndex(x => x.Contains("ADD CONSTRAINT \"venue_tags_venue_id_fkey\""));
 
-        await Assert.That(fkIndex).IsGreaterThanOrEqualTo(2);
-
-        await Assert
-            .That(sql[fkIndex - 2])
-            .IsEqualTo("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY");
+        await Assert.That(fkIndex).IsGreaterThanOrEqualTo(1);
 
         await Assert
             .That(sql[fkIndex - 1])
-            .IsEqualTo("ALTER TABLE \"app\".\"venue_tags\" NO FORCE ROW LEVEL SECURITY");
+            .Contains("relforcerowsecurity")
+            .And.Contains("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY")
+            .And.Contains("ALTER TABLE \"app\".\"venue_tags\" NO FORCE ROW LEVEL SECURITY");
 
         await Assert
             .That(sql[fkIndex + 1])
-            .IsEqualTo("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY");
-
-        await Assert
-            .That(sql[fkIndex + 2])
-            .IsEqualTo("ALTER TABLE \"app\".\"venue_tags\" FORCE ROW LEVEL SECURITY");
+            .Contains("current_setting('goodb.lifted_force'")
+            .And.Contains("ALTER TABLE \"app\".\"venue\" FORCE ROW LEVEL SECURITY")
+            .And.Contains("ALTER TABLE \"app\".\"venue_tags\" FORCE ROW LEVEL SECURITY");
     }
+
+    [Test]
+    public async Task StatementTables_accepts_known_leaf_and_count_expressions_and_throws_for_unknown_expr()
+    {
+        var table = new TableRef("app", "venue");
+        var owner = new TableRef("app", "owner");
+        var intType = GoodbType.From("Int");
+        var stored = new StoredType(intType, null);
+
+        SqlExpr[] leaves =
+        [
+            new ColumnExpr("v", "id", stored),
+            new RowValueExpr(0, stored),
+            new ParamExpr(1, intType),
+            new LiteralExpr(LiteralKind.Number, "1"),
+            new NullExpr(),
+            new InstantExpr(0),
+            new WallClockExpr(0),
+            new NowExpr(),
+            new SessionExpr("app.tenant_id", intType),
+            new OneExpr(intType),
+            new DateExpr(DateTime.UnixEpoch),
+            new TimeExpr(0),
+            new FilledExpr("1"),
+            new AggregateExpr(AggregateFunction.Count, null, intType, intType),
+            new CheckConditionExpr(
+                new ExpressionCondition(new OwnerRowExpr(owner, table, new([])))
+            ),
+        ];
+
+        var statement = new DeleteStatement(table, leaves);
+        var tables = StatementTables.Of(statement);
+
+        await Assert.That(tables).IsEquivalentTo([table, owner]);
+
+        var unknown = new DeleteStatement(table, [new UnknownTestExpr()]);
+
+        await Assert.That(() => StatementTables.Of(unknown)).Throws<NotSupportedException>();
+    }
+
+    private sealed record UnknownTestExpr : SqlExpr;
 
     [Test]
     public async Task Sqlite_emits_nothing_for_force_true()

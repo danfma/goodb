@@ -67,10 +67,13 @@
   `trait` and by collection tables; a child cannot take it off. Without `force: true`, output is unchanged.
 - Migrations: `create` writes gaining `force: true` as an active `alter` and losing it as a comment requiring
   `--allow-destructive`; neither recreates the policy. `status`, `apply` and `baseline` check `relforcerowsecurity`
-  (`ORM554` when lacking; undeclared `FORCE` is left untouched with a remark). Migrations of a database with forced
-  tables run with `SET LOCAL row_security = off` (or `SET row_security = off` without a transaction) so `sql` blocks fail
-  loudly instead of silently filtering, and wrap Goodb's own fills, foreign-key additions and data statements in
-  `NO FORCE` / `FORCE` inside the transaction.
+  (`ORM554` when lacking; undeclared `FORCE` is left untouched with a remark). Any PostgreSQL migration with a data
+  statement, column fill, or `sql` block runs with `SET LOCAL row_security = off` (or `SET row_security = off` without
+  a transaction) in both `apply` and `script` — whether or not `force: true` is declared, while DDL-only migrations
+  keep their text — so `sql` blocks and undeclared `FORCE` tables fail loudly instead of silently filtering. Goodb's
+  own fills, foreign-key additions and data statements over declared forced tables conditionally lift and restore
+  `FORCE` inside the transaction only where `pg_class.relforcerowsecurity` is true and the role does not bypass RLS,
+  preserving the prior state and letting non-owner `BYPASSRLS` roles migrate with grants.
 - Completion offers `force:` and `true`, and the tree-sitter grammars accept boolean literals as named annotation
   arguments. The Zed extension pins them, as version 0.21.0.
 

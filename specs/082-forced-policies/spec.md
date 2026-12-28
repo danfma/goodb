@@ -83,18 +83,26 @@ Without `force: true`, every statement, generated file and migration script stay
 With `FORCE`, the non-superuser table owner that runs migrations is also held by the policy. Without protection, a
 backfill or data statement in a `.goml` file would silently read or change zero rows.
 
-- Any migration of a database that has at least one forced table (before or after any unit of the migration) runs with
+- Any migration on PostgreSQL that has a `.goml` data statement (`update`, `insert`, `delete`), a column fill
+  (`FillColumn`, `RequireColumn` with a fill value), or an `sql` block for PostgreSQL runs with
   `SET LOCAL row_security = off` inside its transaction — or `SET row_security = off` for a `without transaction`
-  migration, reset afterwards by `RESET ALL` — in both `apply` and `script`, and re-applied after any `sql` block.
+  migration, reset afterwards by `RESET ALL` — in both `apply` and `script`, and re-applied after any `sql` block,
+  whether or not the schema declares any table `force: true`. A migration of DDL alone keeps its text. An owner of
+  tables without `FORCE` sees no difference.
 - With `row_security = off`, PostgreSQL fails loudly (SQLSTATE `42501`) on any `sql` block that queries or writes a
-  forced table instead of silently filtering rows. DDL that does not go through RLS (such as
-  `CREATE INDEX CONCURRENTLY` in a `without transaction` migration) still succeeds.
+  forced table — and on any data statement or fill that reaches a table whose `FORCE` is not declared in the schema
+  (for example set by hand, or on a table that became `external`) — instead of silently filtering rows. DDL that does
+  not go through RLS (such as `CREATE INDEX CONCURRENTLY` in a `without transaction` migration) still succeeds.
 - Goodb's own row-reading or row-writing statements in a migration — column fills (`FillColumn`, `RequireColumn` with
   a fill value), foreign key additions (`AddForeignKey`, whose PostgreSQL validation scan reads both tables), and
-  `.goml` data statements (`update`, `insert`, `delete`) — wrap every forced table they read or write in
-  `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` before the statement and `ALTER TABLE … FORCE ROW LEVEL SECURITY` right
-  after it, inside the migration's transaction. The `ALTER TABLE` holds `ACCESS EXCLUSIVE` lock until commit or rollback,
-  so no other session observes `NO FORCE`, and a failure anywhere in the migration rolls back with the table still forced.
+  `.goml` data statements (`update`, `insert`, `delete`) — wrap every declared forced table they read or write in a
+  conditional lift and restore inside the migration's transaction (both in `apply` and in `script`): `NO FORCE` runs
+  only when `pg_class.relforcerowsecurity` is true at execution time and the current role has neither `SUPERUSER` nor
+  `BYPASSRLS`, and `FORCE` is restored only for the tables that were lifted. A database whose table did not have
+  `FORCE` (after `baseline`/`adopt`, or turned off by hand) stays without `FORCE`, a non-owner role migrating with
+  `BYPASSRLS` and grants does not fail with "must be owner", and when `FORCE` is lifted the `ALTER TABLE` holds
+  `ACCESS EXCLUSIVE` lock until commit or rollback so no other session observes `NO FORCE` and a failure rolls back
+  with the table still forced.
 
 ## Tooling and documentation
 

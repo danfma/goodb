@@ -126,8 +126,7 @@ internal sealed class PreparedDirectory : IMigrationSource
                     Translation.SkippedNote($"{read.FileName.FileName}({x})")
                 ),
             ],
-            unnamedCall: Undecided is null ? NoSqlFor(read, translated.UnnamedCall) : null,
-            hasForcedTables: translated.HasForcedTables
+            unnamedCall: Undecided is null ? NoSqlFor(read, translated.UnnamedCall) : null
         );
 
     private static MigrationRefusal? NoSqlFor(ReadMigration read, string? problem) =>

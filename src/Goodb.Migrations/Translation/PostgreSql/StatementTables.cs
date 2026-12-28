@@ -95,6 +95,10 @@ internal static class StatementTables
                 case CollectionItem collection:
                     VisitBlock(collection.Rows, tables);
                     break;
+                default:
+                    throw new NotSupportedException(
+                        $"Unsupported select item for table collection: {item.GetType().Name}"
+                    );
             }
         }
 
@@ -114,6 +118,12 @@ internal static class StatementTables
             case BlockSource block:
                 VisitBlock(block.Block, tables);
                 break;
+            case SingleRowSource:
+                break;
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported row source for table collection: {source.GetType().Name}"
+                );
         }
     }
 
@@ -135,6 +145,11 @@ internal static class StatementTables
                 }
 
                 break;
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported join clause for table collection: {join.GetType().Name}"
+                );
         }
     }
 
@@ -170,6 +185,15 @@ internal static class StatementTables
                 }
 
                 break;
+
+            case ParamValue
+            or FilledValue:
+                break;
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported value for table collection: {value.GetType().Name}"
+                );
         }
     }
 
@@ -349,8 +373,20 @@ internal static class StatementTables
                 VisitBlock(e.Block, tables);
                 break;
 
-            case AggregateExpr a when a.Value is not null:
-                VisitExpr(a.Value, tables);
+            case AggregateExpr a:
+                if (a.Value is not null)
+                {
+                    VisitExpr(a.Value, tables);
+                }
+
+                break;
+
+            case CheckConditionExpr c:
+                if (c.Condition is ExpressionCondition checkCondition)
+                {
+                    VisitExpr(checkCondition.Expression, tables);
+                }
+
                 break;
 
             case NotTrueExpr n:
@@ -373,6 +409,26 @@ internal static class StatementTables
                 tables.Add(o.Owner);
                 tables.Add(o.Items);
                 break;
+
+            case ColumnExpr
+            or RowValueExpr
+            or ParamExpr
+            or LiteralExpr
+            or NullExpr
+            or InstantExpr
+            or WallClockExpr
+            or NowExpr
+            or SessionExpr
+            or OneExpr
+            or DateExpr
+            or TimeExpr
+            or FilledExpr:
+                break;
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported expression for table collection: {expr.GetType().Name}"
+                );
         }
     }
 }

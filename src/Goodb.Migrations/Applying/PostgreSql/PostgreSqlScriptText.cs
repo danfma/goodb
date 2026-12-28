@@ -78,14 +78,14 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
         {
             Line(script, "BEGIN;");
 
-            if (migration.HasForcedTables)
+            if (migration.TouchesRows)
             {
                 Line(script, SetLocalRowSecurityOff);
             }
         }
         else
         {
-            if (migration.HasForcedTables)
+            if (migration.TouchesRows)
             {
                 Line(script, SetRowSecurityOff);
             }
@@ -129,7 +129,7 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
             {
                 Line(script, SetStringsAsStandard);
 
-                if (migration.HasForcedTables)
+                if (migration.TouchesRows)
                 {
                     Line(
                         script,

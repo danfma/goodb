@@ -126,20 +126,7 @@ internal static class PostgreSqlChangeSql
         IReadOnlyList<TableRef> tables,
         StatementSource source,
         ChangeSql statement
-    )
-    {
-        foreach (var table in tables)
-        {
-            yield return One(Renderer.UnforceRowSecurity(table), source);
-        }
-
-        yield return statement;
-
-        foreach (var table in tables)
-        {
-            yield return One(Renderer.ForceRowSecurity(table), source);
-        }
-    }
+    ) => ForceRowSecuritySql.Wrap(tables, source, statement);
 
     // A statement that makes a policy: one of roles is refused, before anything runs, while a role is not there.
     private static ChangeSql Making(PolicyDef policy, string statement, StatementSource source) =>
